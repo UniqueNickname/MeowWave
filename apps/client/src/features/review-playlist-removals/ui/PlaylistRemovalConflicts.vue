@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { PlaylistRemovalConflict } from '../../../shared/platform'
+import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { readPlaylistRemovalConflicts, resolvePlaylistRemoval } from '../../../shared/platform'
+import { UiButton } from '../../../shared/ui'
+
+const props = defineProps<{ refreshKey: number; disabled: boolean }>()
+const emit = defineEmits<{ confirmed: [] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const conflicts = ref<PlaylistRemovalConflict[]>([])
+const resolving = ref(false)
+const failed = ref(false)
+let query = 0
+
+async function load() {
+  const request = ++query
+  try {
+    const result = await readPlaylistRemovalConflicts()
+    if (request === query) {
+      conflicts.value = result
+      failed.value = false
+    }
+  } catch {
+    if (request === query) failed.value = true
+  }
+}
+
+async function resolve(id: string, revision: number | null) {
+  if (resolving.value || props.disabled) return
+  resolving.value = true
+  failed.value = false
+  try {
+    await resolvePlaylistRemoval(id, revision)
+    if (revision !== null) emit('confirmed')
+    await load()
+  } catch {
+    await load()
+    failed.value = true
+  } finally {
+    resolving.value = false
+  }
+}
+
+watch(() => props.refreshKey, load, { immediate: true })
+</script>
+
+<template>
+  <section v-if="conflicts.length || failed" :class="$style.review" aria-labelledby="playlist-conflicts-heading">
+    <h3 id="playlist-conflicts-heading">
+      {{ t('syncReviewRemovals') }}
+    </h3>
+    <ul v-if="conflicts.length" :class="$style.conflicts">
+      <li v-for="conflict in conflicts" :key="conflict.op_id">
+        <p>
+          {{ conflict.playlist_title ?? conflict.playlist_id }} · {{ conflict.track_title ?? conflict.item_id }}
+        </p>
+        <p v-if="conflict.current_revision !== null" :class="$style.muted">
+          {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
+        </p>
+        <div :class="$style.actions">
+          <UiButton
+            v-if="conflict.current_revision !== null"
+            :disabled="disabled || resolving"
+            @click="resolve(conflict.op_id, conflict.current_revision)"
+          >
+            {{ t('syncConfirmRemoval') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="disabled || resolving" @click="resolve(conflict.op_id, null)">
+            {{ t('syncCancelRemoval') }}
+          </UiButton>
+        </div>
+      </li>
+    </ul>
+    <p v-if="failed" role="alert">
+      {{ t('syncReviewFailed') }}
+    </p>
+  </section>
+</template>
+
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.review h3 {
+  @include type.text-style(section);
+}
+
+.conflicts {
+  display: grid;
+  gap: var(--space-md);
+  list-style: none;
+  padding: 0;
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+</style>

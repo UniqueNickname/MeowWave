@@ -8,7 +8,7 @@ export {
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
 export { createPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
-export { updateLibrarySnapshot } from './sync'
+export { type PlaylistRemovalConflict, readPlaylistRemovalConflicts, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 
 export interface RuntimeInfo {
   platform: string

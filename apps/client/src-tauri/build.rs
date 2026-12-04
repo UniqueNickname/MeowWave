@@ -16,6 +16,8 @@ fn main() {
             "playlist_remove",
             "playlist_move",
             "sync_snapshot",
+            "playlist_removal_conflicts",
+            "resolve_playlist_removal",
             "audio_open",
             "audio_control",
         ]),

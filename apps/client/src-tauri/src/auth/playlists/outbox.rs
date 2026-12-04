@@ -1,5 +1,7 @@
+use serde::Serialize;
 use serde_json::json;
 use sqlx::{Connection, SqliteConnection};
+use tauri::State;
 
 use super::{cache, send_remove, AuthClient, AuthError, Playlist, Uuid};
 use crate::auth::{sync_snapshot::require_profile, Session, Url};
@@ -24,17 +26,15 @@ pub(in crate::auth) async fn replay(
         .await
         .map_err(cache::storage_error)?;
     let mut after = 0;
-    let mut conflicted = std::collections::HashSet::new();
     while let Some(op) = sqlx::query_as::<_, PendingRemoval>(
-        "SELECT local_seq, op_id, entity_id AS playlist_id, json_extract(payload, '$.item_id') AS item_id, base_version
-         FROM outbox WHERE kind = 'playlist_item' AND state = 'pending'
-         AND json_extract(payload, '$.action') = 'remove' AND local_seq > ? AND local_seq <= ?
-         ORDER BY local_seq LIMIT 1",
+        "SELECT p.local_seq, p.op_id, p.entity_id AS playlist_id, json_extract(p.payload, '$.item_id') AS item_id, p.base_version
+         FROM outbox p WHERE p.kind = 'playlist_item' AND p.state = 'pending'
+         AND json_extract(p.payload, '$.action') = 'remove' AND p.local_seq > ? AND p.local_seq <= ?
+         AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.state = 'conflict' AND c.kind = 'playlist_item'
+                         AND json_extract(c.payload, '$.action') = 'remove' AND c.entity_id = p.entity_id)
+         ORDER BY p.local_seq LIMIT 1",
     ).bind(after).bind(through).fetch_optional(&mut *database).await.map_err(cache::storage_error)? {
         after = op.local_seq;
-        if conflicted.contains(&op.playlist_id) {
-            continue;
-        }
         let playlist_id = Uuid::parse_str(&op.playlist_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
         let operation_id = Uuid::parse_str(&op.op_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
         let item_id = Uuid::parse_str(&op.item_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
@@ -49,12 +49,108 @@ pub(in crate::auth) async fn replay(
                 acknowledge(database, &op, playlist.revision).await?;
             }
             Err(AuthError::SyncConflict | AuthError::PlaylistNotFound) => {
-                conflicted.insert(op.playlist_id);
+                sqlx::query("UPDATE outbox SET state = 'conflict' WHERE local_seq = ? AND state = 'pending'")
+                    .bind(op.local_seq).execute(&mut *database).await.map_err(cache::storage_error)?;
             }
             Err(error) => return Err(error),
         }
     }
-    Ok(!conflicted.is_empty())
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
+                         AND kind = 'playlist_item' AND json_extract(payload, '$.action') = 'remove')")
+        .fetch_one(database).await.map_err(cache::storage_error)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct RemovalConflict {
+    op_id: String,
+    item_id: String,
+    playlist_id: String,
+    playlist_title: Option<String>,
+    track_title: Option<String>,
+    current_revision: Option<i64>,
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_removal_conflicts(
+    state: State<'_, AuthClient>,
+) -> Result<Vec<RemovalConflict>, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let path = crate::auth::sync_snapshot::profile_path(
+        &state.data_root,
+        &session.origin,
+        session.user.id,
+    );
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(Vec::new());
+    }
+    let mut database = cache::open(&state, session).await?;
+    read_conflicts(&mut database).await
+}
+
+async fn read_conflicts(
+    database: &mut SqliteConnection,
+) -> Result<Vec<RemovalConflict>, AuthError> {
+    sqlx::query_as(
+        "SELECT o.op_id, json_extract(o.payload, '$.item_id') AS item_id, o.entity_id AS playlist_id,
+                json_extract(p.payload, '$.title') AS playlist_title,
+                json_extract(r.payload, '$.title') AS track_title,
+                CASE WHEN item.entity_id IS NOT NULL AND p.version > o.base_version THEN p.version END AS current_revision
+         FROM outbox o
+         LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = o.entity_id
+         LEFT JOIN cached_entities item ON item.kind = 'playlist_item' AND item.entity_id = json_extract(o.payload, '$.item_id')
+                   AND json_extract(item.payload, '$.playlist_id') = o.entity_id
+         LEFT JOIN cached_entities r ON r.kind = 'recording' AND r.entity_id = json_extract(item.payload, '$.recording_id')
+         WHERE o.kind = 'playlist_item' AND o.state = 'conflict' AND json_extract(o.payload, '$.action') = 'remove'
+         ORDER BY o.local_seq",
+    ).fetch_all(database).await.map_err(cache::storage_error)
+}
+
+#[tauri::command]
+pub(crate) async fn resolve_playlist_removal(
+    state: State<'_, AuthClient>,
+    operation_id: Uuid,
+    revision: Option<i64>,
+) -> Result<(), AuthError> {
+    let _run = state
+        .snapshot
+        .try_lock()
+        .map_err(|_| AuthError::SyncConflict)?;
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut database = cache::open(&state, session).await?;
+    resolve(&mut database, operation_id, revision).await
+}
+
+async fn resolve(
+    database: &mut SqliteConnection,
+    operation_id: Uuid,
+    revision: Option<i64>,
+) -> Result<(), AuthError> {
+    let operation = operation_id.to_string();
+    let result = if let Some(revision) = revision {
+        sqlx::query("UPDATE outbox SET op_id = ?, base_version = ?, state = 'pending'
+                     WHERE op_id = ? AND kind = 'playlist_item' AND state = 'conflict'
+                       AND json_extract(payload, '$.action') = 'remove' AND base_version < ?
+                       AND EXISTS (SELECT 1 FROM cached_entities p WHERE p.kind = 'playlist'
+                                   AND p.entity_id = outbox.entity_id AND p.version = ?)
+                       AND EXISTS (SELECT 1 FROM cached_entities i WHERE i.kind = 'playlist_item'
+                                   AND i.entity_id = json_extract(outbox.payload, '$.item_id')
+                                   AND json_extract(i.payload, '$.playlist_id') = outbox.entity_id)")
+            .bind(Uuid::new_v4().to_string()).bind(revision).bind(operation).bind(revision).bind(revision)
+            .execute(database).await
+    } else {
+        sqlx::query("DELETE FROM outbox WHERE op_id = ? AND kind = 'playlist_item' AND state = 'conflict'
+                     AND json_extract(payload, '$.action') = 'remove'")
+            .bind(operation).execute(database).await
+    }.map_err(cache::storage_error)?;
+    if result.rows_affected() != 1 {
+        return Err(AuthError::SyncConflict);
+    }
+    Ok(())
 }
 
 async fn acknowledge(
@@ -175,4 +271,163 @@ pub(super) async fn remove(
     let playlist = cache::projected_playlist(&mut transaction, &playlist_id).await?;
     transaction.commit().await.map_err(cache::storage_error)?;
     Ok(playlist)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::sync_snapshot::open_database;
+    use crate::auth::{Role, Status, User};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+    };
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn replay_persists_a_conflict_and_does_not_send_it_again() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("sync.sqlite");
+            let mut database = open_database(&path).await.unwrap();
+            let (playlist, item, account) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            sqlx::query(
+                "INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
+                         VALUES (?, 'playlist_item', ?, 1, ?), (?, 'playlist_item', ?, 1, ?)",
+            )
+            .bind(Uuid::new_v4().to_string())
+            .bind(playlist.to_string())
+            .bind(json!({"action":"remove","item_id":item}).to_string())
+            .bind(Uuid::new_v4().to_string())
+            .bind(playlist.to_string())
+            .bind(json!({"action":"remove","item_id":Uuid::new_v4()}).to_string())
+            .execute(&mut database)
+            .await
+            .unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let origin =
+                Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+            let state = AuthClient::new(directory.path().to_owned()).unwrap();
+            *state.session.lock().await = Some(Session {
+                origin: origin.clone(),
+                device: Uuid::new_v4(),
+                access: Zeroizing::new("x".repeat(43)),
+                refresh: Zeroizing::new("y".repeat(43)),
+                pending_refresh: None,
+                offline: None,
+                user: User {
+                    id: account,
+                    username: "test".into(),
+                    role: Role::User,
+                    status: Status::Active,
+                    version: 1,
+                },
+            });
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                drop(listener);
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines
+                    .next()
+                    .unwrap()
+                    .unwrap()
+                    .starts_with(&format!("POST /v1/me/playlists/{playlist}/items")));
+                for line in lines {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let body = r#"{"code":"SYNC_CONFLICT"}"#;
+                write!(stream, "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            });
+            assert!(replay(&state, &mut database, &origin, account)
+                .await
+                .unwrap());
+            server.join().unwrap();
+            drop(database);
+            let mut database = open_database(&path).await.unwrap();
+            assert!(replay(&state, &mut database, &origin, account)
+                .await
+                .unwrap());
+            let states: Vec<String> =
+                sqlx::query_scalar("SELECT state FROM outbox ORDER BY local_seq")
+                    .fetch_all(&mut database)
+                    .await
+                    .unwrap();
+            assert_eq!(states, ["conflict", "pending"]);
+        });
+    }
+
+    #[test]
+    fn conflict_confirmation_checks_the_reviewed_revision_and_replaces_the_key() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("sync.sqlite");
+            let mut database = open_database(&path).await.unwrap();
+            let (playlist, item, operation) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            sqlx::query(
+                "INSERT INTO cached_entities VALUES
+                         ('playlist', ?1, 3, json_object('title', 'Mine')),
+                         ('playlist_item', ?2, 3, json_object('playlist_id', ?1))",
+            )
+            .bind(playlist.to_string())
+            .bind(item.to_string())
+            .execute(&mut database)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO outbox (op_id, kind, entity_id, base_version, payload, state)
+                         VALUES (?, 'playlist_item', ?, 1, ?, 'conflict')",
+            )
+            .bind(operation.to_string())
+            .bind(playlist.to_string())
+            .bind(json!({"action":"remove","item_id":item}).to_string())
+            .execute(&mut database)
+            .await
+            .unwrap();
+            drop(database);
+            let mut database = open_database(&path).await.unwrap();
+            let review = read_conflicts(&mut database).await.unwrap();
+            assert_eq!(review[0].current_revision, Some(3));
+            assert_eq!(
+                resolve(&mut database, operation, Some(2)).await,
+                Err(AuthError::SyncConflict)
+            );
+            resolve(&mut database, operation, Some(3)).await.unwrap();
+            let (new_key, revision, state): (String, i64, String) =
+                sqlx::query_as("SELECT op_id, base_version, state FROM outbox")
+                    .fetch_one(&mut database)
+                    .await
+                    .unwrap();
+            assert_ne!(new_key, operation.to_string());
+            assert_eq!((revision, state.as_str()), (3, "pending"));
+            assert!(read_conflicts(&mut database).await.unwrap().is_empty());
+            assert_eq!(
+                resolve(&mut database, operation, None).await,
+                Err(AuthError::SyncConflict)
+            );
+            sqlx::query("UPDATE outbox SET state = 'conflict'")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM cached_entities WHERE kind = 'playlist_item'")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let key = Uuid::parse_str(&new_key).unwrap();
+            assert!(read_conflicts(&mut database).await.unwrap()[0]
+                .current_revision
+                .is_none());
+            assert_eq!(
+                resolve(&mut database, key, Some(3)).await,
+                Err(AuthError::SyncConflict)
+            );
+            resolve(&mut database, key, None).await.unwrap();
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(count, 0);
+        });
+    }
 }

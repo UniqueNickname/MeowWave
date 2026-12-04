@@ -6,6 +6,7 @@ import { LogOut } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AccountDevices } from '../../../features/manage-devices'
+import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const { account, session, updateLibrary } = defineProps<{
@@ -16,6 +17,7 @@ const { account, session, updateLibrary } = defineProps<{
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { busy, errorKey } = session
 const updating = ref(false)
+const refreshKey = ref(0)
 const snapshotStatus = ref<keyof Messages>()
 const snapshotError = ref<keyof Messages>()
 
@@ -38,6 +40,7 @@ async function updateSnapshot() {
       default: snapshotError.value = 'syncSnapshotFailed'
     }
   } finally {
+    refreshKey.value++
     updating.value = false
   }
 }
@@ -65,6 +68,7 @@ async function updateSnapshot() {
       <p v-if="snapshotError" role="alert" :class="$style.error">
         {{ t(snapshotError) }}
       </p>
+      <PlaylistRemovalConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
     </section>
     <p v-if="errorKey" role="alert" :class="$style.error">
       {{ t(errorKey) }}

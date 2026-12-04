@@ -7,7 +7,7 @@ use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
 mod cache;
-pub(super) mod outbox;
+pub(crate) mod outbox;
 
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";

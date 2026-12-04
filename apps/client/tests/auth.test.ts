@@ -47,6 +47,7 @@ beforeEach(async () => {
     if (command === 'auth_connect') return user
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'playlist_page') return { items: [], next_cursor: null }
+    if (command === 'playlist_removal_conflicts') return []
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
         ? { items: [android], current_device_id: windows.id, next_cursor: null }
@@ -83,6 +84,32 @@ async function signIn() {
 }
 
 describe('account screen', () => {
+  it('lets the user confirm a conflicted removal against the displayed revision', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let resolved = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_removal_conflicts') return resolved ? [] : [{
+        op_id: 'removal', item_id: 'position', playlist_title: 'Desk Mix', track_title: 'Moonlit Signal', current_revision: 4,
+      }]
+      if (command === 'resolve_playlist_removal') {
+        resolved = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="playlist-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector(review)?.textContent).toContain('Desk Mix')
+    const confirm = [...mount.querySelectorAll<HTMLButtonElement>(`${review} button`)]
+      .find(button => button.textContent?.includes('Confirm removal'))
+    confirm!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_removal', { operationId: 'removal', revision: 4 })
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
   it('resumes library updates and honors Retry-After across online events', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const operations: unknown[] = []

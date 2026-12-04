@@ -53,6 +53,8 @@ pub fn run() {
             auth::playlists::playlist_remove,
             auth::playlists::playlist_move,
             auth::sync_snapshot::sync_snapshot,
+            auth::playlists::outbox::playlist_removal_conflicts,
+            auth::playlists::outbox::resolve_playlist_removal,
             audio::audio_open,
             audio::audio_control,
         ])
