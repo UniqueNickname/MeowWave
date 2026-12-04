@@ -18,8 +18,18 @@ struct PendingEdit {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum ItemEdit {
-    Insert { item_id: Uuid, recording_id: Uuid },
-    Remove { item_id: Uuid },
+    Insert {
+        item_id: Uuid,
+        recording_id: Uuid,
+    },
+    Move {
+        item_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        after_item_id: Option<Uuid>,
+    },
+    Remove {
+        item_id: Uuid,
+    },
 }
 
 const BATCH_LIMIT: i64 = 100;
@@ -77,9 +87,9 @@ pub(in crate::auth) async fn replay(
         let batch = sqlx::query_as::<_, PendingEdit>(
             "SELECT p.local_seq, p.op_id, p.entity_id AS playlist_id, p.payload, p.base_version
              FROM outbox p WHERE p.kind = 'playlist_item' AND p.state = 'pending'
-             AND json_extract(p.payload, '$.action') IN ('insert', 'remove') AND p.local_seq <= ?
+             AND json_extract(p.payload, '$.action') IN ('insert', 'move', 'remove') AND p.local_seq <= ?
              AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.kind = 'playlist_item' AND c.entity_id = p.entity_id
-                             AND json_extract(c.payload, '$.action') IN ('insert', 'remove')
+                             AND json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove')
                              AND (c.state = 'conflict' OR (c.state = 'pending' AND c.local_seq < p.local_seq)))
              ORDER BY p.local_seq LIMIT ?",
         ).bind(through).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
@@ -102,7 +112,7 @@ pub(in crate::auth) async fn replay(
         apply_receipts(database, &batch, reply.receipts).await?;
     }
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
-                         AND kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'remove'))")
+                         AND kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))")
         .fetch_one(database).await.map_err(cache::storage_error)
 }
 
@@ -190,7 +200,7 @@ async fn read_conflicts(
          LEFT JOIN cached_entities r ON r.kind = 'recording' AND r.entity_id =
                    coalesce(json_extract(o.payload, '$.recording_id'), json_extract(item.payload, '$.recording_id'))
          WHERE o.kind = 'playlist_item' AND o.state = 'conflict'
-           AND json_extract(o.payload, '$.action') IN ('insert', 'remove')
+           AND json_extract(o.payload, '$.action') IN ('insert', 'move', 'remove')
          ORDER BY o.local_seq",
     ).fetch_all(database).await.map_err(cache::storage_error)
 }
@@ -230,7 +240,7 @@ async fn resolve(
             .execute(database).await
     } else {
         sqlx::query("DELETE FROM outbox WHERE op_id = ? AND kind = 'playlist_item' AND state = 'conflict'
-                     AND json_extract(payload, '$.action') IN ('insert', 'remove')")
+                     AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove')")
             .bind(operation).execute(database).await
     }.map_err(cache::storage_error)?;
     if result.rows_affected() != 1 {
@@ -262,7 +272,7 @@ async fn acknowledge(
     sqlx::query(
         "UPDATE outbox SET base_version = ?
                  WHERE entity_id = ? AND base_version = ? AND local_seq > ? AND state = 'pending'
-                 AND kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'remove')",
+                 AND kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove')",
     )
     .bind(revision)
     .bind(&op.playlist_id)
@@ -279,7 +289,7 @@ pub(in crate::auth) async fn prune_confirmed(
 ) -> Result<(), AuthError> {
     sqlx::query("DELETE FROM outbox
                  WHERE state = 'acknowledged' AND kind = 'playlist_item'
-                   AND (json_extract(payload, '$.action') = 'insert'
+                   AND (json_extract(payload, '$.action') IN ('insert', 'move')
                    OR (json_extract(payload, '$.action') = 'remove' AND NOT EXISTS (
                        SELECT 1 FROM cached_entities item WHERE item.kind = 'playlist_item'
                        AND item.entity_id = json_extract(outbox.payload, '$.item_id')
@@ -333,6 +343,32 @@ pub(super) async fn insert(
     .await
 }
 
+pub(super) async fn move_item(
+    state: &AuthClient,
+    session: &Session,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    item_id: Uuid,
+    after_item_id: Option<Uuid>,
+    base_version: i64,
+) -> Result<Playlist, AuthError> {
+    if after_item_id == Some(item_id) {
+        return Err(AuthError::ValidationFailed);
+    }
+    enqueue(
+        state,
+        session,
+        playlist_id,
+        operation_id,
+        base_version,
+        ItemEdit::Move {
+            item_id,
+            after_item_id,
+        },
+    )
+    .await
+}
+
 async fn enqueue(
     state: &AuthClient,
     session: &Session,
@@ -362,7 +398,7 @@ async fn enqueue(
     if let Some((kind, entity_id, version, previous)) = saved {
         if kind != "playlist_item"
             || entity_id != playlist_id
-            || (!insertion && version != base_version)
+            || (matches!(edit, ItemEdit::Remove { .. }) && version != base_version)
             || previous != payload
         {
             return Err(AuthError::SyncConflict);
@@ -381,6 +417,11 @@ async fn enqueue(
                 "SELECT EXISTS(SELECT 1 FROM cached_entities WHERE kind = 'recording' AND entity_id = ?)
                  AND NOT EXISTS(SELECT 1 FROM cached_entities WHERE kind = 'playlist_item' AND entity_id = ?)",
             ).bind(recording_id.to_string()).bind(item_id.to_string()).fetch_one(&mut *transaction).await,
+            ItemEdit::Move { item_id, after_item_id } => sqlx::query_scalar(
+                "SELECT count(*) = 1 + (?3 IS NOT NULL) FROM visible_playlist_items
+                 WHERE json_extract(payload, '$.playlist_id') = ?1 AND entity_id IN (?2, ?3)",
+            ).bind(&playlist_id).bind(item_id.to_string()).bind(after_item_id.map(|id| id.to_string()))
+                .fetch_one(&mut *transaction).await,
         }.map_err(cache::storage_error)?;
         if !valid {
             return Err(AuthError::SyncConflict);

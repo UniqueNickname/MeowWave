@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::de::DeserializeOwned;
 use sqlx::{Connection, Transaction};
 
@@ -29,7 +31,7 @@ pub(super) async fn list(
 ) -> Result<PlaylistPage, AuthError> {
     let mut database = open(state, session).await?;
     let mut transaction = database.begin().await.map_err(storage_error)?;
-    let page = LocalPage::load(&mut transaction, "playlists", cursor).await?;
+    let page = LocalPage::load(&mut transaction, "playlists", cursor, &[]).await?;
     let mut rows: Vec<Playlist> = sqlx::query_scalar::<_, String>(
         "SELECT payload FROM projected_playlists ORDER BY entity_id LIMIT ? OFFSET ?",
     )
@@ -81,7 +83,9 @@ pub(super) async fn pending_items(
     let mut transaction = database.begin().await.map_err(storage_error)?;
     let has_pending: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM pending_playlist_removals WHERE playlist_id = ?1)
-             OR EXISTS(SELECT 1 FROM pending_playlist_insertions WHERE playlist_id = ?1)",
+             OR EXISTS(SELECT 1 FROM pending_playlist_insertions WHERE playlist_id = ?1)
+             OR EXISTS(SELECT 1 FROM outbox WHERE kind = 'playlist_item' AND entity_id = ?1
+                       AND state IN ('pending', 'acknowledged') AND json_extract(payload, '$.action') = 'move')",
     )
     .bind(id.to_string())
     .fetch_one(&mut *transaction)
@@ -102,28 +106,37 @@ async fn load_items(
     cursor: Option<&str>,
 ) -> Result<PlaylistContents, AuthError> {
     let id = id.to_string();
-    let page = LocalPage::load(transaction, &id, cursor).await?;
+    let order_edits: Vec<OrderEdit> = sqlx::query_as(
+        "SELECT json_extract(payload, '$.item_id') AS item, json_extract(payload, '$.after_item_id') AS anchor,
+                json_extract(payload, '$.action') = 'insert' AS insertion
+         FROM outbox WHERE kind = 'playlist_item' AND entity_id = ? AND state IN ('pending', 'acknowledged')
+           AND json_extract(payload, '$.action') IN ('insert', 'move') ORDER BY local_seq",
+    ).bind(&id).fetch_all(&mut **transaction).await.map_err(storage_error)?;
+    let pending_moves = order_edits.iter().any(|edit| !edit.insertion);
+    let page = LocalPage::load(transaction, &id, cursor, &order_edits).await?;
     let playlist = projected_playlist(transaction, &id).await?;
     if version.is_some_and(|version| version != playlist.revision) {
         return Err(AuthError::SyncConflict);
     }
-    let mut rows: Vec<PlaylistItem> = sqlx::query_scalar::<_, String>(
-        "SELECT payload FROM visible_playlist_items
+    let payloads = if pending_moves {
+        reordered_page(transaction, &id, &order_edits, page.offset).await?
+    } else {
+        sqlx::query_scalar::<_, String>(
+            "SELECT payload FROM visible_playlist_items
          WHERE json_extract(payload, '$.playlist_id') = ?
          ORDER BY sort_position, entity_id LIMIT ? OFFSET ?",
-    )
-    .bind(&id)
-    .bind(PAGE_SIZE + 1)
-    .bind(page.offset)
-    .fetch_all(&mut **transaction)
-    .await
-    .map_err(storage_error)?
-    .into_iter()
-    .map(decode)
-    .collect::<Result<_, _>>()?;
+        )
+        .bind(&id)
+        .bind(PAGE_SIZE + 1)
+        .bind(page.offset)
+        .fetch_all(&mut **transaction)
+        .await
+        .map_err(storage_error)?
+    };
+    let mut rows: Vec<PlaylistItem> = payloads.into_iter().map(decode).collect::<Result<_, _>>()?;
     let next_cursor = page.next(&mut rows);
     for (index, row) in rows.iter_mut().enumerate() {
-        if playlist.pending_insertions > 0 {
+        if pending_moves || playlist.pending_insertions > 0 {
             row.position = page.offset as u64 + index as u64;
         }
         row.recording = sqlx::query_scalar::<_, String>(
@@ -142,7 +155,56 @@ async fn load_items(
             next_cursor,
         },
         cached: true,
+        pending_moves,
     })
+}
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+struct OrderEdit {
+    item: String,
+    anchor: Option<String>,
+    insertion: bool,
+}
+
+async fn reordered_page(
+    transaction: &mut Transaction<'_, sqlx::Sqlite>,
+    id: &str,
+    edits: &[OrderEdit],
+    offset: i64,
+) -> Result<Vec<String>, AuthError> {
+    // Keep hidden removals in the order until paging. An earlier move may still refer to one.
+    let base: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM cached_entities WHERE kind = 'playlist_item'
+         AND json_extract(payload, '$.playlist_id') = ? ORDER BY json_extract(payload, '$.position'), entity_id",
+    ).bind(id).fetch_all(&mut **transaction).await.map_err(storage_error)?;
+    let mut order: Vec<&str> = base.iter().map(String::as_str).collect();
+    for edit in edits {
+        let current = order.iter().position(|id| *id == edit.item);
+        if edit.insertion {
+            if current.is_none() {
+                order.insert(0, &edit.item);
+            }
+        } else if let Some(current) = current {
+            let target = match edit.anchor.as_deref() {
+                None => 0,
+                Some(anchor) => match order.iter().position(|id| *id == anchor) {
+                    Some(index) => index + 1,
+                    None => continue,
+                },
+            };
+            order.remove(current);
+            order.insert(target - usize::from(current < target), &edit.item);
+        }
+    }
+    let mut visible: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT entity_id, payload FROM visible_playlist_items WHERE json_extract(payload, '$.playlist_id') = ?",
+    ).bind(id).fetch_all(&mut **transaction).await.map_err(storage_error)?.into_iter().collect();
+    Ok(order
+        .into_iter()
+        .filter_map(|id| visible.remove(id))
+        .skip(offset as usize)
+        .take(PAGE_SIZE as usize + 1)
+        .collect())
 }
 
 pub(super) async fn projected_playlist(
@@ -169,6 +231,7 @@ impl LocalPage {
         database: &mut Transaction<'_, sqlx::Sqlite>,
         scope: &str,
         cursor: Option<&str>,
+        order_edits: &[OrderEdit],
     ) -> Result<Self, AuthError> {
         let snapshot: String =
             sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
@@ -192,7 +255,7 @@ impl LocalPage {
         .fetch_all(&mut **database)
         .await
         .map_err(storage_error)?;
-        let projection = serde_json::to_vec(&(snapshot, scope, removals, insertions))
+        let projection = serde_json::to_vec(&(snapshot, scope, removals, insertions, order_edits))
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
         let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, &projection);
         let offset = match cursor {
@@ -473,6 +536,69 @@ mod tests {
                     .collect::<Vec<_>>(),
                 (0..13).collect::<Vec<_>>()
             );
+
+            let moved = reloaded.page.items[3].id;
+            let anchor = reloaded.page.items[1].id;
+            let move_id = Uuid::new_v4();
+            assert_eq!(
+                super::super::outbox::move_item(
+                    &state,
+                    &session,
+                    playlist,
+                    move_id,
+                    moved,
+                    Some(later_item),
+                    2
+                )
+                .await
+                .err(),
+                Some(AuthError::SyncConflict)
+            );
+            for _ in 0..2 {
+                super::super::outbox::move_item(
+                    &state,
+                    &session,
+                    playlist,
+                    move_id,
+                    moved,
+                    Some(anchor),
+                    2,
+                )
+                .await
+                .unwrap();
+            }
+            assert_eq!(
+                items(
+                    &state,
+                    &session,
+                    playlist,
+                    Some(2),
+                    reloaded.page.next_cursor.as_deref()
+                )
+                .await
+                .err(),
+                Some(AuthError::SyncConflict)
+            );
+            super::super::outbox::remove(&state, &session, playlist, Uuid::new_v4(), anchor, 2)
+                .await
+                .unwrap();
+            let state = AuthClient::new(directory.path().to_owned()).unwrap();
+            let reordered = pending_items(&state, &session, playlist, Some(2))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(reordered.pending_moves);
+            assert_eq!(
+                [reordered.page.items[0].id, reordered.page.items[1].id],
+                [inserted, moved]
+            );
+            let moves: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM outbox WHERE json_extract(payload, '$.action') = 'move'",
+            )
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(moves, 1);
 
             let offline = session.offline.take();
             assert!(list(&state, &session, None).await.is_err());

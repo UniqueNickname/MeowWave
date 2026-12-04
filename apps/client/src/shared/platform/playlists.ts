@@ -20,7 +20,7 @@ export function createPlaylist(input: { id: string; title: string }, operationId
 }
 
 export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null) {
-  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean }>('playlist_items', { playlistId, version, cursor })
+  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor })
 }
 
 export function insertPlaylistTrack(playlistId: string, operationId: string, input: {
@@ -33,6 +33,6 @@ export function removePlaylistItem(playlistId: string, operationId: string, item
   return invoke<Playlist>('playlist_remove', { playlistId, operationId, itemId, baseVersion, ...(cached ? { cached } : {}) })
 }
 
-export function movePlaylistItem(playlistId: string, operationId: string, itemId: string, afterItemId: string | null, baseVersion: number) {
-  return invoke<Playlist>('playlist_move', { playlistId, operationId, itemId, afterItemId, baseVersion })
+export function movePlaylistItem(playlistId: string, operationId: string, itemId: string, afterItemId: string | null, baseVersion: number, cached = false) {
+  return invoke<Playlist>('playlist_move', { playlistId, operationId, itemId, afterItemId, baseVersion, ...(cached ? { cached } : {}) })
 }

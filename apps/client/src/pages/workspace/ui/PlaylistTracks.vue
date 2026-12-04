@@ -21,7 +21,7 @@ const error = ref<keyof Messages>()
 const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
-const pending = new Map<string, { key: string, version: number }>()
+const pending = new Map<string, { key: string, version: number, cached: boolean }>()
 let disposed = false
 
 async function load(reset = false, minItems = 0) {
@@ -40,7 +40,7 @@ async function load(reset = false, minItems = 0) {
     items.value = reset ? loaded : [...items.value, ...loaded]
     cursor.value = page.next_cursor
     cached.value = page.cached === true
-    changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions)
+    changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
     version.value = page.playlist.revision
     emit('refreshed', page.playlist)
   } catch (reason) {
@@ -62,21 +62,20 @@ function move(index: number, direction: -1 | 1) {
 
 // An omitted anchor means remove. A null anchor moves the position to the start.
 async function edit(itemId: string, anchor?: string | null) {
-  if (editDisabled.value || version.value === null || (cached.value && anchor !== undefined)) return
+  if (editDisabled.value || version.value === null) return
   const removing = anchor === undefined
   const editId = JSON.stringify([removing ? 'remove' : 'move', itemId, anchor])
-  const operation = pending.get(editId) ?? { key: crypto.randomUUID(), version: version.value }
+  const operation = pending.get(editId) ?? { key: crypto.randomUUID(), version: version.value, cached: cached.value }
   pending.set(editId, operation)
   editing.value = true
   editError.value = undefined
   try {
     const playlist = removing
-      ? await removePlaylistItem(props.playlistId, operation.key, itemId, operation.version, cached.value)
-      : await movePlaylistItem(props.playlistId, operation.key, itemId, anchor, operation.version)
+      ? await removePlaylistItem(props.playlistId, operation.key, itemId, operation.version, operation.cached)
+      : await movePlaylistItem(props.playlistId, operation.key, itemId, anchor, operation.version, operation.cached)
     if (disposed) return
     pending.delete(editId)
     if (removing) items.value = items.value.filter(item => item.id !== itemId)
-    changesPending.value = Boolean(playlist.pending_removals || playlist.pending_insertions)
     emit('refreshed', playlist)
     await load(true, items.value.length)
   } catch (reason) {
@@ -114,7 +113,6 @@ onUnmounted(() => { disposed = true })
         </p>
         <div :class="$style.actions">
           <UiButton
-            v-if="!cached"
             variant="ghost" :disabled="editDisabled || index === 0"
             :aria-label="t('playlistMoveUp', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="move(index, -1)"
@@ -122,7 +120,6 @@ onUnmounted(() => { disposed = true })
             <ChevronUp :size="18" aria-hidden="true" />
           </UiButton>
           <UiButton
-            v-if="!cached"
             variant="ghost" :disabled="editDisabled || index === items.length - 1"
             :aria-label="t('playlistMoveDown', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="move(index, 1)"

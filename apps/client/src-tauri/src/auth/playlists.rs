@@ -72,6 +72,8 @@ pub(crate) struct PlaylistContents {
     #[serde(flatten)]
     page: ItemsPage,
     cached: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pending_moves: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -135,6 +137,7 @@ async fn read_items(
         playlist,
         page,
         cached: false,
+        pending_moves: false,
     })
 }
 
@@ -259,7 +262,22 @@ pub(crate) async fn playlist_move(
     item_id: Uuid,
     after_item_id: Option<Uuid>,
     base_version: i64,
+    cached: Option<bool>,
 ) -> Result<Playlist, AuthError> {
+    if cached == Some(true) {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        return outbox::move_item(
+            &state,
+            session,
+            playlist_id,
+            operation_id,
+            item_id,
+            after_item_id,
+            base_version,
+        )
+        .await;
+    }
     let mut input = serde_json::json!({
         "action": "move",
         "item_id": item_id,

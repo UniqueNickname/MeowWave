@@ -89,7 +89,7 @@ describe('account screen', () => {
     let resolved = false
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_removal_conflicts') return resolved ? [] : [{
-        op_id: 'removal', item_id: 'position', playlist_title: 'Desk Mix', track_title: 'Moonlit Signal', current_revision: 4,
+        op_id: 'removal', item_id: 'position', action: 'remove', playlist_title: 'Desk Mix', track_title: 'Moonlit Signal', current_revision: 4,
       }]
       if (command === 'resolve_playlist_removal') {
         resolved = true
@@ -108,6 +108,30 @@ describe('account screen', () => {
     await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
     expect(invoke).toHaveBeenCalledWith('resolve_playlist_removal', { operationId: 'removal', revision: 4 })
     expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
+  it('lets the user cancel a conflicted move without resending it against the new revision', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let resolved = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_removal_conflicts') return resolved ? [] : [{
+        op_id: 'move', item_id: 'position', action: 'move', playlist_title: 'Desk Mix', track_title: 'Moonlit Signal', current_revision: 4,
+      }]
+      if (command === 'resolve_playlist_removal') {
+        resolved = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="playlist-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Cancel move'))
+    const buttons = mount.querySelectorAll<HTMLButtonElement>(`${review} button`)
+    expect(buttons).toHaveLength(1)
+    buttons[0]!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_removal', { operationId: 'move', revision: null })
   })
 
   it('resumes library updates and honors Retry-After across online events', async () => {
@@ -297,7 +321,7 @@ describe('shared catalog', () => {
     expect(mount.querySelector('#library-new-playlist')).toBeNull()
     mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
-    expect(mount.querySelector('main [aria-label^="Move"]')).toBeNull()
+    expect(Array.from(mount.querySelectorAll<HTMLButtonElement>('main [aria-label^="Move"]'), button => button.disabled)).toEqual([true, true])
     mount.querySelector<HTMLButtonElement>('main [aria-label^="Remove"]')!.click()
     await vi.waitFor(() => expect(mount.textContent).toContain('Changes are saved on this device'))
     expect(mount.querySelector('main ol')).toBeNull()
@@ -372,6 +396,32 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({ playlistId: playlist.id, cached: true }))
     expect(mount.querySelector('main')?.textContent).toContain('Changes are saved on this device and waiting to sync.')
     expect(mount.querySelector<HTMLButtonElement>('[aria-label="Remove Moonlit Signal from playlist"]')?.disabled).toBe(true)
+  })
+
+  it('queues a move in a cached playlist and reloads the local order', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }
+    let order = ['first', 'second']
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: [playlist], next_cursor: null, cached: true }
+      if (command === 'playlist_move') {
+        order = ['second', 'first']
+        return playlist
+      }
+      if (command === 'playlist_items') return { playlist, next_cursor: null, cached: true, pending_moves: order[0] === 'second', items: order.map((id, position) => ({
+        id, position, recording_id: id, recording: { ...recording.recording, id, title: id },
+      })) }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-existing button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-existing button')!.click()
+    const move = '[aria-label="Move second up"]'
+    await vi.waitFor(() => expect(mount.querySelector(move)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(move)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main ol li')?.textContent).toContain('second'))
+    expect(invoke).toHaveBeenCalledWith('playlist_move', expect.objectContaining({ itemId: 'second', afterItemId: null, cached: true }))
+    expect(mount.querySelector('main')?.textContent).toContain('Changes are saved on this device and waiting to sync.')
   })
 
   it('moves a playlist position after refreshing a conflicting revision', async () => {

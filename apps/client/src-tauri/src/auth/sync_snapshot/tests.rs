@@ -20,6 +20,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         let items = [Uuid::new_v4(), Uuid::new_v4()];
         let operations = [Uuid::new_v4(), Uuid::new_v4()];
         let (inserted, insertion) = (Uuid::new_v4(), Uuid::new_v4());
+        let move_id = Uuid::new_v4();
+        let move_payload = json!({"action":"move","item_id":inserted});
         let insert_payload = json!({"action":"insert","item_id":inserted,"recording_id":recording});
         let (other_playlist, other_item, other_operation) =
             (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
@@ -35,6 +37,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         ]});
         let push_insert = json!({"operations":[{"op_id":insertion,"local_seq":3,"kind":"playlist_item",
             "entity_id":playlist,"base_version":3,"payload":insert_payload}]});
+        let push_move = json!({"operations":[{"op_id":move_id,"local_seq":5,"kind":"playlist_item",
+            "entity_id":playlist,"base_version":4,"payload":move_payload}]});
         let expected = [
             (first.clone(), None),
             (
@@ -52,6 +56,11 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
             (
                 push_insert,
                 Some(json!({"receipts":[{"op_id":insertion,"version":4,"status":"duplicate"}]})),
+            ),
+            (push_move.clone(), None),
+            (
+                push_move,
+                Some(json!({"receipts":[{"op_id":move_id,"version":5,"status":"duplicate"}]})),
             ),
         ];
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
@@ -94,6 +103,9 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
             .bind(other_operation.to_string()).bind(other_playlist.to_string())
             .bind(json!({"action":"remove","item_id":other_item}).to_string())
             .execute(&mut cache.database).await.unwrap();
+        sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
+            .bind(move_id.to_string()).bind(playlist.to_string()).bind(move_payload.to_string())
+            .execute(&mut cache.database).await.unwrap();
         cache.stage(base).await.unwrap();
         cache.publish("before").await.unwrap();
         let worker = std::thread::spawn(move || {
@@ -124,8 +136,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             }
-            let latest = json!({"items":[{"seq":4,"scope":"personal","kind":"playlist","entity_id":playlist,"version":4,
-                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":4,"item_count":1}}],
+            let latest = json!({"items":[{"seq":5,"scope":"personal","kind":"playlist","entity_id":playlist,"version":5,
+                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":5,"item_count":1}}],
                 "has_more":false,"next_cursor":"after"});
             for (status, body) in [
                 (
@@ -155,7 +167,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                 .next()
                 .unwrap()
                 .unwrap()
-                .starts_with(&format!("GET /v1/me/playlists/{playlist}/items?version=4")));
+                .starts_with(&format!("GET /v1/me/playlists/{playlist}/items?version=5")));
             for line in lines {
                 if line.unwrap().is_empty() {
                     break;
@@ -174,7 +186,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!(pending, 4);
+        assert_eq!(pending, 5);
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServerUnreachable)
@@ -189,12 +201,16 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         assert_eq!(pending_insert, 1);
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServerUnreachable)
+        );
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServiceUnavailable)
         );
         let (acknowledged, visible): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
         ).fetch_one(&mut cache.database).await.unwrap();
-        assert_eq!((acknowledged, visible), (3, 1));
+        assert_eq!((acknowledged, visible), (4, 1));
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::OutboxConflict)

@@ -39,6 +39,8 @@
   "syncCancelRemoval": "Cancel removal",
   "syncCancelInsertion": "Cancel addition",
   "syncInsertionConflict": "Could not sync this addition. To try again, cancel it and add the track again.",
+  "syncCancelMove": "Cancel move",
+  "syncMoveConflict": "Could not sync this move. Cancel it to reorder the updated playlist.",
   "syncReviewFailed": "Could not review the changes. Update the local library and try again.",
   "syncSnapshotStorage": "Could not save the local library on this device.",
   "syncSnapshotTooLarge": "The library is too large to download as a snapshot.",

@@ -7,7 +7,7 @@ export function updateLibrarySnapshot(operationId: string): Promise<void> {
 export interface PlaylistRemovalConflict {
   op_id: string
   item_id: string
-  action: 'insert' | 'remove'
+  action: 'insert' | 'move' | 'remove'
   playlist_id: string
   playlist_title: string | null
   track_title: string | null

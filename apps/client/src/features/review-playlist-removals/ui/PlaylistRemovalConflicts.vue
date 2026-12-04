@@ -59,19 +59,22 @@ watch(() => props.refreshKey, load, { immediate: true })
         <p v-if="conflict.action === 'insert'" :class="$style.muted">
           {{ t('syncInsertionConflict') }}
         </p>
+        <p v-else-if="conflict.action === 'move'" :class="$style.muted">
+          {{ t('syncMoveConflict') }}
+        </p>
         <p v-else-if="conflict.current_revision !== null" :class="$style.muted">
           {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
         </p>
         <div :class="$style.actions">
           <UiButton
-            v-if="conflict.action !== 'insert' && conflict.current_revision !== null"
+            v-if="conflict.action === 'remove' && conflict.current_revision !== null"
             :disabled="disabled || resolving"
             @click="resolve(conflict.op_id, conflict.current_revision)"
           >
             {{ t('syncConfirmRemoval') }}
           </UiButton>
           <UiButton variant="ghost" :disabled="disabled || resolving" @click="resolve(conflict.op_id, null)">
-            {{ t(conflict.action === 'insert' ? 'syncCancelInsertion' : 'syncCancelRemoval') }}
+            {{ t(conflict.action === 'insert' ? 'syncCancelInsertion' : conflict.action === 'move' ? 'syncCancelMove' : 'syncCancelRemoval') }}
           </UiButton>
         </div>
       </li>
