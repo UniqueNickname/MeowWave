@@ -6,7 +6,7 @@
 
 Ошибки: 400 `VALIDATION_FAILED`, 401 `AUTH_INVALID_CREDENTIALS/AUTH_SESSION_EXPIRED`, 403 `AUTH_FORBIDDEN`, 404 `PLAYLIST_NOT_FOUND/TRACK_NOT_FOUND`, 409 `SYNC_CONFLICT/IDEMPOTENCY_MISMATCH`, 410 `CURSOR_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED`, 503 `SERVICE_UNAVAILABLE`. Внешняя запись с отсутствующим источником допустима, приложение переводит это в `TRACK_SOURCE_UNAVAILABLE`. Клиент сам локализует code и safe params. Ошибки отдельной операции batch не превращают весь HTTP-ответ в 409.
 
-При выдаче приглашения тот же `Idempotency-Key` возвращает исходный код в течение 60 секунд, пока не истёк срок приглашения. Более поздний повтор возвращает 409 `AUTH_INVITE_ALREADY_ISSUED`.
+При выдаче приглашения тот же `Idempotency-Key` возвращает исходный код в течение 60 секунд, пока приглашение активно. После использования приглашения или окончания окна повтор возвращает 409 `AUTH_INVITE_ALREADY_ISSUED`. Конфликт имени при регистрации возвращает 409 `AUTH_USERNAME_TAKEN` и сохраняет действие приглашения.
 
 | Маршрут | Область | Назначение | Тело → ответ |
 |---|---|---|---|

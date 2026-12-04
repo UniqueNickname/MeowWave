@@ -3,7 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use argon2::{password_hash::PasswordHasher, Argon2};
 use icu_casemap::CaseMapper;
 use icu_normalizer::ComposingNormalizer;
-use sqlx::SqlitePool;
+use sqlx::{SqliteExecutor, SqlitePool};
 use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -13,6 +13,7 @@ mod login;
 mod offline_grant;
 mod rate_limit;
 mod refresh;
+mod registration;
 mod sealed_response;
 mod session;
 
@@ -89,13 +90,9 @@ pub async fn bootstrap_admin(
         return Err(BootstrapError::AlreadyInitialized);
     }
 
-    sqlx::query(
-        "INSERT INTO preferences (user_id, data, privacy, version) VALUES (?, '{}', '{}', 1)",
-    )
-    .bind(&id)
-    .execute(&mut *transaction)
-    .await
-    .map_err(|_| BootstrapError::Storage)?;
+    create_preferences(&mut *transaction, &id)
+        .await
+        .map_err(|_| BootstrapError::Storage)?;
     sqlx::query(
         "INSERT INTO audit_log (id, actor_id, action, target_kind, target_id, request_id, outcome, created_at)
          VALUES (?1, ?2, 'bootstrap_admin', 'user', ?2, ?3, 'success', ?4)",
@@ -111,6 +108,19 @@ pub async fn bootstrap_admin(
         .commit()
         .await
         .map_err(|_| BootstrapError::Storage)
+}
+
+async fn create_preferences<'e>(
+    database: impl SqliteExecutor<'e>,
+    user_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO preferences (user_id, data, privacy, version) VALUES (?, '{}', '{}', 1)",
+    )
+    .bind(user_id)
+    .execute(database)
+    .await?;
+    Ok(())
 }
 
 fn normalize_username(username: &str) -> Option<(String, String)> {

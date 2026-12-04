@@ -21,9 +21,9 @@ use chacha20poly1305::XChaCha20Poly1305;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -33,6 +33,7 @@ use super::{
     offline_grant::OfflineGrant,
     rate_limit::LoginAttempts,
     refresh::refresh,
+    registration::register,
     session::{current_user, logout},
     valid_password, User,
 };
@@ -50,6 +51,27 @@ pub(super) struct AuthState {
     dummy_hash: Arc<str>,
 }
 
+impl AuthState {
+    pub(super) fn record_attempt(
+        &self,
+        source: IpAddr,
+        username_key: &str,
+    ) -> Result<(), AuthFailure> {
+        self.attempts
+            .lock()
+            .map_err(|_| AuthFailure::Unavailable)?
+            .record(source, username_key)
+            .map_err(AuthFailure::RateLimited)
+    }
+
+    pub(super) fn reserve_password_check(&self) -> Result<OwnedSemaphorePermit, AuthFailure> {
+        self.checks
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AuthFailure::Unavailable)
+    }
+}
+
 pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
     let grant = OfflineGrant::open(signing_key_path)?;
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
@@ -65,6 +87,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
 
     Ok(Router::new()
         .route("/v1/auth/login", post(login))
+        .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
         .route("/v1/me", get(current_user))
@@ -91,10 +114,18 @@ struct Login {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Device {
-    id: Uuid,
+pub(super) struct Device {
+    pub(super) id: Uuid,
     name: String,
     platform: Platform,
+}
+
+impl Device {
+    pub(super) fn is_valid(&self) -> bool {
+        (1..=128).contains(&self.name.chars().count())
+            && !self.name.trim().is_empty()
+            && !self.name.chars().any(char::is_control)
+    }
 }
 
 #[derive(Deserialize)]
@@ -127,6 +158,7 @@ pub(super) enum AuthFailure {
     Forbidden,
     Conflict,
     InviteAlreadyIssued,
+    UsernameTaken,
     RateLimited(u64),
     Unavailable,
 }
@@ -146,6 +178,7 @@ impl IntoResponse for AuthFailure {
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
+            Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
             Self::RateLimited(delay) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "RATE_LIMIT_EXCEEDED",
@@ -197,20 +230,10 @@ async fn login(
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     let (_, username_key) = normalize_username(&input.username).ok_or(AuthFailure::Validation)?;
     let password = Zeroizing::new(input.password);
-    if !valid_password(&password)
-        || !(1..=128).contains(&input.device.name.chars().count())
-        || input.device.name.trim().is_empty()
-        || input.device.name.chars().any(char::is_control)
-    {
+    if !valid_password(&password) || !input.device.is_valid() {
         return Err(AuthFailure::Validation);
     }
-
-    state
-        .attempts
-        .lock()
-        .map_err(|_| AuthFailure::Unavailable)?
-        .record(source, &username_key)
-        .map_err(AuthFailure::RateLimited)?;
+    state.record_attempt(source, &username_key)?;
 
     let account: Option<Account> = sqlx::query_as(
         "SELECT id, username, password_hash, role, status, version FROM users WHERE username_key = ?",
@@ -222,11 +245,7 @@ async fn login(
         Some(account) => Arc::from(account.password_hash.as_str()),
         None => state.dummy_hash.clone(),
     };
-    let permit = state
-        .checks
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| AuthFailure::Unavailable)?;
+    let permit = state.reserve_password_check()?;
     let verified = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         PasswordHash::new(&hash).is_ok_and(|hash| {
@@ -249,12 +268,8 @@ async fn start_session(
     device: Device,
 ) -> Result<Response, AuthFailure> {
     let user = &account.user;
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let refresh_expires_at = now + REFRESH_TTL_MS;
-    let issued = IssuedSession::new(state, user, device.id, now, refresh_expires_at)?;
-
-    let device_id = device.id.to_string();
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let current: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND version = ? AND status = ? AND role = ?)",
     )
@@ -269,6 +284,20 @@ async fn start_session(
         return Err(AuthFailure::Credentials);
     }
 
+    let issued = IssuedSession::initial(state, user, device.id, now)?;
+    store_device_session(&mut transaction, user, device, now, &issued).await?;
+    transaction.commit().await?;
+    Ok(issued.into_response())
+}
+
+pub(super) async fn store_device_session(
+    connection: &mut SqliteConnection,
+    user: &User,
+    device: Device,
+    now: i64,
+    issued: &IssuedSession,
+) -> Result<(), AuthFailure> {
+    let device_id = device.id.to_string();
     let device_result = sqlx::query(
         "INSERT INTO devices (id, user_id, name, platform, last_seen) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen
@@ -279,7 +308,7 @@ async fn start_session(
     .bind(device.name)
     .bind(device.platform.as_str())
     .bind(now)
-    .execute(&mut *transaction)
+    .execute(&mut *connection)
     .await?;
     if device_result.rows_affected() == 0 {
         return Err(AuthFailure::Forbidden);
@@ -289,7 +318,7 @@ async fn start_session(
         .bind(now)
         .bind(&user.id)
         .bind(&device_id)
-        .execute(&mut *transaction)
+        .execute(&mut *connection)
         .await?;
     sqlx::query(
         "INSERT INTO sessions (id, user_id, device_id, access_hash, refresh_hash, expires_at, access_expires_at)
@@ -300,22 +329,31 @@ async fn start_session(
     .bind(device_id)
     .bind(&issued.access_hash)
     .bind(&issued.refresh_hash)
-    .bind(refresh_expires_at)
+    .bind(issued.refresh_expires_at)
     .bind(issued.access_expires_at)
-    .execute(&mut *transaction)
+    .execute(connection)
     .await?;
-    transaction.commit().await?;
-    Ok(issued.into_response())
+    Ok(())
 }
 
 pub(super) struct IssuedSession {
     pub(super) access_hash: Vec<u8>,
     pub(super) refresh_hash: Vec<u8>,
     pub(super) access_expires_at: i64,
+    refresh_expires_at: i64,
     pub(super) body: serde_json::Value,
 }
 
 impl IssuedSession {
+    pub(super) fn initial(
+        state: &AuthState,
+        user: &User,
+        device_id: Uuid,
+        now: i64,
+    ) -> Result<Self, AuthFailure> {
+        Self::new(state, user, device_id, now, now + REFRESH_TTL_MS)
+    }
+
     pub(super) fn new(
         state: &AuthState,
         user: &User,
@@ -338,6 +376,7 @@ impl IssuedSession {
             access_hash: token_hash(&access_token),
             refresh_hash: token_hash(&refresh_token),
             access_expires_at,
+            refresh_expires_at,
             body,
         })
     }
