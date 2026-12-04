@@ -11,8 +11,18 @@ use zeroize::Zeroizing;
 mod login;
 mod offline_grant;
 mod rate_limit;
+mod session;
 
 pub use login::auth_router;
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+struct User {
+    id: String,
+    username: String,
+    role: String,
+    status: String,
+    version: i64,
+}
 
 #[derive(Debug, Error)]
 pub enum BootstrapError {

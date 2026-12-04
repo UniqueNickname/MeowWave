@@ -1,0 +1,87 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{ConnectInfo, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+
+use super::{
+    login::{local_peer, AuthFailure, AuthState},
+    now_ms, User,
+};
+
+#[derive(sqlx::FromRow)]
+struct Session {
+    session_id: String,
+    #[sqlx(flatten)]
+    user: User,
+}
+
+pub(super) async fn current_user(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(&state.database, &headers, now).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(session.user)).into_response())
+}
+
+pub(super) async fn logout(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(&state.database, &headers, now).await?;
+    sqlx::query("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+        .bind(now)
+        .bind(session.session_id)
+        .execute(&state.database)
+        .await?;
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::CACHE_CONTROL, "no-store")],
+    )
+        .into_response())
+}
+
+async fn authenticate(
+    database: &SqlitePool,
+    headers: &HeaderMap,
+    now: i64,
+) -> Result<Session, AuthFailure> {
+    let token = bearer_token(headers).ok_or(AuthFailure::Expired)?;
+    sqlx::query_as(
+        "SELECT s.id AS session_id, u.id, u.username, u.role, u.status, u.version
+         FROM sessions s
+         JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
+         JOIN users u ON u.id = s.user_id
+         WHERE s.access_hash = ? AND s.access_expires_at > ? AND s.expires_at > ?
+           AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'",
+    )
+    .bind(Sha256::digest(token.as_bytes()).to_vec())
+    .bind(now)
+    .bind(now)
+    .fetch_optional(database)
+    .await?
+    .ok_or(AuthFailure::Expired)
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let (scheme, token) = values.next()?.to_str().ok()?.split_once(' ')?;
+    (values.next().is_none()
+        && scheme.eq_ignore_ascii_case("Bearer")
+        && token.len() == 43
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
+    .then_some(token)
+}

@@ -1,6 +1,6 @@
 use std::{
     io,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -13,7 +13,7 @@ use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -27,15 +27,18 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    normalize_username, now_ms, offline_grant::OfflineGrant, rate_limit::LoginAttempts,
-    valid_password,
+    normalize_username, now_ms,
+    offline_grant::OfflineGrant,
+    rate_limit::LoginAttempts,
+    session::{current_user, logout},
+    valid_password, User,
 };
 
 const ACCESS_TTL_MS: i64 = 15 * 60 * 1000;
 const REFRESH_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-struct AuthState {
-    database: SqlitePool,
+pub(super) struct AuthState {
+    pub(super) database: SqlitePool,
     grant: OfflineGrant,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
@@ -55,6 +58,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
 
     Ok(Router::new()
         .route("/v1/auth/login", post(login))
+        .route("/v1/auth/logout", post(logout))
+        .route("/v1/me", get(current_user))
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
@@ -99,17 +104,15 @@ impl Platform {
 
 #[derive(sqlx::FromRow)]
 struct Account {
-    id: String,
-    username: String,
+    #[sqlx(flatten)]
+    user: User,
     password_hash: String,
-    role: String,
-    status: String,
-    version: i64,
 }
 
-enum AuthFailure {
+pub(super) enum AuthFailure {
     Validation,
     Credentials,
+    Expired,
     Forbidden,
     RateLimited(u64),
     Unavailable,
@@ -126,6 +129,7 @@ impl IntoResponse for AuthFailure {
         let (status, code, retry_after) = match self {
             Self::Validation => (StatusCode::BAD_REQUEST, "VALIDATION_FAILED", None),
             Self::Credentials => (StatusCode::UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", None),
+            Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
             Self::RateLimited(delay) => (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -142,7 +146,7 @@ impl IntoResponse for AuthFailure {
         if status.is_server_error() {
             eprintln!(
                 "{}",
-                json!({ "operation": "login", "code": code, "request_id": request_id })
+                json!({ "operation": "auth", "code": code, "request_id": request_id })
             );
         }
         let mut response = (
@@ -160,6 +164,11 @@ impl IntoResponse for AuthFailure {
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
+        if matches!(self, Self::Expired) {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
         response
     }
 }
@@ -169,11 +178,7 @@ async fn login(
     State(state): State<Arc<AuthState>>,
     input: Result<Json<Login>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
-    let source = source.ip().to_canonical();
-    if !source.is_loopback() {
-        return Err(AuthFailure::Forbidden);
-    }
-
+    let source = local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     let (_, username_key) = normalize_username(&input.username).ok_or(AuthFailure::Validation)?;
     let password = Zeroizing::new(input.password);
@@ -218,7 +223,7 @@ async fn login(
     .await
     .map_err(|_| AuthFailure::Unavailable)?;
     let account = account
-        .filter(|account| verified && account.status != "blocked")
+        .filter(|account| verified && account.user.status != "blocked")
         .ok_or(AuthFailure::Credentials)?;
     start_session(&state, &account, input.device).await
 }
@@ -228,6 +233,7 @@ async fn start_session(
     account: &Account,
     device: Device,
 ) -> Result<Response, AuthFailure> {
+    let user = &account.user;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let access_expires_at = now + ACCESS_TTL_MS;
     let refresh_expires_at = now + REFRESH_TTL_MS;
@@ -238,14 +244,8 @@ async fn start_session(
         "refresh_token": &*refresh_token,
         "expires_at": iso_time(access_expires_at)?,
         "refresh_expires_at": iso_time(refresh_expires_at)?,
-        "user": {
-            "id": account.id,
-            "username": account.username,
-            "role": account.role,
-            "status": account.status,
-            "version": account.version,
-        },
-        "offline_grant": state.grant.issue(&account.id, device.id, now, account.status == "active"),
+        "user": user,
+        "offline_grant": state.grant.issue(&user.id, device.id, now, user.status == "active"),
     }));
 
     let device_id = device.id.to_string();
@@ -253,11 +253,11 @@ async fn start_session(
     let current: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND version = ? AND status = ? AND role = ?)",
     )
-    .bind(&account.id)
+    .bind(&user.id)
     .bind(&account.password_hash)
-    .bind(account.version)
-    .bind(&account.status)
-    .bind(&account.role)
+    .bind(user.version)
+    .bind(&user.status)
+    .bind(&user.role)
     .fetch_one(&mut *transaction)
     .await?;
     if !current {
@@ -270,7 +270,7 @@ async fn start_session(
          WHERE devices.user_id = excluded.user_id AND devices.platform = excluded.platform AND devices.revoked_at IS NULL",
     )
     .bind(&device_id)
-    .bind(&account.id)
+    .bind(&user.id)
     .bind(device.name)
     .bind(device.platform.as_str())
     .bind(now)
@@ -282,7 +282,7 @@ async fn start_session(
 
     sqlx::query("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL")
         .bind(now)
-        .bind(&account.id)
+        .bind(&user.id)
         .bind(&device_id)
         .execute(&mut *transaction)
         .await?;
@@ -291,7 +291,7 @@ async fn start_session(
          VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(Uuid::new_v4().to_string())
-    .bind(&account.id)
+    .bind(&user.id)
     .bind(device_id)
     .bind(Sha256::digest(access_token.as_bytes()).to_vec())
     .bind(Sha256::digest(refresh_token.as_bytes()).to_vec())
@@ -301,6 +301,11 @@ async fn start_session(
     .await?;
     transaction.commit().await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], response).into_response())
+}
+
+pub(super) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {
+    let ip = address.ip().to_canonical();
+    ip.is_loopback().then_some(ip).ok_or(AuthFailure::Forbidden)
 }
 
 fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
