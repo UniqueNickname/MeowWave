@@ -10,6 +10,7 @@ defineProps<{
   view: CatalogView
   items: CatalogEntry[]
   cursor: string | null
+  cached: boolean
   loading: boolean
   error?: keyof Messages
   canAddToPlaylist: boolean
@@ -41,6 +42,9 @@ const filters = [
     <h2 v-else>
       {{ t('catalogRecent') }}
     </h2>
+    <p v-if="cached" role="status" :class="$style.feedback">
+      {{ t('catalogCached') }}
+    </p>
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
         <CatalogRow :entry="item" />

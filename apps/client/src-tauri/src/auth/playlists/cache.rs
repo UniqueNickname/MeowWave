@@ -1,5 +1,5 @@
 use serde::de::DeserializeOwned;
-use sqlx::{Connection, SqliteConnection, Transaction};
+use sqlx::{Connection, Transaction};
 
 use super::{
     AuthClient, AuthError, ItemsPage, Playlist, PlaylistContents, PlaylistItem, PlaylistPage, Uuid,
@@ -9,6 +9,8 @@ use crate::auth::{
     sync_snapshot::{open_database, profile_path},
     Session,
 };
+
+pub(super) use crate::auth::sync_snapshot::open_offline_database as open;
 
 const PREFIX: &str = "cache:";
 
@@ -151,27 +153,6 @@ pub(super) async fn projected_playlist(
             .map_err(storage_error)?
             .ok_or(AuthError::PlaylistNotFound)?,
     )
-}
-
-pub(super) async fn open(
-    state: &AuthClient,
-    session: &Session,
-) -> Result<SqliteConnection, AuthError> {
-    if !session.can_read_offline() {
-        return Err(if session.offline.is_some() {
-            AuthError::AuthSessionExpired
-        } else {
-            AuthError::ServerUnreachable
-        });
-    }
-    let path = profile_path(&state.data_root, &session.origin, session.user.id);
-    if !path
-        .try_exists()
-        .map_err(|_| AuthError::SyncStorageUnavailable)?
-    {
-        return Err(AuthError::ServerUnreachable);
-    }
-    open_database(&path).await
 }
 
 struct LocalPage {

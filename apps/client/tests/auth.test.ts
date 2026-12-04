@@ -514,6 +514,30 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
   })
 
+  it('labels cached recordings and restarts paging when the local copy changes', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const latest = { ...recording, recording: { ...recording.recording, id: 'latest', title: 'Moon at Dawn' } }
+    let updated = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { cursor } = args as { cursor: string | null }
+      if (cursor) {
+        updated = true
+        // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
+        return Promise.reject('SYNC_CONFLICT')
+      }
+      return updated
+        ? { items: [latest], next_cursor: null, cached: true }
+        : { items: [recording], next_cursor: 'catalog-cache:old', cached: true }
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.'))
+    expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal')
+    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+  })
+
   it('ignores a late response from a superseded search', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     let finishFirst!: (result: unknown) => void

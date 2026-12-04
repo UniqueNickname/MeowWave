@@ -39,6 +39,27 @@ pub(super) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
     Ok(database)
 }
 
+pub(super) async fn open_offline_database(
+    state: &AuthClient,
+    session: &Session,
+) -> Result<SqliteConnection, AuthError> {
+    if !session.can_read_offline() {
+        return Err(if session.offline.is_some() {
+            AuthError::AuthSessionExpired
+        } else {
+            AuthError::ServerUnreachable
+        });
+    }
+    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Err(AuthError::ServerUnreachable);
+    }
+    open_database(&path).await
+}
+
 #[derive(Deserialize)]
 struct Snapshot {
     id: Uuid,

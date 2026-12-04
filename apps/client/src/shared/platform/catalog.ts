@@ -11,6 +11,7 @@ export type CatalogEntry = { kind: 'recording'; recording: CatalogTrack } | { ki
 interface CatalogPage {
   items: CatalogEntry[]
   next_cursor: string | null
+  cached: boolean
 }
 
 export function readCatalogPage(view: CatalogView, cursor: string | null): Promise<CatalogPage> {

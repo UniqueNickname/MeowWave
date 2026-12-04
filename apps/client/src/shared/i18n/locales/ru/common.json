@@ -89,6 +89,7 @@
   "playlistItemCount": "Треков {count}",
   "playlistLoading": "Загружаем плейлисты…",
   "playlistCached": "Показана локальная копия.",
+  "catalogCached": "Показана локальная копия.",
   "playlistChangesPending": "Изменения сохранены на этом устройстве и ждут синхронизации.",
   "playlistReload": "Проверить обновления",
   "playlistLoadError": "Не удалось загрузить плейлисты.",

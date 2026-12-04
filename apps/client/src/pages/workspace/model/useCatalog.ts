@@ -1,12 +1,13 @@
 import type { Messages } from '../../../shared/i18n'
-import type {CatalogEntry, CatalogView} from '../../../shared/platform';
+import type { CatalogEntry, CatalogView } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
-import {   readCatalogPage } from '../../../shared/platform'
+import { readCatalogPage } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void) {
   const view = ref<CatalogView>({ kind: 'recent' })
   const items = ref<CatalogEntry[]>([])
   const cursor = ref<string | null>(null)
+  const cached = ref(false)
   const loading = ref(false)
   const error = ref<keyof Messages>()
   let generation = 0
@@ -23,9 +24,12 @@ export function useCatalog(onExpired: () => void) {
       if (request !== generation) return
       items.value.push(...page.items)
       cursor.value = page.next_cursor
+      cached.value = page.cached === true
     } catch (reason) {
       if (request !== generation) return
-      if (reason === 'AUTH_SESSION_EXPIRED') {
+      if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {
+        show(view.value)
+      } else if (reason === 'AUTH_SESSION_EXPIRED') {
         error.value = 'authExpired'
         onExpired()
       } else {
@@ -43,9 +47,10 @@ export function useCatalog(onExpired: () => void) {
     view.value = next
     items.value = []
     cursor.value = null
+    cached.value = false
     loading.value = false
     void load()
   }
 
-  return { view, items, cursor, loading, error, load, show }
+  return { view, items, cursor, cached, loading, error, load, show }
 }

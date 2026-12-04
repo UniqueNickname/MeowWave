@@ -1,11 +1,17 @@
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
+use sqlx::Connection;
 use tauri::State;
 use uuid::Uuid;
 
-use super::{api::send_json_bounded, endpoint, AuthClient, AuthError};
+use super::{
+    api::send_json_bounded, endpoint, sync_snapshot::open_offline_database, AuthClient, AuthError,
+    Session,
+};
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
+const PAGE_SIZE: i64 = 10;
+const LOCAL_PREFIX: &str = "catalog-cache:";
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -51,6 +57,8 @@ pub(crate) enum CatalogEntry {
 pub(crate) struct CatalogPage<T> {
     items: Vec<T>,
     next_cursor: Option<String>,
+    #[serde(skip_deserializing)]
+    cached: bool,
 }
 
 #[tauri::command]
@@ -59,16 +67,108 @@ pub(crate) async fn catalog_page(
     view: CatalogView,
     cursor: Option<String>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    read_page(&state, view, cursor.as_deref()).await
+}
+
+async fn read_page(
+    state: &AuthClient,
+    view: CatalogView,
+    cursor: Option<&str>,
+) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    let url = page_url(&session.origin, &view, cursor.as_deref())?;
-    match fetch_page(&state.http, &view, &url, &session.access).await {
+    let url = page_url(&session.origin, &view, cursor)?;
+    if let Some(local) = cursor.and_then(|cursor| cursor.strip_prefix(LOCAL_PREFIX)) {
+        if !matches!(view, CatalogView::Recent) {
+            return Err(AuthError::ValidationFailed);
+        }
+        return cached_recent(state, session, Some(local)).await;
+    }
+    let result = match fetch_page(&state.http, &view, &url, &session.access).await {
         Err(AuthError::AuthSessionExpired) => {
-            session.rotate(&state.http, &state.data_root).await?;
-            fetch_page(&state.http, &view, &url, &session.access).await
+            match session.rotate(&state.http, &state.data_root).await {
+                Ok(()) => fetch_page(&state.http, &view, &url, &session.access).await,
+                Err(error) => Err(error),
+            }
         }
         result => result,
+    };
+    if matches!(
+        result,
+        Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden)
+    ) {
+        session.revoke_offline(&state.data_root)?;
     }
+    if matches!(view, CatalogView::Recent)
+        && cursor.is_none()
+        && result.as_ref().is_err_and(|error| error.is_unavailable())
+    {
+        return cached_recent(state, session, None).await;
+    }
+    result
+}
+
+async fn cached_recent(
+    state: &AuthClient,
+    session: &Session,
+    cursor: Option<&str>,
+) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    let mut database = open_offline_database(state, session).await?;
+    let storage_error = |_| AuthError::SyncStorageUnavailable;
+    let mut transaction = database.begin().await.map_err(storage_error)?;
+    let snapshot: String =
+        sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(storage_error)?
+            .ok_or(AuthError::ServerUnreachable)?;
+    let tag = Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!(
+            "recent\0{}\0{}\0{snapshot}",
+            session.origin, session.user.id
+        )
+        .as_bytes(),
+    );
+    let offset = if let Some(cursor) = cursor {
+        let (version, offset) = cursor.split_once(':').ok_or(AuthError::ValidationFailed)?;
+        if Uuid::parse_str(version).ok() != Some(tag) {
+            return Err(AuthError::SyncConflict);
+        }
+        offset
+            .parse::<i64>()
+            .ok()
+            .filter(|offset| *offset > 0)
+            .ok_or(AuthError::ValidationFailed)?
+    } else {
+        0
+    };
+    let mut items = sqlx::query_scalar::<_, String>(
+        "SELECT payload FROM cached_entities WHERE kind = 'recording'
+         ORDER BY unixepoch(json_extract(payload, '$.added_at'), 'subsec') DESC, entity_id DESC
+         LIMIT ? OFFSET ?",
+    )
+    .bind(PAGE_SIZE + 1)
+    .bind(offset)
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(storage_error)?;
+    let next_cursor = (items.len() > PAGE_SIZE as usize)
+        .then(|| format!("{LOCAL_PREFIX}{tag}:{}", offset + PAGE_SIZE));
+    items.truncate(PAGE_SIZE as usize);
+    let items = items
+        .into_iter()
+        .map(|payload| {
+            serde_json::from_str(&payload)
+                .map(|recording| CatalogEntry::Recording { recording })
+                .map_err(|_| AuthError::SyncStorageUnavailable)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(CatalogPage {
+        items,
+        next_cursor,
+        cached: true,
+    })
 }
 
 fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
@@ -94,7 +194,8 @@ fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url,
             url
         }
     };
-    url.query_pairs_mut().append_pair("limit", "10");
+    url.query_pairs_mut()
+        .append_pair("limit", &PAGE_SIZE.to_string());
     if let Some(cursor) = cursor {
         url.query_pairs_mut().append_pair("cursor", cursor);
     }
@@ -119,6 +220,7 @@ async fn fetch_page(
                     .map(|recording| CatalogEntry::Recording { recording })
                     .collect(),
                 next_cursor: page.next_cursor,
+                cached: false,
             })
         }
         CatalogView::Search { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
@@ -128,6 +230,112 @@ async fn fetch_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recent_recordings_use_only_the_verified_local_snapshot_when_offline() {
+        use crate::auth::{
+            offline::tests::signed_grant,
+            sync_snapshot::{open_database, profile_path},
+            OfflineAccess, Role, Session, Status, User,
+        };
+        use std::{net::TcpListener, time::SystemTime};
+        use zeroize::Zeroizing;
+
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let state = AuthClient::new(directory.path().to_owned()).unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let origin =
+                Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+            drop(listener);
+            let mut session = Session {
+                origin: origin.clone(),
+                device: Uuid::new_v4(),
+                access: Zeroizing::new(String::new()),
+                refresh: Zeroizing::new(String::new()),
+                pending_refresh: None,
+                offline: None,
+                user: User {
+                    id: Uuid::new_v4(),
+                    username: "test".into(),
+                    role: Role::User,
+                    status: Status::Active,
+                    version: 1,
+                },
+            };
+            let now = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs();
+            let grant = signed_grant(session.user.id, session.device, now, now + 60, 1);
+            session.offline =
+                OfflineAccess::from_reply(None, Some(grant), session.user.id, session.device);
+            let mut database =
+                open_database(&profile_path(directory.path(), &origin, session.user.id))
+                    .await
+                    .unwrap();
+            sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 10)
+                         INSERT INTO cached_entities
+                         SELECT 'recording', id, 1, json_object('id', id, 'title', 'Track ' || i,
+                             'artists', json_array(), 'version_kind', 'original', 'added_at',
+                             CASE WHEN i = 0 THEN '2026-01-01T00:00:00.001Z' ELSE '2026-01-01T00:00:00Z' END)
+                         FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS id FROM n)")
+                .execute(&mut database).await.unwrap();
+            sqlx::query("INSERT INTO sync_state VALUES ('library', 'first', 0)")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            *state.session.lock().await = Some(session);
+
+            let first = read_page(&state, CatalogView::Recent, None).await.unwrap();
+            assert!(first.cached);
+            let titles = |page: CatalogPage<CatalogEntry>| {
+                page.items
+                    .into_iter()
+                    .map(|entry| match entry {
+                        CatalogEntry::Recording { recording } => recording.title,
+                        CatalogEntry::Artist { .. } => panic!("expected recording"),
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let cursor = first.next_cursor.clone().unwrap();
+            assert_eq!(
+                titles(first),
+                [0, 10, 9, 8, 7, 6, 5, 4, 3, 2].map(|i| format!("Track {i}"))
+            );
+            let last = read_page(&state, CatalogView::Recent, Some(&cursor))
+                .await
+                .unwrap();
+            assert!(last.next_cursor.is_none());
+            assert_eq!(titles(last), ["Track 1"]);
+            let search = CatalogView::Search {
+                query: "Track".into(),
+                filter: None,
+            };
+            assert_eq!(
+                read_page(&state, search, Some(&cursor)).await.err(),
+                Some(AuthError::ValidationFailed)
+            );
+            sqlx::query("UPDATE sync_state SET cursor = 'second'")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(
+                read_page(&state, CatalogView::Recent, Some(&cursor))
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
+            {
+                let mut current = state.session.lock().await;
+                let session = current.as_mut().unwrap();
+                let expired = signed_grant(session.user.id, session.device, now - 60, now - 1, 1);
+                session.offline =
+                    OfflineAccess::from_reply(None, Some(expired), session.user.id, session.device);
+            }
+            assert_eq!(
+                read_page(&state, CatalogView::Recent, None).await.err(),
+                Some(AuthError::AuthSessionExpired)
+            );
+        });
+    }
 
     #[test]
     fn keeps_search_terms_and_cursors_inside_their_query_parameters() {

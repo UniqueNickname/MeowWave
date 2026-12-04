@@ -89,6 +89,7 @@
   "playlistItemCount": "Tracks {count}",
   "playlistLoading": "Loading playlists…",
   "playlistCached": "Showing the local copy.",
+  "catalogCached": "Showing the local copy.",
   "playlistChangesPending": "Changes are saved on this device and waiting to sync.",
   "playlistReload": "Check for updates",
   "playlistLoadError": "Could not load playlists.",
