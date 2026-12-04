@@ -22,7 +22,7 @@ use crate::auth::{
 };
 mod items;
 
-const SELECT_PLAYLIST: &str = "
+pub(crate) const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision,
            (SELECT count(*) FROM playlist_items i
             WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL) AS item_count
@@ -46,12 +46,12 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
-struct Playlist {
-    id: String,
+pub(crate) struct Playlist {
+    pub(crate) id: String,
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
-    revision: i64,
+    pub(crate) revision: i64,
     item_count: i64,
 }
 

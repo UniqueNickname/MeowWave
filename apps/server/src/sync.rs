@@ -4,16 +4,18 @@ use axum::{
     extract::{rejection::QueryRejection, ConnectInfo, Query, State},
     http::{header, HeaderMap},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::XChaCha20Poly1305;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{Map, Value};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
+
+mod snapshots;
 
 struct SyncState {
     database: SqlitePool,
@@ -23,14 +25,31 @@ struct SyncState {
 pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
     Router::new()
         .route("/v1/sync/pull", get(pull))
+        .route("/v1/sync/snapshots", post(snapshots::create))
+        .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))
         .with_state(Arc::new(SyncState { database, cursor }))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PullQuery {
+struct PageQuery {
     cursor: Option<String>,
     limit: Option<u16>,
+}
+
+impl PageQuery {
+    fn limit(&self) -> Result<u16, AuthFailure> {
+        let limit = self.limit.unwrap_or(50);
+        if !(1..=250).contains(&limit)
+            || self
+                .cursor
+                .as_ref()
+                .is_some_and(|cursor| cursor.len() > 4096)
+        {
+            return Err(AuthFailure::Validation);
+        }
+        Ok(limit)
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -84,37 +103,18 @@ async fn pull(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(sync): State<Arc<SyncState>>,
     headers: HeaderMap,
-    query: Result<Query<PullQuery>, QueryRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let limit = query.limit.unwrap_or(50);
-    if !(1..=250).contains(&limit)
-        || query
-            .cursor
-            .as_ref()
-            .is_some_and(|cursor| cursor.len() > 4096)
-    {
-        return Err(AuthFailure::Validation);
-    }
+    let limit = query.limit()?;
 
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let context = account.user_id.as_bytes();
-    let (epoch, retained_through, head): (String, i64, i64) = sqlx::query_as(
-        "SELECT epoch, retained_through,
-                max(retained_through, coalesce((SELECT max(seq) FROM change_log), 0))
-         FROM sync_state WHERE singleton = 1",
-    )
-    .fetch_one(&mut *transaction)
-    .await?;
+    let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
-        let bytes = URL_SAFE_NO_PAD
-            .decode(cursor)
-            .map_err(|_| AuthFailure::Validation)?;
-        let value =
-            open_sealed(&sync.cursor, &bytes, context).map_err(|_| AuthFailure::Validation)?;
-        let cursor: Cursor = serde_json::from_value(value).map_err(|_| AuthFailure::Validation)?;
+        let cursor: Cursor = sync.decode(&cursor, context)?;
         if cursor.epoch != epoch {
             return Err(AuthFailure::CursorExpired);
         }
@@ -148,9 +148,7 @@ async fn pull(
     } else {
         head
     };
-    let cursor =
-        serde_json::to_value(Cursor { epoch, after }).map_err(|_| AuthFailure::Unavailable)?;
-    let next_cursor = URL_SAFE_NO_PAD.encode(seal(&sync.cursor, &cursor, context)?);
+    let next_cursor = sync.encode(Cursor { epoch, after }, context)?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(Page {
@@ -160,4 +158,30 @@ async fn pull(
         }),
     )
         .into_response())
+}
+
+async fn watermark(database: &mut SqliteConnection) -> Result<(String, i64, i64), AuthFailure> {
+    Ok(sqlx::query_as(
+        "SELECT epoch, retained_through,
+                max(retained_through, coalesce((SELECT max(seq) FROM change_log), 0))
+         FROM sync_state WHERE singleton = 1",
+    )
+    .fetch_one(database)
+    .await?)
+}
+
+impl SyncState {
+    fn encode(&self, cursor: impl Serialize, context: &[u8]) -> Result<String, AuthFailure> {
+        let cursor = serde_json::to_value(cursor).map_err(|_| AuthFailure::Unavailable)?;
+        Ok(URL_SAFE_NO_PAD.encode(seal(&self.cursor, &cursor, context)?))
+    }
+
+    fn decode<T: DeserializeOwned>(&self, cursor: &str, context: &[u8]) -> Result<T, AuthFailure> {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(cursor)
+            .map_err(|_| AuthFailure::Validation)?;
+        let value =
+            open_sealed(&self.cursor, &bytes, context).map_err(|_| AuthFailure::Validation)?;
+        serde_json::from_value(value).map_err(|_| AuthFailure::Validation)
+    }
 }

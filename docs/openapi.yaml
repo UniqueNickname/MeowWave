@@ -1480,7 +1480,7 @@
     "post":
       "operationId": "createSnapshot"
       "summary": "Начало чтения неизменяемого снимка"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Создаёт снимок каталога и личных плейлистов на пять минут. Повтор с тем же ключом на том же устройстве возвращает активный снимок. После чтения страниц snapshot_cursor используется в sync/pull. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "responses":
@@ -1506,7 +1506,7 @@
     "get":
       "operationId": "getSnapshot"
       "summary": "Страница снимка"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Возвращает страницу снимка владельца. Курсор страницы привязан к снимку и аккаунту. seq нумерует строки внутри снимка. Истёкший или устаревший снимок возвращает 410 CURSOR_EXPIRED, отсутствующий или чужой снимок возвращает 404 SNAPSHOT_NOT_FOUND."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"snapshot_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":

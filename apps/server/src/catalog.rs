@@ -23,8 +23,8 @@ use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthF
 mod proposals;
 mod search;
 
-const SELECT_TRACK: &str = "
-    SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at,
+pub(crate) const SELECT_TRACK: &str = "
+    SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
@@ -107,8 +107,8 @@ struct ListQuery {
 }
 
 #[derive(sqlx::FromRow)]
-struct RecordingRow {
-    id: String,
+pub(crate) struct RecordingRow {
+    pub(crate) id: String,
     title: String,
     duration_ms: Option<i64>,
     version_kind: String,
