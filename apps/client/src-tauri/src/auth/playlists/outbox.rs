@@ -1,9 +1,9 @@
-use serde::Serialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
 use tauri::State;
 
-use super::{cache, send_remove, AuthClient, AuthError, Playlist, Uuid};
+use super::{cache, AuthClient, AuthError, Playlist, Uuid};
 use crate::auth::{sync_snapshot::require_profile, Session, Url};
 
 #[derive(sqlx::FromRow)]
@@ -13,6 +13,45 @@ struct PendingRemoval {
     playlist_id: String,
     item_id: String,
     base_version: i64,
+}
+
+const BATCH_LIMIT: i64 = 100;
+const RESPONSE_LIMIT: usize = 512 * 1024;
+
+impl PendingRemoval {
+    fn request(&self) -> Result<Value, AuthError> {
+        let parse = |value| Uuid::parse_str(value).map_err(|_| AuthError::SyncStorageUnavailable);
+        Ok(json!({
+            "op_id": parse(&self.op_id)?,
+            "local_seq": self.local_seq,
+            "kind": "playlist_item",
+            "entity_id": parse(&self.playlist_id)?,
+            "base_version": self.base_version,
+            "payload": { "action": "remove", "item_id": parse(&self.item_id)? },
+        }))
+    }
+}
+
+#[derive(Deserialize)]
+struct BatchReply {
+    receipts: Vec<Receipt>,
+}
+
+#[derive(Deserialize)]
+struct Receipt {
+    op_id: Uuid,
+    status: ReceiptStatus,
+    version: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ReceiptStatus {
+    Applied,
+    Duplicate,
+    Conflict,
+    Rejected,
+    Blocked,
 }
 
 pub(in crate::auth) async fn replay(
@@ -25,39 +64,74 @@ pub(in crate::auth) async fn replay(
         .fetch_one(&mut *database)
         .await
         .map_err(cache::storage_error)?;
-    let mut after = 0;
-    while let Some(op) = sqlx::query_as::<_, PendingRemoval>(
-        "SELECT p.local_seq, p.op_id, p.entity_id AS playlist_id, json_extract(p.payload, '$.item_id') AS item_id, p.base_version
-         FROM outbox p WHERE p.kind = 'playlist_item' AND p.state = 'pending'
-         AND json_extract(p.payload, '$.action') = 'remove' AND p.local_seq > ? AND p.local_seq <= ?
-         AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.state = 'conflict' AND c.kind = 'playlist_item'
-                         AND json_extract(c.payload, '$.action') = 'remove' AND c.entity_id = p.entity_id)
-         ORDER BY p.local_seq LIMIT 1",
-    ).bind(after).bind(through).fetch_optional(&mut *database).await.map_err(cache::storage_error)? {
-        after = op.local_seq;
-        let playlist_id = Uuid::parse_str(&op.playlist_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
-        let operation_id = Uuid::parse_str(&op.op_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
-        let item_id = Uuid::parse_str(&op.item_id).map_err(|_| AuthError::SyncStorageUnavailable)?;
+    loop {
+        // Each playlist needs its own confirmed revision before its next removal can be sent.
+        let batch = sqlx::query_as::<_, PendingRemoval>(
+            "SELECT p.local_seq, p.op_id, p.entity_id AS playlist_id, json_extract(p.payload, '$.item_id') AS item_id, p.base_version
+             FROM outbox p WHERE p.kind = 'playlist_item' AND p.state = 'pending'
+             AND json_extract(p.payload, '$.action') = 'remove' AND p.local_seq <= ?
+             AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.kind = 'playlist_item' AND c.entity_id = p.entity_id
+                             AND json_extract(c.payload, '$.action') = 'remove'
+                             AND (c.state = 'conflict' OR (c.state = 'pending' AND c.local_seq < p.local_seq)))
+             ORDER BY p.local_seq LIMIT ?",
+        ).bind(through).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
+        if batch.is_empty() {
+            break;
+        }
+        let operations = batch
+            .iter()
+            .map(PendingRemoval::request)
+            .collect::<Result<Vec<_>, _>>()?;
+        let body = json!({ "operations": operations });
         let mut current = state.session.lock().await;
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
         require_profile(session, origin, account)?;
-        match send_remove(state, session, playlist_id, operation_id, item_id, op.base_version).await {
-            Ok(playlist) => {
-                if playlist.id != playlist_id || Some(playlist.revision) != op.base_version.checked_add(1) {
-                    return Err(AuthError::UnexpectedResponse);
-                }
-                acknowledge(database, &op, playlist.revision).await?;
-            }
-            Err(AuthError::SyncConflict | AuthError::PlaylistNotFound) => {
-                sqlx::query("UPDATE outbox SET state = 'conflict' WHERE local_seq = ? AND state = 'pending'")
-                    .bind(op.local_seq).execute(&mut *database).await.map_err(cache::storage_error)?;
-            }
-            Err(error) => return Err(error),
-        }
+        let reply: BatchReply = session
+            .request_sync_json(state, "v1/sync/push", RESPONSE_LIMIT, |url| {
+                state.http.post(url).json(&body)
+            })
+            .await?;
+        apply_receipts(database, &batch, reply.receipts).await?;
     }
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
                          AND kind = 'playlist_item' AND json_extract(payload, '$.action') = 'remove')")
         .fetch_one(database).await.map_err(cache::storage_error)
+}
+
+async fn apply_receipts(
+    database: &mut SqliteConnection,
+    batch: &[PendingRemoval],
+    receipts: Vec<Receipt>,
+) -> Result<(), AuthError> {
+    if receipts.len() != batch.len() {
+        return Err(AuthError::UnexpectedResponse);
+    }
+    let mut transaction = database
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(cache::storage_error)?;
+    for (op, receipt) in batch.iter().zip(receipts) {
+        if Uuid::parse_str(&op.op_id).ok() != Some(receipt.op_id) {
+            return Err(AuthError::UnexpectedResponse);
+        }
+        match receipt.status {
+            ReceiptStatus::Applied | ReceiptStatus::Duplicate => {
+                let revision = receipt
+                    .version
+                    .filter(|version| Some(*version) == op.base_version.checked_add(1))
+                    .ok_or(AuthError::UnexpectedResponse)?;
+                acknowledge(&mut transaction, op, revision).await?;
+            }
+            ReceiptStatus::Conflict | ReceiptStatus::Rejected | ReceiptStatus::Blocked => {
+                let result = sqlx::query("UPDATE outbox SET state = 'conflict' WHERE local_seq = ? AND state = 'pending' AND op_id = ?")
+                    .bind(op.local_seq).bind(&op.op_id).execute(&mut *transaction).await.map_err(cache::storage_error)?;
+                if result.rows_affected() != 1 {
+                    return Err(AuthError::SyncConflict);
+                }
+            }
+        }
+    }
+    transaction.commit().await.map_err(cache::storage_error)
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -158,18 +232,15 @@ async fn acknowledge(
     op: &PendingRemoval,
     revision: i64,
 ) -> Result<(), AuthError> {
-    let mut transaction = database
-        .begin_with("BEGIN IMMEDIATE")
-        .await
-        .map_err(cache::storage_error)?;
     let updated = sqlx::query(
         "UPDATE outbox SET state = 'acknowledged', confirmed_revision = ?
-                             WHERE local_seq = ? AND state = 'pending' AND base_version = ?",
+                             WHERE local_seq = ? AND state = 'pending' AND base_version = ? AND op_id = ?",
     )
     .bind(revision)
     .bind(op.local_seq)
     .bind(op.base_version)
-    .execute(&mut *transaction)
+    .bind(&op.op_id)
+    .execute(&mut *database)
     .await
     .map_err(cache::storage_error)?;
     if updated.rows_affected() != 1 {
@@ -185,10 +256,10 @@ async fn acknowledge(
     .bind(&op.playlist_id)
     .bind(op.base_version)
     .bind(op.local_seq)
-    .execute(&mut *transaction)
+    .execute(database)
     .await
     .map_err(cache::storage_error)?;
-    transaction.commit().await.map_err(cache::storage_error)
+    Ok(())
 }
 
 pub(in crate::auth) async fn prune_confirmed(
@@ -285,17 +356,74 @@ mod tests {
     use zeroize::Zeroizing;
 
     #[test]
+    fn invalid_receipt_rolls_back_the_batch() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let mut database = open_database(&directory.path().join("sync.sqlite"))
+                .await
+                .unwrap();
+            let mut batch = Vec::new();
+            for local_seq in 1..=2 {
+                let op = PendingRemoval {
+                    local_seq,
+                    op_id: Uuid::new_v4().to_string(),
+                    playlist_id: Uuid::new_v4().to_string(),
+                    item_id: Uuid::new_v4().to_string(),
+                    base_version: 1,
+                };
+                sqlx::query(
+                    "INSERT INTO outbox (local_seq, op_id, kind, entity_id, base_version, payload)
+                             VALUES (?, ?, 'playlist_item', ?, ?, ?)",
+                )
+                .bind(op.local_seq)
+                .bind(&op.op_id)
+                .bind(&op.playlist_id)
+                .bind(op.base_version)
+                .bind(json!({"action":"remove","item_id":op.item_id}).to_string())
+                .execute(&mut database)
+                .await
+                .unwrap();
+                batch.push(op);
+            }
+            let receipts = vec![
+                Receipt {
+                    op_id: Uuid::parse_str(&batch[0].op_id).unwrap(),
+                    status: ReceiptStatus::Applied,
+                    version: Some(2),
+                },
+                Receipt {
+                    op_id: Uuid::parse_str(&batch[1].op_id).unwrap(),
+                    status: ReceiptStatus::Applied,
+                    version: Some(3),
+                },
+            ];
+            assert_eq!(
+                apply_receipts(&mut database, &batch, receipts).await,
+                Err(AuthError::UnexpectedResponse)
+            );
+            let pending: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM outbox WHERE state = 'pending' AND confirmed_revision IS NULL",
+            )
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(pending, 2);
+        });
+    }
+
+    #[test]
     fn replay_persists_a_conflict_and_does_not_send_it_again() {
         tauri::async_runtime::block_on(async {
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("sync.sqlite");
             let mut database = open_database(&path).await.unwrap();
             let (playlist, item, account) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            let operation = Uuid::new_v4();
             sqlx::query(
                 "INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
                          VALUES (?, 'playlist_item', ?, 1, ?), (?, 'playlist_item', ?, 1, ?)",
             )
-            .bind(Uuid::new_v4().to_string())
+            .bind(operation.to_string())
             .bind(playlist.to_string())
             .bind(json!({"action":"remove","item_id":item}).to_string())
             .bind(Uuid::new_v4().to_string())
@@ -331,14 +459,14 @@ mod tests {
                     .next()
                     .unwrap()
                     .unwrap()
-                    .starts_with(&format!("POST /v1/me/playlists/{playlist}/items")));
+                    .starts_with("POST /v1/sync/push "));
                 for line in lines {
                     if line.unwrap().is_empty() {
                         break;
                     }
                 }
-                let body = r#"{"code":"SYNC_CONFLICT"}"#;
-                write!(stream, "HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                let body = json!({"receipts":[{"op_id":operation,"status":"conflict","code":"SYNC_CONFLICT"}]}).to_string();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             });
             assert!(replay(&state, &mut database, &origin, account)
                 .await

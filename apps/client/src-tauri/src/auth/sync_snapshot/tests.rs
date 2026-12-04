@@ -19,10 +19,31 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
         let (account, playlist, recording) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let items = [Uuid::new_v4(), Uuid::new_v4()];
         let operations = [Uuid::new_v4(), Uuid::new_v4()];
+        let (other_playlist, other_item, other_operation) =
+            (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let operation = |key, seq, entity, item, version| {
+            json!({
+                "op_id":key,"local_seq":seq,"kind":"playlist_item","entity_id":entity,
+                "payload":{"action":"remove","item_id":item},"base_version":version
+            })
+        };
+        let first = json!({"operations":[
+            operation(operations[0],1,playlist,items[0],1),
+            operation(other_operation,3,other_playlist,other_item,1)
+        ]});
         let expected = [
-            (operations[0], items[0], 1, None),
-            (operations[0], items[0], 1, Some(2)),
-            (operations[1], items[1], 2, Some(3)),
+            (first.clone(), None),
+            (
+                first,
+                Some(json!({"receipts":[
+                    {"op_id":operations[0],"version":2,"status":"duplicate"},
+                    {"op_id":other_operation,"status":"conflict","code":"SYNC_CONFLICT","version":2}
+                ]})),
+            ),
+            (
+                json!({"operations":[operation(operations[1],2,playlist,items[1],2)]}),
+                Some(json!({"receipts":[{"op_id":operations[1],"version":3,"status":"applied"}]})),
+            ),
         ];
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
         *state.session.lock().await = Some(Session {
@@ -57,17 +78,20 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 .bind(json!({"action":"remove","item_id":item}).to_string())
                 .execute(&mut cache.database).await.unwrap();
         }
+        sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
+            .bind(other_operation.to_string()).bind(other_playlist.to_string())
+            .bind(json!({"action":"remove","item_id":other_item}).to_string())
+            .execute(&mut cache.database).await.unwrap();
         cache.stage(base).await.unwrap();
         cache.publish("before").await.unwrap();
         let worker = std::thread::spawn(move || {
-            for (key, item, version, ack) in expected {
+            for (request, ack) in expected {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(&stream);
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
-                assert!(line.starts_with(&format!("POST /v1/me/playlists/{playlist}/items ")));
+                assert!(line.starts_with("POST /v1/sync/push "));
                 let mut length = 0;
-                let mut found_key = false;
                 loop {
                     line.clear();
                     reader.read_line(&mut line).unwrap();
@@ -78,22 +102,13 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                         if name.eq_ignore_ascii_case("content-length") {
                             length = value.trim().parse().unwrap();
                         }
-                        if name.eq_ignore_ascii_case("idempotency-key") {
-                            found_key = value.trim() == key.to_string();
-                        }
                     }
                 }
                 let mut bytes = vec![0; length];
                 reader.read_exact(&mut bytes).unwrap();
-                assert!(found_key);
-                assert_eq!(
-                    serde_json::from_slice::<Value>(&bytes).unwrap(),
-                    json!({
-                        "action":"remove","item_id":item,"base_version":version
-                    })
-                );
-                if let Some(revision) = ack {
-                    let body = json!({"id":playlist,"title":"Mix","revision":revision,"item_count":3-revision}).to_string();
+                assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), request);
+                if let Some(ack) = ack {
+                    let body = ack.to_string();
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             }
@@ -132,7 +147,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!(pending, 2);
+        assert_eq!(pending, 3);
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServiceUnavailable)
@@ -141,13 +156,16 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
             "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
         ).fetch_one(&mut cache.database).await.unwrap();
         assert_eq!((acknowledged, visible), (2, 0));
-        update(&state, Uuid::new_v4()).await.unwrap();
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
+            Err(AuthError::OutboxConflict)
+        );
         let (remaining, cursor): (i64, String) =
             sqlx::query_as("SELECT (SELECT count(*) FROM outbox), cursor FROM sync_state")
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!((remaining, cursor), (0, "after".to_owned()));
+        assert_eq!((remaining, cursor), (1, "after".to_owned()));
         worker.join().unwrap();
     });
 }
