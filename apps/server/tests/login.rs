@@ -154,6 +154,149 @@ async fn sync_push_removals_replays_receipts_and_isolates_failed_operations() {
     assert_eq!(count, 5);
 }
 
+#[tokio::test]
+async fn sync_push_inserts_rebase_onto_live_anchors_and_replay_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let (playlist, track, anchor, deleted, inserted, head) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    assert_eq!(
+        playlist_post(
+            &router,
+            token,
+            Uuid::new_v4(),
+            &json!({"id":playlist,"title":"Mix"})
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let path = format!("/v1/me/playlists/{playlist}/items");
+    for edit in [
+        json!({"action":"insert","base_version":1,"item_id":anchor,"recording_id":track}),
+        json!({"action":"insert","base_version":2,"item_id":deleted,"recording_id":track}),
+        json!({"action":"remove","base_version":3,"item_id":deleted}),
+    ] {
+        assert_eq!(
+            playlist_request(&router, &path, token, Uuid::new_v4(), &edit)
+                .await
+                .0,
+            StatusCode::OK
+        );
+    }
+
+    let insert = |seq, version, item, recording, after| {
+        json!({"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"playlist_item",
+               "entity_id":playlist,"base_version":version,
+               "payload":{"action":"insert","item_id":item,"recording_id":recording,"after_item_id":after}})
+    };
+    let batch = json!({"operations":[
+        insert(1,3,inserted,track,Some(anchor)),
+        insert(2,3,Uuid::new_v4(),track,Some(deleted)),
+        insert(3,3,Uuid::new_v4(),track,None),
+        insert(4,6,Uuid::new_v4(),track,Some(anchor)),
+        insert(5,5,Uuid::new_v4(),Uuid::new_v4(),Some(anchor)),
+        insert(6,5,head,track,None)
+    ]});
+    let (status, body) = sync_push(&router, token, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let receipts = body["receipts"].as_array().unwrap();
+    assert_eq!(
+        receipts
+            .iter()
+            .map(|r| r["status"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["applied", "conflict", "conflict", "conflict", "rejected", "applied"]
+    );
+    assert_eq!(receipts[0]["version"], 5);
+    assert_eq!(receipts[1]["version"], 5);
+    assert_eq!(receipts[4]["code"], "TRACK_NOT_FOUND");
+    assert_eq!(receipts[5]["version"], 6);
+
+    let (_, retry) = sync_push(&router, token, &batch).await;
+    assert_eq!(retry["receipts"][0]["status"], "duplicate");
+    assert_eq!(retry["receipts"][0]["version"], 5);
+    assert_eq!(retry["receipts"][5]["status"], "duplicate");
+    let key = Uuid::parse_str(batch["operations"][0]["op_id"].as_str().unwrap()).unwrap();
+    let edit = json!({"action":"insert","base_version":3,"item_id":inserted,
+                      "recording_id":track,"after_item_id":anchor});
+    let (status, direct_receipt) = playlist_request(&router, &path, token, key, &edit).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(direct_receipt["revision"], 5);
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &edit)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+
+    let order: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM playlist_items
+        WHERE playlist_id = ? AND deleted_at IS NULL ORDER BY order_key",
+    )
+    .bind(playlist.to_string())
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(order, [head, anchor, inserted].map(|id| id.to_string()));
+    let versions: Vec<i64> =
+        sqlx::query_scalar("SELECT version FROM change_log WHERE entity_key = ? ORDER BY seq")
+            .bind(playlist.to_string())
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
+
+    // Force consecutive keys, then attempt an insertion with an already used item ID.
+    sqlx::query(
+        "UPDATE playlist_items SET order_key = CASE WHEN id = ? THEN 1 ELSE 2 END
+                 WHERE id IN (?, ?)",
+    )
+    .bind(head.to_string())
+    .bind(head.to_string())
+    .bind(anchor.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let batch = json!({"operations":[insert(7,6,inserted,track,Some(head))]});
+    let (status, body) = sync_push(&router, token, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["receipts"][0]["status"], "conflict");
+    let keys: Vec<i64> = sqlx::query_scalar(
+        "SELECT order_key FROM playlist_items
+        WHERE id IN (?, ?) ORDER BY order_key",
+    )
+    .bind(head.to_string())
+    .bind(anchor.to_string())
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(keys, [1, 2]);
+}
+
 async fn sync_push(router: &Router, token: &str, body: &Value) -> (StatusCode, Value) {
     let response = router
         .clone()

@@ -185,16 +185,23 @@ impl LocalPage {
         scope: &str,
         cursor: Option<&str>,
     ) -> Result<Self, AuthError> {
-        let (snapshot, local_seq): (String, i64) =
-            sqlx::query_as("SELECT cursor, COALESCE((SELECT max(local_seq) FROM outbox), 0) FROM sync_state WHERE scope = 'library'")
+        let snapshot: String =
+            sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
                 .fetch_optional(&mut **database)
                 .await
                 .map_err(storage_error)?
                 .ok_or(AuthError::ServerUnreachable)?;
-        let tag = Uuid::new_v5(
-            &Uuid::NAMESPACE_URL,
-            format!("{snapshot}\0{local_seq}\0{scope}").as_bytes(),
-        );
+        let removals: Vec<(String, String)> = sqlx::query_as(
+            "SELECT playlist_id, item_id FROM pending_playlist_removals
+             WHERE ?1 = 'playlists' OR playlist_id = ?1 ORDER BY playlist_id, item_id",
+        )
+        .bind(scope)
+        .fetch_all(&mut **database)
+        .await
+        .map_err(storage_error)?;
+        let projection = serde_json::to_vec(&(snapshot, scope, removals))
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, &projection);
         let offset = match cursor {
             None => 0,
             Some(cursor) => {
@@ -269,12 +276,12 @@ mod tests {
             let mut database = open_database(&path).await.unwrap();
             let (playlist, original, canonical) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
             sqlx::query("INSERT INTO cached_entities VALUES
-                ('playlist', ?1, 2, json_object('id', ?1, 'title', 'Mine', 'revision', 2, 'item_count', 11)),
+                ('playlist', ?1, 2, json_object('id', ?1, 'title', 'Mine', 'revision', 2, 'item_count', 13)),
                 ('recording_redirect', ?2, 1, json_object('recording_id', ?3)),
                 ('recording', ?3, 1, json_object('id', ?3, 'title', 'Track', 'artists', json_array(), 'version_kind', 'original'))")
                 .bind(playlist.to_string()).bind(original.to_string()).bind(canonical.to_string())
                 .execute(&mut database).await.unwrap();
-            sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 10)
+            sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 12)
                          INSERT INTO cached_entities
                          SELECT 'playlist_item', name, 2,
                            json_object('id', name, 'playlist_id', ?, 'recording_id', ?, 'position', i)
@@ -351,7 +358,7 @@ mod tests {
                         updated.pending_removals,
                         updated.revision
                     ),
-                    (10, 1, 2)
+                    (12, 1, 2)
                 );
             }
             assert_eq!(
@@ -391,7 +398,54 @@ mod tests {
             .fetch_one(&mut database)
             .await
             .unwrap();
-            assert_eq!(unchanged, 11);
+            assert_eq!(unchanged, 13);
+
+            sqlx::query("UPDATE outbox SET state = 'conflict' WHERE op_id = ?")
+                .bind(operation.to_string())
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let later_item = first.page.items[1].id;
+            super::super::outbox::remove(&state, &session, playlist, Uuid::new_v4(), later_item, 2)
+                .await
+                .unwrap();
+            let before_discard = items(&state, &session, playlist, None, None).await.unwrap();
+            let cursor = before_discard.page.next_cursor.as_deref().unwrap();
+            assert!(items(&state, &session, playlist, Some(2), Some(cursor))
+                .await
+                .is_ok());
+            sqlx::query("DELETE FROM outbox WHERE op_id = ? AND state = 'conflict'")
+                .bind(operation.to_string())
+                .execute(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(
+                items(&state, &session, playlist, Some(2), Some(cursor))
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
+            let reloaded = items(&state, &session, playlist, None, None).await.unwrap();
+            let last = items(
+                &state,
+                &session,
+                playlist,
+                Some(2),
+                reloaded.page.next_cursor.as_deref(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                reloaded
+                    .page
+                    .items
+                    .iter()
+                    .chain(&last.page.items)
+                    .map(|row| row.position)
+                    .collect::<Vec<_>>(),
+                std::iter::once(0).chain(2..13).collect::<Vec<_>>()
+            );
+
             let offline = session.offline.take();
             assert!(list(&state, &session, None).await.is_err());
             session.offline = offline;

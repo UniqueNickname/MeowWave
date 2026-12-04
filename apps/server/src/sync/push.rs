@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use axum::{extract::rejection::JsonRejection, http::StatusCode};
 use sha2::{Digest, Sha256};
+use sqlx::Connection;
 use uuid::Uuid;
 
 use super::*;
@@ -30,16 +31,16 @@ struct Operation {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Removal {
-    action: RemoveAction,
-    item_id: Uuid,
-}
-
-#[derive(Deserialize)]
-enum RemoveAction {
-    #[serde(rename = "remove")]
-    Remove,
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
+enum ItemEdit {
+    Insert {
+        item_id: Uuid,
+        recording_id: Uuid,
+        after_item_id: Option<Uuid>,
+    },
+    Remove {
+        item_id: Uuid,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -205,10 +206,7 @@ async fn apply(
     request_id: &str,
 ) -> Result<Receipt, AuthFailure> {
     let unsupported = op.kind != "playlist_item"
-        || matches!(
-            op.payload.get("action").and_then(Value::as_str),
-            Some("insert" | "move")
-        );
+        || op.payload.get("action").and_then(Value::as_str) == Some("move");
     if unsupported {
         return Ok(Receipt::new(
             op.op_id,
@@ -217,9 +215,9 @@ async fn apply(
             None,
         ));
     }
-    let (Some(version), Ok(removal)) = (
+    let (Some(version), Ok(edit)) = (
         op.base_version,
-        serde_json::from_value::<Removal>(Value::Object(op.payload)),
+        serde_json::from_value::<ItemEdit>(Value::Object(op.payload)),
     ) else {
         return Ok(Receipt::new(
             op.op_id,
@@ -228,17 +226,24 @@ async fn apply(
             None,
         ));
     };
-    let _ = removal.action;
+    let input = match edit {
+        ItemEdit::Insert {
+            item_id,
+            recording_id,
+            after_item_id,
+        } => ItemOperation::synced_insertion(version, item_id, recording_id, after_item_id),
+        ItemEdit::Remove { item_id } => ItemOperation::removal(version, item_id),
+    };
     let id = op.entity_id.to_string();
-    let (status, code, current) = match apply_item(
-        database,
-        account,
-        &id,
-        request_id,
-        ItemOperation::removal(version, removal.item_id),
-    )
-    .await
-    {
+    // Ordering can change while looking for an insertion key. Roll that back on conflict.
+    let mut edit = database.begin().await?;
+    let result = apply_item(&mut edit, account, &id, request_id, input).await;
+    if result.is_ok() {
+        edit.commit().await?;
+    } else {
+        edit.rollback().await?;
+    }
+    let (status, code, current) = match result {
         Ok((playlist, duplicate)) => (
             if duplicate {
                 Status::Duplicate
@@ -254,6 +259,7 @@ async fn apply(
             get_playlist(database, &account.user_id, &id).await?,
         ),
         Err(AuthFailure::PlaylistNotFound) => (Status::Rejected, Some("PLAYLIST_NOT_FOUND"), None),
+        Err(AuthFailure::TrackNotFound) => (Status::Rejected, Some("TRACK_NOT_FOUND"), None),
         Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
         Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
         Err(error) => return Err(error),

@@ -117,6 +117,8 @@ pub(crate) struct ItemOperation {
     item_id: Uuid,
     recording_id: Option<Uuid>,
     after_item_id: Option<Uuid>,
+    #[serde(skip)]
+    allow_anchor_rebase: bool,
 }
 
 impl ItemOperation {
@@ -127,6 +129,23 @@ impl ItemOperation {
             item_id,
             recording_id: None,
             after_item_id: None,
+            allow_anchor_rebase: false,
+        }
+    }
+
+    pub(crate) fn synced_insertion(
+        base_version: i64,
+        item_id: Uuid,
+        recording_id: Uuid,
+        after_item_id: Option<Uuid>,
+    ) -> Self {
+        Self {
+            base_version,
+            action: Action::Insert,
+            item_id,
+            recording_id: Some(recording_id),
+            after_item_id,
+            allow_anchor_rebase: true,
         }
     }
 }
@@ -206,7 +225,10 @@ pub(crate) async fn apply_item(
             serde_json::from_str(&response_body).map_err(|_| AuthFailure::Unavailable)?;
         return Ok((playlist, true));
     }
-    if previous.revision != input.base_version {
+    let can_rebase = input.allow_anchor_rebase
+        && input.after_item_id.is_some()
+        && input.base_version < previous.revision;
+    if previous.revision != input.base_version && !can_rebase {
         return Err(AuthFailure::SyncConflict);
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
