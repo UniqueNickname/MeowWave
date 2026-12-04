@@ -108,8 +108,9 @@ async fn read_items(
         .request_json(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
         .await?;
     let version = version.unwrap_or(playlist.revision);
-    let page =
-        read_versioned_items(state, session, playlist_id, version, cursor, PAGE_SIZE).await?;
+    let page = read_versioned_items(state, session, playlist_id, version, cursor, PAGE_SIZE)
+        .await
+        .map_err(AuthError::without_retry_after)?;
     Ok(PlaylistContents {
         playlist,
         page,
@@ -126,7 +127,7 @@ pub(super) async fn read_versioned_items(
     limit: i64,
 ) -> Result<ItemsPage, AuthError> {
     session
-        .request_json(
+        .request_sync_json(
             state,
             &format!("{PATH}/{playlist_id}/items"),
             RESPONSE_LIMIT,

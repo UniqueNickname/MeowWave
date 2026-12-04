@@ -67,6 +67,15 @@ pub(super) async fn send_json_bounded<T: DeserializeOwned>(
     request: RequestBuilder,
     limit: usize,
 ) -> Result<T, AuthError> {
+    send_json_with_retry_after(request, limit)
+        .await
+        .map_err(AuthError::without_retry_after)
+}
+
+async fn send_json_with_retry_after<T: DeserializeOwned>(
+    request: RequestBuilder,
+    limit: usize,
+) -> Result<T, AuthError> {
     let response = send(request).await?;
     let body = bounded_body(response, limit).await?;
     serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
@@ -80,14 +89,26 @@ impl Session {
         limit: usize,
         make_request: impl Fn(Url) -> RequestBuilder,
     ) -> Result<T, AuthError> {
+        self.request_sync_json(state, path, limit, make_request)
+            .await
+            .map_err(AuthError::without_retry_after)
+    }
+
+    pub(super) async fn request_sync_json<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+    ) -> Result<T, AuthError> {
         let url = endpoint(&self.origin, path)?;
         let initial = make_request(url.clone()).bearer_auth(self.access.as_str());
-        let result = match send_json_bounded(initial, limit).await {
+        let result = match send_json_with_retry_after(initial, limit).await {
             Err(AuthError::AuthSessionExpired) => {
                 match self.rotate(&state.http, &state.data_root).await {
                     Ok(()) => {
                         let retry = make_request(url).bearer_auth(self.access.as_str());
-                        send_json_bounded(retry, limit).await
+                        send_json_with_retry_after(retry, limit).await
                     }
                     Err(error) => Err(error),
                 }
@@ -105,7 +126,9 @@ impl Session {
 }
 
 pub(super) async fn send_empty(request: RequestBuilder) -> Result<(), AuthError> {
-    let response = send(request).await?;
+    let response = send(request)
+        .await
+        .map_err(AuthError::without_retry_after)?;
     (response.status() == StatusCode::NO_CONTENT)
         .then_some(())
         .ok_or(AuthError::UnexpectedResponse)
@@ -120,6 +143,9 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
+    }
+    if let Some(error) = retry_after(status, response.headers()) {
+        return Err(error);
     }
     #[derive(Deserialize)]
     struct ErrorBody {
@@ -149,6 +175,23 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
     })
 }
 
+fn retry_after(status: StatusCode, headers: &reqwest::header::HeaderMap) -> Option<AuthError> {
+    let code = match status {
+        StatusCode::TOO_MANY_REQUESTS => "RATE_LIMIT_EXCEEDED",
+        StatusCode::SERVICE_UNAVAILABLE => "SERVICE_UNAVAILABLE",
+        _ => return None,
+    };
+    let retry_after_seconds = headers
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()?;
+    Some(AuthError::RetryAfter {
+        code,
+        retry_after_seconds,
+    })
+}
 async fn bounded_body(
     mut response: Response,
     limit: usize,
@@ -176,6 +219,30 @@ async fn bounded_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sync_retry_after_keeps_the_delay_and_generic_errors_keep_their_code() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::RETRY_AFTER, "120".parse().unwrap());
+        let error = retry_after(StatusCode::TOO_MANY_REQUESTS, &headers).unwrap();
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            serde_json::json!({"code":"RATE_LIMIT_EXCEEDED","retry_after_seconds":120})
+        );
+        assert_eq!(
+            serde_json::to_value(error.without_retry_after()).unwrap(),
+            "RATE_LIMIT_EXCEEDED"
+        );
+        assert_eq!(
+            retry_after(StatusCode::SERVICE_UNAVAILABLE, &headers)
+                .unwrap()
+                .without_retry_after(),
+            AuthError::ServiceUnavailable
+        );
+        assert!(retry_after(StatusCode::FORBIDDEN, &headers).is_none());
+        headers.insert(reqwest::header::RETRY_AFTER, "-1".parse().unwrap());
+        assert!(retry_after(StatusCode::TOO_MANY_REQUESTS, &headers).is_none());
+    }
 
     #[test]
     fn allows_https_and_only_literal_loopback_for_http() {

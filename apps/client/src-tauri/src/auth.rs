@@ -62,9 +62,25 @@ pub(crate) enum AuthError {
     SavedSessionUnreadable,
     #[cfg(windows)]
     CredentialStorageUnavailable,
+    #[serde(untagged)]
+    RetryAfter {
+        code: &'static str,
+        retry_after_seconds: u32,
+    },
 }
 
 impl AuthError {
+    fn without_retry_after(self) -> Self {
+        match self {
+            Self::RetryAfter {
+                code: "RATE_LIMIT_EXCEEDED",
+                ..
+            } => Self::RateLimitExceeded,
+            Self::RetryAfter { .. } => Self::ServiceUnavailable,
+            error => error,
+        }
+    }
+
     fn is_unavailable(self) -> bool {
         matches!(self, Self::ServerUnreachable | Self::ServiceUnavailable)
     }

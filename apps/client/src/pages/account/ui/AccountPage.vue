@@ -3,36 +3,34 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account } from '../../../shared/platform'
 import { LogOut } from '@lucide/vue'
-import { onUnmounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AccountDevices } from '../../../features/manage-devices'
-import { updateLibrarySnapshot } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
-const { account, session } = defineProps<{ account: Account; session: AccountSession }>()
+const { account, session, updateLibrary } = defineProps<{
+  account: Account
+  session: AccountSession
+  updateLibrary: () => Promise<void>
+}>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { busy, errorKey } = session
 const updating = ref(false)
 const snapshotStatus = ref<keyof Messages>()
 const snapshotError = ref<keyof Messages>()
-let operationId: string | undefined
-let mounted = true
-onUnmounted(() => { mounted = false })
 
 async function updateSnapshot() {
   if (updating.value || busy.value) return
-  operationId ??= crypto.randomUUID()
   updating.value = true
   snapshotStatus.value = 'syncSnapshotLoading'
   snapshotError.value = undefined
   try {
-    await updateLibrarySnapshot(operationId)
-    operationId = undefined
+    await updateLibrary()
     snapshotStatus.value = 'syncSnapshotUpdated'
   } catch (error) {
     snapshotStatus.value = undefined
-    if (error === 'AUTH_SESSION_EXPIRED' && mounted) void session.loadProfile()
-    switch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : error
+    switch (code) {
       case 'RATE_LIMIT_EXCEEDED': snapshotError.value = 'authRateLimit'; break
       case 'SNAPSHOT_TOO_LARGE': snapshotError.value = 'syncSnapshotTooLarge'; break
       case 'SYNC_STORAGE_UNAVAILABLE': snapshotError.value = 'syncSnapshotStorage'; break

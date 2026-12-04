@@ -133,7 +133,7 @@ pub(super) async fn sync(
             let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
             require_profile(session, origin, account)?;
             session
-                .request_json(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
+                .request_sync_json(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("cursor", &cursor)
                         .append_pair("limit", &PAGE_SIZE.to_string());

@@ -97,7 +97,7 @@ async fn restore(
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
         require_profile(session, origin, account)?;
         session
-            .request_json(state, PATH, RESPONSE_LIMIT, |url| {
+            .request_sync_json(state, PATH, RESPONSE_LIMIT, |url| {
                 state
                     .http
                     .post(url)
@@ -116,7 +116,7 @@ async fn restore(
             let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
             require_profile(session, origin, account)?;
             session
-                .request_json(state, &page_path, RESPONSE_LIMIT, |mut url| {
+                .request_sync_json(state, &page_path, RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("limit", &PAGE_SIZE.to_string());
                     if let Some(cursor) = &cursor {

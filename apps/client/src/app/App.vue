@@ -6,6 +6,7 @@ import { ArrowLeft, Settings } from '@lucide/vue'
 import { nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAccountSession } from '../features/account-session'
+import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
 import { SettingsPage } from '../pages/settings'
@@ -20,6 +21,10 @@ const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
 const session = useAccountSession()
 const { account } = session
+const updateLibrary = useLibrarySync(
+  () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
+  () => { void session.loadProfile() },
+)
 const section = ref<WorkspaceSection>(readSection())
 
 function readSection(): WorkspaceSection {
@@ -76,7 +81,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       @navigate="navigate"
     >
       <SettingsPage v-if="section === 'settings'" v-model="theme" />
-      <AccountPage v-else-if="section === 'account'" :account="account" :session="session" />
+      <AccountPage v-else-if="section === 'account'" :account="account" :session="session" :update-library="updateLibrary" />
     </WorkspacePage>
     <main v-else-if="section === 'settings'" :class="$style.preview">
       <UiButton id="settings-back" variant="ghost" @click="navigate('catalog')">
