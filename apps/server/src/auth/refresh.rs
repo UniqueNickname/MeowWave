@@ -6,10 +6,6 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use chacha20poly1305::{
-    aead::{Aead, Payload},
-    XChaCha20Poly1305, XNonce,
-};
 use serde::Deserialize;
 use sqlx::{Sqlite, Transaction};
 use uuid::Uuid;
@@ -17,7 +13,9 @@ use zeroize::Zeroizing;
 
 use super::{
     login::{local_peer, token_hash, valid_token, AuthFailure, AuthState, IssuedSession},
-    now_ms, User,
+    now_ms,
+    sealed_response::{open, seal},
+    User,
 };
 
 const RETRY_WINDOW_MS: i64 = 30_000;
@@ -200,47 +198,4 @@ async fn clear_response(
         .execute(&mut **transaction)
         .await?;
     Ok(())
-}
-
-fn seal(
-    cipher: &XChaCha20Poly1305,
-    body: &serde_json::Value,
-    hash: &[u8],
-) -> Result<Vec<u8>, AuthFailure> {
-    let bytes = Zeroizing::new(serde_json::to_vec(body).map_err(|_| AuthFailure::Unavailable)?);
-    let mut nonce = [0; 24];
-    getrandom::fill(&mut nonce).map_err(|_| AuthFailure::Unavailable)?;
-    let ciphertext = cipher
-        .encrypt(
-            &XNonce::from(nonce),
-            Payload {
-                msg: &bytes,
-                aad: hash,
-            },
-        )
-        .map_err(|_| AuthFailure::Unavailable)?;
-    Ok([nonce.as_slice(), &ciphertext].concat())
-}
-
-fn open(
-    cipher: &XChaCha20Poly1305,
-    sealed: &[u8],
-    hash: &[u8],
-) -> Result<serde_json::Value, AuthFailure> {
-    let (nonce, ciphertext) = sealed
-        .split_at_checked(24)
-        .ok_or(AuthFailure::Unavailable)?;
-    let nonce: [u8; 24] = nonce.try_into().map_err(|_| AuthFailure::Unavailable)?;
-    let bytes = Zeroizing::new(
-        cipher
-            .decrypt(
-                &XNonce::from(nonce),
-                Payload {
-                    msg: ciphertext,
-                    aad: hash,
-                },
-            )
-            .map_err(|_| AuthFailure::Unavailable)?,
-    );
-    serde_json::from_slice(&bytes).map_err(|_| AuthFailure::Unavailable)
 }

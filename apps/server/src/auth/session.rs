@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use sqlx::SqlitePool;
+use sqlx::SqliteExecutor;
 
 use super::{
     login::{local_peer, token_hash, valid_token, AuthFailure, AuthState},
@@ -14,10 +14,11 @@ use super::{
 };
 
 #[derive(sqlx::FromRow)]
-struct Session {
+pub(super) struct Session {
     session_id: String,
+    pub(super) device_id: String,
     #[sqlx(flatten)]
-    user: User,
+    pub(super) user: User,
 }
 
 pub(super) async fn current_user(
@@ -51,14 +52,14 @@ pub(super) async fn logout(
         .into_response())
 }
 
-async fn authenticate(
-    database: &SqlitePool,
+pub(super) async fn authenticate<'e>(
+    database: impl SqliteExecutor<'e>,
     headers: &HeaderMap,
     now: i64,
 ) -> Result<Session, AuthFailure> {
     let token = bearer_token(headers).ok_or(AuthFailure::Expired)?;
     sqlx::query_as(
-        "SELECT s.id AS session_id, u.id, u.username, u.role, u.status, u.version
+        "SELECT s.id AS session_id, s.device_id, u.id, u.username, u.role, u.status, u.version
          FROM sessions s
          JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
          JOIN users u ON u.id = s.user_id

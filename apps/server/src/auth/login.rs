@@ -28,6 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
     rate_limit::LoginAttempts,
@@ -43,6 +44,7 @@ pub(super) struct AuthState {
     pub(super) database: SqlitePool,
     pub(super) grant: OfflineGrant,
     pub(super) refresh_cipher: XChaCha20Poly1305,
+    pub(super) invite_cipher: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
     dummy_hash: Arc<str>,
@@ -50,7 +52,8 @@ pub(super) struct AuthState {
 
 pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
     let grant = OfflineGrant::open(signing_key_path)?;
-    let refresh_cipher = grant.refresh_cipher()?;
+    let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
+    let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -65,11 +68,13 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
         .route("/v1/me", get(current_user))
+        .route("/v1/admin/invites", post(create_invite))
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
             grant,
             refresh_cipher,
+            invite_cipher,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
             dummy_hash: dummy_hash.into(),
@@ -121,6 +126,7 @@ pub(super) enum AuthFailure {
     Expired,
     Forbidden,
     Conflict,
+    InviteAlreadyIssued,
     RateLimited(u64),
     Unavailable,
 }
@@ -139,6 +145,7 @@ impl IntoResponse for AuthFailure {
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
+            Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::RateLimited(delay) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "RATE_LIMIT_EXCEEDED",
@@ -358,13 +365,13 @@ pub(super) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {
     ip.is_loopback().then_some(ip).ok_or(AuthFailure::Forbidden)
 }
 
-fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
+pub(super) fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
     let mut bytes = Zeroizing::new([0; 32]);
     getrandom::fill(&mut *bytes).map_err(|_| AuthFailure::Unavailable)?;
     Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes.as_slice())))
 }
 
-fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
+pub(super) fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
     OffsetDateTime::from_unix_timestamp_nanos(i128::from(milliseconds) * 1_000_000)
         .map_err(|_| AuthFailure::Unavailable)?
         .format(&Rfc3339)
