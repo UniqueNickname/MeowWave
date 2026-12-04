@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { AppLocale, Messages } from '../shared/i18n'
-import { getNativeRuntime, type RuntimeInfo } from '../shared/platform'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import { getNativeRuntime, type RuntimeInfo } from '../../../shared/platform'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const runtime = ref<RuntimeInfo | null>()
@@ -18,7 +18,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section aria-labelledby="runtime-heading">
+  <div>
     <h2 id="runtime-heading">{{ t('runtime') }}</h2>
     <div aria-live="polite">
       <dl v-if="runtime">
@@ -33,7 +33,7 @@ onMounted(async () => {
       <p v-else-if="runtime === null">{{ t('runtimeBrowser') }}</p>
       <p v-else>{{ t('runtimeLoading') }}</p>
     </div>
-  </section>
+  </div>
 </template>
 
 <style scoped>

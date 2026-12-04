@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { KeyRound, LockKeyhole, Server, UserRound } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
+import type { AccountSession } from '../../../features/account-session'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import { BrandMark, UiButton, UiField } from '../../../shared/ui'
+
+const { session } = defineProps<{ session: AccountSession }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { serverUrl, busy, checkingProfile, profileFailed, errorKey } = session
+const username = ref('')
+const password = ref('')
+const confirmation = ref('')
+const invite = ref('')
+const registering = ref(false)
+const showServer = ref(false)
+
+function toggleMode() {
+  registering.value = !registering.value
+  password.value = ''
+  confirmation.value = ''
+  invite.value = ''
+  errorKey.value = undefined
+}
+
+async function submit() {
+  if (busy.value) return
+  if (registering.value && password.value !== confirmation.value) {
+    errorKey.value = 'authPasswordMismatch'
+    return
+  }
+  await session.connect(username.value, password.value, registering.value ? invite.value.trim() : undefined)
+  if (errorKey.value === 'authInvalidUrl' || errorKey.value === 'authUnreachable') showServer.value = true
+  password.value = ''
+  confirmation.value = ''
+}
+</script>
+
+<template>
+  <main class="access">
+    <div class="content" :aria-busy="busy">
+      <header class="intro">
+        <BrandMark class="logo" />
+        <h1>MeowWave</h1>
+        <h2>{{ t(registering ? 'authRegister' : 'authConnectHeading') }}</h2>
+      </header>
+      <p v-if="errorKey" class="error" role="alert">{{ t(errorKey) }}</p>
+      <UiButton v-if="profileFailed" @click="session.loadProfile">{{ t('authRetry') }}</UiButton>
+      <p v-else-if="checkingProfile" class="muted" role="status">{{ t('authChecking') }}</p>
+      <form v-else class="form" :class="{ registration: registering }" @submit.prevent="submit">
+        <UiField v-if="registering" id="auth-invite" v-model="invite" :label="t('authInvite')"
+          autocomplete="off" required :disabled="busy">
+          <template #icon><KeyRound :size="21" /></template>
+        </UiField>
+        <UiField id="auth-username" v-model="username" :label="t('authUsername')" autocomplete="username"
+          :inline-label="!registering" required :disabled="busy">
+          <template #icon><UserRound :size="22" /></template>
+        </UiField>
+        <UiField :key="String(registering)" id="auth-password" v-model="password" type="password"
+          :label="t('authPassword')" :autocomplete="registering ? 'new-password' : 'current-password'"
+          :inline-label="!registering" required :disabled="busy"
+          :reveal-label="t('authShowPassword')" :conceal-label="t('authHidePassword')">
+          <template #icon><LockKeyhole :size="21" /></template>
+        </UiField>
+        <UiField v-if="registering" id="auth-confirmation" v-model="confirmation" type="password"
+          :label="t('authConfirmation')" autocomplete="new-password" required :disabled="busy"
+          :reveal-label="t('authShowPassword')" :conceal-label="t('authHidePassword')">
+          <template #icon><LockKeyhole :size="21" /></template>
+        </UiField>
+        <UiButton type="submit" variant="primary" class="submit" :disabled="busy">
+          {{ busy ? t('authChecking') : t(registering ? 'authRegister' : 'authSignIn') }}
+        </UiButton>
+        <UiButton id="auth-toggle-mode" class="mode" variant="ghost" :disabled="busy" @click="toggleMode">
+          {{ t(registering ? 'authUsePassword' : 'authUseInvite') }}
+        </UiButton>
+        <UiButton class="server-toggle" variant="ghost" :aria-expanded="showServer" aria-controls="server-field"
+          :disabled="busy" @click="showServer = !showServer">
+          <Server :size="16" aria-hidden="true" /> {{ t('authServer') }}
+        </UiButton>
+        <div v-show="showServer" id="server-field" class="server">
+          <UiField id="auth-server" v-model="serverUrl" :label="t('authServer')"
+            type="url" autocomplete="url" :required="showServer" :disabled="busy" />
+        </div>
+      </form>
+      <p v-if="!registering && !checkingProfile && !profileFailed" class="note">{{ t('authInviteNote') }}</p>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.access {
+  display: grid;
+  justify-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: clamp(3.75rem, 11vh, 7.5rem) var(--space-lg) var(--space-xl);
+  background: var(--fill-atmosphere) var(--color-background);
+}
+.content { inline-size: min(100%, 30rem); align-self: start; text-align: center; }
+.intro { margin-block-end: clamp(1.4rem, 4vh, 2.75rem); }
+.logo { font-size: clamp(4.5rem, 10vh, 6.5rem); filter: drop-shadow(var(--shadow-accent)); }
+h1 { margin: 0; font-size: clamp(2.35rem, 5vw, 3.25rem); line-height: 1.15; font-weight: 750; letter-spacing: -0.035em; }
+h2 { margin: var(--space-sm) 0 0; color: var(--color-text-secondary); font-size: 1.18rem; font-weight: 500; }
+.form { display: grid; gap: var(--space-md); }
+.registration { text-align: start; }
+.submit { margin-block-start: var(--space-sm); min-block-size: 3.4rem; font-size: 1.06rem; }
+.mode { justify-self: center; }
+.server-toggle { min-block-size: var(--control-size); justify-self: center; color: var(--color-text-secondary); font-size: 0.875rem; }
+.server { text-align: start; }
+.muted, .note { color: var(--color-text-muted); }
+.note { max-inline-size: 26rem; margin: var(--space-md) auto 0; font-size: 0.9rem; }
+.error { margin: 0 0 var(--space-md); color: var(--color-error); overflow-wrap: anywhere; }
+@media (max-height: 700px) {
+  .access { padding-block-start: 3rem; }
+  .logo { font-size: 4rem; }
+  .intro { margin-block-end: var(--space-lg); }
+}
+@media (max-width: 34rem) {
+  .access { padding-block-start: 3.25rem; }
+  .logo { font-size: 4.25rem; }
+  .intro { margin-block-end: var(--space-lg); }
+  .form { gap: 0.75rem; }
+}
+</style>

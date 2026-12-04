@@ -5,7 +5,7 @@ const storageKey = 'meowwave.theme'
 
 export function getInitialTheme(): Theme {
   const saved = readPreference(storageKey)
-  return saved === 'light' || saved === 'dark' ? saved : 'system'
+  return saved === 'light' || saved === 'system' ? saved : 'dark'
 }
 
 export function applyTheme(theme: Theme): void {

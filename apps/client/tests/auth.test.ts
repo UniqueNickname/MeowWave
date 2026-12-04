@@ -63,11 +63,23 @@ describe('account screen', () => {
     enter('#auth-username', 'Listener')
     enter('#auth-password', 'synthetic local password')
     enter('#auth-invite', 'test invitation')
+    enter('#auth-confirmation', 'synthetic local password')
     mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(mount.querySelector('[role=alert]')?.textContent).toContain('invitation'))
     expect(mount.querySelector<HTMLInputElement>('#auth-password')?.value).toBe('')
     expect(invoke).toHaveBeenCalledWith('auth_connect', {
       input: { serverUrl: 'http://127.0.0.1:8787', username: 'Listener', password: 'synthetic local password', invite: 'test invitation' },
     })
+  })
+
+  it('requires matching passwords before sending an invitation registration', async () => {
+    mount.querySelector<HTMLButtonElement>('#auth-toggle-mode')!.click()
+    await nextTick()
+    enter('#auth-password', 'synthetic local password')
+    enter('#auth-confirmation', 'different password')
+    mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(mount.querySelector('[role=alert]')?.textContent).toBe('The passwords do not match.')
+    expect(vi.mocked(invoke).mock.calls.some(([name]) => name === 'auth_connect')).toBe(false)
   })
 })

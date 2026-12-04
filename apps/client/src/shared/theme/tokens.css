@@ -2,41 +2,72 @@
   color-scheme: light dark;
   --color-background: Canvas;
   --color-surface: Canvas;
+  --color-elevated: Canvas;
+  --color-field: Field;
+  --color-hover: ButtonFace;
   --color-border: GrayText;
+  --color-panel-border: GrayText;
   --color-text-primary: CanvasText;
   --color-text-secondary: CanvasText;
+  --color-text-muted: GrayText;
+  --color-accent: LinkText;
+  --color-on-accent: HighlightText;
   --color-focus: Highlight;
+  --color-error: CanvasText;
+  --fill-accent: Highlight;
+  --fill-atmosphere: none;
+  --shadow-accent: none;
+  --space-xs: 0.25rem;
   --space-sm: 0.5rem;
   --space-md: 1rem;
   --space-lg: 1.5rem;
+  --space-xl: 2rem;
   --control-size: 3rem;
   --radius-panel: 1rem;
-  --radius-control: 0.5rem;
-  --font-ui: system-ui, sans-serif;
+  --radius-control: 0.75rem;
+  --radius-pill: 100rem;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }
 
 @supports (color: light-dark(black, white)) {
   :root {
-    --color-background: light-dark(#f4f6fb, #141720);
-    --color-surface: light-dark(#ffffff, #1d2230);
-    --color-border: light-dark(#c6ccdb, #525c74);
-    --color-text-primary: light-dark(#22273a, #eef1fa);
-    --color-text-secondary: light-dark(#4e5870, #b9c3d9);
-    --color-focus: light-dark(#4055b5, #9fb0ff);
+    --color-background: light-dark(#f5f2fb, #141420);
+    --color-surface: light-dark(#fdfaff, #1a1b29);
+    --color-elevated: light-dark(#fff, #212231);
+    --color-field: light-dark(#fbf8ff, #2a2a3a);
+    --color-hover: light-dark(#eee6fa, #313043);
+    --color-border: light-dark(#d5c9e6, #444457);
+    --color-panel-border: light-dark(#ded3ec, #2d2e40);
+    --color-text-primary: light-dark(#242039, #f8f6ff);
+    --color-text-secondary: light-dark(#4e4565, #cdcade);
+    --color-text-muted: light-dark(#625874, #a6a4bb);
+    --color-accent: light-dark(#65429e, #dfbcff);
+    --color-on-accent: light-dark(#fff, #251835);
+    --color-focus: light-dark(#784dbb, #d6adff);
+    --color-error: light-dark(#9e324f, #ffbad1);
+    --fill-accent: linear-gradient(160deg, light-dark(#784db4, #e1c5ff), light-dark(#59328e, #bd9af6));
+    --fill-atmosphere:
+      radial-gradient(ellipse at 9% 12%, light-dark(#dbc4f5b0, #62478c70), transparent 39%),
+      radial-gradient(ellipse at 85% 22%, light-dark(#dae4fb, #354a7264), transparent 40%),
+      radial-gradient(ellipse at 8% 83%, light-dark(#e1e7fc, #34497165), transparent 38%),
+      radial-gradient(ellipse at 72% 95%, light-dark(#ead8fa, #5c407858), transparent 36%);
+    --shadow-accent: 0 0.45rem 1.4rem light-dark(#5f369436, #bb92fc40);
   }
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
-}
+*, *::before, *::after { box-sizing: border-box; }
 
 body {
   margin: 0;
   background: var(--color-background);
   color: var(--color-text-primary);
   font: 1rem/1.5 var(--font-ui);
+}
+
+:where(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
 }
