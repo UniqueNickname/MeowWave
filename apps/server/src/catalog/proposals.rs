@@ -129,6 +129,16 @@ pub(super) async fn propose_recording(
         .fetch_one(&mut *transaction)
         .await?;
     let body = serde_json::to_value(Track::try_from(row)?).map_err(|_| AuthFailure::Unavailable)?;
+    let payload = body.to_string();
+    sqlx::query(
+        "INSERT INTO change_log (scope, kind, entity_key, version, payload, operation, created_at)
+         VALUES ('catalog', 'recording', ?, 1, ?, 'upsert', ?)",
+    )
+    .bind(&id)
+    .bind(&payload)
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
     sqlx::query(
         "INSERT INTO recording_receipts (user_id, device_id, request_id, recording_id, digest, response)
          VALUES (?, ?, ?, ?, ?, ?)",
@@ -138,7 +148,7 @@ pub(super) async fn propose_recording(
     .bind(request_id)
     .bind(id)
     .bind(digest.as_slice())
-    .bind(body.to_string())
+    .bind(payload)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;

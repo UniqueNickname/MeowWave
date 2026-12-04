@@ -2,6 +2,39 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn sync_state_migration_preserves_existing_changes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(9, &mut previous).await.unwrap();
+    sqlx::query(
+        "INSERT INTO change_log (seq, scope, kind, entity_key, version, operation, created_at)
+                 VALUES (42, 'catalog', 'recording', 'existing', 2, 'delete', 0)",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let (epoch, retained_through): (String, i64) =
+        sqlx::query_as("SELECT epoch, retained_through FROM sync_state WHERE singleton = 1")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(epoch.len(), 32);
+    assert_eq!(retained_through, 0);
+    let change: (i64, String, i64) =
+        sqlx::query_as("SELECT seq, entity_key, version FROM change_log")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(change, (42, "existing".to_owned(), 2));
+}
+
+#[tokio::test]
 async fn search_migration_indexes_preexisting_metadata_and_aliases() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");

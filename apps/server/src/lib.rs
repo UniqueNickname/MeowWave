@@ -15,6 +15,7 @@ pub mod auth;
 mod catalog;
 mod database;
 mod playlists;
+mod sync;
 pub use database::{open_database, sqlite_options};
 
 pub fn health_router(database: SqlitePool) -> Router {

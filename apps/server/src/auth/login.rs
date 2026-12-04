@@ -83,6 +83,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let catalog = crate::catalog::router(database.clone(), catalog_cursor);
     let playlist_cursor = grant.receipt_cipher(b"meowwave/playlist-cursor/v1")?;
     let playlists = crate::playlists::router(database.clone(), playlist_cursor);
+    let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
+    let sync = crate::sync::router(database.clone(), sync_cursor);
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -113,7 +115,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             dummy_hash: dummy_hash.into(),
         }))
         .merge(catalog)
-        .merge(playlists))
+        .merge(playlists)
+        .merge(sync))
 }
 
 #[derive(Deserialize)]
@@ -173,6 +176,7 @@ pub(crate) enum AuthFailure {
     PlaylistNotFound,
     Conflict,
     SyncConflict,
+    CursorExpired,
     InviteAlreadyIssued,
     UsernameTaken,
     RateLimited(u64),
@@ -197,6 +201,7 @@ impl IntoResponse for AuthFailure {
             Self::PlaylistNotFound => (StatusCode::NOT_FOUND, "PLAYLIST_NOT_FOUND", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::SyncConflict => (StatusCode::CONFLICT, "SYNC_CONFLICT", None),
+            Self::CursorExpired => (StatusCode::GONE, "CURSOR_EXPIRED", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
             Self::RateLimited(delay) => (

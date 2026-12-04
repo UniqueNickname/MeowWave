@@ -12,7 +12,7 @@
 | 8 | Распределение данных и запрет серверного аудио | [Сервер](SERVER.md), [Модель](DATABASE_SERVER.md), [Загрузки](DOWNLOADS.md) | catalog, client storage | AC-06 |
 | 9 | Первый администратор, вход по паролю, приглашения и устройства | [Авторизация](AUTH.md), [API](API.md), [Офлайн-допуск](OFFLINE_MODE.md) | auth | AC-03,05,17 |
 | 10 | Общий каталог и личные области | [Правила](BUSINESS_RULES.md), [Социальное](SOCIAL.md) | catalog, collection. Общий каталог, изоляцию и создание плейлистов проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-02 |
-| 11 | Синхронизация | [Синхронизация](SYNC.md) | sync, outbox. Повтор удаления и перемещения позиции, конфликт версий, удалённый якорь и откат при сбое проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-04 |
+| 11 | Синхронизация | [Синхронизация](SYNC.md) | sync, outbox. Повтор и изоляцию pull, истечение курсора, конфликт версий плейлиста, удалённый якорь и откат при сбое проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-04 |
 | 12 | Offline | [Офлайн](OFFLINE_MODE.md) | client projection/player | AC-05 |
 | 13 | Клиентские загрузки и права | [Загрузки](DOWNLOADS.md), [Провайдеры](MUSIC_PROVIDERS.md) | native downloads, providers | AC-06,20 |
 | 14 | Очистка 14 дней | [Хранилище](STORAGE.md) | client storage | AC-07 |
