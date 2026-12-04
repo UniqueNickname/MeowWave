@@ -15,11 +15,29 @@ struct LikeRow {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct LikeState {
-    entity_id: String,
+    pub(crate) entity_id: String,
     active: bool,
     pub(crate) version: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     changed_at: Option<String>,
+}
+
+pub(crate) async fn snapshot_likes(
+    database: &mut SqliteConnection,
+    user: &str,
+    limit: i64,
+) -> Result<Vec<LikeState>, AuthFailure> {
+    sqlx::query_as::<_, LikeRow>(
+        "SELECT entity_id, active, version, changed_at FROM likes WHERE user_id = ?
+         ORDER BY entity_id LIMIT ?",
+    )
+    .bind(user)
+    .bind(limit)
+    .fetch_all(database)
+    .await?
+    .into_iter()
+    .map(LikeState::try_from)
+    .collect()
 }
 
 impl TryFrom<LikeRow> for LikeState {

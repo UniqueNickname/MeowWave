@@ -9,7 +9,7 @@ use super::*;
 use crate::{
     auth::{idempotency_key, iso_time, now_ms},
     catalog::{RecordingRow, Track, SELECT_TRACK},
-    playlists::{Playlist, SELECT_PLAYLIST},
+    playlists::{snapshot_likes, Playlist, SELECT_PLAYLIST},
 };
 
 const LIFETIME_MS: i64 = 5 * 60 * 1000;
@@ -26,6 +26,7 @@ struct Snapshot {
     watermark: i64,
     pull_cursor: String,
     expires_at: i64,
+    include_likes: bool,
 }
 
 impl Snapshot {
@@ -49,12 +50,21 @@ impl Snapshot {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SnapshotQuery {
+    #[serde(default)]
+    include_likes: bool,
+}
+
 pub(super) async fn create(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(sync): State<Arc<SyncState>>,
     headers: HeaderMap,
+    query: Result<Query<SnapshotQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let request_id = idempotency_key(&headers)
         .ok_or(AuthFailure::Validation)?
         .to_string();
@@ -66,7 +76,7 @@ pub(super) async fn create(
         .bind(now).bind(&epoch).bind(retained_through).bind(head)
         .execute(&mut *transaction).await?;
     let existing: Option<Snapshot> = sqlx::query_as(
-        "SELECT id, epoch, watermark, pull_cursor, expires_at FROM sync_snapshots
+        "SELECT id, epoch, watermark, pull_cursor, expires_at, include_likes FROM sync_snapshots
          WHERE user_id = ? AND device_id = ? AND request_id = ?",
     )
     .bind(&account.user_id)
@@ -75,6 +85,9 @@ pub(super) async fn create(
     .fetch_optional(&mut *transaction)
     .await?;
     if let Some(snapshot) = existing {
+        if snapshot.include_likes != query.include_likes {
+            return Err(AuthFailure::Conflict);
+        }
         transaction.commit().await?;
         return snapshot.response();
     }
@@ -97,7 +110,7 @@ pub(super) async fn create(
         return Err(AuthFailure::RateLimited(delay as u64));
     }
 
-    let rows = collect(&mut transaction, &account.user_id).await?;
+    let rows = collect(&mut transaction, &account.user_id, query.include_likes).await?;
     let snapshot = Snapshot {
         id: Uuid::new_v4().to_string(),
         pull_cursor: sync.encode(
@@ -105,18 +118,20 @@ pub(super) async fn create(
                 epoch: epoch.clone(),
                 after: head,
             },
-            account.user_id.as_bytes(),
+            pull_context(&account.user_id, query.include_likes).as_bytes(),
         )?,
         epoch,
         watermark: head,
         expires_at: now_ms().ok_or(AuthFailure::Unavailable)? + LIFETIME_MS,
+        include_likes: query.include_likes,
     };
     sqlx::query(
-        "INSERT INTO sync_snapshots (id, user_id, device_id, request_id, epoch, watermark, pull_cursor, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sync_snapshots (id, user_id, device_id, request_id, epoch, watermark, pull_cursor, expires_at, include_likes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&snapshot.id).bind(&account.user_id).bind(&account.device_id).bind(request_id)
     .bind(&snapshot.epoch).bind(snapshot.watermark).bind(&snapshot.pull_cursor).bind(snapshot.expires_at)
+    .bind(snapshot.include_likes)
     .execute(&mut *transaction).await?;
     for (batch, rows) in rows.chunks(INSERT_BATCH).enumerate() {
         let mut insert = QueryBuilder::new(
@@ -160,7 +175,7 @@ pub(super) async fn page(
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let snapshot: Snapshot = sqlx::query_as(
-        "SELECT id, epoch, watermark, pull_cursor, expires_at FROM sync_snapshots WHERE id = ? AND user_id = ?",
+        "SELECT id, epoch, watermark, pull_cursor, expires_at, include_likes FROM sync_snapshots WHERE id = ? AND user_id = ?",
     )
     .bind(id.to_string()).bind(&account.user_id)
     .fetch_optional(&mut *transaction).await?.ok_or(AuthFailure::SnapshotNotFound)?;
@@ -217,7 +232,11 @@ struct Entry {
     payload: String,
 }
 
-async fn collect(database: &mut SqliteConnection, user: &str) -> Result<Vec<Entry>, AuthFailure> {
+async fn collect(
+    database: &mut SqliteConnection,
+    user: &str,
+    include_likes: bool,
+) -> Result<Vec<Entry>, AuthFailure> {
     #[derive(sqlx::FromRow)]
     struct VersionedTrack {
         revision: i64,
@@ -289,8 +308,19 @@ async fn collect(database: &mut SqliteConnection, user: &str) -> Result<Vec<Entr
          FROM playlists p JOIN playlist_items i ON i.playlist_id = p.id AND i.user_id = p.user_id
          WHERE p.user_id = ? AND p.deleted_at IS NULL AND i.deleted_at IS NULL
          ORDER BY p.id, i.order_key LIMIT ?",
-    ).bind(user).bind(limit).fetch_all(database).await? {
+    ).bind(user).bind(limit).fetch_all(&mut *database).await? {
         append("personal", "playlist_item", id, version, item)?;
+    }
+    if include_likes {
+        for like in snapshot_likes(database, user, limit).await? {
+            append(
+                "personal",
+                "like",
+                like.entity_id.clone(),
+                like.version,
+                payload(&like)?,
+            )?;
+        }
     }
     Ok(rows)
 }

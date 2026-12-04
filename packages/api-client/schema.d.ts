@@ -859,7 +859,7 @@ export interface paths {
         put?: never;
         /**
          * Начало чтения неизменяемого снимка
-         * @description Создаёт снимок каталога и личных плейлистов на пять минут. Повтор с тем же ключом на том же устройстве возвращает активный снимок. После чтения страниц snapshot_cursor используется в sync/pull. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429.
+         * @description Создаёт снимок каталога и личных плейлистов на пять минут. При include_likes=true последняя секция содержит активные и снятые лайки аккаунта в порядке entity_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же значением include_likes. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429.
          */
         post: operations["createSnapshot"];
         delete?: never;
@@ -3584,7 +3584,9 @@ export interface operations {
     };
     createSnapshot: {
         parameters: {
-            query?: never;
+            query?: {
+                include_likes?: boolean;
+            };
             header: {
                 "Idempotency-Key": string;
             };

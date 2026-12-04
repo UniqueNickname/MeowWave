@@ -812,11 +812,155 @@ async fn sync_snapshot_pages_ten_thousand_playlist_positions_in_order() {
     assert_eq!(position, 10_000);
 }
 
+#[tokio::test]
+async fn snapshot_recovers_private_like_versions_and_resumes_matching_pull() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let [first, second] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    for id in [first, second] {
+        sqlx::query(
+            "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                     VALUES (?, 'Track', 'track', 'original', 0, 1)",
+        )
+        .bind(id.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let feed = "/v1/sync/pull?include_likes=true";
+    let (_, start) = protected(&router, Method::GET, feed, Some(owner)).await;
+    let active = set_like(&router, owner, first, Uuid::new_v4(), true, 0).await;
+    assert_eq!(active.0, StatusCode::OK);
+    assert_eq!(
+        set_like(&router, owner, second, Uuid::new_v4(), true, 0)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let removed = set_like(&router, owner, second, Uuid::new_v4(), false, 1).await;
+    assert_eq!(removed.0, StatusCode::OK);
+    assert_eq!(
+        set_like(&router, bob, second, Uuid::new_v4(), true, 0)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let mut transaction = database.begin().await.unwrap();
+    sqlx::query("UPDATE sync_state SET retained_through = (SELECT max(seq) FROM change_log)")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM change_log")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    let expired = format!("{feed}&cursor={}", start["next_cursor"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::GET, &expired, Some(owner))
+            .await
+            .0,
+        StatusCode::GONE
+    );
+
+    let key = Uuid::new_v4();
+    let create = "/v1/sync/snapshots?include_likes=true";
+    let frozen = snapshot_post_at(&router, owner, key, create).await;
+    assert_eq!(frozen.0, StatusCode::CREATED);
+    let update = set_like(&router, owner, first, Uuid::new_v4(), false, 1).await;
+    assert_eq!(update.0, StatusCode::OK);
+    assert_eq!(snapshot_post_at(&router, owner, key, create).await, frozen);
+    let (status, error) = snapshot_post(&router, owner, key).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "IDEMPOTENCY_MISMATCH");
+    let page = format!("/v1/sync/snapshots/{}", frozen.1["id"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::GET, &page, Some(bob)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (status, head) = protected(
+        &router,
+        Method::GET,
+        &format!("{page}?limit=3"),
+        Some(owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(head["has_more"], true);
+    assert_eq!(
+        head["items"][2],
+        json!({"seq":3,"scope":"personal","kind":"like","entity_id":first,
+        "version":1,"action":"upsert","payload":active.1})
+    );
+    let next = format!(
+        "{page}?cursor={}",
+        head["next_page_cursor"].as_str().unwrap()
+    );
+    let (_, tail) = protected(&router, Method::GET, &next, Some(owner)).await;
+    assert_eq!(tail["has_more"], false);
+    assert_eq!(
+        tail["items"],
+        json!([{"seq":4,"scope":"personal","kind":"like","entity_id":second,
+        "version":2,"action":"upsert","payload":removed.1}])
+    );
+
+    let legacy = snapshot_post(&router, owner, Uuid::new_v4()).await;
+    assert_eq!(legacy.0, StatusCode::CREATED);
+    let legacy_page = format!("/v1/sync/snapshots/{}", legacy.1["id"].as_str().unwrap());
+    let (_, legacy_page) = protected(&router, Method::GET, &legacy_page, Some(owner)).await;
+    assert_eq!(legacy_page["items"].as_array().unwrap().len(), 2);
+    let cursor = frozen.1["snapshot_cursor"].as_str().unwrap();
+    let (status, changes) = protected(
+        &router,
+        Method::GET,
+        &format!("{feed}&cursor={cursor}"),
+        Some(owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(changes["items"].as_array().unwrap().len(), 1);
+    assert_eq!(changes["items"][0]["payload"], update.1);
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("/v1/sync/pull?cursor={cursor}"),
+            Some(owner)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
 async fn snapshot_post(router: &Router, token: &str, key: Uuid) -> (StatusCode, Value) {
+    snapshot_post_at(router, token, key, "/v1/sync/snapshots").await
+}
+
+async fn snapshot_post_at(
+    router: &Router,
+    token: &str,
+    key: Uuid,
+    path: &str,
+) -> (StatusCode, Value) {
     let response = router
         .clone()
         .oneshot(
-            Request::post("/v1/sync/snapshots")
+            Request::post(path)
                 .header(header::AUTHORIZATION, format!("Bearer {token}"))
                 .header("Idempotency-Key", key.to_string())
                 .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()))

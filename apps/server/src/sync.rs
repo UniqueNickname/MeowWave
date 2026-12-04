@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{borrow::Cow, net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::{rejection::QueryRejection, ConnectInfo, Query, State},
@@ -124,15 +124,10 @@ async fn pull(
 
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let likes_context = format!("likes/{}", account.user_id);
-    let context = if query.include_likes {
-        likes_context.as_bytes()
-    } else {
-        account.user_id.as_bytes()
-    };
+    let context = pull_context(&account.user_id, query.include_likes);
     let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
-        let cursor: Cursor = sync.decode(&cursor, context)?;
+        let cursor: Cursor = sync.decode(&cursor, context.as_bytes())?;
         if cursor.epoch != epoch {
             return Err(AuthFailure::CursorExpired);
         }
@@ -168,7 +163,7 @@ async fn pull(
     } else {
         head
     };
-    let next_cursor = sync.encode(Cursor { epoch, after }, context)?;
+    let next_cursor = sync.encode(Cursor { epoch, after }, context.as_bytes())?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         Json(Page {
@@ -178,6 +173,14 @@ async fn pull(
         }),
     )
         .into_response())
+}
+
+fn pull_context(user: &str, include_likes: bool) -> Cow<'_, str> {
+    if include_likes {
+        Cow::Owned(format!("likes/{user}"))
+    } else {
+        Cow::Borrowed(user)
+    }
 }
 
 async fn watermark(database: &mut SqliteConnection) -> Result<(String, i64, i64), AuthFailure> {

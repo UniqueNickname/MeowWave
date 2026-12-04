@@ -65,7 +65,7 @@
 | `POST /v1/me/recommendations/streams/{stream_id}/next` | user | Пополнение волны или радио | `StreamNext` → 200 `StreamBatch` |
 | `POST /v1/sync/push` | user | Применение пакета изменений устройства | `SyncPush` → 200 `SyncResults` |
 | `GET /v1/sync/pull` | user | Чтение изменений после курсора | — → 200 `Changes` |
-| `POST /v1/sync/snapshots` | user | Начало чтения неизменяемого снимка | — → 201 `Snapshot` |
+| `POST /v1/sync/snapshots` | user | Начало чтения неизменяемого снимка. `include_likes=true` включает версии активных и снятых лайков | — → 201 `Snapshot` |
 | `GET /v1/sync/snapshots/{snapshot_id}` | user | Страница снимка | — → 200 `SnapshotPage` |
 | `GET /v1/admin/status` | admin | Состояние сервера и размер БД | — → 200 `Status` |
 | `GET /v1/admin/users` | admin | Пользователи | — → 200 `User` (страница) |
@@ -94,6 +94,6 @@
 | `POST /v1/admin/catalog/integrity` | admin | Запустить проверку целостности каталога | — → 202 `Job` |
 | `GET /v1/admin/audit` | admin | Обезличенные административные события | — → 200 `AuditRow` (страница) |
 
-Лайк можно сохранить через PUT или отправить в `sync/push` с `kind=like`, `base_version=0` и `payload={"active":true}`. Подтверждение push содержит версию и состояние лайка в `current`. Последующий `GET /v1/sync/pull?include_likes=true` возвращает персональное изменение `kind=like` с состоянием `SavedEntity`. Курсор этой выдачи сохраняется отдельно. При старте или после истечения курсора текущее множество активных лайков можно получить через `GET /v1/me/likes`. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
+Лайк можно сохранить через PUT или отправить в `sync/push` с `kind=like`, `base_version=0` и `payload={"active":true}`. Подтверждение push содержит версию и состояние лайка в `current`. Последующий `GET /v1/sync/pull?include_likes=true` возвращает персональное изменение `kind=like` с состоянием `SavedEntity`. При старте или после истечения курсора `POST /v1/sync/snapshots?include_likes=true` возвращает курсор для этого режима pull. Страницы снимка содержат состояние и версию каждого лайка владельца на момент снимка, включая снятые. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
 
 Сервер принимает только описанные JSON-структуры и не проксирует аудио. Импорт исходных файлов, загрузка, разрешение stream token и внешние lyrics запросы реализуются клиентом, если допущены используемые операции. API-события слушания передаются batch `listening_event` в sync, availability — `availability` там же. Серверный TLS и политика сессии описаны в [SECURITY.md](SECURITY.md) и [AUTH.md](AUTH.md).
