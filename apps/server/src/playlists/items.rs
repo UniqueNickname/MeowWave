@@ -122,6 +122,17 @@ pub(crate) struct ItemOperation {
 }
 
 impl ItemOperation {
+    pub(crate) fn movement(base_version: i64, item_id: Uuid, after_item_id: Option<Uuid>) -> Self {
+        Self {
+            base_version,
+            action: Action::Move,
+            item_id,
+            recording_id: None,
+            after_item_id,
+            allow_anchor_rebase: false,
+        }
+    }
+
     pub(crate) fn removal(base_version: i64, item_id: Uuid) -> Self {
         Self {
             base_version,

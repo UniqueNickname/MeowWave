@@ -38,6 +38,10 @@ enum ItemEdit {
         recording_id: Uuid,
         after_item_id: Option<Uuid>,
     },
+    Move {
+        item_id: Uuid,
+        after_item_id: Option<Uuid>,
+    },
     Remove {
         item_id: Uuid,
     },
@@ -205,9 +209,7 @@ async fn apply(
     op: Operation,
     request_id: &str,
 ) -> Result<Receipt, AuthFailure> {
-    let unsupported = op.kind != "playlist_item"
-        || op.payload.get("action").and_then(Value::as_str) == Some("move");
-    if unsupported {
+    if op.kind != "playlist_item" {
         return Ok(Receipt::new(
             op.op_id,
             Status::Rejected,
@@ -232,10 +234,14 @@ async fn apply(
             recording_id,
             after_item_id,
         } => ItemOperation::synced_insertion(version, item_id, recording_id, after_item_id),
+        ItemEdit::Move {
+            item_id,
+            after_item_id,
+        } => ItemOperation::movement(version, item_id, after_item_id),
         ItemEdit::Remove { item_id } => ItemOperation::removal(version, item_id),
     };
     let id = op.entity_id.to_string();
-    // Ordering can change while looking for an insertion key. Roll that back on conflict.
+    // Roll back any order key renumbering if the edit fails.
     let mut edit = database.begin().await?;
     let result = apply_item(&mut edit, account, &id, request_id, input).await;
     if result.is_ok() {
