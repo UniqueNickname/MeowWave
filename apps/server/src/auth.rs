@@ -8,6 +8,12 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod login;
+mod offline_grant;
+mod rate_limit;
+
+pub use login::auth_router;
+
 #[derive(Debug, Error)]
 pub enum BootstrapError {
     #[error(
@@ -31,20 +37,12 @@ pub async fn bootstrap_admin(
     username: &str,
     password: &str,
 ) -> Result<(), BootstrapError> {
-    if !(1..=128).contains(&username.chars().count())
-        || username.trim() != username
-        || username.chars().any(char::is_control)
-    {
-        return Err(BootstrapError::InvalidUsername);
-    }
-    if !(12..=128).contains(&password.chars().count()) {
+    let (username, username_key) =
+        normalize_username(username).ok_or(BootstrapError::InvalidUsername)?;
+    if !valid_password(password) {
         return Err(BootstrapError::InvalidPassword);
     }
 
-    let normalizer = ComposingNormalizer::new_nfc();
-    let username = normalizer.normalize(username);
-    let folded = CaseMapper::new().fold_string(&username);
-    let username_key = normalizer.normalize(&folded);
     let password = Zeroizing::new(password.to_owned());
     let password_hash = tokio::task::spawn_blocking(move || {
         Argon2::default()
@@ -54,11 +52,7 @@ pub async fn bootstrap_admin(
     .await
     .map_err(|_| BootstrapError::PasswordHash)?
     .map_err(|_| BootstrapError::PasswordHash)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
-        .ok_or(BootstrapError::Clock)?;
+    let now = now_ms().ok_or(BootstrapError::Clock)?;
 
     let id = Uuid::new_v4().to_string();
     let mut transaction = database
@@ -71,8 +65,8 @@ pub async fn bootstrap_admin(
          WHERE NOT EXISTS (SELECT 1 FROM users)",
     )
     .bind(&id)
-    .bind(username.as_ref())
-    .bind(username_key.as_ref())
+    .bind(username)
+    .bind(username_key)
     .bind(password_hash)
     .bind(now)
     .execute(&mut *transaction)
@@ -104,4 +98,28 @@ pub async fn bootstrap_admin(
         .commit()
         .await
         .map_err(|_| BootstrapError::Storage)
+}
+
+fn normalize_username(username: &str) -> Option<(String, String)> {
+    if !(1..=128).contains(&username.chars().count())
+        || username.trim() != username
+        || username.chars().any(char::is_control)
+    {
+        return None;
+    }
+
+    let normalizer = ComposingNormalizer::new_nfc();
+    let username = normalizer.normalize(username);
+    let folded = CaseMapper::new().fold_string(&username);
+    let key = normalizer.normalize(&folded).into_owned();
+    Some((username.into_owned(), key))
+}
+
+fn valid_password(password: &str) -> bool {
+    (12..=128).contains(&password.chars().count())
+}
+
+fn now_ms() -> Option<i64> {
+    let duration = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(duration.as_millis()).ok()
 }

@@ -1377,6 +1377,7 @@ export interface components {
             /** Format: date-time */
             refresh_expires_at: string;
             user: components["schemas"]["User"];
+            /** @description Подписанный офлайн-допуск для аккаунта и устройства. Формат описан в OFFLINE_MODE.md. */
             offline_grant: string;
         };
         User: {

@@ -1,0 +1,216 @@
+use std::{net::SocketAddr, path::Path};
+
+use axum::{
+    body::{to_bytes, Body},
+    extract::ConnectInfo,
+    http::{header, Request, StatusCode},
+    Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use ed25519_dalek::{Signature, VerifyingKey};
+use meowwave_server::{
+    auth::{auth_router, bootstrap_admin},
+    open_database,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const PASSWORD: &str = "a synthetic account password";
+
+async fn setup(path: &Path) -> (SqlitePool, Router) {
+    let database = open_database(&path.join("server.sqlite")).await.unwrap();
+    bootstrap_admin(&database, "Владелец", PASSWORD)
+        .await
+        .unwrap();
+    let router = auth_router(database.clone(), &path.join("test-signing-key"))
+        .await
+        .unwrap();
+    (database, router)
+}
+
+async fn login(
+    router: &Router,
+    ip: &str,
+    name: &str,
+    password: &str,
+    device_id: Uuid,
+) -> (StatusCode, Value) {
+    let request = Request::post("/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .extension(ConnectInfo(ip.parse::<SocketAddr>().unwrap()))
+        .body(Body::from(
+            json!({
+                "username": name,
+                "password": password,
+                "device": { "id": device_id, "name": "Smoke laptop", "platform": "windows" }
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        assert!(response.headers().contains_key(header::RETRY_AFTER));
+    }
+    let body = to_bytes(response.into_body(), 8192).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn issues_device_tokens_and_a_verifiable_grant_using_a_persistent_key() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (status, session) = login(&router, "127.0.0.1:1234", "ВЛАДЕЛЕЦ", PASSWORD, device).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["user"]["role"], "admin");
+    assert_eq!(session["user"]["username"], "Владелец");
+    assert!(session["user"].get("password_hash").is_none());
+    let row: (Vec<u8>, Vec<u8>) = sqlx::query_as("SELECT access_hash, refresh_hash FROM sessions")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    for (stored, field) in [(&row.0, "access_token"), (&row.1, "refresh_token")] {
+        let token = session[field].as_str().unwrap();
+        assert_eq!(URL_SAFE_NO_PAD.decode(token).unwrap().len(), 32);
+        assert_eq!(stored.as_slice(), &Sha256::digest(token)[..]);
+    }
+
+    let grant = session["offline_grant"].as_str().unwrap();
+    let (signed, signature) = grant.rsplit_once('.').unwrap();
+    let (header, payload) = signed.split_once('.').unwrap();
+    let header: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header).unwrap()).unwrap();
+    let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap();
+    assert_eq!(header["alg"], "Ed25519");
+    let public_bytes = URL_SAFE_NO_PAD
+        .decode(header["jwk"]["x"].as_str().unwrap())
+        .unwrap();
+    VerifyingKey::from_bytes(&public_bytes.try_into().unwrap())
+        .unwrap()
+        .verify_strict(
+            signed.as_bytes(),
+            &Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(claims["sub"], session["user"]["id"]);
+    assert_eq!(claims["device_id"], device.to_string());
+    assert_eq!(
+        claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),
+        30 * 24 * 60 * 60
+    );
+
+    let key_path = directory.path().join("test-signing-key");
+    let key_before = std::fs::read(&key_path).unwrap();
+    let _reopened_router = auth_router(database.clone(), &key_path).await.unwrap();
+    assert_eq!(std::fs::read(&key_path).unwrap(), key_before);
+    std::fs::write(&key_path, b"truncated").unwrap();
+    assert!(auth_router(database.clone(), &key_path).await.is_err());
+    assert_eq!(std::fs::read(&key_path).unwrap(), b"truncated");
+    database.close().await;
+}
+
+#[tokio::test]
+async fn limits_the_same_normalized_account_even_across_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    for (ip, name) in [
+        ("127.0.0.1:1234", "ВЛАДЕЛЕЦ"),
+        ("127.0.0.2:1234", "владелец"),
+    ] {
+        for _ in 0..5 {
+            let (status, _) =
+                login(&router, ip, name, "a wrong test password", Uuid::new_v4()).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+    }
+    let (status, body) = login(
+        &router,
+        "127.0.0.3:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "RATE_LIMIT_EXCEEDED");
+    database.close().await;
+}
+
+#[tokio::test]
+async fn rejects_direct_remote_login_and_preserves_device_ownership() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (status, body) = login(&router, "192.0.2.1:1234", "Владелец", PASSWORD, device).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("AUTH_FORBIDDEN"))
+    );
+
+    let (status, _) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    assert_eq!(status, StatusCode::OK);
+    let second_user = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+         SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users",
+    )
+    .bind(second_user)
+    .execute(&database)
+    .await
+    .unwrap();
+    let (status, _) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, device).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    assert_eq!(status, StatusCode::OK);
+    let statuses: Vec<i64> = sqlx::query_scalar(
+        "SELECT revoked_at IS NOT NULL FROM sessions ORDER BY revoked_at IS NULL",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(statuses, vec![1, 0]);
+    database.close().await;
+}
+
+#[tokio::test]
+async fn denies_unknown_credentials_and_limits_attempts_by_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    for attempt in 0..5 {
+        let username = if attempt % 2 == 0 {
+            "Владелец"
+        } else {
+            "unknown"
+        };
+        let (status, body) = login(
+            &router,
+            "127.0.0.1:1234",
+            username,
+            "a wrong test password",
+            Uuid::new_v4(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["code"], "AUTH_INVALID_CREDENTIALS");
+    }
+    let (status, body) = login(
+        &router,
+        "127.0.0.1:8888",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "RATE_LIMIT_EXCEEDED");
+    let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0);
+    database.close().await;
+}

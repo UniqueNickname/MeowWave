@@ -1,0 +1,317 @@
+use std::{
+    io,
+    net::SocketAddr,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use argon2::{
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
+    Argon2,
+};
+use axum::{
+    extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
+    http::{header, HeaderValue, StatusCode},
+    response::{IntoResponse, Response},
+    routing::post,
+    Json, Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use serde::Deserialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use tokio::sync::Semaphore;
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use super::{
+    normalize_username, now_ms, offline_grant::OfflineGrant, rate_limit::LoginAttempts,
+    valid_password,
+};
+
+const ACCESS_TTL_MS: i64 = 15 * 60 * 1000;
+const REFRESH_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+struct AuthState {
+    database: SqlitePool,
+    grant: OfflineGrant,
+    attempts: Mutex<LoginAttempts>,
+    checks: Arc<Semaphore>,
+    dummy_hash: Arc<str>,
+}
+
+pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
+    let grant = OfflineGrant::open(signing_key_path)?;
+    let dummy_hash = tokio::task::spawn_blocking(|| {
+        Argon2::default()
+            .hash_password(b"unused login timing placeholder")
+            .map(|hash| hash.to_string())
+    })
+    .await
+    .map_err(|_| io::Error::other("could not initialize password verification"))?
+    .map_err(|_| io::Error::other("could not initialize password verification"))?;
+
+    Ok(Router::new()
+        .route("/v1/auth/login", post(login))
+        .layer(DefaultBodyLimit::max(8192))
+        .with_state(Arc::new(AuthState {
+            database,
+            grant,
+            attempts: Mutex::default(),
+            checks: Arc::new(Semaphore::new(4)),
+            dummy_hash: dummy_hash.into(),
+        })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Login {
+    username: String,
+    password: String,
+    device: Device,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Device {
+    id: Uuid,
+    name: String,
+    platform: Platform,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Platform {
+    Windows,
+    Android,
+}
+
+impl Platform {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Android => "android",
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Account {
+    id: String,
+    username: String,
+    password_hash: String,
+    role: String,
+    status: String,
+    version: i64,
+}
+
+enum AuthFailure {
+    Validation,
+    Credentials,
+    Forbidden,
+    RateLimited(u64),
+    Unavailable,
+}
+
+impl From<sqlx::Error> for AuthFailure {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Unavailable
+    }
+}
+
+impl IntoResponse for AuthFailure {
+    fn into_response(self) -> Response {
+        let (status, code, retry_after) = match self {
+            Self::Validation => (StatusCode::BAD_REQUEST, "VALIDATION_FAILED", None),
+            Self::Credentials => (StatusCode::UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", None),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
+            Self::RateLimited(delay) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "RATE_LIMIT_EXCEEDED",
+                Some(delay),
+            ),
+            Self::Unavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
+                Some(1),
+            ),
+        };
+        let request_id = Uuid::new_v4().to_string();
+        if status.is_server_error() {
+            eprintln!(
+                "{}",
+                json!({ "operation": "login", "code": code, "request_id": request_id })
+            );
+        }
+        let mut response = (
+            status,
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(json!({
+                "code": code,
+                "request_id": request_id,
+                "retryable": retry_after.is_some(),
+            })),
+        )
+            .into_response();
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
+    }
+}
+
+async fn login(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    input: Result<Json<Login>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    let source = source.ip().to_canonical();
+    if !source.is_loopback() {
+        return Err(AuthFailure::Forbidden);
+    }
+
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let (_, username_key) = normalize_username(&input.username).ok_or(AuthFailure::Validation)?;
+    let password = Zeroizing::new(input.password);
+    if !valid_password(&password)
+        || !(1..=128).contains(&input.device.name.chars().count())
+        || input.device.name.trim().is_empty()
+        || input.device.name.chars().any(char::is_control)
+    {
+        return Err(AuthFailure::Validation);
+    }
+
+    state
+        .attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .record(source, &username_key)
+        .map_err(AuthFailure::RateLimited)?;
+
+    let account: Option<Account> = sqlx::query_as(
+        "SELECT id, username, password_hash, role, status, version FROM users WHERE username_key = ?",
+    )
+    .bind(username_key)
+    .fetch_optional(&state.database)
+    .await?;
+    let hash: Arc<str> = match &account {
+        Some(account) => Arc::from(account.password_hash.as_str()),
+        None => state.dummy_hash.clone(),
+    };
+    let permit = state
+        .checks
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| AuthFailure::Unavailable)?;
+    let verified = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        PasswordHash::new(&hash).is_ok_and(|hash| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &hash)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| AuthFailure::Unavailable)?;
+    let account = account
+        .filter(|account| verified && account.status != "blocked")
+        .ok_or(AuthFailure::Credentials)?;
+    start_session(&state, &account, input.device).await
+}
+
+async fn start_session(
+    state: &AuthState,
+    account: &Account,
+    device: Device,
+) -> Result<Response, AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let access_expires_at = now + ACCESS_TTL_MS;
+    let refresh_expires_at = now + REFRESH_TTL_MS;
+    let access_token = fresh_token()?;
+    let refresh_token = fresh_token()?;
+    let response = Json(json!({
+        "access_token": &*access_token,
+        "refresh_token": &*refresh_token,
+        "expires_at": iso_time(access_expires_at)?,
+        "refresh_expires_at": iso_time(refresh_expires_at)?,
+        "user": {
+            "id": account.id,
+            "username": account.username,
+            "role": account.role,
+            "status": account.status,
+            "version": account.version,
+        },
+        "offline_grant": state.grant.issue(&account.id, device.id, now, account.status == "active"),
+    }));
+
+    let device_id = device.id.to_string();
+    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let current: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND version = ? AND status = ? AND role = ?)",
+    )
+    .bind(&account.id)
+    .bind(&account.password_hash)
+    .bind(account.version)
+    .bind(&account.status)
+    .bind(&account.role)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !current {
+        return Err(AuthFailure::Credentials);
+    }
+
+    let device_result = sqlx::query(
+        "INSERT INTO devices (id, user_id, name, platform, last_seen) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen
+         WHERE devices.user_id = excluded.user_id AND devices.platform = excluded.platform AND devices.revoked_at IS NULL",
+    )
+    .bind(&device_id)
+    .bind(&account.id)
+    .bind(device.name)
+    .bind(device.platform.as_str())
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    if device_result.rows_affected() == 0 {
+        return Err(AuthFailure::Forbidden);
+    }
+
+    sqlx::query("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL")
+        .bind(now)
+        .bind(&account.id)
+        .bind(&device_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, device_id, access_hash, refresh_hash, expires_at, access_expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(&account.id)
+    .bind(device_id)
+    .bind(Sha256::digest(access_token.as_bytes()).to_vec())
+    .bind(Sha256::digest(refresh_token.as_bytes()).to_vec())
+    .bind(refresh_expires_at)
+    .bind(access_expires_at)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], response).into_response())
+}
+
+fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    getrandom::fill(&mut *bytes).map_err(|_| AuthFailure::Unavailable)?;
+    Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes.as_slice())))
+}
+
+fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
+    OffsetDateTime::from_unix_timestamp_nanos(i128::from(milliseconds) * 1_000_000)
+        .map_err(|_| AuthFailure::Unavailable)?
+        .format(&Rfc3339)
+        .map_err(|_| AuthFailure::Unavailable)
+}

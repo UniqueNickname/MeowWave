@@ -2421,6 +2421,8 @@
       "properties":
         "username":
           "type": "string"
+          "minLength": 1
+          "maxLength": 128
         "password":
           "type": "string"
           "minLength": 12
@@ -2438,6 +2440,8 @@
           "format": "uuid"
         "name":
           "type": "string"
+          "minLength": 1
+          "maxLength": 128
         "platform":
           "type": "string"
           "enum": ["windows","android"]
@@ -2490,6 +2494,7 @@
         "offline_grant":
           "type": "string"
           "maxLength": 4096
+          "description": "Подписанный офлайн-допуск для аккаунта и устройства. Формат описан в OFFLINE_MODE.md."
       "required": ["access_token","refresh_token","expires_at","refresh_expires_at","user","offline_grant"]
     "User":
       "type": "object"

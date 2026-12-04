@@ -1,0 +1,86 @@
+use std::{
+    fs::File,
+    io::{self, ErrorKind, Read, Write},
+    path::Path,
+};
+
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::json;
+use tempfile::NamedTempFile;
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+const OFFLINE_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+pub(super) struct OfflineGrant(SigningKey);
+
+impl OfflineGrant {
+    pub(super) fn open(path: &Path) -> io::Result<Self> {
+        match Self::read(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Self::create(path),
+            result => result,
+        }
+    }
+
+    fn read(path: &Path) -> io::Result<Self> {
+        let mut file = File::open(path)?;
+        let mut seed = Zeroizing::new([0; 32]);
+        file.read_exact(&mut *seed)?;
+        if file.read(&mut [0])? != 0 {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                "invalid signing key length",
+            ));
+        }
+        Ok(Self(SigningKey::from_bytes(&seed)))
+    }
+
+    fn create(path: &Path) -> io::Result<Self> {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut seed = Zeroizing::new([0; 32]);
+        getrandom::fill(&mut *seed)
+            .map_err(|_| io::Error::other("system randomness unavailable"))?;
+        let mut temporary = NamedTempFile::new_in(parent)?;
+        temporary.write_all(&*seed)?;
+        temporary.as_file().sync_all()?;
+        match temporary.persist_noclobber(path) {
+            Ok(_) => {
+                #[cfg(unix)]
+                File::open(parent)?.sync_all()?;
+                Ok(Self(SigningKey::from_bytes(&seed)))
+            }
+            Err(error) if error.error.kind() == ErrorKind::AlreadyExists => Self::read(path),
+            Err(error) => Err(error.error),
+        }
+    }
+
+    pub(super) fn issue(&self, user: &str, device_id: Uuid, now_ms: i64, active: bool) -> String {
+        let header = json!({
+            "alg": "Ed25519",
+            "typ": "meowwave-offline+jwt",
+            "jwk": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": URL_SAFE_NO_PAD.encode(self.0.verifying_key().as_bytes()),
+            },
+        });
+        let issued_at = now_ms / 1000;
+        let claims = json!({
+            "sub": user,
+            "device_id": device_id,
+            "iat": issued_at,
+            "exp": issued_at + if active { OFFLINE_TTL_SECONDS } else { 0 },
+        });
+        let signed = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(header.to_string()),
+            URL_SAFE_NO_PAD.encode(claims.to_string())
+        );
+        let signature = self.0.sign(signed.as_bytes());
+        format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+    }
+}

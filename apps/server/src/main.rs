@@ -5,7 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use meowwave_server::{auth::bootstrap_admin, health_router, open_database};
+use meowwave_server::{
+    auth::{auth_router, bootstrap_admin},
+    health_router, open_database,
+};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
@@ -54,11 +57,20 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let database = open_database(database_path)
         .await
         .map_err(|_| "Could not open or migrate SQLite database")?;
+    let mut signing_key = database_path.as_os_str().to_os_string();
+    signing_key.push(".offline-key");
+    let auth = auth_router(database.clone(), Path::new(&signing_key))
+        .await
+        .map_err(|_| "Could not initialize authentication")?;
+    let app = health_router(database.clone()).merge(auth);
     let listener = TcpListener::bind(bind).await?;
     println!("MeowWave listening on {}", listener.local_addr()?);
-    let result = axum::serve(listener, health_router(database.clone()))
-        .with_graceful_shutdown(shutdown_signal())
-        .await;
+    let result = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await;
     database.close().await;
     result?;
     Ok(())
