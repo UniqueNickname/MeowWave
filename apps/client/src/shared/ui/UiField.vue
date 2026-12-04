@@ -75,7 +75,7 @@ defineExpose({ focus: () => input.value?.focus() })
   align-items: center;
   gap: 0.7rem;
   padding-inline: var(--space-md);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-field);
 }

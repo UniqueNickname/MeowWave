@@ -147,7 +147,7 @@ async function submit() {
 :where(.access) h1 {
   margin: 0;
 
-  @include type.text-heading(access-title, $weight: 750, $leading: 1.15);
+  @include type.text-heading(access-title, $leading: 1.15);
 }
 
 :where(.access) h2 {

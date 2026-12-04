@@ -159,9 +159,20 @@ async function submitPlaylist() {
   min-inline-size: 0;
   overflow: auto;
   padding: var(--space-sm);
-  border: 1px solid var(--color-panel-border);
+  border: var(--border-width) solid var(--library-edge, var(--color-panel-border));
   border-radius: var(--radius-panel);
-  background: var(--color-surface);
+  background: var(--library-surface, var(--color-surface));
+  background-image: var(--fill-panel);
+  color: var(--library-ink, var(--color-text-primary));
+  box-shadow: var(--panel-shadow);
+}
+
+.library :focus-visible {
+  outline-color: var(--library-focus, var(--color-focus));
+}
+
+.library button {
+  color: var(--library-ink, var(--color-accent));
 }
 
 :where(.library) header, :where(.library) h3 {
@@ -209,7 +220,7 @@ async function submitPlaylist() {
 }
 
 .rail button {
-  background: var(--color-field);
+  background: var(--library-field, var(--color-field));
 }
 
 .filters {
@@ -227,12 +238,12 @@ async function submitPlaylist() {
 }
 
 .filters [aria-pressed='true'] {
-  background: var(--color-selected);
+  background: var(--library-selected, var(--color-selected));
 }
 
 :where(.library) section {
   padding: var(--space-sm) var(--space-xs);
-  border-block-start: 1px solid var(--color-panel-border);
+  border-block-start: 1px solid var(--library-edge, var(--color-panel-border));
 }
 
 :where(.library) h3, :where(.library) p {
@@ -242,12 +253,12 @@ async function submitPlaylist() {
 }
 
 :where(.library) h3 svg {
-  color: var(--color-accent);
+  color: var(--library-ink, var(--color-accent));
 }
 
 :where(.library) p {
   margin-block-start: var(--space-xs);
-  color: var(--color-text-secondary);
+  color: var(--library-muted, var(--color-text-secondary));
 }
 
 .small-button {
@@ -270,7 +281,7 @@ async function submitPlaylist() {
 }
 
 .error {
-  color: var(--color-error);
+  color: var(--library-error, var(--color-error));
 }
 
 :where(.library) ul {
@@ -288,7 +299,7 @@ async function submitPlaylist() {
 }
 
 :where(.library) li:nth-child(odd) {
-  background: var(--color-field);
+  background: var(--library-field, var(--color-field));
 }
 
 .playlist-link {
@@ -296,11 +307,11 @@ async function submitPlaylist() {
   justify-items: start;
   text-align: start;
   padding: 0;
-  color: var(--color-text-primary);
+  color: var(--library-ink, var(--color-text-primary));
 }
 
 :where(.library) small {
-  color: var(--color-text-secondary);
+  color: var(--library-muted, var(--color-text-secondary));
 }
 
 @include screen.screen-max(tablet) {

@@ -333,12 +333,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 
 .main {
   overflow: auto;
-  border: 1px solid var(--color-panel-border);
+  border: var(--border-width) solid var(--color-panel-border);
   border-radius: var(--radius-panel);
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
   background: var(--color-elevated);
+  background-image: var(--fill-canvas);
+  box-shadow: var(--panel-shadow);
 }
 
 .workspace-heading {

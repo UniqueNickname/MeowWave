@@ -14,6 +14,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/roboto-condensed": "^5.3.0",
     "@lucide/vue": "^1.87.0",
     "@meowwave/api-client": "file:../../packages/api-client",
     "@tauri-apps/api": "^2.0.0",

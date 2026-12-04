@@ -20,7 +20,7 @@ withDefaults(defineProps<{
   gap: var(--space-sm);
   min-block-size: var(--control-size);
   padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
@@ -39,7 +39,7 @@ withDefaults(defineProps<{
 }
 
 .primary {
-  border-color: transparent;
+  border-color: var(--border-primary);
   border-radius: var(--radius-pill);
   background: var(--fill-accent);
   color: var(--color-on-accent);

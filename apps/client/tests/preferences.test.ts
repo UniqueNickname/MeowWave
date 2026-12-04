@@ -4,6 +4,8 @@ import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
 import {  createAppI18n, getInitialLocale } from '../src/shared/i18n'
 
+import { getInitialTheme, themeOptions } from '../src/shared/theme'
+
 const container = document.createElement('div')
 let app: ReturnType<typeof createApp> | undefined
 
@@ -33,6 +35,19 @@ afterEach(() => {
 })
 
 describe('display preferences', () => {
+  it('offers every edition and persists the selected theme', async () => {
+    open('en')
+    const options = [...container.querySelectorAll<HTMLOptionElement>('#theme option')]
+    expect(options.map((option) => option.value)).toEqual(Object.keys(themeOptions))
+    for (const value of Object.keys(themeOptions)) {
+      await select('#theme', value)
+      expect(document.documentElement.dataset.theme).toBe(value)
+      expect(getInitialTheme()).toBe(value)
+    }
+    localStorage.setItem('meowwave.theme', 'obsolete')
+    expect(getInitialTheme()).toBe('dark')
+  })
+
   it('uses the system locale when there is no supported saved locale', () => {
     localStorage.setItem('meowwave.locale', 'invalid')
     expect(getInitialLocale('ru-RU')).toBe('ru')

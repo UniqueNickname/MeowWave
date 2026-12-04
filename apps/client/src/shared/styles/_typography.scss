@@ -13,10 +13,13 @@ $text-sizes: (
   font-size: map.get($text-sizes, $name);
 }
 
-@mixin text-heading($name, $weight: null, $leading: null) {
+@mixin text-heading($name, $leading: null) {
   @include text-style($name);
 
-  font-weight: $weight;
+  font-weight: var(--heading-weight);
+  font-family: var(--font-display);
+  font-style: var(--heading-style);
+  text-transform: var(--heading-transform);
   line-height: $leading;
   letter-spacing: -0.035em;
 }

@@ -1,0 +1,49 @@
+// @vitest-environment node
+
+import { readFileSync } from 'node:fs'
+import { compileString } from 'sass'
+import { describe, expect, it } from 'vitest'
+import { themeOptions } from '../src/shared/theme'
+
+const source = readFileSync(new URL('../src/shared/theme/editions.scss', import.meta.url), 'utf8')
+const styles = compileString(source).css
+const editions = Object.keys(themeOptions).filter((theme) => !['light', 'dark', 'system'].includes(theme))
+const paletteTokens = [
+  'background', 'surface', 'elevated', 'field', 'hover', 'selected', 'border', 'panel-border',
+  'text-primary', 'text-secondary', 'text-muted', 'accent', 'on-accent', 'focus', 'error',
+  'primary-start', 'primary-end',
+]
+const hexColor = /^#[a-f\d]{3}(?:[a-f\d]{3})?$/i
+const colorDeclarations = /--color-([\w-]+):\s*(#[\da-f]+);/gi
+
+function luminance(hex) {
+  const raw = hex.slice(1)
+  const rgb = raw.length === 3 ? Array.from(raw, (digit) => digit.repeat(2)).join('') : raw
+  const [red, green, blue] = [0, 2, 4].map((index) => {
+    const channel = Number.parseInt(rgb.slice(index, index + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722
+}
+
+function contrast(first, second) {
+  const a = luminance(first)
+  const b = luminance(second)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+describe('reference palettes', () => {
+  it.each(editions)('%s supplies readable semantic colors', (id) => {
+    const block = styles.split(`[data-theme=${id}] {`)[1]?.split('}')[0] ?? ''
+    const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
+    for (const token of paletteTokens)
+      expect(palette[token] ?? '', token).toMatch(hexColor)
+    for (const surface of ['surface', 'elevated', 'field', 'selected']) {
+      for (const foreground of ['text-primary', 'text-secondary', 'text-muted', 'accent'])
+        expect(contrast(palette[foreground], palette[surface]), `${foreground} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const fill of ['primary-start', 'primary-end'])
+      expect(contrast(palette['on-accent'], palette[fill]), fill).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(palette.focus, palette.field), 'focus on field').toBeGreaterThanOrEqual(3)
+  })
+})

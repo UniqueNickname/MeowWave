@@ -19,6 +19,12 @@
   --fill-accent: Highlight;
   --fill-atmosphere: none;
   --fill-workspace-header: none;
+  --fill-shell: none;
+  --fill-panel: none;
+  --fill-canvas: none;
+  --panel-shadow: none;
+  --border-width: 1px;
+  --border-primary: transparent;
   --shadow-accent: none;
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -29,7 +35,11 @@
   --radius-panel: 1rem;
   --radius-control: 0.75rem;
   --radius-pill: 100rem;
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Manrope Variable', sans-serif;
+  --font-display: var(--font-ui);
+  --heading-transform: none;
+  --heading-style: normal;
+  --heading-weight: 750;
 }
 
 @supports (color: light-dark(black, white)) {
@@ -77,6 +87,7 @@
 body {
   margin: 0;
   background: var(--color-background);
+  background-image: var(--fill-shell);
   color: var(--color-text-primary);
   font: 1rem/1.5 var(--font-ui);
 }

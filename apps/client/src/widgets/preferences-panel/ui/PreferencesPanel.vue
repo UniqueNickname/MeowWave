@@ -2,6 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Theme } from '../../../shared/theme'
 import { useI18n } from 'vue-i18n'
+import { themeOptions } from '../../../shared/theme'
 import { UiPanel } from '../../../shared/ui'
 import RuntimeStatus from './RuntimeStatus.vue'
 
@@ -25,9 +26,7 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
       <label :class="$style.setting" for="theme">
         {{ t('theme') }}
         <select id="theme" v-model="theme">
-          <option value="system">{{ t('system') }}</option>
-          <option value="light">{{ t('light') }}</option>
-          <option value="dark">{{ t('dark') }}</option>
+          <option v-for="(label, value) in themeOptions" :key="value" :value="value">{{ t(label) }}</option>
         </select>
       </label>
     </UiPanel>

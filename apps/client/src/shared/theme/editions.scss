@@ -1,0 +1,167 @@
+@mixin edition($scheme, $palette) {
+  color-scheme: $scheme;
+
+  @each $name, $value in $palette {
+    --color-#{$name}: #{$value};
+  }
+
+  --fill-accent: linear-gradient(160deg, var(--color-primary-start), var(--color-primary-end));
+  --shadow-accent: 0 0.3rem 1rem color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+
+:root[data-theme='crimson-tide'] {
+  @include edition(dark, (
+    background: #080f13, surface: #0e191d, elevated: #101f26, field: #16272f,
+    hover: #20363f, selected: #39232b, border: #766050, panel-border: #483c36,
+    text-primary: #fff0dc, text-secondary: #ddc4af, text-muted: #c1a99a,
+    accent: #ff887f, on-accent: #1e0a0b, focus: #ffad9a, error: #ffab9f,
+    primary-start: #ff9a85, primary-end: #ee685f,
+  ));
+
+  --radius-panel: 0.8rem;
+  --radius-control: 0.45rem;
+  --radius-pill: 0.5rem;
+  --font-display: 'Literata Variable', serif;
+  --fill-shell: radial-gradient(ellipse at 12% 0%, #771a27 0, transparent 33%), radial-gradient(ellipse at 74% 100%, #153e4c 0, transparent 52%);
+  --fill-panel: radial-gradient(ellipse at 8% 100%, #81313940, transparent 54%);
+  --fill-canvas: repeating-radial-gradient(ellipse at 103% 92%, transparent 0 29px, #86bbc710 29px 30px, transparent 30px 48px);
+  --fill-workspace-header: radial-gradient(circle at 84% 3%, #c14d4d70, transparent 38%), linear-gradient(140deg, #10232c, #243e48);
+  --fill-atmosphere: radial-gradient(ellipse at 15% 13%, #651824, transparent 47%), radial-gradient(ellipse at 84% 85%, #1d4552, transparent 53%);
+}
+
+:root[data-theme='lacquer'] {
+  @include edition(dark, (
+    background: #100e0c, surface: #1b1512, elevated: #181310, field: #2b211b,
+    hover: #3c2a22, selected: #4a211d, border: #9c7951, panel-border: #86633d,
+    text-primary: #fff1d2, text-secondary: #e6ca9e, text-muted: #c9ab87,
+    accent: #fea28a, on-accent: #2b130b, focus: #fec577, error: #ffae99,
+    primary-start: #f6d79d, primary-end: #e5ad68,
+  ));
+
+  --radius-panel: 0.7rem;
+  --radius-control: 0.4rem;
+  --font-display: 'Literata Variable', serif;
+  --library-surface: #ead2aa;
+  --library-ink: #322018;
+  --library-muted: #654538;
+  --library-field: #d7b78d;
+  --library-selected: #cfa383;
+  --library-edge: #8d5b3e;
+  --library-focus: #72241a;
+  --library-error: #8a2119;
+  --panel-shadow: inset 0 0 0 1px #e6b45e20;
+  --fill-shell: repeating-linear-gradient(159deg, transparent 0 41px, #eac06f15 41px 42px, transparent 42px 61px);
+  --fill-panel: radial-gradient(ellipse at 96% 2%, #87382245, transparent 61%);
+  --fill-canvas: radial-gradient(ellipse at 91% 87%, #64272255, transparent 48%);
+  --fill-workspace-header: radial-gradient(circle at 85% 50%, #903126 0 19%, transparent 20%), linear-gradient(111deg, #3e2719, #51301f);
+  --fill-atmosphere: radial-gradient(ellipse at 76% 18%, #673026, transparent 48%), radial-gradient(ellipse at 20% 75%, #524124, transparent 55%);
+}
+
+:root[data-theme='eclipse'] {
+  @include edition(dark, (
+    background: #0b0b0d, surface: #141416, elevated: #18181c, field: #242328,
+    hover: #312e2c, selected: #40351e, border: #827454, panel-border: #595345,
+    text-primary: #faf4e9, text-secondary: #ded4c0, text-muted: #bfb49e,
+    accent: #ffdc72, on-accent: #1c1305, focus: #ffe899, error: #ffabac,
+    primary-start: #ffe68e, primary-end: #efbe4f,
+  ));
+
+  --radius-panel: 0.65rem;
+  --radius-control: 0.45rem;
+  --font-display: 'Literata Variable', serif;
+  --panel-shadow: inset 0 0 0 1px #ffe5a719;
+  --fill-shell: repeating-linear-gradient(134deg, transparent 0 79px, #a9997640 80px, transparent 81px 113px);
+  --fill-panel: linear-gradient(143deg, #ebd08015, transparent 30%);
+  --fill-canvas: repeating-radial-gradient(circle at 95% 85%, transparent 0 41px, #b9954750 42px, transparent 43px 59px);
+  --fill-workspace-header: repeating-radial-gradient(circle at 89% 55%, #3c321b 0 1px, transparent 1px 22px), linear-gradient(120deg, #1d1b20, #282328);
+  --fill-atmosphere: radial-gradient(ellipse at 78% 12%, #51411f, transparent 46%), radial-gradient(ellipse at 17% 90%, #30212d, transparent 51%);
+}
+
+:root[data-theme='manga'] {
+  @include edition(light, (
+    background: #eeebf2, surface: #f8f5fb, elevated: #fcf9fe, field: #efebf3,
+    hover: #f2dfed, selected: #f8d7eb, border: #776a7b, panel-border: #8b7b92,
+    text-primary: #201527, text-secondary: #4b3b56, text-muted: #5c4a66,
+    accent: #a50064, on-accent: #fff, focus: #a50064, error: #981d4f,
+    primary-start: #bf0076, primary-end: #9e005f,
+  ));
+
+  --radius-panel: 0.75rem;
+  --radius-control: 0.55rem;
+  --radius-pill: 0.7rem;
+  --border-primary: #8e065e;
+  --fill-shell: repeating-linear-gradient(133deg, transparent 0 8px, #74608223 8px 9px, transparent 9px 16px);
+  --fill-panel: linear-gradient(135deg, #df74b316, transparent 32%);
+  --fill-canvas: repeating-linear-gradient(142deg, transparent 0 14px, #72637c10 14px 15px, transparent 15px 25px);
+  --fill-workspace-header: linear-gradient(148deg, #f8edf7 0 72%, #d3338b77 72.2% 72.8%, #efe3f1 73%);
+  --fill-atmosphere: radial-gradient(ellipse at 89% 13%, #f9bcde, transparent 54%), radial-gradient(ellipse at 14% 82%, #dbc8e7, transparent 58%);
+}
+
+:root[data-theme='vinyl'] {
+  @include edition(dark, (
+    background: #0b1517, surface: #132124, elevated: #142628, field: #203438,
+    hover: #294045, selected: #493328, border: #9b8064, panel-border: #735e4e,
+    text-primary: #fff2dd, text-secondary: #ead1b4, text-muted: #cbb49f,
+    accent: #ff9a6a, on-accent: #2d160a, focus: #ffbd80, error: #ffac9e,
+    primary-start: #ffb677, primary-end: #fd815c,
+  ));
+
+  --radius-panel: 1.45rem;
+  --radius-control: 0.8rem;
+  --panel-shadow: 0 0.3rem 1.25rem #030b0b77;
+  --fill-shell: repeating-radial-gradient(ellipse at 6% 105%, #b35233 0 2px, #102c37 3px 22px, #1b3942 23px 42px, #142225 44px 65px);
+  --fill-panel: radial-gradient(ellipse at 3% 100%, #a34a2c39, transparent 40%);
+  --fill-canvas: repeating-radial-gradient(ellipse at 100% 100%, #4cb5ba15 0 1px, transparent 2px 16px);
+  --fill-workspace-header: repeating-radial-gradient(ellipse at 110% 100%, #a95431a0 0 2px, #78402c88 3px 15px, #2e585d 16px 31px, transparent 32px 47px), linear-gradient(100deg, #173237, #20434a);
+  --fill-atmosphere: radial-gradient(ellipse at 88% 18%, #8f4328, transparent 48%), radial-gradient(ellipse at 10% 85%, #235761, transparent 65%);
+}
+
+:root[data-theme='redline'] {
+  @include edition(light, (
+    background: #ede3cb, surface: #faf0dc, elevated: #fff6e3, field: #faefd9,
+    hover: #eedcc0, selected: #ffd3bd, border: #57463c, panel-border: #3a302a,
+    text-primary: #211b19, text-secondary: #513d33, text-muted: #624e43,
+    accent: #a62217, on-accent: #fffaf2, focus: #a62217, error: #9e1517,
+    primary-start: #b82c1e, primary-end: #a31f16,
+  ));
+
+  --radius-panel: 0.42rem;
+  --radius-control: 0.3rem;
+  --radius-pill: 0.36rem;
+  --font-display: 'Roboto Condensed Variable', sans-serif;
+  --heading-transform: uppercase;
+  --heading-style: italic;
+  --heading-weight: 850;
+  --border-primary: #302219;
+  --fill-shell: repeating-linear-gradient(133deg, #211b1950 0 1px, transparent 1px 23px);
+  --fill-panel: radial-gradient(circle at 91% 80%, #a66c411e 0 1px, transparent 2px);
+  --fill-canvas: repeating-linear-gradient(138deg, transparent 0 15px, #b333200e 15px 16px, transparent 16px 25px);
+  --fill-workspace-header: linear-gradient(133deg, #f9eed8 0 76%, #a82d2277 76% 79%, #201e1c55 79% 81%, #f0dfc2 81%);
+  --fill-atmosphere: linear-gradient(125deg, #f5e6ca 0 70%, #c1614b 70% 72%, #ead3ab 72%);
+}
+
+:root[data-theme='popprint'] {
+  @include edition(light, (
+    background: #ece0c8, surface: #fff4dc, elevated: #fff8e9, field: #fff5df,
+    hover: #e7e2ca, selected: #88e9db, border: #201d1a, panel-border: #171616,
+    text-primary: #171717, text-secondary: #443c33, text-muted: #554b41,
+    accent: #005b57, on-accent: #181515, focus: #005b57, error: #9b204c,
+    primary-start: #ffe343, primary-end: #ffcf23,
+  ));
+
+  --radius-panel: 0.38rem;
+  --radius-control: 0.28rem;
+  --radius-pill: 0.32rem;
+  --border-width: 2px;
+  --border-primary: #171616;
+  --font-display: 'Roboto Condensed Variable', sans-serif;
+  --heading-transform: uppercase;
+  --heading-weight: 900;
+  --panel-shadow: 2px 2px #171616;
+  --shadow-accent: 2px 2px #171616;
+  --fill-shell: repeating-linear-gradient(143deg, transparent 0 20px, #29252334 20px 21px, transparent 21px 31px);
+  --fill-panel: linear-gradient(134deg, #42d4c323, transparent 24%);
+  --fill-canvas: repeating-linear-gradient(130deg, transparent 0 17px, #1b191910 17px 18px);
+  --fill-workspace-header: linear-gradient(135deg, #fff4da 0 76%, #17161655 76% 76.6%, #48d7c5 76.6% 88%, #17161655 88% 88.5%, #ffdd35 88.5%);
+  --fill-atmosphere: linear-gradient(140deg, #f7e9ca 0 64%, #29312d 64% 65%, #7ddfd0 65% 82%, #ffde4f 82%);
+}
