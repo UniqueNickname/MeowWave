@@ -1,6 +1,6 @@
 {
   "identifier": "main-runtime",
-  "description": "Read build information from the local main window.",
+  "description": "Read build information and manage the local main window's server session.",
   "windows": ["main"],
-  "permissions": ["allow-native-runtime"]
+  "permissions": ["allow-native-runtime", "allow-auth-connect", "allow-auth-profile", "allow-auth-logout"]
 }

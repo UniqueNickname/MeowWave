@@ -1,4 +1,7 @@
 use serde::Serialize;
+use tauri::Manager;
+
+mod auth;
 
 #[derive(Serialize)]
 struct RuntimeInfo {
@@ -19,7 +22,16 @@ fn native_runtime() -> RuntimeInfo {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![native_runtime])
+        .setup(|app| {
+            app.manage(auth::AuthClient::new()?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            native_runtime,
+            auth::auth_connect,
+            auth::auth_profile,
+            auth::auth_logout,
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");
 }

@@ -54,3 +54,5 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         run: npm run tauri -- build --debug --no-bundle -- --locked
+      - working-directory: apps/client
+        run: cargo +${{ env.RUST_VERSION }} test --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol

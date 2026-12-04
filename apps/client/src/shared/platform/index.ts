@@ -1,5 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
+export { isTauri as isNativeApp }
+export { connectAccount, logoutAccount, readAccount, type Account } from './auth'
+
 export interface RuntimeInfo {
   platform: string
   architecture: string

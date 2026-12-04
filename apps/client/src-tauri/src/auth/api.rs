@@ -1,0 +1,153 @@
+use std::time::Duration;
+
+use reqwest::{redirect::Policy, Client, RequestBuilder, Response, StatusCode, Url};
+use serde::{de::DeserializeOwned, Deserialize};
+use url::Host;
+use zeroize::Zeroizing;
+
+use super::AuthError;
+
+const RESPONSE_LIMIT: usize = 16 * 1024;
+
+pub(super) fn client() -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(10))
+        .build()
+}
+
+pub(super) fn server_url(raw: &str) -> Result<Url, AuthError> {
+    let input = raw.trim();
+    if input.len() > 2048 || input.contains('\\') || input.chars().any(char::is_control) {
+        return Err(AuthError::InvalidServerUrl);
+    }
+    let mut url = Url::parse(input).map_err(|_| AuthError::InvalidServerUrl)?;
+    let loopback = match url.host() {
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(Host::Domain(_)) => false,
+        None => return Err(AuthError::InvalidServerUrl),
+    };
+    if !(url.scheme() == "https" || url.scheme() == "http" && loopback)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(AuthError::InvalidServerUrl);
+    }
+    if !url.path().ends_with('/') {
+        url.path_segments_mut()
+            .map_err(|_| AuthError::InvalidServerUrl)?
+            .push("");
+    }
+    Ok(url)
+}
+
+pub(super) fn endpoint(base: &Url, path: &str) -> Result<Url, AuthError> {
+    base.join(path).map_err(|_| AuthError::InvalidServerUrl)
+}
+
+pub(super) fn valid_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+pub(super) async fn send_json<T: DeserializeOwned>(
+    request: RequestBuilder,
+) -> Result<T, AuthError> {
+    let response = send(request).await?;
+    let body = bounded_body(response).await?;
+    serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
+}
+
+pub(super) async fn send_empty(request: RequestBuilder) -> Result<(), AuthError> {
+    let response = send(request).await?;
+    (response.status() == StatusCode::NO_CONTENT)
+        .then_some(())
+        .ok_or(AuthError::UnexpectedResponse)
+}
+
+async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
+    let response = request
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|_| AuthError::ServerUnreachable)?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    #[derive(Deserialize)]
+    struct ErrorBody {
+        code: String,
+    }
+    let code = bounded_body(response)
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ErrorBody>(&bytes).ok())
+        .map(|body| body.code);
+    Err(match (status, code.as_deref()) {
+        (StatusCode::BAD_REQUEST, _) => AuthError::ValidationFailed,
+        (StatusCode::UNAUTHORIZED, Some("AUTH_INVALID_CREDENTIALS")) => {
+            AuthError::AuthInvalidCredentials
+        }
+        (StatusCode::UNAUTHORIZED, Some("AUTH_SESSION_EXPIRED")) => AuthError::AuthSessionExpired,
+        (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
+        (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
+        (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
+        (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,
+        _ => AuthError::UnexpectedResponse,
+    })
+}
+
+async fn bounded_body(mut response: Response) -> Result<Zeroizing<Vec<u8>>, AuthError> {
+    if response
+        .content_length()
+        .is_some_and(|size| size > RESPONSE_LIMIT as u64)
+    {
+        return Err(AuthError::UnexpectedResponse);
+    }
+    let mut bytes = Zeroizing::new(Vec::new());
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| AuthError::ServerUnreachable)?
+    {
+        if chunk.len() > RESPONSE_LIMIT - bytes.len() {
+            return Err(AuthError::UnexpectedResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_https_and_only_literal_loopback_for_http() {
+        let base = server_url(" https://music.example.net/library ").unwrap();
+        assert_eq!(
+            endpoint(&base, "v1/me").unwrap().as_str(),
+            "https://music.example.net/library/v1/me"
+        );
+        assert!(server_url("http://127.0.0.1:8787").is_ok());
+        assert!(server_url("http://[::1]:8787").is_ok());
+        for invalid in [
+            "http://192.168.1.1",
+            "http://localhost",
+            "https://user:pass@example.com",
+            "https://example.com?token=secret",
+            "https://example.com#fragment",
+            "file:///tmp/service",
+        ] {
+            assert_eq!(server_url(invalid), Err(AuthError::InvalidServerUrl));
+        }
+    }
+}

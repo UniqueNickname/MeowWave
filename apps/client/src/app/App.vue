@@ -2,7 +2,9 @@
 import { ref, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { applyLocale, type AppLocale, type Messages } from '../shared/i18n'
+import { isNativeApp } from '../shared/platform'
 import { applyTheme, getInitialTheme, type Theme } from '../shared/theme'
+import AuthPanel from './AuthPanel.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -15,6 +17,7 @@ watchSyncEffect(() => applyTheme(theme.value))
 <template>
   <main class="shell">
     <h1>MeowWave</h1>
+    <AuthPanel v-if="isNativeApp()" class="panel" />
     <section class="panel" aria-labelledby="appearance-heading">
       <h2 id="appearance-heading">{{ t('appearance') }}</h2>
       <label class="setting" for="locale">
