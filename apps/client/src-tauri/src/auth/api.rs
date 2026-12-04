@@ -5,7 +5,7 @@ use serde::{de::DeserializeOwned, Deserialize};
 use url::Host;
 use zeroize::Zeroizing;
 
-use super::AuthError;
+use super::{AuthClient, AuthError, Session};
 
 const RESPONSE_LIMIT: usize = 16 * 1024;
 
@@ -72,6 +72,27 @@ pub(super) async fn send_json_bounded<T: DeserializeOwned>(
     serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
 }
 
+impl Session {
+    pub(super) async fn request_json<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+    ) -> Result<T, AuthError> {
+        let url = endpoint(&self.origin, path)?;
+        let initial = make_request(url.clone()).bearer_auth(self.access.as_str());
+        match send_json_bounded(initial, limit).await {
+            Err(AuthError::AuthSessionExpired) => {
+                self.rotate(&state.http, &state.data_root).await?;
+                let retry = make_request(url).bearer_auth(self.access.as_str());
+                send_json_bounded(retry, limit).await
+            }
+            result => result,
+        }
+    }
+}
+
 pub(super) async fn send_empty(request: RequestBuilder) -> Result<(), AuthError> {
     let response = send(request).await?;
     (response.status() == StatusCode::NO_CONTENT)
@@ -108,6 +129,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
+        (StatusCode::CONFLICT, Some("SNAPSHOT_TOO_LARGE")) => AuthError::SnapshotTooLarge,
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
         (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,
         _ => AuthError::UnexpectedResponse,

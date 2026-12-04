@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=migrations");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "native_runtime",
@@ -14,6 +15,7 @@ fn main() {
             "playlist_insert",
             "playlist_remove",
             "playlist_move",
+            "sync_snapshot",
             "audio_open",
             "audio_control",
         ]),

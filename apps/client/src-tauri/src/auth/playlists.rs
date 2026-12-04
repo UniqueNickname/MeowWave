@@ -4,7 +4,7 @@ use tauri::State;
 use uuid::Uuid;
 
 use super::catalog::Recording;
-use super::{api::send_json_bounded, endpoint, AuthClient, AuthError};
+use super::{AuthClient, AuthError};
 
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
@@ -207,14 +207,7 @@ async fn request<T: DeserializeOwned>(
 ) -> Result<T, AuthError> {
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    let url = endpoint(&session.origin, path)?;
-    let initial = make_request(url.clone()).bearer_auth(session.access.as_str());
-    match send_json_bounded(initial, RESPONSE_LIMIT).await {
-        Err(AuthError::AuthSessionExpired) => {
-            session.rotate(&state.http, &state.data_root).await?;
-            let retry = make_request(url).bearer_auth(session.access.as_str());
-            send_json_bounded(retry, RESPONSE_LIMIT).await
-        }
-        result => result,
-    }
+    session
+        .request_json(state, path, RESPONSE_LIMIT, make_request)
+        .await
 }

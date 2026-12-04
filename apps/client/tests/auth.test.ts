@@ -83,6 +83,29 @@ async function signIn() {
 }
 
 describe('account screen', () => {
+  it('retries a failed snapshot with the same operation ID', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let attempts = 0
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'sync_snapshot') {
+        if (++attempts === 1) throw new Error('Connection interrupted')
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const button = () => mount.querySelector<HTMLButtonElement>('#sync-snapshot')
+    await vi.waitFor(() => expect(button()).not.toBeNull())
+    button()!.click()
+    await vi.waitFor(() => expect(mount.querySelector('[role=alert]')?.textContent).toContain('Could not update'))
+    button()!.click()
+    await vi.waitFor(() => expect(mount.textContent).toContain('Local library updated'))
+    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'sync_snapshot')
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toEqual(calls[1])
+  })
+
   it('signs in through the native adapter, renders the account, and signs out', async () => {
     enter('#auth-username', 'Listener')
     enter('#auth-password', 'synthetic local password')

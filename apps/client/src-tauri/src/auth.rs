@@ -14,6 +14,7 @@ pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod playlists;
+pub(crate) mod sync_snapshot;
 #[cfg(windows)]
 mod vault;
 
@@ -51,6 +52,8 @@ pub(crate) enum AuthError {
     ServiceUnavailable,
     ServerUnreachable,
     UnexpectedResponse,
+    SyncStorageUnavailable,
+    SnapshotTooLarge,
     DeviceUnavailable,
     SavedSessionUnreadable,
     #[cfg(windows)]
@@ -127,6 +130,7 @@ pub(crate) struct AuthClient {
     http: Client,
     data_root: PathBuf,
     session: Mutex<Option<Session>>,
+    snapshot: Mutex<()>,
     unreadable_session: AtomicBool,
 }
 
@@ -138,6 +142,7 @@ impl AuthClient {
             http: api::client()?,
             data_root,
             session: Mutex::new(saved.ok().flatten()),
+            snapshot: Mutex::new(()),
             unreadable_session: AtomicBool::new(unreadable),
         })
     }
