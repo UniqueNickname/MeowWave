@@ -2,6 +2,42 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn search_migration_indexes_preexisting_metadata_and_aliases() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(6, &mut previous).await.unwrap();
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES ('recording', 'Лунная волна', 'лунная волна', 'studio', 0, 1)",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO names (id, kind, entity_id, value, search_key, name_kind, origin)
+                 VALUES ('alias', 'recording', 'recording', 'Moon', 'moon', 'alias', 'manual')",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let matches: Vec<String> = sqlx::query_scalar(
+        "SELECT d.entity_id FROM catalog_search_index
+         JOIN catalog_search_documents d ON d.row_id = catalog_search_index.rowid
+         WHERE catalog_search_index MATCH 'лунная AND moon'",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(matches, ["recording"]);
+}
+
+#[tokio::test]
 async fn catalog_migration_rolls_back_on_conflict_and_preserves_existing_accounts() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");

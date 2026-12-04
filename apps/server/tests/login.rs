@@ -21,6 +21,134 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn searches_normalized_titles_credits_and_aliases() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let search = "/v1/catalog/search";
+    assert_eq!(
+        protected(&router, Method::GET, &format!("{search}?q=wave"), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let recording = json!({
+        "title": "Лунная Ｗａｖｅ", "artists": ["Гость"], "version_kind": "live", "provenance": "manual"
+    });
+    let (_, wave) = propose(&router, Some(token), Uuid::new_v4(), &recording).await;
+    let artist = wave["artists"][0]["id"].as_str().unwrap();
+    let recording_id = wave["id"].as_str().unwrap();
+    let (_, canonical) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=%D0%9B%D0%A3%D0%9D.+%2F+WAV+%D0%93%D0%9E%D0%A1%D0%A2&kind=recording"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(canonical["items"][0]["recording"]["id"], recording_id);
+
+    sqlx::query(
+        "INSERT INTO names (id, kind, entity_id, value, search_key, name_kind, origin)
+                 VALUES ('alias-1', 'artist', ?, 'Moon', 'moon', 'alias', 'manual')",
+    )
+    .bind(artist)
+    .execute(&database)
+    .await
+    .unwrap();
+    let mut second = recording;
+    second["title"] = json!("Moon");
+    second["artists"] = json!(["Other"]);
+    let (_, direct) = propose(&router, Some(token), Uuid::new_v4(), &second).await;
+    let (status, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=moon&kind=recording&limit=1"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["recording"]["id"], direct["id"]);
+    assert_eq!(page["has_more"], true);
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let (_, next) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=MOON&kind=recording&cursor={cursor}"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(next["items"][0]["recording"]["id"], recording_id);
+    assert_eq!(next["has_more"], false);
+    let (_, artists) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=moon&kind=artist"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(artists["items"][0]["artist"]["id"], artist);
+    assert_eq!(
+        artists["items"][0]["artist"]["alias_names"],
+        json!(["Moon"])
+    );
+
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{search}?q=other&kind=recording&cursor={cursor}"),
+            Some(token),
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, literal) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=nope%22+OR+moon"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(literal["items"], json!([]));
+
+    sqlx::query("UPDATE recordings SET merged_to = ? WHERE id = ?")
+        .bind(direct["id"].as_str().unwrap())
+        .bind(recording_id)
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, merged) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=moon&kind=recording"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(merged["items"].as_array().unwrap().len(), 1);
+    sqlx::query("DELETE FROM names WHERE id = 'alias-1'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, removed) = protected(
+        &router,
+        Method::GET,
+        &format!("{search}?q=moon&kind=artist"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(removed["items"], json!([]));
+}
+
+#[tokio::test]
 async fn publishes_metadata_once_and_keeps_conflicting_versions_separate() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

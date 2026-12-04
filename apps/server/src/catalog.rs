@@ -21,6 +21,7 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 
 mod proposals;
+mod search;
 
 const SELECT_TRACK: &str = "
     SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at,
@@ -47,6 +48,7 @@ struct Catalog {
 
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
     Router::new()
+        .route("/v1/catalog/search", get(search::search_catalog))
         .route(
             "/v1/catalog/recordings",
             get(list_recordings).post(proposals::propose_recording),

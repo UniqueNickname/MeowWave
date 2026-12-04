@@ -947,6 +947,7 @@ dependencies = [
  "hkdf",
  "icu_casemap",
  "icu_normalizer",
+ "icu_properties",
  "rpassword",
  "serde",
  "serde_json",

@@ -16,7 +16,7 @@
 | 12 | Offline | [Офлайн](OFFLINE_MODE.md) | client projection/player | AC-05 |
 | 13 | Клиентские загрузки и права | [Загрузки](DOWNLOADS.md), [Провайдеры](MUSIC_PROVIDERS.md) | native downloads, providers | AC-06,20 |
 | 14 | Очистка 14 дней | [Хранилище](STORAGE.md) | client storage | AC-07 |
-| 15 | Идентификация, нормализация и merge | [Записи](TRACK_IDENTIFICATION.md), [Метаданные](METADATA.md) | catalog matching. Раздельное сохранение версий, происхождение и идемпотентность проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-08 |
+| 15 | Идентификация, нормализация и merge | [Записи](TRACK_IDENTIFICATION.md), [Метаданные](METADATA.md) | catalog matching. Раздельное сохранение версий, происхождение, идемпотентность и нормализованный поиск проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-08 |
 | 16 | Фактическое прослушивание | [Статистика](LISTENING_STATS.md) | listening | AC-09 |
 | 17 | Ранжирование, повторы, fallback | [Рекомендации](RECOMMENDATIONS.md) | recommendation | AC-10–13 |
 | 18 | Музыкальный профиль | [Профиль](TASTE_PROFILE.md) | taste | AC-10 |
