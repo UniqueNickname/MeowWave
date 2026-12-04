@@ -278,10 +278,12 @@ mod tests {
                              CASE WHEN i = 0 THEN '2026-01-01T00:00:00.001Z' ELSE '2026-01-01T00:00:00Z' END)
                          FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS id FROM n)")
                 .execute(&mut database).await.unwrap();
-            sqlx::query("INSERT INTO sync_state VALUES ('library', 'first', 0)")
-                .execute(&mut database)
-                .await
-                .unwrap();
+            sqlx::query(
+                "INSERT INTO sync_state (scope, cursor, written_at) VALUES ('library', 'first', 0)",
+            )
+            .execute(&mut database)
+            .await
+            .unwrap();
             *state.session.lock().await = Some(session);
 
             let first = read_page(&state, CatalogView::Recent, None).await.unwrap();

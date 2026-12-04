@@ -305,9 +305,33 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 json!({"code":"CURSOR_EXPIRED"}),
             ),
             (
-                "POST /v1/sync/snapshots".to_owned(),
+                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
                 "201 Created",
                 json!({"id":snapshot,"snapshot_cursor":"restored"}),
+            ),
+            (
+                format!("GET /v1/sync/snapshots/{snapshot}"),
+                "200 OK",
+                json!({"items":[{"seq":1,"scope":"personal","kind":"like","entity_id":recording,"version":1,
+                    "action":"upsert","payload":{"entity_id":recording,"active":true,"version":1,
+                    "changed_at":"2026-01-01T00:00:00Z"}}],"has_more":false}),
+            ),
+            (
+                "GET /v1/sync/pull?cursor=restored".to_owned(),
+                "200 OK",
+                json!({"items":[{"seq":7,"scope":"personal","kind":"like","entity_id":recording,"version":2,
+                    "action":"upsert","payload":{"entity_id":recording,"active":false,"version":2,
+                    "changed_at":"2026-01-02T00:00:00Z"}}],"has_more":false,"next_cursor":"likes-updated"}),
+            ),
+            (
+                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
+                "503 Service Unavailable",
+                json!({"code":"SERVICE_UNAVAILABLE"}),
+            ),
+            (
+                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
+                "201 Created",
+                json!({"id":snapshot,"snapshot_cursor":"upgraded"}),
             ),
             (
                 format!("GET /v1/sync/snapshots/{snapshot}"),
@@ -319,7 +343,11 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             for (path, status, body) in replies {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut lines = BufReader::new(&stream).lines();
-                assert!(lines.next().unwrap().unwrap().starts_with(&path));
+                let request = lines.next().unwrap().unwrap();
+                assert!(request.starts_with(&path), "{request}");
+                if path.starts_with("GET /v1/sync/pull") {
+                    assert!(request.contains("include_likes=true"), "{request}");
+                }
                 for line in lines {
                     if line.unwrap().is_empty() {
                         break;
@@ -349,12 +377,42 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
         assert_eq!(recordings, 0);
 
         update(&state, Uuid::new_v4()).await.unwrap();
-        let (count, cursor): (i64, String) =
-            sqlx::query_as("SELECT (SELECT count(*) FROM cached_entities), cursor FROM sync_state")
-                .fetch_one(&mut cache.database)
-                .await
-                .unwrap();
-        assert_eq!((count, cursor), (0, "restored".to_owned()));
+        let cached_like =
+            |cursor: &str, version: i64, active: bool| (version, active, cursor.to_owned());
+        let read = "SELECT version, json_extract(payload, '$.active'), cursor
+                    FROM cached_entities CROSS JOIN sync_state WHERE kind = 'like'";
+        let restored: (i64, bool, String) = sqlx::query_as(read)
+            .fetch_one(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(restored, cached_like("restored", 1, true));
+
+        update(&state, Uuid::new_v4()).await.unwrap();
+        let updated: (i64, bool, String) = sqlx::query_as(read)
+            .fetch_one(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(updated, cached_like("likes-updated", 2, false));
+
+        sqlx::query("UPDATE sync_state SET include_likes = 0")
+            .execute(&mut cache.database)
+            .await
+            .unwrap();
+        let operation = Uuid::new_v4();
+        assert_eq!(
+            update(&state, operation).await,
+            Err(AuthError::ServiceUnavailable)
+        );
+        let unchanged: (i64, bool, String) = sqlx::query_as(read)
+            .fetch_one(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(unchanged, updated);
+        update(&state, operation).await.unwrap();
+        let upgraded: (String, bool, i64) = sqlx::query_as(
+            "SELECT cursor, include_likes, (SELECT count(*) FROM cached_entities WHERE kind = 'like') FROM sync_state",
+        ).fetch_one(&mut cache.database).await.unwrap();
+        assert_eq!(upgraded, ("upgraded".into(), true, 0));
         server.join().unwrap();
     });
 }
@@ -444,6 +502,41 @@ fn row(seq: u32, title: &str) -> SnapshotRow {
 }
 
 #[test]
+fn legacy_checkpoint_migration_keeps_the_cached_library_and_outbox() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sync.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(6, &mut previous).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO sync_state VALUES ('library', 'legacy', 42);
+             INSERT INTO cached_entities VALUES ('playlist', 'playlist', 2, '{}');
+             INSERT INTO outbox (op_id,kind,entity_id,base_version,payload)
+             VALUES ('operation','playlist_item','playlist',2,'{}');",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+        let mut database = open_database(&path).await.unwrap();
+        let saved: (String, i64, bool, i64, i64) = sqlx::query_as(
+            "SELECT cursor, written_at, include_likes, (SELECT count(*) FROM cached_entities),
+                    (SELECT count(*) FROM outbox) FROM sync_state",
+        )
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+        assert_eq!(saved, ("legacy".into(), 42, false, 1, 1));
+    });
+}
+
+#[test]
 fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
@@ -462,6 +555,17 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
 
         let mut download = Cache::open(&path).await.unwrap();
         download.stage(vec![row(1, "Partial")]).await.unwrap();
+        let recording = Uuid::new_v4();
+        let malformed_like: SnapshotRow = serde_json::from_value(json!({
+            "seq":2,"scope":"personal","kind":"like","entity_id":recording,
+            "version":1,"action":"upsert","payload":{"entity_id":recording,"active":false,
+            "version":2,"changed_at":"2026-01-02T00:00:00Z"}
+        }))
+        .unwrap();
+        assert_eq!(
+            download.stage(vec![malformed_like]).await,
+            Err(AuthError::UnexpectedResponse)
+        );
         assert_eq!(
             download.stage(vec![row(3, "Missing page")]).await,
             Err(AuthError::UnexpectedResponse)

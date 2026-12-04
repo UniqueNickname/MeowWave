@@ -343,10 +343,12 @@ mod tests {
                            json_object('id', name, 'playlist_id', ?, 'recording_id', ?, 'position', i)
                          FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS name FROM n)")
                 .bind(playlist.to_string()).bind(original.to_string()).execute(&mut database).await.unwrap();
-            sqlx::query("INSERT INTO sync_state VALUES ('library', 'first', 0)")
-                .execute(&mut database)
-                .await
-                .unwrap();
+            sqlx::query(
+                "INSERT INTO sync_state (scope, cursor, written_at) VALUES ('library', 'first', 0)",
+            )
+            .execute(&mut database)
+            .await
+            .unwrap();
             assert_eq!(
                 list(&state, &session, None).await.unwrap().items[0].id,
                 playlist

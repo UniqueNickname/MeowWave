@@ -35,13 +35,16 @@ impl Update {
         if change.version < 1
             || !matches!(
                 (change.scope.as_str(), change.kind.as_str()),
-                ("catalog", "recording" | "recording_redirect") | ("personal", "playlist")
+                ("catalog", "recording" | "recording_redirect") | ("personal", "playlist" | "like")
             )
         {
             return Err(AuthError::UnexpectedResponse);
         }
         let (payload, expected_items) = match (change.action.as_str(), change.payload) {
             ("upsert", Some(payload)) => {
+                if change.kind == "like" {
+                    validate_like(&payload, change.entity_id, change.version)?;
+                }
                 let count = if change.kind == "playlist" {
                     if payload.get("revision").and_then(Value::as_i64) != Some(change.version) {
                         return Err(AuthError::UnexpectedResponse);
@@ -63,7 +66,7 @@ impl Update {
                     count,
                 )
             }
-            ("delete", _) => (None, 0),
+            ("delete", _) if change.kind != "like" => (None, 0),
             _ => return Err(AuthError::UnexpectedResponse),
         };
         Ok(Self {
@@ -136,7 +139,8 @@ pub(super) async fn sync(
                 .request_sync_json(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("cursor", &cursor)
-                        .append_pair("limit", &PAGE_SIZE.to_string());
+                        .append_pair("limit", &PAGE_SIZE.to_string())
+                        .append_pair("include_likes", "true");
                     state.http.get(url)
                 })
                 .await?
@@ -240,7 +244,7 @@ pub(super) async fn apply(
     }
     let checkpoint = sqlx::query(
         "UPDATE sync_state SET cursor = ?, written_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-         WHERE scope = 'library' AND cursor = ?",
+         WHERE scope = 'library' AND include_likes = 1 AND cursor = ?",
     )
     .bind(next_cursor)
     .bind(cursor)
