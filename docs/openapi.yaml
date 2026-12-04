@@ -360,7 +360,7 @@
     "get":
       "operationId": "listRecordings"
       "summary": "Общий каталог и последние поступления"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Канонические записи общего каталога. По умолчанию новые записи идут первыми. Курсор привязан к аккаунту и выбранной сортировке."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"sort","in":"query","required":false,"schema":{"type":"string","enum":["recent","title"]}}]
       "responses":
@@ -426,7 +426,7 @@
     "get":
       "operationId": "getRecording"
       "summary": "Метаданные записи и разрешение canonical ID"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Возвращает каноническую запись с кредитами в исходном порядке. Запрос по объединённому ID возвращает канонический ID в теле ответа."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
       "responses":

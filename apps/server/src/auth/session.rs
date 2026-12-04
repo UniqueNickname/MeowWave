@@ -74,6 +74,18 @@ pub(super) async fn authenticate<'e>(
     .ok_or(AuthFailure::Expired)
 }
 
+pub(crate) async fn require_active<'e>(
+    database: impl SqliteExecutor<'e>,
+    headers: &HeaderMap,
+) -> Result<String, AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(database, headers, now).await?;
+    if session.user.status != "active" {
+        return Err(AuthFailure::Forbidden);
+    }
+    Ok(session.user.id)
+}
+
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let (scheme, token) = values.next()?.to_str().ok()?.split_once(' ')?;

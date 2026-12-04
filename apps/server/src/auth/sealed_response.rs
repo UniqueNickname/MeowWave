@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use super::login::AuthFailure;
 
-pub(super) fn seal(
+pub(crate) fn seal(
     cipher: &XChaCha20Poly1305,
     body: &serde_json::Value,
     context: &[u8],
@@ -26,7 +26,7 @@ pub(super) fn seal(
     Ok([nonce.as_slice(), &ciphertext].concat())
 }
 
-pub(super) fn open(
+pub(crate) fn open(
     cipher: &XChaCha20Poly1305,
     sealed: &[u8],
     context: &[u8],

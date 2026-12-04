@@ -1,0 +1,257 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{
+        rejection::{PathRejection, QueryRejection},
+        ConnectInfo, Path, Query, State,
+    },
+    http::{header, HeaderMap},
+    response::{IntoResponse, Response},
+    routing::get,
+    Json, Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use chacha20poly1305::XChaCha20Poly1305;
+use serde::{Deserialize, Serialize};
+use sqlx::{QueryBuilder, SqlitePool};
+use uuid::Uuid;
+
+use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
+
+const SELECT_TRACK: &str = "
+    SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at,
+           (
+               SELECT json_group_array(json_object(
+                   'id', a.id,
+                   'name', a.name,
+                   'country', a.country,
+                   'alias_names', json((
+                       SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
+                       FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
+                   ))
+               ) ORDER BY c.position)
+               FROM recording_credits c
+               JOIN artists a ON a.id = c.artist_id
+               WHERE c.recording_id = r.id
+           ) AS artists
+    FROM recordings r";
+
+struct Catalog {
+    database: SqlitePool,
+    cursor_cipher: XChaCha20Poly1305,
+}
+
+pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
+    Router::new()
+        .route("/v1/catalog/recordings", get(list_recordings))
+        .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .with_state(Arc::new(Catalog {
+            database,
+            cursor_cipher,
+        }))
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Sort {
+    #[default]
+    Recent,
+    Title,
+}
+
+impl Sort {
+    fn cursor_context(self, user_id: &str) -> String {
+        let scope = match self {
+            Self::Recent => "recent",
+            Self::Title => "title",
+        };
+        format!("recordings/{scope}/{user_id}")
+    }
+
+    fn after(self) -> &'static str {
+        match self {
+            Self::Recent => {
+                " AND (r.added_at, r.id) < (SELECT added_at, id FROM recordings WHERE id = "
+            }
+            Self::Title => {
+                " AND (r.sort_key, r.id) > (SELECT sort_key, id FROM recordings WHERE id = "
+            }
+        }
+    }
+
+    fn order(self) -> &'static str {
+        match self {
+            Self::Recent => " ORDER BY r.added_at DESC, r.id DESC",
+            Self::Title => " ORDER BY r.sort_key, r.id",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
+    #[serde(default)]
+    sort: Sort,
+}
+
+#[derive(sqlx::FromRow)]
+struct RecordingRow {
+    id: String,
+    title: String,
+    duration_ms: Option<i64>,
+    version_kind: String,
+    explicit: Option<bool>,
+    added_at: i64,
+    artists: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Artist {
+    id: Uuid,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<String>,
+    alias_names: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Track {
+    id: Uuid,
+    title: String,
+    artists: Vec<Artist>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<i64>,
+    version_kind: String,
+    added_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explicit: Option<bool>,
+}
+
+impl TryFrom<RecordingRow> for Track {
+    type Error = AuthFailure;
+
+    fn try_from(row: RecordingRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id).map_err(|_| AuthFailure::Unavailable)?,
+            title: row.title,
+            artists: serde_json::from_str(&row.artists).map_err(|_| AuthFailure::Unavailable)?,
+            duration_ms: row.duration_ms,
+            version_kind: row.version_kind,
+            added_at: iso_time(row.added_at)?,
+            explicit: row.explicit,
+        })
+    }
+}
+
+#[derive(Serialize)]
+struct TrackPage {
+    items: Vec<Track>,
+    has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<String>,
+}
+
+async fn list_recordings(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let limit = query.limit.unwrap_or(50);
+    if !(1..=250).contains(&limit) {
+        return Err(AuthFailure::Validation);
+    }
+
+    let mut transaction = catalog.database.begin().await?;
+    let user_id = require_active(&mut *transaction, &headers).await?;
+    let context = query.sort.cursor_context(&user_id);
+    let mut select = QueryBuilder::new(SELECT_TRACK);
+    select.push(" WHERE r.merged_to IS NULL");
+    if let Some(cursor) = query.cursor {
+        if cursor.len() > 4096 {
+            return Err(AuthFailure::Validation);
+        }
+        let sealed = URL_SAFE_NO_PAD
+            .decode(cursor)
+            .map_err(|_| AuthFailure::Validation)?;
+        let decoded = open_sealed(&catalog.cursor_cipher, &sealed, context.as_bytes())
+            .map_err(|_| AuthFailure::Validation)?;
+        let after: Uuid = serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
+        select
+            .push(query.sort.after())
+            .push_bind(after.to_string())
+            .push(")");
+    }
+    select
+        .push(query.sort.order())
+        .push(" LIMIT ")
+        .push_bind(i64::from(limit) + 1);
+    let mut rows = select
+        .build_query_as::<RecordingRow>()
+        .fetch_all(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+
+    let has_more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let items = rows
+        .into_iter()
+        .map(Track::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let next_cursor = if has_more {
+        let id = items.last().ok_or(AuthFailure::Unavailable)?.id;
+        Some(URL_SAFE_NO_PAD.encode(seal(
+            &catalog.cursor_cipher,
+            &serde_json::json!(id),
+            context.as_bytes(),
+        )?))
+    } else {
+        None
+    };
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(TrackPage {
+            items,
+            has_more,
+            next_cursor,
+        }),
+    )
+        .into_response())
+}
+
+async fn get_recording(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(recording_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let mut transaction = catalog.database.begin().await?;
+    require_active(&mut *transaction, &headers).await?;
+
+    // UNION visits each redirect once, even if an inconsistent chain has a cycle.
+    let mut select = QueryBuilder::new("WITH RECURSIVE chain(id) AS (SELECT ");
+    select.push_bind(recording_id.to_string()).push(
+        " UNION SELECT r.merged_to FROM recordings r
+          JOIN chain ON chain.id = r.id WHERE r.merged_to IS NOT NULL) ",
+    );
+    select
+        .push(SELECT_TRACK)
+        .push(" JOIN chain ON chain.id = r.id WHERE r.merged_to IS NULL");
+    let row = select
+        .build_query_as::<RecordingRow>()
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    transaction.commit().await?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(Track::try_from(row)?),
+    )
+        .into_response())
+}

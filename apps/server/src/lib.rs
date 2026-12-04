@@ -12,6 +12,7 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 pub mod auth;
+mod catalog;
 mod database;
 pub use database::{open_database, sqlite_options};
 

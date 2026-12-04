@@ -2,6 +2,61 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn catalog_migration_rolls_back_on_conflict_and_preserves_existing_accounts() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(4, &mut previous).await.unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 VALUES ('owner', 'Owner', 'owner', 'test-hash', 'admin', 'active', 1, 0, 0)")
+        .execute(&mut previous).await.unwrap();
+    sqlx::query("CREATE TABLE recording_credits (legacy_column TEXT)")
+        .execute(&mut previous)
+        .await
+        .unwrap();
+    previous.close().await.unwrap();
+
+    assert!(open_database(&path).await.is_err());
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    let partial: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_schema WHERE name IN ('works', 'artists', 'recordings')",
+    )
+    .fetch_one(&mut previous)
+    .await
+    .unwrap();
+    assert_eq!(partial, 0);
+    sqlx::query("DROP TABLE recording_credits")
+        .execute(&mut previous)
+        .await
+        .unwrap();
+    previous.close().await.unwrap();
+
+    for _ in 0..2 {
+        let current = open_database(&path).await.unwrap();
+        let user: String = sqlx::query_scalar("SELECT username FROM users WHERE id = 'owner'")
+            .fetch_one(&current)
+            .await
+            .unwrap();
+        assert_eq!(user, "Owner");
+        let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+            .fetch_one(&current)
+            .await
+            .unwrap();
+        assert_eq!(tracks, 0);
+        assert!(sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&current)
+            .await
+            .unwrap()
+            .is_empty());
+        current.close().await;
+    }
+}
+
+#[tokio::test]
 async fn upgrades_prototype_database_and_reopens_without_losing_data() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");

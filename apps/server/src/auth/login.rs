@@ -79,6 +79,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
+    let catalog_cursor = grant.receipt_cipher(b"meowwave/catalog-cursor/v1")?;
+    let catalog = crate::catalog::router(database.clone(), catalog_cursor);
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -107,7 +109,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
             dummy_hash: dummy_hash.into(),
-        })))
+        }))
+        .merge(catalog))
 }
 
 #[derive(Deserialize)]
@@ -157,12 +160,13 @@ struct Account {
     password_hash: String,
 }
 
-pub(super) enum AuthFailure {
+pub(crate) enum AuthFailure {
     Validation,
     Credentials,
     Expired,
     Forbidden,
     DeviceNotFound,
+    TrackNotFound,
     Conflict,
     InviteAlreadyIssued,
     UsernameTaken,
@@ -184,6 +188,7 @@ impl IntoResponse for AuthFailure {
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
             Self::DeviceNotFound => (StatusCode::NOT_FOUND, "DEVICE_NOT_FOUND", None),
+            Self::TrackNotFound => (StatusCode::NOT_FOUND, "TRACK_NOT_FOUND", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
@@ -407,7 +412,7 @@ pub(super) fn valid_token(token: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-pub(super) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {
+pub(crate) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {
     let ip = address.ip().to_canonical();
     ip.is_loopback().then_some(ip).ok_or(AuthFailure::Forbidden)
 }
@@ -418,7 +423,7 @@ pub(super) fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
     Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes.as_slice())))
 }
 
-pub(super) fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
+pub(crate) fn iso_time(milliseconds: i64) -> Result<String, AuthFailure> {
     OffsetDateTime::from_unix_timestamp_nanos(i128::from(milliseconds) * 1_000_000)
         .map_err(|_| AuthFailure::Unavailable)?
         .format(&Rfc3339)

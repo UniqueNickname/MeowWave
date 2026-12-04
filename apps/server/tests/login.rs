@@ -21,6 +21,144 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn reads_the_shared_recording_catalog_and_follows_merged_ids() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str();
+    let list = "/v1/catalog/recordings";
+    assert_eq!(
+        protected(&router, Method::GET, list, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        protected(&router, Method::GET, list, token).await,
+        (StatusCode::OK, json!({"items": [], "has_more": false}))
+    );
+
+    let first = "00000000-0000-4000-8000-000000000001";
+    let second = "00000000-0000-4000-8000-000000000002";
+    let redirect = "00000000-0000-4000-8000-000000000003";
+    let previous = "00000000-0000-4000-8000-000000000004";
+    sqlx::query("INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision, merged_to)
+                 VALUES (?, 'Утро', 'утро', 12345, 'studio', 0, 1000, 1, NULL),
+                        (?, 'Вечер', 'вечер', NULL, 'live', NULL, 1000, 1, NULL),
+                        (?, 'Черновик', 'черновик', NULL, 'studio', NULL, 2000, 1, ?),
+                        (?, 'Демо', 'демо', NULL, 'studio', NULL, 3000, 1, ?)")
+        .bind(first).bind(second).bind(redirect).bind(first).bind(previous).bind(redirect)
+        .execute(&database).await.unwrap();
+    let lead = "10000000-0000-4000-8000-000000000001";
+    let guest = "10000000-0000-4000-8000-000000000002";
+    sqlx::query(
+        "INSERT INTO artists (id, name, sort_key, country, created_at)
+                 VALUES (?, 'Артист', 'артист', 'RU', 0), (?, 'Гость', 'гость', NULL, 0)",
+    )
+    .bind(lead)
+    .bind(guest)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO recording_credits VALUES (?, 2, ?, 'featured'), (?, 1, ?, 'main')")
+        .bind(first)
+        .bind(guest)
+        .bind(first)
+        .bind(lead)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO names (id, kind, entity_id, value, search_key, name_kind, origin)
+                 VALUES ('alias-1', 'artist', ?, 'Artist', 'artist', 'alias', 'manual')",
+    )
+    .bind(lead)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let (status, page) = protected(&router, Method::GET, &format!("{list}?limit=1"), token).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["id"], second);
+    assert_eq!(page["has_more"], true);
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let (_, next) = protected(
+        &router,
+        Method::GET,
+        &format!("{list}?cursor={cursor}"),
+        token,
+    )
+    .await;
+    assert_eq!(next["items"].as_array().unwrap().len(), 1);
+    assert_eq!(next["items"][0]["id"], first);
+    assert_eq!(next["has_more"], false);
+    assert!(next.get("next_cursor").is_none());
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob_token = bob["access_token"].as_str();
+    let (_, shared) = protected(&router, Method::GET, list, bob_token).await;
+    assert_eq!(shared["items"][0], page["items"][0]);
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{list}?cursor={cursor}"),
+            bob_token
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, titles) = protected(&router, Method::GET, &format!("{list}?sort=title"), token).await;
+    assert_eq!(titles["items"][0]["title"], "Вечер");
+    assert_eq!(titles["items"][1]["title"], "Утро");
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{list}?sort=title&cursor={cursor}"),
+            token
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        protected(&router, Method::GET, &format!("{list}?limit=0"), token)
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let track = format!("{list}/{previous}");
+    let (status, body) = protected(&router, Method::GET, &track, token).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({
+            "id": first, "title": "Утро", "duration_ms": 12345, "version_kind": "studio",
+            "explicit": false, "added_at": "1970-01-01T00:00:01Z", "artists": [
+                {"id": lead, "name": "Артист", "country": "RU", "alias_names": ["Artist"]},
+                {"id": guest, "name": "Гость", "alias_names": []}
+            ]
+        })
+    );
+    let missing = format!("{list}/{}", Uuid::new_v4());
+    let (status, error) = protected(&router, Method::GET, &missing, token).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(error["code"], "TRACK_NOT_FOUND");
+    sqlx::query("UPDATE users SET status = 'must_change_password'")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        protected(&router, Method::GET, &track, token).await.0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn lists_only_owned_devices_and_revokes_all_sessions_of_the_selected_device() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
