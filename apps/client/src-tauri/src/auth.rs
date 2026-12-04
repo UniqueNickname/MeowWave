@@ -50,6 +50,8 @@ pub(crate) enum AuthError {
     AuthAlreadyConnected,
     DeviceNotFound,
     SyncConflict,
+    CursorExpired,
+    PlaylistNotFound,
     RateLimitExceeded,
     ServiceUnavailable,
     ServerUnreachable,

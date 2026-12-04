@@ -138,6 +138,8 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::UNAUTHORIZED, Some("AUTH_SESSION_EXPIRED")) => AuthError::AuthSessionExpired,
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
+        (StatusCode::NOT_FOUND, Some("PLAYLIST_NOT_FOUND")) => AuthError::PlaylistNotFound,
+        (StatusCode::GONE, Some("CURSOR_EXPIRED")) => AuthError::CursorExpired,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
         (StatusCode::CONFLICT, Some("SNAPSHOT_TOO_LARGE")) => AuthError::SnapshotTooLarge,

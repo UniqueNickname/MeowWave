@@ -10,6 +10,8 @@ use tauri::State;
 
 use super::{AuthClient, AuthError, Session, Status, Url, Uuid};
 
+mod pull;
+
 const PATH: &str = "v1/sync/snapshots";
 const PAGE_SIZE: usize = 50;
 const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
@@ -46,38 +48,75 @@ pub(crate) async fn sync_snapshot(
     state: State<'_, AuthClient>,
     operation_id: Uuid,
 ) -> Result<(), AuthError> {
+    update(&state, operation_id).await
+}
+
+async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError> {
     let _run = state
         .snapshot
         .try_lock()
         .map_err(|_| AuthError::SyncConflict)?;
-    let (origin, account, snapshot): (Url, Uuid, Snapshot) = {
+    let (origin, account) = {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        require_profile(session, &session.origin, session.user.id)?;
+        (session.origin.clone(), session.user.id)
+    };
+    let path = profile_path(&state.data_root, &origin, account);
+    let mut cache = Cache::open(&path).await?;
+    let cursor: Option<String> =
+        sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
+            .fetch_optional(&mut cache.database)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let recovery_id = if let Some(cursor) = cursor {
+        let recovery_id = Uuid::new_v5(&operation_id, cursor.as_bytes());
+        match pull::sync(state, &mut cache.database, &origin, account, cursor).await {
+            Ok(()) => return Ok(()),
+            Err(
+                AuthError::CursorExpired | AuthError::SyncConflict | AuthError::PlaylistNotFound,
+            ) => {}
+            Err(error) => return Err(error),
+        }
+        recovery_id
+    } else {
+        operation_id
+    };
+    restore(state, &origin, account, recovery_id, &mut cache).await
+}
+
+async fn restore(
+    state: &AuthClient,
+    origin: &Url,
+    account: Uuid,
+    operation_id: Uuid,
+    cache: &mut Cache,
+) -> Result<(), AuthError> {
+    let snapshot: Snapshot = {
         let mut current = state.session.lock().await;
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-        require_profile(session, &session.origin, session.user.id)?;
-        let snapshot = session
-            .request_json(&state, PATH, RESPONSE_LIMIT, |url| {
+        require_profile(session, origin, account)?;
+        session
+            .request_json(state, PATH, RESPONSE_LIMIT, |url| {
                 state
                     .http
                     .post(url)
                     .header("Idempotency-Key", operation_id.to_string())
             })
-            .await?;
-        (session.origin.clone(), session.user.id, snapshot)
+            .await?
     };
     if !valid_cursor(&snapshot.snapshot_cursor) {
         return Err(AuthError::UnexpectedResponse);
     }
-    let path = profile_path(&state.data_root, &origin, account);
-    let mut cache = Cache::open(&path).await?;
     let mut cursor: Option<String> = None;
     let page_path = format!("{PATH}/{}", snapshot.id);
     loop {
         let page: SnapshotPage = {
             let mut current = state.session.lock().await;
             let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-            require_profile(session, &origin, account)?;
+            require_profile(session, origin, account)?;
             session
-                .request_json(&state, &page_path, RESPONSE_LIMIT, |mut url| {
+                .request_json(state, &page_path, RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("limit", &PAGE_SIZE.to_string());
                     if let Some(cursor) = &cursor {
@@ -104,7 +143,7 @@ pub(crate) async fn sync_snapshot(
     let current = state.session.lock().await;
     require_profile(
         current.as_ref().ok_or(AuthError::AuthSessionExpired)?,
-        &origin,
+        origin,
         account,
     )?;
     cache.publish(&snapshot.snapshot_cursor).await

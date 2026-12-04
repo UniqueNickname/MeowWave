@@ -2,6 +2,209 @@ use super::*;
 use crate::auth::api;
 use serde_json::json;
 
+#[test]
+fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
+    use crate::auth::{Role, User};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+    };
+    use zeroize::Zeroizing;
+
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin =
+            api::server_url(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let (account, playlist, item, recording, snapshot) = (
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+        );
+        *state.session.lock().await = Some(Session {
+            origin: origin.clone(),
+            device: Uuid::new_v4(),
+            access: Zeroizing::new("x".repeat(43)),
+            refresh: Zeroizing::new("y".repeat(43)),
+            pending_refresh: None,
+            offline: None,
+            user: User {
+                id: account,
+                username: "test".into(),
+                role: Role::User,
+                status: Status::Active,
+                version: 1,
+            },
+        });
+        let path = profile_path(&state.data_root, &origin, account);
+        let mut cache = Cache::open(&path).await.unwrap();
+        let mut old_recording = row(1, "Removed");
+        old_recording.entity_id = recording;
+        cache.stage(vec![old_recording]).await.unwrap();
+        cache.publish("old-cursor").await.unwrap();
+        let replies = [
+            (
+                "GET /v1/sync/pull?cursor=old-cursor".to_owned(),
+                "200 OK",
+                json!({
+                    "items":[{"seq":5,"scope":"personal","kind":"playlist","entity_id":playlist,"version":2,
+                    "action":"upsert","payload":{"id":playlist,"title":"Updated","item_count":1,"revision":2}}],
+                    "has_more":true,"next_cursor":"page-two"
+                }),
+            ),
+            (
+                format!("GET /v1/me/playlists/{playlist}/items?version=2"),
+                "200 OK",
+                json!({
+                    "items":[{"id":item,"recording_id":recording,"position":0}]
+                }),
+            ),
+            (
+                "GET /v1/sync/pull?cursor=page-two".to_owned(),
+                "200 OK",
+                json!({
+                    "items":[{"seq":6,"scope":"catalog","kind":"recording","entity_id":recording,"version":2,"action":"delete"}],
+                    "has_more":false,"next_cursor":"committed"
+                }),
+            ),
+            (
+                "GET /v1/sync/pull?cursor=committed".to_owned(),
+                "410 Gone",
+                json!({"code":"CURSOR_EXPIRED"}),
+            ),
+            (
+                "POST /v1/sync/snapshots".to_owned(),
+                "201 Created",
+                json!({"id":snapshot,"snapshot_cursor":"restored"}),
+            ),
+            (
+                format!("GET /v1/sync/snapshots/{snapshot}"),
+                "200 OK",
+                json!({"items":[],"has_more":false}),
+            ),
+        ];
+        let server = std::thread::spawn(move || {
+            for (path, status, body) in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines.next().unwrap().unwrap().starts_with(&path));
+                for line in lines {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let body = body.to_string();
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        update(&state, Uuid::new_v4()).await.unwrap();
+        let projected: (String, String, String) = sqlx::query_as(
+            "SELECT entity_id, json_extract(payload, '$.playlist_id'), cursor
+             FROM cached_entities CROSS JOIN sync_state WHERE kind = 'playlist_item'",
+        )
+        .fetch_one(&mut cache.database)
+        .await
+        .unwrap();
+        assert_eq!(
+            projected,
+            (item.to_string(), playlist.to_string(), "committed".into())
+        );
+        let recordings: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM cached_entities WHERE kind = 'recording'")
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap();
+        assert_eq!(recordings, 0);
+
+        update(&state, Uuid::new_v4()).await.unwrap();
+        let (count, cursor): (i64, String) =
+            sqlx::query_as("SELECT (SELECT count(*) FROM cached_entities), cursor FROM sync_state")
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap();
+        assert_eq!((count, cursor), (0, "restored".to_owned()));
+        server.join().unwrap();
+    });
+}
+
+#[test]
+fn pull_page_updates_cache_and_checkpoint_together() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let mut cache = Cache::open(&directory.path().join("cache.sqlite"))
+            .await
+            .unwrap();
+        let old = row(1, "Old");
+        let id = old.entity_id;
+        cache.stage(vec![old]).await.unwrap();
+        cache.publish("old-cursor").await.unwrap();
+        let change = pull::Change {
+            seq: 40,
+            scope: "catalog".into(),
+            kind: "recording".into(),
+            entity_id: id,
+            version: 2,
+            action: "upsert".into(),
+            payload: Some(json!({"title":"New"}).as_object().unwrap().clone()),
+        };
+        let page = pull::Update::from_change(change).unwrap();
+        sqlx::query(
+            "CREATE TRIGGER reject_cursor BEFORE UPDATE ON sync_state
+                     BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        .execute(&mut cache.database)
+        .await
+        .unwrap();
+        assert_eq!(
+            pull::apply(
+                &mut cache.database,
+                "old-cursor",
+                "new-cursor",
+                std::slice::from_ref(&page)
+            )
+            .await,
+            Err(AuthError::SyncStorageUnavailable)
+        );
+        assert_eq!(
+            visible(&mut cache).await,
+            ("Old".to_owned(), "old-cursor".to_owned())
+        );
+        sqlx::query("DROP TRIGGER reject_cursor")
+            .execute(&mut cache.database)
+            .await
+            .unwrap();
+        pull::apply(
+            &mut cache.database,
+            "old-cursor",
+            "new-cursor",
+            std::slice::from_ref(&page),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            visible(&mut cache).await,
+            ("New".to_owned(), "new-cursor".to_owned())
+        );
+        assert_eq!(
+            pull::apply(
+                &mut cache.database,
+                "old-cursor",
+                "replayed-cursor",
+                &[page]
+            )
+            .await,
+            Err(AuthError::SyncConflict)
+        );
+        assert_eq!(
+            visible(&mut cache).await,
+            ("New".to_owned(), "new-cursor".to_owned())
+        );
+    });
+}
+
 fn row(seq: u32, title: &str) -> SnapshotRow {
     let id = Uuid::new_v4();
     serde_json::from_value(json!({

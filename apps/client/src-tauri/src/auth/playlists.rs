@@ -38,17 +38,17 @@ pub(crate) struct PlaylistInput {
 }
 
 #[derive(Deserialize, Serialize)]
-struct PlaylistItem {
-    id: Uuid,
-    recording_id: Uuid,
-    position: u64,
+pub(super) struct PlaylistItem {
+    pub(super) id: Uuid,
+    pub(super) recording_id: Uuid,
+    pub(super) position: u64,
     recording: Option<Recording>,
 }
 
 #[derive(Deserialize, Serialize)]
-struct ItemsPage {
-    items: Vec<PlaylistItem>,
-    next_cursor: Option<String>,
+pub(super) struct ItemsPage {
+    pub(super) items: Vec<PlaylistItem>,
+    pub(super) next_cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -108,27 +108,39 @@ async fn read_items(
         .request_json(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
         .await?;
     let version = version.unwrap_or(playlist.revision);
-    let page = session
+    let page =
+        read_versioned_items(state, session, playlist_id, version, cursor, PAGE_SIZE).await?;
+    Ok(PlaylistContents {
+        playlist,
+        page,
+        cached: false,
+    })
+}
+
+pub(super) async fn read_versioned_items(
+    state: &AuthClient,
+    session: &mut super::Session,
+    playlist_id: Uuid,
+    version: i64,
+    cursor: Option<&str>,
+    limit: i64,
+) -> Result<ItemsPage, AuthError> {
+    session
         .request_json(
             state,
-            &format!("{path}/items"),
+            &format!("{PATH}/{playlist_id}/items"),
             RESPONSE_LIMIT,
             |mut url| {
                 url.query_pairs_mut()
                     .append_pair("version", &version.to_string())
-                    .append_pair("limit", &PAGE_SIZE.to_string());
+                    .append_pair("limit", &limit.to_string());
                 if let Some(cursor) = cursor {
                     url.query_pairs_mut().append_pair("cursor", cursor);
                 }
                 state.http.get(url)
             },
         )
-        .await?;
-    Ok(PlaylistContents {
-        playlist,
-        page,
-        cached: false,
-    })
+        .await
 }
 
 #[tauri::command]
