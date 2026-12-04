@@ -134,6 +134,33 @@ pub(crate) async fn playlist_remove(
 }
 
 #[tauri::command]
+pub(crate) async fn playlist_move(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    item_id: Uuid,
+    after_item_id: Option<Uuid>,
+    base_version: i64,
+) -> Result<Playlist, AuthError> {
+    let mut input = serde_json::json!({
+        "action": "move",
+        "item_id": item_id,
+        "base_version": base_version,
+    });
+    if let Some(after_item_id) = after_item_id {
+        input["after_item_id"] = serde_json::json!(after_item_id);
+    }
+    request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
+        state
+            .http
+            .post(url)
+            .header("Idempotency-Key", operation_id.to_string())
+            .json(&input)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn playlist_page(
     state: State<'_, AuthClient>,
     cursor: Option<String>,

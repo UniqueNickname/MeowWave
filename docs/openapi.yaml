@@ -1076,7 +1076,7 @@
     "post":
       "operationId": "applyPlaylistItem"
       "summary": "Добавить переместить или удалить позицию"
-      "description": "Вставка и удаление проверяют ожидаемую ревизию. Вставка без якоря добавляет позицию в начало. Удаление принимает item_id без recording_id и after_item_id. Позиция сохраняется как tombstone. Перемещение в разработке."
+      "description": "Операции проверяют ожидаемую ревизию. Вставка и перемещение без after_item_id ставят позицию в начало. Для перемещения нужен живой якорь из того же плейлиста, если он указан. recording_id передаётся только при вставке. Удаление принимает item_id без after_item_id и сохраняет позицию как tombstone."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":

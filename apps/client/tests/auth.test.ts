@@ -201,6 +201,55 @@ describe('shared catalog', () => {
     expect(calls[0]).toEqual(calls[1])
   })
 
+  it('moves a playlist position after refreshing a conflicting revision', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }
+    let order = ['first', 'second']
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: [playlist], next_cursor: null }
+      if (command === 'playlist_items') {
+        const { cursor } = args as { cursor: string | null }
+        const position = cursor ? 1 : 0
+        const id = order[position]
+        return {
+          playlist: { ...playlist },
+          next_cursor: cursor ? null : 'next',
+          items: [{
+            id, position, recording_id: recording.recording.id,
+            recording: { ...recording.recording, title: id },
+          }],
+        }
+      }
+      if (command === 'playlist_move') {
+        // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
+        if (++playlist.revision === 2) return Promise.reject('SYNC_CONFLICT')
+        order = ['second', 'first']
+        return { ...playlist }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-existing button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-existing button')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main ol li')).not.toBeNull())
+    const moveDown = () => mount.querySelector<HTMLButtonElement>('[aria-label="Move first down"]')
+    expect(moveDown()?.disabled).toBe(true)
+    mount.querySelector<HTMLButtonElement>('main section[aria-busy] > button')!.click()
+    await vi.waitFor(() => expect(moveDown()?.disabled).toBe(false))
+    moveDown()!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main [role=alert]')).not.toBeNull())
+    await vi.waitFor(() => expect(moveDown()?.disabled).toBe(false))
+    moveDown()!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main ol li')?.textContent).toContain('second'))
+    expect(moveDown()?.disabled).toBe(true)
+    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_move')
+    expect(calls.map(([, args]) => args)).toEqual([
+      { playlistId: playlist.id, itemId: 'first', afterItemId: 'second', baseVersion: 1, operationId: expect.any(String) },
+      { playlistId: playlist.id, itemId: 'first', afterItemId: 'second', baseVersion: 2, operationId: expect.any(String) },
+    ])
+    expect(calls[0]?.[1]).not.toMatchObject({ operationId: (calls[1]?.[1] as { operationId: string }).operationId })
+  })
+
   it('lists private playlists and keeps the original operation when a create is retried', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const initial = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }

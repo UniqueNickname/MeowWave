@@ -108,7 +108,54 @@ async fn playlist_items_keep_order_and_reject_stale_versions() {
     .await;
     assert_eq!(next["items"][0]["id"], first.to_string());
     assert_eq!(next["items"][0]["position"], 1);
-    let remove = json!({"action":"remove","base_version":3,"item_id":second});
+    let move_key = Uuid::new_v4();
+    let move_item = json!({"action":"move","base_version":3,"item_id":first});
+    sqlx::query("UPDATE playlist_items SET order_key = 1 WHERE id = ?")
+        .bind(second.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    let moved = playlist_request(&router, &path, token, move_key, &move_item).await;
+    assert_eq!(moved.0, StatusCode::OK);
+    assert_eq!(moved.1["revision"], 4);
+    assert_eq!(moved.1["item_count"], 2);
+    assert_eq!(
+        playlist_request(&router, &path, token, move_key, &move_item).await,
+        moved
+    );
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &move_item)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, reordered) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=4"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(reordered["items"][0]["id"], first.to_string());
+    assert_eq!(reordered["items"][1]["id"], second.to_string());
+    let move_after =
+        json!({"action":"move","base_version":4,"item_id":first,"after_item_id":second});
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &move_after)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, reordered) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=5"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(reordered["items"][0]["id"], second.to_string());
+    assert_eq!(reordered["items"][1]["id"], first.to_string());
+    let remove = json!({"action":"remove","base_version":5,"item_id":second});
     let removal_key = Uuid::new_v4();
     sqlx::query(
         "CREATE TRIGGER reject_item_receipt BEFORE INSERT ON playlist_item_receipts
@@ -127,7 +174,7 @@ async fn playlist_items_keep_order_and_reject_stale_versions() {
         protected(
             &router,
             Method::GET,
-            &format!("{path}?version=3"),
+            &format!("{path}?version=5"),
             Some(token)
         )
         .await
@@ -143,7 +190,7 @@ async fn playlist_items_keep_order_and_reject_stale_versions() {
         .unwrap();
     let removed = playlist_request(&router, &path, token, removal_key, &remove).await;
     assert_eq!(removed.0, StatusCode::OK);
-    assert_eq!(removed.1["revision"], 4);
+    assert_eq!(removed.1["revision"], 6);
     assert_eq!(removed.1["item_count"], 1);
     assert_eq!(
         playlist_request(&router, &path, token, removal_key, &remove).await,
@@ -158,12 +205,20 @@ async fn playlist_items_keep_order_and_reject_stale_versions() {
     let (_, remaining) = protected(
         &router,
         Method::GET,
-        &format!("{path}?version=4"),
+        &format!("{path}?version=6"),
         Some(token),
     )
     .await;
     assert_eq!(remaining["items"][0]["id"], first.to_string());
     assert_eq!(remaining["items"][0]["position"], 0);
+    let deleted_anchor =
+        json!({"action":"move","base_version":6,"item_id":first,"after_item_id":second});
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &deleted_anchor)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
     let deleted: i64 =
         sqlx::query_scalar("SELECT count(*) FROM playlist_items WHERE deleted_at IS NOT NULL")
             .fetch_one(&database)

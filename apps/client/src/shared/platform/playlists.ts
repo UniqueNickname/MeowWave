@@ -31,3 +31,7 @@ export function insertPlaylistTrack(playlistId: string, operationId: string, inp
 export function removePlaylistItem(playlistId: string, operationId: string, itemId: string, baseVersion: number) {
   return invoke<Playlist>('playlist_remove', { playlistId, operationId, itemId, baseVersion })
 }
+
+export function movePlaylistItem(playlistId: string, operationId: string, itemId: string, afterItemId: string | null, baseVersion: number) {
+  return invoke<Playlist>('playlist_move', { playlistId, operationId, itemId, afterItemId, baseVersion })
+}

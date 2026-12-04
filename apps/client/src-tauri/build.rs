@@ -13,6 +13,7 @@ fn main() {
             "playlist_items",
             "playlist_insert",
             "playlist_remove",
+            "playlist_move",
             "audio_open",
             "audio_control",
         ]),
