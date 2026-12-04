@@ -9,8 +9,10 @@ default-run = "meowwave-server"
 argon2 = { version = "0.6", features = ["getrandom"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = "0.22"
+chacha20poly1305 = "0.11"
 ed25519-dalek = "3"
 getrandom = "0.4"
+hkdf = "0.13"
 icu_casemap = "2"
 icu_normalizer = "2"
 rpassword = "7"

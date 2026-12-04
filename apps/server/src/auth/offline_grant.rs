@@ -5,8 +5,11 @@ use std::{
 };
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
 use ed25519_dalek::{Signer, SigningKey};
+use hkdf::Hkdf;
 use serde_json::json;
+use sha2::Sha256;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -16,6 +19,15 @@ const OFFLINE_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
 pub(super) struct OfflineGrant(SigningKey);
 
 impl OfflineGrant {
+    pub(super) fn refresh_cipher(&self) -> io::Result<XChaCha20Poly1305> {
+        let mut key = Zeroizing::new([0; 32]);
+        Hkdf::<Sha256>::new(None, self.0.as_bytes())
+            .expand(b"meowwave/refresh-receipt/v1", &mut *key)
+            .map_err(|_| io::Error::other("could not initialize refresh receipt cipher"))?;
+        XChaCha20Poly1305::new_from_slice(key.as_slice())
+            .map_err(|_| io::Error::other("could not initialize refresh receipt cipher"))
+    }
+
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         match Self::read(path) {
             Err(error) if error.kind() == ErrorKind::NotFound => Self::create(path),

@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 mod login;
 mod offline_grant;
 mod rate_limit;
+mod refresh;
 mod session;
 
 pub use login::auth_router;

@@ -17,6 +17,7 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use chacha20poly1305::XChaCha20Poly1305;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -30,6 +31,7 @@ use super::{
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
     rate_limit::LoginAttempts,
+    refresh::refresh,
     session::{current_user, logout},
     valid_password, User,
 };
@@ -39,7 +41,8 @@ const REFRESH_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 pub(super) struct AuthState {
     pub(super) database: SqlitePool,
-    grant: OfflineGrant,
+    pub(super) grant: OfflineGrant,
+    pub(super) refresh_cipher: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
     dummy_hash: Arc<str>,
@@ -47,6 +50,7 @@ pub(super) struct AuthState {
 
 pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
     let grant = OfflineGrant::open(signing_key_path)?;
+    let refresh_cipher = grant.refresh_cipher()?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -58,12 +62,14 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
 
     Ok(Router::new()
         .route("/v1/auth/login", post(login))
+        .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
         .route("/v1/me", get(current_user))
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
             grant,
+            refresh_cipher,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
             dummy_hash: dummy_hash.into(),
@@ -114,6 +120,7 @@ pub(super) enum AuthFailure {
     Credentials,
     Expired,
     Forbidden,
+    Conflict,
     RateLimited(u64),
     Unavailable,
 }
@@ -131,6 +138,7 @@ impl IntoResponse for AuthFailure {
             Self::Credentials => (StatusCode::UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", None),
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
+            Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::RateLimited(delay) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "RATE_LIMIT_EXCEEDED",
@@ -235,18 +243,8 @@ async fn start_session(
 ) -> Result<Response, AuthFailure> {
     let user = &account.user;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let access_expires_at = now + ACCESS_TTL_MS;
     let refresh_expires_at = now + REFRESH_TTL_MS;
-    let access_token = fresh_token()?;
-    let refresh_token = fresh_token()?;
-    let response = Json(json!({
-        "access_token": &*access_token,
-        "refresh_token": &*refresh_token,
-        "expires_at": iso_time(access_expires_at)?,
-        "refresh_expires_at": iso_time(refresh_expires_at)?,
-        "user": user,
-        "offline_grant": state.grant.issue(&user.id, device.id, now, user.status == "active"),
-    }));
+    let issued = IssuedSession::new(state, user, device.id, now, refresh_expires_at)?;
 
     let device_id = device.id.to_string();
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
@@ -293,14 +291,66 @@ async fn start_session(
     .bind(Uuid::new_v4().to_string())
     .bind(&user.id)
     .bind(device_id)
-    .bind(Sha256::digest(access_token.as_bytes()).to_vec())
-    .bind(Sha256::digest(refresh_token.as_bytes()).to_vec())
+    .bind(&issued.access_hash)
+    .bind(&issued.refresh_hash)
     .bind(refresh_expires_at)
-    .bind(access_expires_at)
+    .bind(issued.access_expires_at)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], response).into_response())
+    Ok(issued.into_response())
+}
+
+pub(super) struct IssuedSession {
+    pub(super) access_hash: Vec<u8>,
+    pub(super) refresh_hash: Vec<u8>,
+    pub(super) access_expires_at: i64,
+    pub(super) body: serde_json::Value,
+}
+
+impl IssuedSession {
+    pub(super) fn new(
+        state: &AuthState,
+        user: &User,
+        device_id: Uuid,
+        now: i64,
+        refresh_expires_at: i64,
+    ) -> Result<Self, AuthFailure> {
+        let access_expires_at = (now + ACCESS_TTL_MS).min(refresh_expires_at);
+        let access_token = fresh_token()?;
+        let refresh_token = fresh_token()?;
+        let body = json!({
+            "access_token": &*access_token,
+            "refresh_token": &*refresh_token,
+            "expires_at": iso_time(access_expires_at)?,
+            "refresh_expires_at": iso_time(refresh_expires_at)?,
+            "user": user,
+            "offline_grant": state.grant.issue(&user.id, device_id, now, user.status == "active"),
+        });
+        Ok(Self {
+            access_hash: token_hash(&access_token),
+            refresh_hash: token_hash(&refresh_token),
+            access_expires_at,
+            body,
+        })
+    }
+}
+
+impl IntoResponse for IssuedSession {
+    fn into_response(self) -> Response {
+        ([(header::CACHE_CONTROL, "no-store")], Json(self.body)).into_response()
+    }
+}
+
+pub(super) fn token_hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+pub(super) fn valid_token(token: &str) -> bool {
+    token.len() == 43
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 pub(super) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {

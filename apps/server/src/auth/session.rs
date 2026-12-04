@@ -6,11 +6,10 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
 use super::{
-    login::{local_peer, AuthFailure, AuthState},
+    login::{local_peer, token_hash, valid_token, AuthFailure, AuthState},
     now_ms, User,
 };
 
@@ -66,7 +65,7 @@ async fn authenticate(
          WHERE s.access_hash = ? AND s.access_expires_at > ? AND s.expires_at > ?
            AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'",
     )
-    .bind(Sha256::digest(token.as_bytes()).to_vec())
+    .bind(token_hash(token))
     .bind(now)
     .bind(now)
     .fetch_optional(database)
@@ -77,11 +76,6 @@ async fn authenticate(
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let (scheme, token) = values.next()?.to_str().ok()?.split_once(' ')?;
-    (values.next().is_none()
-        && scheme.eq_ignore_ascii_case("Bearer")
-        && token.len() == 43
-        && token
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
-    .then_some(token)
+    (values.next().is_none() && scheme.eq_ignore_ascii_case("Bearer") && valid_token(token))
+        .then_some(token)
 }
