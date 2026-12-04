@@ -1,0 +1,31 @@
+# Локальная база MeowWave
+
+**PROPOSED.** SQLite на профиль server identity + account ID, отдельные медиа-каталоги. Типы U/T/I/S/J совпадают с [серверной моделью](DATABASE_SERVER.md). Таблицы scoped по профилю физически; перечисленные поля обязательны, кроме «?». FK не ссылаются между профилями.
+
+| Таблица | Поля, ключи и поведение |
+|---|---|
+| sync_state | scope S PK, cursor S?, epoch S?, snapshot_id U?, written_at T; обновлять только после коммита проекции. |
+| cached_entities | kind S, entity_id U, version I, payload J, deleted I; PK(kind,entity_id); отдельный локальный FTS для каталога и коллекции. |
+| playlist_items | item_id U PK, playlist_id U, recording_id U, order_key I, pending I; индекс (playlist_id,order_key,item_id); проекция snapshot + outbox. |
+| outbox | op_id U PK, local_seq I UNIQUE, kind S, entity_id S, base_version I?, payload J, state S, next_retry T?, receipt J?; индекс (state,local_seq); durable. |
+| audio_assets | id U PK, recording_id U, media_key S UNIQUE, sha256 S, codec S, bytes I, duration_ms I?, state S, protection_zero_since T?, managed I; индекс (recording_id,state), (state,protection_zero_since). |
+| storage_reasons | asset_id U→audio_assets, kind S, ref_id U; PK(asset_id,kind,ref_id); CASCADE при удалении записи файла, пересчитать в транзакции. |
+| downloads | id U PK, recording_id U, source_id U?, scratch_key S?, bytes_done I, etag S?, state S, attempts I, retry_at T?, error_code S?, quality S; индекс (state,retry_at). |
+| player_state | id I PK=1, queue_revision I, current_item_id U?, position_ms I, speed F, volume F, repeat S, shuffle_seed S?, updated_at T; настройки локальны. |
+| queue_items | item_id U PK, recording_id U, order_key I, source_context J; UNIQUE order_key. |
+| playback_journal | event_id U PK, attempt_id U, seq I, payload J, pending I, wall_at T; UNIQUE(attempt_id,seq), индекс (pending,wall_at); экспорт в sync outbox. |
+| text_cache | recording_id U, provider S, locale S, version S, payload J, expires_at T?, offset_ms I; составной PK первых четырёх, удалять при истечении прав. |
+| media_cache | key S PK, relative_path S, bytes I, hash S?, accessed_at T, expires_at T?; LRU для обложек. |
+| analysis_queue | recording_id U, model_version S, asset_id U→audio_assets, state S, attempts I, retry_at T?; PK(recording_id,model_version); asset FK обнуляется либо задача отменяется до чистки. |
+| local_settings | key S PK, value J, modified_at T; тема, язык, Wi-Fi, автоскачивание; секреты не в SQLite. |
+
+Связь файлов с каталогом допускает локальные ещё не сопоставленные записи. Кеш-проекции могут временно отсутствовать; каталог восстанавливается из snapshot без потери файлов и outbox. Для действий хранения и очереди идентификатор представления и FK на файл валидируются локальной транзакцией. Снятие доступа к SAF даёт состояние missing, а не повод удалять запись. Обратная совместимость миграций проверяется на реальных схемах предыдущего релиза.
+
+```mermaid
+erDiagram
+  AUDIO_ASSETS ||--o{ STORAGE_REASONS : retained_by
+  AUDIO_ASSETS ||--o{ ANALYSIS_QUEUE : input
+  CACHED_ENTITIES ||--o{ PLAYLIST_ITEMS : projects
+  CACHED_ENTITIES ||--o{ QUEUE_ITEMS : resolves
+  PLAYBACK_JOURNAL ||--o| OUTBOX : stages
+```

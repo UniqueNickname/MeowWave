@@ -1,0 +1,46 @@
+# UI-kit MeowWave
+
+**REQUIRED.** Базовый UI-kit размещается в `shared/ui`, не зависит от музыкальных моделей. Storybook или Histoire с синтетическими данными показывает каждое используемое состояние в Light/Dark, ru/en и на desktop/mobile. Перед добавлением компонента проверить публичные API и stories. Варианты задаются props, slots и композицией. Реализовывать по мере появления сценариев.
+
+Общий контракт: размеры sm/md/lg только где применимы, variants visual policy, состояния enabled/disabled/focus/hover/error/loading, aria-label для безымянной иконки. События клавиатуры не дублируют click. Ошибки полей связываются aria-describedby, фокус после закрытия overlay восстанавливается. Mobile сохраняет aria semantics и доступную область касания. Отсутствие подходящего события или слота в таблице означает, что он не закладывается заранее.
+
+| Компонент | Props и варианты | Events/slots, состояния и управление |
+|---|---|---|
+| Button | variant primary/secondary/ghost/danger, size, disabled, busy | click; default и leading; Enter/Space, busy защищает от дублей |
+| IconButton | icon, label, pressed?, size, disabled, busy | click; tooltip при желании; label обязателен, touch target |
+| Input | modelValue, type, label, hint, error, disabled | update:modelValue/blur; prefix/suffix; inline error, soft keyboard |
+| SearchInput | modelValue, busy, suggestions? | update, submit, clear; prefix/results; Esc и safe keyboard |
+| Textarea | modelValue, rows, maxLength, error | update/blur; hint; counter и доступная ошибка |
+| Select | modelValue, options, disabled, error | update/open; option slot; arrows/Enter/Esc, mobile sheet по контексту |
+| Checkbox | modelValue, indeterminate, disabled, label | update; label slot; Space, mixed aria |
+| Switch | modelValue, disabled, label | update; label slot; Space, role=switch |
+| RadioGroup | modelValue, options, orientation, disabled | update; option; стрелки и roving tabindex |
+| Slider | modelValue, min/max/step, label, disabled | preview/commit; thumb label; клавиши и touch drag |
+| Progress | value?, max, label, style linear/circle | default label; determinate/indeterminate; aria-valuenow при известном progress |
+| Tabs | modelValue, items, orientation | change; tabs/panel; roving focus и видимая активная вкладка |
+| Dialog | open, title, size, dismissible | update:open, confirm; title/body/actions, trap focus, Esc |
+| Drawer | open, side bottom/start/end, size | update:open; header/body/actions, Android Back и focus restoration |
+| DropdownMenu | open, actions, align | select/close; trigger/item; навигация клавишами, viewport collision |
+| ContextMenu | actions, anchor | select/close; item; Shift+F10 и touch button, long press дополнительный |
+| Tooltip | content, delay, placement | trigger slot; hover и focus, сведения доступны и без hover |
+| Popover | open, anchor, modal? | open/close; trigger/body; dismiss и focus policy |
+| Avatar | src?, name, size | fallback slot; инициалы при ошибке |
+| Badge | tone, size | default; текст и семантика независимо от цвета |
+| Card | interactive, surface, size | header/default/footer; click при interactive, без вложенных кнопок в кнопке |
+| Skeleton | shape, size | скрыт от диктора; контейнер aria-busy, reduced motion |
+| Spinner | size, label | status, без захвата фокуса |
+| EmptyState | title, description?, icon? | actions, focus не меняется |
+| ErrorState | code, title, retryable | retry; actions, ошибка сообщает причину |
+| Toast | severity, duration, dismissible | dismiss/action; body, live region без захвата фокуса |
+| Alert | severity, title? | default/actions; role alert только для срочных |
+| ScrollArea | axis, scrollKey, maxHeight? | scroll; default; keyboard scroll и позиция |
+| Carousel | items, label, snap, itemKey | next/previous/end; default item, arrows, touch snap, один ряд |
+| ResizablePanel | value, min/max, orientation, collapsible | resize/commit/toggle; panel/handle, separator и клавиши |
+| VirtualList | items, itemKey, estimateSize | rangeChange/loadMore; item, empty, высота и сохранение focus |
+| VirtualGrid | items, itemKey, minCellWidth | rangeChange; item, fallback без container query |
+| Divider | orientation, decorative | separator aria если имеет смысл |
+| Pagination | nextCursor?, busy, hasMore | loadMore; label, disabled при отсутствии next |
+| Image | src, alt, aspect | load/error; fallback, размеры без скачка layout |
+| LazyImage | src, alt, aspect, priority | visible/load/error; placeholder/fallback, eager для critical |
+
+Музыкальные представления: `entities/track` владеет TrackCard, TrackRow, TrackList, TrackCover и компактным PlaybackIndicator. `entities/release/artist/playlist/station` — AlbumCard, ReleaseCard, ArtistCard, PlaylistCard, RadioCard. `entities/download` — DownloadStatus. Действия FavoriteButton и TrackContextMenu принадлежат features. PlayerControls, PlaybackProgress, VolumeControl и LyricsView собирает global-player; QueueItem — queue-panel; MusicSection — общий виджет на Carousel. У TrackRow slots для действий, одинаковые метаданные/состояние источника в поиске, релизе, плейлисте и каталоге. Цвета, контраст и адаптивность приведены в [UI_GUIDELINES.md](UI_GUIDELINES.md).

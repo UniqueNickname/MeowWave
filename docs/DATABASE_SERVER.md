@@ -1,0 +1,69 @@
+# Центральная база данных MeowWave
+
+**PROPOSED.** SQLite, `foreign_keys=ON`, WAL, busy timeout, контролируемые checkpoints. Нормативные форматы: U — UUID в TEXT, T — UTC epoch ms INTEGER, I — INTEGER, S — TEXT UTF-8, J — валидированный JSON TEXT, B — BLOB, F — REAL. Все перечисленные поля NOT NULL, если не помечены «?». Поля `created_at`, `updated_at` имеют тип T. Логические значения I ограничены 0/1. Публичные даты передаются в RFC 3339, календарные даты — ISO YYYY-MM-DD. FK ссылаются на PK, по умолчанию RESTRICT. Все FK индексируются при отсутствии покрывающего индекса.
+
+| Таблица | Поля и связи | Ограничения, изменение и удаление |
+|---|---|---|
+| users | id U PK, username S, username_key S, password_hash S, role S, status S, version I, created_at T, updated_at T | UNIQUE username_key, enum ролей и статусов, версия от 1. Блокировка сохраняет данные и отзывает сессии. Часовой пояс пользователя хранится в preferences. |
+| invites | id U PK, token_hash B, created_by U→users, expires_at T, used_by U?→users, revoked_at T?, used_at T? | UNIQUE token_hash, индекс expires_at; одноразовое потребление транзакционно. |
+| devices | id U PK, user_id U→users, name S, platform S, last_seen T, revoked_at T? | UNIQUE(user_id,id); отзыв прекращает авторизацию; связь с историей сохраняется. |
+| sessions | id U PK, user_id U, device_id U, access_hash B, refresh_hash B, previous_refresh_hash B?, expires_at T, access_expires_at T, revoked_at T? | Составной FK (user_id,device_id); уникальные хеши, индекс срока; ротация транзакционно. |
+| preferences | user_id U PK→users, data J, privacy J, version I | Merge только поддержанных полей, синхронизация по владельцу. |
+| works | id U PK, title S, created_at T | Идентичность произведения не достаточна для слияния записей. |
+| artists | id U PK, name S, sort_key S, country S?, created_at T | Индекс sort_key; имя не уникально. |
+| recordings | id U PK, work_id U?→works, title S, sort_key S, duration_ms I?, version_kind S, explicit I?, added_at T, revision I, merged_to U?→recordings | Положительная известная длительность, индекс (added_at,id); объединённый ID сохранён как redirect. |
+| recording_credits | recording_id U→recordings, position I, artist_id U→artists, role S | PK(recording_id,position); обратный индекс artist_id, порядок ролей. |
+| release_groups | id U PK, title S, type S, first_date S?, date_precision S | enum single/ep/album/other; индекс first_date,type. |
+| releases | id U PK, group_id U→release_groups, title S, release_date S?, date_precision S, territory S?, cover_ref S?, revision I | Индекс (group_id,release_date); обложка разрешённая. |
+| release_tracks | release_id U→releases, disc I, position I, recording_id U→recordings | PK(release_id,disc,position); позиции ≥1. |
+| names | id U PK, kind S, entity_id U, value S, search_key S, language S?, name_kind S, origin S | Уникальность (kind,entity_id,search_key,name_kind); typed polymorphic FK через транзакционную валидацию и аудит. |
+| external_ids | provider S, entity_kind S, external_id S, entity_id U, confidence F, verified_at T? | PK(provider,entity_kind,external_id); ISRC неоднозначный — хранить как evidence при конфликте, не переназначать ключ молча. |
+| sources | id U PK, recording_id U→recordings, provider S, external_key S, entitlement S, capability S, availability S, last_checked T?, expires_at T? | UNIQUE(provider,external_key,recording_id); постоянные ID, защищённые URL не сохраняются. |
+| tags | id U PK, dimension S, slug S, label S | UNIQUE(dimension,slug). Допустимы жанр, поджанр, язык, культура, настроение. |
+| recording_tags | recording_id U→recordings, tag_id U→tags, origin S, confidence F | PK(recording_id,tag_id,origin), confidence 0…1. |
+| fingerprints | recording_id U→recordings, algorithm S, digest B, duration_ms I?, provenance J | PK(recording_id,algorithm,digest); индекс algorithm,digest, размер ограничен. |
+| embedding_models | model_id S, version S, dimensions I, config_digest S, active I | PK(model_id,version), только разрешённые модели. |
+| embeddings | recording_id U→recordings, model_id S, version S, artifact_digest S, vector B, contributed_by U?, quality S, created_at T | PK(recording_id,model_id,version), FK модели, float32 LE; один активный валидированный вектор на версию. |
+| metadata_evidence | id U PK, kind S, entity_id U, field S, value J, origin S, confidence F, observed_at T, locked_by U?→users | Источники и ручное исправление; индекс (kind,entity_id,field). |
+| likes / saved_albums / followed_artists | user_id U→users, entity_id U→recordings/release_groups/artists, active I, version I, changed_at T | PK(user_id,entity_id), индекс (user_id,active,changed_at); снятие сохраняет версию. |
+| playlists | id U PK, user_id U→users, title S, description S?, revision I, deleted_at T? | UNIQUE(user_id,id); индекс (user_id,deleted_at,id). |
+| playlist_items | id U PK, user_id U, playlist_id U, recording_id U→recordings, order_key I, deleted_at T? | FK (user_id,playlist_id), UNIQUE активной позиции в плейлисте; стабильный ID позиции, дубли записи допустимы. |
+| device_availability | user_id U, device_id U, recording_id U→recordings, state S, version I, checked_at T | PK(device_id,recording_id), FK устройства и владельца; только факт, без пути и передачи файла. |
+| listening_events | device_id U, event_id U, user_id U, attempt_id U, recording_id U→recordings, seq I, wall_at T, received_at T, payload J | PK(device_id,event_id), UNIQUE(device_id,attempt_id,seq); FK владельца устройства. Immutable. |
+| playback_attempts | device_id U, attempt_id U, user_id U, recording_id U→recordings, started_at T, ended_at T?, listened_ms I, union_ranges J, context J, terminal S?, replay_of U? | PK(device_id,attempt_id); FK устройства; индекс (user_id,started_at). Проекция событий, не самостоятельный источник. |
+| listening_daily | user_id U→users, day S, dimension S, bucket S, listened_ms I, qualified I, skips I, full I, repeats I | PK(user_id,day,dimension,bucket); заменяется при перерасчёте затронутого дня. |
+| taste_profiles | user_id U PK→users, version I, source_watermark I, config_version S, profile J, updated_at T | Только владелец, атомарное обновление. |
+| collection_runs | id U PK, user_id U→users, kind S, slot S, status S, config_version S, published_at T?, expires_at T?, head_key S? | UNIQUE(user_id,kind,slot), индекс (user_id,kind,published_at). |
+| collection_items | run_id U→collection_runs, position I, recording_id U?→recordings, release_id U?→releases, data J | PK(run_id,position), ровно одна из записи, релиза или структурированного семени в data. |
+| stream_sessions | id U PK, user_id U, device_id U, kind S, seed J?, config_version S, state J, revision I, expires_at T | FK устройства; индекс expires_at, bounded seen и issued. |
+| jobs | id U PK, kind S, scope S, slot S, status S, scheduled_at T, last_started_at T?, succeeded_at T?, attempt I, next_attempt_at T, lease_until T?, fence I, error_code S?, details J? | UNIQUE(kind,scope,slot), индекс (status,next_attempt_at); детали очищены от секретов. |
+| provider_cache | provider S, scope_key S, cache_key S, payload J, expires_at T, stale_until T, etag S? | PK(provider,scope_key,cache_key), индекс expiry; публичный кеш отделён от user scope. |
+| change_log | seq I PK, audience_id U?→users, scope S, kind S, entity_key S, version I, payload J?, operation S, created_at T | seq монотонный, никогда не переиспользуется; персональный индекс (audience_id,seq). Tombstone при удалении. |
+| operation_receipts | user_id U, device_id U, op_id U, digest B, result J, created_at T | PK(user_id,device_id,op_id), FK устройства. Срок и epoch в [SYNC.md](SYNC.md). |
+| audit_log | id U PK, actor_id U?→users, action S, target_kind S, target_id S, outcome S, created_at T | Индекс (created_at,id); без секретов и содержимого истории. |
+| backups | id U PK, created_at T, status S, digest S?, size_bytes I?, schema_version I, local_key S? | Доступ по роли; local_key не экспортируется в API. |
+| service_config | config_key S PK, value J, revision I, updated_at T | Версионируемые несекретные параметры, аудит. |
+
+FTS5 хранит поисковые формы для исполнителей, записей, релизов и алиасов. Обновлять в одной транзакции с каноном. Перенос ссылок при merge и переиндексация имеют журнальную операцию. Персональные таблицы удаляются по согласованной политике аккаунта; общие сущности и аудиторские агрегаты обрабатываются отдельно. SQLite online backup, `quick_check`, `foreign_key_check` и пробное восстановление обязательны.
+
+Музыкальный альбом в пользовательской коллекции ссылается на группу релизов типа album. Конкретное издание хранится в releases, где один и тот же альбом может иметь разные даты, территорию и порядок композиций.
+
+```mermaid
+erDiagram
+  USERS ||--o{ DEVICES : owns
+  DEVICES ||--o{ SESSIONS : authorizes
+  USERS ||--o{ PLAYLISTS : owns
+  PLAYLISTS ||--o{ PLAYLIST_ITEMS : contains
+  RECORDINGS ||--o{ PLAYLIST_ITEMS : references
+  WORKS o|--o{ RECORDINGS : has
+  ARTISTS ||--o{ RECORDING_CREDITS : credited
+  RECORDINGS ||--o{ RECORDING_CREDITS : has
+  RELEASE_GROUPS ||--o{ RELEASES : groups
+  RELEASES ||--o{ RELEASE_TRACKS : lists
+  RECORDINGS ||--o{ RELEASE_TRACKS : listed
+  RECORDINGS ||--o{ SOURCES : available_via
+  RECORDINGS ||--o{ EMBEDDINGS : described_by
+  DEVICES ||--o{ LISTENING_EVENTS : produces
+  USERS ||--o{ COLLECTION_RUNS : receives
+  COLLECTION_RUNS ||--o{ COLLECTION_ITEMS : contains
+```

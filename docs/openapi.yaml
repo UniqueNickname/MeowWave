@@ -1,0 +1,3543 @@
+"openapi": "3.1.0"
+"info":
+  "title": "MeowWave Server API"
+  "version": "1.0.0"
+  "description": "Контракт метаданных, персональных данных и синхронизации MeowWave."
+"servers": [{"url":"/"}]
+"security": [{"deviceToken":[]}]
+"paths":
+  "/health/live":
+    "get":
+      "operationId": "liveness"
+      "summary": "Процесс отвечает"
+      "description": "Доступ в пределах описанного сценария."
+      "security": []
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Health"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/health/ready":
+    "get":
+      "operationId": "readiness"
+      "summary": "Сервер готов принимать запросы"
+      "description": "Доступ в пределах описанного сценария."
+      "security": []
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Health"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/auth/login":
+    "post":
+      "operationId": "login"
+      "summary": "Вход по логину и паролю"
+      "description": "Одноразовый этап авторизации."
+      "security": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/Login"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Session"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/auth/register":
+    "post":
+      "operationId": "register"
+      "summary": "Регистрация по одноразовому приглашению"
+      "description": "Одноразовый этап авторизации."
+      "security": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/Register"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Session"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/auth/refresh":
+    "post":
+      "operationId": "refresh"
+      "summary": "Ротация токена устройства"
+      "description": "Одноразовый этап авторизации."
+      "security": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/Refresh"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Session"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/auth/logout":
+    "post":
+      "operationId": "logout"
+      "summary": "Отзыв текущей сессии"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/auth/password":
+    "post":
+      "operationId": "changePassword"
+      "summary": "Смена пароля"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/PasswordChange"
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me":
+    "get":
+      "operationId": "getMe"
+      "summary": "Текущий аккаунт"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/devices":
+    "get":
+      "operationId": "listDevices"
+      "summary": "Устройства аккаунта"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Device"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/devices/{device_id}":
+    "delete":
+      "operationId": "revokeDevice"
+      "summary": "Отзыв устройства"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"device_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/preferences":
+    "get":
+      "operationId": "getPreferences"
+      "summary": "Чтение настроек и приватности"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Preferences"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "patch":
+      "operationId": "updatePreferences"
+      "summary": "Изменение настроек и приватности"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/PreferencePatch"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Preferences"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/search":
+    "get":
+      "operationId": "searchCatalog"
+      "summary": "Поиск в каталоге и разрешённых метаданных"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string"}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SearchItem"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings":
+    "get":
+      "operationId": "listRecordings"
+      "summary": "Общий каталог и последние поступления"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"sort","in":"query","required":false,"schema":{"type":"string","enum":["recent","title"]}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Track"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "proposeRecording"
+      "summary": "Добавление или сопоставление метаданных записи"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/MetadataProposal"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Track"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings/{recording_id}":
+    "get":
+      "operationId": "getRecording"
+      "summary": "Метаданные записи и разрешение canonical ID"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Track"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings/{recording_id}/sources":
+    "get":
+      "operationId": "getSources"
+      "summary": "Разрешённые дескрипторы источников"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Source"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/artists/{artist_id}":
+    "get":
+      "operationId": "getArtist"
+      "summary": "Информация об исполнителе"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"artist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Artist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/artists/{artist_id}/releases":
+    "get":
+      "operationId": "getArtistReleases"
+      "summary": "Дискография исполнителя"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"artist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Release"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/releases/{release_id}":
+    "get":
+      "operationId": "getRelease"
+      "summary": "Метаданные издания релиза"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"release_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Release"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/releases/{release_id}/recordings":
+    "get":
+      "operationId": "getReleaseRecordings"
+      "summary": "Записи релиза в disc/track порядке"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"release_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Track"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings/{recording_id}/embedding":
+    "put":
+      "operationId": "putEmbedding"
+      "summary": "Загрузка вектора разрешённой модели"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/EmbeddingInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Applied"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/recordings/{recording_id}/fingerprint":
+    "put":
+      "operationId": "putFingerprint"
+      "summary": "Передача отпечатка"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/FingerprintInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Applied"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/likes":
+    "get":
+      "operationId": "listLikes"
+      "summary": "Понравившиеся записи"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SavedEntity"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/likes/{recording_id}":
+    "put":
+      "operationId": "setLike"
+      "summary": "Задать состояние лайка"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SetSaved"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SavedEntity"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/albums":
+    "get":
+      "operationId": "listSavedAlbums"
+      "summary": "Сохранённые группы релизов"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SavedEntity"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/albums/{group_id}":
+    "put":
+      "operationId": "setSavedAlbum"
+      "summary": "Задать сохранение альбома"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"group_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SetSaved"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SavedEntity"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/artists":
+    "get":
+      "operationId": "listFollowedArtists"
+      "summary": "Любимые исполнители"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/SavedEntity"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/artists/{artist_id}":
+    "put":
+      "operationId": "setFollowedArtist"
+      "summary": "Задать статус избранного исполнителя"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"artist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SetSaved"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SavedEntity"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/playlists":
+    "get":
+      "operationId": "listPlaylists"
+      "summary": "Личные плейлисты"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Playlist"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "createPlaylist"
+      "summary": "Создать плейлист с клиентским ID"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/PlaylistInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/playlists/{playlist_id}":
+    "get":
+      "operationId": "getPlaylist"
+      "summary": "Прочитать плейлист и его версию"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "patch":
+      "operationId": "editPlaylist"
+      "summary": "Изменить свойства плейлиста"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/PlaylistEdit"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "deletePlaylist"
+      "summary": "Удалить плейлист с проверкой версии"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"version","in":"query","required":true,"schema":{"type":"integer"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/playlists/{playlist_id}/items":
+    "get":
+      "operationId": "listPlaylistItems"
+      "summary": "Позиции стабильной версии плейлиста"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"version","in":"query","required":true,"schema":{"type":"integer"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/PlaylistItem"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "applyPlaylistItem"
+      "summary": "Добавить переместить или удалить позицию"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/PlaylistOp"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/availability":
+    "get":
+      "operationId": "listAvailability"
+      "summary": "Доступность на устройствах текущего аккаунта"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Availability"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/listening/history":
+    "get":
+      "operationId": "getHistory"
+      "summary": "История фактических прослушиваний"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Attempt"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/listening/stats":
+    "get":
+      "operationId": "getStats"
+      "summary": "Статистика по окну и измерению"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"days","in":"query","required":false,"schema":{"type":"integer","enum":[7,30,90],"description":"Без значения — всё время."}},{"name":"dimension","in":"query","required":false,"schema":{"type":"string"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/StatRow"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/listening/recent":
+    "get":
+      "operationId": "getRecent"
+      "summary": "Недавние сущности воспроизведения"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/RecentItem"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/collections":
+    "get":
+      "operationId": "getCollections"
+      "summary": "Опубликованные персональные подборки"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["daily_mix","weekly_releases","thematic"]}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Collection"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/collections/{collection_id}/items":
+    "get":
+      "operationId": "getCollectionItems"
+      "summary": "Упорядоченные записи или релизы подборки"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/CollectionItem"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/radios":
+    "get":
+      "operationId": "getStations"
+      "summary": "Выбранные персональные радиостанции"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Station"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/streams":
+    "post":
+      "operationId": "startStream"
+      "summary": "Запуск волны или радио"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StreamCreate"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StreamBatch"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/streams/{stream_id}/next":
+    "post":
+      "operationId": "nextStreamBatch"
+      "summary": "Пополнение волны или радио"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"stream_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StreamNext"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StreamBatch"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/sync/push":
+    "post":
+      "operationId": "pushSync"
+      "summary": "Применение пакета изменений устройства"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SyncPush"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SyncResults"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/sync/pull":
+    "get":
+      "operationId": "pullSync"
+      "summary": "Чтение изменений после курсора"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Changes"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "410":
+          "$ref": "#/components/responses/Error410"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/sync/snapshots":
+    "post":
+      "operationId": "createSnapshot"
+      "summary": "Начало чтения неизменяемого снимка"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Snapshot"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/sync/snapshots/{snapshot_id}":
+    "get":
+      "operationId": "getSnapshot"
+      "summary": "Страница снимка"
+      "description": "Доступ в пределах описанного сценария."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"snapshot_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/SnapshotPage"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "410":
+          "$ref": "#/components/responses/Error410"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/status":
+    "get":
+      "operationId": "getAdminStatus"
+      "summary": "Состояние сервера и размер БД"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Status"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users":
+    "get":
+      "operationId": "getAdminUsers"
+      "summary": "Пользователи"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/User"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "createAdminUser"
+      "summary": "Создать аккаунт"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/AdminUserInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/InitialCredentials"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}":
+    "patch":
+      "operationId": "updateAdminUser"
+      "summary": "Блокировка или смена роли"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/AdminUserUpdate"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/password-reset":
+    "post":
+      "operationId": "resetPassword"
+      "summary": "Сброс и отзыв действующих сессий"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/InitialCredentials"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/devices":
+    "get":
+      "operationId": "getAdminDevices"
+      "summary": "Устройства пользователя"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Device"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/devices/{device_id}":
+    "delete":
+      "operationId": "revokeAdminDevice"
+      "summary": "Отозвать устройство пользователя"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"device_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/invites":
+    "get":
+      "operationId": "getInvites"
+      "summary": "Список приглашений"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Invite"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "createInvite"
+      "summary": "Выдать одноразовое приглашение"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/InviteInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/InviteCreated"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/invites/{invite_id}":
+    "delete":
+      "operationId": "revokeInvite"
+      "summary": "Отозвать приглашение"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"invite_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/jobs":
+    "get":
+      "operationId": "getJobs"
+      "summary": "Состояние фоновых задач"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"status","in":"query","required":false,"schema":{"type":"string"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Job"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "createJob"
+      "summary": "Запустить разрешённую генерацию"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/JobInput"
+      "responses":
+        "202":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Job"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/jobs/{job_id}/retry":
+    "post":
+      "operationId": "retryJob"
+      "summary": "Повторить фоновую задачу"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"job_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "202":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Job"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/schedule":
+    "get":
+      "operationId": "getSchedule"
+      "summary": "Чтение расписания"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Schedule"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "put":
+      "operationId": "updateSchedule"
+      "summary": "Изменение расписания"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/Schedule"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Schedule"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/providers":
+    "get":
+      "operationId": "getProviders"
+      "summary": "Статус и лимиты провайдеров"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/ProviderPolicy"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/providers/{provider_id}":
+    "patch":
+      "operationId": "updateProvider"
+      "summary": "Изменить допуск и лимиты"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ProviderUpdate"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ProviderPolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/backups":
+    "get":
+      "operationId": "getBackups"
+      "summary": "Согласованные снимки БД"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Backup"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "post":
+      "operationId": "createBackup"
+      "summary": "Запланировать создание резервной копии"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "202":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Backup"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/backups/{backup_id}/restore-plan":
+    "post":
+      "operationId": "planRestore"
+      "summary": "Предварительно проверить восстановление"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"backup_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/RestorePlan"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/restore-plans/{plan_id}/commit":
+    "post":
+      "operationId": "restoreBackup"
+      "summary": "Подтвердить восстановление"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"plan_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "202":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Job"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/catalog/duplicates":
+    "get":
+      "operationId": "listDuplicates"
+      "summary": "Проверка потенциальных дубликатов"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/DuplicateReview"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/catalog/merge":
+    "post":
+      "operationId": "mergeRecordings"
+      "summary": "Объединить подтверждённые записи"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/MergeConfirm"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Applied"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/catalog/recordings/{recording_id}":
+    "patch":
+      "operationId": "editMetadata"
+      "summary": "Внести проверенное исправление"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/MetadataPatch"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Track"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/catalog/integrity":
+    "post":
+      "operationId": "checkCatalog"
+      "summary": "Запустить проверку целостности каталога"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "202":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Job"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/audit":
+    "get":
+      "operationId": "getAudit"
+      "summary": "Обезличенные административные события"
+      "description": "Требуется роль admin."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items","has_more"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/AuditRow"
+                  "has_more":
+                    "type": "boolean"
+                  "next_cursor":
+                    "type": "string"
+                    "maxLength": 4096
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+"components":
+  "securitySchemes":
+    "deviceToken":
+      "type": "http"
+      "scheme": "bearer"
+      "description": "Opaque токен устройства. Права admin проверяются сервером."
+  "responses":
+    "Error400":
+      "description": "Некорректный запрос"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error401":
+      "description": "Сессия недействительна"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error403":
+      "description": "Доступ запрещён"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error404":
+      "description": "Ресурс недоступен"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error409":
+      "description": "Конфликт версий или идемпотентности"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error410":
+      "description": "Курсор или снимок истёк"
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error429":
+      "description": "Лимит запросов"
+      "headers":
+        "Retry-After":
+          "schema":
+            "type": "integer"
+            "minimum": 0
+          "description": "Задержка перед повтором в секундах."
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+    "Error503":
+      "description": "Сервис временно недоступен"
+      "headers":
+        "Retry-After":
+          "schema":
+            "type": "integer"
+            "minimum": 0
+          "description": "Задержка перед повтором в секундах."
+      "content":
+        "application/json":
+          "schema":
+            "$ref": "#/components/schemas/Error"
+  "schemas":
+    "Error":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "code":
+          "type": "string"
+        "request_id":
+          "type": "string"
+        "params":
+          "type": "object"
+          "additionalProperties": true
+        "retryable":
+          "type": "boolean"
+      "required": ["code","request_id","retryable"]
+    "Health":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "status":
+          "type": "string"
+          "enum": ["ok","not_ready"]
+      "required": ["status"]
+    "Login":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "username":
+          "type": "string"
+        "password":
+          "type": "string"
+          "minLength": 12
+          "maxLength": 128
+          "writeOnly": true
+        "device":
+          "$ref": "#/components/schemas/DeviceInput"
+      "required": ["username","password","device"]
+    "DeviceInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "name":
+          "type": "string"
+        "platform":
+          "type": "string"
+          "enum": ["windows","android"]
+      "required": ["id","name","platform"]
+    "Register":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "invite":
+          "type": "string"
+        "username":
+          "type": "string"
+        "password":
+          "type": "string"
+          "minLength": 12
+          "maxLength": 128
+          "writeOnly": true
+        "device":
+          "$ref": "#/components/schemas/DeviceInput"
+      "required": ["invite","username","password","device"]
+    "Refresh":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "refresh_token":
+          "type": "string"
+        "device_id":
+          "type": "string"
+          "format": "uuid"
+        "request_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["refresh_token","device_id","request_id"]
+    "Session":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "access_token":
+          "type": "string"
+        "refresh_token":
+          "type": "string"
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "refresh_expires_at":
+          "type": "string"
+          "format": "date-time"
+        "user":
+          "$ref": "#/components/schemas/User"
+        "offline_grant":
+          "type": "string"
+          "maxLength": 4096
+      "required": ["access_token","refresh_token","expires_at","refresh_expires_at","user","offline_grant"]
+    "User":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "username":
+          "type": "string"
+        "role":
+          "type": "string"
+          "enum": ["user","admin"]
+        "status":
+          "type": "string"
+          "enum": ["active","blocked","must_change_password"]
+        "version":
+          "type": "integer"
+          "minimum": 1
+      "required": ["id","username","role","status","version"]
+    "Device":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "name":
+          "type": "string"
+        "platform":
+          "type": "string"
+          "enum": ["windows","android"]
+        "last_seen_at":
+          "type": "string"
+          "format": "date-time"
+        "revoked_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","name","platform","last_seen_at"]
+    "PasswordChange":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "current_password":
+          "type": "string"
+        "new_password":
+          "type": "string"
+      "required": ["current_password","new_password"]
+    "InviteInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "expires_in_seconds":
+          "type": "integer"
+        "label":
+          "type": "string"
+      "required": ["expires_in_seconds"]
+    "Invite":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "status":
+          "type": "string"
+          "enum": ["active","used","revoked","expired"]
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","status","expires_at"]
+    "InviteCreated":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "invite":
+          "$ref": "#/components/schemas/Invite"
+        "token":
+          "type": "string"
+      "required": ["invite","token"]
+    "AdminUserInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "username":
+          "type": "string"
+        "role":
+          "type": "string"
+          "enum": ["user","admin"]
+      "required": ["username","role"]
+    "AdminUserUpdate":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "status":
+          "type": "string"
+          "enum": ["active","blocked"]
+        "role":
+          "type": "string"
+          "enum": ["user","admin"]
+        "version":
+          "type": "integer"
+      "required": ["version"]
+    "InitialCredentials":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "user":
+          "$ref": "#/components/schemas/User"
+        "temporary_password":
+          "type": "string"
+      "required": ["user","temporary_password"]
+    "Artist":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "name":
+          "type": "string"
+        "country":
+          "type": "string"
+        "alias_names":
+          "type": "array"
+          "items":
+            "type": "string"
+      "required": ["id","name","alias_names"]
+    "Track":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "title":
+          "type": "string"
+        "artists":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Artist"
+        "duration_ms":
+          "type": "integer"
+        "version_kind":
+          "type": "string"
+        "added_at":
+          "type": "string"
+          "format": "date-time"
+        "explicit":
+          "type": "boolean"
+      "required": ["id","title","artists","version_kind","added_at"]
+    "Release":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "group_id":
+          "type": "string"
+          "format": "uuid"
+        "title":
+          "type": "string"
+        "artists":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Artist"
+        "type":
+          "type": "string"
+          "enum": ["single","ep","album","other"]
+        "release_date":
+          "type": "string"
+        "date_precision":
+          "type": "string"
+          "enum": ["day","month","year","unknown"]
+        "cover_ref":
+          "type": "string"
+      "required": ["id","group_id","title","artists","type","date_precision"]
+    "SearchItem":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "kind":
+          "type": "string"
+          "enum": ["recording","artist","release"]
+        "recording":
+          "$ref": "#/components/schemas/Track"
+        "artist":
+          "$ref": "#/components/schemas/Artist"
+        "release":
+          "$ref": "#/components/schemas/Release"
+      "required": ["kind"]
+    "Source":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "provider":
+          "type": "string"
+        "external_key":
+          "type": "string"
+        "capability":
+          "type": "string"
+          "enum": ["stream","download","both"]
+        "availability":
+          "type": "string"
+          "enum": ["available","unknown","unavailable"]
+        "entitlement":
+          "type": "string"
+        "checked_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","provider","external_key","capability","availability","entitlement"]
+    "MetadataProposal":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type": "string"
+          "maxLength": 300
+        "artists":
+          "type": "array"
+          "items":
+            "type": "string"
+          "maxItems": 20
+        "duration_ms":
+          "type": "integer"
+        "version_kind":
+          "type": "string"
+        "external_ids":
+          "type": "object"
+          "additionalProperties": true
+        "provenance":
+          "type": "string"
+      "required": ["title","artists","version_kind","provenance"]
+    "Preferences":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "version":
+          "type": "integer"
+        "timezone":
+          "type": "string"
+        "explicit_policy":
+          "type": "string"
+          "enum": ["allow","hide"]
+        "privacy":
+          "$ref": "#/components/schemas/Privacy"
+      "required": ["version","privacy"]
+    "PreferencePatch":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "version":
+          "type": "integer"
+        "timezone":
+          "type": "string"
+        "explicit_policy":
+          "type": "string"
+          "enum": ["allow","hide"]
+        "privacy":
+          "$ref": "#/components/schemas/Privacy"
+      "required": ["version"]
+    "SavedEntity":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "entity_id":
+          "type": "string"
+          "format": "uuid"
+        "active":
+          "type": "boolean"
+        "version":
+          "type": "integer"
+        "changed_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["entity_id","active","version","changed_at"]
+    "SetSaved":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "active":
+          "type": "boolean"
+        "base_version":
+          "type": "integer"
+      "required": ["active","base_version"]
+    "Playlist":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "title":
+          "type": "string"
+        "description":
+          "type": "string"
+        "revision":
+          "type": "integer"
+        "item_count":
+          "type": "integer"
+      "required": ["id","title","revision","item_count"]
+    "PlaylistInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "title":
+          "type": "string"
+          "maxLength": 200
+        "description":
+          "type": "string"
+          "maxLength": 2000
+      "required": ["id","title"]
+    "PlaylistEdit":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type": "string"
+          "maxLength": 200
+        "description":
+          "type": "string"
+          "maxLength": 2000
+        "base_version":
+          "type": "integer"
+      "required": ["base_version"]
+    "PlaylistOp":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "base_version":
+          "type": "integer"
+        "action":
+          "type": "string"
+          "enum": ["insert","move","remove"]
+        "item_id":
+          "type": "string"
+          "format": "uuid"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "after_item_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["base_version","action","item_id"]
+      "if": {"properties":{"action":{"const":"insert"}}}
+      "then": {"required":["recording_id"]}
+    "PlaylistItem":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "position":
+          "type": "integer"
+      "required": ["id","recording_id","position"]
+    "Applied":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "version":
+          "type": "integer"
+      "required": ["version"]
+    "Availability":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "device_id":
+          "type": "string"
+          "format": "uuid"
+        "state":
+          "type": "string"
+          "enum": ["available","missing","removed"]
+        "updated_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["recording_id","device_id","state","updated_at"]
+    "Attempt":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "device_id":
+          "type": "string"
+          "format": "uuid"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "started_at":
+          "type": "string"
+          "format": "date-time"
+        "ended_at":
+          "type": "string"
+          "format": "date-time"
+        "listened_ms":
+          "type": "integer"
+        "unique_ms":
+          "type": "integer"
+        "coverage":
+          "type": "number"
+        "qualified":
+          "type": "boolean"
+        "quick_skip":
+          "type": "boolean"
+        "full":
+          "type": "boolean"
+        "context":
+          "$ref": "#/components/schemas/PlaybackContext"
+      "required": ["id","device_id","recording_id","started_at","listened_ms","unique_ms","qualified","quick_skip","full","context"]
+    "PlaybackContext":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "kind":
+          "type": "string"
+          "enum": ["track","album","playlist","wave","radio","mix","weekly","thematic","queue"]
+        "id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["kind"]
+    "ListeningEvent":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "event_id":
+          "type": "string"
+          "format": "uuid"
+        "attempt_id":
+          "type": "string"
+          "format": "uuid"
+        "seq":
+          "type": "integer"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "occurred_at":
+          "type": "string"
+          "format": "date-time"
+        "kind":
+          "type": "string"
+          "enum": ["start","checkpoint","pause","resume","seek","skip","finish","interrupted","error"]
+        "played_ms":
+          "type": "integer"
+        "position_ms":
+          "type": "integer"
+        "duration_ms":
+          "type": "integer"
+        "ranges":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/TimeRange"
+          "maxItems": 512
+        "speed":
+          "type": "number"
+        "context":
+          "$ref": "#/components/schemas/PlaybackContext"
+        "replay_of":
+          "type": "string"
+          "format": "uuid"
+      "required": ["event_id","attempt_id","seq","recording_id","occurred_at","kind","played_ms","position_ms","ranges","speed","context"]
+    "TimeRange":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "start_ms":
+          "type": "integer"
+        "end_ms":
+          "type": "integer"
+      "required": ["start_ms","end_ms"]
+    "StatRow":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "dimension":
+          "type": "string"
+          "enum": ["recording","artist","genre","tag","decade","context"]
+        "key":
+          "type": "string"
+        "listened_ms":
+          "type": "integer"
+        "qualified":
+          "type": "integer"
+        "full":
+          "type": "integer"
+        "quick_skips":
+          "type": "integer"
+        "repeats":
+          "type": "integer"
+      "required": ["dimension","key","listened_ms","qualified","full","quick_skips","repeats"]
+    "RecentItem":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "kind":
+          "type": "string"
+          "enum": ["track","album","playlist","radio","mix","weekly","thematic"]
+        "last_played_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","kind","last_played_at"]
+    "Collection":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "kind":
+          "type": "string"
+          "enum": ["daily_mix","weekly_releases","thematic"]
+        "slot":
+          "type": "string"
+        "published_at":
+          "type": "string"
+          "format": "date-time"
+        "state":
+          "type": "string"
+          "enum": ["ready","partial","stale"]
+        "config_version":
+          "type": "string"
+        "template_id":
+          "type": "string"
+        "title_vars":
+          "type": "object"
+          "additionalProperties": true
+      "required": ["id","kind","slot","published_at","state","config_version"]
+    "CollectionItem":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "position":
+          "type": "integer"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "release_id":
+          "type": "string"
+          "format": "uuid"
+        "provider_source_ids":
+          "type": "array"
+          "items":
+            "type": "string"
+            "format": "uuid"
+      "required": ["position","provider_source_ids"]
+    "Station":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "seed_kind":
+          "type": "string"
+          "enum": ["recording","artist"]
+        "seed_id":
+          "type": "string"
+          "format": "uuid"
+        "updated_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","seed_kind","seed_id","updated_at"]
+    "StreamCreate":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "kind":
+          "type": "string"
+          "enum": ["wave","radio"]
+        "seed_kind":
+          "type": "string"
+          "enum": ["recording","artist"]
+        "seed_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["kind"]
+      "if": {"properties":{"kind":{"const":"radio"}}}
+      "then": {"required":["seed_kind","seed_id"]}
+      "else": {"properties":{"seed_kind":false,"seed_id":false}}
+    "StreamBatch":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "revision":
+          "type": "integer"
+        "state":
+          "type": "string"
+          "enum": ["ready","partial","exhausted"]
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/CollectionItem"
+      "required": ["id","revision","state","expires_at","items"]
+    "StreamNext":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "expected_revision":
+          "type": "integer"
+        "count":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 10
+      "required": ["expected_revision","count"]
+    "SyncPush":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "operations":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/SyncOp"
+          "maxItems": 100
+      "required": ["operations"]
+    "SyncOp":
+      "oneOf": [{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"like"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"save_album"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"follow_artist"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/DesiredState"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"preferences"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/SyncPreferencePatch"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_create"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistCreatePayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_edit"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistPatchPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_item"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/PlaylistItemPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload","base_version"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"playlist_delete"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/EmptyPayload"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"listening_event"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/ListeningEvent"}}},{"type":"object","additionalProperties":false,"required":["op_id","local_seq","kind","entity_id","payload"],"properties":{"op_id":{"type":"string","format":"uuid"},"local_seq":{"type":"integer","minimum":1},"kind":{"const":"availability"},"entity_id":{"type":"string","format":"uuid"},"base_version":{"type":"integer","minimum":0},"depends_on":{"type":"array","maxItems":100,"items":{"type":"string","format":"uuid"}},"payload":{"$ref":"#/components/schemas/AvailabilityPayload"}}}]
+    "SyncReceipt":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "op_id":
+          "type": "string"
+          "format": "uuid"
+        "status":
+          "type": "string"
+          "enum": ["applied","duplicate","conflict","rejected","blocked"]
+        "version":
+          "type": "integer"
+        "code":
+          "type": "string"
+        "current":
+          "type": "object"
+          "additionalProperties": true
+      "required": ["op_id","status"]
+    "SyncResults":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "receipts":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/SyncReceipt"
+      "required": ["receipts"]
+    "Change":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "seq":
+          "type": "integer"
+        "scope":
+          "type": "string"
+          "enum": ["catalog","personal"]
+        "kind":
+          "type": "string"
+        "entity_id":
+          "type": "string"
+        "version":
+          "type": "integer"
+        "action":
+          "type": "string"
+          "enum": ["upsert","delete"]
+        "payload":
+          "type": "object"
+          "additionalProperties": true
+      "required": ["seq","scope","kind","entity_id","version","action"]
+    "Changes":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Change"
+        "next_cursor":
+          "type": "string"
+          "maxLength": 4096
+        "has_more":
+          "type": "boolean"
+      "required": ["items","next_cursor","has_more"]
+    "Snapshot":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "snapshot_cursor":
+          "type": "string"
+          "maxLength": 4096
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","snapshot_cursor","expires_at"]
+    "SnapshotPage":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/Change"
+        "next_page_cursor":
+          "type": "string"
+          "maxLength": 4096
+        "has_more":
+          "type": "boolean"
+      "required": ["items","has_more"]
+    "EmbeddingInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "model_id":
+          "type": "string"
+        "model_version":
+          "type": "string"
+        "artifact_digest":
+          "type": "string"
+        "vector":
+          "type": "array"
+          "items":
+            "type": "number"
+          "maxItems": 2048
+          "minItems": 1
+        "provenance":
+          "type": "string"
+      "required": ["model_id","model_version","artifact_digest","vector","provenance"]
+    "FingerprintInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "algorithm":
+          "type": "string"
+        "digest":
+          "type": "string"
+          "maxLength": 16384
+        "duration_ms":
+          "type": "integer"
+        "provenance":
+          "type": "string"
+      "required": ["algorithm","digest","duration_ms","provenance"]
+    "Job":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "kind":
+          "type": "string"
+        "scope":
+          "type": "string"
+        "slot":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum": ["queued","running","retry","succeeded","failed","superseded"]
+        "attempt":
+          "type": "integer"
+        "last_started_at":
+          "type": "string"
+          "format": "date-time"
+        "succeeded_at":
+          "type": "string"
+          "format": "date-time"
+        "next_attempt_at":
+          "type": "string"
+          "format": "date-time"
+        "error_code":
+          "type": "string"
+      "required": ["id","kind","scope","slot","status","attempt","next_attempt_at"]
+    "JobInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "kind":
+          "type": "string"
+          "enum": ["daily_mix","weekly_releases","radio_seeds","thematic","listening_aggregate","taste_refresh"]
+        "user_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["kind"]
+    "Schedule":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "timezone":
+          "type": "string"
+        "daily_local_time":
+          "type": "string"
+        "backup_local_time":
+          "type": "string"
+        "version":
+          "type": "integer"
+      "required": ["timezone","daily_local_time","backup_local_time","version"]
+    "ProviderPolicy":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "provider":
+          "type": "string"
+        "enabled":
+          "type": "boolean"
+        "rate_per_min":
+          "type": "integer"
+        "capabilities":
+          "type": "array"
+          "items":
+            "type": "string"
+        "secret_configured":
+          "type": "boolean"
+        "version":
+          "type": "integer"
+      "required": ["id","provider","enabled","rate_per_min","capabilities","secret_configured","version"]
+    "ProviderUpdate":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "enabled":
+          "type": "boolean"
+        "rate_per_min":
+          "type": "integer"
+        "version":
+          "type": "integer"
+      "required": ["enabled","rate_per_min","version"]
+    "Status":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "database_bytes":
+          "type": "integer"
+        "schema_version":
+          "type": "integer"
+        "jobs_running":
+          "type": "integer"
+        "disk_free_bytes":
+          "type": "integer"
+        "build_version":
+          "type": "string"
+      "required": ["database_bytes","schema_version","jobs_running","disk_free_bytes","build_version"]
+    "Backup":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "created_at":
+          "type": "string"
+          "format": "date-time"
+        "state":
+          "type": "string"
+          "enum": ["queued","ready","failed"]
+        "size_bytes":
+          "type": "integer"
+        "sha256":
+          "type": "string"
+        "schema_version":
+          "type": "integer"
+      "required": ["id","created_at","state","schema_version"]
+    "RestorePlan":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "backup_id":
+          "type": "string"
+          "format": "uuid"
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "schema_version":
+          "type": "integer"
+        "summary":
+          "type": "string"
+      "required": ["id","backup_id","expires_at","schema_version","summary"]
+    "DuplicateReview":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "canonical_id":
+          "type": "string"
+          "format": "uuid"
+        "candidate_id":
+          "type": "string"
+          "format": "uuid"
+        "confidence":
+          "type": "number"
+        "reasons":
+          "type": "array"
+          "items":
+            "type": "string"
+      "required": ["id","canonical_id","candidate_id","confidence","reasons"]
+    "MergeConfirm":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "canonical_id":
+          "type": "string"
+          "format": "uuid"
+        "candidate_id":
+          "type": "string"
+          "format": "uuid"
+        "preview_id":
+          "type": "string"
+          "format": "uuid"
+        "expected_revision":
+          "type": "integer"
+      "required": ["canonical_id","candidate_id","preview_id","expected_revision"]
+    "MetadataPatch":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "expected_revision":
+          "type": "integer"
+        "title":
+          "type": "string"
+        "duration_ms":
+          "type": "integer"
+        "version_kind":
+          "type": "string"
+        "aliases":
+          "type": "array"
+          "items":
+            "type": "string"
+      "required": ["expected_revision"]
+    "AuditRow":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "actor_id":
+          "type": "string"
+          "format": "uuid"
+        "action":
+          "type": "string"
+        "target":
+          "type": "string"
+        "result":
+          "type": "string"
+        "occurred_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["id","action","target","result","occurred_at"]
+    "DesiredState":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "active":
+          "type": "boolean"
+      "required": ["active"]
+    "SyncPreferencePatch":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "timezone":
+          "type": "string"
+        "explicit_policy":
+          "type": "string"
+          "enum": ["allow","hide"]
+        "privacy":
+          "$ref": "#/components/schemas/Privacy"
+    "Privacy":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "history_visibility":
+          "const": "private"
+      "required": ["history_visibility"]
+    "PlaylistCreatePayload":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type": "string"
+          "maxLength": 200
+        "description":
+          "type": "string"
+          "maxLength": 2000
+      "required": ["title"]
+    "PlaylistPatchPayload":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type": "string"
+          "maxLength": 200
+        "description":
+          "type": "string"
+          "maxLength": 2000
+    "PlaylistItemPayload":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "action":
+          "type": "string"
+          "enum": ["insert","move","remove"]
+        "item_id":
+          "type": "string"
+          "format": "uuid"
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+        "after_item_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["action","item_id"]
+    "EmptyPayload":
+      "type": "object"
+      "additionalProperties": false
+    "AvailabilityPayload":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "state":
+          "type": "string"
+          "enum": ["available","missing","removed"]
+      "required": ["state"]
+

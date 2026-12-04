@@ -1,0 +1,18 @@
+# Frontend-архитектура MeowWave
+
+**REQUIRED.** Vue 3 Composition API, строгий TypeScript, `<script setup lang="ts">` где уместно. FSD-слои app → pages → widgets → features → entities → shared. Разрешены пропуски вниз, зависимости вверх и произвольные импорты между слайсами слоя запрещены. Публичный API `index.ts` у каждого слайса (shared — по сегментам или компонентам). Исключительная зависимость двух entities — явный `@x` контракт с обоснованием в ADR. Нет слоя processes и пустых сегментов.
+
+| Слой | Примеры |
+|---|---|
+| app | bootstrap, routing, i18n/theme providers, desktop/mobile layout, platform injection |
+| pages | home, search, collection, artist, release, playlist, radio, downloads, admin, settings |
+| widgets | global-player, library-panel, queue-panel, music-section, top-bar, mobile-nav |
+| features | manage-favorites, edit-playlist, control-playback, manage-download, sync-session, import-collection |
+| entities | track, artist, release, playlist, station, playback, download |
+| shared | ui, theme, i18n, api transport, platform contracts, validation primitives |
+
+Сегменты ui/model/api/lib/config используются по фактической необходимости. Бизнес-сценарий страницы остаётся в pages, если не переиспользуется. Не заводить Pinia для каждой кнопки. URL state относится к маршруту, transient panel state к компоненту, playlist/catalog к локальной проекции/API, playback к аудио engine с readonly UI observable. Feature соединяет пользовательское действие с моделью и адаптером. API transport и IPC изолированы от DOM, бизнес-решения в features/entities.
+
+**PROPOSED.** Vue I18n Composition API: `shared/i18n/locales/{ru,en}/{common,navigation,player,library,recommendations,settings,errors,admin}.json`. Типизировать ключи из исходной схемы, CI сравнивает наборы ключей, параметры и plural forms. API возвращает code+safe params; перевод на клиенте, включая системные подборки по type/template_id. Изначально поддерживаемая системная локаль, иначе en; переключение без remount. Intl для дат/чисел/близких дат, pluralization для 1/2/5/21; названия и тексты остаются исходными. Локализация включает placeholder, aria-label, ошибки и фоновые статусы.
+
+CI: ESLint + import restrictions, vue-tsc, форматтер, Steiger по `apps/client/src` с Vue/alias fixture, cycle scan, проверка missing/dead i18n и theme tokens, Vitest/Vue Test Utils, Playwright и platform tests. Проверка Steiger на маленьком fixture с намеренно неправильным импортом доказывает покрытие; Vue SFC и монорепо должны пройти конфигурационный smoke. [FSD Layers](https://feature-sliced.design/docs/reference/layers), [Steiger](https://github.com/feature-sliced/steiger).

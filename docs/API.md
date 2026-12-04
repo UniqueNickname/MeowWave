@@ -1,0 +1,89 @@
+# API MeowWave
+
+**PROPOSED.** Контракт [openapi.yaml](openapi.yaml) использует OpenAPI 3.1, JSON, base URL сервера и префикс `/v1`. UUID, время RFC 3339 в UTC. Health публичен и не раскрывает детали. Bootstrap использует пароль, приглашение или refresh. Остальные маршруты требуют bearer токен устройства. Для ресурсов вне области пользователя сервер возвращает 404; отсутствие роли для административного маршрута — 403. Изменения состояния через прямые маршруты фиксируются в том же change log, что sync. Клиент отправляет конкретное пользовательское действие по одному выбранному пути.
+
+Курсор непрозрачен и привязан к пользователю, фильтру, сортировке и версии данных. `limit` по умолчанию 50, максимум 250. При `has_more=true` ответ содержит курсор продолжения. Snapshot и pull используют независимые курсоры. Запросы чтения безопасны для повтора. Объявленный в схеме `Idempotency-Key` привязан к устройству, маршруту и каноническому телу. Повтор возвращает исходный результат, конфликт digest даёт 409. Тело операции sync валидируется по её виду. Отсутствие after_item_id означает начало списка, recording_id обязателен при insert. Для wave поля семени опускаются, radio требует и seed_kind, и seed_id. Пропущенная дата указанной точности не заменяется фиктивной датой. Restore принимает ID ранее проверенного плана. Временные креды не журналируются и не попадают в общие receipts. Для одноразовой выдачи сервер хранит зашифрованный ответ отдельно на ограниченный срок. После истечения срока тот же ключ сообщает о состоявшейся операции, администратор может явно выдать новый код.
+
+Ошибки: 400 `VALIDATION_FAILED`, 401 `AUTH_INVALID_CREDENTIALS/AUTH_SESSION_EXPIRED`, 403 `AUTH_FORBIDDEN`, 404 `PLAYLIST_NOT_FOUND/TRACK_NOT_FOUND`, 409 `SYNC_CONFLICT/IDEMPOTENCY_MISMATCH`, 410 `CURSOR_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED`, 503 `SERVICE_UNAVAILABLE`. Внешняя запись с отсутствующим источником допустима, приложение переводит это в `TRACK_SOURCE_UNAVAILABLE`. Клиент сам локализует code и safe params. Ошибки отдельной операции batch не превращают весь HTTP-ответ в 409.
+
+| Маршрут | Область | Назначение | Тело → ответ |
+|---|---|---|---|
+| `GET /health/live` | public | Процесс отвечает | — → 200 `Health` |
+| `GET /health/ready` | public | Сервер готов принимать запросы | — → 200 `Health` |
+| `POST /v1/auth/login` | bootstrap | Вход по логину и паролю | `Login` → 200 `Session` |
+| `POST /v1/auth/register` | bootstrap | Регистрация по одноразовому приглашению | `Register` → 201 `Session` |
+| `POST /v1/auth/refresh` | bootstrap | Ротация токена устройства | `Refresh` → 200 `Session` |
+| `POST /v1/auth/logout` | user | Отзыв текущей сессии | — → 204 |
+| `POST /v1/auth/password` | user | Смена пароля | `PasswordChange` → 204 |
+| `GET /v1/me` | user | Текущий аккаунт | — → 200 `User` |
+| `GET /v1/me/devices` | user | Устройства аккаунта | — → 200 `Device` (страница) |
+| `DELETE /v1/me/devices/{device_id}` | user | Отзыв устройства | — → 204 |
+| `GET /v1/me/preferences` | user | Чтение настроек и приватности | — → 200 `Preferences` |
+| `PATCH /v1/me/preferences` | user | Изменение настроек и приватности | `PreferencePatch` → 200 `Preferences` |
+| `GET /v1/catalog/search` | user | Поиск в каталоге и разрешённых метаданных | — → 200 `SearchItem` (страница) |
+| `GET /v1/catalog/recordings` | user | Общий каталог и последние поступления | — → 200 `Track` (страница) |
+| `POST /v1/catalog/recordings` | user | Добавление или сопоставление метаданных записи | `MetadataProposal` → 201 `Track` |
+| `GET /v1/catalog/recordings/{recording_id}` | user | Метаданные записи и разрешение canonical ID | — → 200 `Track` |
+| `GET /v1/catalog/recordings/{recording_id}/sources` | user | Разрешённые дескрипторы источников | — → 200 `Source` (страница) |
+| `GET /v1/catalog/artists/{artist_id}` | user | Информация об исполнителе | — → 200 `Artist` |
+| `GET /v1/catalog/artists/{artist_id}/releases` | user | Дискография исполнителя | — → 200 `Release` (страница) |
+| `GET /v1/catalog/releases/{release_id}` | user | Метаданные издания релиза | — → 200 `Release` |
+| `GET /v1/catalog/releases/{release_id}/recordings` | user | Записи релиза в disc/track порядке | — → 200 `Track` (страница) |
+| `PUT /v1/catalog/recordings/{recording_id}/embedding` | user | Загрузка вектора разрешённой модели | `EmbeddingInput` → 200 `Applied` |
+| `PUT /v1/catalog/recordings/{recording_id}/fingerprint` | user | Передача отпечатка | `FingerprintInput` → 200 `Applied` |
+| `GET /v1/me/likes` | user | Понравившиеся записи | — → 200 `SavedEntity` (страница) |
+| `PUT /v1/me/likes/{recording_id}` | user | Задать состояние лайка | `SetSaved` → 200 `SavedEntity` |
+| `GET /v1/me/albums` | user | Сохранённые группы релизов | — → 200 `SavedEntity` (страница) |
+| `PUT /v1/me/albums/{group_id}` | user | Задать сохранение альбома | `SetSaved` → 200 `SavedEntity` |
+| `GET /v1/me/artists` | user | Любимые исполнители | — → 200 `SavedEntity` (страница) |
+| `PUT /v1/me/artists/{artist_id}` | user | Задать статус избранного исполнителя | `SetSaved` → 200 `SavedEntity` |
+| `GET /v1/me/playlists` | user | Личные плейлисты | — → 200 `Playlist` (страница) |
+| `POST /v1/me/playlists` | user | Создать плейлист с клиентским ID | `PlaylistInput` → 201 `Playlist` |
+| `GET /v1/me/playlists/{playlist_id}` | user | Прочитать плейлист и его версию | — → 200 `Playlist` |
+| `PATCH /v1/me/playlists/{playlist_id}` | user | Изменить свойства плейлиста | `PlaylistEdit` → 200 `Playlist` |
+| `DELETE /v1/me/playlists/{playlist_id}` | user | Удалить плейлист с проверкой версии | — → 204 |
+| `GET /v1/me/playlists/{playlist_id}/items` | user | Позиции стабильной версии плейлиста | — → 200 `PlaylistItem` (страница) |
+| `POST /v1/me/playlists/{playlist_id}/items` | user | Добавить переместить или удалить позицию | `PlaylistOp` → 200 `Playlist` |
+| `GET /v1/me/availability` | user | Доступность на устройствах текущего аккаунта | — → 200 `Availability` (страница) |
+| `GET /v1/me/listening/history` | user | История фактических прослушиваний | — → 200 `Attempt` (страница) |
+| `GET /v1/me/listening/stats` | user | Статистика по окну и измерению | — → 200 `StatRow` (страница) |
+| `GET /v1/me/listening/recent` | user | Недавние сущности воспроизведения | — → 200 `RecentItem` (страница) |
+| `GET /v1/me/recommendations/collections` | user | Опубликованные персональные подборки | — → 200 `Collection` (страница) |
+| `GET /v1/me/recommendations/collections/{collection_id}/items` | user | Упорядоченные записи или релизы подборки | — → 200 `CollectionItem` (страница) |
+| `GET /v1/me/recommendations/radios` | user | Выбранные персональные радиостанции | — → 200 `Station` (страница) |
+| `POST /v1/me/recommendations/streams` | user | Запуск волны или радио | `StreamCreate` → 201 `StreamBatch` |
+| `POST /v1/me/recommendations/streams/{stream_id}/next` | user | Пополнение волны или радио | `StreamNext` → 200 `StreamBatch` |
+| `POST /v1/sync/push` | user | Применение пакета изменений устройства | `SyncPush` → 200 `SyncResults` |
+| `GET /v1/sync/pull` | user | Чтение изменений после курсора | — → 200 `Changes` |
+| `POST /v1/sync/snapshots` | user | Начало чтения неизменяемого снимка | — → 201 `Snapshot` |
+| `GET /v1/sync/snapshots/{snapshot_id}` | user | Страница снимка | — → 200 `SnapshotPage` |
+| `GET /v1/admin/status` | admin | Состояние сервера и размер БД | — → 200 `Status` |
+| `GET /v1/admin/users` | admin | Пользователи | — → 200 `User` (страница) |
+| `POST /v1/admin/users` | admin | Создать аккаунт | `AdminUserInput` → 201 `InitialCredentials` |
+| `PATCH /v1/admin/users/{user_id}` | admin | Блокировка или смена роли | `AdminUserUpdate` → 200 `User` |
+| `POST /v1/admin/users/{user_id}/password-reset` | admin | Сброс и отзыв действующих сессий | — → 200 `InitialCredentials` |
+| `GET /v1/admin/users/{user_id}/devices` | admin | Устройства пользователя | — → 200 `Device` (страница) |
+| `DELETE /v1/admin/users/{user_id}/devices/{device_id}` | admin | Отозвать устройство пользователя | — → 204 |
+| `GET /v1/admin/invites` | admin | Список приглашений | — → 200 `Invite` (страница) |
+| `POST /v1/admin/invites` | admin | Выдать одноразовое приглашение | `InviteInput` → 201 `InviteCreated` |
+| `DELETE /v1/admin/invites/{invite_id}` | admin | Отозвать приглашение | — → 204 |
+| `GET /v1/admin/jobs` | admin | Состояние фоновых задач | — → 200 `Job` (страница) |
+| `POST /v1/admin/jobs` | admin | Запустить разрешённую генерацию | `JobInput` → 202 `Job` |
+| `POST /v1/admin/jobs/{job_id}/retry` | admin | Повторить фоновую задачу | — → 202 `Job` |
+| `GET /v1/admin/schedule` | admin | Чтение расписания | — → 200 `Schedule` |
+| `PUT /v1/admin/schedule` | admin | Изменение расписания | `Schedule` → 200 `Schedule` |
+| `GET /v1/admin/providers` | admin | Статус и лимиты провайдеров | — → 200 `ProviderPolicy` (страница) |
+| `PATCH /v1/admin/providers/{provider_id}` | admin | Изменить допуск и лимиты | `ProviderUpdate` → 200 `ProviderPolicy` |
+| `GET /v1/admin/backups` | admin | Согласованные снимки БД | — → 200 `Backup` (страница) |
+| `POST /v1/admin/backups` | admin | Запланировать создание резервной копии | — → 202 `Backup` |
+| `POST /v1/admin/backups/{backup_id}/restore-plan` | admin | Предварительно проверить восстановление | — → 201 `RestorePlan` |
+| `POST /v1/admin/restore-plans/{plan_id}/commit` | admin | Подтвердить восстановление | — → 202 `Job` |
+| `GET /v1/admin/catalog/duplicates` | admin | Проверка потенциальных дубликатов | — → 200 `DuplicateReview` (страница) |
+| `POST /v1/admin/catalog/merge` | admin | Объединить подтверждённые записи | `MergeConfirm` → 200 `Applied` |
+| `PATCH /v1/admin/catalog/recordings/{recording_id}` | admin | Внести проверенное исправление | `MetadataPatch` → 200 `Track` |
+| `POST /v1/admin/catalog/integrity` | admin | Запустить проверку целостности каталога | — → 202 `Job` |
+| `GET /v1/admin/audit` | admin | Обезличенные административные события | — → 200 `AuditRow` (страница) |
+
+Пример push лайка передаёт `kind=like`, `entity_id=<recording UUID>`, `base_version=0`, `payload={"active":true}`. Ответ `receipts=[{"op_id":"<UUID>","status":"applied","version":1}]`; последующий pull доставляет действие другим устройствам. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
+
+Сервер принимает только описанные JSON-структуры и не проксирует аудио. Импорт исходных файлов, загрузка, разрешение stream token и внешние lyrics запросы реализуются клиентом, если допущены используемые операции. API-события слушания передаются batch `listening_event` в sync, availability — `availability` там же. Серверный TLS и политика сессии описаны в [SECURITY.md](SECURITY.md) и [AUTH.md](AUTH.md).
