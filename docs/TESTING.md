@@ -12,3 +12,5 @@
 | Deployment и нагрузка | Fixture 50k записей, 1M событий, 10 аккаунтов; 5 активных клиентов, 48 ч soak, backup/restore, restart и сдвиг часового пояса, 429, TC/DNS/TLS и деградация при слабой сети. |
 
 Хранить синтетические данные с заранее известной лицензией; интеграции по сети тестировать локальным stub и отдельно разрешённым contract smoke. При липком отказе фиксировать вход, сборку, target и request ID. Готовность проверяется по [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md).
+
+Контракт OpenAPI и актуальность типов проверяются командой `npm run check` в `packages/api-client` после `npm ci`. После правок `openapi.yaml` выполните там `npm run generate` и включите полученный `schema.d.ts` в тот же коммит.

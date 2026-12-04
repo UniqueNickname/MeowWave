@@ -1,0 +1,15 @@
+{
+  "name": "@meowwave/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./schema.d.ts",
+  "scripts": {
+    "generate": "openapi-typescript --redocly redocly.yaml",
+    "check": "openapi-typescript --redocly redocly.yaml --check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.0.0",
+    "typescript": "~5.9.0"
+  }
+}

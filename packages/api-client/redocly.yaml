@@ -1,0 +1,13 @@
+extends:
+  - minimal
+apis:
+  meowwave@v1:
+    root: ../../docs/openapi.yaml
+    x-openapi-ts:
+      output: ./schema.d.ts
+rules:
+  struct: error
+  no-unresolved-refs: error
+  operation-operationId-unique: error
+  path-parameters-defined: error
+  security-defined: error

@@ -1,1 +1,2 @@
 apps/server/migrations/*.sql text eol=lf
+packages/api-client/schema.d.ts text eol=lf
