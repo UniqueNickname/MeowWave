@@ -4,5 +4,12 @@
   "theme": "Theme",
   "system": "System",
   "light": "Light",
-  "dark": "Dark"
+  "dark": "Dark",
+  "runtime": "App information",
+  "runtimeLoading": "Reading app information…",
+  "runtimeBrowser": "Browser preview",
+  "runtimeUnavailable": "App information is unavailable.",
+  "platform": "Platform",
+  "architecture": "Build architecture",
+  "version": "Version"
 }

@@ -3,6 +3,7 @@ import { ref, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { applyLocale, type AppLocale, type Messages } from '../shared/i18n'
 import { applyTheme, getInitialTheme, type Theme } from '../shared/theme'
+import RuntimeStatus from './RuntimeStatus.vue'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
@@ -32,6 +33,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         </select>
       </label>
     </section>
+    <RuntimeStatus class="panel" />
   </main>
 </template>
 
@@ -53,6 +55,10 @@ h1 {
   border: 1px solid var(--color-border, GrayText);
   border-radius: var(--radius-panel);
   background: var(--color-surface, Canvas);
+}
+
+.panel + .panel {
+  margin-block-start: var(--space-md);
 }
 
 h2 {

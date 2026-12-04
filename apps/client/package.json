@@ -7,13 +7,16 @@
     "dev": "vite",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
-    "build": "npm run typecheck && vite build"
+    "build": "npm run typecheck && vite build",
+    "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
     "vue": "^3.5.0",
     "vue-i18n": "^11.0.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "jsdom": "^29.0.0",
     "typescript": "~5.9.0",
