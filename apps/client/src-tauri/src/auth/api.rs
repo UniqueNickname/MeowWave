@@ -98,6 +98,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         }
         (StatusCode::UNAUTHORIZED, Some("AUTH_SESSION_EXPIRED")) => AuthError::AuthSessionExpired,
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
+        (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
         (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,

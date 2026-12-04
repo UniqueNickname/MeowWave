@@ -50,5 +50,17 @@
   "authDeviceUnavailable": "Не удалось подготовить устройство для входа.",
   "authSavedSessionUnreadable": "Не удалось открыть сохранённую сессию Windows. Войдите снова.",
   "authCredentialStorageUnavailable": "Windows не смогла обновить сохранённую сессию. Попробуйте ещё раз.",
-  "authPasswordRequired": "Администратор требует сменить пароль."
+  "authPasswordRequired": "Администратор требует сменить пароль.",
+  "deviceHeading": "Устройства",
+  "deviceCurrent": "Текущее устройство",
+  "deviceRevoked": "Доступ отозван",
+  "deviceEmpty": "Устройств пока нет.",
+  "deviceLoading": "Загружаем устройства…",
+  "deviceMore": "Загрузить ещё",
+  "deviceRevoke": "Отозвать доступ",
+  "deviceRevokeNamed": "Отозвать доступ для {name}",
+  "deviceRevoking": "Отзываем доступ…",
+  "deviceNotFound": "Устройство не найдено.",
+  "deviceLoadFailed": "Не удалось загрузить устройства.",
+  "deviceRevokeFailed": "Не удалось отозвать доступ."
 }

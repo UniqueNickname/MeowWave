@@ -14,14 +14,31 @@ const user = {
   status: 'active',
   version: 1,
 }
+const windows = {
+  id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
+  name: 'MeowWave for Windows',
+  platform: 'windows',
+  last_seen_at: '2026-12-04T00:00:00Z',
+}
+const android = {
+  id: '09ae7563-af80-46c9-b3c1-8c72dd31bb30',
+  name: 'MeowWave for Android',
+  platform: 'android',
+  last_seen_at: '2026-12-03T00:00:00Z',
+}
 let app: ReturnType<typeof createApp>
 
 beforeEach(async () => {
   localStorage.clear()
   vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
+    if (command === 'auth_devices') {
+      return args && 'cursor' in args && args.cursor
+        ? { items: [android], current_device_id: windows.id, next_cursor: null }
+        : { items: [windows], current_device_id: windows.id, next_cursor: 'opaque-cursor' }
+    }
     return null
   })
   app = createApp(App).use(createAppI18n('en'))
@@ -70,6 +87,23 @@ describe('account screen', () => {
     expect(invoke).toHaveBeenCalledWith('auth_connect', {
       input: { serverUrl: 'http://127.0.0.1:8787', username: 'Listener', password: 'synthetic local password', invite: 'test invitation' },
     })
+  })
+
+  it('loads the next device page and revokes another device', async () => {
+    enter('#auth-username', 'Listener')
+    enter('#auth-password', 'synthetic local password')
+    mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    const section = '[aria-labelledby="devices-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Current device'))
+    const more = mount.querySelector<HTMLButtonElement>(`${section} > button`)!
+    more.click()
+    const revoke = '[aria-label="Revoke access for MeowWave for Android"]'
+    await vi.waitFor(() => expect(mount.querySelector(revoke)).not.toBeNull())
+    expect(invoke).toHaveBeenCalledWith('auth_devices', { cursor: 'opaque-cursor' })
+    expect(mount.querySelector('[aria-label="Revoke access for MeowWave for Windows"]')).toBeNull()
+    mount.querySelector<HTMLButtonElement>(revoke)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Access revoked'))
+    expect(invoke).toHaveBeenCalledWith('auth_revoke_device', { deviceId: android.id })
   })
 
   it('requires matching passwords before sending an invitation registration', async () => {

@@ -1,7 +1,10 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
-export { connectAccount, logoutAccount, readAccount, type Account } from './auth'
+export {
+  connectAccount, logoutAccount, readAccount, readAccountDevices, revokeAccountDevice,
+  type Account, type AccountDevice,
+} from './auth'
 
 export interface RuntimeInfo {
   platform: string

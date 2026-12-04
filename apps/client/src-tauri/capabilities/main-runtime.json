@@ -2,5 +2,12 @@
   "identifier": "main-runtime",
   "description": "Read build information and manage the local main window's server session.",
   "windows": ["main"],
-  "permissions": ["allow-native-runtime", "allow-auth-connect", "allow-auth-profile", "allow-auth-logout"]
+  "permissions": [
+    "allow-native-runtime",
+    "allow-auth-connect",
+    "allow-auth-profile",
+    "allow-auth-logout",
+    "allow-auth-devices",
+    "allow-auth-revoke-device"
+  ]
 }

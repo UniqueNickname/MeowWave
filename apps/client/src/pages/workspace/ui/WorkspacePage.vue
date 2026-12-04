@@ -2,6 +2,7 @@
 import { House, LibraryBig, LogOut, Music2, Settings } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import type { AccountSession } from '../../../features/account-session'
+import { AccountDevices } from '../../../features/manage-devices'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account } from '../../../shared/platform'
 import { BrandMark, UiButton, UiPanel } from '../../../shared/ui'
@@ -35,6 +36,7 @@ const { busy, errorKey } = session
       <h2 id="profile-heading">{{ t('authAccount') }}</h2>
       <p id="auth-account">{{ account.username }}</p>
       <p v-if="account.status === 'must_change_password'" class="muted">{{ t('authPasswordRequired') }}</p>
+      <AccountDevices v-if="account.status === 'active'" @expired="session.loadProfile" />
       <p v-if="errorKey" role="alert" class="error">{{ t(errorKey) }}</p>
       <UiButton id="auth-signout" :disabled="busy" @click="session.logout">
         <LogOut :size="18" aria-hidden="true" /> {{ t('authSignOut') }}

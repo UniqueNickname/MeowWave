@@ -50,5 +50,17 @@
   "authDeviceUnavailable": "Could not prepare this device for sign-in.",
   "authSavedSessionUnreadable": "Your saved Windows session could not be opened. Sign in again.",
   "authCredentialStorageUnavailable": "Windows could not update the saved session. Try again.",
-  "authPasswordRequired": "Your administrator requires a password change."
+  "authPasswordRequired": "Your administrator requires a password change.",
+  "deviceHeading": "Devices",
+  "deviceCurrent": "Current device",
+  "deviceRevoked": "Access revoked",
+  "deviceEmpty": "No devices yet.",
+  "deviceLoading": "Loading devices…",
+  "deviceMore": "Load more",
+  "deviceRevoke": "Revoke access",
+  "deviceRevokeNamed": "Revoke access for {name}",
+  "deviceRevoking": "Revoking access…",
+  "deviceNotFound": "Device not found.",
+  "deviceLoadFailed": "Could not load devices.",
+  "deviceRevokeFailed": "Could not revoke access."
 }

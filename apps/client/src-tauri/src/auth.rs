@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 
 mod api;
 mod device;
+pub(crate) mod devices;
 #[cfg(windows)]
 mod vault;
 
@@ -42,6 +43,7 @@ pub(crate) enum AuthError {
     AuthForbidden,
     AuthUsernameTaken,
     AuthAlreadyConnected,
+    DeviceNotFound,
     RateLimitExceeded,
     ServiceUnavailable,
     ServerUnreachable,
