@@ -158,6 +158,35 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('collapses the media library without moving Home, and restores the preference', async () => {
+    await signIn()
+    const library = '#media-library'
+    const toggle = '#toggle-media-library'
+    expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
+    expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
+    expect(mount.querySelector(`${library} #library-playlists`)).not.toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+
+    mount.querySelector<HTMLButtonElement>(toggle)!.click()
+    await nextTick()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
+    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
+    expect(mount.querySelector('.workspace')?.classList.contains('library-compact')).toBe(true)
+
+    app.unmount()
+    app = createApp(App).use(createAppI18n('en'))
+    app.mount(mount)
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
+    mount.querySelector<HTMLButtonElement>(`${library} [aria-label="Liked albums"]`)!.click()
+    await nextTick()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
+    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+  })
+
   it('opens a local file, controls native playback and keeps it across pages', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }

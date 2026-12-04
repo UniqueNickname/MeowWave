@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { House, LibraryBig, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
+import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogFilter, CatalogTrack } from '../../../shared/platform'
+import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
+import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import type { WorkspaceSection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
@@ -22,6 +24,8 @@ const { view, items, cursor, loading, error, load, show } = useCatalog(session.l
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
+const libraryPreference = 'meowwave.library-compact'
+const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
 
@@ -69,12 +73,13 @@ function handleSearchShortcut(event: KeyboardEvent) {
 watch(() => account.status, (status) => {
   if (status === 'active') home()
 }, { immediate: true })
+watch(libraryCompact, (compact) => writePreference(libraryPreference, String(compact)))
 onMounted(() => window.addEventListener('keydown', handleSearchShortcut))
 onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active', 'with-player': localPlayer }">
+  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active', 'with-player': localPlayer, 'library-compact': libraryCompact }">
     <header class="topbar">
       <div class="wordmark"><BrandMark /> MeowWave</div>
       <form v-if="account.status === 'active'" id="catalog-search" role="search" class="search" @submit.prevent="search">
@@ -119,12 +124,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         </UiButton>
       </nav>
     </header>
-    <aside class="library">
-      <h2><LibraryBig :size="19" aria-hidden="true" /> {{ t('library') }}</h2>
-      <UiButton class="home-link" variant="ghost" :aria-current="section === 'catalog' && view.kind === 'recent' ? 'page' : undefined" @click="openHome">
-        <House :size="18" aria-hidden="true" /> {{ t('home') }}
-      </UiButton>
-    </aside>
+    <LibraryPanel v-model="libraryCompact" />
     <main class="main">
       <header class="workspace-heading">
         <h1 id="workspace-heading" tabindex="-1">
@@ -159,37 +159,33 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 
 <style scoped>
 .workspace {
+  --library-width: clamp(11rem, 18vw, 19rem);
   display: grid;
-  grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 3.95fr);
+  grid-template-columns: var(--library-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   block-size: 100vh;
   block-size: 100dvh;
   gap: var(--space-sm);
   padding: var(--space-sm);
 }
-.workspace.with-queue { grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 3fr) minmax(14rem, 1.15fr); }
+.workspace.library-compact { --library-width: 3.75rem; }
+.workspace.with-queue { grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr); }
 .workspace.with-player { grid-template-rows: auto minmax(0, 1fr) auto; }
 .topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-inline: var(--space-md); }
 .search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); inline-size: min(100%, 38rem); min-inline-size: 0; }
 .home-button { padding-inline: var(--space-sm); }
-.navigation, .wordmark, .library h2 { display: flex; align-items: center; gap: var(--space-sm); }
+.navigation, .wordmark { display: flex; align-items: center; gap: var(--space-sm); }
 .navigation { flex-wrap: wrap; }
-.home-link { inline-size: 100%; justify-content: flex-start; }
 [aria-current='page'] { background: var(--color-selected); }
 .wordmark { font-weight: 730; font-size: 1.14rem; }
 .wordmark > :first-child { font-size: 1.8rem; }
-.library, .main {
+.main {
   overflow: auto;
   border: 1px solid var(--color-panel-border);
   border-radius: var(--radius-panel);
-  background: var(--color-surface);
   min-inline-size: 0;
-  padding: var(--space-md);
-}
-.main {
   display: flex;
   flex-direction: column;
-  padding: 0;
   background: var(--color-elevated);
 }
 .workspace-heading {
@@ -197,12 +193,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   background: var(--fill-workspace-header) var(--color-surface);
   border-block-end: 1px solid var(--color-panel-border);
 }
-.library h2 { font-size: 1rem; margin-block: 0 var(--space-md); }
 h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
 .page-content { inline-size: min(100%, 48rem); padding: clamp(1rem, 3vw, 2rem); }
 @media (max-width: 46rem) {
-  .workspace, .workspace.with-queue, .workspace.with-player { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(18rem, 1fr); }
-  .library { display: none; }
+  .workspace, .workspace.with-queue, .workspace.with-player { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(18rem, 1fr); }
   .topbar { flex-wrap: wrap; }
   .search { order: 1; inline-size: 100%; }
 }
