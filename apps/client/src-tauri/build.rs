@@ -8,6 +8,8 @@ fn main() {
             "auth_devices",
             "auth_revoke_device",
             "catalog_page",
+            "playlist_page",
+            "playlist_create",
             "audio_open",
             "audio_control",
         ]),

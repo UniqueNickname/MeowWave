@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Disc3, ListMusic, PanelLeftClose, PanelLeftOpen } from '@lucide/vue'
+import { Disc3, ListMusic, PanelLeftClose, PanelLeftOpen, Plus } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiField } from '../../../shared/ui'
 
 const categories = [
   { id: 'playlists', title: 'libraryPlaylists', empty: 'libraryNoPlaylists', icon: ListMusic },
@@ -11,15 +12,38 @@ const categories = [
 ] as const
 type Category = typeof categories[number]['id']
 const compact = defineModel<boolean>({ required: true })
+const props = defineProps<{ active: boolean }>()
+const emit = defineEmits<{ expired: [] }>()
 const selected = ref<Category | 'all'>('all')
 const content = ref<HTMLElement>()
+const title = ref('')
+const formOpen = ref(false)
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { items, cursor, load, loading, loadFailed, create, creating, createFailed } =
+  usePlaylists(() => props.active, () => emit('expired'))
 
-async function openCategory(category: Category) {
+async function openCategory(category: Category, playlistId?: string) {
   selected.value = category
   compact.value = false
   await nextTick()
-  content.value?.querySelector<HTMLElement>('#library-' + category)?.focus()
+  const target = playlistId ? document.getElementById('playlist-' + playlistId)
+    : content.value?.querySelector<HTMLElement>('#library-' + category)
+  target?.focus()
+}
+
+async function showForm() {
+  formOpen.value = true
+  await nextTick()
+  content.value?.querySelector<HTMLInputElement>('#playlist-title')?.focus()
+}
+
+async function submitPlaylist() {
+  if (await create(title.value)) {
+    title.value = ''
+    formOpen.value = false
+    await nextTick()
+    content.value?.querySelector<HTMLElement>('#library-new-playlist')?.focus()
+  }
 }
 </script>
 
@@ -41,6 +65,10 @@ async function openCategory(category: Category) {
         :aria-label="t(category.title)" :title="t(category.title)" @click="openCategory(category.id)">
         <component :is="category.icon" :size="19" aria-hidden="true" />
       </UiButton>
+      <UiButton v-for="playlist in items" :key="playlist.id" class="icon-button" variant="ghost"
+        :aria-label="playlist.title" :title="playlist.title" @click="openCategory('playlists', playlist.id)">
+        <ListMusic :size="18" aria-hidden="true" />
+      </UiButton>
     </div>
     <div id="library-content" ref="content" :hidden="compact">
       <template v-if="!compact">
@@ -54,7 +82,34 @@ async function openCategory(category: Category) {
             <h3 :id="'library-' + category.id" tabindex="-1">
               <component :is="category.icon" :size="17" aria-hidden="true" /> {{ t(category.title) }}
             </h3>
-            <p>{{ t(category.empty) }}</p>
+            <template v-if="category.id === 'playlists' && active">
+              <UiButton v-if="!formOpen" id="library-new-playlist" class="small-button" variant="ghost" @click="showForm">
+                <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
+              </UiButton>
+              <form v-else id="library-create-playlist" @submit.prevent="submitPlaylist">
+                <UiField id="playlist-title" v-model="title" :label="t('playlistName')"
+                  :max-length="200" :disabled="creating" required />
+                <div class="form-actions">
+                  <UiButton class="small-button" type="submit" :disabled="creating || !title.trim()">{{ t('playlistSave') }}</UiButton>
+                  <UiButton class="small-button" variant="ghost" :disabled="creating" @click="formOpen = false">{{ t('playlistCancel') }}</UiButton>
+                </div>
+                <p v-if="createFailed" role="alert" class="error">{{ t('playlistCreateError') }}</p>
+              </form>
+              <ul v-if="items.length">
+                <li v-for="playlist in items" :id="'playlist-' + playlist.id" :key="playlist.id" tabindex="-1">
+                  <span>{{ playlist.title }}</span>
+                  <small>{{ t('playlistItemCount', { count: playlist.item_count }) }}</small>
+                </li>
+              </ul>
+              <p v-else-if="!loading && !loadFailed">{{ t(category.empty) }}</p>
+              <p v-if="loading" role="status">{{ t('playlistLoading') }}</p>
+              <p v-if="loadFailed" role="alert" class="error">{{ t('playlistLoadError') }}</p>
+              <UiButton v-if="cursor || loadFailed" id="library-more-playlists" class="small-button" variant="ghost"
+                :disabled="loading" @click="load">
+                {{ t(loadFailed ? 'authRetry' : 'catalogMore') }}
+              </UiButton>
+            </template>
+            <p v-else>{{ t(category.empty) }}</p>
           </section>
         </template>
       </template>
@@ -86,6 +141,14 @@ section { padding: var(--space-sm) var(--space-xs); border-block-start: 1px soli
 h3, p { margin: 0; font-size: 0.875rem; }
 h3 svg { color: var(--color-accent); }
 p { margin-block-start: var(--space-xs); color: var(--color-text-secondary); }
+.small-button { min-block-size: 2rem; padding: var(--space-xs) var(--space-sm); font-size: 0.875rem; }
+form { display: grid; gap: var(--space-sm); margin-block: var(--space-sm); }
+.form-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.error { color: var(--color-error); }
+ul { margin: var(--space-xs) 0; padding: 0; list-style: none; }
+li { display: grid; gap: var(--space-xs); padding: var(--space-sm); overflow-wrap: anywhere; border-radius: var(--radius-control); }
+li:nth-child(odd) { background: var(--color-field); }
+small { color: var(--color-text-secondary); }
 @media (max-width: 46rem) {
   .compact { display: flex; align-items: center; gap: var(--space-sm); }
   .rail { display: flex; margin-block-start: 0; }

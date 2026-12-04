@@ -124,7 +124,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         </UiButton>
       </nav>
     </header>
-    <LibraryPanel v-model="libraryCompact" />
+    <LibraryPanel :key="account.id" v-model="libraryCompact"
+      :active="account.status === 'active'" @expired="session.loadProfile" />
     <main class="main">
       <header class="workspace-heading">
         <h1 id="workspace-heading" tabindex="-1">

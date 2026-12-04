@@ -7,6 +7,7 @@ export {
 } from './auth'
 export { readCatalogPage, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView } from './catalog'
 export { controlAudio, openAudioFile, type AudioAction, type AudioSnapshot } from './audio'
+export { createPlaylist, readPlaylists, type Playlist } from './playlists'
 
 export interface RuntimeInfo {
   platform: string

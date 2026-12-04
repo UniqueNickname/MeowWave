@@ -46,6 +46,8 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::playlists::playlist_page,
+            auth::playlists::playlist_create,
             audio::audio_open,
             audio::audio_control,
         ])

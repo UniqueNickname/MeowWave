@@ -13,6 +13,7 @@ mod api;
 pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
+pub(crate) mod playlists;
 #[cfg(windows)]
 mod vault;
 

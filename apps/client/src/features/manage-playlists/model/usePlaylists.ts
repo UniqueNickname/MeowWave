@@ -1,0 +1,75 @@
+import { onScopeDispose, ref, watch } from 'vue'
+import { createPlaylist, readPlaylists, type Playlist } from '../../../shared/platform'
+
+export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
+  const items = ref<Playlist[]>([])
+  const cursor = ref<string | null>(null)
+  const loading = ref(false)
+  const loadFailed = ref(false)
+  const creating = ref(false)
+  const createFailed = ref(false)
+  let generation = 0
+  let pending: { id: string; title: string; operationId: string } | undefined
+
+  onScopeDispose(() => { generation++ })
+
+  async function load() {
+    if (!enabled() || loading.value) return
+    const request = generation
+    loading.value = true
+    loadFailed.value = false
+    try {
+      const page = await readPlaylists(cursor.value)
+      if (request !== generation) return
+      const known = new Set(items.value.map(({ id }) => id))
+      items.value.push(...page.items.filter(({ id }) => !known.has(id)))
+      cursor.value = page.next_cursor
+    } catch (reason) {
+      if (request !== generation) return
+      loadFailed.value = true
+      if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
+    } finally {
+      if (request === generation) loading.value = false
+    }
+  }
+
+  async function create(title: string): Promise<boolean> {
+    const label = title.trim()
+    if (!enabled() || creating.value || !label) return false
+    const request = generation
+    if (pending?.title !== label) {
+      pending = { id: crypto.randomUUID(), title: label, operationId: crypto.randomUUID() }
+    }
+    const { id, operationId } = pending
+    creating.value = true
+    createFailed.value = false
+    try {
+      const playlist = await createPlaylist({ id, title: label }, operationId)
+      if (request !== generation) return false
+      items.value = [playlist, ...items.value.filter((item) => item.id !== playlist.id)]
+      pending = undefined
+      return true
+    } catch (reason) {
+      if (request !== generation) return false
+      createFailed.value = true
+      if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
+      return false
+    } finally {
+      if (request === generation) creating.value = false
+    }
+  }
+
+  watch(enabled, (active) => {
+    generation++
+    items.value = []
+    cursor.value = null
+    loading.value = false
+    loadFailed.value = false
+    creating.value = false
+    createFailed.value = false
+    pending = undefined
+    if (active) void load()
+  }, { immediate: true })
+
+  return { items, cursor, load, loading, loadFailed, create, creating, createFailed }
+}

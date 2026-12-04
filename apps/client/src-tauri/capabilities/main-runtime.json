@@ -10,6 +10,8 @@
     "allow-auth-devices",
     "allow-auth-revoke-device",
     "allow-catalog-page",
+    "allow-playlist-page",
+    "allow-playlist-create",
     "allow-audio-open",
     "allow-audio-control"
   ]

@@ -46,6 +46,7 @@ beforeEach(async () => {
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
     if (command === 'catalog_page') return { items: [], next_cursor: null }
+    if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
         ? { items: [android], current_device_id: windows.id, next_cursor: null }
@@ -158,6 +159,37 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('lists private playlists and keeps the original operation when a create is retried', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const initial = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }
+    let attempts = 0
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: [initial], next_cursor: null }
+      if (command === 'playlist_create') {
+        if (++attempts === 1) throw 'SERVER_UNREACHABLE'
+        const { input } = args as { input: { id: string; title: string } }
+        return { ...input, revision: 1, item_count: 0 }
+      }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')?.textContent).toContain('Desk Mix'))
+    mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()
+    await nextTick()
+    enter('#playlist-title', 'New Mix')
+    submit('#library-create-playlist')
+    await vi.waitFor(() => expect(mount.querySelector('#library-create-playlist [role=alert]')).not.toBeNull())
+    submit('#library-create-playlist')
+    await vi.waitFor(() => expect(mount.querySelector('#library-create-playlist')).toBeNull())
+    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_create')
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toEqual(calls[1])
+    expect(mount.querySelector('#media-library ul')?.firstElementChild?.textContent).toContain('New Mix')
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    expect(mount.querySelector('#media-library [aria-label="New Mix"]')).not.toBeNull()
+  })
+
   it('collapses the media library without moving Home, and restores the preference', async () => {
     await signIn()
     const library = '#media-library'
