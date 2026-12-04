@@ -1,1 +1,1 @@
-export { usePlaybackQueue, type QueueItem } from './model/usePlaybackQueue'
+export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'

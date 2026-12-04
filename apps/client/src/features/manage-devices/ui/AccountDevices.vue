@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type {AccountDevice} from '../../../shared/platform';
 import { Laptop, Smartphone } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { AppLocale, Messages } from '../../../shared/i18n'
-import { readAccountDevices, revokeAccountDevice, type AccountDevice } from '../../../shared/platform'
+import {  readAccountDevices, revokeAccountDevice } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 const emit = defineEmits<{ expired: [] }>()
@@ -62,22 +63,24 @@ onMounted(loadDevices)
 </script>
 
 <template>
-  <section class="devices" aria-labelledby="devices-heading" :aria-busy="loading || !!revoking">
-    <h3 id="devices-heading">{{ t('deviceHeading') }}</h3>
+  <section :class="$style.devices" aria-labelledby="devices-heading" :aria-busy="loading || !!revoking">
+    <h3 id="devices-heading">
+      {{ t('deviceHeading') }}
+    </h3>
     <ul v-if="devices.length">
       <li v-for="device in devices" :key="device.id">
-        <div class="device-row">
+        <div :class="$style['device-row']">
           <component :is="device.platform === 'android' ? Smartphone : Laptop" :size="18" aria-hidden="true" />
-          <div class="device-details">
+          <div :class="$style['device-details']">
             <strong>{{ device.name }}</strong>
-            <span v-if="device.revoked_at || revoked.has(device.id)" class="muted">{{ t('deviceRevoked') }}</span>
-            <span v-else-if="device.id === currentId" class="current">{{ t('deviceCurrent') }}</span>
-            <time v-else class="muted" :datetime="device.last_seen_at">{{ lastSeen(device.last_seen_at) }}</time>
+            <span v-if="device.revoked_at || revoked.has(device.id)" :class="$style.muted">{{ t('deviceRevoked') }}</span>
+            <span v-else-if="device.id === currentId" :class="$style.current">{{ t('deviceCurrent') }}</span>
+            <time v-else :class="$style.muted" :datetime="device.last_seen_at">{{ lastSeen(device.last_seen_at) }}</time>
           </div>
         </div>
         <UiButton
           v-if="!device.revoked_at && !revoked.has(device.id) && device.id !== currentId"
-          class="device-action"
+          :class="$style['device-action']"
           variant="ghost"
           :disabled="loading || !!revoking"
           :aria-label="t('deviceRevokeNamed', { name: device.name })"
@@ -87,14 +90,22 @@ onMounted(loadDevices)
         </UiButton>
       </li>
     </ul>
-    <p v-else-if="!loading && !loadFailed" class="muted">{{ t('deviceEmpty') }}</p>
-    <p v-if="loading" role="status" class="muted">{{ t('deviceLoading') }}</p>
-    <p v-if="revokeError" role="alert" class="error">{{ t(revokeError) }}</p>
-    <p v-if="loadFailed" role="alert" class="error">{{ t('deviceLoadFailed') }}</p>
+    <p v-else-if="!loading && !loadFailed" :class="$style.muted">
+      {{ t('deviceEmpty') }}
+    </p>
+    <p v-if="loading" role="status" :class="$style.muted">
+      {{ t('deviceLoading') }}
+    </p>
+    <p v-if="revokeError" role="alert" :class="$style.error">
+      {{ t(revokeError) }}
+    </p>
+    <p v-if="loadFailed" role="alert" :class="$style.error">
+      {{ t('deviceLoadFailed') }}
+    </p>
     <UiButton
       v-if="cursor || loadFailed"
       variant="ghost"
-      class="device-action"
+      :class="$style['device-action']"
       :disabled="loading || !!revoking"
       @click="loadDevices"
     >
@@ -103,17 +114,75 @@ onMounted(loadDevices)
   </section>
 </template>
 
-<style scoped>
-.devices { margin-block: var(--space-md); padding-block-start: var(--space-md); border-block-start: 1px solid var(--color-panel-border); }
-h3 { margin: 0 0 var(--space-sm); font-size: 0.95rem; }
-ul { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
-li { padding: var(--space-sm); border-radius: var(--radius-control); background: var(--color-elevated); }
-.device-row { display: flex; align-items: flex-start; gap: var(--space-sm); }
-.device-row > svg { flex: none; color: var(--color-accent); margin-block-start: 0.1rem; }
-.device-details { display: grid; min-inline-size: 0; overflow-wrap: anywhere; font-size: 0.875rem; }
-.muted { color: var(--color-text-secondary); }
-.current { color: var(--color-accent); }
-.error { color: var(--color-error); }
-.device-action { padding-inline: var(--space-xs); font-size: 0.875rem; }
-.devices p { margin-block: var(--space-sm); font-size: 0.875rem; }
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.devices {
+  margin-block: var(--space-md);
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--color-panel-border);
+}
+
+:where(.devices) h3 {
+  margin: 0 0 var(--space-sm);
+  font-size: 0.95rem;
+}
+
+:where(.devices) ul {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.devices) li {
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-elevated);
+}
+
+.device-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.device-row > svg {
+  flex: none;
+  color: var(--color-accent);
+  margin-block-start: 0.1rem;
+}
+
+.device-details {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+
+  @include type.text-style(secondary);
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.current {
+  color: var(--color-accent);
+}
+
+.error {
+  color: var(--color-error);
+}
+
+.device-action {
+  padding-inline: var(--space-xs);
+
+  @include type.text-style(secondary);
+}
+
+.devices p {
+  margin-block: var(--space-sm);
+
+  @include type.text-style(secondary);
+}
 </style>

@@ -7,10 +7,12 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-  <button class="button" :class="variant" :type="type" :disabled="disabled"><slot /></button>
+  <button :class="[$style.button, $style[variant]]" :type="type" :disabled="disabled">
+    <slot />
+  </button>
 </template>
 
-<style scoped>
+<style module lang="scss">
 .button {
   display: inline-flex;
   align-items: center;
@@ -26,8 +28,16 @@ withDefaults(defineProps<{
   font-weight: 600;
   cursor: pointer;
 }
-.button:disabled { opacity: 0.65; cursor: default; }
-.soft:hover:enabled, .ghost:hover:enabled { background: var(--color-hover); }
+
+.button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.soft:hover:enabled, .ghost:hover:enabled {
+  background: var(--color-hover);
+}
+
 .primary {
   border-color: transparent;
   border-radius: var(--radius-pill);
@@ -35,7 +45,11 @@ withDefaults(defineProps<{
   color: var(--color-on-accent);
   box-shadow: var(--shadow-accent);
 }
-.primary:hover:enabled { filter: brightness(1.06); }
+
+.primary:hover:enabled {
+  filter: brightness(1.06);
+}
+
 .ghost {
   border-color: transparent;
   background: transparent;

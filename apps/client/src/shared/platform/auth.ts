@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api/core'
 import type { components } from '@meowwave/api-client'
+import { invoke } from '@tauri-apps/api/core'
 
 export type Account = components['schemas']['User']
 export type AccountDevice = components['schemas']['Device']

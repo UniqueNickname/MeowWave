@@ -1,7 +1,8 @@
-import { createApp, nextTick } from 'vue'
+import type {AppLocale} from '../src/shared/i18n';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
-import { createAppI18n, getInitialLocale, type AppLocale } from '../src/shared/i18n'
+import {  createAppI18n, getInitialLocale } from '../src/shared/i18n'
 
 const container = document.createElement('div')
 let app: ReturnType<typeof createApp> | undefined

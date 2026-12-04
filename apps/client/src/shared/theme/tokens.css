@@ -1,5 +1,6 @@
 :root {
   color-scheme: light dark;
+
   --color-background: Canvas;
   --color-surface: Canvas;
   --color-elevated: Canvas;
@@ -61,10 +62,17 @@
   }
 }
 
-:root[data-theme='light'] { color-scheme: light; }
-:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
 
-*, *::before, *::after { box-sizing: border-box; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;

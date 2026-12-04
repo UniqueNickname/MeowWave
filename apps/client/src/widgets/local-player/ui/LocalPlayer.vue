@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type {AudioAction, AudioSnapshot} from '../../../shared/platform';
 import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { AppLocale, Messages } from '../../../shared/i18n'
-import { controlAudio, getNativeRuntime, openAudioFile, type AudioAction, type AudioSnapshot } from '../../../shared/platform'
+import {   controlAudio, getNativeRuntime, openAudioFile } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -101,16 +102,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <footer v-if="supported" id="local-player" :aria-label="t('audioPlayer')">
-    <UiPanel class="player">
-      <div class="track">
+  <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')">
+    <UiPanel :class="$style.player">
+      <div :class="$style.track">
         <Music2 :size="18" aria-hidden="true" />
         <strong>{{ snapshot?.title ?? t('audioPlayer') }}</strong>
       </div>
-      <div v-if="snapshot?.title" class="controls">
+      <div v-if="snapshot?.title" :class="$style.controls">
         <UiButton
           variant="ghost"
-          class="icon-button"
+          :class="$style['icon-button']"
           :disabled="busy || snapshot.state === 'error'"
           :aria-label="t(snapshot.state === 'playing' ? 'audioPause' : 'audioPlay')"
           @click="apply({ kind: snapshot.state === 'playing' ? 'pause' : 'play' })"
@@ -119,29 +120,44 @@ onUnmounted(() => {
           <Play v-else :size="20" aria-hidden="true" />
         </UiButton>
         <span>{{ time(seekPreview ?? snapshot.position_ms) }}</span>
-        <input id="audio-position" type="range" min="0" :max="snapshot.duration_ms ?? 0"
+        <input
+          id="audio-position" type="range" min="0" :max="snapshot.duration_ms ?? 0"
           :value="seekPreview ?? snapshot.position_ms" :disabled="busy || !snapshot.can_seek" :aria-label="t('audioPosition')"
-          @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined">
+          @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined"
+        >
         <span>{{ snapshot.duration_ms === null ? '—' : time(snapshot.duration_ms) }}</span>
       </div>
-      <div class="actions">
-        <div v-if="snapshot?.title" class="volume">
+      <div :class="$style.actions">
+        <div v-if="snapshot?.title" :class="$style.volume">
           <Volume2 :size="17" aria-hidden="true" />
-          <input type="range" min="0" max="100" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
-            :aria-label="t('audioVolume')" @change="changeVolume">
+          <input
+            type="range" min="0" max="100" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
+            :aria-label="t('audioVolume')" @change="changeVolume"
+          >
         </div>
         <UiButton id="audio-open" variant="ghost" :disabled="busy" @click="update(openAudioFile)">
           <FolderOpen :size="18" aria-hidden="true" /> {{ t('audioOpen') }}
         </UiButton>
       </div>
-      <p v-if="error || snapshot?.error" class="error" role="alert">{{ t(error ?? message(snapshot?.error)) }}</p>
-      <p v-else-if="snapshot?.state === 'loading'" class="status" role="status">{{ t('audioLoading') }}</p>
+      <p v-if="error || snapshot?.error" :class="$style.error" role="alert">
+        {{ t(error ?? message(snapshot?.error)) }}
+      </p>
+      <p v-else-if="snapshot?.state === 'loading'" :class="$style.status" role="status">
+        {{ t('audioLoading') }}
+      </p>
     </UiPanel>
   </footer>
 </template>
 
-<style scoped>
-footer { grid-column: 1 / -1; min-inline-size: 0; }
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+@use '../../../shared/styles/breakpoints' as screen;
+
+.local-player {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
 .player {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
@@ -149,21 +165,78 @@ footer { grid-column: 1 / -1; min-inline-size: 0; }
   gap: var(--space-sm) var(--space-md);
   padding: var(--space-xs) var(--space-md);
 }
-.track, .controls, .actions, .volume { display: flex; align-items: center; gap: var(--space-sm); min-inline-size: 0; }
-.track svg, .volume svg { flex: none; color: var(--color-accent); }
-.track strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.actions { grid-column: 3; }
-.icon-button { padding-inline: var(--space-sm); }
-.controls span { font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
-input { accent-color: var(--color-accent); min-inline-size: 0; }
-.controls input { flex: 1; }
-.volume input { inline-size: 4.5rem; }
-.error, .status { grid-column: 1 / -1; margin: 0; }
-.error { color: var(--color-error); }
-.status { color: var(--color-text-secondary); }
-@media (max-width: 46rem) {
-  .player { grid-template-columns: minmax(0, 1fr) auto; }
-  .controls { grid-column: 1 / -1; grid-row: 2; }
-  .actions { grid-column: 2; }
+
+.track, .controls, .actions, .volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+}
+
+.track svg, .volume svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.track strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  grid-column: 3;
+}
+
+.icon-button {
+  padding-inline: var(--space-sm);
+}
+
+.controls span {
+  @include type.text-style(secondary);
+
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+:where(.local-player) input {
+  accent-color: var(--color-accent);
+  min-inline-size: 0;
+}
+
+.controls input {
+  flex: 1;
+}
+
+.volume input {
+  inline-size: 4.5rem;
+}
+
+.error, .status {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.error {
+  color: var(--color-error);
+}
+
+.status {
+  color: var(--color-text-secondary);
+}
+
+@include screen.screen-max(tablet) {
+  .player {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .controls {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .actions {
+    grid-column: 2;
+  }
 }
 </style>

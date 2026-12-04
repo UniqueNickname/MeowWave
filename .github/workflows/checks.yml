@@ -47,6 +47,8 @@ jobs:
       - working-directory: apps/client
         run: npm ci
       - working-directory: apps/client
+        run: npm run lint
+      - working-directory: apps/client
         run: npm test
       - working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} fmt --manifest-path src-tauri/Cargo.toml -- --check

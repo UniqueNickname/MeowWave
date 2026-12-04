@@ -1,6 +1,7 @@
-import { onScopeDispose, ref } from 'vue'
 import type { Messages } from '../../../shared/i18n'
-import { readCatalogPage, type CatalogEntry, type CatalogView } from '../../../shared/platform'
+import type {CatalogEntry, CatalogView} from '../../../shared/platform';
+import { onScopeDispose, ref } from 'vue'
+import {   readCatalogPage } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void) {
   const view = ref<CatalogView>({ kind: 'recent' })

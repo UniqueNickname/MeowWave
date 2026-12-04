@@ -6,10 +6,13 @@
 
 ```text
 npm ci
+npm run lint
 npm test
 npm run build
 npm run dev
 ```
+
+Для стилей Vue используйте `<style module lang="scss">` и обращайтесь к классам через `$style`. Типографика и брейкпоинты собраны в миксинах `src/shared/styles`. ESLint проверяет Vue и TypeScript, Stylelint проверяет SCSS и выносит каждую декларацию на отдельную строку при запуске с `--fix`.
 
 ## Windows
 

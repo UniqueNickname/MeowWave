@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
-import { createApp, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
 import { createAppI18n } from '../src/shared/i18n'
 
@@ -192,7 +192,7 @@ describe('shared catalog', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_page') return { items: [initial], next_cursor: null }
       if (command === 'playlist_create') {
-        if (++attempts === 1) throw 'SERVER_UNREACHABLE'
+        if (++attempts === 1) throw new Error('Simulated network failure')
         const { input } = args as { input: { id: string; title: string } }
         return { ...input, revision: 1, item_count: 0 }
       }
@@ -230,7 +230,7 @@ describe('shared catalog', () => {
     await nextTick()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
     expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
-    expect(mount.querySelector('.workspace')?.classList.contains('library-compact')).toBe(true)
+    expect(mount.querySelector('[data-library-layout]')?.getAttribute('data-library-layout')).toBe('compact')
 
     app.unmount()
     app = createApp(App).use(createAppI18n('en'))

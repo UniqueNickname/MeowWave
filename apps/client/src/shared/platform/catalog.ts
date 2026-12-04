@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api/core'
 import type { components } from '@meowwave/api-client'
+import { invoke } from '@tauri-apps/api/core'
 
 type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
 export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & { artists: Artist[] }

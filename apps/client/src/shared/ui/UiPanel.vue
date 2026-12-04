@@ -1,6 +1,10 @@
-<template><section class="panel"><slot /></section></template>
+<template>
+  <section :class="$style.panel">
+    <slot />
+  </section>
+</template>
 
-<style scoped>
+<style module lang="scss">
 .panel {
   min-inline-size: 0;
   padding: var(--space-lg);

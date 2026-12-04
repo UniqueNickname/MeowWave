@@ -1,0 +1,18 @@
+@use 'sass:map';
+
+$breakpoints: (
+  phone: 34rem,
+  tablet: 46rem,
+);
+
+@mixin screen-max($name) {
+  @media (max-width: map.get($breakpoints, $name)) {
+    @content;
+  }
+}
+
+@mixin screen-short {
+  @media (height <= 700px) {
+    @content;
+  }
+}

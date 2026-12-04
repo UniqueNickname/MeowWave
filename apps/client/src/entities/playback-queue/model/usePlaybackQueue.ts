@@ -1,6 +1,8 @@
-import { computed, ref, watch } from 'vue'
 import type { CatalogTrack } from '../../../shared/platform'
+import { computed, ref, watch } from 'vue'
 import { readPreference, writePreference } from '../../../shared/preferences'
+
+const trailingSlashes = /\/+$/
 
 export interface QueueItem {
   id: string
@@ -34,7 +36,7 @@ function readQueue(key: string): QueueItem[] {
 export function usePlaybackQueue(scope: () => { serverUrl: string; userId: string }) {
   const key = computed(() => {
     const { serverUrl, userId } = scope()
-    return `meowwave.queue.v1.${JSON.stringify([serverUrl.trim().replace(/\/+$/, ''), userId])}`
+    return `meowwave.queue.v1.${JSON.stringify([serverUrl.trim().replace(trailingSlashes, ''), userId])}`
   })
   const items = ref<QueueItem[]>([])
   const saveFailed = ref(false)

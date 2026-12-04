@@ -1,18 +1,19 @@
 <script setup lang="ts">
+import type { AccountSession } from '../../../features/account-session'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
+import type { WorkspaceSection } from '../model/section'
 import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
-import type { AccountSession } from '../../../features/account-session'
 import { usePlaylists } from '../../../features/manage-playlists'
-import type { AppLocale, Messages } from '../../../shared/i18n'
-import { insertPlaylistTrack, readPlaylistItems, type Account, type CatalogFilter, type CatalogTrack, type Playlist } from '../../../shared/platform'
+import {    insertPlaylistTrack,  readPlaylistItems } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
-import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
-import type { WorkspaceSection } from '../model/section'
+import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
@@ -140,11 +141,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active', 'with-player': localPlayer, 'library-compact': libraryCompact }">
-    <header class="topbar">
-      <div class="wordmark"><BrandMark /> MeowWave</div>
-      <form v-if="account.status === 'active'" id="catalog-search" role="search" class="search" @submit.prevent="search">
-        <UiButton class="home-button" variant="ghost" :aria-label="t('home')" @click="openHome">
+  <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: localPlayer }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
+    <header :class="$style.topbar">
+      <div :class="$style.wordmark">
+        <BrandMark /> MeowWave
+      </div>
+      <form v-if="account.status === 'active'" id="catalog-search" role="search" :class="$style.search" @submit.prevent="search">
+        <UiButton :class="$style['home-button']" variant="ghost" :aria-label="t('home')" @click="openHome">
           <House :size="20" aria-hidden="true" />
         </UiButton>
         <UiField
@@ -158,11 +161,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           inline-label
           key-shortcut="Control+K"
         >
-          <template #icon><Search :size="18" /></template>
+          <template #icon>
+            <Search :size="18" />
+          </template>
         </UiField>
-        <UiButton type="submit" class="search-button" variant="ghost">{{ t('catalogSubmit') }}</UiButton>
+        <UiButton type="submit" :class="$style['search-button']" variant="ghost">
+          {{ t('catalogSubmit') }}
+        </UiButton>
       </form>
-      <nav class="navigation" :aria-label="t('appNavigation')">
+      <nav :class="$style.navigation" :aria-label="t('appNavigation')">
         <UiButton
           v-if="account.status === 'active'"
           id="toggle-playback-panel"
@@ -175,50 +182,68 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         >
           <ListMusic :size="19" aria-hidden="true" />
         </UiButton>
-        <UiButton id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
-          @click="$emit('navigate', 'settings')">
+        <UiButton
+          id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
+          @click="$emit('navigate', 'settings')"
+        >
           <Settings :size="19" aria-hidden="true" /> {{ t('settings') }}
         </UiButton>
-        <UiButton id="open-account" variant="ghost" :aria-current="section === 'account' ? 'page' : undefined"
-          @click="$emit('navigate', 'account')">
+        <UiButton
+          id="open-account" variant="ghost" :aria-current="section === 'account' ? 'page' : undefined"
+          @click="$emit('navigate', 'account')"
+        >
           <UserRound :size="19" aria-hidden="true" /> {{ t('authAccount') }}
         </UiButton>
       </nav>
     </header>
-    <LibraryPanel :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" />
-    <main class="main">
-      <header class="workspace-heading">
+    <LibraryPanel
+      :key="account.id" v-model="libraryCompact"
+      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist"
+    />
+    <main :class="$style.main">
+      <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" tabindex="-1">
           {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : 'home') }}
         </h1>
       </header>
-      <PlaylistTracks v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update" />
+      <PlaylistTracks
+        v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update"
+      />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <form v-if="pendingTrack" id="playlist-add-track" class="playlist-picker" @submit.prevent="addToPlaylist">
+        <form v-if="pendingTrack" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
           <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
           <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
-            <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">{{ playlist.title }}</option>
+            <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
+              {{ playlist.title }}
+            </option>
           </select>
-          <UiButton type="submit" :disabled="adding || !targetPlaylist">{{ t('playlistAdd') }}</UiButton>
-          <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">{{ t('playlistCancel') }}</UiButton>
-          <p v-if="addError" role="alert">{{ t(addError) }}</p>
+          <UiButton type="submit" :disabled="adding || !targetPlaylist">
+            {{ t('playlistAdd') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
+            {{ t('playlistCancel') }}
+          </UiButton>
+          <p v-if="addError" role="alert">
+            {{ t(addError) }}
+          </p>
         </form>
         <CatalogResults
-        :view="view"
-        :items="items"
-        :cursor="cursor"
-        :loading="loading"
-        :error="error"
-        :can-add-to-playlist="playlistChoices.length > 0"
-        @filter="filterResults"
-        @more="load"
-        @enqueue="enqueue"
-        @add-to-playlist="pickPlaylist"
+          :view="view"
+          :items="items"
+          :cursor="cursor"
+          :loading="loading"
+          :error="error"
+          :can-add-to-playlist="playlistChoices.length > 0"
+          @filter="filterResults"
+          @more="load"
+          @enqueue="enqueue"
+          @add-to-playlist="pickPlaylist"
         />
       </template>
-      <div v-else-if="section !== 'catalog'" class="page-content"><slot /></div>
+      <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
+        <slot />
+      </div>
     </main>
     <PlaybackPanel
       v-if="account.status === 'active'"
@@ -233,9 +258,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   </div>
 </template>
 
-<style scoped>
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+@use '../../../shared/styles/breakpoints' as screen;
+
 .workspace {
   --library-width: clamp(11rem, 18vw, 19rem);
+
   display: grid;
   grid-template-columns: var(--library-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -244,17 +273,64 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   gap: var(--space-sm);
   padding: var(--space-sm);
 }
-.workspace.library-compact { --library-width: 3.75rem; }
-.workspace.with-queue { grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr); }
-.workspace.with-player { grid-template-rows: auto minmax(0, 1fr) auto; }
-.topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-inline: var(--space-md); }
-.search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); inline-size: min(100%, 38rem); min-inline-size: 0; }
-.home-button { padding-inline: var(--space-sm); }
-.navigation, .wordmark { display: flex; align-items: center; gap: var(--space-sm); }
-.navigation { flex-wrap: wrap; }
-[aria-current='page'] { background: var(--color-selected); }
-.wordmark { font-weight: 730; font-size: 1.14rem; }
-.wordmark > :first-child { font-size: 1.8rem; }
+
+.workspace[data-library-layout='compact'] {
+  --library-width: 3.75rem;
+}
+
+.workspace.with-queue {
+  grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr);
+}
+
+.workspace.with-player {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-inline: var(--space-md);
+}
+
+.search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  inline-size: min(100%, 38rem);
+  min-inline-size: 0;
+}
+
+.home-button {
+  padding-inline: var(--space-sm);
+}
+
+.navigation, .wordmark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.navigation {
+  flex-wrap: wrap;
+}
+
+:where(.workspace) [aria-current='page'] {
+  background: var(--color-selected);
+}
+
+.wordmark {
+  font-weight: 730;
+  font-size: 1.14rem;
+}
+
+.wordmark > :first-child {
+  font-size: 1.8rem;
+}
+
 .main {
   overflow: auto;
   border: 1px solid var(--color-panel-border);
@@ -264,19 +340,60 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   flex-direction: column;
   background: var(--color-elevated);
 }
+
 .workspace-heading {
   padding: clamp(1rem, 3vw, 2rem);
   background: var(--fill-workspace-header) var(--color-surface);
   border-block-end: 1px solid var(--color-panel-border);
 }
-h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
-.page-content { inline-size: min(100%, 48rem); padding: clamp(1rem, 3vw, 2rem); }
-.playlist-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-md); }
-.playlist-picker select { min-inline-size: 0; min-block-size: var(--control-size); border-radius: var(--radius-control); background: var(--color-field); color: var(--color-text-primary); }
-.playlist-picker p { flex-basis: 100%; color: var(--color-error); }
-@media (max-width: 46rem) {
-  .workspace, .workspace.with-queue, .workspace.with-player { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(18rem, 1fr); }
-  .topbar { flex-wrap: wrap; }
-  .search { order: 1; inline-size: 100%; }
+
+:where(.workspace) h1 {
+  margin: 0;
+
+  @include type.text-heading(workspace-title);
+}
+
+.page-content {
+  inline-size: min(100%, 48rem);
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.playlist-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.playlist-picker select {
+  min-inline-size: 0;
+  min-block-size: var(--control-size);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-text-primary);
+}
+
+.playlist-picker p {
+  flex-basis: 100%;
+  color: var(--color-error);
+}
+
+@include screen.screen-max(tablet) {
+  .workspace, .workspace.with-queue, .workspace.with-player {
+    block-size: auto;
+    min-block-size: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(18rem, 1fr);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    order: 1;
+    inline-size: 100%;
+  }
 }
 </style>

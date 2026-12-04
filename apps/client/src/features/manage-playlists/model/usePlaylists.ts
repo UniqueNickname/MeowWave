@@ -1,5 +1,6 @@
+import type {Playlist} from '../../../shared/platform';
 import { onScopeDispose, ref, watch } from 'vue'
-import { createPlaylist, readPlaylists, type Playlist } from '../../../shared/platform'
+import { createPlaylist,  readPlaylists } from '../../../shared/platform'
 
 export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
   const items = ref<Playlist[]>([])

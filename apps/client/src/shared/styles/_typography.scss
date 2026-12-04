@@ -1,0 +1,22 @@
+@use 'sass:map';
+
+$text-sizes: (
+  compact: 0.8rem,
+  secondary: 0.875rem,
+  body: 1rem,
+  section: 1.125rem,
+  workspace-title: clamp(1.7rem, 4vw, 2.45rem),
+  access-title: clamp(2.35rem, 5vw, 3.25rem),
+);
+
+@mixin text-style($name) {
+  font-size: map.get($text-sizes, $name);
+}
+
+@mixin text-heading($name, $weight: null, $leading: null) {
+  @include text-style($name);
+
+  font-weight: $weight;
+  line-height: $leading;
+  letter-spacing: -0.035em;
+}

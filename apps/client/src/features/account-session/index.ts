@@ -1,1 +1,1 @@
-export { useAccountSession, type AccountSession } from './model/useAccountSession'
+export { type AccountSession, useAccountSession } from './model/useAccountSession'

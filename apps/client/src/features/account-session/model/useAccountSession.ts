@@ -1,6 +1,7 @@
-import { onMounted, ref } from 'vue'
 import type { Messages } from '../../../shared/i18n'
-import { connectAccount, isNativeApp, logoutAccount, readAccount, type Account } from '../../../shared/platform'
+import type {Account} from '../../../shared/platform';
+import { onMounted, ref } from 'vue'
+import {  connectAccount, isNativeApp, logoutAccount, readAccount } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 
 const lastServer = 'meowwave.server-url'

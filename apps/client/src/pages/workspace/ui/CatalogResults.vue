@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView } from '../../../shared/platform'
 import { FolderPlus, ListPlus, Music2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 defineProps<{
@@ -24,12 +24,12 @@ const filters = [
 </script>
 
 <template>
-  <section class="catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : 'catalogRecent')" :aria-busy="loading">
-    <div v-if="view.kind === 'search'" class="filters" role="group" :aria-label="t('catalogFilter')">
+  <section :class="$style.catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : 'catalogRecent')" :aria-busy="loading">
+    <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
         :key="filter.label"
-        class="filter"
+        :class="$style.filter"
         variant="ghost"
         :aria-pressed="view.filter === filter.value"
         :data-catalog-filter="filter.value ?? 'all'"
@@ -38,17 +38,21 @@ const filters = [
         {{ t(filter.label) }}
       </UiButton>
     </div>
-    <h2 v-else>{{ t('catalogRecent') }}</h2>
+    <h2 v-else>
+      {{ t('catalogRecent') }}
+    </h2>
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
         <CatalogRow :entry="item" />
-        <UiButton v-if="canAddToPlaylist && item.kind === 'recording'" class="enqueue" variant="ghost"
-          :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)">
+        <UiButton
+          v-if="canAddToPlaylist && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
+          :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)"
+        >
           <FolderPlus :size="19" aria-hidden="true" />
         </UiButton>
         <UiButton
           v-if="item.kind === 'recording'"
-          class="enqueue"
+          :class="$style.enqueue"
           variant="ghost"
           :aria-label="t('queueAddTrack', { title: item.recording.title })"
           :title="t('queueAddTrack', { title: item.recording.title })"
@@ -58,12 +62,16 @@ const filters = [
         </UiButton>
       </li>
     </ul>
-    <p v-else-if="!loading && !error" class="empty" role="status">
+    <p v-else-if="!loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : 'catalogEmpty') }}
     </p>
-    <p v-if="loading" role="status" class="feedback">{{ t('catalogLoading') }}</p>
-    <p v-if="error" role="alert" class="feedback error">{{ t(error) }}</p>
+    <p v-if="loading" role="status" :class="$style.feedback">
+      {{ t('catalogLoading') }}
+    </p>
+    <p v-if="error" role="alert" :class="[$style.feedback, $style.error]">
+      {{ t(error) }}
+    </p>
     <UiButton
       v-if="cursor || (error && error !== 'catalogInvalidQuery')"
       id="catalog-more"
@@ -76,17 +84,70 @@ const filters = [
   </section>
 </template>
 
-<style scoped>
-.catalog { padding: clamp(1rem, 3vw, 2rem); }
-.filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-block-end: var(--space-md); }
-.filter[aria-pressed='true'] { background: var(--color-selected); }
-h2 { font-size: 1.125rem; margin-block: 0 var(--space-sm); }
-ul { margin: 0; padding: 0; list-style: none; }
-li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-xs); }
-li + li { border-block-start: 1px solid var(--color-panel-border); }
-.enqueue { padding-inline: var(--space-sm); }
-.empty { display: grid; justify-items: center; gap: var(--space-sm); padding: var(--space-xl); text-align: center; color: var(--color-text-secondary); }
-.empty svg { color: var(--color-accent); }
-.feedback { margin: var(--space-sm); color: var(--color-text-secondary); }
-.error { color: var(--color-error); }
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.catalog {
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-md);
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--color-selected);
+}
+
+:where(.catalog) h2 {
+  @include type.text-style(section);
+
+  margin-block: 0 var(--space-sm);
+}
+
+:where(.catalog) ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.catalog) li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+:where(.catalog) li + li {
+  border-block-start: 1px solid var(--color-panel-border);
+}
+
+.enqueue {
+  padding-inline: var(--space-sm);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.empty svg {
+  color: var(--color-accent);
+}
+
+.feedback {
+  margin: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-error);
+}
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Theme } from '../../../shared/theme'
+import { useI18n } from 'vue-i18n'
 import { UiPanel } from '../../../shared/ui'
 import RuntimeStatus from './RuntimeStatus.vue'
 
@@ -10,17 +10,19 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 </script>
 
 <template>
-  <div class="preferences">
+  <div :class="$style.preferences">
     <UiPanel aria-labelledby="appearance-heading">
-      <h2 id="appearance-heading">{{ t('appearance') }}</h2>
-      <label class="setting" for="locale">
+      <h2 id="appearance-heading">
+        {{ t('appearance') }}
+      </h2>
+      <label :class="$style.setting" for="locale">
         {{ t('language') }}
         <select id="locale" v-model="locale">
           <option value="en" lang="en">English</option>
           <option value="ru" lang="ru">Русский</option>
         </select>
       </label>
-      <label class="setting" for="theme">
+      <label :class="$style.setting" for="theme">
         {{ t('theme') }}
         <select id="theme" v-model="theme">
           <option value="system">{{ t('system') }}</option>
@@ -29,13 +31,26 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
         </select>
       </label>
     </UiPanel>
-    <UiPanel aria-labelledby="runtime-heading"><RuntimeStatus /></UiPanel>
+    <UiPanel aria-labelledby="runtime-heading">
+      <RuntimeStatus />
+    </UiPanel>
   </div>
 </template>
 
-<style scoped>
-.preferences { display: grid; gap: var(--space-md); }
-h2 { margin: 0 0 var(--space-md); font-size: 1.125rem; }
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.preferences {
+  display: grid;
+  gap: var(--space-md);
+}
+
+:where(.preferences) h2 {
+  margin: 0 0 var(--space-md);
+
+  @include type.text-style(section);
+}
+
 .setting {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -43,8 +58,12 @@ h2 { margin: 0 0 var(--space-md); font-size: 1.125rem; }
   gap: var(--space-sm);
   color: var(--color-text-secondary);
 }
-.setting + .setting { margin-block-start: var(--space-md); }
-select {
+
+.setting + .setting {
+  margin-block-start: var(--space-md);
+}
+
+:where(.preferences) select {
   min-block-size: var(--control-size);
   inline-size: 100%;
   padding-inline: var(--space-sm);
