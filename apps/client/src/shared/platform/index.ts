@@ -7,7 +7,7 @@ export {
   readAccountDevices, revokeAccountDevice,
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
-export { createPlaylist, insertPlaylistTrack, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists } from './playlists'
+export { createPlaylist, insertPlaylistTrack, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 
 export interface RuntimeInfo {
   platform: string

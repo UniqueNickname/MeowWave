@@ -112,6 +112,28 @@ pub(crate) async fn playlist_insert(
 }
 
 #[tauri::command]
+pub(crate) async fn playlist_remove(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    item_id: Uuid,
+    base_version: i64,
+) -> Result<Playlist, AuthError> {
+    request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
+        state
+            .http
+            .post(url)
+            .header("Idempotency-Key", operation_id.to_string())
+            .json(&serde_json::json!({
+                "action": "remove",
+                "item_id": item_id,
+                "base_version": base_version,
+            }))
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn playlist_page(
     state: State<'_, AuthClient>,
     cursor: Option<String>,

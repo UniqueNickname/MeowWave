@@ -39,7 +39,7 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
         .route("/v1/me/playlists/{playlist_id}", get(read))
         .route(
             "/v1/me/playlists/{playlist_id}/items",
-            get(items::list).post(items::insert),
+            get(items::list).post(items::apply),
         )
         .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(Arc::new(Library { database, cursor }))

@@ -84,6 +84,8 @@
   "playlistAdd": "Добавить",
   "playlistAddError": "Не удалось добавить трек. Попробуйте ещё раз.",
   "playlistChanged": "Плейлист изменился. Повторите действие.",
+  "playlistRemoveTrack": "Убрать «{title}» из плейлиста",
+  "playlistRemoveError": "Не удалось убрать трек. Попробуйте ещё раз.",
   "home": "Главная",
   "catalogQuery": "Исполнитель или трек",
   "catalogSubmit": "Найти",

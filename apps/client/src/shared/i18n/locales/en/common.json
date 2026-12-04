@@ -84,6 +84,8 @@
   "playlistAdd": "Add",
   "playlistAddError": "Could not add the track. Try again.",
   "playlistChanged": "The playlist changed. Try again.",
+  "playlistRemoveTrack": "Remove {title} from playlist",
+  "playlistRemoveError": "Could not remove the track. Try again.",
   "home": "Home",
   "catalogQuery": "Artist or track",
   "catalogSubmit": "Search",

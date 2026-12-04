@@ -14,6 +14,7 @@
     "allow-playlist-create",
     "allow-playlist-items",
     "allow-playlist-insert",
+    "allow-playlist-remove",
     "allow-audio-open",
     "allow-audio-control"
   ]

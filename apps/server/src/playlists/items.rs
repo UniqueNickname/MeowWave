@@ -111,31 +111,38 @@ pub(super) async fn list(
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Insert {
+pub(super) struct ItemOperation {
     base_version: i64,
-    action: InsertAction,
+    action: Action,
     item_id: Uuid,
-    recording_id: Uuid,
+    recording_id: Option<Uuid>,
     after_item_id: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum InsertAction {
+enum Action {
     Insert,
+    Remove,
 }
 
-pub(super) async fn insert(
+pub(super) async fn apply(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(library): State<Arc<Library>>,
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
-    input: Result<Json<Insert>, JsonRejection>,
+    input: Result<Json<ItemOperation>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Path(id) = path.map_err(|_| AuthFailure::Validation)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if input.base_version < 1 || input.after_item_id == Some(input.item_id) {
+    let valid_action = match input.action {
+        Action::Insert => {
+            input.recording_id.is_some() && input.after_item_id != Some(input.item_id)
+        }
+        Action::Remove => input.recording_id.is_none() && input.after_item_id.is_none(),
+    };
+    if input.base_version < 1 || !valid_action {
         return Err(AuthFailure::Validation);
     }
     let id = id.to_string();
@@ -171,38 +178,24 @@ pub(super) async fn insert(
     if previous.revision != input.base_version {
         return Err(AuthFailure::SyncConflict);
     }
-    let recording = input.recording_id.to_string();
-    if resolve_track(&mut transaction, &recording).await?.is_none() {
-        return Err(AuthFailure::TrackNotFound);
-    }
-    let anchor = input.after_item_id.map(|uuid| uuid.to_string());
-    let mut key = insertion_key(&mut transaction, &account.user_id, &id, anchor.as_deref()).await?;
-    if key.is_none() {
-        // Move active keys out of the positive range before rebuilding the unique order.
-        sqlx::query("UPDATE playlist_items SET order_key = -order_key WHERE user_id = ? AND playlist_id = ? AND deleted_at IS NULL")
-            .bind(&account.user_id).bind(&id).execute(&mut *transaction).await?;
-        sqlx::query("WITH ranked AS MATERIALIZED (
-                        SELECT id, row_number() OVER (ORDER BY order_key DESC) * 1024 AS new_key
-                        FROM playlist_items WHERE user_id = ?1 AND playlist_id = ?2 AND deleted_at IS NULL
-                     )
-                     UPDATE playlist_items SET order_key = (SELECT new_key FROM ranked WHERE ranked.id = playlist_items.id)
-                     WHERE user_id = ?1 AND playlist_id = ?2 AND deleted_at IS NULL")
-            .bind(&account.user_id).bind(&id).execute(&mut *transaction).await?;
-        key = insertion_key(&mut transaction, &account.user_id, &id, anchor.as_deref()).await?;
-    }
-    let result = sqlx::query(
-        "INSERT INTO playlist_items (id, user_id, playlist_id, recording_id, order_key)
-         VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(input.item_id.to_string())
-    .bind(&account.user_id)
-    .bind(&id)
-    .bind(recording)
-    .bind(key.ok_or(AuthFailure::Unavailable)?)
-    .execute(&mut *transaction)
-    .await?;
-    if result.rows_affected() != 1 {
-        return Err(AuthFailure::SyncConflict);
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    match input.action {
+        Action::Insert => insert_item(&mut transaction, &account.user_id, &id, &input).await?,
+        Action::Remove => {
+            let result = sqlx::query(
+                "UPDATE playlist_items SET deleted_at = ?
+                 WHERE user_id = ? AND playlist_id = ? AND id = ? AND deleted_at IS NULL",
+            )
+            .bind(now)
+            .bind(&account.user_id)
+            .bind(&id)
+            .bind(input.item_id.to_string())
+            .execute(&mut *transaction)
+            .await?;
+            if result.rows_affected() != 1 {
+                return Err(AuthFailure::SyncConflict);
+            }
+        }
     }
     sqlx::query("UPDATE playlists SET revision = revision + 1 WHERE user_id = ? AND id = ?")
         .bind(&account.user_id)
@@ -216,13 +209,58 @@ pub(super) async fn insert(
     sqlx::query("INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
                  VALUES (?, 'personal', 'playlist', ?, ?, ?, 'upsert', ?)")
         .bind(&account.user_id).bind(&id).bind(playlist.revision).bind(&body)
-        .bind(now_ms().ok_or(AuthFailure::Unavailable)?).execute(&mut *transaction).await?;
+        .bind(now).execute(&mut *transaction).await?;
     sqlx::query("INSERT INTO playlist_item_receipts (user_id, device_id, playlist_id, request_id, digest, response)
                  VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&account.user_id).bind(&account.device_id).bind(&id).bind(&request_id)
         .bind(digest.as_slice()).bind(body).execute(&mut *transaction).await?;
     transaction.commit().await?;
     Ok(response(StatusCode::OK, playlist))
+}
+
+async fn insert_item(
+    database: &mut SqliteConnection,
+    user: &str,
+    playlist: &str,
+    input: &ItemOperation,
+) -> Result<(), AuthFailure> {
+    let recording = input
+        .recording_id
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    if resolve_track(database, &recording).await?.is_none() {
+        return Err(AuthFailure::TrackNotFound);
+    }
+    let anchor = input.after_item_id.map(|uuid| uuid.to_string());
+    let mut key = insertion_key(database, user, playlist, anchor.as_deref()).await?;
+    if key.is_none() {
+        // Move active keys out of the positive range before rebuilding the unique order.
+        sqlx::query("UPDATE playlist_items SET order_key = -order_key WHERE user_id = ? AND playlist_id = ? AND deleted_at IS NULL")
+            .bind(user).bind(playlist).execute(&mut *database).await?;
+        sqlx::query("WITH ranked AS MATERIALIZED (
+                        SELECT id, row_number() OVER (ORDER BY order_key DESC) * 1024 AS new_key
+                        FROM playlist_items WHERE user_id = ?1 AND playlist_id = ?2 AND deleted_at IS NULL
+                     )
+                     UPDATE playlist_items SET order_key = (SELECT new_key FROM ranked WHERE ranked.id = playlist_items.id)
+                     WHERE user_id = ?1 AND playlist_id = ?2 AND deleted_at IS NULL")
+            .bind(user).bind(playlist).execute(&mut *database).await?;
+        key = insertion_key(database, user, playlist, anchor.as_deref()).await?;
+    }
+    let result = sqlx::query(
+        "INSERT INTO playlist_items (id, user_id, playlist_id, recording_id, order_key)
+         VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(input.item_id.to_string())
+    .bind(user)
+    .bind(playlist)
+    .bind(recording)
+    .bind(key.ok_or(AuthFailure::Unavailable)?)
+    .execute(database)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(AuthFailure::SyncConflict);
+    }
+    Ok(())
 }
 
 async fn insertion_key(

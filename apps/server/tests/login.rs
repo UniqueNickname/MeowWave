@@ -108,6 +108,68 @@ async fn playlist_items_keep_order_and_reject_stale_versions() {
     .await;
     assert_eq!(next["items"][0]["id"], first.to_string());
     assert_eq!(next["items"][0]["position"], 1);
+    let remove = json!({"action":"remove","base_version":3,"item_id":second});
+    let removal_key = Uuid::new_v4();
+    sqlx::query(
+        "CREATE TRIGGER reject_item_receipt BEFORE INSERT ON playlist_item_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        playlist_request(&router, &path, token, removal_key, &remove)
+            .await
+            .0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{path}?version=3"),
+            Some(token)
+        )
+        .await
+        .1["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    sqlx::query("DROP TRIGGER reject_item_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+    let removed = playlist_request(&router, &path, token, removal_key, &remove).await;
+    assert_eq!(removed.0, StatusCode::OK);
+    assert_eq!(removed.1["revision"], 4);
+    assert_eq!(removed.1["item_count"], 1);
+    assert_eq!(
+        playlist_request(&router, &path, token, removal_key, &remove).await,
+        removed
+    );
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &remove)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, remaining) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=4"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(remaining["items"][0]["id"], first.to_string());
+    assert_eq!(remaining["items"][0]["position"], 0);
+    let deleted: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM playlist_items WHERE deleted_at IS NOT NULL")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(deleted, 1);
 }
 
 #[tokio::test]

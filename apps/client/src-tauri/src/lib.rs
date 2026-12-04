@@ -50,6 +50,7 @@ pub fn run() {
             auth::playlists::playlist_create,
             auth::playlists::playlist_items,
             auth::playlists::playlist_insert,
+            auth::playlists::playlist_remove,
             audio::audio_open,
             audio::audio_control,
         ])

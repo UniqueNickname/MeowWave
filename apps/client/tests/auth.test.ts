@@ -159,14 +159,22 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
-  it('adds a catalog track and opens its playlist contents', async () => {
+  it('adds a catalog track and retries its removal from the playlist', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 0 }
     const updated = { ...playlist, revision: 2, item_count: 1 }
+    let removed = false
+    let removals = 0
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [recording], next_cursor: null }
       if (command === 'playlist_page') return { items: [playlist], next_cursor: null }
       if (command === 'playlist_insert') return updated
+      if (command === 'playlist_remove') {
+        if (++removals === 1) throw new Error('Simulated network failure')
+        removed = true
+        return { ...updated, revision: 3, item_count: 0 }
+      }
+      if (command === 'playlist_items' && removed) return { playlist: { ...updated, revision: 3, item_count: 0 }, next_cursor: null, items: [] }
       if (command === 'playlist_items') return { playlist: updated, next_cursor: null, items: [
         { id: 'position', recording_id: recording.recording.id, position: 0, recording: recording.recording },
       ] }
@@ -183,6 +191,14 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({
       playlistId: playlist.id, input: expect.objectContaining({ action: 'insert', base_version: 1, recording_id: recording.recording.id }),
     }))
+    const remove = '[aria-label="Remove Moonlit Signal from playlist"]'
+    mount.querySelector<HTMLButtonElement>(remove)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main [role=alert]')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(remove)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main ol')).toBeNull())
+    const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'playlist_remove')
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toEqual(calls[1])
   })
 
   it('lists private playlists and keeps the original operation when a create is retried', async () => {
