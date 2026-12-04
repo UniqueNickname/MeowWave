@@ -420,6 +420,140 @@ async fn sync_push_moves_require_current_revision_and_replay_once() {
     assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
 }
 
+#[tokio::test]
+async fn sync_push_likes_reuse_versions_and_receipts() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    let track = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let [first, already, stale, blocked, remove, missing, invalid] =
+        std::array::from_fn(|_| Uuid::new_v4());
+    let like = |id, seq, track, version, active| {
+        json!({"op_id":id,"local_seq":seq,"kind":"like",
+        "entity_id":track,"base_version":version,"payload":{"active":active}})
+    };
+    let mut dependent = like(blocked, 4, track, 1, false);
+    dependent["depends_on"] = json!([stale]);
+    let mut unlike = like(remove, 5, track, 1, false);
+    unlike["depends_on"] = json!([already]);
+    let mut invalid_payload = like(invalid, 7, track, 2, true);
+    invalid_payload["payload"]["user_id"] = json!(Uuid::new_v4());
+    let batch = json!({"operations":[
+        like(first,1,track,0,true),like(already,2,track,0,true),like(stale,3,track,0,false),
+        dependent,unlike,like(missing,6,Uuid::new_v4(),0,true),invalid_payload
+    ]});
+    assert_eq!(
+        sync_push(&router, "", &batch).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    sqlx::query(
+        "CREATE TRIGGER reject_like_sync_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, owner, &batch).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM likes), (SELECT count(*) FROM like_receipts),
+                (SELECT count(*) FROM change_log WHERE kind = 'like')",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0));
+    sqlx::query("DROP TRIGGER reject_like_sync_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (status, response) = sync_push(&router, owner, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let receipts = response["receipts"].as_array().unwrap();
+    assert_eq!(
+        receipts
+            .iter()
+            .map(|r| r["status"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "applied",
+            "duplicate",
+            "conflict",
+            "blocked",
+            "applied",
+            "rejected",
+            "rejected"
+        ]
+    );
+    assert_eq!(receipts[0]["version"], 1);
+    assert_eq!(receipts[1]["version"], 1);
+    assert_eq!(receipts[2]["code"], "SYNC_CONFLICT");
+    assert_eq!(receipts[2]["current"], receipts[0]["current"]);
+    assert_eq!(receipts[3]["code"], "SYNC_DEPENDENCY_FAILED");
+    assert_eq!(receipts[4]["version"], 2);
+    assert_eq!(receipts[4]["current"]["active"], false);
+    assert_eq!(receipts[5]["code"], "TRACK_NOT_FOUND");
+    assert_eq!(receipts[6]["code"], "VALIDATION_FAILED");
+    let (_, retry) = sync_push(&router, owner, &batch).await;
+    assert_eq!(retry["receipts"][0]["status"], "duplicate");
+    assert_eq!(retry["receipts"][4]["status"], "duplicate");
+    assert_eq!(retry["receipts"][2], receipts[2]);
+    let mut changed = batch.clone();
+    changed["operations"][0]["payload"]["active"] = json!(false);
+    let (_, mismatch) = sync_push(&router, owner, &changed).await;
+    assert_eq!(mismatch["receipts"][0]["code"], "IDEMPOTENCY_MISMATCH");
+    assert_eq!(
+        set_like(&router, owner, track, first, true, 0).await,
+        (StatusCode::OK, receipts[0]["current"].clone())
+    );
+
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let (_, foreign) = sync_push(
+        &router,
+        bob,
+        &json!({"operations":[like(remove,1,track,1,false)]}),
+    )
+    .await;
+    assert_eq!(foreign["receipts"][0]["status"], "conflict");
+    assert_eq!(
+        foreign["receipts"][0]["current"],
+        json!({"entity_id":track,"active":false,"version":0})
+    );
+    let feed = "/v1/sync/pull?include_likes=true";
+    let (_, changes) = protected(&router, Method::GET, feed, Some(owner)).await;
+    assert_eq!(changes["items"].as_array().unwrap().len(), 2);
+    assert_eq!(changes["items"][0]["payload"], receipts[0]["current"]);
+    assert_eq!(changes["items"][1]["payload"], receipts[4]["current"]);
+    assert_eq!(
+        protected(&router, Method::GET, feed, Some(bob)).await.1["items"],
+        json!([])
+    );
+}
+
 async fn sync_push(router: &Router, token: &str, body: &Value) -> (StatusCode, Value) {
     let response = router
         .clone()

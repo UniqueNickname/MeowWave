@@ -8,7 +8,10 @@ use uuid::Uuid;
 use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
-    playlists::{apply_item, get_playlist, ItemOperation, Playlist},
+    playlists::{
+        apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome, LikeState, Playlist,
+        SetSaved,
+    },
 };
 
 #[derive(Deserialize)]
@@ -47,6 +50,12 @@ enum ItemEdit {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredState {
+    active: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Status {
@@ -66,16 +75,26 @@ struct Receipt {
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    current: Option<Playlist>,
+    current: Option<Current>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Current {
+    Playlist(Playlist),
+    Like(LikeState),
 }
 
 impl Receipt {
-    fn new(op_id: Uuid, status: Status, code: Option<&str>, current: Option<Playlist>) -> Self {
+    fn new(op_id: Uuid, status: Status, code: Option<&str>, current: Option<Current>) -> Self {
         Self {
             op_id,
             status,
             code: code.map(str::to_owned),
-            version: current.as_ref().map(|p| p.revision),
+            version: current.as_ref().map(|current| match current {
+                Current::Playlist(playlist) => playlist.revision,
+                Current::Like(like) => like.version,
+            }),
             current,
         }
     }
@@ -209,6 +228,9 @@ async fn apply(
     op: Operation,
     request_id: &str,
 ) -> Result<Receipt, AuthFailure> {
+    if op.kind == "like" {
+        return apply_like_operation(database, account, op, request_id).await;
+    }
     if op.kind != "playlist_item" {
         return Ok(Receipt::new(
             op.op_id,
@@ -270,5 +292,55 @@ async fn apply(
         Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
         Err(error) => return Err(error),
     };
-    Ok(Receipt::new(op.op_id, status, code, current))
+    Ok(Receipt::new(
+        op.op_id,
+        status,
+        code,
+        current.map(Current::Playlist),
+    ))
+}
+
+async fn apply_like_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+    request_id: &str,
+) -> Result<Receipt, AuthFailure> {
+    let (Some(base_version), Ok(DesiredState { active })) = (
+        op.base_version,
+        serde_json::from_value(Value::Object(op.payload)),
+    ) else {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("VALIDATION_FAILED"),
+            None,
+        ));
+    };
+    let result = apply_like(
+        database,
+        account,
+        &op.entity_id.to_string(),
+        request_id,
+        SetSaved {
+            active,
+            base_version,
+        },
+    )
+    .await;
+    let (status, code, current) = match result {
+        Ok(LikeOutcome::Applied(like)) => (Status::Applied, None, Some(like)),
+        Ok(LikeOutcome::Duplicate(like)) => (Status::Duplicate, None, Some(like)),
+        Ok(LikeOutcome::Conflict(like)) => (Status::Conflict, Some("SYNC_CONFLICT"), Some(like)),
+        Err(AuthFailure::TrackNotFound) => (Status::Rejected, Some("TRACK_NOT_FOUND"), None),
+        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
+        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt::new(
+        op.op_id,
+        status,
+        code,
+        current.map(Current::Like),
+    ))
 }

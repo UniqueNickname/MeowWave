@@ -23,6 +23,7 @@ use crate::auth::{
 mod items;
 mod likes;
 pub(crate) use items::{apply_item, ItemOperation};
+pub(crate) use likes::{apply_like, LikeOutcome, LikeState, SetSaved};
 
 pub(crate) const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision,
