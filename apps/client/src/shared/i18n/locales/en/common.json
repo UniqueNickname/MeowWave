@@ -32,6 +32,7 @@
   "syncSnapshotLoading": "Downloading the library…",
   "syncSnapshotUpdated": "Local library updated.",
   "syncSnapshotFailed": "Could not update the local library. Try again.",
+  "syncPlaylistConflict": "A playlist changed on the server. Its pending removals are still saved on this device.",
   "syncSnapshotStorage": "Could not save the local library on this device.",
   "syncSnapshotTooLarge": "The library is too large to download as a snapshot.",
   "authRegister": "Create account",

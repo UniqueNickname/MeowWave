@@ -250,6 +250,7 @@ pub(super) async fn apply(
     if checkpoint.rows_affected() != 1 {
         return Err(AuthError::SyncConflict);
     }
+    outbox::prune_confirmed(&mut transaction).await?;
     transaction.commit().await.map_err(storage_error)
 }
 

@@ -7,7 +7,7 @@ use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
 mod cache;
-mod outbox;
+pub(super) mod outbox;
 
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
@@ -195,18 +195,46 @@ pub(crate) async fn playlist_remove(
         )
         .await;
     }
-    request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
-        state
-            .http
-            .post(url)
-            .header("Idempotency-Key", operation_id.to_string())
-            .json(&serde_json::json!({
-                "action": "remove",
-                "item_id": item_id,
-                "base_version": base_version,
-            }))
-    })
+    let mut current = state.session.lock().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    send_remove(
+        &state,
+        session,
+        playlist_id,
+        operation_id,
+        item_id,
+        base_version,
+    )
     .await
+    .map_err(AuthError::without_retry_after)
+}
+
+async fn send_remove(
+    state: &AuthClient,
+    session: &mut super::Session,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    item_id: Uuid,
+    base_version: i64,
+) -> Result<Playlist, AuthError> {
+    session
+        .request_sync_json(
+            state,
+            &format!("{PATH}/{playlist_id}/items"),
+            RESPONSE_LIMIT,
+            |url| {
+                state
+                    .http
+                    .post(url)
+                    .header("Idempotency-Key", operation_id.to_string())
+                    .json(&serde_json::json!({
+                        "action": "remove",
+                        "item_id": item_id,
+                        "base_version": base_version,
+                    }))
+            },
+        )
+        .await
 }
 
 #[tauri::command]

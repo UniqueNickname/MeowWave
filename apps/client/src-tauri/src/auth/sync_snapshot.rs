@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
 use tauri::State;
 
+use super::playlists::outbox;
 use super::{AuthClient, AuthError, Session, Status, Url, Uuid};
 
 mod pull;
@@ -83,6 +84,7 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
     };
     let path = profile_path(&state.data_root, &origin, account);
     let mut cache = Cache::open(&path).await?;
+    let conflicted = outbox::replay(state, &mut cache.database, &origin, account).await?;
     let cursor: Option<String> =
         sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
             .fetch_optional(&mut cache.database)
@@ -91,7 +93,7 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
     let recovery_id = if let Some(cursor) = cursor {
         let recovery_id = Uuid::new_v5(&operation_id, cursor.as_bytes());
         match pull::sync(state, &mut cache.database, &origin, account, cursor).await {
-            Ok(()) => return Ok(()),
+            Ok(()) => return replay_result(conflicted),
             Err(
                 AuthError::CursorExpired | AuthError::SyncConflict | AuthError::PlaylistNotFound,
             ) => {}
@@ -101,7 +103,16 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
     } else {
         operation_id
     };
-    restore(state, &origin, account, recovery_id, &mut cache).await
+    restore(state, &origin, account, recovery_id, &mut cache).await?;
+    replay_result(conflicted)
+}
+
+fn replay_result(conflicted: bool) -> Result<(), AuthError> {
+    if conflicted {
+        Err(AuthError::OutboxConflict)
+    } else {
+        Ok(())
+    }
 }
 
 async fn restore(
@@ -168,7 +179,11 @@ async fn restore(
     cache.publish(&snapshot.snapshot_cursor).await
 }
 
-fn require_profile(session: &Session, origin: &Url, account: Uuid) -> Result<(), AuthError> {
+pub(super) fn require_profile(
+    session: &Session,
+    origin: &Url,
+    account: Uuid,
+) -> Result<(), AuthError> {
     if session.user.id != account || &session.origin != origin {
         return Err(AuthError::AuthSessionExpired);
     }
@@ -294,6 +309,7 @@ impl Cache {
                      ON CONFLICT (scope) DO UPDATE SET cursor = excluded.cursor, written_at = excluded.written_at")
             .bind(cursor).bind(written_at)
             .execute(&mut *transaction).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
+        outbox::prune_confirmed(&mut transaction).await?;
         transaction
             .commit()
             .await

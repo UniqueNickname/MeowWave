@@ -3,6 +3,156 @@ use crate::auth::api;
 use serde_json::json;
 
 #[test]
+fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
+    use crate::auth::{Role, User};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+    };
+    use zeroize::Zeroizing;
+
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin =
+            api::server_url(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let (account, playlist, recording) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let items = [Uuid::new_v4(), Uuid::new_v4()];
+        let operations = [Uuid::new_v4(), Uuid::new_v4()];
+        let expected = [
+            (operations[0], items[0], 1, None),
+            (operations[0], items[0], 1, Some(2)),
+            (operations[1], items[1], 2, Some(3)),
+        ];
+        let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        *state.session.lock().await = Some(Session {
+            origin: origin.clone(),
+            device: Uuid::new_v4(),
+            access: Zeroizing::new("x".repeat(43)),
+            refresh: Zeroizing::new("y".repeat(43)),
+            pending_refresh: None,
+            offline: None,
+            user: User {
+                id: account,
+                username: "test".into(),
+                role: Role::User,
+                status: Status::Active,
+                version: 1,
+            },
+        });
+        let mut cache = Cache::open(&profile_path(directory.path(), &origin, account))
+            .await
+            .unwrap();
+        let mut base = vec![serde_json::from_value(json!({
+            "seq":1,"scope":"personal","kind":"playlist","entity_id":playlist,"version":1,"action":"upsert",
+            "payload":{"id":playlist,"title":"Mix","revision":1,"item_count":2}
+        })).unwrap()];
+        for (index, item) in items.iter().enumerate() {
+            base.push(serde_json::from_value(json!({
+                "seq":index+2,"scope":"personal","kind":"playlist_item","entity_id":item,"version":1,"action":"upsert",
+                "payload":{"id":item,"playlist_id":playlist,"recording_id":recording,"position":index}
+            })).unwrap());
+            sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
+                .bind(operations[index].to_string()).bind(playlist.to_string())
+                .bind(json!({"action":"remove","item_id":item}).to_string())
+                .execute(&mut cache.database).await.unwrap();
+        }
+        cache.stage(base).await.unwrap();
+        cache.publish("before").await.unwrap();
+        let worker = std::thread::spawn(move || {
+            for (key, item, version, ack) in expected {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(line.starts_with(&format!("POST /v1/me/playlists/{playlist}/items ")));
+                let mut length = 0;
+                let mut found_key = false;
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("content-length") {
+                            length = value.trim().parse().unwrap();
+                        }
+                        if name.eq_ignore_ascii_case("idempotency-key") {
+                            found_key = value.trim() == key.to_string();
+                        }
+                    }
+                }
+                let mut bytes = vec![0; length];
+                reader.read_exact(&mut bytes).unwrap();
+                assert!(found_key);
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&bytes).unwrap(),
+                    json!({
+                        "action":"remove","item_id":item,"base_version":version
+                    })
+                );
+                if let Some(revision) = ack {
+                    let body = json!({"id":playlist,"title":"Mix","revision":revision,"item_count":3-revision}).to_string();
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            }
+            let latest = json!({"items":[{"seq":3,"scope":"personal","kind":"playlist","entity_id":playlist,"version":3,
+                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":3,"item_count":0}}],
+                "has_more":false,"next_cursor":"after"});
+            for (status, body) in [
+                (
+                    "503 Service Unavailable",
+                    json!({"code":"SERVICE_UNAVAILABLE"}),
+                ),
+                ("200 OK", latest),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(&stream).lines();
+                assert!(lines
+                    .next()
+                    .unwrap()
+                    .unwrap()
+                    .starts_with("GET /v1/sync/pull?cursor=before"));
+                for line in lines {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let body = body.to_string();
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServerUnreachable)
+        );
+        let pending: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM outbox WHERE state = 'pending'")
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap();
+        assert_eq!(pending, 2);
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServiceUnavailable)
+        );
+        let (acknowledged, visible): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
+        ).fetch_one(&mut cache.database).await.unwrap();
+        assert_eq!((acknowledged, visible), (2, 0));
+        update(&state, Uuid::new_v4()).await.unwrap();
+        let (remaining, cursor): (i64, String) =
+            sqlx::query_as("SELECT (SELECT count(*) FROM outbox), cursor FROM sync_state")
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap();
+        assert_eq!((remaining, cursor), (0, "after".to_owned()));
+        worker.join().unwrap();
+    });
+}
+
+#[test]
 fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
     use crate::auth::{Role, User};
     use std::{

@@ -32,6 +32,7 @@ async function updateSnapshot() {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : error
     switch (code) {
       case 'RATE_LIMIT_EXCEEDED': snapshotError.value = 'authRateLimit'; break
+      case 'OUTBOX_CONFLICT': snapshotError.value = 'syncPlaylistConflict'; break
       case 'SNAPSHOT_TOO_LARGE': snapshotError.value = 'syncSnapshotTooLarge'; break
       case 'SYNC_STORAGE_UNAVAILABLE': snapshotError.value = 'syncSnapshotStorage'; break
       default: snapshotError.value = 'syncSnapshotFailed'
