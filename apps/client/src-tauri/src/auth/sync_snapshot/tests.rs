@@ -3,7 +3,7 @@ use crate::auth::api;
 use serde_json::json;
 
 #[test]
-fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
+fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
     use crate::auth::{Role, User};
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -19,6 +19,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
         let (account, playlist, recording) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let items = [Uuid::new_v4(), Uuid::new_v4()];
         let operations = [Uuid::new_v4(), Uuid::new_v4()];
+        let (inserted, insertion) = (Uuid::new_v4(), Uuid::new_v4());
+        let insert_payload = json!({"action":"insert","item_id":inserted,"recording_id":recording});
         let (other_playlist, other_item, other_operation) =
             (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         let operation = |key, seq, entity, item, version| {
@@ -29,8 +31,10 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
         };
         let first = json!({"operations":[
             operation(operations[0],1,playlist,items[0],1),
-            operation(other_operation,3,other_playlist,other_item,1)
+            operation(other_operation,4,other_playlist,other_item,1)
         ]});
+        let push_insert = json!({"operations":[{"op_id":insertion,"local_seq":3,"kind":"playlist_item",
+            "entity_id":playlist,"base_version":3,"payload":insert_payload}]});
         let expected = [
             (first.clone(), None),
             (
@@ -43,6 +47,11 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
             (
                 json!({"operations":[operation(operations[1],2,playlist,items[1],2)]}),
                 Some(json!({"receipts":[{"op_id":operations[1],"version":3,"status":"applied"}]})),
+            ),
+            (push_insert.clone(), None),
+            (
+                push_insert,
+                Some(json!({"receipts":[{"op_id":insertion,"version":4,"status":"duplicate"}]})),
             ),
         ];
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
@@ -79,6 +88,9 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 .execute(&mut cache.database).await.unwrap();
         }
         sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
+            .bind(insertion.to_string()).bind(playlist.to_string()).bind(insert_payload.to_string())
+            .execute(&mut cache.database).await.unwrap();
+        sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
             .bind(other_operation.to_string()).bind(other_playlist.to_string())
             .bind(json!({"action":"remove","item_id":other_item}).to_string())
             .execute(&mut cache.database).await.unwrap();
@@ -112,8 +124,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             }
-            let latest = json!({"items":[{"seq":3,"scope":"personal","kind":"playlist","entity_id":playlist,"version":3,
-                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":3,"item_count":0}}],
+            let latest = json!({"items":[{"seq":4,"scope":"personal","kind":"playlist","entity_id":playlist,"version":4,
+                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":4,"item_count":1}}],
                 "has_more":false,"next_cursor":"after"});
             for (status, body) in [
                 (
@@ -137,6 +149,21 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 let body = body.to_string();
                 write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             }
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut lines = BufReader::new(&stream).lines();
+            assert!(lines
+                .next()
+                .unwrap()
+                .unwrap()
+                .starts_with(&format!("GET /v1/me/playlists/{playlist}/items?version=4")));
+            for line in lines {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let body = json!({"items":[{"id":inserted,"recording_id":recording,"position":0}]})
+                .to_string();
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         });
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
@@ -147,7 +174,19 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!(pending, 3);
+        assert_eq!(pending, 4);
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServerUnreachable)
+        );
+        let pending_insert: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox WHERE op_id = ? AND state = 'pending' AND base_version = 3",
+        )
+        .bind(insertion.to_string())
+        .fetch_one(&mut cache.database)
+        .await
+        .unwrap();
+        assert_eq!(pending_insert, 1);
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServiceUnavailable)
@@ -155,7 +194,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
         let (acknowledged, visible): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
         ).fetch_one(&mut cache.database).await.unwrap();
-        assert_eq!((acknowledged, visible), (2, 0));
+        assert_eq!((acknowledged, visible), (3, 1));
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::OutboxConflict)
@@ -166,6 +205,12 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_removal() {
                 .await
                 .unwrap();
         assert_eq!((remaining, cursor), (1, "after".to_owned()));
+        let visible: Vec<String> =
+            sqlx::query_scalar("SELECT entity_id FROM visible_playlist_items")
+                .fetch_all(&mut cache.database)
+                .await
+                .unwrap();
+        assert_eq!(visible, [inserted.to_string()]);
         worker.join().unwrap();
     });
 }

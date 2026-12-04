@@ -80,7 +80,8 @@ pub(super) async fn pending_items(
     let mut database = open_database(&path).await?;
     let mut transaction = database.begin().await.map_err(storage_error)?;
     let has_pending: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM pending_playlist_removals WHERE playlist_id = ?)",
+        "SELECT EXISTS(SELECT 1 FROM pending_playlist_removals WHERE playlist_id = ?1)
+             OR EXISTS(SELECT 1 FROM pending_playlist_insertions WHERE playlist_id = ?1)",
     )
     .bind(id.to_string())
     .fetch_one(&mut *transaction)
@@ -109,7 +110,7 @@ async fn load_items(
     let mut rows: Vec<PlaylistItem> = sqlx::query_scalar::<_, String>(
         "SELECT payload FROM visible_playlist_items
          WHERE json_extract(payload, '$.playlist_id') = ?
-         ORDER BY json_extract(payload, '$.position'), entity_id LIMIT ? OFFSET ?",
+         ORDER BY sort_position, entity_id LIMIT ? OFFSET ?",
     )
     .bind(&id)
     .bind(PAGE_SIZE + 1)
@@ -121,7 +122,10 @@ async fn load_items(
     .map(decode)
     .collect::<Result<_, _>>()?;
     let next_cursor = page.next(&mut rows);
-    for row in &mut rows {
+    for (index, row) in rows.iter_mut().enumerate() {
+        if playlist.pending_insertions > 0 {
+            row.position = page.offset as u64 + index as u64;
+        }
         row.recording = sqlx::query_scalar::<_, String>(
             "WITH RECURSIVE chain(id) AS (
                 SELECT ? UNION SELECT json_extract(e.payload, '$.recording_id')
@@ -180,7 +184,15 @@ impl LocalPage {
         .fetch_all(&mut **database)
         .await
         .map_err(storage_error)?;
-        let projection = serde_json::to_vec(&(snapshot, scope, removals))
+        let insertions: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT playlist_id, item_id, local_seq FROM pending_playlist_insertions
+             WHERE ?1 = 'playlists' OR playlist_id = ?1 ORDER BY local_seq",
+        )
+        .bind(scope)
+        .fetch_all(&mut **database)
+        .await
+        .map_err(storage_error)?;
+        let projection = serde_json::to_vec(&(snapshot, scope, removals, insertions))
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
         let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, &projection);
         let offset = match cursor {
@@ -196,7 +208,7 @@ impl LocalPage {
                 offset
                     .parse::<i64>()
                     .ok()
-                    .filter(|offset| (1..25_000).contains(offset))
+                    .filter(|offset| *offset > 0)
                     .ok_or(AuthError::ValidationFailed)?
             }
         };
@@ -381,6 +393,41 @@ mod tests {
             .unwrap();
             assert_eq!(unchanged, 13);
 
+            let inserted = Uuid::new_v4();
+            let insertion = Uuid::new_v4();
+            let input = || super::super::PlaylistInsert {
+                action: super::super::InsertAction::Insert,
+                item_id: inserted,
+                recording_id: canonical,
+                base_version: 2,
+            };
+            for _ in 0..2 {
+                let updated =
+                    super::super::outbox::insert(&state, &session, playlist, insertion, input())
+                        .await
+                        .unwrap();
+                assert_eq!((updated.item_count, updated.pending_insertions), (13, 1));
+            }
+            assert_eq!(
+                items(
+                    &state,
+                    &session,
+                    playlist,
+                    Some(2),
+                    reopened.page.next_cursor.as_deref()
+                )
+                .await
+                .err(),
+                Some(AuthError::SyncConflict)
+            );
+            let state = AuthClient::new(directory.path().to_owned()).unwrap();
+            let first_with_insert = pending_items(&state, &session, playlist, Some(2))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(first_with_insert.page.items[0].id, inserted);
+            assert!(first_with_insert.page.items[0].pending_insertion);
+
             sqlx::query("UPDATE outbox SET state = 'conflict' WHERE op_id = ?")
                 .bind(operation.to_string())
                 .execute(&mut database)
@@ -424,7 +471,7 @@ mod tests {
                     .chain(&last.page.items)
                     .map(|row| row.position)
                     .collect::<Vec<_>>(),
-                std::iter::once(0).chain(2..13).collect::<Vec<_>>()
+                (0..13).collect::<Vec<_>>()
             );
 
             let offline = session.offline.take();

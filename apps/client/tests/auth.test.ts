@@ -349,6 +349,31 @@ describe('shared catalog', () => {
     expect(calls[0]).toEqual(calls[1])
   })
 
+  it('queues an addition from the cached catalog and shows the locally saved position', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 0 }
+    const updated = { ...playlist, item_count: 1, pending_insertions: 1 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null, cached: true }
+      if (command === 'playlist_page') return { items: [playlist], next_cursor: null, cached: true }
+      if (command === 'playlist_insert') return updated
+      if (command === 'playlist_items') return { playlist: updated, next_cursor: null, cached: true, items: [
+        { id: 'position', recording_id: recording.recording.id, position: 0, recording: recording.recording, pending_insertion: true },
+      ] }
+      return fallback(command, args)
+    })
+    await signIn()
+    const add = '[aria-label="Add Moonlit Signal to playlist"]'
+    await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(add)!.click()
+    await nextTick()
+    submit('#playlist-add-track')
+    await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
+    expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({ playlistId: playlist.id, cached: true }))
+    expect(mount.querySelector('main')?.textContent).toContain('Changes are saved on this device and waiting to sync.')
+    expect(mount.querySelector<HTMLButtonElement>('[aria-label="Remove Moonlit Signal from playlist"]')?.disabled).toBe(true)
+  })
+
   it('moves a playlist position after refreshing a conflicting revision', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }

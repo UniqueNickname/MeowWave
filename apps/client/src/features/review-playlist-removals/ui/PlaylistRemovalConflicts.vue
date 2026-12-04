@@ -49,26 +49,29 @@ watch(() => props.refreshKey, load, { immediate: true })
 <template>
   <section v-if="conflicts.length || failed" :class="$style.review" aria-labelledby="playlist-conflicts-heading">
     <h3 id="playlist-conflicts-heading">
-      {{ t('syncReviewRemovals') }}
+      {{ t('syncReviewPlaylistChanges') }}
     </h3>
     <ul v-if="conflicts.length" :class="$style.conflicts">
       <li v-for="conflict in conflicts" :key="conflict.op_id">
         <p>
           {{ conflict.playlist_title ?? conflict.playlist_id }} · {{ conflict.track_title ?? conflict.item_id }}
         </p>
-        <p v-if="conflict.current_revision !== null" :class="$style.muted">
+        <p v-if="conflict.action === 'insert'" :class="$style.muted">
+          {{ t('syncInsertionConflict') }}
+        </p>
+        <p v-else-if="conflict.current_revision !== null" :class="$style.muted">
           {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
         </p>
         <div :class="$style.actions">
           <UiButton
-            v-if="conflict.current_revision !== null"
+            v-if="conflict.action !== 'insert' && conflict.current_revision !== null"
             :disabled="disabled || resolving"
             @click="resolve(conflict.op_id, conflict.current_revision)"
           >
             {{ t('syncConfirmRemoval') }}
           </UiButton>
           <UiButton variant="ghost" :disabled="disabled || resolving" @click="resolve(conflict.op_id, null)">
-            {{ t('syncCancelRemoval') }}
+            {{ t(conflict.action === 'insert' ? 'syncCancelInsertion' : 'syncCancelRemoval') }}
           </UiButton>
         </div>
       </li>

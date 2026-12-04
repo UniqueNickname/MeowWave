@@ -38,7 +38,7 @@ const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
 const adding = ref(false)
 const addError = ref<keyof Messages>()
-let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string } | undefined
+let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string; cached: boolean } | undefined
 
 function openPlaylist(playlist: Playlist) {
   selectedPlaylist.value = playlist
@@ -55,16 +55,17 @@ function pickPlaylist(track: CatalogTrack) {
 async function addToPlaylist() {
   const playlist = playlistChoices.value.find((choice) => choice.id === targetPlaylist.value)
   const track = pendingTrack.value
-  if (!playlist || !track || adding.value || cachedPlaylists.value) return
+  if (!playlist || !track || adding.value) return
   if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== track.id) {
-    pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID() }
+    if (cachedPlaylists.value && !cachedCatalog.value) return
+    pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID(), cached: cachedPlaylists.value }
   }
   adding.value = true
   addError.value = undefined
   try {
     const updated = await insertPlaylistTrack(playlist.id, pendingInsert.operationId, {
       action: 'insert', item_id: pendingInsert.itemId, recording_id: track.id, base_version: pendingInsert.playlist.revision,
-    })
+    }, pendingInsert.cached)
     playlists.update(updated)
     pendingInsert = undefined
     openPlaylist(updated)
@@ -211,7 +212,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <form v-if="pendingTrack && !cachedPlaylists" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
+        <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
           <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
           <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
             <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
@@ -235,7 +236,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :cached="cachedCatalog"
           :loading="loading"
           :error="error"
-          :can-add-to-playlist="playlistChoices.length > 0 && !cachedPlaylists"
+          :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"

@@ -14,7 +14,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
 const cached = ref(false)
-const pendingRemovals = ref(0)
+const changesPending = ref(false)
 const version = ref<number | null>(null)
 const loading = ref(false)
 const error = ref<keyof Messages>()
@@ -40,7 +40,7 @@ async function load(reset = false, minItems = 0) {
     items.value = reset ? loaded : [...items.value, ...loaded]
     cursor.value = page.next_cursor
     cached.value = page.cached === true
-    pendingRemovals.value = page.playlist.pending_removals ?? 0
+    changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions)
     version.value = page.playlist.revision
     emit('refreshed', page.playlist)
   } catch (reason) {
@@ -76,7 +76,7 @@ async function edit(itemId: string, anchor?: string | null) {
     if (disposed) return
     pending.delete(editId)
     if (removing) items.value = items.value.filter(item => item.id !== itemId)
-    pendingRemovals.value = playlist.pending_removals ?? 0
+    changesPending.value = Boolean(playlist.pending_removals || playlist.pending_insertions)
     emit('refreshed', playlist)
     await load(true, items.value.length)
   } catch (reason) {
@@ -103,7 +103,7 @@ onUnmounted(() => { disposed = true })
     <p v-if="cached" role="status">
       {{ t('playlistCached') }}
     </p>
-    <p v-if="pendingRemovals" role="status">
+    <p v-if="changesPending" role="status">
       {{ t('playlistChangesPending') }}
     </p>
     <ol v-if="items.length">
@@ -130,7 +130,7 @@ onUnmounted(() => { disposed = true })
             <ChevronDown :size="18" aria-hidden="true" />
           </UiButton>
           <UiButton
-            variant="ghost" :disabled="editDisabled"
+            variant="ghost" :disabled="editDisabled || item.pending_insertion"
             :aria-label="t('playlistRemoveTrack', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="edit(item.id)"
           >

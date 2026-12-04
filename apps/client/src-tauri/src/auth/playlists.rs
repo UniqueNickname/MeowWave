@@ -23,6 +23,8 @@ pub(crate) struct Playlist {
     item_count: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pending_removals: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pending_insertions: u64,
 }
 
 fn is_zero(value: &u64) -> bool {
@@ -50,6 +52,12 @@ pub(super) struct PlaylistItem {
     pub(super) recording_id: Uuid,
     pub(super) position: u64,
     recording: Option<Recording>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pending_insertion: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Deserialize, Serialize)]
@@ -162,7 +170,13 @@ pub(crate) async fn playlist_insert(
     playlist_id: Uuid,
     operation_id: Uuid,
     input: PlaylistInsert,
+    cached: Option<bool>,
 ) -> Result<Playlist, AuthError> {
+    if cached == Some(true) {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        return outbox::insert(&state, session, playlist_id, operation_id, input).await;
+    }
     request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
         state
             .http
