@@ -1,7 +1,6 @@
 use std::{env, error::Error, net::SocketAddr, path::PathBuf};
 
-use meowwave_server::{health_router, sqlite_options};
-use sqlx::sqlite::SqlitePoolOptions;
+use meowwave_server::{health_router, open_database};
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -16,11 +15,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(_) => return Err("Invalid MEOWWAVE_BIND address".into()),
     };
 
-    let database = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(sqlite_options(&database_path))
+    let database = open_database(&database_path)
         .await
-        .map_err(|_| "Could not open SQLite database")?;
+        .map_err(|_| "Could not open or migrate SQLite database")?;
     let listener = TcpListener::bind(bind).await?;
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(listener, health_router(database.clone()))

@@ -1,0 +1,81 @@
+use meowwave_server::{open_database, sqlite_options};
+use sqlx::{Connection, SqliteConnection};
+
+#[tokio::test]
+async fn upgrades_prototype_database_and_reopens_without_losing_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let prototype = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    prototype.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+         VALUES ('user-1', 'Alice', 'alice', 'test-hash', 'admin', 'active', 1, 0, 0),
+                ('user-2', 'Bob', 'bob', 'test-hash', 'user', 'active', 1, 0, 0)",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO devices (id, user_id, name, platform, last_seen)
+         VALUES ('device-1', 'user-1', 'Laptop', 'windows', 0)",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    database.close().await;
+
+    let database = open_database(&path).await.unwrap();
+    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(users, 2);
+
+    let error = sqlx::query(
+        "INSERT INTO sessions (id, user_id, device_id, access_hash, refresh_hash, expires_at, access_expires_at)
+         VALUES ('session-1', 'user-2', 'device-1', x'01', x'02', 2, 1)",
+    )
+    .execute(&database)
+    .await
+    .unwrap_err();
+    assert!(error
+        .as_database_error()
+        .unwrap()
+        .is_foreign_key_violation());
+    database.close().await;
+}
+
+#[tokio::test]
+async fn failed_migration_does_not_leave_partially_applied_accounts_schema() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("incompatible.sqlite");
+    let mut legacy = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE devices (unrelated_column TEXT)")
+        .execute(&mut legacy)
+        .await
+        .unwrap();
+    legacy.close().await.unwrap();
+
+    assert!(open_database(&path).await.is_err());
+
+    let mut legacy = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    let users_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'users')")
+            .fetch_one(&mut legacy)
+            .await
+            .unwrap();
+    assert!(!users_exists);
+    sqlx::query("SELECT unrelated_column FROM devices")
+        .fetch_optional(&mut legacy)
+        .await
+        .unwrap();
+    legacy.close().await.unwrap();
+}

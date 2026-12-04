@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use axum::{
     extract::State,
@@ -8,20 +8,11 @@ use axum::{
     Json, Router,
 };
 use serde_json::{json, Value};
-use sqlx::{
-    sqlite::{SqliteConnectOptions, SqliteJournalMode},
-    SqlitePool,
-};
+use sqlx::SqlitePool;
 use uuid::Uuid;
 
-pub fn sqlite_options(path: &Path) -> SqliteConnectOptions {
-    SqliteConnectOptions::new()
-        .filename(path)
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true)
-        .busy_timeout(Duration::from_secs(5))
-}
+mod database;
+pub use database::{open_database, sqlite_options};
 
 pub fn health_router(database: SqlitePool) -> Router {
     Router::new()
