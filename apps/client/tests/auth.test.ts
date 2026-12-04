@@ -246,14 +246,20 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
-  it('opens cached playlists in read-only mode and can reload the online list', async () => {
+  it('queues a removal from a cached playlist and can reload the online list', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'cached', title: 'Cached Mix', revision: 1, item_count: 1 }
     let cached = true
+    let removed = false
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_page') return { items: [playlist], next_cursor: null, cached }
+      if (command === 'playlist_remove') {
+        removed = true
+        return { ...playlist, item_count: 0, pending_removals: 1 }
+      }
       if (command === 'playlist_items') return {
-        playlist, cached, next_cursor: null, items: [
+        playlist: removed ? { ...playlist, item_count: 0, pending_removals: 1 } : playlist,
+        cached, next_cursor: null, items: removed ? [] : [
           { id: 'position', recording_id: recording.recording.id, position: 0, recording: recording.recording },
         ],
       }
@@ -264,7 +270,11 @@ describe('shared catalog', () => {
     expect(mount.querySelector('#library-new-playlist')).toBeNull()
     mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
-    expect(mount.querySelector('main [aria-label^="Remove"]')).toBeNull()
+    expect(mount.querySelector('main [aria-label^="Move"]')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('main [aria-label^="Remove"]')!.click()
+    await vi.waitFor(() => expect(mount.textContent).toContain('Changes are saved on this device'))
+    expect(mount.querySelector('main ol')).toBeNull()
+    expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
     cached = false
     mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-new-playlist')).not.toBeNull())

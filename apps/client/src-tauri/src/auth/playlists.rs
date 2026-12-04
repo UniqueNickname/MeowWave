@@ -7,6 +7,7 @@ use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
 mod cache;
+mod outbox;
 
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
@@ -20,6 +21,12 @@ pub(crate) struct Playlist {
     description: Option<String>,
     revision: i64,
     item_count: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pending_removals: u64,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 #[derive(Deserialize, Serialize)]
@@ -88,6 +95,11 @@ pub(crate) async fn playlist_items(
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     if cache::is_local(cursor.as_deref()) {
         return cache::items(&state, session, playlist_id, version, cursor.as_deref()).await;
+    }
+    if cursor.is_none() {
+        if let Some(page) = cache::pending_items(&state, session, playlist_id, version).await? {
+            return Ok(page);
+        }
     }
     let online = read_items(&state, session, playlist_id, version, cursor.as_deref()).await;
     if cursor.is_none() && cache::can_fallback(&online) {
@@ -168,7 +180,21 @@ pub(crate) async fn playlist_remove(
     operation_id: Uuid,
     item_id: Uuid,
     base_version: i64,
+    cached: Option<bool>,
 ) -> Result<Playlist, AuthError> {
+    if cached == Some(true) {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        return outbox::remove(
+            &state,
+            session,
+            playlist_id,
+            operation_id,
+            item_id,
+            base_version,
+        )
+        .await;
+    }
     request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
         state
             .http

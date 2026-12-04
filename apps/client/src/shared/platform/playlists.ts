@@ -2,7 +2,7 @@ import type { components } from '@meowwave/api-client'
 import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
-export type Playlist = components['schemas']['Playlist']
+export type Playlist = components['schemas']['Playlist'] & { pending_removals?: number }
 export type PlaylistItem = Omit<components['schemas']['PlaylistItem'], 'recording'> & { recording?: CatalogTrack | null }
 
 interface PlaylistPage {
@@ -29,8 +29,8 @@ export function insertPlaylistTrack(playlistId: string, operationId: string, inp
   return invoke<Playlist>('playlist_insert', { playlistId, operationId, input })
 }
 
-export function removePlaylistItem(playlistId: string, operationId: string, itemId: string, baseVersion: number) {
-  return invoke<Playlist>('playlist_remove', { playlistId, operationId, itemId, baseVersion })
+export function removePlaylistItem(playlistId: string, operationId: string, itemId: string, baseVersion: number, cached = false) {
+  return invoke<Playlist>('playlist_remove', { playlistId, operationId, itemId, baseVersion, ...(cached ? { cached } : {}) })
 }
 
 export function movePlaylistItem(playlistId: string, operationId: string, itemId: string, afterItemId: string | null, baseVersion: number) {

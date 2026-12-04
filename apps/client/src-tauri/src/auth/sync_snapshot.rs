@@ -19,6 +19,25 @@ const MAX_ROWS: u32 = 25_000;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
 
+pub(super) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
+    let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
+    std::fs::create_dir_all(parent).map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let mut database = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .busy_timeout(Duration::from_secs(5)),
+    )
+    .await
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    // Use the concrete connection to keep the Tauri command future Send.
+    MIGRATIONS
+        .run_direct(None, &mut database, false)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    Ok(database)
+}
+
 #[derive(Deserialize)]
 struct Snapshot {
     id: Uuid,
@@ -185,21 +204,7 @@ struct Cache {
 
 impl Cache {
     async fn open(path: &Path) -> Result<Self, AuthError> {
-        let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
-        std::fs::create_dir_all(parent).map_err(|_| AuthError::SyncStorageUnavailable)?;
-        let mut database = SqliteConnection::connect_with(
-            &SqliteConnectOptions::new()
-                .filename(path)
-                .create_if_missing(true)
-                .busy_timeout(Duration::from_secs(5)),
-        )
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        // Use the concrete connection to keep the Tauri command future Send.
-        MIGRATIONS
-            .run_direct(None, &mut database, false)
-            .await
-            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        let mut database = open_database(path).await?;
         sqlx::query(
             "CREATE TEMP TABLE staged_entities (
             kind TEXT NOT NULL, entity_id TEXT NOT NULL, version INTEGER NOT NULL,

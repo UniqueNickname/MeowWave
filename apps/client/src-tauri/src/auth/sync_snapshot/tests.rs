@@ -223,7 +223,8 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
         cache.stage(vec![row(1, "Old")]).await.unwrap();
         cache.publish("old-cursor").await.unwrap();
         sqlx::raw_sql(
-            "CREATE TABLE outbox (pending TEXT); INSERT INTO outbox VALUES ('local operation');",
+            "INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
+             VALUES ('local operation', 'playlist_item', 'playlist', 1, '{}');",
         )
         .execute(&mut cache.database)
         .await
@@ -271,7 +272,7 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
             visible(&mut cache).await,
             ("New".to_owned(), "new-cursor".to_owned())
         );
-        let pending: String = sqlx::query_scalar("SELECT pending FROM outbox")
+        let pending: String = sqlx::query_scalar("SELECT op_id FROM outbox")
             .fetch_one(&mut cache.database)
             .await
             .unwrap();
