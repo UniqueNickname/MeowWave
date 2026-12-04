@@ -5,6 +5,7 @@ import { createPlaylist,  readPlaylists } from '../../../shared/platform'
 export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
   const items = ref<Playlist[]>([])
   const cursor = ref<string | null>(null)
+  const cached = ref(false)
   const loading = ref(false)
   const loadFailed = ref(false)
   const creating = ref(false)
@@ -14,17 +15,19 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
 
   onScopeDispose(() => { generation++ })
 
-  async function load() {
+  async function load(reset = false) {
     if (!enabled() || loading.value) return
     const request = generation
     loading.value = true
     loadFailed.value = false
     try {
-      const page = await readPlaylists(cursor.value)
+      const page = await readPlaylists(reset ? null : cursor.value)
       if (request !== generation) return
+      if (reset) items.value = []
       const known = new Set(items.value.map(({ id }) => id))
       items.value.push(...page.items.filter(({ id }) => !known.has(id)))
       cursor.value = page.next_cursor
+      cached.value = page.cached === true
     } catch (reason) {
       if (request !== generation) return
       loadFailed.value = true
@@ -36,7 +39,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
 
   async function create(title: string): Promise<boolean> {
     const label = title.trim()
-    if (!enabled() || creating.value || !label) return false
+    if (!enabled() || cached.value || creating.value || !label) return false
     const request = generation
     if (pending?.title !== label) {
       pending = { id: crypto.randomUUID(), title: label, operationId: crypto.randomUUID() }
@@ -68,6 +71,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
     generation++
     items.value = []
     cursor.value = null
+    cached.value = false
     loading.value = false
     loadFailed.value = false
     creating.value = false
@@ -76,5 +80,5 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
     if (active) void load()
   }, { immediate: true })
 
-  return { items, cursor, load, loading, loadFailed, create, creating, createFailed, update }
+  return { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed, update }
 }

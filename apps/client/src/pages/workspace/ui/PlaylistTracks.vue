@@ -13,12 +13,13 @@ const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
+const cached = ref(false)
 const version = ref<number | null>(null)
 const loading = ref(false)
 const error = ref<keyof Messages>()
 const editError = ref<keyof Messages>()
 const editing = ref(false)
-const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
+const editDisabled = computed(() => cached.value || loading.value || editing.value || Boolean(error.value))
 const pending = new Map<string, { key: string, version: number }>()
 let disposed = false
 
@@ -37,6 +38,7 @@ async function load(reset = false, minItems = 0) {
     if (disposed) return
     items.value = reset ? loaded : [...items.value, ...loaded]
     cursor.value = page.next_cursor
+    cached.value = page.cached === true
     version.value = page.playlist.revision
     emit('refreshed', page.playlist)
   } catch (reason) {
@@ -95,13 +97,16 @@ onUnmounted(() => { disposed = true })
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
+    <p v-if="cached" role="status">
+      {{ t('playlistCached') }}
+    </p>
     <ol v-if="items.length">
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }" />
         <p v-else>
           {{ t('playlistTrackUnavailable') }}
         </p>
-        <div :class="$style.actions">
+        <div v-if="!cached" :class="$style.actions">
           <UiButton
             variant="ghost" :disabled="editDisabled || index === 0"
             :aria-label="t('playlistMoveUp', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
@@ -140,6 +145,9 @@ onUnmounted(() => { disposed = true })
     </p>
     <UiButton v-if="cursor || error" variant="ghost" :disabled="loading || editing" @click="load(Boolean(error))">
       {{ t(error ? 'authRetry' : 'catalogMore') }}
+    </UiButton>
+    <UiButton v-if="cached && !error" variant="ghost" :disabled="loading || editing" @click="load(true)">
+      {{ t('playlistReload') }}
     </UiButton>
   </section>
 </template>

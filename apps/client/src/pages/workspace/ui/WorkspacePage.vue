@@ -32,7 +32,7 @@ const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
 const playlists = usePlaylists(() => account.status === 'active', session.loadProfile)
-const { items: playlistChoices } = playlists
+const { items: playlistChoices, cached: cachedPlaylists } = playlists
 const selectedPlaylist = ref<Playlist>()
 const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
@@ -55,7 +55,7 @@ function pickPlaylist(track: CatalogTrack) {
 async function addToPlaylist() {
   const playlist = playlistChoices.value.find((choice) => choice.id === targetPlaylist.value)
   const track = pendingTrack.value
-  if (!playlist || !track || adding.value) return
+  if (!playlist || !track || adding.value || cachedPlaylists.value) return
   if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== track.id) {
     pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID() }
   }
@@ -211,7 +211,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <form v-if="pendingTrack" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
+        <form v-if="pendingTrack && !cachedPlaylists" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
           <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
           <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
             <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
@@ -234,7 +234,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :cursor="cursor"
           :loading="loading"
           :error="error"
-          :can-add-to-playlist="playlistChoices.length > 0"
+          :can-add-to-playlist="playlistChoices.length > 0 && !cachedPlaylists"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"

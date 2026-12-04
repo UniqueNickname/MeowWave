@@ -82,6 +82,8 @@
   "playlistCancel": "Cancel",
   "playlistItemCount": "Tracks {count}",
   "playlistLoading": "Loading playlists…",
+  "playlistCached": "Showing a read-only local copy.",
+  "playlistReload": "Check for updates",
   "playlistLoadError": "Could not load playlists.",
   "playlistCreateError": "Could not create the playlist. Try again.",
   "playlistContents": "Playlist tracks",

@@ -6,8 +6,11 @@ use uuid::Uuid;
 use super::catalog::Recording;
 use super::{AuthClient, AuthError};
 
+mod cache;
+
 const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
+const PAGE_SIZE: i64 = 10;
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Playlist {
@@ -23,6 +26,8 @@ pub(crate) struct Playlist {
 pub(crate) struct PlaylistPage {
     items: Vec<Playlist>,
     next_cursor: Option<String>,
+    #[serde(default)]
+    cached: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -51,6 +56,7 @@ pub(crate) struct PlaylistContents {
     playlist: Playlist,
     #[serde(flatten)]
     page: ItemsPage,
+    cached: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -78,20 +84,51 @@ pub(crate) async fn playlist_items(
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
+    let mut current = state.session.lock().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if cache::is_local(cursor.as_deref()) {
+        return cache::items(&state, session, playlist_id, version, cursor.as_deref()).await;
+    }
+    let online = read_items(&state, session, playlist_id, version, cursor.as_deref()).await;
+    if cursor.is_none() && cache::can_fallback(&online) {
+        return cache::items(&state, session, playlist_id, version, None).await;
+    }
+    online
+}
+
+async fn read_items(
+    state: &AuthClient,
+    session: &mut super::Session,
+    playlist_id: Uuid,
+    version: Option<i64>,
+    cursor: Option<&str>,
+) -> Result<PlaylistContents, AuthError> {
     let path = format!("{PATH}/{playlist_id}");
-    let playlist: Playlist = request(&state, &path, |url| state.http.get(url)).await?;
+    let playlist: Playlist = session
+        .request_json(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
+        .await?;
     let version = version.unwrap_or(playlist.revision);
-    let page = request(&state, &format!("{path}/items"), |mut url| {
-        url.query_pairs_mut()
-            .append_pair("version", &version.to_string())
-            .append_pair("limit", "10");
-        if let Some(cursor) = &cursor {
-            url.query_pairs_mut().append_pair("cursor", cursor);
-        }
-        state.http.get(url)
+    let page = session
+        .request_json(
+            state,
+            &format!("{path}/items"),
+            RESPONSE_LIMIT,
+            |mut url| {
+                url.query_pairs_mut()
+                    .append_pair("version", &version.to_string())
+                    .append_pair("limit", &PAGE_SIZE.to_string());
+                if let Some(cursor) = cursor {
+                    url.query_pairs_mut().append_pair("cursor", cursor);
+                }
+                state.http.get(url)
+            },
+        )
+        .await?;
+    Ok(PlaylistContents {
+        playlist,
+        page,
+        cached: false,
     })
-    .await?;
-    Ok(PlaylistContents { playlist, page })
 }
 
 #[tauri::command]
@@ -168,14 +205,25 @@ pub(crate) async fn playlist_page(
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
-    request(&state, PATH, |mut url| {
-        url.query_pairs_mut().append_pair("limit", "10");
-        if let Some(cursor) = &cursor {
-            url.query_pairs_mut().append_pair("cursor", cursor);
-        }
-        state.http.get(url)
-    })
-    .await
+    let mut current = state.session.lock().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if cache::is_local(cursor.as_deref()) {
+        return cache::list(&state, session, cursor.as_deref()).await;
+    }
+    let online = session
+        .request_json(&state, PATH, RESPONSE_LIMIT, |mut url| {
+            url.query_pairs_mut()
+                .append_pair("limit", &PAGE_SIZE.to_string());
+            if let Some(cursor) = &cursor {
+                url.query_pairs_mut().append_pair("cursor", cursor);
+            }
+            state.http.get(url)
+        })
+        .await;
+    if cursor.is_none() && cache::can_fallback(&online) {
+        return cache::list(&state, session, None).await;
+    }
+    online
 }
 
 #[tauri::command]

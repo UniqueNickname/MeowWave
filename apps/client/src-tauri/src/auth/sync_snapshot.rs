@@ -128,7 +128,7 @@ fn valid_cursor(cursor: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-fn profile_path(root: &Path, origin: &Url, account: Uuid) -> PathBuf {
+pub(super) fn profile_path(root: &Path, origin: &Url, account: Uuid) -> PathBuf {
     let key = Uuid::new_v5(
         &Uuid::NAMESPACE_URL,
         format!("{origin}\0{account}").as_bytes(),

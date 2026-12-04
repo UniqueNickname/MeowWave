@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::{redirect::Policy, Client, RequestBuilder, Response, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize};
@@ -82,14 +82,26 @@ impl Session {
     ) -> Result<T, AuthError> {
         let url = endpoint(&self.origin, path)?;
         let initial = make_request(url.clone()).bearer_auth(self.access.as_str());
-        match send_json_bounded(initial, limit).await {
+        let result = match send_json_bounded(initial, limit).await {
             Err(AuthError::AuthSessionExpired) => {
-                self.rotate(&state.http, &state.data_root).await?;
-                let retry = make_request(url).bearer_auth(self.access.as_str());
-                send_json_bounded(retry, limit).await
+                match self.rotate(&state.http, &state.data_root).await {
+                    Ok(()) => {
+                        let retry = make_request(url).bearer_auth(self.access.as_str());
+                        send_json_bounded(retry, limit).await
+                    }
+                    Err(error) => Err(error),
+                }
             }
             result => result,
+        };
+        match result {
+            Ok(_) => self.verified_at = Some(Instant::now()),
+            Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden) => {
+                self.verified_at = None
+            }
+            _ => {}
         }
+        result
     }
 }
 

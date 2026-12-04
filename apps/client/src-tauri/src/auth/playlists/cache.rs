@@ -1,0 +1,278 @@
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection, Transaction};
+
+use super::{
+    AuthClient, AuthError, ItemsPage, Playlist, PlaylistContents, PlaylistItem, PlaylistPage, Uuid,
+    PAGE_SIZE,
+};
+use crate::auth::{sync_snapshot::profile_path, Session, Status};
+
+const PREFIX: &str = "cache:";
+const VERIFIED_WINDOW: Duration = Duration::from_secs(15 * 60);
+
+pub(super) fn is_local(cursor: Option<&str>) -> bool {
+    cursor.is_some_and(|cursor| cursor.starts_with(PREFIX))
+}
+
+pub(super) fn can_fallback<T>(result: &Result<T, AuthError>) -> bool {
+    matches!(
+        result,
+        Err(AuthError::ServerUnreachable | AuthError::ServiceUnavailable)
+    )
+}
+
+pub(super) async fn list(
+    state: &AuthClient,
+    session: &Session,
+    cursor: Option<&str>,
+) -> Result<PlaylistPage, AuthError> {
+    let mut database = open(state, session).await?;
+    let mut transaction = database.begin().await.map_err(storage_error)?;
+    let page = LocalPage::load(&mut transaction, "playlists", cursor).await?;
+    let mut rows: Vec<Playlist> = sqlx::query_scalar::<_, String>(
+        "SELECT payload FROM cached_entities WHERE kind = 'playlist' ORDER BY entity_id LIMIT ? OFFSET ?",
+    )
+    .bind(PAGE_SIZE + 1).bind(page.offset)
+    .fetch_all(&mut *transaction).await.map_err(storage_error)?
+    .into_iter().map(decode).collect::<Result<_, _>>()?;
+    let next_cursor = page.next(&mut rows);
+    Ok(PlaylistPage {
+        items: rows,
+        next_cursor,
+        cached: true,
+    })
+}
+
+pub(super) async fn items(
+    state: &AuthClient,
+    session: &Session,
+    id: Uuid,
+    version: Option<i64>,
+    cursor: Option<&str>,
+) -> Result<PlaylistContents, AuthError> {
+    let mut database = open(state, session).await?;
+    let mut transaction = database.begin().await.map_err(storage_error)?;
+    let id = id.to_string();
+    let page = LocalPage::load(&mut transaction, &id, cursor).await?;
+    let playlist: Playlist = decode(
+        sqlx::query_scalar(
+            "SELECT payload FROM cached_entities WHERE kind = 'playlist' AND entity_id = ?",
+        )
+        .bind(&id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(storage_error)?
+        .ok_or(AuthError::ServerUnreachable)?,
+    )?;
+    if version.is_some_and(|version| version != playlist.revision) {
+        return Err(AuthError::SyncConflict);
+    }
+    let mut rows: Vec<PlaylistItem> = sqlx::query_scalar::<_, String>(
+        "SELECT payload FROM cached_entities
+         WHERE kind = 'playlist_item' AND json_extract(payload, '$.playlist_id') = ?
+         ORDER BY json_extract(payload, '$.position'), entity_id LIMIT ? OFFSET ?",
+    )
+    .bind(&id)
+    .bind(PAGE_SIZE + 1)
+    .bind(page.offset)
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(storage_error)?
+    .into_iter()
+    .map(decode)
+    .collect::<Result<_, _>>()?;
+    let next_cursor = page.next(&mut rows);
+    for row in &mut rows {
+        row.recording = sqlx::query_scalar::<_, String>(
+            "WITH RECURSIVE chain(id) AS (
+                SELECT ? UNION SELECT json_extract(e.payload, '$.recording_id')
+                FROM cached_entities e JOIN chain ON e.entity_id = chain.id WHERE e.kind = 'recording_redirect'
+             )
+             SELECT e.payload FROM chain JOIN cached_entities e ON e.entity_id = chain.id WHERE e.kind = 'recording'",
+        ).bind(row.recording_id.to_string()).fetch_optional(&mut *transaction)
+            .await.map_err(storage_error)?.map(decode).transpose()?;
+    }
+    Ok(PlaylistContents {
+        playlist,
+        page: ItemsPage {
+            items: rows,
+            next_cursor,
+        },
+        cached: true,
+    })
+}
+
+async fn open(state: &AuthClient, session: &Session) -> Result<SqliteConnection, AuthError> {
+    if !matches!(session.user.status, Status::Active)
+        || !session
+            .verified_at
+            .is_some_and(|time| time.elapsed() < VERIFIED_WINDOW)
+    {
+        return Err(AuthError::ServerUnreachable);
+    }
+    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Err(AuthError::ServerUnreachable);
+    }
+    SqliteConnection::connect_with(&SqliteConnectOptions::new().filename(path).read_only(true))
+        .await
+        .map_err(storage_error)
+}
+
+struct LocalPage {
+    tag: Uuid,
+    offset: i64,
+}
+
+impl LocalPage {
+    async fn load(
+        database: &mut Transaction<'_, sqlx::Sqlite>,
+        scope: &str,
+        cursor: Option<&str>,
+    ) -> Result<Self, AuthError> {
+        let snapshot: String =
+            sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
+                .fetch_optional(&mut **database)
+                .await
+                .map_err(storage_error)?
+                .ok_or(AuthError::ServerUnreachable)?;
+        let tag = Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("{snapshot}\0{scope}").as_bytes(),
+        );
+        let offset = match cursor {
+            None => 0,
+            Some(cursor) => {
+                let (scope_tag, offset) = cursor
+                    .strip_prefix(PREFIX)
+                    .and_then(|value| value.split_once(':'))
+                    .ok_or(AuthError::ValidationFailed)?;
+                if Uuid::parse_str(scope_tag).ok() != Some(tag) {
+                    return Err(AuthError::SyncConflict);
+                }
+                offset
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|offset| (1..25_000).contains(offset))
+                    .ok_or(AuthError::ValidationFailed)?
+            }
+        };
+        Ok(Self { tag, offset })
+    }
+
+    fn next<T>(&self, rows: &mut Vec<T>) -> Option<String> {
+        let more = rows.len() > PAGE_SIZE as usize;
+        rows.truncate(PAGE_SIZE as usize);
+        more.then(|| format!("{PREFIX}{}:{}", self.tag, self.offset + PAGE_SIZE))
+    }
+}
+
+fn decode<T: DeserializeOwned>(payload: String) -> Result<T, AuthError> {
+    serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)
+}
+
+fn storage_error(_: sqlx::Error) -> AuthError {
+    AuthError::SyncStorageUnavailable
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::auth::{Role, User};
+    use zeroize::Zeroizing;
+
+    #[test]
+    fn cached_pages_preserve_positions_and_require_a_verified_profile() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let state = AuthClient::new(directory.path().to_owned()).unwrap();
+            let mut session = Session {
+                origin: "https://music.example/".parse().unwrap(),
+                device: Uuid::new_v4(),
+                access: Zeroizing::new(String::new()),
+                refresh: Zeroizing::new(String::new()),
+                pending_refresh: None,
+                user: User {
+                    id: Uuid::new_v4(),
+                    username: "test".into(),
+                    role: Role::User,
+                    status: Status::Active,
+                    version: 1,
+                },
+                verified_at: Some(Instant::now()),
+            };
+            let path = profile_path(&state.data_root, &session.origin, session.user.id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut database = SqliteConnection::connect_with(
+                &SqliteConnectOptions::new()
+                    .filename(path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+            sqlx::raw_sql(include_str!("../../../migrations/0001_sync_cache.sql"))
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let (playlist, original, canonical) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            sqlx::query("INSERT INTO cached_entities VALUES
+                ('playlist', ?1, 2, json_object('id', ?1, 'title', 'Mine', 'revision', 2, 'item_count', 11)),
+                ('recording_redirect', ?2, 1, json_object('recording_id', ?3)),
+                ('recording', ?3, 1, json_object('id', ?3, 'title', 'Track', 'artists', json_array(), 'version_kind', 'original'))")
+                .bind(playlist.to_string()).bind(original.to_string()).bind(canonical.to_string())
+                .execute(&mut database).await.unwrap();
+            sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 10)
+                         INSERT INTO cached_entities
+                         SELECT 'playlist_item', name, 2,
+                           json_object('id', name, 'playlist_id', ?, 'recording_id', ?, 'position', i)
+                         FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS name FROM n)")
+                .bind(playlist.to_string()).bind(original.to_string()).execute(&mut database).await.unwrap();
+            sqlx::query("INSERT INTO sync_state VALUES ('library', 'first', 0)")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(
+                list(&state, &session, None).await.unwrap().items[0].id,
+                playlist
+            );
+            let first = items(&state, &session, playlist, None, None).await.unwrap();
+            assert_eq!(first.page.items.len(), 10);
+            assert_eq!(first.page.items[0].position, 0);
+            assert!(first.page.items[0].recording.is_some());
+            let cursor = first.page.next_cursor.as_deref();
+            let last = items(&state, &session, playlist, Some(2), cursor)
+                .await
+                .unwrap();
+            assert_eq!(last.page.items[0].position, 10);
+            assert!(last.page.next_cursor.is_none());
+            assert_eq!(
+                list(&state, &session, cursor).await.err(),
+                Some(AuthError::SyncConflict)
+            );
+            sqlx::query("UPDATE sync_state SET cursor = 'second'")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(
+                items(&state, &session, playlist, Some(2), cursor)
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
+            session.verified_at = None;
+            assert!(list(&state, &session, None).await.is_err());
+            session.verified_at = Some(Instant::now());
+            session.user.id = Uuid::new_v4();
+            assert!(list(&state, &session, None).await.is_err());
+            assert!(!can_fallback::<()>(&Err(AuthError::AuthForbidden)));
+            assert!(!can_fallback::<()>(&Err(AuthError::AuthSessionExpired)));
+        });
+    }
+}

@@ -20,7 +20,7 @@ const content = ref<HTMLElement>()
 const title = ref('')
 const formOpen = ref(false)
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { items, cursor, load, loading, loadFailed, create, creating, createFailed } =
+const { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed } =
   props.playlists
 
 async function openCategory(category: Category) {
@@ -97,10 +97,10 @@ async function submitPlaylist() {
               <component :is="category.icon" :size="17" aria-hidden="true" /> {{ t(category.title) }}
             </h3>
             <template v-if="category.id === 'playlists' && active">
-              <UiButton v-if="!formOpen" id="library-new-playlist" :class="$style['small-button']" variant="ghost" @click="showForm">
+              <UiButton v-if="!cached && !formOpen" id="library-new-playlist" :class="$style['small-button']" variant="ghost" @click="showForm">
                 <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
               </UiButton>
-              <form v-else id="library-create-playlist" @submit.prevent="submitPlaylist">
+              <form v-else-if="!cached" id="library-create-playlist" @submit.prevent="submitPlaylist">
                 <UiField
                   id="playlist-title" v-model="title" :label="t('playlistName')"
                   :max-length="200" :disabled="creating" required
@@ -117,6 +117,14 @@ async function submitPlaylist() {
                   {{ t('playlistCreateError') }}
                 </p>
               </form>
+              <template v-if="cached">
+                <p role="status">
+                  {{ t('playlistCached') }}
+                </p>
+                <UiButton id="library-reload-playlists" :class="$style['small-button']" variant="ghost" :disabled="loading" @click="load(true)">
+                  {{ t('playlistReload') }}
+                </UiButton>
+              </template>
               <ul v-if="items.length">
                 <li v-for="playlist in items" :id="`playlist-${ playlist.id}`" :key="playlist.id">
                   <UiButton :class="$style['playlist-link']" variant="ghost" @click="emit('openPlaylist', playlist)">
@@ -136,7 +144,7 @@ async function submitPlaylist() {
               </p>
               <UiButton
                 v-if="cursor || loadFailed" id="library-more-playlists" :class="$style['small-button']" variant="ghost"
-                :disabled="loading" @click="load"
+                :disabled="loading" @click="load(loadFailed)"
               >
                 {{ t(loadFailed ? 'authRetry' : 'catalogMore') }}
               </UiButton>

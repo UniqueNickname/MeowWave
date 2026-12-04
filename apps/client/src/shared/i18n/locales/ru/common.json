@@ -82,6 +82,8 @@
   "playlistCancel": "Отмена",
   "playlistItemCount": "Треков {count}",
   "playlistLoading": "Загружаем плейлисты…",
+  "playlistCached": "Локальная копия доступна для чтения.",
+  "playlistReload": "Проверить обновления",
   "playlistLoadError": "Не удалось загрузить плейлисты.",
   "playlistCreateError": "Не удалось создать плейлист. Попробуйте ещё раз.",
   "playlistContents": "Треки плейлиста",

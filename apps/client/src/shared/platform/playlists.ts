@@ -8,6 +8,7 @@ export type PlaylistItem = Omit<components['schemas']['PlaylistItem'], 'recordin
 interface PlaylistPage {
   items: Playlist[]
   next_cursor: string | null
+  cached: boolean
 }
 
 export function readPlaylists(cursor: string | null): Promise<PlaylistPage> {
@@ -19,7 +20,7 @@ export function createPlaylist(input: { id: string; title: string }, operationId
 }
 
 export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null) {
-  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null }>('playlist_items', { playlistId, version, cursor })
+  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean }>('playlist_items', { playlistId, version, cursor })
 }
 
 export function insertPlaylistTrack(playlistId: string, operationId: string, input: {

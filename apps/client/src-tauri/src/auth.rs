@@ -1,6 +1,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
+    time::Instant,
 };
 
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,8 @@ struct Session {
     refresh: Zeroizing<String>,
     pending_refresh: Option<Uuid>,
     user: User,
+    #[cfg_attr(windows, serde(skip))]
+    verified_at: Option<Instant>,
 }
 
 pub(crate) struct AuthClient {
@@ -196,6 +199,7 @@ impl AuthClient {
             refresh,
             pending_refresh: None,
             user: user.clone(),
+            verified_at: Some(Instant::now()),
         };
         vault::save(&self.data_root, &session)?;
         *current = Some(session);
@@ -252,6 +256,7 @@ impl Session {
             return Err(AuthError::UnexpectedResponse);
         }
         self.user = user.clone();
+        self.verified_at = Some(Instant::now());
         Ok(user)
     }
 
@@ -296,6 +301,7 @@ impl Session {
             access,
             refresh,
             user,
+            verified_at: Some(Instant::now()),
             pending_refresh: None,
         };
         vault::save(data_root, &next)?;
@@ -348,6 +354,7 @@ mod tests {
             access: Zeroizing::new("x".repeat(43)),
             refresh: Zeroizing::new(refresh.to_owned()),
             pending_refresh: Some(Uuid::new_v4()),
+            verified_at: Some(Instant::now()),
             user: User {
                 id: Uuid::new_v4(),
                 username: "test listener".to_owned(),
@@ -367,6 +374,7 @@ mod tests {
         assert_eq!(restored.refresh.as_str(), refresh);
         assert_eq!(restored.user.id, session.user.id);
         assert_eq!(restored.pending_refresh, session.pending_refresh);
+        assert!(restored.verified_at.is_none());
         vault::clear(directory.path()).unwrap();
         assert!(vault::load(directory.path()).unwrap().is_none());
         std::fs::write(

@@ -182,6 +182,30 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('opens cached playlists in read-only mode and can reload the online list', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'cached', title: 'Cached Mix', revision: 1, item_count: 1 }
+    let cached = true
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: [playlist], next_cursor: null, cached }
+      if (command === 'playlist_items') return {
+        playlist, cached, next_cursor: null, items: [
+          { id: 'position', recording_id: recording.recording.id, position: 0, recording: recording.recording },
+        ],
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-cached button')).not.toBeNull())
+    expect(mount.querySelector('#library-new-playlist')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('main [aria-label^="Remove"]')).toBeNull()
+    cached = false
+    mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-new-playlist')).not.toBeNull())
+  })
+
   it('adds a catalog track and retries its removal from the playlist', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 0 }
