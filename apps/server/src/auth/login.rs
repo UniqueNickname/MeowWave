@@ -13,7 +13,7 @@ use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -28,6 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
@@ -46,6 +47,7 @@ pub(super) struct AuthState {
     pub(super) grant: OfflineGrant,
     pub(super) refresh_cipher: XChaCha20Poly1305,
     pub(super) invite_cipher: XChaCha20Poly1305,
+    pub(super) device_cursor: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
     dummy_hash: Arc<str>,
@@ -76,6 +78,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let grant = OfflineGrant::open(signing_key_path)?;
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
+    let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -91,6 +94,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
         .route("/v1/me", get(current_user))
+        .route("/v1/me/devices", get(list_devices))
+        .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
@@ -98,6 +103,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             grant,
             refresh_cipher,
             invite_cipher,
+            device_cursor,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
             dummy_hash: dummy_hash.into(),
@@ -156,6 +162,7 @@ pub(super) enum AuthFailure {
     Credentials,
     Expired,
     Forbidden,
+    DeviceNotFound,
     Conflict,
     InviteAlreadyIssued,
     UsernameTaken,
@@ -176,6 +183,7 @@ impl IntoResponse for AuthFailure {
             Self::Credentials => (StatusCode::UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", None),
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
+            Self::DeviceNotFound => (StatusCode::NOT_FOUND, "DEVICE_NOT_FOUND", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
