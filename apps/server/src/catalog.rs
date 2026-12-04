@@ -128,7 +128,7 @@ struct Artist {
 
 #[derive(Serialize)]
 pub(crate) struct Track {
-    id: Uuid,
+    pub(crate) id: Uuid,
     title: String,
     artists: Vec<Artist>,
     #[serde(skip_serializing_if = "Option::is_none")]

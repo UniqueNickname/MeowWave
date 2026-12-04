@@ -7,7 +7,7 @@ use axum::{
     },
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -21,6 +21,7 @@ use crate::auth::{
     idempotency_key, local_peer, now_ms, open_sealed, require_active, seal, AuthFailure,
 };
 mod items;
+mod likes;
 pub(crate) use items::{apply_item, ItemOperation};
 
 pub(crate) const SELECT_PLAYLIST: &str = "
@@ -36,6 +37,8 @@ struct Library {
 
 pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
     Router::new()
+        .route("/v1/me/likes", get(likes::list))
+        .route("/v1/me/likes/{recording_id}", put(likes::set))
         .route("/v1/me/playlists", get(list).post(create))
         .route("/v1/me/playlists/{playlist_id}", get(read))
         .route(

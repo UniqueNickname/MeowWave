@@ -41,8 +41,8 @@
 | `GET /v1/catalog/releases/{release_id}/recordings` | user | Записи релиза в disc/track порядке | — → 200 `Track` (страница) |
 | `PUT /v1/catalog/recordings/{recording_id}/embedding` | user | Загрузка вектора разрешённой модели | `EmbeddingInput` → 200 `Applied` |
 | `PUT /v1/catalog/recordings/{recording_id}/fingerprint` | user | Передача отпечатка | `FingerprintInput` → 200 `Applied` |
-| `GET /v1/me/likes` | user | Понравившиеся записи | — → 200 `SavedEntity` (страница) |
-| `PUT /v1/me/likes/{recording_id}` | user | Задать состояние лайка | `SetSaved` → 200 `SavedEntity` |
+| `GET /v1/me/likes` | user | Активные лайки аккаунта по убыванию даты изменения и ID | — → 200 `SavedEntity` (страница) |
+| `PUT /v1/me/likes/{recording_id}` | user | Задать состояние лайка. При конфликте версии `params.current` возвращает текущее состояние | `SetSaved` → 200 `SavedEntity` |
 | `GET /v1/me/albums` | user | Сохранённые группы релизов | — → 200 `SavedEntity` (страница) |
 | `PUT /v1/me/albums/{group_id}` | user | Задать сохранение альбома | `SetSaved` → 200 `SavedEntity` |
 | `GET /v1/me/artists` | user | Любимые исполнители | — → 200 `SavedEntity` (страница) |
@@ -94,6 +94,6 @@
 | `POST /v1/admin/catalog/integrity` | admin | Запустить проверку целостности каталога | — → 202 `Job` |
 | `GET /v1/admin/audit` | admin | Обезличенные административные события | — → 200 `AuditRow` (страница) |
 
-Пример push лайка передаёт `kind=like`, `entity_id=<recording UUID>`, `base_version=0`, `payload={"active":true}`. Ответ `receipts=[{"op_id":"<UUID>","status":"applied","version":1}]`; последующий pull доставляет действие другим устройствам. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
+Лайк можно сохранить через PUT с `base_version=0` и `active=true`. Последующий `GET /v1/sync/pull?include_likes=true` возвращает персональное изменение `kind=like` с состоянием `SavedEntity`. Курсор этой выдачи сохраняется отдельно. При старте или после истечения курсора текущее множество активных лайков можно получить через `GET /v1/me/likes`. Пакетный push лайков предусмотрен схемой. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
 
 Сервер принимает только описанные JSON-структуры и не проксирует аудио. Импорт исходных файлов, загрузка, разрешение stream token и внешние lyrics запросы реализуются клиентом, если допущены используемые операции. API-события слушания передаются batch `listening_event` в sync, availability — `availability` там же. Серверный TLS и политика сессии описаны в [SECURITY.md](SECURITY.md) и [AUTH.md](AUTH.md).

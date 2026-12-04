@@ -28,6 +28,7 @@
 | embeddings | recording_id U→recordings, model_id S, version S, artifact_digest S, vector B, contributed_by U?, quality S, created_at T | PK(recording_id,model_id,version), FK модели, float32 LE; один активный валидированный вектор на версию. |
 | metadata_evidence | id U PK, kind S, entity_id U, field S, value J, origin S, confidence F, observed_at T, locked_by U?→users | Источники и ручное исправление; индекс (kind,entity_id,field). |
 | likes / saved_albums / followed_artists | user_id U→users, entity_id U→recordings/release_groups/artists, active I, version I, changed_at T | PK(user_id,entity_id), индекс (user_id,active,changed_at); снятие сохраняет версию. |
+| like_receipts | user_id U, device_id U, recording_id U, request_id U, digest B, response J | PK(user_id,device_id,recording_id,request_id), FK устройства. recording_id обозначает исходный путь PUT и может быть перенаправлением. Подтверждение сохраняется в одной транзакции с состоянием лайка и журналом. |
 | playlists | id U PK, user_id U→users, title S, description S?, revision I, deleted_at T? | UNIQUE(user_id,id); индекс (user_id,deleted_at,id). |
 | playlist_items | id U PK, user_id U, playlist_id U, recording_id U→recordings, order_key I, deleted_at T? | FK (user_id,playlist_id), UNIQUE активной позиции в плейлисте; стабильный ID позиции, дубли записи допустимы. |
 | device_availability | user_id U, device_id U, recording_id U→recordings, state S, version I, checked_at T | PK(device_id,recording_id), FK устройства и владельца; только факт, без пути и передачи файла. |

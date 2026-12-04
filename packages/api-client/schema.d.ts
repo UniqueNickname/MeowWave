@@ -441,7 +441,7 @@ export interface paths {
         };
         /**
          * Понравившиеся записи
-         * @description Доступ в пределах описанного сценария.
+         * @description Возвращает активные лайки текущего аккаунта по убыванию changed_at и entity_id. Курсор привязан к аккаунту и списку лайков.
          */
         get: operations["listLikes"];
         put?: never;
@@ -462,7 +462,7 @@ export interface paths {
         get?: never;
         /**
          * Задать состояние лайка
-         * @description Доступ в пределах описанного сценария.
+         * @description Первое состояние создаётся с base_version 0 и получает версию 1. Повтор текущего значения сохраняет версию. При попытке изменить значение с устаревшей версией возвращается 409 SYNC_CONFLICT, а params.current содержит состояние и версию для повторного решения. Запись-перенаправление разрешается до канонической записи.
          */
         put: operations["setLike"];
         post?: never;
@@ -837,7 +837,7 @@ export interface paths {
         };
         /**
          * Чтение изменений после курсора
-         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту и эпохе журнала. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
+         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. Лайки включаются при include_likes=true. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и значению include_likes. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
          */
         get: operations["pullSync"];
         put?: never;
@@ -3556,6 +3556,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                include_likes?: boolean;
             };
             header?: never;
             path?: never;

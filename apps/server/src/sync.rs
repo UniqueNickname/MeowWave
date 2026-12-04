@@ -42,19 +42,27 @@ struct PageQuery {
     limit: Option<u16>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PullQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
+    #[serde(default)]
+    include_likes: bool,
+}
+
 impl PageQuery {
     fn limit(&self) -> Result<u16, AuthFailure> {
-        let limit = self.limit.unwrap_or(50);
-        if !(1..=250).contains(&limit)
-            || self
-                .cursor
-                .as_ref()
-                .is_some_and(|cursor| cursor.len() > 4096)
-        {
-            return Err(AuthFailure::Validation);
-        }
-        Ok(limit)
+        page_limit(self.limit, self.cursor.as_deref())
     }
+}
+
+fn page_limit(limit: Option<u16>, cursor: Option<&str>) -> Result<u16, AuthFailure> {
+    let limit = limit.unwrap_or(50);
+    if !(1..=250).contains(&limit) || cursor.is_some_and(|cursor| cursor.len() > 4096) {
+        return Err(AuthFailure::Validation);
+    }
+    Ok(limit)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -108,15 +116,20 @@ async fn pull(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(sync): State<Arc<SyncState>>,
     headers: HeaderMap,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    query: Result<Query<PullQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let limit = query.limit()?;
+    let limit = page_limit(query.limit, query.cursor.as_deref())?;
 
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let context = account.user_id.as_bytes();
+    let likes_context = format!("likes/{}", account.user_id);
+    let context = if query.include_likes {
+        likes_context.as_bytes()
+    } else {
+        account.user_id.as_bytes()
+    };
     let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
         let cursor: Cursor = sync.decode(&cursor, context)?;
@@ -136,11 +149,13 @@ async fn pull(
          UNION ALL
          SELECT seq, scope, kind, entity_key, version, operation, payload
          FROM change_log WHERE audience_id = ?2 AND scope = 'personal' AND seq > ?1
+           AND (?4 OR kind <> 'like')
          ORDER BY seq LIMIT ?3",
     )
     .bind(after)
     .bind(&account.user_id)
     .bind(i64::from(limit) + 1)
+    .bind(query.include_likes)
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
