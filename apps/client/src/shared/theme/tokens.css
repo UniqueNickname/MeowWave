@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light dark;
+  --color-background: Canvas;
+  --color-surface: Canvas;
+  --color-border: GrayText;
+  --color-text-primary: CanvasText;
+  --color-text-secondary: CanvasText;
+  --color-focus: Highlight;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --control-size: 3rem;
+  --radius-panel: 1rem;
+  --radius-control: 0.5rem;
+  --font-ui: system-ui, sans-serif;
+}
+
+@supports (color: light-dark(black, white)) {
+  :root {
+    --color-background: light-dark(#f4f6fb, #141720);
+    --color-surface: light-dark(#ffffff, #1d2230);
+    --color-border: light-dark(#c6ccdb, #525c74);
+    --color-text-primary: light-dark(#22273a, #eef1fa);
+    --color-text-secondary: light-dark(#4e5870, #b9c3d9);
+    --color-focus: light-dark(#4055b5, #9fb0ff);
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font: 1rem/1.5 var(--font-ui);
+}
