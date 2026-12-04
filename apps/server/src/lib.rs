@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+pub mod auth;
 mod database;
 pub use database::{open_database, sqlite_options};
 

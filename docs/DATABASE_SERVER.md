@@ -40,7 +40,7 @@
 | provider_cache | provider S, scope_key S, cache_key S, payload J, expires_at T, stale_until T, etag S? | PK(provider,scope_key,cache_key), индекс expiry; публичный кеш отделён от user scope. |
 | change_log | seq I PK, audience_id U?→users, scope S, kind S, entity_key S, version I, payload J?, operation S, created_at T | seq монотонный, никогда не переиспользуется; персональный индекс (audience_id,seq). Tombstone при удалении. |
 | operation_receipts | user_id U, device_id U, op_id U, digest B, result J, created_at T | PK(user_id,device_id,op_id), FK устройства. Срок и epoch в [SYNC.md](SYNC.md). |
-| audit_log | id U PK, actor_id U?→users, action S, target_kind S, target_id S, outcome S, created_at T | Индекс (created_at,id); без секретов и содержимого истории. |
+| audit_log | id U PK, actor_id U?→users, action S, target_kind S, target_id S, request_id S, outcome S, created_at T | Индекс (created_at,id); без секретов и содержимого истории. |
 | backups | id U PK, created_at T, status S, digest S?, size_bytes I?, schema_version I, local_key S? | Доступ по роли; local_key не экспортируется в API. |
 | service_config | config_key S PK, value J, revision I, updated_at T | Версионируемые несекретные параметры, аудит. |
 

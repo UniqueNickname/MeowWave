@@ -1,7 +1,13 @@
-use std::{env, error::Error, net::SocketAddr, path::PathBuf};
+use std::{
+    env,
+    error::Error,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
 
-use meowwave_server::{health_router, open_database};
+use meowwave_server::{auth::bootstrap_admin, health_router, open_database};
 use tokio::net::TcpListener;
+use zeroize::Zeroizing;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -9,13 +15,43 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .ok_or("MEOWWAVE_DB_PATH is required")?;
+    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    match arguments.as_slice() {
+        [] => serve(&database_path).await,
+        [command, username] if command == "bootstrap-admin" => {
+            let username = username.to_str().ok_or("Username must be valid Unicode")?;
+            create_initial_admin(&database_path, username).await
+        }
+        _ => Err("Usage: meowwave-server [bootstrap-admin <username>]".into()),
+    }
+}
+
+async fn create_initial_admin(database_path: &Path, username: &str) -> Result<(), Box<dyn Error>> {
+    let password = Zeroizing::new(rpassword::prompt_password("Administrator password: ")?);
+    let confirmation = Zeroizing::new(rpassword::prompt_password("Repeat password: ")?);
+    if *password != *confirmation {
+        return Err("Passwords do not match".into());
+    }
+    drop(confirmation);
+
+    let database = open_database(database_path)
+        .await
+        .map_err(|_| "Could not open or migrate SQLite database")?;
+    let result = bootstrap_admin(&database, username, &password).await;
+    database.close().await;
+    result.map_err(|error| error.to_string())?;
+    println!("Initial administrator created.");
+    Ok(())
+}
+
+async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let bind: SocketAddr = match env::var("MEOWWAVE_BIND") {
         Ok(bind) => bind.parse().map_err(|_| "Invalid MEOWWAVE_BIND address")?,
         Err(env::VarError::NotPresent) => SocketAddr::from(([127, 0, 0, 1], 8787)),
         Err(_) => return Err("Invalid MEOWWAVE_BIND address".into()),
     };
 
-    let database = open_database(&database_path)
+    let database = open_database(database_path)
         .await
         .map_err(|_| "Could not open or migrate SQLite database")?;
     let listener = TcpListener::bind(bind).await?;
