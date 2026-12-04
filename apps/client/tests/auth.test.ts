@@ -39,6 +39,7 @@ const recording = {
 let app: ReturnType<typeof createApp>
 
 beforeEach(async () => {
+  history.replaceState(null, '', location.pathname)
   localStorage.clear()
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -85,7 +86,11 @@ describe('account screen', () => {
     enter('#auth-username', 'Listener')
     enter('#auth-password', 'synthetic local password')
     mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(mount.querySelector('#open-account')).not.toBeNull())
+    expect(mount.querySelector('#auth-account')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#auth-account')?.textContent).toBe('Listener'))
+    expect(location.hash).toBe('#/account')
     expect(invoke).toHaveBeenCalledWith('auth_connect', {
       input: { serverUrl: 'http://127.0.0.1:8787', username: 'Listener', password: 'synthetic local password' },
     })
@@ -115,6 +120,8 @@ describe('account screen', () => {
     enter('#auth-username', 'Listener')
     enter('#auth-password', 'synthetic local password')
     mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(mount.querySelector('#open-account')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
     const section = '[aria-labelledby="devices-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Current device'))
     const more = mount.querySelector<HTMLButtonElement>(`${section} > button`)!
@@ -126,6 +133,16 @@ describe('account screen', () => {
     mount.querySelector<HTMLButtonElement>(revoke)!.click()
     await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Access revoked'))
     expect(invoke).toHaveBeenCalledWith('auth_revoke_device', { deviceId: android.id })
+  })
+
+  it('opens full-page settings before sign-in and returns to the access screen', async () => {
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main h1')?.textContent).toBe('Settings'))
+    expect(location.hash).toBe('#/settings')
+    expect(mount.querySelector('dialog')).toBeNull()
+    expect(mount.querySelector('#theme')).not.toBeNull()
+    mount.querySelector<HTMLButtonElement>('#settings-back')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
   })
 
   it('requires matching passwords before sending an invitation registration', async () => {

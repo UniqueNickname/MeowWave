@@ -29,6 +29,8 @@
   "authShowPassword": "Show password",
   "authHidePassword": "Hide password",
   "settings": "Settings",
+  "appNavigation": "App sections",
+  "back": "Back",
   "close": "Close",
   "library": "My library",
   "home": "Home",
