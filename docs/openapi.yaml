@@ -1038,7 +1038,7 @@
     "get":
       "operationId": "listPlaylistItems"
       "summary": "Позиции стабильной версии плейлиста"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Позиции от нуля, с метаданными канонической записи. Если версия изменилась, перечитайте плейлист с первой страницы."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"version","in":"query","required":true,"schema":{"type":"integer"}}]
       "responses":
@@ -1067,6 +1067,8 @@
           "$ref": "#/components/responses/Error403"
         "404":
           "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
         "429":
           "$ref": "#/components/responses/Error429"
         "503":
@@ -1074,7 +1076,7 @@
     "post":
       "operationId": "applyPlaylistItem"
       "summary": "Добавить переместить или удалить позицию"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Реализована вставка с ожидаемой ревизией. Если якорь опущен, позиция добавляется в начало."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":
@@ -2881,6 +2883,9 @@
           "format": "uuid"
         "position":
           "type": "integer"
+          "minimum": 0
+        "recording":
+          "$ref": "#/components/schemas/Track"
       "required": ["id","recording_id","position"]
     "Applied":
       "type": "object"

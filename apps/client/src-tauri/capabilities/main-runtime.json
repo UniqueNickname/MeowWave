@@ -12,6 +12,8 @@
     "allow-catalog-page",
     "allow-playlist-page",
     "allow-playlist-create",
+    "allow-playlist-items",
+    "allow-playlist-insert",
     "allow-audio-open",
     "allow-audio-control"
   ]

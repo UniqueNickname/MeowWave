@@ -3,9 +3,10 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
+use super::catalog::Recording;
 use super::{api::send_json_bounded, endpoint, AuthClient, AuthError};
 
-const RESPONSE_LIMIT: usize = 160 * 1024;
+const RESPONSE_LIMIT: usize = 512 * 1024;
 const PATH: &str = "v1/me/playlists";
 
 #[derive(Deserialize, Serialize)]
@@ -31,6 +32,85 @@ pub(crate) struct PlaylistInput {
     title: String,
 }
 
+#[derive(Deserialize, Serialize)]
+struct PlaylistItem {
+    id: Uuid,
+    recording_id: Uuid,
+    position: u64,
+    recording: Option<Recording>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct ItemsPage {
+    items: Vec<PlaylistItem>,
+    next_cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct PlaylistContents {
+    playlist: Playlist,
+    #[serde(flatten)]
+    page: ItemsPage,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PlaylistInsert {
+    action: InsertAction,
+    item_id: Uuid,
+    recording_id: Uuid,
+    base_version: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum InsertAction {
+    Insert,
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_items(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    version: Option<i64>,
+    cursor: Option<String>,
+) -> Result<PlaylistContents, AuthError> {
+    if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
+        return Err(AuthError::ValidationFailed);
+    }
+    let path = format!("{PATH}/{playlist_id}");
+    let playlist: Playlist = request(&state, &path, |url| state.http.get(url)).await?;
+    let version = version.unwrap_or(playlist.revision);
+    let page = request(&state, &format!("{path}/items"), |mut url| {
+        url.query_pairs_mut()
+            .append_pair("version", &version.to_string())
+            .append_pair("limit", "10");
+        if let Some(cursor) = &cursor {
+            url.query_pairs_mut().append_pair("cursor", cursor);
+        }
+        state.http.get(url)
+    })
+    .await?;
+    Ok(PlaylistContents { playlist, page })
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_insert(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    input: PlaylistInsert,
+) -> Result<Playlist, AuthError> {
+    request(&state, &format!("{PATH}/{playlist_id}/items"), |url| {
+        state
+            .http
+            .post(url)
+            .header("Idempotency-Key", operation_id.to_string())
+            .json(&input)
+    })
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn playlist_page(
     state: State<'_, AuthClient>,
@@ -39,7 +119,7 @@ pub(crate) async fn playlist_page(
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
-    request(&state, |mut url| {
+    request(&state, PATH, |mut url| {
         url.query_pairs_mut().append_pair("limit", "10");
         if let Some(cursor) = &cursor {
             url.query_pairs_mut().append_pair("cursor", cursor);
@@ -61,7 +141,7 @@ pub(crate) async fn playlist_create(
     {
         return Err(AuthError::ValidationFailed);
     }
-    request(&state, |url| {
+    request(&state, PATH, |url| {
         state
             .http
             .post(url)
@@ -73,11 +153,12 @@ pub(crate) async fn playlist_create(
 
 async fn request<T: DeserializeOwned>(
     state: &AuthClient,
+    path: &str,
     make_request: impl Fn(reqwest::Url) -> RequestBuilder,
 ) -> Result<T, AuthError> {
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    let url = endpoint(&session.origin, PATH)?;
+    let url = endpoint(&session.origin, path)?;
     let initial = make_request(url.clone()).bearer_auth(session.access.as_str());
     match send_json_bounded(initial, RESPONSE_LIMIT).await {
         Err(AuthError::AuthSessionExpired) => {

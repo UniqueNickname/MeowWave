@@ -613,13 +613,13 @@ export interface paths {
         };
         /**
          * Позиции стабильной версии плейлиста
-         * @description Доступ в пределах описанного сценария.
+         * @description Позиции от нуля, с метаданными канонической записи. Если версия изменилась, перечитайте плейлист с первой страницы.
          */
         get: operations["listPlaylistItems"];
         put?: never;
         /**
          * Добавить переместить или удалить позицию
-         * @description Доступ в пределах описанного сценария.
+         * @description Реализована вставка с ожидаемой ревизией. Если якорь опущен, позиция добавляется в начало.
          */
         post: operations["applyPlaylistItem"];
         delete?: never;
@@ -1564,6 +1564,7 @@ export interface components {
             /** Format: uuid */
             recording_id: string;
             position: number;
+            recording?: components["schemas"]["Track"];
         };
         Applied: {
             version: number;
@@ -3183,6 +3184,7 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

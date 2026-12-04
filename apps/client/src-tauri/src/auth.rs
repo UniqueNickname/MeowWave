@@ -46,6 +46,7 @@ pub(crate) enum AuthError {
     AuthUsernameTaken,
     AuthAlreadyConnected,
     DeviceNotFound,
+    SyncConflict,
     RateLimitExceeded,
     ServiceUnavailable,
     ServerUnreachable,

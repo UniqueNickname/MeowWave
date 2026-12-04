@@ -15,7 +15,7 @@ use chacha20poly1305::XChaCha20Poly1305;
 use icu_casemap::CaseMapper;
 use icu_normalizer::ComposingNormalizer;
 use serde::{Deserialize, Serialize};
-use sqlx::{QueryBuilder, SqlitePool};
+use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
@@ -127,7 +127,7 @@ struct Artist {
 }
 
 #[derive(Serialize)]
-struct Track {
+pub(crate) struct Track {
     id: Uuid,
     title: String,
     artists: Vec<Artist>,
@@ -254,10 +254,20 @@ async fn get_recording(
     let Path(recording_id) = path.map_err(|_| AuthFailure::Validation)?;
     let mut transaction = catalog.database.begin().await?;
     require_active(&mut *transaction, &headers).await?;
+    let track = resolve_track(&mut transaction, &recording_id.to_string())
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    transaction.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(track)).into_response())
+}
 
+pub(crate) async fn resolve_track(
+    database: &mut SqliteConnection,
+    recording_id: &str,
+) -> Result<Option<Track>, AuthFailure> {
     // UNION visits each redirect once, even if an inconsistent chain has a cycle.
     let mut select = QueryBuilder::new("WITH RECURSIVE chain(id) AS (SELECT ");
-    select.push_bind(recording_id.to_string()).push(
+    select.push_bind(recording_id).push(
         " UNION SELECT r.merged_to FROM recordings r
           JOIN chain ON chain.id = r.id WHERE r.merged_to IS NOT NULL) ",
     );
@@ -266,13 +276,7 @@ async fn get_recording(
         .push(" JOIN chain ON chain.id = r.id WHERE r.merged_to IS NULL");
     let row = select
         .build_query_as::<RecordingRow>()
-        .fetch_optional(&mut *transaction)
-        .await?
-        .ok_or(AuthFailure::TrackNotFound)?;
-    transaction.commit().await?;
-    Ok((
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(Track::try_from(row)?),
-    )
-        .into_response())
+        .fetch_optional(database)
+        .await?;
+    row.map(Track::try_from).transpose()
 }

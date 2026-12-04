@@ -48,6 +48,8 @@ pub fn run() {
             auth::catalog::catalog_page,
             auth::playlists::playlist_page,
             auth::playlists::playlist_create,
+            auth::playlists::playlist_items,
+            auth::playlists::playlist_insert,
             audio::audio_open,
             audio::audio_control,
         ])

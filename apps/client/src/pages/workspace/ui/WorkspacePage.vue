@@ -4,8 +4,9 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
+import { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogFilter, CatalogTrack } from '../../../shared/platform'
+import { insertPlaylistTrack, readPlaylistItems, type Account, type CatalogFilter, type CatalogTrack, type Playlist } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
@@ -14,6 +15,7 @@ import { LocalPlayer } from '../../../widgets/local-player'
 import type { WorkspaceSection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
+import PlaylistTracks from './PlaylistTracks.vue'
 
 const { account, session, section } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection] }>()
@@ -28,6 +30,61 @@ const libraryPreference = 'meowwave.library-compact'
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
+const playlists = usePlaylists(() => account.status === 'active', session.loadProfile)
+const { items: playlistChoices } = playlists
+const selectedPlaylist = ref<Playlist>()
+const pendingTrack = ref<CatalogTrack>()
+const targetPlaylist = ref('')
+const adding = ref(false)
+const addError = ref<keyof Messages>()
+let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string } | undefined
+
+function openPlaylist(playlist: Playlist) {
+  selectedPlaylist.value = playlist
+  pendingTrack.value = undefined
+  emit('navigate', 'catalog')
+}
+
+function pickPlaylist(track: CatalogTrack) {
+  pendingTrack.value = track
+  targetPlaylist.value = playlistChoices.value[0]?.id ?? ''
+  addError.value = undefined
+}
+
+async function addToPlaylist() {
+  const playlist = playlistChoices.value.find((choice) => choice.id === targetPlaylist.value)
+  const track = pendingTrack.value
+  if (!playlist || !track || adding.value) return
+  if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== track.id) {
+    pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID() }
+  }
+  adding.value = true
+  addError.value = undefined
+  try {
+    const updated = await insertPlaylistTrack(playlist.id, pendingInsert.operationId, {
+      action: 'insert', item_id: pendingInsert.itemId, recording_id: track.id, base_version: pendingInsert.playlist.revision,
+    })
+    playlists.update(updated)
+    pendingInsert = undefined
+    openPlaylist(updated)
+  } catch (reason) {
+    if (reason === 'SYNC_CONFLICT') {
+      pendingInsert = undefined
+      addError.value = 'playlistChanged'
+      try {
+        const page = await readPlaylistItems(playlist.id, null, null)
+        playlists.update(page.playlist)
+      } catch {
+        addError.value = 'playlistLoadError'
+      }
+    } else {
+      addError.value = 'playlistAddError'
+      if (reason === 'AUTH_SESSION_EXPIRED') void session.loadProfile()
+    }
+  } finally {
+    adding.value = false
+  }
+}
 
 function enqueue(track: CatalogTrack) {
   queue.add(track)
@@ -38,10 +95,12 @@ function enqueue(track: CatalogTrack) {
 function search() {
   const term = query.value.trim()
   if (!term) {
-    home()
+    openHome()
     return
   }
   const filter = view.value.kind === 'search' ? view.value.filter : undefined
+  selectedPlaylist.value = undefined
+  pendingTrack.value = undefined
   show({ kind: 'search', query: term, ...(filter ? { filter } : {}) })
   emit('navigate', 'catalog')
 }
@@ -53,6 +112,8 @@ function filterResults(filter?: CatalogFilter) {
 }
 
 function home() {
+  selectedPlaylist.value = undefined
+  pendingTrack.value = undefined
   query.value = ''
   show({ kind: 'recent' })
 }
@@ -125,24 +186,38 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </nav>
     </header>
     <LibraryPanel :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" @expired="session.loadProfile" />
+      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" />
     <main class="main">
       <header class="workspace-heading">
         <h1 id="workspace-heading" tabindex="-1">
-          {{ t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : 'home') }}
         </h1>
       </header>
-      <CatalogResults
-        v-if="section === 'catalog' && account.status === 'active'"
+      <PlaylistTracks v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update" />
+      <template v-else-if="section === 'catalog' && account.status === 'active'">
+        <form v-if="pendingTrack" id="playlist-add-track" class="playlist-picker" @submit.prevent="addToPlaylist">
+          <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
+          <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
+            <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">{{ playlist.title }}</option>
+          </select>
+          <UiButton type="submit" :disabled="adding || !targetPlaylist">{{ t('playlistAdd') }}</UiButton>
+          <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">{{ t('playlistCancel') }}</UiButton>
+          <p v-if="addError" role="alert">{{ t(addError) }}</p>
+        </form>
+        <CatalogResults
         :view="view"
         :items="items"
         :cursor="cursor"
         :loading="loading"
         :error="error"
+        :can-add-to-playlist="playlistChoices.length > 0"
         @filter="filterResults"
         @more="load"
         @enqueue="enqueue"
-      />
+        @add-to-playlist="pickPlaylist"
+        />
+      </template>
       <div v-else-if="section !== 'catalog'" class="page-content"><slot /></div>
     </main>
     <PlaybackPanel
@@ -196,6 +271,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 }
 h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
 .page-content { inline-size: min(100%, 48rem); padding: clamp(1rem, 3vw, 2rem); }
+.playlist-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); padding: var(--space-md); }
+.playlist-picker select { min-inline-size: 0; min-block-size: var(--control-size); border-radius: var(--radius-control); background: var(--color-field); color: var(--color-text-primary); }
+.playlist-picker p { flex-basis: 100%; color: var(--color-error); }
 @media (max-width: 46rem) {
   .workspace, .workspace.with-queue, .workspace.with-player { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(18rem, 1fr); }
   .topbar { flex-wrap: wrap; }

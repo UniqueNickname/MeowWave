@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ListPlus, Music2 } from '@lucide/vue'
+import { FolderPlus, ListPlus, Music2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import type { AppLocale, Messages } from '../../../shared/i18n'
@@ -12,8 +12,9 @@ defineProps<{
   cursor: string | null
   loading: boolean
   error?: keyof Messages
+  canAddToPlaylist: boolean
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const filters = [
   { value: undefined, label: 'catalogAll' },
@@ -41,6 +42,10 @@ const filters = [
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
         <CatalogRow :entry="item" />
+        <UiButton v-if="canAddToPlaylist && item.kind === 'recording'" class="enqueue" variant="ghost"
+          :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)">
+          <FolderPlus :size="19" aria-hidden="true" />
+        </UiButton>
         <UiButton
           v-if="item.kind === 'recording'"
           class="enqueue"
@@ -77,7 +82,7 @@ const filters = [
 .filter[aria-pressed='true'] { background: var(--color-selected); }
 h2 { font-size: 1.125rem; margin-block: 0 var(--space-sm); }
 ul { margin: 0; padding: 0; list-style: none; }
-li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); }
+li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-xs); }
 li + li { border-block-start: 1px solid var(--color-panel-border); }
 .enqueue { padding-inline: var(--space-sm); }
 .empty { display: grid; justify-items: center; gap: var(--space-sm); padding: var(--space-xl); text-align: center; color: var(--color-text-secondary); }

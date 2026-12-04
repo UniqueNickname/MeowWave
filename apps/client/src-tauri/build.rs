@@ -10,6 +10,8 @@ fn main() {
             "catalog_page",
             "playlist_page",
             "playlist_create",
+            "playlist_items",
+            "playlist_insert",
             "audio_open",
             "audio_control",
         ]),

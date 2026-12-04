@@ -21,6 +21,96 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn playlist_items_keep_order_and_reject_stale_versions() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let (playlist, recording, first, second) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let path = format!("/v1/me/playlists/{playlist}/items");
+    let key = Uuid::new_v4();
+    assert_eq!(
+        playlist_post(
+            &router,
+            token,
+            key,
+            &json!({"id": playlist, "title": "Список"})
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+        VALUES (?, 'Демо', 'демо', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let body = json!({"action":"insert","base_version":1,"item_id":first,"recording_id":recording});
+    let saved = playlist_request(&router, &path, token, key, &body).await;
+    assert_eq!(saved.0, StatusCode::OK);
+    assert_eq!(saved.1["revision"], 2);
+    assert_eq!(
+        playlist_request(&router, &path, token, key, &body).await,
+        saved
+    );
+    sqlx::query("UPDATE playlist_items SET order_key = 1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let body =
+        json!({"action":"insert","base_version":2,"item_id":second,"recording_id":recording});
+    assert_eq!(
+        playlist_request(&router, &path, token, Uuid::new_v4(), &body)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (status, error) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=2"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "SYNC_CONFLICT");
+    let (_, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=3&limit=1"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(page["items"][0]["id"], second.to_string());
+    assert_eq!(page["items"][0]["recording"]["title"], "Демо");
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let (_, next) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?version=3&cursor={cursor}"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(next["items"][0]["id"], first.to_string());
+    assert_eq!(next["items"][0]["position"], 1);
+}
+
+#[tokio::test]
 async fn creates_private_playlists_idempotently_and_rolls_back_without_a_receipt() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
@@ -134,7 +224,17 @@ async fn playlist_post(
     key: Uuid,
     body: &Value,
 ) -> (StatusCode, Value) {
-    let mut request = Request::post("/v1/me/playlists")
+    playlist_request(router, "/v1/me/playlists", token, key, body).await
+}
+
+async fn playlist_request(
+    router: &Router,
+    path: &str,
+    token: &str,
+    key: Uuid,
+    body: &Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::post(path)
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header("Idempotency-Key", key.to_string())

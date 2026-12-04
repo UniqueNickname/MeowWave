@@ -172,6 +172,7 @@ pub(crate) enum AuthFailure {
     TrackNotFound,
     PlaylistNotFound,
     Conflict,
+    SyncConflict,
     InviteAlreadyIssued,
     UsernameTaken,
     RateLimited(u64),
@@ -195,6 +196,7 @@ impl IntoResponse for AuthFailure {
             Self::TrackNotFound => (StatusCode::NOT_FOUND, "TRACK_NOT_FOUND", None),
             Self::PlaylistNotFound => (StatusCode::NOT_FOUND, "PLAYLIST_NOT_FOUND", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
+            Self::SyncConflict => (StatusCode::CONFLICT, "SYNC_CONFLICT", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
             Self::RateLimited(delay) => (

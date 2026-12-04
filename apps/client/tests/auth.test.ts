@@ -159,6 +159,32 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('adds a catalog track and opens its playlist contents', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 0 }
+    const updated = { ...playlist, revision: 2, item_count: 1 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'playlist_page') return { items: [playlist], next_cursor: null }
+      if (command === 'playlist_insert') return updated
+      if (command === 'playlist_items') return { playlist: updated, next_cursor: null, items: [
+        { id: 'position', recording_id: recording.recording.id, position: 0, recording: recording.recording },
+      ] }
+      return fallback(command, args)
+    })
+    await signIn()
+    const add = '[aria-label="Add Moonlit Signal to playlist"]'
+    await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(add)!.click()
+    await nextTick()
+    submit('#playlist-add-track')
+    await vi.waitFor(() => expect(mount.querySelector('main h1')?.textContent?.trim()).toBe('Desk Mix'))
+    await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
+    expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({
+      playlistId: playlist.id, input: expect.objectContaining({ action: 'insert', base_version: 1, recording_id: recording.recording.id }),
+    }))
+  })
+
   it('lists private playlists and keeps the original operation when a create is retried', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const initial = { id: 'existing', title: 'Desk Mix', revision: 1, item_count: 2 }

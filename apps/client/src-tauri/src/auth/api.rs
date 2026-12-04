@@ -107,6 +107,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::CONFLICT, Some("AUTH_USERNAME_TAKEN")) => AuthError::AuthUsernameTaken,
+        (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
         (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,
         _ => AuthError::UnexpectedResponse,

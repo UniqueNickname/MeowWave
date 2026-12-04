@@ -59,6 +59,10 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
     }
   }
 
+  function update(playlist: Playlist) {
+    items.value = items.value.map((item) => item.id === playlist.id ? playlist : item)
+  }
+
   watch(enabled, (active) => {
     generation++
     items.value = []
@@ -71,5 +75,5 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
     if (active) void load()
   }, { immediate: true })
 
-  return { items, cursor, load, loading, loadFailed, create, creating, createFailed }
+  return { items, cursor, load, loading, loadFailed, create, creating, createFailed, update }
 }

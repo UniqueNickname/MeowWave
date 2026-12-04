@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::auth::{
     idempotency_key, local_peer, now_ms, open_sealed, require_active, seal, AuthFailure,
 };
+mod items;
 
 const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision,
@@ -36,6 +37,10 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
     Router::new()
         .route("/v1/me/playlists", get(list).post(create))
         .route("/v1/me/playlists/{playlist_id}", get(read))
+        .route(
+            "/v1/me/playlists/{playlist_id}/items",
+            get(items::list).post(items::insert),
+        )
         .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(Arc::new(Library { database, cursor }))
 }
