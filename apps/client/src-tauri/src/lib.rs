@@ -21,9 +21,18 @@ fn native_runtime() -> RuntimeInfo {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    builder
         .setup(|app| {
-            app.manage(auth::AuthClient::new()?);
+            app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

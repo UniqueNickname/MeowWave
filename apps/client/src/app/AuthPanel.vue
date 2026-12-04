@@ -29,6 +29,8 @@ const errors: Record<string, keyof Messages> = {
   SERVICE_UNAVAILABLE: 'authServiceUnavailable',
   SERVER_UNREACHABLE: 'authUnreachable',
   DEVICE_UNAVAILABLE: 'authDeviceUnavailable',
+  SAVED_SESSION_UNREADABLE: 'authSavedSessionUnreadable',
+  CREDENTIAL_STORAGE_UNAVAILABLE: 'authCredentialStorageUnavailable',
 }
 
 function showError(error: unknown) {
@@ -49,7 +51,7 @@ async function loadProfile() {
   try {
     account.value = await readAccount()
   } catch (error) {
-    profileFailed.value = true
+    profileFailed.value = error !== 'SAVED_SESSION_UNREADABLE'
     showError(error)
   } finally {
     busy.value = false
