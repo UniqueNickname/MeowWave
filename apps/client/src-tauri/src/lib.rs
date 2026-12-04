@@ -42,6 +42,7 @@ pub fn run() {
             auth::auth_logout,
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
+            auth::catalog::catalog_page,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");

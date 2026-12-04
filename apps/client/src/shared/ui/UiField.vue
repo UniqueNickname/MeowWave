@@ -5,16 +5,20 @@ import { Eye, EyeOff } from '@lucide/vue'
 defineProps<{
   id: string
   label: string
-  type?: 'text' | 'password' | 'url'
+  type?: 'text' | 'password' | 'url' | 'search'
   autocomplete?: string
   required?: boolean
   disabled?: boolean
+  maxLength?: number
+  keyShortcut?: string
   inlineLabel?: boolean
   revealLabel?: string
   concealLabel?: string
 }>()
 const model = defineModel<string>({ required: true })
 const visible = ref(false)
+const input = ref<HTMLInputElement>()
+defineExpose({ focus: () => input.value?.focus() })
 </script>
 
 <template>
@@ -22,8 +26,10 @@ const visible = ref(false)
     <label :for="id" :class="{ 'screen-reader': inlineLabel }">{{ label }}</label>
     <div class="control">
       <span v-if="$slots.icon" class="icon" aria-hidden="true"><slot name="icon" /></span>
-      <input :id="id" v-model="model" :type="visible ? 'text' : type ?? 'text'"
+      <input :id="id" ref="input" v-model="model" :type="visible ? 'text' : type ?? 'text'"
         :required="required" :disabled="disabled" :autocomplete="autocomplete"
+        :maxlength="maxLength"
+        :aria-keyshortcuts="keyShortcut"
         :placeholder="inlineLabel ? label : undefined" :spellcheck="false">
       <button v-if="type === 'password' && revealLabel" class="reveal" type="button" :disabled="disabled"
         :aria-label="visible ? concealLabel : revealLabel" @click="visible = !visible">

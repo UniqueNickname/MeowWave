@@ -10,6 +10,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod api;
+pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
 #[cfg(windows)]

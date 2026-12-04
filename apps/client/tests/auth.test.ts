@@ -26,6 +26,16 @@ const android = {
   platform: 'android',
   last_seen_at: '2026-12-03T00:00:00Z',
 }
+const recording = {
+  kind: 'recording',
+  recording: {
+    id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
+    title: 'Moonlit Signal',
+    artists: [{ id: '09ae7563-af80-46c9-b3c1-8c72dd31bb30', name: 'Meadow Lines' }],
+    duration_ms: 123000,
+    version_kind: 'live',
+  },
+}
 let app: ReturnType<typeof createApp>
 
 beforeEach(async () => {
@@ -34,6 +44,7 @@ beforeEach(async () => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
+    if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
         ? { items: [android], current_device_id: windows.id, next_cursor: null }
@@ -56,6 +67,17 @@ function enter(id: string, value: string) {
   const control = mount.querySelector<HTMLInputElement>(id)!
   control.value = value
   control.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+function submit(selector: string) {
+  mount.querySelector(selector)!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+}
+
+async function signIn() {
+  enter('#auth-username', 'Listener')
+  enter('#auth-password', 'synthetic local password')
+  submit('form')
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-query')).not.toBeNull())
 }
 
 describe('account screen', () => {
@@ -115,5 +137,54 @@ describe('account screen', () => {
     await nextTick()
     expect(mount.querySelector('[role=alert]')?.textContent).toBe('The passwords do not match.')
     expect(vi.mocked(invoke).mock.calls.some(([name]) => name === 'auth_connect')).toBe(false)
+  })
+})
+
+describe('shared catalog', () => {
+  it('shows recent recordings and filters and paginates server search results', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { view, cursor } = args as { view: { kind: string; filter?: string }; cursor: string | null }
+      if (view.kind === 'recent') return { items: [recording], next_cursor: null }
+      if (view.filter === 'artist') {
+        return { items: [{ kind: 'artist', artist: recording.recording.artists[0] }], next_cursor: null }
+      }
+      return cursor
+        ? { items: [{ ...recording, recording: { ...recording.recording, id: 'another', title: 'Moon at Dawn' } }], next_cursor: null }
+        : { items: [recording], next_cursor: 'search-cursor' }
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    enter('#catalog-query', 'moon')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-more')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon' }, cursor: 'search-cursor' })
+    mount.querySelector<HTMLButtonElement>('[data-catalog-filter=artist]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
+  })
+
+  it('ignores a late response from a superseded search', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    let finishFirst!: (result: unknown) => void
+    const first = new Promise((resolve) => { finishFirst = resolve })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { view } = args as { view: { query?: string } }
+      return view.query === 'first' ? first : { items: [], next_cursor: null }
+    })
+    await signIn()
+    enter('#catalog-query', 'first')
+    submit('#catalog-search')
+    enter('#catalog-query', 'second')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No matches'))
+    finishFirst({ items: [recording], next_cursor: null })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
   })
 })

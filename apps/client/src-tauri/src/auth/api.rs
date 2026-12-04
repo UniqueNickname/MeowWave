@@ -60,8 +60,15 @@ pub(super) fn valid_token(token: &str) -> bool {
 pub(super) async fn send_json<T: DeserializeOwned>(
     request: RequestBuilder,
 ) -> Result<T, AuthError> {
+    send_json_bounded(request, RESPONSE_LIMIT).await
+}
+
+pub(super) async fn send_json_bounded<T: DeserializeOwned>(
+    request: RequestBuilder,
+    limit: usize,
+) -> Result<T, AuthError> {
     let response = send(request).await?;
-    let body = bounded_body(response).await?;
+    let body = bounded_body(response, limit).await?;
     serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
 }
 
@@ -86,7 +93,7 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
     struct ErrorBody {
         code: String,
     }
-    let code = bounded_body(response)
+    let code = bounded_body(response, RESPONSE_LIMIT)
         .await
         .ok()
         .and_then(|bytes| serde_json::from_slice::<ErrorBody>(&bytes).ok())
@@ -106,10 +113,13 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
     })
 }
 
-async fn bounded_body(mut response: Response) -> Result<Zeroizing<Vec<u8>>, AuthError> {
+async fn bounded_body(
+    mut response: Response,
+    limit: usize,
+) -> Result<Zeroizing<Vec<u8>>, AuthError> {
     if response
         .content_length()
-        .is_some_and(|size| size > RESPONSE_LIMIT as u64)
+        .is_some_and(|size| size > limit as u64)
     {
         return Err(AuthError::UnexpectedResponse);
     }
@@ -119,7 +129,7 @@ async fn bounded_body(mut response: Response) -> Result<Zeroizing<Vec<u8>>, Auth
         .await
         .map_err(|_| AuthError::ServerUnreachable)?
     {
-        if chunk.len() > RESPONSE_LIMIT - bytes.len() {
+        if chunk.len() > limit - bytes.len() {
             return Err(AuthError::UnexpectedResponse);
         }
         bytes.extend_from_slice(&chunk);

@@ -1,0 +1,18 @@
+import { invoke } from '@tauri-apps/api/core'
+import type { components } from '@meowwave/api-client'
+
+type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
+type Track = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & { artists: Artist[] }
+
+export type CatalogFilter = 'recording' | 'artist'
+export type CatalogView = { kind: 'recent' } | { kind: 'search'; query: string; filter?: CatalogFilter }
+export type CatalogEntry = { kind: 'recording'; recording: Track } | { kind: 'artist'; artist: Artist }
+
+interface CatalogPage {
+  items: CatalogEntry[]
+  next_cursor: string | null
+}
+
+export function readCatalogPage(view: CatalogView, cursor: string | null): Promise<CatalogPage> {
+  return invoke('catalog_page', { view, cursor })
+}

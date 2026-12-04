@@ -7,6 +7,7 @@ fn main() {
             "auth_logout",
             "auth_devices",
             "auth_revoke_device",
+            "catalog_page",
         ]),
     ))
     .expect("failed to configure MeowWave Tauri runtime");
