@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::Manager;
 
+mod audio;
 mod auth;
 
 #[derive(Serialize)]
@@ -33,6 +34,8 @@ pub fn run() {
     builder
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
+            #[cfg(windows)]
+            app.manage(audio::AudioService::new()?);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,6 +46,8 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            audio::audio_open,
+            audio::audio_control,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");

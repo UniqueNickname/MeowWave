@@ -1,0 +1,82 @@
+#![cfg_attr(not(windows), allow(dead_code))]
+
+use serde::{Deserialize, Serialize};
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::AudioService;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub(crate) enum AudioError {
+    AudioUnavailable,
+    AudioFormatUnsupported,
+    AudioPlaybackFailed,
+    FileMissing,
+    SeekUnsupported,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Action {
+    Snapshot,
+    Play,
+    Pause,
+    Seek { position_ms: u64 },
+    Volume { value: f64 },
+    Stop,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PlaybackState {
+    Idle,
+    Loading,
+    Playing,
+    Paused,
+    Ended,
+    Error,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct AudioSnapshot {
+    title: Option<String>,
+    state: PlaybackState,
+    position_ms: u64,
+    duration_ms: Option<u64>,
+    can_seek: bool,
+    volume: f64,
+    error: Option<AudioError>,
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open() -> Result<Option<AudioSnapshot>, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open(
+    window: tauri::WebviewWindow,
+    service: tauri::State<'_, AudioService>,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    windows::open(window, &service).await
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_control(
+    service: tauri::State<'_, AudioService>,
+    action: Action,
+) -> Result<AudioSnapshot, AudioError> {
+    service.control(action).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_control(action: Action) -> Result<AudioSnapshot, AudioError> {
+    let _ = action;
+    Err(AudioError::AudioUnavailable)
+}

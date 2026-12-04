@@ -158,6 +158,35 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('opens a local file, controls native playback and keeps it across pages', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'audio_open') return nativeTrack
+      if (command === 'audio_control') {
+        const { action } = args as { action: { kind: string; position_ms?: number } }
+        if (action.kind === 'play') return { ...nativeTrack, state: 'playing' }
+        if (action.kind === 'seek') return { ...nativeTrack, state: 'playing', position_ms: action.position_ms }
+        return nativeTrack
+      }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#audio-open')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#audio-open')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav'))
+    mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
+    const slider = mount.querySelector<HTMLInputElement>('#audio-position')!
+    slider.value = '3000'
+    slider.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'seek', position_ms: 3000 } }))
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav')
+    expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
+  })
+
   it('shows recent recordings and filters and paginates server search results', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

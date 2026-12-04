@@ -1,0 +1,169 @@
+<script setup lang="ts">
+import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import { controlAudio, getNativeRuntime, openAudioFile, type AudioAction, type AudioSnapshot } from '../../../shared/platform'
+import { UiButton, UiPanel } from '../../../shared/ui'
+
+const emit = defineEmits<{ available: [value: boolean] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const supported = ref(false)
+const snapshot = ref<AudioSnapshot>()
+const busy = ref(false)
+const error = ref<keyof Messages>()
+const seekPreview = ref<number>()
+let generation = 0
+let polling = false
+let disposed = false
+let timer: ReturnType<typeof setInterval> | undefined
+
+function message(reason: unknown): keyof Messages {
+  switch (reason) {
+    case 'FILE_MISSING': return 'audioFileUnavailable'
+    case 'AUDIO_FORMAT_UNSUPPORTED': return 'audioFormatUnsupported'
+    case 'SEEK_UNSUPPORTED': return 'audioSeekUnsupported'
+    default: return 'audioPlaybackFailed'
+  }
+}
+
+async function update(run: () => Promise<AudioSnapshot | null>) {
+  if (busy.value) return
+  const request = ++generation
+  busy.value = true
+  error.value = undefined
+  try {
+    const next = await run()
+    if (request === generation && next) snapshot.value = next
+  } catch (reason) {
+    if (request === generation) error.value = message(reason)
+  } finally {
+    if (request === generation) busy.value = false
+  }
+}
+
+async function poll() {
+  if (busy.value || polling || !snapshot.value?.title || snapshot.value.state === 'error') return
+  const request = generation
+  polling = true
+  try {
+    const next = await controlAudio({ kind: 'snapshot' })
+    if (request === generation) snapshot.value = next
+  } catch (reason) {
+    if (request === generation) error.value = message(reason)
+  } finally {
+    polling = false
+  }
+}
+
+function apply(action: AudioAction) {
+  return update(() => controlAudio(action))
+}
+
+function changePosition(event: Event) {
+  const control = event.target as HTMLInputElement
+  void apply({ kind: 'seek', position_ms: control.valueAsNumber }).finally(() => { seekPreview.value = undefined })
+}
+
+function previewPosition(event: Event) {
+  seekPreview.value = (event.target as HTMLInputElement).valueAsNumber
+}
+
+function changeVolume(event: Event) {
+  const control = event.target as HTMLInputElement
+  void apply({ kind: 'volume', value: control.valueAsNumber / 100 })
+}
+
+function time(milliseconds: number) {
+  const seconds = Math.floor(milliseconds / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+onMounted(async () => {
+  try {
+    const runtime = await getNativeRuntime()
+    if (disposed || runtime?.platform !== 'windows') return
+    supported.value = true
+    emit('available', true)
+    timer = setInterval(poll, 400)
+  } catch {
+    // The local player is optional when no native runtime is available.
+  }
+})
+
+onUnmounted(() => {
+  disposed = true
+  generation++
+  clearInterval(timer)
+  emit('available', false)
+  if (supported.value) void controlAudio({ kind: 'stop' }).catch(() => undefined)
+})
+</script>
+
+<template>
+  <footer v-if="supported" id="local-player" :aria-label="t('audioPlayer')">
+    <UiPanel class="player">
+      <div class="track">
+        <Music2 :size="18" aria-hidden="true" />
+        <strong>{{ snapshot?.title ?? t('audioPlayer') }}</strong>
+      </div>
+      <div v-if="snapshot?.title" class="controls">
+        <UiButton
+          variant="ghost"
+          class="icon-button"
+          :disabled="busy || snapshot.state === 'error'"
+          :aria-label="t(snapshot.state === 'playing' ? 'audioPause' : 'audioPlay')"
+          @click="apply({ kind: snapshot.state === 'playing' ? 'pause' : 'play' })"
+        >
+          <Pause v-if="snapshot.state === 'playing'" :size="20" aria-hidden="true" />
+          <Play v-else :size="20" aria-hidden="true" />
+        </UiButton>
+        <span>{{ time(seekPreview ?? snapshot.position_ms) }}</span>
+        <input id="audio-position" type="range" min="0" :max="snapshot.duration_ms ?? 0"
+          :value="seekPreview ?? snapshot.position_ms" :disabled="busy || !snapshot.can_seek" :aria-label="t('audioPosition')"
+          @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined">
+        <span>{{ snapshot.duration_ms === null ? '—' : time(snapshot.duration_ms) }}</span>
+      </div>
+      <div class="actions">
+        <div v-if="snapshot?.title" class="volume">
+          <Volume2 :size="17" aria-hidden="true" />
+          <input type="range" min="0" max="100" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
+            :aria-label="t('audioVolume')" @change="changeVolume">
+        </div>
+        <UiButton id="audio-open" variant="ghost" :disabled="busy" @click="update(openAudioFile)">
+          <FolderOpen :size="18" aria-hidden="true" /> {{ t('audioOpen') }}
+        </UiButton>
+      </div>
+      <p v-if="error || snapshot?.error" class="error" role="alert">{{ t(error ?? message(snapshot?.error)) }}</p>
+      <p v-else-if="snapshot?.state === 'loading'" class="status" role="status">{{ t('audioLoading') }}</p>
+    </UiPanel>
+  </footer>
+</template>
+
+<style scoped>
+footer { grid-column: 1 / -1; min-inline-size: 0; }
+.player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-xs) var(--space-md);
+}
+.track, .controls, .actions, .volume { display: flex; align-items: center; gap: var(--space-sm); min-inline-size: 0; }
+.track svg, .volume svg { flex: none; color: var(--color-accent); }
+.track strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { grid-column: 3; }
+.icon-button { padding-inline: var(--space-sm); }
+.controls span { font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+input { accent-color: var(--color-accent); min-inline-size: 0; }
+.controls input { flex: 1; }
+.volume input { inline-size: 4.5rem; }
+.error, .status { grid-column: 1 / -1; margin: 0; }
+.error { color: var(--color-error); }
+.status { color: var(--color-text-secondary); }
+@media (max-width: 46rem) {
+  .player { grid-template-columns: minmax(0, 1fr) auto; }
+  .controls { grid-column: 1 / -1; grid-row: 2; }
+  .actions { grid-column: 2; }
+}
+</style>

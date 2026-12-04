@@ -8,6 +8,8 @@ fn main() {
             "auth_devices",
             "auth_revoke_device",
             "catalog_page",
+            "audio_open",
+            "audio_control",
         ]),
     ))
     .expect("failed to configure MeowWave Tauri runtime");

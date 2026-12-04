@@ -8,6 +8,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogFilter, CatalogTrack } from '../../../shared/platform'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
+import { LocalPlayer } from '../../../widgets/local-player'
 import type { WorkspaceSection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
@@ -20,6 +21,7 @@ const query = ref('')
 const { view, items, cursor, loading, error, load, show } = useCatalog(session.loadProfile)
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
+const localPlayer = ref(false)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
 
@@ -72,7 +74,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active' }">
+  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active', 'with-player': localPlayer }">
     <header class="topbar">
       <div class="wordmark"><BrandMark /> MeowWave</div>
       <form v-if="account.status === 'active'" id="catalog-search" role="search" class="search" @submit.prevent="search">
@@ -151,6 +153,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @move="queue.move"
       @remove="queue.remove"
     />
+    <LocalPlayer v-if="account.status === 'active'" @available="localPlayer = $event" />
   </div>
 </template>
 
@@ -165,6 +168,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   padding: var(--space-sm);
 }
 .workspace.with-queue { grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 3fr) minmax(14rem, 1.15fr); }
+.workspace.with-player { grid-template-rows: auto minmax(0, 1fr) auto; }
 .topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-inline: var(--space-md); }
 .search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); inline-size: min(100%, 38rem); min-inline-size: 0; }
 .home-button { padding-inline: var(--space-sm); }
@@ -197,7 +201,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
 .page-content { inline-size: min(100%, 48rem); padding: clamp(1rem, 3vw, 2rem); }
 @media (max-width: 46rem) {
-  .workspace, .workspace.with-queue { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(18rem, 1fr); }
+  .workspace, .workspace.with-queue, .workspace.with-player { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(18rem, 1fr); }
   .library { display: none; }
   .topbar { flex-wrap: wrap; }
   .search { order: 1; inline-size: 100%; }

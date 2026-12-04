@@ -9,6 +9,8 @@
     "allow-auth-logout",
     "allow-auth-devices",
     "allow-auth-revoke-device",
-    "allow-catalog-page"
+    "allow-catalog-page",
+    "allow-audio-open",
+    "allow-audio-control"
   ]
 }
