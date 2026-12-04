@@ -21,6 +21,7 @@ use crate::auth::{
     idempotency_key, local_peer, now_ms, open_sealed, require_active, seal, AuthFailure,
 };
 mod items;
+pub(crate) use items::{apply_item, ItemOperation};
 
 pub(crate) const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision,
@@ -145,7 +146,7 @@ async fn read(
     Ok(response(StatusCode::OK, playlist))
 }
 
-async fn get_playlist(
+pub(crate) async fn get_playlist(
     database: &mut SqliteConnection,
     user: &str,
     id: &str,

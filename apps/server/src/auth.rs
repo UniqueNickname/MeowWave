@@ -21,7 +21,7 @@ mod session;
 pub use login::auth_router;
 pub(crate) use login::{iso_time, local_peer, AuthFailure};
 pub(crate) use sealed_response::{open as open_sealed, seal};
-pub(crate) use session::{idempotency_key, require_active};
+pub(crate) use session::{idempotency_key, require_active, ActiveAccount};
 
 #[derive(serde::Serialize, sqlx::FromRow)]
 struct User {

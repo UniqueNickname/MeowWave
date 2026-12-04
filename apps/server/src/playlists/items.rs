@@ -111,12 +111,24 @@ pub(super) async fn list(
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct ItemOperation {
+pub(crate) struct ItemOperation {
     base_version: i64,
     action: Action,
     item_id: Uuid,
     recording_id: Option<Uuid>,
     after_item_id: Option<Uuid>,
+}
+
+impl ItemOperation {
+    pub(crate) fn removal(base_version: i64, item_id: Uuid) -> Self {
+        Self {
+            base_version,
+            action: Action::Remove,
+            item_id,
+            recording_id: None,
+            after_item_id: None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,6 +149,30 @@ pub(super) async fn apply(
     local_peer(source)?;
     let Path(id) = path.map_err(|_| AuthFailure::Validation)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let request_id = idempotency_key(&headers)
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    let mut transaction = library.database.begin_with("BEGIN IMMEDIATE").await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let (playlist, _) = apply_item(
+        &mut transaction,
+        &account,
+        &id.to_string(),
+        &request_id,
+        input,
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(response(StatusCode::OK, playlist))
+}
+
+pub(crate) async fn apply_item(
+    database: &mut SqliteConnection,
+    account: &crate::auth::ActiveAccount,
+    id: &str,
+    request_id: &str,
+    input: ItemOperation,
+) -> Result<(Playlist, bool), AuthFailure> {
     let valid_action = match input.action {
         Action::Insert => {
             input.recording_id.is_some() && input.after_item_id != Some(input.item_id)
@@ -147,14 +183,8 @@ pub(super) async fn apply(
     if input.base_version < 1 || !valid_action {
         return Err(AuthFailure::Validation);
     }
-    let id = id.to_string();
-    let request_id = idempotency_key(&headers)
-        .ok_or(AuthFailure::Validation)?
-        .to_string();
     let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
-    let mut transaction = library.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
-    let previous = get_playlist(&mut transaction, &account.user_id, &id)
+    let previous = get_playlist(database, &account.user_id, id)
         .await?
         .ok_or(AuthFailure::PlaylistNotFound)?;
 
@@ -164,9 +194,9 @@ pub(super) async fn apply(
     )
     .bind(&account.user_id)
     .bind(&account.device_id)
-    .bind(&id)
-    .bind(&request_id)
-    .fetch_optional(&mut *transaction)
+    .bind(id)
+    .bind(request_id)
+    .fetch_optional(&mut *database)
     .await?;
     if let Some((saved, response_body)) = receipt {
         if saved != digest.as_slice() {
@@ -174,22 +204,21 @@ pub(super) async fn apply(
         }
         let playlist: Playlist =
             serde_json::from_str(&response_body).map_err(|_| AuthFailure::Unavailable)?;
-        transaction.commit().await?;
-        return Ok(response(StatusCode::OK, playlist));
+        return Ok((playlist, true));
     }
     if previous.revision != input.base_version {
         return Err(AuthFailure::SyncConflict);
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     match input.action {
-        Action::Insert => insert_item(&mut transaction, &account.user_id, &id, &input).await?,
+        Action::Insert => insert_item(database, &account.user_id, id, &input).await?,
         Action::Move => {
             let item = input.item_id.to_string();
             let anchor = input.after_item_id.map(|uuid| uuid.to_string());
             let key = available_key(
-                &mut transaction,
+                database,
                 &account.user_id,
-                &id,
+                id,
                 anchor.as_deref(),
                 Some(&item),
             )
@@ -200,9 +229,9 @@ pub(super) async fn apply(
             )
             .bind(key)
             .bind(&account.user_id)
-            .bind(&id)
+            .bind(id)
             .bind(item)
-            .execute(&mut *transaction)
+            .execute(&mut *database)
             .await?;
             if result.rows_affected() != 1 {
                 return Err(AuthFailure::SyncConflict);
@@ -215,9 +244,9 @@ pub(super) async fn apply(
             )
             .bind(now)
             .bind(&account.user_id)
-            .bind(&id)
+            .bind(id)
             .bind(input.item_id.to_string())
-            .execute(&mut *transaction)
+            .execute(&mut *database)
             .await?;
             if result.rows_affected() != 1 {
                 return Err(AuthFailure::SyncConflict);
@@ -226,23 +255,22 @@ pub(super) async fn apply(
     }
     sqlx::query("UPDATE playlists SET revision = revision + 1 WHERE user_id = ? AND id = ?")
         .bind(&account.user_id)
-        .bind(&id)
-        .execute(&mut *transaction)
+        .bind(id)
+        .execute(&mut *database)
         .await?;
-    let playlist = get_playlist(&mut transaction, &account.user_id, &id)
+    let playlist = get_playlist(database, &account.user_id, id)
         .await?
         .ok_or(AuthFailure::Unavailable)?;
     let body = serde_json::to_string(&playlist).map_err(|_| AuthFailure::Unavailable)?;
     sqlx::query("INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
                  VALUES (?, 'personal', 'playlist', ?, ?, ?, 'upsert', ?)")
-        .bind(&account.user_id).bind(&id).bind(playlist.revision).bind(&body)
-        .bind(now).execute(&mut *transaction).await?;
+        .bind(&account.user_id).bind(id).bind(playlist.revision).bind(&body)
+        .bind(now).execute(&mut *database).await?;
     sqlx::query("INSERT INTO playlist_item_receipts (user_id, device_id, playlist_id, request_id, digest, response)
                  VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(&account.user_id).bind(&account.device_id).bind(&id).bind(&request_id)
-        .bind(digest.as_slice()).bind(body).execute(&mut *transaction).await?;
-    transaction.commit().await?;
-    Ok(response(StatusCode::OK, playlist))
+        .bind(&account.user_id).bind(&account.device_id).bind(id).bind(request_id)
+        .bind(digest.as_slice()).bind(body).execute(database).await?;
+    Ok((playlist, false))
 }
 
 async fn insert_item(

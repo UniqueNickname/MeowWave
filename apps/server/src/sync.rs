@@ -15,6 +15,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
+mod push;
 mod snapshots;
 
 struct SyncState {
@@ -24,6 +25,10 @@ struct SyncState {
 
 pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
     Router::new()
+        .route(
+            "/v1/sync/push",
+            post(push::push).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
+        )
         .route("/v1/sync/pull", get(pull))
         .route("/v1/sync/snapshots", post(snapshots::create))
         .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))

@@ -21,6 +21,165 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn sync_push_removals_replays_receipts_and_isolates_failed_operations() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let (playlist, track, first, second) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    assert_eq!(
+        playlist_post(
+            &router,
+            token,
+            Uuid::new_v4(),
+            &json!({"id":playlist,"title":"Mix"})
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let path = format!("/v1/me/playlists/{playlist}/items");
+    for (item, version) in [(first, 1), (second, 2)] {
+        assert_eq!(playlist_request(&router, &path, token, Uuid::new_v4(),
+            &json!({"action":"insert","base_version":version,"item_id":item,"recording_id":track})).await.0,
+            StatusCode::OK);
+    }
+
+    let remove = |id, seq, version, item| {
+        json!({"op_id":id,"local_seq":seq,"kind":"playlist_item",
+        "entity_id":playlist,"base_version":version,"payload":{"action":"remove","item_id":item}})
+    };
+    let (good, stale, blocked, next) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
+    let mut dependent = remove(blocked, 3, 4, second);
+    dependent["depends_on"] = json!([stale]);
+    let input = json!({"operations":[remove(good,1,3,first),remove(stale,2,3,second),dependent,remove(next,4,4,second)]});
+    assert_eq!(
+        sync_push(&router, "", &input).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut invalid = input.clone();
+    invalid["operations"][1]["local_seq"] = json!(1);
+    assert_eq!(
+        sync_push(&router, token, &invalid).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query(
+        "CREATE TRIGGER reject_batch_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, token, &input).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM change_log WHERE entity_key = ?")
+        .bind(playlist.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(before, 3);
+    sqlx::query("DROP TRIGGER reject_batch_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, body) = sync_push(&router, token, &input).await;
+    assert_eq!(status, StatusCode::OK);
+    let receipts = body["receipts"].as_array().unwrap();
+    assert_eq!(
+        receipts
+            .iter()
+            .map(|r| r["status"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["applied", "conflict", "blocked", "applied"]
+    );
+    assert_eq!(receipts[1]["version"], 4);
+    assert_eq!(receipts[3]["version"], 5);
+    let (direct_status, direct_receipt) = playlist_request(
+        &router,
+        &path,
+        token,
+        good,
+        &json!({"action":"remove","base_version":3,"item_id":first}),
+    )
+    .await;
+    assert_eq!(direct_status, StatusCode::OK);
+    assert_eq!(direct_receipt["revision"], 4);
+    let (_, retry) = sync_push(&router, token, &input).await;
+    assert_eq!(retry["receipts"][0]["status"], "duplicate");
+    assert_eq!(retry["receipts"][3]["status"], "duplicate");
+    let mut changed = input.clone();
+    changed["operations"][0]["payload"]["item_id"] = json!(second);
+    let (_, mismatch) = sync_push(&router, token, &changed).await;
+    assert_eq!(mismatch["receipts"][0]["code"], "IDEMPOTENCY_MISMATCH");
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let (status, foreign) = sync_push(&router, bob["access_token"].as_str().unwrap(), &input).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(foreign["receipts"][0]["code"], "PLAYLIST_NOT_FOUND");
+    assert!(foreign["receipts"][0].get("current").is_none());
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM change_log WHERE entity_key = ?")
+        .bind(playlist.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(count, 5);
+}
+
+async fn sync_push(router: &Router, token: &str, body: &Value) -> (StatusCode, Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/v1/sync/push")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()))
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+    (
+        status,
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        },
+    )
+}
+
+#[tokio::test]
 async fn sync_snapshot_freezes_catalog_and_owned_playlists_then_resumes_pull() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

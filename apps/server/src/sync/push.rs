@@ -1,0 +1,262 @@
+use std::collections::HashSet;
+
+use axum::{extract::rejection::JsonRejection, http::StatusCode};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use super::*;
+use crate::{
+    auth::{now_ms, ActiveAccount},
+    playlists::{apply_item, get_playlist, ItemOperation, Playlist},
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Batch {
+    operations: Vec<Operation>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Operation {
+    op_id: Uuid,
+    local_seq: i64,
+    kind: String,
+    entity_id: Uuid,
+    base_version: Option<i64>,
+    #[serde(default)]
+    depends_on: Vec<Uuid>,
+    payload: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Removal {
+    action: RemoveAction,
+    item_id: Uuid,
+}
+
+#[derive(Deserialize)]
+enum RemoveAction {
+    #[serde(rename = "remove")]
+    Remove,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Status {
+    Applied,
+    Duplicate,
+    Conflict,
+    Rejected,
+    Blocked,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Receipt {
+    op_id: Uuid,
+    status: Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current: Option<Playlist>,
+}
+
+impl Receipt {
+    fn new(op_id: Uuid, status: Status, code: Option<&str>, current: Option<Playlist>) -> Self {
+        Self {
+            op_id,
+            status,
+            code: code.map(str::to_owned),
+            version: current.as_ref().map(|p| p.revision),
+            current,
+        }
+    }
+
+    fn succeeded(&self) -> bool {
+        matches!(self.status, Status::Applied | Status::Duplicate)
+    }
+}
+
+pub(super) async fn push(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(sync): State<Arc<SyncState>>,
+    headers: HeaderMap,
+    input: Result<Json<Batch>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(batch) = input.map_err(|_| AuthFailure::Validation)?;
+    let mut remaining = HashSet::new();
+    let mut last_seq = 0;
+    if batch.operations.len() > 100 {
+        return Err(AuthFailure::Validation);
+    }
+    for op in &batch.operations {
+        if op.local_seq <= last_seq || op.depends_on.len() > 100 || !remaining.insert(op.op_id) {
+            return Err(AuthFailure::Validation);
+        }
+        last_seq = op.local_seq;
+    }
+    let account = require_active(&sync.database, &headers).await?;
+    let mut failed = HashSet::new();
+    let mut receipts = Vec::with_capacity(batch.operations.len());
+    for op in batch.operations {
+        let blocked = op
+            .depends_on
+            .iter()
+            .any(|id| remaining.contains(id) || failed.contains(id));
+        remaining.remove(&op.op_id);
+        let mut transaction = sync.database.begin_with("BEGIN IMMEDIATE").await?;
+        let active = require_active(&mut *transaction, &headers).await?;
+        if active.user_id != account.user_id || active.device_id != account.device_id {
+            return Err(AuthFailure::Expired);
+        }
+        let receipt = process(&mut transaction, &account, op, blocked).await?;
+        transaction.commit().await?;
+        if !receipt.succeeded() {
+            failed.insert(receipt.op_id);
+        }
+        receipts.push(receipt);
+    }
+    Ok((
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"receipts":receipts})),
+    )
+        .into_response())
+}
+
+async fn process(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+    blocked: bool,
+) -> Result<Receipt, AuthFailure> {
+    let request_id = op.op_id.to_string();
+    let digest = Sha256::digest(serde_json::to_vec(&op).map_err(|_| AuthFailure::Unavailable)?);
+    let previous: Option<(Vec<u8>, String)> = sqlx::query_as(
+        "SELECT digest, result FROM operation_receipts WHERE user_id = ? AND device_id = ? AND op_id = ?",
+    ).bind(&account.user_id).bind(&account.device_id).bind(&request_id)
+        .fetch_optional(&mut *database).await?;
+    if let Some((saved, result)) = previous {
+        if saved != digest.as_slice() {
+            return Ok(Receipt::new(
+                op.op_id,
+                Status::Rejected,
+                Some("IDEMPOTENCY_MISMATCH"),
+                None,
+            ));
+        }
+        let mut receipt: Receipt =
+            serde_json::from_str(&result).map_err(|_| AuthFailure::Unavailable)?;
+        if receipt.status != Status::Blocked {
+            if receipt.succeeded() {
+                receipt.status = Status::Duplicate;
+            }
+            return Ok(receipt);
+        }
+    }
+    let local_seq = op.local_seq;
+    let receipt = if blocked || !dependencies_succeeded(database, account, &op).await? {
+        Receipt::new(
+            op.op_id,
+            Status::Blocked,
+            Some("SYNC_DEPENDENCY_FAILED"),
+            None,
+        )
+    } else {
+        apply(database, account, op, &request_id).await?
+    };
+    let body = serde_json::to_string(&receipt).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query(
+        "INSERT INTO operation_receipts (user_id, device_id, op_id, local_seq, digest, result, succeeded, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, device_id, op_id) DO UPDATE SET result = excluded.result, succeeded = excluded.succeeded",
+    ).bind(&account.user_id).bind(&account.device_id).bind(request_id).bind(local_seq)
+        .bind(digest.as_slice()).bind(body).bind(receipt.succeeded())
+        .bind(now_ms().ok_or(AuthFailure::Unavailable)?).execute(database).await?;
+    Ok(receipt)
+}
+
+async fn dependencies_succeeded(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: &Operation,
+) -> Result<bool, AuthFailure> {
+    for dependency in &op.depends_on {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM operation_receipts
+                           WHERE user_id = ? AND device_id = ? AND op_id = ? AND local_seq < ? AND succeeded = 1)",
+        ).bind(&account.user_id).bind(&account.device_id).bind(dependency.to_string()).bind(op.local_seq)
+            .fetch_one(&mut *database).await?;
+        if !exists {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+async fn apply(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+    request_id: &str,
+) -> Result<Receipt, AuthFailure> {
+    let unsupported = op.kind != "playlist_item"
+        || matches!(
+            op.payload.get("action").and_then(Value::as_str),
+            Some("insert" | "move")
+        );
+    if unsupported {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("SYNC_OPERATION_UNSUPPORTED"),
+            None,
+        ));
+    }
+    let (Some(version), Ok(removal)) = (
+        op.base_version,
+        serde_json::from_value::<Removal>(Value::Object(op.payload)),
+    ) else {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("VALIDATION_FAILED"),
+            None,
+        ));
+    };
+    let _ = removal.action;
+    let id = op.entity_id.to_string();
+    let (status, code, current) = match apply_item(
+        database,
+        account,
+        &id,
+        request_id,
+        ItemOperation::removal(version, removal.item_id),
+    )
+    .await
+    {
+        Ok((playlist, duplicate)) => (
+            if duplicate {
+                Status::Duplicate
+            } else {
+                Status::Applied
+            },
+            None,
+            Some(playlist),
+        ),
+        Err(AuthFailure::SyncConflict) => (
+            Status::Conflict,
+            Some("SYNC_CONFLICT"),
+            get_playlist(database, &account.user_id, &id).await?,
+        ),
+        Err(AuthFailure::PlaylistNotFound) => (Status::Rejected, Some("PLAYLIST_NOT_FOUND"), None),
+        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
+        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt::new(op.op_id, status, code, current))
+}
