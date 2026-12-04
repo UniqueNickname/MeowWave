@@ -204,4 +204,53 @@ describe('shared catalog', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
   })
+
+  it('keeps an ordered queue across navigation and reopen, separate from recently played', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const another = { ...recording, recording: { ...recording.recording, id: 'another', title: 'Moon at Dawn' } }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording, another], next_cursor: null }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    const first = '[aria-label="Add Moonlit Signal to queue"]'
+    const second = '[aria-label="Add Moon at Dawn to queue"]'
+    await vi.waitFor(() => expect(mount.querySelector(first)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(first)!.click()
+    mount.querySelector<HTMLButtonElement>(second)!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('[aria-label="Move Moon at Dawn up"]')!.click()
+    await nextTick()
+    const queue = '#playback-panel ul'
+    expect(mount.querySelector(queue)?.firstElementChild?.textContent).toContain('Moon at Dawn')
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(2)
+    mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playback-panel')?.textContent).toContain('Nothing played recently')
+    expect(mount.querySelector(queue)).toBeNull()
+
+    app.unmount()
+    history.replaceState(null, '', location.pathname)
+    app = createApp(App).use(createAppI18n('en'))
+    app.mount(mount)
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(queue)?.firstElementChild?.textContent).toContain('Moon at Dawn')
+    mount.querySelector<HTMLButtonElement>('[aria-label="Remove Moonlit Signal from queue"]')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(1)
+
+    app.unmount()
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, id: 'another-user', username: 'Another listener' }
+      return defaultInvoke(command, args)
+    })
+    app = createApp(App).use(createAppI18n('en'))
+    app.mount(mount)
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(queue)).toBeNull()
+  })
 })

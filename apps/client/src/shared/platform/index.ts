@@ -5,7 +5,7 @@ export {
   connectAccount, logoutAccount, readAccount, readAccountDevices, revokeAccountDevice,
   type Account, type AccountDevice,
 } from './auth'
-export { readCatalogPage, type CatalogEntry, type CatalogFilter, type CatalogView } from './catalog'
+export { readCatalogPage, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView } from './catalog'
 
 export interface RuntimeInfo {
   platform: string

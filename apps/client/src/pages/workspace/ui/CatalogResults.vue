@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Music2 } from '@lucide/vue'
+import { ListPlus, Music2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogFilter, CatalogView } from '../../../shared/platform'
+import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 defineProps<{
@@ -13,7 +13,7 @@ defineProps<{
   loading: boolean
   error?: keyof Messages
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: [] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const filters = [
   { value: undefined, label: 'catalogAll' },
@@ -41,6 +41,16 @@ const filters = [
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
         <CatalogRow :entry="item" />
+        <UiButton
+          v-if="item.kind === 'recording'"
+          class="enqueue"
+          variant="ghost"
+          :aria-label="t('queueAddTrack', { title: item.recording.title })"
+          :title="t('queueAddTrack', { title: item.recording.title })"
+          @click="$emit('enqueue', item.recording)"
+        >
+          <ListPlus :size="19" aria-hidden="true" />
+        </UiButton>
       </li>
     </ul>
     <p v-else-if="!loading && !error" class="empty" role="status">
@@ -67,7 +77,9 @@ const filters = [
 .filter[aria-pressed='true'] { background: var(--color-selected); }
 h2 { font-size: 1.125rem; margin-block: 0 var(--space-sm); }
 ul { margin: 0; padding: 0; list-style: none; }
+li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); }
 li + li { border-block-start: 1px solid var(--color-panel-border); }
+.enqueue { padding-inline: var(--space-sm); }
 .empty { display: grid; justify-items: center; gap: var(--space-sm); padding: var(--space-xl); text-align: center; color: var(--color-text-secondary); }
 .empty svg { color: var(--color-accent); }
 .feedback { margin: var(--space-sm); color: var(--color-text-secondary); }

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { House, LibraryBig, Search, Settings, UserRound } from '@lucide/vue'
+import { House, LibraryBig, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlaybackQueue } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogFilter } from '../../../shared/platform'
+import type { Account, CatalogFilter, CatalogTrack } from '../../../shared/platform'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
+import { PlaybackPanel } from '../../../widgets/playback-panel'
 import type { WorkspaceSection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
@@ -16,6 +18,16 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
 const query = ref('')
 const { view, items, cursor, loading, error, load, show } = useCatalog(session.loadProfile)
+const queueOpen = ref(true)
+const queueTab = ref<'queue' | 'recent'>('queue')
+const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
+const { items: queueItems, saveFailed } = queue
+
+function enqueue(track: CatalogTrack) {
+  queue.add(track)
+  queueOpen.value = true
+  queueTab.value = 'queue'
+}
 
 function search() {
   const term = query.value.trim()
@@ -60,7 +72,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div class="workspace">
+  <div class="workspace" :class="{ 'with-queue': queueOpen && account.status === 'active' }">
     <header class="topbar">
       <div class="wordmark"><BrandMark /> MeowWave</div>
       <form v-if="account.status === 'active'" id="catalog-search" role="search" class="search" @submit.prevent="search">
@@ -83,6 +95,18 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         <UiButton type="submit" class="search-button" variant="ghost">{{ t('catalogSubmit') }}</UiButton>
       </form>
       <nav class="navigation" :aria-label="t('appNavigation')">
+        <UiButton
+          v-if="account.status === 'active'"
+          id="toggle-playback-panel"
+          variant="ghost"
+          :aria-label="t('playbackPanel')"
+          :title="t('playbackPanel')"
+          :aria-expanded="queueOpen"
+          aria-controls="playback-panel"
+          @click="queueOpen = !queueOpen"
+        >
+          <ListMusic :size="19" aria-hidden="true" />
+        </UiButton>
         <UiButton id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
           @click="$emit('navigate', 'settings')">
           <Settings :size="19" aria-hidden="true" /> {{ t('settings') }}
@@ -114,9 +138,19 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :error="error"
         @filter="filterResults"
         @more="load"
+        @enqueue="enqueue"
       />
       <div v-else-if="section !== 'catalog'" class="page-content"><slot /></div>
     </main>
+    <PlaybackPanel
+      v-if="account.status === 'active'"
+      v-show="queueOpen"
+      v-model="queueTab"
+      :items="queueItems"
+      :save-failed="saveFailed"
+      @move="queue.move"
+      @remove="queue.remove"
+    />
   </div>
 </template>
 
@@ -130,6 +164,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   gap: var(--space-sm);
   padding: var(--space-sm);
 }
+.workspace.with-queue { grid-template-columns: minmax(9rem, 0.7fr) minmax(0, 3fr) minmax(14rem, 1.15fr); }
 .topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-inline: var(--space-md); }
 .search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); inline-size: min(100%, 38rem); min-inline-size: 0; }
 .home-button { padding-inline: var(--space-sm); }
@@ -162,7 +197,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
 .page-content { inline-size: min(100%, 48rem); padding: clamp(1rem, 3vw, 2rem); }
 @media (max-width: 46rem) {
-  .workspace { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(18rem, 1fr); }
+  .workspace, .workspace.with-queue { block-size: auto; min-block-size: 100dvh; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(18rem, 1fr); }
   .library { display: none; }
   .topbar { flex-wrap: wrap; }
   .search { order: 1; inline-size: 100%; }

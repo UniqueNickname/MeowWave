@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import { ArrowDown, ArrowUp, History, ListMusic, X } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
+import { CatalogRow } from '../../../entities/catalog-entry'
+import type { QueueItem } from '../../../entities/playback-queue'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import { UiButton, UiPanel } from '../../../shared/ui'
+
+defineProps<{ items: QueueItem[]; saveFailed: boolean }>()
+defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const active = defineModel<'queue' | 'recent'>({ required: true })
+</script>
+
+<template>
+  <aside id="playback-panel" :aria-label="t('playbackPanel')">
+    <UiPanel class="playback">
+      <div class="tabs" role="group" :aria-label="t('playbackPanel')">
+        <UiButton id="queue-tab" variant="ghost" :aria-pressed="active === 'queue'" @click="active = 'queue'">{{ t('queue') }}</UiButton>
+        <UiButton id="recent-tab" variant="ghost" :aria-pressed="active === 'recent'" @click="active = 'recent'">{{ t('recentlyPlayed') }}</UiButton>
+      </div>
+      <template v-if="active === 'queue'">
+        <p v-if="saveFailed" class="error" role="alert">{{ t('queueSaveFailed') }}</p>
+        <ul v-if="items.length">
+          <li v-for="(item, index) in items" :key="item.id">
+            <CatalogRow :entry="{ kind: 'recording', recording: item.recording }" />
+            <div class="actions">
+              <UiButton variant="ghost" :disabled="index === 0" :aria-label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
+                <ArrowUp :size="16" aria-hidden="true" />
+              </UiButton>
+              <UiButton variant="ghost" :disabled="index === items.length - 1" :aria-label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
+                <ArrowDown :size="16" aria-hidden="true" />
+              </UiButton>
+              <UiButton variant="ghost" :aria-label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
+                <X :size="16" aria-hidden="true" />
+              </UiButton>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="empty"><ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}</p>
+      </template>
+      <p v-else class="empty"><History :size="24" aria-hidden="true" /> {{ t('recentlyPlayedEmpty') }}</p>
+    </UiPanel>
+  </aside>
+</template>
+
+<style scoped>
+aside { overflow: auto; min-inline-size: 0; }
+.playback { min-block-size: 100%; padding: var(--space-sm); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); border-block-end: 1px solid var(--color-panel-border); padding-block-end: var(--space-xs); }
+.tabs button { font-size: 0.875rem; padding-inline: var(--space-sm); }
+[aria-pressed='true'] { background: var(--color-selected); }
+ul { padding: 0; margin: var(--space-xs) 0; list-style: none; }
+li + li { border-block-start: 1px solid var(--color-panel-border); }
+.actions { display: flex; justify-content: flex-end; gap: var(--space-xs); }
+.actions button { padding: var(--space-xs); min-inline-size: 2rem; min-block-size: 2rem; }
+.empty { display: grid; justify-items: center; gap: var(--space-sm); margin: var(--space-xl) var(--space-sm); text-align: center; color: var(--color-text-secondary); }
+.empty svg { color: var(--color-accent); }
+.error { color: var(--color-error); }
+</style>
