@@ -890,7 +890,7 @@
     "get":
       "operationId": "listPlaylists"
       "summary": "Личные плейлисты"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Возвращает активные плейлисты текущего аккаунта. Курсор привязан к владельцу."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
@@ -924,7 +924,7 @@
     "post":
       "operationId": "createPlaylist"
       "summary": "Создать плейлист с клиентским ID"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Создаёт личный плейлист с начальной ревизией 1. Повтор исходного запроса с тем же ключом возвращает сохранённый результат."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":
@@ -956,7 +956,7 @@
     "get":
       "operationId": "getPlaylist"
       "summary": "Прочитать плейлист и его версию"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Доступно владельцу. Для скрытого, удалённого или отсутствующего плейлиста возвращается PLAYLIST_NOT_FOUND."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"playlist_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
       "responses":
@@ -2829,6 +2829,7 @@
           "format": "uuid"
         "title":
           "type": "string"
+          "minLength": 1
           "maxLength": 200
         "description":
           "type": "string"

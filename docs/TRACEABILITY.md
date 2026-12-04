@@ -11,7 +11,7 @@
 | 7 | Монорепозиторий | [Структура](PROJECT_STRUCTURE.md) | Workspaces | AC-19 |
 | 8 | Распределение данных и запрет серверного аудио | [Сервер](SERVER.md), [Модель](DATABASE_SERVER.md), [Загрузки](DOWNLOADS.md) | catalog, client storage | AC-06 |
 | 9 | Первый администратор, вход по паролю, приглашения и устройства | [Авторизация](AUTH.md), [API](API.md), [Офлайн-допуск](OFFLINE_MODE.md) | auth | AC-03,05,17 |
-| 10 | Общий каталог и личные области | [Правила](BUSINESS_RULES.md), [Социальное](SOCIAL.md) | catalog, collection. Чтение общего каталога проверяет [серверный тест](../apps/server/tests/login.rs). | AC-02 |
+| 10 | Общий каталог и личные области | [Правила](BUSINESS_RULES.md), [Социальное](SOCIAL.md) | catalog, collection. Общий каталог, изоляцию и создание плейлистов проверяют [серверные тесты](../apps/server/tests/login.rs). | AC-02 |
 | 11 | Синхронизация | [Синхронизация](SYNC.md) | sync, outbox | AC-04 |
 | 12 | Offline | [Офлайн](OFFLINE_MODE.md) | client projection/player | AC-05 |
 | 13 | Клиентские загрузки и права | [Загрузки](DOWNLOADS.md), [Провайдеры](MUSIC_PROVIDERS.md) | native downloads, providers | AC-06,20 |

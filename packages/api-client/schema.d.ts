@@ -561,13 +561,13 @@ export interface paths {
         };
         /**
          * Личные плейлисты
-         * @description Доступ в пределах описанного сценария.
+         * @description Возвращает активные плейлисты текущего аккаунта. Курсор привязан к владельцу.
          */
         get: operations["listPlaylists"];
         put?: never;
         /**
          * Создать плейлист с клиентским ID
-         * @description Доступ в пределах описанного сценария.
+         * @description Создаёт личный плейлист с начальной ревизией 1. Повтор исходного запроса с тем же ключом возвращает сохранённый результат.
          */
         post: operations["createPlaylist"];
         delete?: never;
@@ -585,7 +585,7 @@ export interface paths {
         };
         /**
          * Прочитать плейлист и его версию
-         * @description Доступ в пределах описанного сценария.
+         * @description Доступно владельцу. Для скрытого, удалённого или отсутствующего плейлиста возвращается PLAYLIST_NOT_FOUND.
          */
         get: operations["getPlaylist"];
         put?: never;

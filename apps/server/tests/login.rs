@@ -21,6 +21,135 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn creates_private_playlists_idempotently_and_rolls_back_without_a_receipt() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str();
+    let key = Uuid::new_v4();
+    let input = json!({"id": Uuid::new_v4(), "title": "Вечер", "description": "Для себя"});
+    let path = "/v1/me/playlists";
+
+    sqlx::query(
+        "CREATE TRIGGER fail_playlist_receipt BEFORE INSERT ON playlist_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        playlist_post(&router, owner, key, &input).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM playlists), (SELECT count(*) FROM change_log)",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0));
+    sqlx::query("DROP TRIGGER fail_playlist_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (first, retry) = tokio::join!(
+        playlist_post(&router, owner, key, &input),
+        playlist_post(&router, owner, key, &input)
+    );
+    assert_eq!(first, retry);
+    assert_eq!(first.0, StatusCode::CREATED);
+    assert_eq!(
+        first.1,
+        json!({"id": input["id"], "title": "Вечер", "description": "Для себя", "revision": 1, "item_count": 0})
+    );
+    let mut changed = input.clone();
+    changed["title"] = json!("Другое название");
+    let (status, error) = playlist_post(&router, owner, key, &changed).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "IDEMPOTENCY_MISMATCH");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM change_log WHERE audience_id IS NOT NULL AND kind = 'playlist'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(events, 1);
+
+    let detail = format!("{path}/{}", input["id"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::GET, &detail, Some(owner))
+            .await
+            .1,
+        first.1
+    );
+    let (status, error) = protected(&router, Method::GET, &detail, bob).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(error["code"], "PLAYLIST_NOT_FOUND");
+    assert_eq!(
+        protected(&router, Method::GET, path, bob).await.1["items"],
+        json!([])
+    );
+
+    let second = json!({"id": Uuid::new_v4(), "title": "Утро"});
+    assert_eq!(
+        playlist_post(&router, owner, Uuid::new_v4(), &second)
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    let (_, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?limit=1"),
+        Some(owner),
+    )
+    .await;
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let next = format!("{path}?cursor={cursor}");
+    let (_, result) = protected(&router, Method::GET, &next, Some(owner)).await;
+    assert_eq!(result["has_more"], false);
+    assert_ne!(page["items"][0]["id"], result["items"][0]["id"]);
+    assert_eq!(
+        protected(&router, Method::GET, &next, bob).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+async fn playlist_post(
+    router: &Router,
+    token: &str,
+    key: Uuid,
+    body: &Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::post("/v1/me/playlists")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header("Idempotency-Key", key.to_string())
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+    let result = router.clone().oneshot(request).await.unwrap();
+    let status = result.status();
+    let bytes = to_bytes(result.into_body(), 32768).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
 async fn searches_normalized_titles_credits_and_aliases() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
