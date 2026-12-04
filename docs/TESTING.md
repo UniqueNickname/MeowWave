@@ -14,3 +14,5 @@
 Хранить синтетические данные с заранее известной лицензией; интеграции по сети тестировать локальным stub и отдельно разрешённым contract smoke. При липком отказе фиксировать вход, сборку, target и request ID. Готовность проверяется по [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md).
 
 Контракт OpenAPI и актуальность типов проверяются командой `npm run check` в `packages/api-client` после `npm ci`. После правок `openapi.yaml` выполните там `npm run generate` и включите полученный `schema.d.ts` в тот же коммит.
+
+[Workflow проверок](../.github/workflows/checks.yml) запускает тесты сервера и пробу SQLite на Windows x64, Linux x64 и Linux ARM64. На Windows он проверяет контракт, запускает тесты Vue и собирает нативный клиент Tauri.
