@@ -7,6 +7,7 @@ use axum::{
     Json,
 };
 use sqlx::SqliteExecutor;
+use uuid::Uuid;
 
 use super::{
     login::{local_peer, token_hash, valid_token, AuthFailure, AuthState},
@@ -74,16 +75,30 @@ pub(super) async fn authenticate<'e>(
     .ok_or(AuthFailure::Expired)
 }
 
+pub(crate) struct ActiveAccount {
+    pub(crate) user_id: String,
+    pub(crate) device_id: String,
+}
+
 pub(crate) async fn require_active<'e>(
     database: impl SqliteExecutor<'e>,
     headers: &HeaderMap,
-) -> Result<String, AuthFailure> {
+) -> Result<ActiveAccount, AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let session = authenticate(database, headers, now).await?;
     if session.user.status != "active" {
         return Err(AuthFailure::Forbidden);
     }
-    Ok(session.user.id)
+    Ok(ActiveAccount {
+        user_id: session.user.id,
+        device_id: session.device_id,
+    })
+}
+
+pub(crate) fn idempotency_key(headers: &HeaderMap) -> Option<Uuid> {
+    let mut keys = headers.get_all("idempotency-key").iter();
+    let key = keys.next()?.to_str().ok()?.parse().ok()?;
+    keys.next().is_none().then_some(key)
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {

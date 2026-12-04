@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{
+    idempotency_key,
     login::{fresh_token, iso_time, local_peer, token_hash, AuthFailure, AuthState},
     now_ms,
     sealed_response::{open, seal},
@@ -135,12 +136,6 @@ pub(super) async fn create_invite(
     .await?;
     transaction.commit().await?;
     Ok(created(body))
-}
-
-fn idempotency_key(headers: &HeaderMap) -> Option<Uuid> {
-    let mut keys = headers.get_all("idempotency-key").iter();
-    let key = keys.next()?.to_str().ok()?.parse().ok()?;
-    keys.next().is_none().then_some(key)
 }
 
 fn created(body: Value) -> Response {

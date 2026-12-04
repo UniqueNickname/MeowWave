@@ -21,7 +21,7 @@ mod session;
 pub use login::auth_router;
 pub(crate) use login::{iso_time, local_peer, AuthFailure};
 pub(crate) use sealed_response::{open as open_sealed, seal};
-pub(crate) use session::require_active;
+pub(crate) use session::{idempotency_key, require_active};
 
 #[derive(serde::Serialize, sqlx::FromRow)]
 struct User {
@@ -146,7 +146,7 @@ fn valid_password(password: &str) -> bool {
     (12..=128).contains(&password.chars().count())
 }
 
-fn now_ms() -> Option<i64> {
+pub(crate) fn now_ms() -> Option<i64> {
     let duration = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(duration.as_millis()).ok()
 }

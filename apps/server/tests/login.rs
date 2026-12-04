@@ -21,6 +21,166 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn publishes_metadata_once_and_keeps_conflicting_versions_separate() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let key = Uuid::new_v4();
+    let studio = json!({
+        "title": "Cafe\u{0301} Live",
+        "artists": ["Гость", "主奏"],
+        "version_kind": "studio",
+        "duration_ms": 120000,
+        "external_ids": { "isrc": "USABC2500001" },
+        "provenance": "embedded_tags"
+    });
+    let (left, right) = tokio::join!(
+        propose(&router, Some(token), key, &studio),
+        propose(&router, Some(token), key, &studio)
+    );
+    assert_eq!(left.0, StatusCode::CREATED);
+    assert_eq!(left, right);
+    let published = left.1;
+    assert_eq!(published["title"], studio["title"]);
+    assert_eq!(published["artists"][0]["name"], "Гость");
+    assert_eq!(published["artists"][1]["name"], "主奏");
+    assert!(published.get("provenance").is_none());
+    assert!(published.get("external_ids").is_none());
+
+    let mut live = studio.clone();
+    live["version_kind"] = json!("live");
+    let (status, error) = propose(&router, Some(token), key, &live).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "IDEMPOTENCY_MISMATCH");
+    let (status, other) = propose(&router, Some(token), Uuid::new_v4(), &live).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_ne!(other["id"], published["id"]);
+
+    let evidence: Vec<(String, String, f64)> = sqlx::query_as(
+        "SELECT field, origin, confidence FROM metadata_evidence WHERE entity_id = ? ORDER BY field",
+    ).bind(published["id"].as_str().unwrap()).fetch_all(&database).await.unwrap();
+    assert_eq!(
+        evidence
+            .iter()
+            .map(|(field, _, _)| field.as_str())
+            .collect::<Vec<_>>(),
+        ["artists", "duration_ms", "isrc", "title", "version_kind"]
+    );
+    assert!(evidence
+        .iter()
+        .all(|(_, origin, confidence)| origin == "embedded_tags" && *confidence == 0.0));
+
+    // The operation result remains replayable even after the canonical metadata changes.
+    sqlx::query("UPDATE recordings SET title = 'Corrected' WHERE id = ?")
+        .bind(published["id"].as_str().unwrap())
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        propose(&router, Some(token), key, &studio).await,
+        (StatusCode::CREATED, published)
+    );
+    let (_, catalog) = protected(&router, Method::GET, "/v1/catalog/recordings", Some(token)).await;
+    assert_eq!(catalog["items"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn rejects_inactive_and_invalid_proposals_and_rolls_back_partial_writes() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let key = Uuid::new_v4();
+    let entry = json!({"title": "Track", "artists": ["Artist"], "version_kind": "original", "provenance": "manual"});
+    assert_eq!(
+        propose(&router, None, key, &entry).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut invalid = entry.clone();
+    invalid["external_ids"] = json!({"url": "https://example.test"});
+    assert_eq!(
+        propose(&router, Some(token), key, &invalid).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query("UPDATE users SET status = 'must_change_password'")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        propose(&router, Some(token), key, &entry).await.0,
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE users SET status = 'active'")
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_receipt BEFORE INSERT ON recording_receipts
+         BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        propose(&router, Some(token), key, &entry).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM recordings), (SELECT count(*) FROM artists),
+                (SELECT count(*) FROM metadata_evidence)",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 0));
+    sqlx::query("DROP TRIGGER reject_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        propose(&router, Some(token), key, &entry).await.0,
+        StatusCode::CREATED
+    );
+}
+
+async fn propose(
+    router: &Router,
+    token: Option<&str>,
+    key: Uuid,
+    body: &Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::post("/v1/catalog/recordings")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("Idempotency-Key", key.to_string());
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let mut request = request.body(Body::from(body.to_string())).unwrap();
+    request
+        .extensions_mut()
+        .insert(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 32768).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
 async fn reads_the_shared_recording_catalog_and_follows_merged_ids() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

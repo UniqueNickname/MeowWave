@@ -1,0 +1,228 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{rejection::JsonRejection, ConnectInfo, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use sqlx::{QueryBuilder, SqliteConnection};
+use uuid::Uuid;
+
+use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
+
+use super::{search_key, Catalog, RecordingRow, Track, SELECT_TRACK};
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct MetadataProposal {
+    title: String,
+    artists: Vec<String>,
+    duration_ms: Option<i64>,
+    version_kind: String,
+    external_ids: Option<ExternalIds>,
+    provenance: Provenance,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalIds {
+    mbid: Option<Uuid>,
+    isrc: Option<String>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Provenance {
+    Manual,
+    EmbeddedTags,
+    NeutralExport,
+}
+
+impl Provenance {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::EmbeddedTags => "embedded_tags",
+            Self::NeutralExport => "neutral_export",
+        }
+    }
+}
+
+impl MetadataProposal {
+    fn is_valid(&self) -> bool {
+        valid_label(&self.title, 300)
+            && (1..=20).contains(&self.artists.len())
+            && self.artists.iter().all(|artist| valid_label(artist, 128))
+            && self.duration_ms.is_none_or(|duration| duration > 0)
+            && valid_label(&self.version_kind, 64)
+            && self
+                .external_ids
+                .as_ref()
+                .and_then(|ids| ids.isrc.as_deref())
+                .is_none_or(valid_isrc)
+    }
+}
+
+fn valid_label(value: &str, max_chars: usize) -> bool {
+    !value.trim().is_empty()
+        && value.chars().count() <= max_chars
+        && !value.chars().any(char::is_control)
+}
+
+fn valid_isrc(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 12
+        && bytes[..2].iter().all(u8::is_ascii_uppercase)
+        && bytes[2..5]
+            .iter()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+        && bytes[5..].iter().all(u8::is_ascii_digit)
+}
+
+pub(super) async fn propose_recording(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    input: Result<Json<MetadataProposal>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let request_id = idempotency_key(&headers)
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    let Json(proposal) = input.map_err(|_| AuthFailure::Validation)?;
+    if !proposal.is_valid() {
+        return Err(AuthFailure::Validation);
+    }
+    let digest =
+        Sha256::digest(serde_json::to_vec(&proposal).map_err(|_| AuthFailure::Unavailable)?);
+
+    let mut transaction = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
+        "SELECT digest, response FROM recording_receipts WHERE user_id = ? AND device_id = ? AND request_id = ?",
+    )
+    .bind(&account.user_id)
+    .bind(&account.device_id)
+    .bind(&request_id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if let Some((saved_digest, response)) = receipt {
+        if saved_digest != digest.as_slice() {
+            return Err(AuthFailure::Conflict);
+        }
+        let body = serde_json::from_str(&response).map_err(|_| AuthFailure::Unavailable)?;
+        transaction.commit().await?;
+        return Ok(created(body));
+    }
+
+    let id = Uuid::new_v4().to_string();
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    insert_recording(&mut transaction, &id, &proposal, now).await?;
+    let mut select = QueryBuilder::new(SELECT_TRACK);
+    select.push(" WHERE r.id = ").push_bind(&id);
+    let row = select
+        .build_query_as::<RecordingRow>()
+        .fetch_one(&mut *transaction)
+        .await?;
+    let body = serde_json::to_value(Track::try_from(row)?).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query(
+        "INSERT INTO recording_receipts (user_id, device_id, request_id, recording_id, digest, response)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(account.user_id)
+    .bind(account.device_id)
+    .bind(request_id)
+    .bind(id)
+    .bind(digest.as_slice())
+    .bind(body.to_string())
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(created(body))
+}
+
+async fn insert_recording(
+    database: &mut SqliteConnection,
+    id: &str,
+    proposal: &MetadataProposal,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, added_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, 1)",
+    )
+    .bind(id)
+    .bind(&proposal.title)
+    .bind(search_key(&proposal.title))
+    .bind(proposal.duration_ms)
+    .bind(&proposal.version_kind)
+    .bind(now)
+    .execute(&mut *database)
+    .await?;
+    for (position, name) in (1_i64..).zip(&proposal.artists) {
+        // A shared name alone is insufficient to identify an artist.
+        let artist_id = Uuid::new_v4().to_string();
+        sqlx::query("INSERT INTO artists (id, name, sort_key, created_at) VALUES (?, ?, ?, ?)")
+            .bind(&artist_id)
+            .bind(name)
+            .bind(search_key(name))
+            .bind(now)
+            .execute(&mut *database)
+            .await?;
+        sqlx::query("INSERT INTO recording_credits VALUES (?, ?, ?, 'credited')")
+            .bind(id)
+            .bind(position)
+            .bind(artist_id)
+            .execute(&mut *database)
+            .await?;
+    }
+
+    let ids = proposal.external_ids.as_ref();
+    for (field, value) in [
+        ("title", Some(json!(proposal.title))),
+        ("artists", Some(json!(proposal.artists))),
+        ("version_kind", Some(json!(proposal.version_kind))),
+        (
+            "duration_ms",
+            proposal.duration_ms.map(|value| json!(value)),
+        ),
+        (
+            "isrc",
+            ids.and_then(|ids| ids.isrc.as_ref())
+                .map(|value| json!(value)),
+        ),
+        (
+            "mbid",
+            ids.and_then(|ids| ids.mbid).map(|value| json!(value)),
+        ),
+    ] {
+        if let Some(value) = value {
+            sqlx::query(
+                "INSERT INTO metadata_evidence (id, kind, entity_id, field, value, origin, confidence, observed_at)
+                 VALUES (?, 'recording', ?, ?, ?, ?, 0, ?)",
+            )
+            .bind(Uuid::new_v4().to_string())
+            .bind(id)
+            .bind(field)
+            .bind(value.to_string())
+            .bind(proposal.provenance.as_str())
+            .bind(now)
+            .execute(&mut *database)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+fn created(body: Value) -> Response {
+    (
+        StatusCode::CREATED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(body),
+    )
+        .into_response()
+}

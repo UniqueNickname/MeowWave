@@ -3,7 +3,7 @@ use std::{net::SocketAddr, sync::Arc};
 use axum::{
     extract::{
         rejection::{PathRejection, QueryRejection},
-        ConnectInfo, Path, Query, State,
+        ConnectInfo, DefaultBodyLimit, Path, Query, State,
     },
     http::{header, HeaderMap},
     response::{IntoResponse, Response},
@@ -12,11 +12,15 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::XChaCha20Poly1305;
+use icu_casemap::CaseMapper;
+use icu_normalizer::ComposingNormalizer;
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
+
+mod proposals;
 
 const SELECT_TRACK: &str = "
     SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at,
@@ -43,8 +47,12 @@ struct Catalog {
 
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
     Router::new()
-        .route("/v1/catalog/recordings", get(list_recordings))
+        .route(
+            "/v1/catalog/recordings",
+            get(list_recordings).post(proposals::propose_recording),
+        )
         .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .layer(DefaultBodyLimit::max(48 * 1024))
         .with_state(Arc::new(Catalog {
             database,
             cursor_cipher,
@@ -167,8 +175,8 @@ async fn list_recordings(
     }
 
     let mut transaction = catalog.database.begin().await?;
-    let user_id = require_active(&mut *transaction, &headers).await?;
-    let context = query.sort.cursor_context(&user_id);
+    let account = require_active(&mut *transaction, &headers).await?;
+    let context = query.sort.cursor_context(&account.user_id);
     let mut select = QueryBuilder::new(SELECT_TRACK);
     select.push(" WHERE r.merged_to IS NULL");
     if let Some(cursor) = query.cursor {
@@ -221,6 +229,17 @@ async fn list_recordings(
         }),
     )
         .into_response())
+}
+
+fn search_key(value: &str) -> String {
+    let normalizer = ComposingNormalizer::new_nfkc();
+    let normalized = normalizer.normalize(value);
+    let folded = CaseMapper::new().fold_string(&normalized);
+    normalizer
+        .normalize(&folded)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 async fn get_recording(

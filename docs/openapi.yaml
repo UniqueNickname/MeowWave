@@ -394,7 +394,7 @@
     "post":
       "operationId": "proposeRecording"
       "summary": "Добавление или сопоставление метаданных записи"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Добавляет отдельно заявленную версию записи. ISRC и MBID сохраняются как неподтверждённые сведения. Повтор с исходным ключом идемпотентности возвращает исходный ответ. Максимальный размер тела 48 КиБ."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":
@@ -2721,21 +2721,36 @@
       "properties":
         "title":
           "type": "string"
+          "minLength": 1
           "maxLength": 300
         "artists":
           "type": "array"
           "items":
             "type": "string"
+            "minLength": 1
+            "maxLength": 128
+          "minItems": 1
           "maxItems": 20
         "duration_ms":
           "type": "integer"
+          "minimum": 1
         "version_kind":
           "type": "string"
+          "minLength": 1
+          "maxLength": 64
         "external_ids":
           "type": "object"
-          "additionalProperties": true
+          "additionalProperties": false
+          "properties":
+            "mbid":
+              "type": "string"
+              "format": "uuid"
+            "isrc":
+              "type": "string"
+              "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "provenance":
           "type": "string"
+          "enum": ["manual","embedded_tags","neutral_export"]
       "required": ["title","artists","version_kind","provenance"]
     "Preferences":
       "type": "object"

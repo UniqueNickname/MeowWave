@@ -263,7 +263,7 @@ export interface paths {
         put?: never;
         /**
          * Добавление или сопоставление метаданных записи
-         * @description Доступ в пределах описанного сценария.
+         * @description Добавляет отдельно заявленную версию записи. ISRC и MBID сохраняются как неподтверждённые сведения. Повтор с исходным ключом идемпотентности возвращает исходный ответ. Максимальный размер тела 48 КиБ.
          */
         post: operations["proposeRecording"];
         delete?: never;
@@ -1495,9 +1495,12 @@ export interface components {
             duration_ms?: number;
             version_kind: string;
             external_ids?: {
-                [key: string]: unknown;
+                /** Format: uuid */
+                mbid?: string;
+                isrc?: string;
             };
-            provenance: string;
+            /** @enum {string} */
+            provenance: "manual" | "embedded_tags" | "neutral_export";
         };
         Preferences: {
             version: number;
