@@ -5,6 +5,7 @@
   --color-elevated: Canvas;
   --color-field: Field;
   --color-hover: ButtonFace;
+  --color-selected: ButtonFace;
   --color-border: GrayText;
   --color-panel-border: GrayText;
   --color-text-primary: CanvasText;
@@ -16,6 +17,7 @@
   --color-error: CanvasText;
   --fill-accent: Highlight;
   --fill-atmosphere: none;
+  --fill-workspace-header: none;
   --shadow-accent: none;
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -31,27 +33,31 @@
 
 @supports (color: light-dark(black, white)) {
   :root {
-    --color-background: light-dark(#f5f2fb, #141420);
-    --color-surface: light-dark(#fdfaff, #1a1b29);
-    --color-elevated: light-dark(#fff, #212231);
-    --color-field: light-dark(#fbf8ff, #2a2a3a);
-    --color-hover: light-dark(#eee6fa, #313043);
-    --color-border: light-dark(#d5c9e6, #444457);
-    --color-panel-border: light-dark(#ded3ec, #2d2e40);
-    --color-text-primary: light-dark(#242039, #f8f6ff);
-    --color-text-secondary: light-dark(#4e4565, #cdcade);
-    --color-text-muted: light-dark(#625874, #a6a4bb);
-    --color-accent: light-dark(#65429e, #dfbcff);
+    --color-background: light-dark(#e8f3e5, #13131d);
+    --color-surface: light-dark(#f5faf3, #191923);
+    --color-elevated: light-dark(#fcfefb, #21212e);
+    --color-field: light-dark(#eaf2e7, #272737);
+    --color-hover: light-dark(#e1eedc, #313043);
+    --color-selected: light-dark(#dcefd6, #303045);
+    --color-border: light-dark(#b4c9ad, #444457);
+    --color-panel-border: light-dark(#d4e5cf, #292a3a);
+    --color-text-primary: light-dark(#18291a, #f8f6ff);
+    --color-text-secondary: light-dark(#3e5541, #cdcade);
+    --color-text-muted: light-dark(#4f6651, #a6a4bb);
+    --color-accent: light-dark(#1d632a, #dfbcff);
     --color-on-accent: light-dark(#fff, #251835);
-    --color-focus: light-dark(#784dbb, #d6adff);
+    --color-focus: light-dark(#2b7838, #d6adff);
     --color-error: light-dark(#9e324f, #ffbad1);
-    --fill-accent: linear-gradient(160deg, light-dark(#784db4, #e1c5ff), light-dark(#59328e, #bd9af6));
+    --fill-accent: linear-gradient(160deg, light-dark(#2c7734, #e1c5ff), light-dark(#185624, #bd9af6));
     --fill-atmosphere:
-      radial-gradient(ellipse at 9% 12%, light-dark(#dbc4f5b0, #62478c70), transparent 39%),
-      radial-gradient(ellipse at 85% 22%, light-dark(#dae4fb, #354a7264), transparent 40%),
-      radial-gradient(ellipse at 8% 83%, light-dark(#e1e7fc, #34497165), transparent 38%),
-      radial-gradient(ellipse at 72% 95%, light-dark(#ead8fa, #5c407858), transparent 36%);
-    --shadow-accent: 0 0.45rem 1.4rem light-dark(#5f369436, #bb92fc40);
+      radial-gradient(ellipse at 9% 12%, light-dark(#c5e0b9, #62478c70), transparent 39%),
+      radial-gradient(ellipse at 85% 22%, light-dark(#f5f8db, #354a7264), transparent 40%),
+      radial-gradient(ellipse at 72% 95%, light-dark(#d9eecb, #5c407858), transparent 36%);
+    --fill-workspace-header:
+      radial-gradient(ellipse at 87% 15%, light-dark(#b9d6a4, #544736), transparent 58%),
+      radial-gradient(ellipse at 34% 0%, light-dark(#e5f1d9, #254a52), transparent 73%),
+      linear-gradient(115deg, light-dark(#f4f9ee, #1d2730), light-dark(#dcead4, #202c33));
+    --shadow-accent: 0 0.45rem 1.4rem light-dark(#31783b35, #bb92fc40);
   }
 }
 

@@ -25,7 +25,7 @@ const { busy, errorKey } = session
       <div class="current"><House :size="18" aria-hidden="true" /> {{ t('home') }}</div>
     </aside>
     <main class="main">
-      <h1>{{ t('home') }}</h1>
+      <header class="workspace-heading"><h1>{{ t('home') }}</h1></header>
       <div class="empty">
         <div class="empty-icon"><Music2 :size="34" aria-hidden="true" /></div>
         <h2>{{ t('libraryUnavailable') }}</h2>
@@ -65,9 +65,19 @@ const { busy, errorKey } = session
   min-inline-size: 0;
   padding: var(--space-md);
 }
-.main { display: flex; flex-direction: column; background: var(--fill-atmosphere) var(--color-surface); padding: clamp(1rem, 3vw, 2rem); }
+.main {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--color-elevated);
+}
+.workspace-heading {
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--fill-workspace-header) var(--color-surface);
+  border-block-end: 1px solid var(--color-panel-border);
+}
 .library h2, .profile h2 { font-size: 1rem; margin-block: 0 var(--space-md); }
-.current { min-block-size: var(--control-size); border-radius: var(--radius-control); background: var(--color-field); color: var(--color-accent); padding-inline: var(--space-sm); }
+.current { min-block-size: var(--control-size); border-radius: var(--radius-control); background: var(--color-selected); color: var(--color-accent); padding-inline: var(--space-sm); }
 h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -0.035em; }
 .empty { display: grid; flex: 1; align-content: center; justify-items: center; text-align: center; padding: var(--space-lg); }
 .empty h2 { color: var(--color-text-secondary); font-size: 1.1rem; }
