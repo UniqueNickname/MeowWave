@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use serde::de::DeserializeOwned;
 use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection, Transaction};
 
@@ -7,20 +5,16 @@ use super::{
     AuthClient, AuthError, ItemsPage, Playlist, PlaylistContents, PlaylistItem, PlaylistPage, Uuid,
     PAGE_SIZE,
 };
-use crate::auth::{sync_snapshot::profile_path, Session, Status};
+use crate::auth::{sync_snapshot::profile_path, Session};
 
 const PREFIX: &str = "cache:";
-const VERIFIED_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 pub(super) fn is_local(cursor: Option<&str>) -> bool {
     cursor.is_some_and(|cursor| cursor.starts_with(PREFIX))
 }
 
 pub(super) fn can_fallback<T>(result: &Result<T, AuthError>) -> bool {
-    matches!(
-        result,
-        Err(AuthError::ServerUnreachable | AuthError::ServiceUnavailable)
-    )
+    result.as_ref().is_err_and(|error| error.is_unavailable())
 }
 
 pub(super) async fn list(
@@ -105,12 +99,12 @@ pub(super) async fn items(
 }
 
 async fn open(state: &AuthClient, session: &Session) -> Result<SqliteConnection, AuthError> {
-    if !matches!(session.user.status, Status::Active)
-        || !session
-            .verified_at
-            .is_some_and(|time| time.elapsed() < VERIFIED_WINDOW)
-    {
-        return Err(AuthError::ServerUnreachable);
+    if !session.can_read_offline() {
+        return Err(if session.offline.is_some() {
+            AuthError::AuthSessionExpired
+        } else {
+            AuthError::ServerUnreachable
+        });
     }
     let path = profile_path(&state.data_root, &session.origin, session.user.id);
     if !path
@@ -182,10 +176,10 @@ fn storage_error(_: sqlx::Error) -> AuthError {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
-    use crate::auth::{Role, User};
+    use crate::auth::{offline::tests::signed_grant, OfflineAccess, Role, Status, User};
     use zeroize::Zeroizing;
 
     #[test]
@@ -206,8 +200,15 @@ mod tests {
                     status: Status::Active,
                     version: 1,
                 },
-                verified_at: Some(Instant::now()),
+                offline: None,
             };
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let grant = signed_grant(session.user.id, session.device, now, now + 60, 1);
+            session.offline =
+                OfflineAccess::from_reply(None, Some(grant), session.user.id, session.device);
             let path = profile_path(&state.data_root, &session.origin, session.user.id);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let mut database = SqliteConnection::connect_with(
@@ -266,9 +267,9 @@ mod tests {
                     .err(),
                 Some(AuthError::SyncConflict)
             );
-            session.verified_at = None;
+            let offline = session.offline.take();
             assert!(list(&state, &session, None).await.is_err());
-            session.verified_at = Some(Instant::now());
+            session.offline = offline;
             session.user.id = Uuid::new_v4();
             assert!(list(&state, &session, None).await.is_err());
             assert!(!can_fallback::<()>(&Err(AuthError::AuthForbidden)));

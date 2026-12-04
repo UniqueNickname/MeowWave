@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use reqwest::{redirect::Policy, Client, RequestBuilder, Response, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize};
@@ -94,12 +94,11 @@ impl Session {
             }
             result => result,
         };
-        match result {
-            Ok(_) => self.verified_at = Some(Instant::now()),
-            Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden) => {
-                self.verified_at = None
-            }
-            _ => {}
+        if matches!(
+            result,
+            Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden)
+        ) {
+            self.revoke_offline(&state.data_root)?;
         }
         result
     }

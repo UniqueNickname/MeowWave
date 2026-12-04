@@ -12,6 +12,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+base64 = "0.22"
+ed25519-dalek = "3"
 icu_casemap = "2"
 icu_normalizer = "2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }

@@ -1,7 +1,6 @@
 use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
 };
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +13,7 @@ mod api;
 pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
+mod offline;
 pub(crate) mod playlists;
 pub(crate) mod sync_snapshot;
 #[cfg(windows)]
@@ -35,6 +35,7 @@ mod vault {
 }
 
 use api::{endpoint, send_empty, send_json, server_url, valid_token};
+use offline::OfflineAccess;
 use reqwest::{Client, Url};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -59,6 +60,12 @@ pub(crate) enum AuthError {
     SavedSessionUnreadable,
     #[cfg(windows)]
     CredentialStorageUnavailable,
+}
+
+impl AuthError {
+    fn is_unavailable(self) -> bool {
+        matches!(self, Self::ServerUnreachable | Self::ServiceUnavailable)
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -115,6 +122,7 @@ struct SessionReply {
     user: User,
     access_token: String,
     refresh_token: String,
+    offline_grant: Option<String>,
 }
 
 #[cfg_attr(windows, derive(Deserialize, Serialize))]
@@ -125,8 +133,8 @@ struct Session {
     refresh: Zeroizing<String>,
     pending_refresh: Option<Uuid>,
     user: User,
-    #[cfg_attr(windows, serde(skip))]
-    verified_at: Option<Instant>,
+    #[cfg_attr(windows, serde(default, skip_serializing_if = "Option::is_none"))]
+    offline: Option<OfflineAccess>,
 }
 
 pub(crate) struct AuthClient {
@@ -191,17 +199,9 @@ impl AuthClient {
         };
         let tokens: SessionReply =
             send_json(self.http.post(endpoint(&origin, route)?).json(&body)).await?;
-        let (access, refresh, user) = split_session(tokens)?;
-        let session = Session {
-            origin,
-            device,
-            access,
-            refresh,
-            pending_refresh: None,
-            user: user.clone(),
-            verified_at: Some(Instant::now()),
-        };
+        let session = tokens.into_session(origin, device, None)?;
         vault::save(&self.data_root, &session)?;
+        let user = session.user.clone();
         *current = Some(session);
         Ok(user)
     }
@@ -217,7 +217,19 @@ impl AuthClient {
         };
         match session.profile(&self.http, &self.data_root).await {
             Ok(user) => Ok(Some(user)),
+            Err(error) if error.is_unavailable() && session.can_read_offline() => {
+                Ok(Some(session.user.clone()))
+            }
             Err(AuthError::AuthSessionExpired) => {
+                vault::clear(&self.data_root)?;
+                *current = None;
+                Ok(None)
+            }
+            Err(AuthError::AuthForbidden) => {
+                session.revoke_offline(&self.data_root)?;
+                Err(AuthError::AuthForbidden)
+            }
+            Err(error) if error.is_unavailable() && session.offline.is_some() => {
                 vault::clear(&self.data_root)?;
                 *current = None;
                 Ok(None)
@@ -231,18 +243,33 @@ impl AuthClient {
         let Some(session) = current.as_mut() else {
             return Ok(());
         };
-        match session.logout(&self.http, &self.data_root).await {
-            Ok(()) | Err(AuthError::AuthSessionExpired) => {
-                vault::clear(&self.data_root)?;
-                *current = None;
-                Ok(())
+        if let Err(error) = session.logout(&self.http, &self.data_root).await {
+            if error != AuthError::AuthSessionExpired && !error.is_unavailable() {
+                return Err(error);
             }
-            Err(error) => Err(error),
         }
+        vault::clear(&self.data_root)?;
+        *current = None;
+        Ok(())
     }
 }
 
 impl Session {
+    fn can_read_offline(&self) -> bool {
+        matches!(self.user.status, Status::Active)
+            && self
+                .offline
+                .as_ref()
+                .is_some_and(|offline| offline.allows_now(self.user.id, self.device))
+    }
+
+    fn revoke_offline(&mut self, data_root: &Path) -> Result<(), AuthError> {
+        if self.offline.as_mut().is_some_and(OfflineAccess::revoke) {
+            vault::save(data_root, self)?;
+        }
+        Ok(())
+    }
+
     async fn profile(&mut self, http: &Client, data_root: &Path) -> Result<User, AuthError> {
         let url = endpoint(&self.origin, "v1/me")?;
         let user: User = match send_json(http.get(url).bearer_auth(self.access.as_str())).await {
@@ -255,9 +282,18 @@ impl Session {
         if self.user.id != user.id {
             return Err(AuthError::UnexpectedResponse);
         }
-        self.user = user.clone();
-        self.verified_at = Some(Instant::now());
-        Ok(user)
+        self.user = user;
+        if !matches!(self.user.status, Status::Active) {
+            self.revoke_offline(data_root)?;
+        } else if self.offline.is_none() {
+            // Upgrade sessions saved before the client stored offline grants.
+            if let Err(error) = self.rotate(http, data_root).await {
+                if !error.is_unavailable() {
+                    return Err(error);
+                }
+            }
+        }
+        Ok(self.user.clone())
     }
 
     async fn logout(&mut self, http: &Client, data_root: &Path) -> Result<(), AuthError> {
@@ -291,34 +327,40 @@ impl Session {
                     "device_id": self.device,
                     "request_id": request_id,
                 }));
-        let (access, refresh, user) = split_session(send_json(request).await?)?;
-        if self.user.id != user.id {
+        let reply: SessionReply = send_json(request).await?;
+        if self.user.id != reply.user.id {
             return Err(AuthError::UnexpectedResponse);
         }
-        let next = Session {
-            origin: self.origin.clone(),
-            device: self.device,
-            access,
-            refresh,
-            user,
-            verified_at: Some(Instant::now()),
-            pending_refresh: None,
-        };
+        let next = reply.into_session(self.origin.clone(), self.device, self.offline.as_ref())?;
         vault::save(data_root, &next)?;
         *self = next;
         Ok(())
     }
 }
 
-fn split_session(
-    reply: SessionReply,
-) -> Result<(Zeroizing<String>, Zeroizing<String>, User), AuthError> {
-    let access = Zeroizing::new(reply.access_token);
-    let refresh = Zeroizing::new(reply.refresh_token);
-    if !valid_token(&access) || !valid_token(&refresh) {
-        return Err(AuthError::UnexpectedResponse);
+impl SessionReply {
+    fn into_session(
+        self,
+        origin: Url,
+        device: Uuid,
+        previous: Option<&OfflineAccess>,
+    ) -> Result<Session, AuthError> {
+        let access = Zeroizing::new(self.access_token);
+        let refresh = Zeroizing::new(self.refresh_token);
+        if !valid_token(&access) || !valid_token(&refresh) {
+            return Err(AuthError::UnexpectedResponse);
+        }
+        let offline = OfflineAccess::from_reply(previous, self.offline_grant, self.user.id, device);
+        Ok(Session {
+            origin,
+            device,
+            access,
+            refresh,
+            pending_refresh: None,
+            user: self.user,
+            offline,
+        })
     }
-    Ok((access, refresh, reply.user))
 }
 
 #[tauri::command]
@@ -342,6 +384,61 @@ pub(crate) async fn auth_logout(state: State<'_, AuthClient>) -> Result<(), Auth
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use std::{
+        net::TcpListener,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    #[test]
+    fn windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let root = directory.path();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let origin =
+                server_url(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+            drop(listener);
+            let (account, device) = (Uuid::new_v4(), Uuid::new_v4());
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let session = |start, expiry| {
+                SessionReply {
+                    user: User {
+                        id: account,
+                        username: "test".into(),
+                        role: Role::User,
+                        status: Status::Active,
+                        version: 1,
+                    },
+                    access_token: "x".repeat(43),
+                    refresh_token: "y".repeat(43),
+                    offline_grant: Some(offline::tests::signed_grant(
+                        account, device, start, expiry, 1,
+                    )),
+                }
+                .into_session(origin.clone(), device, None)
+                .unwrap()
+            };
+
+            vault::save(root, &session(now, now + 60)).unwrap();
+            let client = AuthClient::new(root.to_owned()).unwrap();
+            assert_eq!(client.profile().await.unwrap().unwrap().id, account);
+            client.logout().await.unwrap();
+            assert!(AuthClient::new(root.to_owned())
+                .unwrap()
+                .profile()
+                .await
+                .unwrap()
+                .is_none());
+
+            vault::save(root, &session(now - 60, now - 1)).unwrap();
+            let client = AuthClient::new(root.to_owned()).unwrap();
+            assert!(client.profile().await.unwrap().is_none());
+            assert!(vault::load(root).unwrap().is_none());
+        });
+    }
 
     #[test]
     fn windows_vault_encrypts_and_restores_the_session_and_pending_refresh() {
@@ -354,7 +451,7 @@ mod tests {
             access: Zeroizing::new("x".repeat(43)),
             refresh: Zeroizing::new(refresh.to_owned()),
             pending_refresh: Some(Uuid::new_v4()),
-            verified_at: Some(Instant::now()),
+            offline: None,
             user: User {
                 id: Uuid::new_v4(),
                 username: "test listener".to_owned(),
@@ -374,7 +471,7 @@ mod tests {
         assert_eq!(restored.refresh.as_str(), refresh);
         assert_eq!(restored.user.id, session.user.id);
         assert_eq!(restored.pending_refresh, session.pending_refresh);
-        assert!(restored.verified_at.is_none());
+        assert!(restored.offline.is_none());
         vault::clear(directory.path()).unwrap();
         assert!(vault::load(directory.path()).unwrap().is_none());
         std::fs::write(
