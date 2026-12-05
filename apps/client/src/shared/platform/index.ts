@@ -7,6 +7,7 @@ export {
   readAccountDevices, revokeAccountDevice,
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
+export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
 export { createPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 export { type PlaylistRemovalConflict, readPlaylistRemovalConflicts, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 

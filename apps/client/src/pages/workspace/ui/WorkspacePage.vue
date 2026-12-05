@@ -24,7 +24,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
 const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -247,11 +247,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :cached="cachedCatalog"
           :loading="loading"
           :error="error"
+          :like-saving="likeSaving"
+          :likes-pending="likesPending"
+          :like-error="likeError"
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"
           @add-to-playlist="pickPlaylist"
+          @toggle-like="toggleLike"
         />
       </template>
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">

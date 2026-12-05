@@ -6,6 +6,7 @@ import { LogOut } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AccountDevices } from '../../../features/manage-devices'
+import { LikeConflicts } from '../../../features/review-like-conflicts'
 import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
@@ -34,7 +35,7 @@ async function updateSnapshot() {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : error
     switch (code) {
       case 'RATE_LIMIT_EXCEEDED': snapshotError.value = 'authRateLimit'; break
-      case 'OUTBOX_CONFLICT': snapshotError.value = 'syncPlaylistConflict'; break
+      case 'OUTBOX_CONFLICT': snapshotError.value = 'syncChangesConflict'; break
       case 'SNAPSHOT_TOO_LARGE': snapshotError.value = 'syncSnapshotTooLarge'; break
       case 'SYNC_STORAGE_UNAVAILABLE': snapshotError.value = 'syncSnapshotStorage'; break
       default: snapshotError.value = 'syncSnapshotFailed'
@@ -69,6 +70,7 @@ async function updateSnapshot() {
         {{ t(snapshotError) }}
       </p>
       <PlaylistRemovalConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
+      <LikeConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
     </section>
     <p v-if="errorKey" role="alert" :class="$style.error">
       {{ t(errorKey) }}

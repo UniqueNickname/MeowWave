@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
 import { createAppI18n } from '../src/shared/i18n'
@@ -48,6 +48,7 @@ beforeEach(async () => {
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'playlist_removal_conflicts') return []
+    if (command === 'like_conflicts') return []
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
         ? { items: [android], current_device_id: windows.id, next_cursor: null }
@@ -84,6 +85,26 @@ async function signIn() {
 }
 
 describe('account screen', () => {
+  it('reviews a like conflict against the displayed revision', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let resolved = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'like_conflicts') return resolved ? [] : [{
+        recording_id: recording.recording.id, title: 'Moonlit Signal', active: true, current_active: false, current_revision: 4,
+      }]
+      if (command === 'resolve_like') { resolved = true; return null }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="like-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector(review)?.textContent).toContain('Server: not liked')
+    mount.querySelector<HTMLButtonElement>(`${review} button`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_like', { recordingId: recording.recording.id, revision: 4 })
+  })
+
   it('lets the user confirm a conflicted removal against the displayed revision', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let resolved = false
@@ -587,6 +608,42 @@ describe('shared catalog', () => {
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
+  })
+
+  it('queues an offline like and removes it from the liked list when unliked', async () => {
+    const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => { connectivity.mockRestore() })
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let liked = false
+    let edited = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') {
+        const view = (args as { view: { kind: string } }).view
+        const item = { ...recording, recording: { ...recording.recording, like: { active: liked, pending: liked, conflict: false } } }
+        return { items: view.kind === 'liked' && !liked ? [] : [item], next_cursor: null, cached: true, likes_pending: view.kind === 'liked' && edited }
+      }
+      if (command === 'set_liked') {
+        liked = (args as { active: boolean }).active
+        edited = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const heart = '[aria-label="Like Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(heart)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(heart)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
+    expect(mount.querySelector('main')?.textContent).toContain('Waiting to sync')
+    expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: true }))
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await nextTick()
+    await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
+    mount.querySelector<HTMLButtonElement>(heart)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
+    expect(mount.querySelector('main')?.textContent).toContain('Like changes are waiting to sync.')
+    expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: false }))
+    expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
   })
 
   it('opens liked tracks from the compact and expanded library', async () => {

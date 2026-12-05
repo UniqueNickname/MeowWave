@@ -100,6 +100,14 @@ pub(crate) async fn like_conflicts(
 ) -> Result<Vec<LikeConflict>, AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let path =
+        super::sync_snapshot::profile_path(&state.data_root, &session.origin, session.user.id);
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(Vec::new());
+    }
     let mut database = open_offline_database(&state, session).await?;
     read_conflicts(&mut database).await
 }

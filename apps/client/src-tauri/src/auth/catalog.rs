@@ -1,6 +1,6 @@
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
-use sqlx::Connection;
+use sqlx::{Connection, SqliteConnection};
 use tauri::State;
 use uuid::Uuid;
 
@@ -12,6 +12,27 @@ use super::{
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
 const LOCAL_PREFIX: &str = "catalog-cache:";
+macro_rules! ranked_likes {
+    ($select:literal) => {
+        concat!("WITH RECURSIVE linked(source, id, active, changed_at, local_seq) AS (
+    SELECT entity_id, entity_id, json_extract(payload, '$.active'),
+           unixepoch(json_extract(payload, '$.changed_at'), 'subsec'), 0
+    FROM cached_entities WHERE kind = 'like'
+    UNION
+    SELECT entity_id, entity_id, active, NULL, local_seq FROM pending_likes
+    UNION
+    SELECT linked.source, json_extract(redirect.payload, '$.recording_id'),
+           linked.active, linked.changed_at, linked.local_seq
+    FROM linked JOIN cached_entities redirect ON redirect.kind = 'recording_redirect'
+         AND redirect.entity_id = linked.id
+ ), ranked AS (
+    SELECT linked.id, linked.active, linked.changed_at, linked.local_seq,
+           row_number() OVER (PARTITION BY linked.id
+               ORDER BY linked.local_seq DESC, linked.changed_at DESC, (linked.source = linked.id) DESC, linked.source DESC) AS priority
+    FROM linked
+ ) ", $select)
+    };
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -45,6 +66,15 @@ pub(crate) struct Recording {
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u64>,
     version_kind: String,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    like: Option<LikeStatus>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct LikeStatus {
+    active: bool,
+    pending: bool,
+    conflict: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -60,6 +90,8 @@ pub(crate) struct CatalogPage<T> {
     next_cursor: Option<String>,
     #[serde(skip_deserializing)]
     cached: bool,
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    likes_pending: bool,
 }
 
 #[tauri::command]
@@ -119,7 +151,18 @@ async fn read_page(
     {
         return cached_recordings(state, session, None, false).await;
     }
-    result
+    let mut page = result?;
+    if page
+        .items
+        .iter()
+        .any(|entry| matches!(entry, CatalogEntry::Recording { .. }))
+    {
+        if let Ok(mut database) = open_offline_database(state, session).await {
+            // Catalog access remains available if the optional local projection cannot be read.
+            let _ = attach_likes(&mut database, &mut page.items).await;
+        }
+    }
+    Ok(page)
 }
 
 async fn cached_recordings(
@@ -144,14 +187,17 @@ async fn cached_recordings(
         "{view}\0{}\0{}\0{snapshot}",
         session.origin, session.user.id
     );
-    if liked {
+    let likes_pending = if liked {
         let edits: Vec<i64> =
             sqlx::query_scalar("SELECT local_seq FROM pending_likes ORDER BY local_seq")
                 .fetch_all(&mut *transaction)
                 .await
                 .map_err(storage_error)?;
         tag.push_str(&format!("\0{edits:?}"));
-    }
+        !edits.is_empty()
+    } else {
+        false
+    };
     let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, tag.as_bytes());
     let offset = if let Some(cursor) = cursor {
         let (version, offset) = cursor.split_once(':').ok_or(AuthError::ValidationFailed)?;
@@ -167,26 +213,12 @@ async fn cached_recordings(
         0
     };
     let sql = if liked {
-        "WITH RECURSIVE linked(source, id, active, changed_at, local_seq) AS (
-            SELECT entity_id, entity_id, json_extract(payload, '$.active'),
-                   unixepoch(json_extract(payload, '$.changed_at'), 'subsec'), 0
-            FROM cached_entities WHERE kind = 'like'
-            UNION
-            SELECT entity_id, entity_id, active, NULL, local_seq FROM pending_likes
-            UNION
-            SELECT linked.source, json_extract(redirect.payload, '$.recording_id'),
-                   linked.active, linked.changed_at, linked.local_seq
-            FROM linked JOIN cached_entities redirect ON redirect.kind = 'recording_redirect'
-                 AND redirect.entity_id = linked.id
-         ), ranked AS (
-            SELECT recording.payload, linked.id, linked.active, linked.changed_at, linked.local_seq,
-                   row_number() OVER (PARTITION BY linked.id
-                       ORDER BY linked.local_seq DESC, linked.changed_at DESC, (linked.source = linked.id) DESC, linked.source DESC) AS priority
-            FROM linked JOIN cached_entities recording
-                 ON recording.kind = 'recording' AND recording.entity_id = linked.id
-         )
-         SELECT payload FROM ranked WHERE priority = 1 AND active = 1 ORDER BY local_seq DESC, changed_at DESC, id DESC
+        ranked_likes!(
+            "SELECT recording.payload FROM ranked JOIN cached_entities recording
+              ON recording.kind = 'recording' AND recording.entity_id = ranked.id
+         WHERE priority = 1 AND active = 1 ORDER BY local_seq DESC, changed_at DESC, ranked.id DESC
          LIMIT ? OFFSET ?"
+        )
     } else {
         "SELECT payload FROM cached_entities WHERE kind = 'recording'
          ORDER BY unixepoch(json_extract(payload, '$.added_at'), 'subsec') DESC, entity_id DESC
@@ -201,7 +233,7 @@ async fn cached_recordings(
     let next_cursor = (items.len() > PAGE_SIZE as usize)
         .then(|| format!("{LOCAL_PREFIX}{tag}:{}", offset + PAGE_SIZE));
     items.truncate(PAGE_SIZE as usize);
-    let items = items
+    let mut items: Vec<_> = items
         .into_iter()
         .map(|payload| {
             serde_json::from_str(&payload)
@@ -209,11 +241,57 @@ async fn cached_recordings(
                 .map_err(|_| AuthError::SyncStorageUnavailable)
         })
         .collect::<Result<_, _>>()?;
+    attach_likes(&mut transaction, &mut items)
+        .await
+        .map_err(storage_error)?;
     Ok(CatalogPage {
         items,
         next_cursor,
         cached: true,
+        likes_pending,
     })
+}
+
+async fn attach_likes(
+    database: &mut SqliteConnection,
+    items: &mut [CatalogEntry],
+) -> Result<(), sqlx::Error> {
+    let ids = items
+        .iter()
+        .filter_map(|entry| match entry {
+            CatalogEntry::Recording { recording } => Some(recording.id),
+            CatalogEntry::Artist { .. } => None,
+        })
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: String,
+        #[sqlx(flatten)]
+        status: LikeStatus,
+    }
+    let sql = ranked_likes!("SELECT recording.entity_id AS id, coalesce(ranked.active, 0) AS active,
+               coalesce(ranked.local_seq > 0, 0) AS pending,
+               EXISTS(SELECT 1 FROM outbox WHERE kind = 'like' AND entity_id = recording.entity_id
+                      AND state = 'conflict') AS conflict
+        FROM cached_entities recording LEFT JOIN ranked ON ranked.id = recording.entity_id AND ranked.priority = 1
+        WHERE recording.kind = 'recording' AND recording.entity_id IN (SELECT value FROM json_each(?))
+          AND EXISTS(SELECT 1 FROM sync_state WHERE scope = 'library' AND include_likes = 1)");
+    let mut states: std::collections::HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
+        .bind(serde_json::json!(ids).to_string())
+        .fetch_all(database)
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row.status))
+        .collect();
+    for entry in items {
+        if let CatalogEntry::Recording { recording } = entry {
+            recording.like = states.remove(&recording.id.to_string());
+        }
+    }
+    Ok(())
 }
 
 fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
@@ -264,6 +342,7 @@ async fn fetch_page(
                     .collect(),
                 next_cursor: page.next_cursor,
                 cached: false,
+                likes_pending: false,
             })
         }
         CatalogView::Liked => Err(AuthError::ValidationFailed),
@@ -372,6 +451,10 @@ mod tests {
             ).execute(&mut database).await.unwrap();
             let liked = read_page(&state, CatalogView::Liked, None).await.unwrap();
             assert!(liked.cached);
+            assert!(
+                matches!(&liked.items[0], CatalogEntry::Recording { recording }
+                if matches!(&recording.like, Some(status) if status.active && !status.pending && !status.conflict))
+            );
             let liked_cursor = liked.next_cursor.clone().unwrap();
             assert_eq!(
                 titles(liked),
@@ -395,6 +478,7 @@ mod tests {
                 .unwrap();
             assert_eq!(edits, 1);
             let pending = read_page(&state, CatalogView::Liked, None).await.unwrap();
+            assert!(pending.likes_pending);
             assert!(pending.next_cursor.is_none());
             assert_eq!(
                 titles(pending),

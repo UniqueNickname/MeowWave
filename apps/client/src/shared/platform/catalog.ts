@@ -2,7 +2,10 @@ import type { components } from '@meowwave/api-client'
 import { invoke } from '@tauri-apps/api/core'
 
 type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
-export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & { artists: Artist[] }
+export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & {
+  artists: Artist[]
+  like?: { active: boolean; pending: boolean; conflict: boolean }
+}
 
 export type CatalogFilter = 'recording' | 'artist'
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter }
@@ -12,6 +15,7 @@ interface CatalogPage {
   items: CatalogEntry[]
   next_cursor: string | null
   cached: boolean
+  likes_pending?: boolean
 }
 
 export function readCatalogPage(view: CatalogView, cursor: string | null): Promise<CatalogPage> {

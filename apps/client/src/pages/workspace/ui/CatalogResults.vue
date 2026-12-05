@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView } from '../../../shared/platform'
-import { FolderPlus, ListPlus, Music2 } from '@lucide/vue'
+import { FolderPlus, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton } from '../../../shared/ui'
@@ -13,9 +13,12 @@ defineProps<{
   cached: boolean
   loading: boolean
   error?: keyof Messages
+  likeSaving: boolean
+  likesPending: boolean
+  likeError?: keyof Messages
   canAddToPlaylist: boolean
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const filters = [
   { value: undefined, label: 'catalogAll' },
@@ -45,9 +48,24 @@ const filters = [
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
+    <p v-if="likesPending" role="status" :class="$style.feedback">
+      {{ t('likesPending') }}
+    </p>
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
         <CatalogRow :entry="item" />
+        <div v-if="item.kind === 'recording' && item.recording.like" :class="$style.like">
+          <UiButton
+            :class="$style.enqueue" variant="ghost" :disabled="likeSaving || item.recording.like.conflict"
+            :aria-label="t('trackLike', { title: item.recording.title })" :aria-pressed="item.recording.like.active"
+            @click="$emit('toggleLike', item.recording)"
+          >
+            <Heart :size="19" aria-hidden="true" />
+          </UiButton>
+          <small v-if="item.recording.like.conflict || (item.recording.like.pending && !likesPending)">
+            {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
+          </small>
+        </div>
         <UiButton
           v-if="canAddToPlaylist && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
           :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)"
@@ -75,6 +93,9 @@ const filters = [
     </p>
     <p v-if="error" role="alert" :class="[$style.feedback, $style.error]">
       {{ t(error) }}
+    </p>
+    <p v-if="likeError" role="alert" :class="[$style.feedback, $style.error]">
+      {{ t(likeError) }}
     </p>
     <UiButton
       v-if="cursor || (error && error !== 'catalogInvalidQuery')"
@@ -120,7 +141,7 @@ const filters = [
 
 :where(.catalog) li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: var(--space-xs);
 }
@@ -131,6 +152,16 @@ const filters = [
 
 .enqueue {
   padding-inline: var(--space-sm);
+}
+
+.like {
+  display: grid;
+  justify-items: center;
+  color: var(--color-text-secondary);
+}
+
+.like [aria-pressed='true'] svg {
+  fill: currentcolor;
 }
 
 .empty {
