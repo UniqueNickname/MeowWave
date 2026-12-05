@@ -21,6 +21,166 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn sync_creates_private_playlists_once_and_unblocks_dependent_items() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let [playlist, track, create_id, item_op, item] = std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let create = |key, seq, id, payload| {
+        json!({"op_id":key,"local_seq":seq,"kind":"playlist_create",
+        "entity_id":id,"payload":payload})
+    };
+    let created = create(
+        create_id,
+        1,
+        playlist,
+        json!({"title":"Offline mix","description":"Private"}),
+    );
+    let batch = json!({"operations":[created,{
+        "op_id":item_op,"local_seq":2,"kind":"playlist_item","entity_id":playlist,
+        "base_version":1,"depends_on":[create_id],
+        "payload":{"action":"insert","item_id":item,"recording_id":track}
+    }]});
+    sqlx::query(
+        "CREATE TRIGGER reject_create_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, owner, &batch).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let persisted: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM playlists), (SELECT count(*) FROM playlist_receipts),
+                (SELECT count(*) FROM change_log)",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(persisted, (0, 0, 0));
+    sqlx::query("DROP TRIGGER reject_create_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (status, response) = sync_push(&router, owner, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let first = &response["receipts"][0];
+    assert_eq!(first["status"], "applied");
+    assert_eq!(first["version"], 1);
+    assert_eq!(response["receipts"][1]["status"], "applied");
+    assert_eq!(response["receipts"][1]["version"], 2);
+    let (_, retried) = sync_push(&router, owner, &batch).await;
+    assert_eq!(retried["receipts"][0]["status"], "duplicate");
+    assert_eq!(retried["receipts"][0]["current"], first["current"]);
+    assert_eq!(retried["receipts"][1]["status"], "duplicate");
+    let input = json!({"id":playlist,"title":"Offline mix","description":"Private"});
+    assert_eq!(
+        playlist_post(&router, owner, create_id, &input).await,
+        (StatusCode::CREATED, first["current"].clone())
+    );
+
+    let mut changed = batch.clone();
+    changed["operations"][0]["payload"]["title"] = json!("Another title");
+    let (_, mismatch) = sync_push(&router, owner, &changed).await;
+    assert_eq!(mismatch["receipts"][0]["code"], "IDEMPOTENCY_MISMATCH");
+    let mut invalid = create(Uuid::new_v4(), 3, Uuid::new_v4(), json!({"title":"Mix"}));
+    invalid["base_version"] = json!(1);
+    let rest_id = Uuid::new_v4();
+    let rest_key = Uuid::new_v4();
+    let rest = playlist_post(
+        &router,
+        owner,
+        rest_key,
+        &json!({"id":rest_id,"title":"Direct mix"}),
+    )
+    .await;
+    assert_eq!(rest.0, StatusCode::CREATED);
+    let (_, mixed) = sync_push(
+        &router,
+        owner,
+        &json!({"operations":[invalid,
+            create(rest_key,4,rest_id,json!({"title":"Direct mix"})),
+            create(Uuid::new_v4(),5,playlist,json!({"title":"Different mix"}))
+        ]}),
+    )
+    .await;
+    assert_eq!(mixed["receipts"][0]["code"], "VALIDATION_FAILED");
+    assert_eq!(mixed["receipts"][1]["status"], "duplicate");
+    assert_eq!(mixed["receipts"][1]["current"], rest.1);
+    assert_eq!(mixed["receipts"][2]["status"], "conflict");
+    assert_eq!(mixed["receipts"][2]["version"], 2);
+    let (_, foreign) = sync_push(
+        &router,
+        bob,
+        &json!({"operations":[batch["operations"][0].clone()]}),
+    )
+    .await;
+    assert_eq!(foreign["receipts"][0]["status"], "conflict");
+    assert!(foreign["receipts"][0].get("current").is_none());
+    assert!(foreign["receipts"][0].get("version").is_none());
+    let feed = "/v1/sync/pull";
+    let (_, private) = protected(&router, Method::GET, feed, Some(owner)).await;
+    let changes = private["items"].as_array().unwrap();
+    assert_eq!(changes.len(), 3);
+    assert_eq!(changes[0]["payload"], first["current"]);
+    assert_eq!(changes[1]["version"], 2);
+    assert_eq!(
+        protected(&router, Method::GET, feed, Some(bob)).await.1["items"],
+        json!([])
+    );
+    sqlx::query("UPDATE playlists SET deleted_at = 1 WHERE id = ?")
+        .bind(rest_id.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, tombstoned) = sync_push(
+        &router,
+        owner,
+        &json!({"operations":[
+            create(Uuid::new_v4(),6,rest_id,json!({"title":"Direct mix"}))
+        ]}),
+    )
+    .await;
+    assert_eq!(tombstoned["receipts"][0]["status"], "conflict");
+    assert!(tombstoned["receipts"][0].get("current").is_none());
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("/v1/me/playlists/{rest_id}"),
+            Some(owner)
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn availability_snapshot_recovers_each_device_and_resumes_ordered_pull() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

@@ -18,7 +18,8 @@ use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::{
-    idempotency_key, local_peer, now_ms, open_sealed, require_active, seal, AuthFailure,
+    idempotency_key, local_peer, now_ms, open_sealed, require_active, seal, ActiveAccount,
+    AuthFailure,
 };
 mod items;
 mod likes;
@@ -165,10 +166,26 @@ pub(crate) async fn get_playlist(
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PlaylistInput {
-    id: Uuid,
-    title: String,
-    description: Option<String>,
+pub(crate) struct PlaylistInput {
+    pub(crate) id: Uuid,
+    pub(crate) title: String,
+    pub(crate) description: Option<String>,
+}
+
+impl PlaylistInput {
+    pub(crate) fn validate(&self) -> Result<(), AuthFailure> {
+        if self.title.trim().is_empty()
+            || self.title.chars().count() > 200
+            || self.title.chars().any(char::is_control)
+            || self
+                .description
+                .as_ref()
+                .is_some_and(|text| text.chars().count() > 2000)
+        {
+            return Err(AuthFailure::Validation);
+        }
+        Ok(())
+    }
 }
 
 async fn create(
@@ -182,31 +199,37 @@ async fn create(
         .ok_or(AuthFailure::Validation)?
         .to_string();
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if input.title.trim().is_empty()
-        || input.title.chars().count() > 200
-        || input.title.chars().any(char::is_control)
-        || input
-            .description
-            .as_ref()
-            .is_some_and(|text| text.chars().count() > 2000)
-    {
-        return Err(AuthFailure::Validation);
-    }
-    let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
-    let id = input.id.to_string();
+    input.validate()?;
     let mut transaction = library.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
+    let (playlist, _) = apply_create(&mut transaction, &account, &request_id, input)
+        .await
+        .map_err(|error| match error {
+            AuthFailure::SyncConflict => AuthFailure::Conflict,
+            error => error,
+        })?;
+    transaction.commit().await?;
+    Ok(response(StatusCode::CREATED, playlist))
+}
+
+pub(crate) async fn apply_create(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    request_id: &str,
+    input: PlaylistInput,
+) -> Result<(Playlist, bool), AuthFailure> {
+    let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
+    let id = input.id.to_string();
     let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
         "SELECT digest, response FROM playlist_receipts WHERE user_id = ? AND device_id = ? AND request_id = ?",
-    ).bind(&account.user_id).bind(&account.device_id).bind(&request_id).fetch_optional(&mut *transaction).await?;
+    ).bind(&account.user_id).bind(&account.device_id).bind(request_id).fetch_optional(&mut *database).await?;
     if let Some((saved, body)) = receipt {
         if saved != digest.as_slice() {
             return Err(AuthFailure::Conflict);
         }
         let playlist: Playlist =
             serde_json::from_str(&body).map_err(|_| AuthFailure::Unavailable)?;
-        transaction.commit().await?;
-        return Ok(response(StatusCode::CREATED, playlist));
+        return Ok((playlist, true));
     }
 
     let inserted = sqlx::query(
@@ -217,32 +240,36 @@ async fn create(
     .bind(&account.user_id)
     .bind(&input.title)
     .bind(&input.description)
-    .execute(&mut *transaction)
-    .await?;
-    let playlist = get_playlist(&mut transaction, &account.user_id, &id)
+    .execute(&mut *database)
+    .await?
+    .rows_affected()
+        == 1;
+    let playlist = get_playlist(database, &account.user_id, &id)
         .await?
-        .ok_or(AuthFailure::Conflict)?;
-    if playlist.title != input.title
-        || playlist.description != input.description
-        || playlist.revision != 1
-    {
-        return Err(AuthFailure::Conflict);
-    }
+        .filter(|playlist| {
+            playlist.title == input.title
+                && playlist.description == input.description
+                && playlist.revision == 1
+        })
+        .ok_or(if inserted {
+            AuthFailure::Unavailable
+        } else {
+            AuthFailure::SyncConflict
+        })?;
     let body = serde_json::to_string(&playlist).map_err(|_| AuthFailure::Unavailable)?;
-    if inserted.rows_affected() == 1 {
+    if inserted {
         let now = now_ms().ok_or(AuthFailure::Unavailable)?;
         sqlx::query(
             "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
              VALUES (?, 'personal', 'playlist', ?, 1, ?, 'upsert', ?)",
-        ).bind(&account.user_id).bind(&id).bind(&body).bind(now).execute(&mut *transaction).await?;
+        ).bind(&account.user_id).bind(&id).bind(&body).bind(now).execute(&mut *database).await?;
     }
     sqlx::query(
         "INSERT INTO playlist_receipts (user_id, device_id, request_id, playlist_id, digest, response)
          VALUES (?, ?, ?, ?, ?, ?)",
     ).bind(&account.user_id).bind(&account.device_id).bind(request_id).bind(id)
-        .bind(digest.as_slice()).bind(body).execute(&mut *transaction).await?;
-    transaction.commit().await?;
-    Ok(response(StatusCode::CREATED, playlist))
+        .bind(digest.as_slice()).bind(body).execute(database).await?;
+    Ok((playlist, !inserted))
 }
 
 fn response<T: Serialize>(status: StatusCode, body: T) -> Response {

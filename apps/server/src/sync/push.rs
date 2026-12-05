@@ -10,8 +10,8 @@ use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
     playlists::{
-        apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome, LikeState, Playlist,
-        SetSaved,
+        apply_create, apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome, LikeState,
+        Playlist, PlaylistInput, SetSaved,
     },
 };
 
@@ -55,6 +55,13 @@ enum ItemEdit {
 #[serde(deny_unknown_fields)]
 struct DesiredState {
     active: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlaylistCreatePayload {
+    title: String,
+    description: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -237,6 +244,9 @@ async fn apply(
     if op.kind == "availability" {
         return apply_availability_operation(database, account, op).await;
     }
+    if op.kind == "playlist_create" {
+        return apply_create_operation(database, account, op, request_id).await;
+    }
     if op.kind != "playlist_item" {
         return Ok(Receipt::new(
             op.op_id,
@@ -294,6 +304,53 @@ async fn apply(
         ),
         Err(AuthFailure::PlaylistNotFound) => (Status::Rejected, Some("PLAYLIST_NOT_FOUND"), None),
         Err(AuthFailure::TrackNotFound) => (Status::Rejected, Some("TRACK_NOT_FOUND"), None),
+        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
+        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt::new(
+        op.op_id,
+        status,
+        code,
+        current.map(Current::Playlist),
+    ))
+}
+
+async fn apply_create_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+    request_id: &str,
+) -> Result<Receipt, AuthFailure> {
+    let result = match serde_json::from_value::<PlaylistCreatePayload>(Value::Object(op.payload)) {
+        Ok(payload) if op.base_version.unwrap_or(0) == 0 => {
+            let input = PlaylistInput {
+                id: op.entity_id,
+                title: payload.title,
+                description: payload.description,
+            };
+            match input.validate() {
+                Ok(()) => apply_create(database, account, request_id, input).await,
+                Err(error) => Err(error),
+            }
+        }
+        _ => Err(AuthFailure::Validation),
+    };
+    let (status, code, current) = match result {
+        Ok((playlist, duplicate)) => (
+            if duplicate {
+                Status::Duplicate
+            } else {
+                Status::Applied
+            },
+            None,
+            Some(playlist),
+        ),
+        Err(AuthFailure::SyncConflict) => (
+            Status::Conflict,
+            Some("SYNC_CONFLICT"),
+            get_playlist(database, &account.user_id, &op.entity_id.to_string()).await?,
+        ),
         Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
         Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
         Err(error) => return Err(error),
