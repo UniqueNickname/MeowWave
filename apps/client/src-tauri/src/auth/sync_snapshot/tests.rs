@@ -294,6 +294,16 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
         old_recording.entity_id = recording;
         cache.stage(vec![old_recording]).await.unwrap();
         cache.publish("old-cursor").await.unwrap();
+        let [first_device, second_device] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+        let snapshot_request =
+            "POST /v1/sync/snapshots?include_likes=true&include_availability=true";
+        let report = |seq, device, version, status| {
+            json!({
+                "seq":seq,"scope":"personal","kind":"availability","entity_id":recording,
+                "version":version,"action":"upsert","payload":{"recording_id":recording,
+                "device_id":device,"state":status,"updated_at":"2026-01-01T00:00:00Z"}
+            })
+        };
         let replies = [
             (
                 "GET /v1/sync/pull?cursor=old-cursor".to_owned(),
@@ -325,7 +335,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 json!({"code":"CURSOR_EXPIRED"}),
             ),
             (
-                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
+                snapshot_request.to_owned(),
                 "201 Created",
                 json!({"id":snapshot,"snapshot_cursor":"restored"}),
             ),
@@ -334,22 +344,25 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 "200 OK",
                 json!({"items":[{"seq":1,"scope":"personal","kind":"like","entity_id":recording,"version":1,
                     "action":"upsert","payload":{"entity_id":recording,"active":true,"version":1,
-                    "changed_at":"2026-01-01T00:00:00Z"}}],"has_more":false}),
+                    "changed_at":"2026-01-01T00:00:00Z"}},
+                    report(2, first_device, 2, "available"), report(3, second_device, 1, "removed")],
+                    "has_more":false}),
             ),
             (
                 "GET /v1/sync/pull?cursor=restored".to_owned(),
                 "200 OK",
                 json!({"items":[{"seq":7,"scope":"personal","kind":"like","entity_id":recording,"version":2,
                     "action":"upsert","payload":{"entity_id":recording,"active":false,"version":2,
-                    "changed_at":"2026-01-02T00:00:00Z"}}],"has_more":false,"next_cursor":"likes-updated"}),
+                    "changed_at":"2026-01-02T00:00:00Z"}},
+                    report(8, first_device, 3, "missing")],"has_more":false,"next_cursor":"likes-updated"}),
             ),
             (
-                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
+                snapshot_request.to_owned(),
                 "503 Service Unavailable",
                 json!({"code":"SERVICE_UNAVAILABLE"}),
             ),
             (
-                "POST /v1/sync/snapshots?include_likes=true".to_owned(),
+                snapshot_request.to_owned(),
                 "201 Created",
                 json!({"id":snapshot,"snapshot_cursor":"upgraded"}),
             ),
@@ -367,6 +380,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 assert!(request.starts_with(&path), "{request}");
                 if path.starts_with("GET /v1/sync/pull") {
                     assert!(request.contains("include_likes=true"), "{request}");
+                    assert!(request.contains("include_availability=true"), "{request}");
                 }
                 for line in lines {
                     if line.unwrap().is_empty() {
@@ -406,6 +420,20 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             .await
             .unwrap();
         assert_eq!(restored, cached_like("restored", 1, true));
+        let availability = "SELECT version, json_extract(payload, '$.state'), cursor
+                            FROM cached_entities CROSS JOIN sync_state WHERE kind = 'availability'
+                            ORDER BY json_extract(payload, '$.device_id')";
+        let reports: Vec<(i64, String, String)> = sqlx::query_as(availability)
+            .fetch_all(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(
+            reports,
+            [
+                (2, "available".into(), "restored".into()),
+                (1, "removed".into(), "restored".into())
+            ]
+        );
 
         update(&state, Uuid::new_v4()).await.unwrap();
         let updated: (i64, bool, String) = sqlx::query_as(read)
@@ -414,7 +442,18 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             .unwrap();
         assert_eq!(updated, cached_like("likes-updated", 2, false));
 
-        sqlx::query("UPDATE sync_state SET include_likes = 0")
+        let reports: Vec<(i64, String, String)> = sqlx::query_as(availability)
+            .fetch_all(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(
+            reports,
+            [
+                (3, "missing".into(), "likes-updated".into()),
+                (1, "removed".into(), "likes-updated".into())
+            ]
+        );
+        sqlx::query("UPDATE sync_state SET include_availability = 0")
             .execute(&mut cache.database)
             .await
             .unwrap();
@@ -428,11 +467,19 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             .await
             .unwrap();
         assert_eq!(unchanged, updated);
+        assert_eq!(
+            sqlx::query_as::<_, (i64, String, String)>(availability)
+                .fetch_all(&mut cache.database)
+                .await
+                .unwrap(),
+            reports
+        );
         update(&state, operation).await.unwrap();
-        let upgraded: (String, bool, i64) = sqlx::query_as(
-            "SELECT cursor, include_likes, (SELECT count(*) FROM cached_entities WHERE kind = 'like') FROM sync_state",
+        let upgraded: (String, bool, bool, i64) = sqlx::query_as(
+            "SELECT cursor, include_likes, include_availability,
+                    (SELECT count(*) FROM cached_entities WHERE kind IN ('like', 'availability')) FROM sync_state",
         ).fetch_one(&mut cache.database).await.unwrap();
-        assert_eq!(upgraded, ("upgraded".into(), true, 0));
+        assert_eq!(upgraded, ("upgraded".into(), true, true, 0));
         server.join().unwrap();
     });
 }
@@ -457,7 +504,28 @@ fn pull_page_updates_cache_and_checkpoint_together() {
             action: "upsert".into(),
             payload: Some(json!({"title":"New"}).as_object().unwrap().clone()),
         };
-        let page = pull::Update::from_change(change).unwrap();
+        let report = pull::Change {
+            seq: 41,
+            scope: "personal".into(),
+            kind: "availability".into(),
+            entity_id: id,
+            version: 1,
+            action: "upsert".into(),
+            payload: Some(
+                json!({
+                    "recording_id": id, "device_id": Uuid::new_v4(),
+                    "state": "available", "updated_at": "2026-01-01T00:00:00Z"
+                })
+                .as_object()
+                .unwrap()
+                .clone(),
+            ),
+        };
+        let page = [
+            pull::Update::from_change(change).unwrap(),
+            pull::Update::from_change(report).unwrap(),
+        ];
+        let availability_count = "SELECT count(*) FROM cached_entities WHERE kind = 'availability'";
         sqlx::query(
             "CREATE TRIGGER reject_cursor BEFORE UPDATE ON sync_state
                      BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
@@ -466,50 +534,70 @@ fn pull_page_updates_cache_and_checkpoint_together() {
         .await
         .unwrap();
         assert_eq!(
-            pull::apply(
-                &mut cache.database,
-                "old-cursor",
-                "new-cursor",
-                std::slice::from_ref(&page)
-            )
-            .await,
+            pull::apply(&mut cache.database, "old-cursor", "new-cursor", &page).await,
             Err(AuthError::SyncStorageUnavailable)
         );
         assert_eq!(
             visible(&mut cache).await,
             ("Old".to_owned(), "old-cursor".to_owned())
         );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(availability_count)
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap(),
+            0
+        );
         sqlx::query("DROP TRIGGER reject_cursor")
             .execute(&mut cache.database)
             .await
             .unwrap();
-        pull::apply(
-            &mut cache.database,
-            "old-cursor",
-            "new-cursor",
-            std::slice::from_ref(&page),
-        )
-        .await
-        .unwrap();
+        pull::apply(&mut cache.database, "old-cursor", "new-cursor", &page)
+            .await
+            .unwrap();
         assert_eq!(
             visible(&mut cache).await,
             ("New".to_owned(), "new-cursor".to_owned())
         );
         assert_eq!(
-            pull::apply(
-                &mut cache.database,
-                "old-cursor",
-                "replayed-cursor",
-                &[page]
-            )
-            .await,
+            pull::apply(&mut cache.database, "old-cursor", "replayed-cursor", &page).await,
             Err(AuthError::SyncConflict)
         );
         assert_eq!(
             visible(&mut cache).await,
             ("New".to_owned(), "new-cursor".to_owned())
         );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(availability_count)
+                .fetch_one(&mut cache.database)
+                .await
+                .unwrap(),
+            1
+        );
     });
+}
+
+#[test]
+fn malformed_availability_cannot_enter_the_cache() {
+    let recording = Uuid::new_v4();
+    let payload = json!({
+        "recording_id":recording, "device_id":Uuid::new_v4(), "state":"available",
+        "updated_at":"2026-01-01T00:00:00Z"
+    });
+    for (field, invalid) in [
+        ("recording_id", json!(Uuid::new_v4())),
+        ("device_id", json!("invalid")),
+        ("state", json!("queued")),
+        ("updated_at", json!("")),
+        ("path", json!("private")),
+    ] {
+        let mut malformed = payload.clone();
+        malformed[field] = invalid;
+        assert_eq!(
+            upsert_key("availability", recording, 1, malformed.as_object().unwrap()),
+            Err(AuthError::UnexpectedResponse)
+        );
+    }
 }
 
 fn row(seq: u32, title: &str) -> SnapshotRow {
@@ -545,14 +633,14 @@ fn legacy_checkpoint_migration_keeps_the_cached_library_and_outbox() {
         .unwrap();
         previous.close().await.unwrap();
         let mut database = open_database(&path).await.unwrap();
-        let saved: (String, i64, bool, i64, i64) = sqlx::query_as(
-            "SELECT cursor, written_at, include_likes, (SELECT count(*) FROM cached_entities),
+        let saved: (String, i64, bool, bool, i64, i64) = sqlx::query_as(
+            "SELECT cursor, written_at, include_likes, include_availability, (SELECT count(*) FROM cached_entities),
                     (SELECT count(*) FROM outbox) FROM sync_state",
         )
         .fetch_one(&mut database)
         .await
         .unwrap();
-        assert_eq!(saved, ("legacy".into(), 42, false, 1, 1));
+        assert_eq!(saved, ("legacy".into(), 42, false, false, 1, 1));
     });
 }
 
@@ -634,7 +722,7 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
 }
 
 async fn visible(cache: &mut Cache) -> (String, String) {
-    sqlx::query_as("SELECT json_extract(payload, '$.title'), cursor FROM cached_entities CROSS JOIN sync_state")
+    sqlx::query_as("SELECT json_extract(payload, '$.title'), cursor FROM cached_entities CROSS JOIN sync_state WHERE kind = 'recording'")
         .fetch_one(&mut cache.database).await.unwrap()
 }
 

@@ -4,8 +4,8 @@
 
 | Таблица | Поля, ключи и поведение |
 |---|---|
-| sync_state | scope S PK, cursor S?, epoch S?, snapshot_id U?, written_at T, include_likes I; сохранять в одной транзакции с проекцией. |
-| cached_entities | kind S, entity_id U, version I, payload J, deleted I; PK(kind,entity_id); отдельный локальный FTS для каталога и коллекции. |
+| sync_state | scope S PK, cursor S?, epoch S?, snapshot_id U?, written_at T, include_likes I, include_availability I; сохранять в одной транзакции с проекцией. |
+| cached_entities | kind S, entity_id S, version I, payload J, deleted I; PK(kind,entity_id); отдельный локальный FTS для каталога и коллекции. |
 | playlist_items | item_id U PK, playlist_id U, recording_id U, order_key I, pending I; индекс (playlist_id,order_key,item_id); проекция snapshot + outbox. |
 | outbox | op_id U PK, local_seq I UNIQUE, kind S, entity_id S, base_version I?, payload J, state S, next_retry T?, receipt J?; индекс (state,local_seq); durable. |
 | audio_assets | id U PK, recording_id U, media_key S UNIQUE, sha256 S, codec S, bytes I, duration_ms I?, state S, protection_zero_since T?, managed I; индекс (recording_id,state), (state,protection_zero_since). |
@@ -21,7 +21,7 @@
 
 Связь файлов с каталогом допускает локальные ещё не сопоставленные записи. Кеш-проекции могут временно отсутствовать; каталог восстанавливается из snapshot без потери файлов и outbox. Для действий хранения и очереди идентификатор представления и FK на файл валидируются локальной транзакцией. Снятие доступа к SAF даёт состояние missing, а не повод удалять запись. Обратная совместимость миграций проверяется на реальных схемах предыдущего релиза.
 
-Нативный клиент хранит снимок в `profiles/<profile UUID>/sync.sqlite`. UUID профиля вычисляется из адреса сервера и ID аккаунта. Строки снимка лежат в `cached_entities` с ключом `(kind, entity_id)`. Позиции плейлистов сохраняются в виде строк `playlist_item` с порядком в payload. Строки `like` хранят версию и состояние, включая снятые лайки с `active=false`. Курсор и режим `include_likes` для следующего pull хранятся в `sync_state` со scope `library`. Миграция устанавливает прежним курсорам режим 0 и сохраняет локальную копию и очередь. Временная таблица страниц принадлежит соединению загрузки. При обрыве соединение закрывается, а последняя завершённая проекция остаётся доступной.
+Нативный клиент хранит снимок в `profiles/<profile UUID>/sync.sqlite`. UUID профиля вычисляется из адреса сервера и ID аккаунта. Строки снимка лежат в `cached_entities` с ключом `(kind, entity_id)`. Позиции плейлистов сохраняются в виде строк `playlist_item` с порядком в payload. Строки `like` хранят версию и состояние, включая снятые лайки с `active=false`. Для строк `availability` локальный `entity_id` имеет вид `device_id/recording_id`, поэтому отчёты разных устройств по одной записи сохраняются отдельно. Курсор и флаги `include_likes` и `include_availability` для следующего pull хранятся в `sync_state` со scope `library`. При миграции новый флаг прежнего курсора равен 0, локальная копия и очередь сохраняются. Временная таблица страниц принадлежит соединению загрузки. При обрыве соединение закрывается, а последняя завершённая проекция остаётся доступной.
 
 Для локальной страницы недавних записей клиент читает строки `recording` из `cached_entities` в порядке убывания `added_at` и ID записи. Страница и версия из `sync_state` читаются в одной транзакции. Курсор страницы привязан к профилю и сохранённой версии.
 

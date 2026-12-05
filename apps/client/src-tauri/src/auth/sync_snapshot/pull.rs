@@ -24,6 +24,7 @@ pub(super) struct Change {
 pub(super) struct Update {
     kind: String,
     id: Uuid,
+    key: String,
     version: i64,
     payload: Option<String>,
     expected_items: usize,
@@ -35,16 +36,15 @@ impl Update {
         if change.version < 1
             || !matches!(
                 (change.scope.as_str(), change.kind.as_str()),
-                ("catalog", "recording" | "recording_redirect") | ("personal", "playlist" | "like")
+                ("catalog", "recording" | "recording_redirect")
+                    | ("personal", "playlist" | "like" | "availability")
             )
         {
             return Err(AuthError::UnexpectedResponse);
         }
-        let (payload, expected_items) = match (change.action.as_str(), change.payload) {
+        let (payload, expected_items, key) = match (change.action.as_str(), change.payload) {
             ("upsert", Some(payload)) => {
-                if change.kind == "like" {
-                    validate_like(&payload, change.entity_id, change.version)?;
-                }
+                let key = upsert_key(&change.kind, change.entity_id, change.version, &payload)?;
                 let count = if change.kind == "playlist" {
                     if payload.get("revision").and_then(Value::as_i64) != Some(change.version) {
                         return Err(AuthError::UnexpectedResponse);
@@ -64,14 +64,18 @@ impl Update {
                             .map_err(|_| AuthError::UnexpectedResponse)?,
                     ),
                     count,
+                    key,
                 )
             }
-            ("delete", _) if change.kind != "like" => (None, 0),
+            ("delete", _) if !matches!(change.kind.as_str(), "like" | "availability") => {
+                (None, 0, change.entity_id.to_string())
+            }
             _ => return Err(AuthError::UnexpectedResponse),
         };
         Ok(Self {
             kind: change.kind,
             id: change.entity_id,
+            key,
             version: change.version,
             payload,
             expected_items,
@@ -140,7 +144,8 @@ pub(super) async fn sync(
                     url.query_pairs_mut()
                         .append_pair("cursor", &cursor)
                         .append_pair("limit", &PAGE_SIZE.to_string())
-                        .append_pair("include_likes", "true");
+                        .append_pair("include_likes", "true")
+                        .append_pair("include_availability", "true");
                     state.http.get(url)
                 })
                 .await?
@@ -199,10 +204,10 @@ pub(super) async fn apply(
 ) -> Result<(), AuthError> {
     let mut transaction = database.begin().await.map_err(storage_error)?;
     for update in updates {
-        let id = update.id.to_string();
+        let id = &update.key;
         if update.kind == "playlist" {
             sqlx::query("DELETE FROM cached_entities WHERE kind = 'playlist_item' AND json_extract(payload, '$.playlist_id') = ?")
-                .bind(&id).execute(&mut *transaction).await.map_err(storage_error)?;
+                .bind(id).execute(&mut *transaction).await.map_err(storage_error)?;
             if update.positions.len() != update.expected_items {
                 return Err(AuthError::UnexpectedResponse);
             }
@@ -224,19 +229,19 @@ pub(super) async fn apply(
             } {
                 sqlx::query("DELETE FROM cached_entities WHERE kind = ? AND entity_id = ?")
                     .bind(previous_kind)
-                    .bind(&id)
+                    .bind(id)
                     .execute(&mut *transaction)
                     .await
                     .map_err(storage_error)?;
             }
             sqlx::query("INSERT INTO cached_entities VALUES (?, ?, ?, ?)
                          ON CONFLICT(kind, entity_id) DO UPDATE SET version = excluded.version, payload = excluded.payload")
-                .bind(&update.kind).bind(&id).bind(update.version).bind(payload)
+                .bind(&update.kind).bind(id).bind(update.version).bind(payload)
                 .execute(&mut *transaction).await.map_err(storage_error)?;
         } else {
             sqlx::query("DELETE FROM cached_entities WHERE kind = ? AND entity_id = ?")
                 .bind(&update.kind)
-                .bind(&id)
+                .bind(id)
                 .execute(&mut *transaction)
                 .await
                 .map_err(storage_error)?;
@@ -244,7 +249,7 @@ pub(super) async fn apply(
     }
     let checkpoint = sqlx::query(
         "UPDATE sync_state SET cursor = ?, written_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-         WHERE scope = 'library' AND include_likes = 1 AND cursor = ?",
+         WHERE scope = 'library' AND include_likes = 1 AND include_availability = 1 AND cursor = ?",
     )
     .bind(next_cursor)
     .bind(cursor)

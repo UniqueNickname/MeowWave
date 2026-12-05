@@ -106,16 +106,17 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
     let path = profile_path(&state.data_root, &origin, account);
     let mut cache = Cache::open(&path).await?;
     let conflicted = outbox::replay(state, &mut cache.database, &origin, account).await?;
-    let checkpoint: Option<(String, bool)> =
-        sqlx::query_as("SELECT cursor, include_likes FROM sync_state WHERE scope = 'library'")
-            .fetch_optional(&mut cache.database)
-            .await
-            .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    // Older clients may already have used operation_id to request a snapshot without likes.
-    let scoped_id = Uuid::new_v5(&operation_id, b"library/likes");
-    let recovery_id = if let Some((cursor, include_likes)) = checkpoint {
+    let checkpoint: Option<(String, bool)> = sqlx::query_as(
+        "SELECT cursor, include_likes AND include_availability FROM sync_state WHERE scope = 'library'",
+    )
+    .fetch_optional(&mut cache.database)
+    .await
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    // Keep recovery requests for different snapshot scopes on separate idempotency keys.
+    let scoped_id = Uuid::new_v5(&operation_id, b"library/likes/availability");
+    let recovery_id = if let Some((cursor, current_scope)) = checkpoint {
         let recovery_id = Uuid::new_v5(&scoped_id, cursor.as_bytes());
-        if include_likes {
+        if current_scope {
             match pull::sync(state, &mut cache.database, &origin, account, cursor).await {
                 Ok(()) => return replay_result(conflicted),
                 Err(
@@ -155,7 +156,9 @@ async fn restore(
         require_profile(session, origin, account)?;
         session
             .request_sync_json(state, PATH, RESPONSE_LIMIT, |mut url| {
-                url.query_pairs_mut().append_pair("include_likes", "true");
+                url.query_pairs_mut()
+                    .append_pair("include_likes", "true")
+                    .append_pair("include_availability", "true");
                 state
                     .http
                     .post(url)
@@ -251,6 +254,42 @@ pub(super) fn validate_like(
     Ok(())
 }
 
+fn upsert_key(
+    kind: &str,
+    entity_id: Uuid,
+    version: i64,
+    payload: &Map<String, Value>,
+) -> Result<String, AuthError> {
+    match kind {
+        "like" => validate_like(payload, entity_id, version)?,
+        "availability" => {
+            let id = |field: &str| {
+                payload
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .and_then(|id| Uuid::parse_str(id).ok())
+            };
+            let device = id("device_id").ok_or(AuthError::UnexpectedResponse)?;
+            if payload.len() != 4
+                || id("recording_id") != Some(entity_id)
+                || !matches!(
+                    payload.get("state").and_then(Value::as_str),
+                    Some("available" | "missing" | "removed")
+                )
+                || !payload
+                    .get("updated_at")
+                    .and_then(Value::as_str)
+                    .is_some_and(|date| !date.is_empty())
+            {
+                return Err(AuthError::UnexpectedResponse);
+            }
+            return Ok(format!("{device}/{entity_id}"));
+        }
+        _ => {}
+    }
+    Ok(entity_id.to_string())
+}
+
 pub(super) fn profile_path(root: &Path, origin: &Url, account: Uuid) -> PathBuf {
     let key = Uuid::new_v5(
         &Uuid::NAMESPACE_URL,
@@ -302,14 +341,15 @@ impl Cache {
                 || !matches!(
                     (row.scope.as_str(), row.kind.as_str()),
                     ("catalog", "recording" | "recording_redirect")
-                        | ("personal", "playlist" | "playlist_item" | "like")
+                        | (
+                            "personal",
+                            "playlist" | "playlist_item" | "like" | "availability"
+                        )
                 )
             {
                 return Err(AuthError::UnexpectedResponse);
             }
-            if row.kind == "like" {
-                validate_like(&row.payload, row.entity_id, row.version)?;
-            }
+            let key = upsert_key(&row.kind, row.entity_id, row.version, &row.payload)?;
             let payload =
                 serde_json::to_string(&row.payload).map_err(|_| AuthError::UnexpectedResponse)?;
             bytes += payload.len();
@@ -320,7 +360,7 @@ impl Cache {
                 "INSERT INTO staged_entities VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
             )
             .bind(&row.kind)
-            .bind(row.entity_id.to_string())
+            .bind(key)
             .bind(row.version)
             .bind(payload)
             .execute(&mut *transaction)
@@ -349,7 +389,7 @@ impl Cache {
             .begin()
             .await
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        sqlx::query("DELETE FROM cached_entities WHERE kind IN ('recording', 'recording_redirect', 'playlist', 'playlist_item', 'like')")
+        sqlx::query("DELETE FROM cached_entities WHERE kind IN ('recording', 'recording_redirect', 'playlist', 'playlist_item', 'like', 'availability')")
             .execute(&mut *transaction).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
         sqlx::query(
             "INSERT INTO cached_entities (kind, entity_id, version, payload)
@@ -358,8 +398,9 @@ impl Cache {
         .execute(&mut *transaction)
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        sqlx::query("INSERT INTO sync_state (scope, cursor, written_at, include_likes) VALUES ('library', ?, ?, 1)
-                     ON CONFLICT (scope) DO UPDATE SET cursor = excluded.cursor, written_at = excluded.written_at, include_likes = 1")
+        sqlx::query("INSERT INTO sync_state (scope, cursor, written_at, include_likes, include_availability)
+                     VALUES ('library', ?, ?, 1, 1) ON CONFLICT (scope) DO UPDATE SET
+                     cursor = excluded.cursor, written_at = excluded.written_at, include_likes = 1, include_availability = 1")
             .bind(cursor).bind(written_at)
             .execute(&mut *transaction).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
         outbox::prune_confirmed(&mut transaction).await?;
