@@ -21,6 +21,153 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_stats_distinguishes_launch_contexts_and_reattributes_late_starts() {
+    use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, foreign) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let foreign = foreign["access_token"].as_str().unwrap();
+    let [recording, first_attempt, second_attempt, third_attempt, first_list, second_list] =
+        std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let now = OffsetDateTime::now_utc() - Duration::days(1);
+    let event = |attempt, seq, kind, occurred_at: OffsetDateTime, played_ms, context| {
+        let id = Uuid::new_v4();
+        let ranges = if played_ms == 0 {
+            json!([])
+        } else {
+            json!([{"start_ms":0,"end_ms":played_ms}])
+        };
+        json!({"operations":[{"op_id":id,"local_seq":1,"kind":"listening_event","entity_id":id,
+            "payload":{"event_id":id,"attempt_id":attempt,"recording_id":recording,"seq":seq,
+                "kind":kind,"occurred_at":occurred_at.format(&Rfc3339).unwrap(),
+                "played_ms":played_ms,"position_ms":played_ms,"ranges":ranges,
+                "duration_ms":if attempt == first_attempt {30_000} else {60_000},"speed":1,"context":context}}]})
+    };
+    for body in [
+        event(
+            first_attempt,
+            2,
+            "finish",
+            now,
+            15_000,
+            json!({"kind":"playlist","id":first_list}),
+        ),
+        event(
+            second_attempt,
+            1,
+            "skip",
+            now,
+            10_000,
+            json!({"kind":"playlist","id":second_list}),
+        ),
+        event(
+            third_attempt,
+            1,
+            "finish",
+            now,
+            2_000,
+            json!({"kind":"track"}),
+        ),
+    ] {
+        let (_, pushed) = sync_push(&router, owner, &body).await;
+        assert_eq!(pushed["receipts"][0]["status"], "applied");
+    }
+
+    let path = "/v1/me/listening/stats";
+    let by_context = format!("{path}?days=7&dimension=context");
+    let first_key = format!("playlist/{first_list}");
+    let second_key = format!("playlist/{second_list}");
+    let (status, page) = protected(&router, Method::GET, &by_context, Some(owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        page,
+        json!({"items":[
+        {"dimension":"context","key":first_key,"listened_ms":15_000,"qualified":1,"full":0,"quick_skips":0,"repeats":0},
+        {"dimension":"context","key":second_key,"listened_ms":10_000,"qualified":0,"full":0,"quick_skips":1,"repeats":0},
+        {"dimension":"context","key":"track","listened_ms":2_000,"qualified":0,"full":0,"quick_skips":0,"repeats":0}
+    ],"has_more":false})
+    );
+    let (_, head) = protected(
+        &router,
+        Method::GET,
+        &format!("{by_context}&limit=1"),
+        Some(owner),
+    )
+    .await;
+    let cursor = head["next_cursor"].as_str().unwrap();
+    let next = format!("{by_context}&cursor={cursor}");
+    let (_, foreign_page) = protected(&router, Method::GET, &by_context, Some(foreign)).await;
+    assert_eq!(foreign_page, json!({"items":[],"has_more":false}));
+    assert_eq!(
+        protected(&router, Method::GET, &next, Some(foreign))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, tail) = protected(&router, Method::GET, &next, Some(owner)).await;
+    assert_eq!(
+        tail["items"],
+        json!(&page["items"].as_array().unwrap()[1..])
+    );
+    let (_, all_time) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?dimension=context"),
+        Some(owner),
+    )
+    .await;
+    assert_eq!(all_time, page);
+    let (_, before) = protected(&router, Method::GET, &format!("{path}?days=7"), Some(owner)).await;
+    let mut late = event(
+        first_attempt,
+        1,
+        "start",
+        now - Duration::seconds(20),
+        0,
+        json!({"kind":"playlist","id":second_list}),
+    );
+    late["operations"][0]["payload"]["replay_of"] = json!(Uuid::new_v4());
+    let (_, pushed) = sync_push(&router, owner, &late).await;
+    assert_eq!(pushed["receipts"][0]["status"], "applied");
+    assert_eq!(
+        protected(&router, Method::GET, &next, Some(owner)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, refreshed) = protected(&router, Method::GET, &by_context, Some(owner)).await;
+    assert_eq!(refreshed["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        refreshed["items"][0],
+        json!({"dimension":"context","key":second_key,
+        "listened_ms":25_000,"qualified":1,"full":0,"quick_skips":1,"repeats":1})
+    );
+    let (_, after) = protected(&router, Method::GET, &format!("{path}?days=7"), Some(owner)).await;
+    assert_eq!(before["items"][0]["listened_ms"], 27_000);
+    assert_eq!(after["items"][0]["listened_ms"], 27_000);
+}
+
+#[tokio::test]
 async fn listening_stats_credits_each_artist_once_without_changing_recording_totals() {
     use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 

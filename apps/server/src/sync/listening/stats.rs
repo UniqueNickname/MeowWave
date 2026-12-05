@@ -22,6 +22,7 @@ enum Dimension {
     #[default]
     Recording,
     Artist,
+    Context,
 }
 
 impl Dimension {
@@ -29,6 +30,7 @@ impl Dimension {
         match self {
             Self::Recording => "recording",
             Self::Artist => "artist",
+            Self::Context => "context",
         }
     }
 }
@@ -142,26 +144,36 @@ async fn read_rows(
     let last_day_label = day_label(last_day)?;
 
     sqlx::query_as(
-        "WITH edges (lo, hi) AS (
-             SELECT ?4, ?5 WHERE ?4 < ?5
-             UNION ALL SELECT ?6, ?7 WHERE ?6 < ?7
+        "WITH exact_ranges (lo, hi) AS (
+             SELECT coalesce(?4, -9223372036854775808), ?7 WHERE ?12 = 'context'
+             UNION ALL SELECT ?4, ?5 WHERE ?12 <> 'context' AND ?4 < ?5
+             UNION ALL SELECT ?6, ?7 WHERE ?12 <> 'context' AND ?6 < ?7
          ), parts (key, listened_ms, qualified, full, quick_skips, repeats) AS (
              SELECT bucket, sum(listened_ms), sum(qualified), sum(full), sum(skips), sum(repeats)
              FROM listening_daily WHERE user_id = ?1 AND dimension = 'recording' AND day >= ?2 AND day < ?3
+               AND ?12 <> 'context'
              GROUP BY bucket
              UNION ALL
-             SELECT i.recording_id, sum(min(i.ended_at, e.hi) - max(i.started_at, e.lo)), 0, 0, 0, 0
-             FROM edges e JOIN listening_intervals i ON i.user_id = ?1
+             SELECT CASE WHEN ?12 = 'context' THEN
+                       json_extract(a.context, '$.kind') || coalesce('/' || json_extract(a.context, '$.id'), '')
+                     ELSE i.recording_id END AS key,
+                    sum(min(i.ended_at, e.hi) - max(i.started_at, e.lo)), 0, 0, 0, 0
+             FROM exact_ranges e JOIN listening_intervals i ON i.user_id = ?1
                AND i.ended_at > e.lo AND i.ended_at <= e.hi + ?8
                AND i.started_at < e.hi AND i.ended_at > i.started_at
-             GROUP BY i.recording_id
+             LEFT JOIN playback_attempts a ON ?12 = 'context'
+               AND a.device_id = i.device_id AND a.attempt_id = i.attempt_id AND a.user_id = i.user_id
+             GROUP BY key
              UNION ALL
-             SELECT a.recording_id, 0, sum(a.qualified), sum(a.full), sum(a.quick_skip),
+             SELECT CASE WHEN ?12 = 'context' THEN
+                       json_extract(a.context, '$.kind') || coalesce('/' || json_extract(a.context, '$.id'), '')
+                     ELSE a.recording_id END AS key,
+                    0, sum(a.qualified), sum(a.full), sum(a.quick_skip),
                     sum(a.replay_of IS NOT NULL)
-             FROM edges e JOIN playback_attempts a ON a.user_id = ?1
+             FROM exact_ranges e JOIN playback_attempts a ON a.user_id = ?1
                AND a.started_at >= e.lo AND a.started_at < e.hi
-             GROUP BY a.recording_id
-         ), recording_totals AS (
+             GROUP BY key
+         ), bucket_totals AS (
              SELECT key, sum(listened_ms) AS listened_ms,
                     sum(qualified) AS qualified, sum(full) AS full,
                     sum(quick_skips) AS quick_skips, sum(repeats) AS repeats
@@ -169,11 +181,11 @@ async fn read_rows(
          ), credited AS (
              SELECT DISTINCT r.key AS recording_id, c.artist_id, r.listened_ms,
                              r.qualified, r.full, r.quick_skips, r.repeats
-             FROM recording_totals r JOIN recording_credits c ON c.recording_id = r.key
+             FROM bucket_totals r JOIN recording_credits c ON c.recording_id = r.key
              WHERE ?12 = 'artist'
          ), totals (key, listened_ms, qualified, full, quick_skips, repeats) AS (
              SELECT key, listened_ms, qualified, full, quick_skips, repeats
-             FROM recording_totals WHERE ?12 = 'recording'
+             FROM bucket_totals WHERE ?12 <> 'artist'
              UNION ALL
              SELECT artist_id, sum(listened_ms), sum(qualified), sum(full), sum(quick_skips), sum(repeats)
              FROM credited GROUP BY artist_id
@@ -299,5 +311,29 @@ mod tests {
         assert_eq!(artists.len(), 1);
         assert_eq!(artists[0].key, artist.to_string());
         assert_eq!(artists[0].listened_ms, 33_000);
+        let contexts = read_rows(
+            &mut transaction,
+            "owner",
+            Dimension::Context,
+            Some(7),
+            last,
+            None,
+            50,
+        )
+        .await
+        .unwrap();
+        assert_eq!(contexts.len(), 1);
+        let context = &contexts[0];
+        assert_eq!(context.key, "track");
+        assert_eq!(context.listened_ms, 33_000);
+        assert_eq!(
+            (
+                context.qualified,
+                context.full,
+                context.quick_skips,
+                context.repeats
+            ),
+            (2, 2, 2, 1)
+        );
     }
 }
