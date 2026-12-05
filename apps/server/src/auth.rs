@@ -12,6 +12,7 @@ mod devices;
 mod invites;
 mod login;
 mod offline_grant;
+mod preferences;
 mod rate_limit;
 mod refresh;
 mod registration;

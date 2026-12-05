@@ -11,6 +11,7 @@
 | sessions | id U PK, user_id U, device_id U, access_hash B, refresh_hash B, previous_refresh_hash B?, expires_at T, access_expires_at T, revoked_at T? | Составной FK (user_id,device_id); уникальные хеши, индекс срока; ротация транзакционно. |
 | refresh_receipts | token_hash B PK, session_id U→sessions, request_id U, user_version I, expires_at T, retry_until T, sealed_response B? | UNIQUE(session_id,request_id); хеши погашенных токенов до окончания сессии, зашифрованный ответ доступен для повтора в течение 30 секунд. |
 | preferences | user_id U PK→users, data J, privacy J, version I | Merge только поддержанных полей, синхронизация по владельцу. |
+| preference_receipts | user_id U, device_id U, request_id U, digest B, response J | Ключ из трёх полей. Подтверждение PATCH сохраняется вместе с настройками. |
 | works | id U PK, title S, created_at T | Идентичность произведения не достаточна для слияния записей. |
 | artists | id U PK, name S, sort_key S, country S?, created_at T | Индекс sort_key; имя не уникально. |
 | recordings | id U PK, work_id U?→works, title S, sort_key S, duration_ms I?, version_kind S, explicit I?, added_at T, revision I, merged_to U?→recordings | Положительная известная длительность, индекс (added_at,id); объединённый ID сохранён как redirect. |

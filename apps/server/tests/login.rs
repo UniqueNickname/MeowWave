@@ -20,6 +20,189 @@ use uuid::Uuid;
 
 const PASSWORD: &str = "a synthetic account password";
 
+const PREFERENCES: &str = "/v1/me/preferences";
+
+#[tokio::test]
+async fn preferences_merge_for_the_owner_and_replay_the_original_response() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let defaults = json!({"version":1,"privacy":{"history_visibility":"private"}});
+    assert_eq!(
+        protected(&router, Method::GET, PREFERENCES, Some(owner)).await,
+        (StatusCode::OK, defaults.clone())
+    );
+    assert_eq!(
+        protected(&router, Method::GET, PREFERENCES, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let key = Uuid::new_v4();
+    let zone = json!({"timezone":"Asia/Omsk", "version":1});
+    let (status, first) = patch_preferences(&router, owner, Some(key), &zone).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        first,
+        json!({"version":2,"timezone":"Asia/Omsk","privacy":defaults["privacy"]})
+    );
+    let (status, second) = patch_preferences(
+        &router,
+        owner,
+        Some(Uuid::new_v4()),
+        &json!({"version":2,"explicit_policy":"hide"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        second,
+        json!({"version":3,"timezone":"Asia/Omsk","explicit_policy":"hide","privacy":defaults["privacy"]})
+    );
+    drop(router);
+    database.close().await;
+    let database = open_database(&directory.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    let router = auth_router(database, &directory.path().join("test-signing-key"))
+        .await
+        .unwrap();
+    assert_eq!(
+        patch_preferences(&router, owner, Some(key), &zone).await,
+        (StatusCode::OK, first)
+    );
+    let (status, error) = patch_preferences(
+        &router,
+        owner,
+        Some(key),
+        &json!({"version":1,"timezone":"UTC"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "IDEMPOTENCY_MISMATCH");
+    let (status, error) = patch_preferences(&router, owner, Some(Uuid::new_v4()), &zone).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "SYNC_CONFLICT");
+    assert_eq!(
+        patch_preferences(
+            &router,
+            owner,
+            Some(Uuid::new_v4()),
+            &json!({"version":3,"privacy":defaults["privacy"]})
+        )
+        .await,
+        (StatusCode::OK, second.clone())
+    );
+    assert_eq!(
+        protected(&router, Method::GET, PREFERENCES, Some(bob)).await,
+        (StatusCode::OK, defaults)
+    );
+    assert_eq!(
+        patch_preferences(&router, bob, Some(key), &zone).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        protected(&router, Method::GET, PREFERENCES, Some(owner)).await,
+        (StatusCode::OK, second)
+    );
+}
+
+#[tokio::test]
+async fn preferences_reject_invalid_patches_and_roll_back_on_receipt_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    for input in [
+        json!({"timezone":"UTC"}),
+        json!({"version":1,"user_id":"other"}),
+        json!({"version":1,"timezone":null}),
+        json!({"version":1,"explicit_policy":"unknown"}),
+        json!({"version":1,"privacy":{}}),
+        json!({"version":1,"privacy":{"history_visibility":"public"}}),
+        json!({"version":1,"privacy":{"history_visibility":"private","extra":false}}),
+    ] {
+        assert_eq!(
+            patch_preferences(&router, token, Some(Uuid::new_v4()), &input)
+                .await
+                .0,
+            StatusCode::BAD_REQUEST,
+            "{input}"
+        );
+    }
+
+    let patch = json!({"version":1,"timezone":"UTC"});
+    assert_eq!(
+        patch_preferences(&router, token, None, &patch).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query(
+        "CREATE TRIGGER reject_preference_receipt BEFORE INSERT ON preference_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let key = Uuid::new_v4();
+    assert_eq!(
+        patch_preferences(&router, token, Some(key), &patch).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let (_, current) = protected(&router, Method::GET, PREFERENCES, Some(token)).await;
+    assert_eq!(
+        current,
+        json!({"version":1,"privacy":{"history_visibility":"private"}})
+    );
+    sqlx::query("DROP TRIGGER reject_preference_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(
+        patch_preferences(&router, token, Some(key), &patch).await.0,
+        StatusCode::OK
+    );
+}
+
+async fn patch_preferences(
+    router: &Router,
+    token: &str,
+    key: Option<Uuid>,
+    patch: &Value,
+) -> (StatusCode, Value) {
+    let mut request = Request::patch(PREFERENCES)
+        .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    if let Some(key) = key {
+        request = request.header("Idempotency-Key", key.to_string());
+    }
+    let response = router
+        .clone()
+        .oneshot(request.body(Body::from(patch.to_string())).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 8192).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
 #[tokio::test]
 async fn taste_snapshot_survives_restart_and_refreshes_atomically_for_credit_changes() {
     let directory = tempfile::tempdir().unwrap();
