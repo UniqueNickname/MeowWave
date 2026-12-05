@@ -223,6 +223,18 @@ pub(crate) async fn playlist_rename(
 }
 
 #[tauri::command]
+pub(crate) async fn playlist_delete(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    base_version: i64,
+) -> Result<(), AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    outbox::delete(&state, session, playlist_id, operation_id, base_version).await
+}
+
+#[tauri::command]
 pub(crate) async fn playlist_remove(
     state: State<'_, AuthClient>,
     playlist_id: Uuid,

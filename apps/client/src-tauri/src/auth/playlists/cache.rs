@@ -43,11 +43,13 @@ pub(super) async fn pending_list(
     };
     let mut transaction = database.begin().await.map_err(storage_error)?;
     let any: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM local_playlist_creations) OR EXISTS(SELECT 1 FROM local_playlist_edits)",
+        "SELECT EXISTS(SELECT 1 FROM local_playlist_creations)
+             OR EXISTS(SELECT 1 FROM local_playlist_edits)
+             OR EXISTS(SELECT 1 FROM local_playlist_deletions)",
     )
-        .fetch_one(&mut *transaction)
-        .await
-        .map_err(storage_error)?;
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(storage_error)?;
     if any {
         return load_list(&mut transaction, None).await.map(Some);
     }
@@ -114,6 +116,7 @@ pub(super) async fn pending_items(
              OR EXISTS(SELECT 1 FROM pending_playlist_insertions WHERE playlist_id = ?1)
              OR EXISTS(SELECT 1 FROM local_playlist_creations WHERE entity_id = ?1)
              OR EXISTS(SELECT 1 FROM local_playlist_edits WHERE entity_id = ?1)
+             OR EXISTS(SELECT 1 FROM local_playlist_deletions WHERE entity_id = ?1)
              OR EXISTS(SELECT 1 FROM outbox WHERE kind = 'playlist_item' AND entity_id = ?1
                        AND state IN ('pending', 'acknowledged') AND json_extract(payload, '$.action') = 'move')",
     )
@@ -287,6 +290,14 @@ impl LocalPage {
         .fetch_all(&mut **database)
         .await
         .map_err(storage_error)?;
+        let deletions: Vec<String> = sqlx::query_scalar(
+            "SELECT op_id FROM local_playlist_deletions
+             WHERE ?1 = 'playlists' OR entity_id = ?1 ORDER BY entity_id",
+        )
+        .bind(scope)
+        .fetch_all(&mut **database)
+        .await
+        .map_err(storage_error)?;
         let removals: Vec<(String, String)> = sqlx::query_as(
             "SELECT playlist_id, item_id FROM pending_playlist_removals
              WHERE ?1 = 'playlists' OR playlist_id = ?1 ORDER BY playlist_id, item_id",
@@ -308,6 +319,7 @@ impl LocalPage {
             scope,
             creations,
             metadata,
+            deletions,
             removals,
             insertions,
             order_edits,

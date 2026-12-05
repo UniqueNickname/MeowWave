@@ -52,6 +52,7 @@ pub fn run() {
             auth::playlists::playlist_page,
             auth::playlists::playlist_create,
             auth::playlists::playlist_rename,
+            auth::playlists::playlist_delete,
             auth::playlists::playlist_items,
             auth::playlists::playlist_insert,
             auth::playlists::playlist_remove,

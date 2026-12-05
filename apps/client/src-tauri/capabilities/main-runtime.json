@@ -13,6 +13,7 @@
     "allow-playlist-page",
     "allow-playlist-create",
     "allow-playlist-rename",
+    "allow-playlist-delete",
     "allow-playlist-items",
     "allow-playlist-insert",
     "allow-playlist-remove",

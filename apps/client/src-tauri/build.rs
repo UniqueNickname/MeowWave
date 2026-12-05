@@ -12,6 +12,7 @@ fn main() {
             "playlist_page",
             "playlist_create",
             "playlist_rename",
+            "playlist_delete",
             "playlist_items",
             "playlist_insert",
             "playlist_remove",
