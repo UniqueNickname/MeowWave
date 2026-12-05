@@ -1110,7 +1110,7 @@
     "get":
       "operationId": "listAvailability"
       "summary": "Доступность на устройствах текущего аккаунта"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Последние отчёты в порядке device_id, recording_id. Курсор привязан к аккаунту. Статус другого устройства информационный."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
@@ -3178,7 +3178,7 @@
         "current":
           "type": "object"
           "additionalProperties": true
-          "description": "Карточка плейлиста или состояние лайка на момент результата операции. Для лайка версии 0 поле changed_at отсутствует."
+          "description": "Карточка плейлиста, состояние лайка или отчёт о доступности на момент результата операции. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует."
       "required": ["op_id","status"]
     "SyncResults":
       "type": "object"
@@ -3567,6 +3567,7 @@
       "additionalProperties": false
     "AvailabilityPayload":
       "type": "object"
+      "description": "Статус файла для записи из entity_id и устройства из сессии. Без base_version используется версия 0."
       "additionalProperties": false
       "properties":
         "state":

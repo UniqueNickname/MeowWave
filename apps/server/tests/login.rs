@@ -21,6 +21,157 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn availability_reports_are_private_device_scoped_and_retry_safe() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let first_device = Uuid::new_v4();
+    let second_device = Uuid::new_v4();
+    let (_, first) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        first_device,
+    )
+    .await;
+    let (_, second) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        second_device,
+    )
+    .await;
+    let first = first["access_token"].as_str().unwrap();
+    let second = second["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let track = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let list = "/v1/me/availability";
+    assert_eq!(
+        protected(&router, Method::GET, list, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let report = |seq, id, version, state| {
+        json!({"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"availability",
+               "entity_id":id,"base_version":version,"payload":{"state":state}})
+    };
+    let initial = json!({"operations":[report(1,track,0,"available")]});
+    sqlx::query(
+        "CREATE TRIGGER reject_availability_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, first, &initial).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        protected(&router, Method::GET, list, Some(first)).await.1["items"],
+        json!([])
+    );
+    sqlx::query("DROP TRIGGER reject_availability_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (_, applied) = sync_push(&router, first, &initial).await;
+    assert_eq!(applied["receipts"][0]["status"], "applied");
+    assert_eq!(applied["receipts"][0]["version"], 1);
+    let (_, retried) = sync_push(&router, first, &initial).await;
+    assert_eq!(retried["receipts"][0]["status"], "duplicate");
+    assert_eq!(
+        retried["receipts"][0]["current"],
+        applied["receipts"][0]["current"]
+    );
+    let mut changed = initial.clone();
+    changed["operations"][0]["payload"]["state"] = json!("removed");
+    let (_, mismatch) = sync_push(&router, first, &changed).await;
+    assert_eq!(mismatch["receipts"][0]["code"], "IDEMPOTENCY_MISMATCH");
+
+    let mut spoof = report(5, track, 2, "available");
+    spoof["payload"]["device_id"] = json!(second_device);
+    let mut unversioned = report(7, track, 0, "missing");
+    unversioned.as_object_mut().unwrap().remove("base_version");
+    let batch = json!({"operations":[report(2,track,0,"available"),report(3,track,0,"missing"),
+                                     report(4,track,1,"removed"),spoof,
+                                     report(6,Uuid::new_v4(),0,"available"),unversioned]});
+    let (_, updated) = sync_push(&router, first, &batch).await;
+    let receipts = updated["receipts"].as_array().unwrap();
+    assert_eq!(receipts[0]["status"], "duplicate");
+    assert_eq!(receipts[1]["code"], "SYNC_CONFLICT");
+    assert_eq!(receipts[1]["current"], applied["receipts"][0]["current"]);
+    assert_eq!(receipts[2]["version"], 2);
+    assert_eq!(receipts[3]["code"], "VALIDATION_FAILED");
+    assert_eq!(receipts[4]["code"], "TRACK_NOT_FOUND");
+    assert_eq!(receipts[5]["status"], "conflict");
+    // The same operation ID on another device must update only that device.
+    let (_, independent) = sync_push(&router, second, &initial).await;
+    assert_eq!(independent["receipts"][0]["status"], "applied");
+    let (_, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{list}?limit=1"),
+        Some(second),
+    )
+    .await;
+    assert_eq!(page["has_more"], true);
+    let next = format!(
+        "{list}?limit=1&cursor={}",
+        page["next_cursor"].as_str().unwrap()
+    );
+    let (_, tail) = protected(&router, Method::GET, &next, Some(first)).await;
+    assert_eq!(tail["has_more"], false);
+    assert!(tail.get("next_cursor").is_none());
+    let mut items = [page["items"][0].clone(), tail["items"][0].clone()];
+    items.sort_by_key(|item| item["device_id"] != json!(first_device));
+    assert_eq!(items[0], receipts[2]["current"]);
+    assert_eq!(items[0]["state"], "removed");
+    assert_eq!(items[1], independent["receipts"][0]["current"]);
+    assert_eq!(items[1]["device_id"], json!(second_device));
+    assert_eq!(items[1]["state"], "available");
+    assert_eq!(
+        protected(&router, Method::GET, &next, Some(bob)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        protected(&router, Method::GET, list, Some(bob)).await.1["items"],
+        json!([])
+    );
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            "/v1/sync/pull?include_likes=true",
+            Some(first)
+        )
+        .await
+        .1["items"],
+        json!([])
+    );
+    let log_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM change_log WHERE kind = 'availability'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(log_count, 3);
+}
+
+#[tokio::test]
 async fn sync_push_removals_replays_receipts_and_isolates_failed_operations() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

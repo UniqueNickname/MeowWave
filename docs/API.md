@@ -54,7 +54,7 @@
 | `DELETE /v1/me/playlists/{playlist_id}` | user | Удалить плейлист с проверкой версии | — → 204 |
 | `GET /v1/me/playlists/{playlist_id}/items` | user | Позиции стабильной версии плейлиста | — → 200 `PlaylistItem` (страница) |
 | `POST /v1/me/playlists/{playlist_id}/items` | user | Добавить переместить или удалить позицию | `PlaylistOp` → 200 `Playlist` |
-| `GET /v1/me/availability` | user | Доступность на устройствах текущего аккаунта | — → 200 `Availability` (страница) |
+| `GET /v1/me/availability` | user | Последние статусы файлов на устройствах аккаунта по `(device_id, recording_id)` | — → 200 `Availability` (страница с курсором аккаунта) |
 | `GET /v1/me/listening/history` | user | История фактических прослушиваний | — → 200 `Attempt` (страница) |
 | `GET /v1/me/listening/stats` | user | Статистика по окну и измерению | — → 200 `StatRow` (страница) |
 | `GET /v1/me/listening/recent` | user | Недавние сущности воспроизведения | — → 200 `RecentItem` (страница) |

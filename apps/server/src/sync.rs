@@ -15,6 +15,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
+mod availability;
 mod push;
 mod snapshots;
 
@@ -30,6 +31,7 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
             post(push::push).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
         )
         .route("/v1/sync/pull", get(pull))
+        .route("/v1/me/availability", get(availability::list))
         .route("/v1/sync/snapshots", post(snapshots::create))
         .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))
         .with_state(Arc::new(SyncState { database, cursor }))
@@ -144,7 +146,7 @@ async fn pull(
          UNION ALL
          SELECT seq, scope, kind, entity_key, version, operation, payload
          FROM change_log WHERE audience_id = ?2 AND scope = 'personal' AND seq > ?1
-           AND (?4 OR kind <> 'like')
+           AND kind <> 'availability' AND (?4 OR kind <> 'like')
          ORDER BY seq LIMIT ?3",
     )
     .bind(after)

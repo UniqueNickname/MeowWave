@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use sqlx::Connection;
 use uuid::Uuid;
 
+use super::availability::{self, Availability, Outcome};
 use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
@@ -83,6 +84,7 @@ struct Receipt {
 enum Current {
     Playlist(Playlist),
     Like(LikeState),
+    Availability(Availability),
 }
 
 impl Receipt {
@@ -91,9 +93,10 @@ impl Receipt {
             op_id,
             status,
             code: code.map(str::to_owned),
-            version: current.as_ref().map(|current| match current {
-                Current::Playlist(playlist) => playlist.revision,
-                Current::Like(like) => like.version,
+            version: current.as_ref().and_then(|current| match current {
+                Current::Playlist(playlist) => Some(playlist.revision),
+                Current::Like(like) => Some(like.version),
+                Current::Availability(_) => None,
             }),
             current,
         }
@@ -231,6 +234,9 @@ async fn apply(
     if op.kind == "like" {
         return apply_like_operation(database, account, op, request_id).await;
     }
+    if op.kind == "availability" {
+        return apply_availability_operation(database, account, op).await;
+    }
     if op.kind != "playlist_item" {
         return Ok(Receipt::new(
             op.op_id,
@@ -298,6 +304,50 @@ async fn apply(
         code,
         current.map(Current::Playlist),
     ))
+}
+
+async fn apply_availability_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+) -> Result<Receipt, AuthFailure> {
+    let result = match serde_json::from_value(Value::Object(op.payload)) {
+        Ok(report) => {
+            availability::apply(
+                database,
+                account,
+                &op.entity_id.to_string(),
+                op.base_version.unwrap_or(0),
+                report,
+            )
+            .await
+        }
+        Err(_) => Err(AuthFailure::Validation),
+    };
+    let (status, version, code, current) = match result {
+        Ok(Outcome::Applied(version, current)) => {
+            (Status::Applied, Some(version), None, Some(current))
+        }
+        Ok(Outcome::Duplicate(version, current)) => {
+            (Status::Duplicate, Some(version), None, Some(current))
+        }
+        Ok(Outcome::Conflict(version, current)) => (
+            Status::Conflict,
+            Some(version),
+            Some("SYNC_CONFLICT"),
+            current,
+        ),
+        Err(AuthFailure::TrackNotFound) => (Status::Rejected, None, Some("TRACK_NOT_FOUND"), None),
+        Err(AuthFailure::Validation) => (Status::Rejected, None, Some("VALIDATION_FAILED"), None),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt {
+        op_id: op.op_id,
+        status,
+        version,
+        code: code.map(str::to_owned),
+        current: current.map(Current::Availability),
+    })
 }
 
 async fn apply_like_operation(

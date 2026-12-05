@@ -637,7 +637,7 @@ export interface paths {
         };
         /**
          * Доступность на устройствах текущего аккаунта
-         * @description Доступ в пределах описанного сценария.
+         * @description Последние отчёты в порядке device_id, recording_id. Курсор привязан к аккаунту. Статус другого устройства информационный.
          */
         get: operations["listAvailability"];
         put?: never;
@@ -1824,7 +1824,7 @@ export interface components {
             status: "applied" | "duplicate" | "conflict" | "rejected" | "blocked";
             version?: number;
             code?: string;
-            /** @description Карточка плейлиста или состояние лайка на момент результата операции. Для лайка версии 0 поле changed_at отсутствует. */
+            /** @description Карточка плейлиста, состояние лайка или отчёт о доступности на момент результата операции. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует. */
             current?: {
                 [key: string]: unknown;
             };
@@ -2016,6 +2016,7 @@ export interface components {
             after_item_id?: string;
         };
         EmptyPayload: Record<string, never>;
+        /** @description Статус файла для записи из entity_id и устройства из сессии. Без base_version используется версия 0. */
         AvailabilityPayload: {
             /** @enum {string} */
             state: "available" | "missing" | "removed";
