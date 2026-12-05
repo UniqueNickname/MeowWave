@@ -248,6 +248,10 @@ fn offline_creation_survives_restart_and_lost_ack_until_snapshot() {
                     "scope":"personal","kind":"playlist","entity_id":playlist,
                     "version":1,"action":"upsert","payload":card}],"has_more":false})),
                 ),
+                (
+                    "GET /v1/sync/pull?cursor=after&".to_owned(),
+                    Some(json!({"items":[],"has_more":false,"next_cursor":"caught-up"})),
+                ),
             ] {
                 let (mut stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(&stream);
@@ -768,6 +772,16 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 "200 OK",
                 json!({"items":[],"has_more":false}),
             ),
+            (
+                "GET /v1/sync/pull?cursor=upgraded&".to_owned(),
+                "503 Service Unavailable",
+                json!({"code":"SERVICE_UNAVAILABLE"}),
+            ),
+            (
+                "GET /v1/sync/pull?cursor=upgraded&".to_owned(),
+                "200 OK",
+                json!({"items":[],"has_more":false,"next_cursor":"resumed"}),
+            ),
         ];
         let server = std::thread::spawn(move || {
             for (path, status, body) in replies {
@@ -812,27 +826,9 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
             |cursor: &str, version: i64, active: bool| (version, active, cursor.to_owned());
         let read = "SELECT version, json_extract(payload, '$.active'), cursor
                     FROM cached_entities CROSS JOIN sync_state WHERE kind = 'like'";
-        let restored: (i64, bool, String) = sqlx::query_as(read)
-            .fetch_one(&mut cache.database)
-            .await
-            .unwrap();
-        assert_eq!(restored, cached_like("restored", 1, true));
         let availability = "SELECT version, json_extract(payload, '$.state'), cursor
                             FROM cached_entities CROSS JOIN sync_state WHERE kind = 'availability'
                             ORDER BY json_extract(payload, '$.device_id')";
-        let reports: Vec<(i64, String, String)> = sqlx::query_as(availability)
-            .fetch_all(&mut cache.database)
-            .await
-            .unwrap();
-        assert_eq!(
-            reports,
-            [
-                (2, "available".into(), "restored".into()),
-                (1, "removed".into(), "restored".into())
-            ]
-        );
-
-        update(&state, Uuid::new_v4()).await.unwrap();
         let updated: (i64, bool, String) = sqlx::query_as(read)
             .fetch_one(&mut cache.database)
             .await
@@ -871,12 +867,21 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 .unwrap(),
             reports
         );
-        update(&state, operation).await.unwrap();
+        assert_eq!(
+            update(&state, operation).await,
+            Err(AuthError::ServiceUnavailable)
+        );
         let upgraded: (String, bool, bool, i64) = sqlx::query_as(
             "SELECT cursor, include_likes, include_availability,
                     (SELECT count(*) FROM cached_entities WHERE kind IN ('like', 'availability')) FROM sync_state",
         ).fetch_one(&mut cache.database).await.unwrap();
         assert_eq!(upgraded, ("upgraded".into(), true, true, 0));
+        update(&state, operation).await.unwrap();
+        let cursor: String = sqlx::query_scalar("SELECT cursor FROM sync_state")
+            .fetch_one(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(cursor, "resumed");
         server.join().unwrap();
     });
 }

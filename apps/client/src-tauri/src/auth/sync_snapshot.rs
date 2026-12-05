@@ -131,7 +131,8 @@ async fn update(state: &AuthClient, operation_id: Uuid) -> Result<(), AuthError>
     } else {
         scoped_id
     };
-    restore(state, &origin, account, recovery_id, &mut cache).await?;
+    let cursor = restore(state, &origin, account, recovery_id, &mut cache).await?;
+    pull::sync(state, &mut cache.database, &origin, account, cursor).await?;
     replay_result(conflicted)
 }
 
@@ -149,7 +150,7 @@ async fn restore(
     account: Uuid,
     operation_id: Uuid,
     cache: &mut Cache,
-) -> Result<(), AuthError> {
+) -> Result<String, AuthError> {
     let snapshot: Snapshot = {
         let mut current = state.session.lock().await;
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
@@ -207,7 +208,8 @@ async fn restore(
         origin,
         account,
     )?;
-    cache.publish(&snapshot.snapshot_cursor).await
+    cache.publish(&snapshot.snapshot_cursor).await?;
+    Ok(snapshot.snapshot_cursor)
 }
 
 pub(super) fn require_profile(
