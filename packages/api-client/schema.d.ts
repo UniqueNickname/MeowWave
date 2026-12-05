@@ -657,7 +657,7 @@ export interface paths {
         };
         /**
          * История фактических прослушиваний
-         * @description Доступ в пределах описанного сценария.
+         * @description Возвращает попытки аккаунта по убыванию started_at, device_id и id. Непрозрачный курсор привязан к аккаунту, эпохе сервера и порядку его истории. При изменении состава или порядка истории старый курсор возвращает 400 VALIDATION_FAILED. Для завершённой страницы next_cursor опускается.
          */
         get: operations["getHistory"];
         put?: never;
@@ -1592,7 +1592,8 @@ export interface components {
             ended_at?: string;
             listened_ms: number;
             unique_ms: number;
-            coverage?: number;
+            /** @description Доля покрытой длительности. При неизвестной длительности возвращается null. */
+            coverage: number | null;
             qualified: boolean;
             quick_skip: boolean;
             full: boolean;

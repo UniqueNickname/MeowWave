@@ -1145,7 +1145,7 @@
     "get":
       "operationId": "getHistory"
       "summary": "История фактических прослушиваний"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Возвращает попытки аккаунта по убыванию started_at, device_id и id. Непрозрачный курсор привязан к аккаунту, эпохе сервера и порядку его истории. При изменении состава или порядка истории старый курсор возвращает 400 VALIDATION_FAILED. Для завершённой страницы next_cursor опускается."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
@@ -2936,7 +2936,10 @@
         "unique_ms":
           "type": "integer"
         "coverage":
-          "type": "number"
+          "type": ["number","null"]
+          "minimum": 0
+          "maximum": 1
+          "description": "Доля покрытой длительности. При неизвестной длительности возвращается null."
         "qualified":
           "type": "boolean"
         "quick_skip":
@@ -2945,7 +2948,7 @@
           "type": "boolean"
         "context":
           "$ref": "#/components/schemas/PlaybackContext"
-      "required": ["id","device_id","recording_id","started_at","listened_ms","unique_ms","qualified","quick_skip","full","context"]
+      "required": ["id","device_id","recording_id","started_at","listened_ms","unique_ms","coverage","qualified","quick_skip","full","context"]
     "PlaybackContext":
       "type": "object"
       "additionalProperties": false

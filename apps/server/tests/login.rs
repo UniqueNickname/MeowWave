@@ -21,6 +21,142 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_history_pages_attempts_owned_by_the_authenticated_account() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let [first_device, second_device, foreign_user] = std::array::from_fn(|_| Uuid::new_v4());
+    let (_, first) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        first_device,
+    )
+    .await;
+    let (_, second) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        second_device,
+    )
+    .await;
+    let first = first["access_token"].as_str().unwrap();
+    let second = second["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(foreign_user.to_string()).execute(&database).await.unwrap();
+    let (_, foreign) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let foreign = foreign["access_token"].as_str().unwrap();
+    let [recording, attempt, older] = std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let event = |attempt, seq, seconds, kind, played_ms| {
+        let id = Uuid::new_v4();
+        json!({"operations":[{"op_id":id,"local_seq":1,"entity_id":id,"kind":"listening_event",
+            "payload":{"event_id":id,"attempt_id":attempt,"recording_id":recording,"seq":seq,
+                "kind":kind,"occurred_at":format!("2026-01-01T00:00:{seconds:02}Z"),"played_ms":played_ms,
+                "position_ms":0,"ranges":[],"speed":1,"context":{"kind":"track"}}}]})
+    };
+    let mut skipped = event(older, 1, 10, "skip", 1_000);
+    skipped["operations"][0]["payload"]["duration_ms"] = json!(10_000);
+    skipped["operations"][0]["payload"]["ranges"] = json!([{"start_ms":0,"end_ms":1000}]);
+    for (token, body) in [
+        (first, event(attempt, 2, 20, "checkpoint", 500)),
+        (second, event(attempt, 1, 20, "start", 0)),
+        (first, skipped),
+    ] {
+        let (_, pushed) = sync_push(&router, token, &body).await;
+        assert_eq!(pushed["receipts"][0]["status"], "applied");
+    }
+
+    let path = "/v1/me/listening/history";
+    assert_eq!(
+        protected(&router, Method::GET, path, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?limit=1"),
+        Some(first),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["has_more"], true);
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["id"], json!(attempt));
+    assert_eq!(
+        page["items"][0]["device_id"],
+        json!(first_device.max(second_device))
+    );
+    assert_eq!(page["items"][0]["started_at"], "2026-01-01T00:00:20Z");
+    assert_eq!(page["items"][0]["context"], json!({"kind":"track"}));
+    assert_eq!(page["items"][0].get("coverage"), Some(&Value::Null));
+    assert!(page["items"][0].get("ended_at").is_none());
+    assert!(page["items"][0].get("user_id").is_none());
+
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let next = format!("{path}?limit=2&cursor={cursor}");
+    let (status, rejected) = protected(&router, Method::GET, &next, Some(foreign)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(rejected["code"], "VALIDATION_FAILED");
+    let (_, empty) = protected(&router, Method::GET, path, Some(foreign)).await;
+    assert_eq!(empty, json!({"items":[],"has_more":false}));
+    let foreign_attempt = Uuid::new_v4();
+    let (_, pushed) = sync_push(&router, foreign, &event(foreign_attempt, 1, 30, "start", 0)).await;
+    assert_eq!(pushed["receipts"][0]["status"], "applied");
+    let (_, foreign_page) = protected(&router, Method::GET, path, Some(foreign)).await;
+    assert_eq!(foreign_page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(foreign_page["items"][0]["id"], json!(foreign_attempt));
+    for query in ["limit=0", "limit=251", "cursor=invalid"] {
+        let (status, _) = protected(
+            &router,
+            Method::GET,
+            &format!("{path}?{query}"),
+            Some(first),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    let (_, checkpoint) =
+        sync_push(&router, second, &event(attempt, 2, 21, "checkpoint", 1_000)).await;
+    assert_eq!(checkpoint["receipts"][0]["status"], "applied");
+    let (status, tail) = protected(&router, Method::GET, &next, Some(second)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tail["has_more"], false);
+    assert!(tail.get("next_cursor").is_none());
+    let items = tail["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["id"], json!(attempt));
+    assert_eq!(
+        items[0]["device_id"],
+        json!(first_device.min(second_device))
+    );
+    assert_eq!(items[1]["id"], json!(older));
+    assert_eq!(items[1]["ended_at"], "2026-01-01T00:00:10Z");
+    assert_eq!(items[1]["quick_skip"], true);
+    assert_eq!(items[1]["coverage"], 0.1);
+    assert_eq!(items[1]["unique_ms"], 1_000);
+
+    let (_, late) = sync_push(&router, first, &event(attempt, 1, 5, "start", 0)).await;
+    assert_eq!(late["receipts"][0]["status"], "applied");
+    let (status, stale) = protected(&router, Method::GET, &next, Some(first)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(stale["code"], "VALIDATION_FAILED");
+    let (_, refreshed) = protected(&router, Method::GET, path, Some(first)).await;
+    assert_eq!(refreshed["items"][2]["device_id"], json!(first_device));
+    assert_eq!(refreshed["items"][2]["started_at"], "2026-01-01T00:00:05Z");
+}
+
+#[tokio::test]
 async fn listening_attempt_converges_after_seek_replay_and_late_events() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

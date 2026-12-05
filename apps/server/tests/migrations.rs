@@ -2,6 +2,45 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn history_migration_seeds_revisions_for_existing_attempts() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(18, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 'user', 'active', 1, 0, 0);
+         INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES ('device','owner','Test','windows',0);
+         INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+             VALUES ('track','Track','track','original',0,1);
+         INSERT INTO playback_attempts
+             (device_id,attempt_id,user_id,recording_id,first_seq,started_at,listened_ms,unique_ms,union_ranges,context)
+             VALUES ('device','attempt','owner','track',1,10,0,0,'[]','{\"kind\":\"track\"}');",
+    ).execute(&mut previous).await.unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let revision = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT revision FROM listening_history_revisions WHERE user_id = 'owner'",
+        )
+        .fetch_one(&database)
+    };
+    assert_eq!(revision().await.unwrap(), 1);
+    sqlx::query("UPDATE playback_attempts SET listened_ms = 10")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(revision().await.unwrap(), 1);
+    sqlx::query("DELETE FROM playback_attempts WHERE attempt_id = 'attempt'")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert_eq!(revision().await.unwrap(), 2);
+}
+
+#[tokio::test]
 async fn playback_attempt_migration_projects_existing_events_across_pages() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");
