@@ -705,7 +705,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 "device_id":device,"state":status,"updated_at":"2026-01-01T00:00:00Z"}
             })
         };
-        let replies = [
+        let mut replies = vec![
             (
                 "GET /v1/sync/pull?cursor=old-cursor".to_owned(),
                 "200 OK",
@@ -767,22 +767,80 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 "201 Created",
                 json!({"id":snapshot,"snapshot_cursor":"upgraded"}),
             ),
-            (
-                format!("GET /v1/sync/snapshots/{snapshot}"),
+        ];
+        const POSITIONS: usize = 10_000;
+        const ITEMS_PAGE_SIZE: usize = 25;
+        let large_playlist = Uuid::new_v4();
+        let item_id = |index: usize| Uuid::from_u128(index as u128 + 1);
+        let card = |revision| json!({"id":large_playlist,"title":"Large mix","revision":revision,"item_count":POSITIONS});
+        let snapshot_rows: Vec<_> = [
+            json!({"seq":1,"scope":"catalog","kind":"recording","entity_id":recording,
+                "version":1,"action":"upsert","payload":{"id":recording,"title":"Track"}}),
+            json!({"seq":2,"scope":"personal","kind":"playlist","entity_id":large_playlist,
+                "version":1,"action":"upsert","payload":card(1)}),
+        ]
+        .into_iter()
+        .chain((0..POSITIONS).map(|position| {
+            let id = item_id(position);
+            json!({"seq":position + 3,"scope":"personal","kind":"playlist_item","entity_id":id,
+                "version":1,"action":"upsert","payload":{
+                    "id":id,"recording_id":recording,"playlist_id":large_playlist,"position":position}})
+        }))
+        .collect();
+        for (page, items) in snapshot_rows.chunks(PAGE_SIZE).enumerate() {
+            let path = format!("GET /v1/sync/snapshots/{snapshot}?limit={PAGE_SIZE}");
+            let path = if page == 0 {
+                path
+            } else {
+                format!("{path}&cursor=snapshot-{page}")
+            };
+            let has_more = (page + 1) * PAGE_SIZE < snapshot_rows.len();
+            let next_cursor = has_more.then(|| format!("snapshot-{}", page + 1));
+            replies.push((
+                format!("{path} "),
                 "200 OK",
-                json!({"items":[],"has_more":false}),
-            ),
+                json!({"items":items,"has_more":has_more,"next_page_cursor":next_cursor}),
+            ));
+        }
+        let pull_large_playlist = (
+            "GET /v1/sync/pull?cursor=upgraded&".to_owned(),
+            "200 OK",
+            json!({"items":[{"seq":9,"scope":"personal","kind":"playlist","entity_id":large_playlist,
+                "version":2,"action":"upsert","payload":card(2)}],
+                "has_more":false,"next_cursor":"resumed"}),
+        );
+        let positions_path = format!(
+            "GET /v1/me/playlists/{large_playlist}/items?version=2&limit={ITEMS_PAGE_SIZE}"
+        );
+        let positions_page = |start: usize| {
+            let end = (start + ITEMS_PAGE_SIZE).min(POSITIONS);
+            let next_cursor = (end < POSITIONS).then(|| format!("positions-{end}"));
+            let items: Vec<_> = (start..end)
+                .map(|position| {
+                    let id = item_id((position + POSITIONS - 1) % POSITIONS);
+                    json!({"id":id,"recording_id":recording,"position":position})
+                })
+                .collect();
+            json!({"items":items,"has_more":next_cursor.is_some(),"next_cursor":next_cursor})
+        };
+        replies.extend([
+            pull_large_playlist.clone(),
+            (format!("{positions_path} "), "200 OK", positions_page(0)),
             (
-                "GET /v1/sync/pull?cursor=upgraded&".to_owned(),
+                format!("{positions_path}&cursor=positions-{ITEMS_PAGE_SIZE} "),
                 "503 Service Unavailable",
                 json!({"code":"SERVICE_UNAVAILABLE"}),
             ),
-            (
-                "GET /v1/sync/pull?cursor=upgraded&".to_owned(),
+            pull_large_playlist,
+            (format!("{positions_path} "), "200 OK", positions_page(0)),
+        ]);
+        for start in (ITEMS_PAGE_SIZE..POSITIONS).step_by(ITEMS_PAGE_SIZE) {
+            replies.push((
+                format!("{positions_path}&cursor=positions-{start} "),
                 "200 OK",
-                json!({"items":[],"has_more":false,"next_cursor":"resumed"}),
-            ),
-        ];
+                positions_page(start),
+            ));
+        }
         let server = std::thread::spawn(move || {
             for (path, status, body) in replies {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -876,7 +934,27 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                     (SELECT count(*) FROM cached_entities WHERE kind IN ('like', 'availability')) FROM sync_state",
         ).fetch_one(&mut cache.database).await.unwrap();
         assert_eq!(upgraded, ("upgraded".into(), true, true, 0));
+        let ordered_positions = "SELECT version, entity_id, json_extract(payload, '$.position')
+            FROM cached_entities WHERE kind = 'playlist_item' ORDER BY 3";
+        let positions: Vec<(i64, String, i64)> = sqlx::query_as(ordered_positions)
+            .fetch_all(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(positions.len(), POSITIONS);
+        for (index, position) in positions.into_iter().enumerate() {
+            assert_eq!(position, (1, item_id(index).to_string(), index as i64));
+        }
+
         update(&state, operation).await.unwrap();
+        let positions: Vec<(i64, String, i64)> = sqlx::query_as(ordered_positions)
+            .fetch_all(&mut cache.database)
+            .await
+            .unwrap();
+        assert_eq!(positions.len(), POSITIONS);
+        for (index, position) in positions.into_iter().enumerate() {
+            let id = item_id((index + POSITIONS - 1) % POSITIONS);
+            assert_eq!(position, (2, id.to_string(), index as i64));
+        }
         let cursor: String = sqlx::query_scalar("SELECT cursor FROM sync_state")
             .fetch_one(&mut cache.database)
             .await
