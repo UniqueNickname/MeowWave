@@ -2,6 +2,9 @@ use super::*;
 use crate::auth::api;
 use serde_json::json;
 
+#[cfg(windows)]
+mod convergence;
+
 #[test]
 fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
     use crate::auth::{offline::tests::signed_grant, playlists, Role, SessionReply, User};

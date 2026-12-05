@@ -27,6 +27,11 @@ url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
 zeroize = { version = "1", features = ["serde"] }
 
+[target.'cfg(windows)'.dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+meowwave-server = { path = "../../server" }
+tokio = { version = "1", features = ["macros", "net", "rt"] }
+
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-single-instance = "2"
 windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography"] }
