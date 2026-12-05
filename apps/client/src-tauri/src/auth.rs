@@ -13,6 +13,7 @@ mod api;
 pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
+pub(crate) mod likes;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod sync_snapshot;

@@ -229,7 +229,7 @@ fn valid_cursor(cursor: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-fn validate_like(
+pub(super) fn validate_like(
     payload: &Map<String, Value>,
     entity_id: Uuid,
     version: i64,

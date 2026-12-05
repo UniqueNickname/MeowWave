@@ -140,14 +140,19 @@ async fn cached_recordings(
     .map_err(storage_error)?
     .ok_or(AuthError::ServerUnreachable)?;
     let view = if liked { "liked" } else { "recent" };
-    let tag = Uuid::new_v5(
-        &Uuid::NAMESPACE_URL,
-        format!(
-            "{view}\0{}\0{}\0{snapshot}",
-            session.origin, session.user.id
-        )
-        .as_bytes(),
+    let mut tag = format!(
+        "{view}\0{}\0{}\0{snapshot}",
+        session.origin, session.user.id
     );
+    if liked {
+        let edits: Vec<i64> =
+            sqlx::query_scalar("SELECT local_seq FROM pending_likes ORDER BY local_seq")
+                .fetch_all(&mut *transaction)
+                .await
+                .map_err(storage_error)?;
+        tag.push_str(&format!("\0{edits:?}"));
+    }
+    let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, tag.as_bytes());
     let offset = if let Some(cursor) = cursor {
         let (version, offset) = cursor.split_once(':').ok_or(AuthError::ValidationFailed)?;
         if Uuid::parse_str(version).ok() != Some(tag) {
@@ -162,23 +167,25 @@ async fn cached_recordings(
         0
     };
     let sql = if liked {
-        "WITH RECURSIVE linked(source, id, active, changed_at) AS (
+        "WITH RECURSIVE linked(source, id, active, changed_at, local_seq) AS (
             SELECT entity_id, entity_id, json_extract(payload, '$.active'),
-                   unixepoch(json_extract(payload, '$.changed_at'), 'subsec')
+                   unixepoch(json_extract(payload, '$.changed_at'), 'subsec'), 0
             FROM cached_entities WHERE kind = 'like'
             UNION
+            SELECT entity_id, entity_id, active, NULL, local_seq FROM pending_likes
+            UNION
             SELECT linked.source, json_extract(redirect.payload, '$.recording_id'),
-                   linked.active, linked.changed_at
+                   linked.active, linked.changed_at, linked.local_seq
             FROM linked JOIN cached_entities redirect ON redirect.kind = 'recording_redirect'
                  AND redirect.entity_id = linked.id
          ), ranked AS (
-            SELECT recording.payload, linked.id, linked.active, linked.changed_at,
+            SELECT recording.payload, linked.id, linked.active, linked.changed_at, linked.local_seq,
                    row_number() OVER (PARTITION BY linked.id
-                       ORDER BY linked.changed_at DESC, (linked.source = linked.id) DESC, linked.source DESC) AS priority
+                       ORDER BY linked.local_seq DESC, linked.changed_at DESC, (linked.source = linked.id) DESC, linked.source DESC) AS priority
             FROM linked JOIN cached_entities recording
                  ON recording.kind = 'recording' AND recording.entity_id = linked.id
          )
-         SELECT payload FROM ranked WHERE priority = 1 AND active = 1 ORDER BY changed_at DESC, id DESC
+         SELECT payload FROM ranked WHERE priority = 1 AND active = 1 ORDER BY local_seq DESC, changed_at DESC, id DESC
          LIMIT ? OFFSET ?"
     } else {
         "SELECT payload FROM cached_entities WHERE kind = 'recording'
@@ -375,6 +382,38 @@ mod tests {
                 .unwrap();
             assert!(page.next_cursor.is_none());
             assert_eq!(titles(page), ["Track 2"]);
+            let recording = Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap();
+            let operation = Uuid::new_v4();
+            for _ in 0..2 {
+                crate::auth::likes::enqueue(&mut database, recording, operation, false)
+                    .await
+                    .unwrap();
+            }
+            let edits: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE kind = 'like'")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(edits, 1);
+            let pending = read_page(&state, CatalogView::Liked, None).await.unwrap();
+            assert!(pending.next_cursor.is_none());
+            assert_eq!(
+                titles(pending),
+                (2..=11)
+                    .rev()
+                    .map(|i| format!("Track {i}"))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                read_page(&state, CatalogView::Liked, Some(&liked_cursor))
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
+            sqlx::query("DELETE FROM outbox WHERE op_id = ?")
+                .bind(operation.to_string())
+                .execute(&mut database)
+                .await
+                .unwrap();
             assert_eq!(
                 read_page(&state, CatalogView::Liked, Some(&cursor))
                     .await

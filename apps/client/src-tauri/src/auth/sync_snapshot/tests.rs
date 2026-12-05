@@ -3,7 +3,7 @@ use crate::auth::api;
 use serde_json::json;
 
 #[test]
-fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
+fn replay_recovers_lost_receipts_for_playlists_and_likes() {
     use crate::auth::{Role, User};
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -25,6 +25,13 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         let insert_payload = json!({"action":"insert","item_id":inserted,"recording_id":recording});
         let (other_playlist, other_item, other_operation) =
             (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let [liked, unliked] = std::array::from_fn(|_| Uuid::new_v4());
+        let like = |key, seq, version, active| {
+            json!({"op_id":key,"local_seq":seq,"kind":"like",
+            "entity_id":recording,"base_version":version,"payload":{"active":active}})
+        };
+        let like_added = json!({"entity_id":recording,"version":3,"active":true,"changed_at":"2026-01-01T00:00:00Z"});
+        let like_removed = json!({"entity_id":recording,"version":4,"active":false,"changed_at":"2026-01-02T00:00:00Z"});
         let operation = |key, seq, entity, item, version| {
             json!({
                 "op_id":key,"local_seq":seq,"kind":"playlist_item","entity_id":entity,
@@ -33,7 +40,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         };
         let first = json!({"operations":[
             operation(operations[0],1,playlist,items[0],1),
-            operation(other_operation,4,other_playlist,other_item,1)
+            operation(other_operation,4,other_playlist,other_item,1), like(liked,6,0,true)
         ]});
         let push_insert = json!({"operations":[{"op_id":insertion,"local_seq":3,"kind":"playlist_item",
             "entity_id":playlist,"base_version":3,"payload":insert_payload}]});
@@ -45,12 +52,16 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                 first,
                 Some(json!({"receipts":[
                     {"op_id":operations[0],"version":2,"status":"duplicate"},
-                    {"op_id":other_operation,"status":"conflict","code":"SYNC_CONFLICT","version":2}
+                    {"op_id":other_operation,"status":"conflict","code":"SYNC_CONFLICT","version":2},
+                    {"op_id":liked,"version":3,"status":"duplicate","current":like_added}
                 ]})),
             ),
             (
-                json!({"operations":[operation(operations[1],2,playlist,items[1],2)]}),
-                Some(json!({"receipts":[{"op_id":operations[1],"version":3,"status":"applied"}]})),
+                json!({"operations":[operation(operations[1],2,playlist,items[1],2),like(unliked,7,3,false)]}),
+                Some(
+                    json!({"receipts":[{"op_id":operations[1],"version":3,"status":"applied"},
+                    {"op_id":unliked,"version":4,"status":"applied","current":like_removed}]}),
+                ),
             ),
             (push_insert.clone(), None),
             (
@@ -106,8 +117,16 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         sqlx::query("INSERT INTO outbox (op_id,kind,entity_id,base_version,payload) VALUES (?, 'playlist_item', ?, 1, ?)")
             .bind(move_id.to_string()).bind(playlist.to_string()).bind(move_payload.to_string())
             .execute(&mut cache.database).await.unwrap();
+        base.push(serde_json::from_value(json!({"seq":4,"scope":"catalog","kind":"recording",
+            "entity_id":recording,"version":1,"action":"upsert","payload":{"id":recording,"title":"Track"}})).unwrap());
         cache.stage(base).await.unwrap();
         cache.publish("before").await.unwrap();
+        crate::auth::likes::enqueue(&mut cache.database, recording, liked, true)
+            .await
+            .unwrap();
+        crate::auth::likes::enqueue(&mut cache.database, recording, unliked, false)
+            .await
+            .unwrap();
         let worker = std::thread::spawn(move || {
             for (request, ack) in expected {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -137,7 +156,8 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                 }
             }
             let latest = json!({"items":[{"seq":5,"scope":"personal","kind":"playlist","entity_id":playlist,"version":5,
-                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":5,"item_count":1}}],
+                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":5,"item_count":1}},
+                {"seq":6,"scope":"personal","kind":"like","entity_id":recording,"version":4,"action":"upsert","payload":like_removed}],
                 "has_more":false,"next_cursor":"after"});
             for (status, body) in [
                 (
@@ -186,7 +206,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!(pending, 5);
+        assert_eq!(pending, 7);
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServerUnreachable)
@@ -210,7 +230,7 @@ fn replay_recovers_a_lost_receipt_then_rebases_the_next_playlist_edits() {
         let (acknowledged, visible): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
         ).fetch_one(&mut cache.database).await.unwrap();
-        assert_eq!((acknowledged, visible), (4, 1));
+        assert_eq!((acknowledged, visible), (6, 1));
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::OutboxConflict)
