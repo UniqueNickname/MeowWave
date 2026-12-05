@@ -5,11 +5,22 @@ import { Music2, UserRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ entry: CatalogEntry }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const versions: Record<string, keyof Messages> = {
   live: 'catalogVersionLive',
   remix: 'catalogVersionRemix',
   acoustic: 'catalogVersionAcoustic',
+}
+const reportState = {
+  available: 'deviceFileAvailable',
+  missing: 'deviceFileMissing',
+  removed: 'deviceFileRemoved',
+} as const
+
+function reportDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? t('deviceReportTimeUnknown')
+    : date.toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function duration(milliseconds: number) {
@@ -32,6 +43,18 @@ function duration(milliseconds: number) {
         </span>
       </strong>
       <span>{{ entry.recording.artists.map((artist) => artist.name).join(', ') }}</span>
+      <details v-if="entry.device_reports?.length" :class="$style.reports">
+        <summary>{{ t('deviceFileReports') }}</summary>
+        <dl>
+          <div v-for="report in entry.device_reports" :key="report.device_id">
+            <dt>{{ report.device_id }}</dt>
+            <dd>
+              <span>{{ t(reportState[report.state]) }}</span>
+              <time :datetime="report.updated_at">{{ reportDate(report.updated_at) }}</time>
+            </dd>
+          </div>
+        </dl>
+      </details>
     </div>
     <div v-else :class="$style.details">
       <strong>{{ entry.artist.name }}</strong>
@@ -84,5 +107,29 @@ function duration(milliseconds: number) {
 
 .duration {
   font-variant-numeric: tabular-nums;
+}
+
+.reports {
+  @include type.text-style(secondary);
+
+  margin-block-start: var(--space-xs);
+  color: var(--color-text-secondary);
+}
+
+.reports summary {
+  cursor: pointer;
+}
+
+.reports dl {
+  display: grid;
+  gap: var(--space-xs);
+  margin-block: var(--space-xs) 0;
+}
+
+.reports dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
 }
 </style>

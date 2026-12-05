@@ -629,6 +629,31 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
   })
 
+  it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const reports = [
+      { device_id: android.id, state: 'available', updated_at: '2026-12-03T00:00:00Z' },
+      { device_id: 'bbc8bd7d-2cab-45a1-9aff-660da64ddd49', state: 'removed', updated_at: '2026-12-02T00:00:00Z' },
+    ]
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [{ ...recording, device_reports: reports }], next_cursor: null, cached: true }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main details summary')?.textContent).toContain('File reports from other devices'))
+    const details = mount.querySelector<HTMLDetailsElement>('main details')!
+    expect(details.open).toBe(false)
+    expect(details.textContent).toContain(android.id)
+    expect(details.textContent).toContain('File available')
+    expect(details.textContent).toContain('File removed')
+    expect(Array.from(details.querySelectorAll('time'), (time) => time.dateTime)).toEqual(reports.map((report) => report.updated_at))
+    mount.querySelector<HTMLButtonElement>('[aria-label="Add Moonlit Signal to queue"]')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playback-panel')?.textContent).toContain('Moonlit Signal')
+    expect(mount.querySelector('#playback-panel details')).toBeNull()
+    expect(JSON.stringify(localStorage)).not.toContain('device_reports')
+  })
+
   it('queues an offline like and removes it from the liked list when unliked', async () => {
     const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     onTestFinished(() => { connectivity.mockRestore() })

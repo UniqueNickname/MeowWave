@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, SqliteConnection};
@@ -5,8 +7,8 @@ use tauri::State;
 use uuid::Uuid;
 
 use super::{
-    api::send_json_bounded, endpoint, sync_snapshot::open_offline_database, AuthClient, AuthError,
-    Session,
+    api::send_json_bounded, availability::FileState, endpoint,
+    sync_snapshot::open_offline_database, AuthClient, AuthError, Session,
 };
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
@@ -80,8 +82,30 @@ struct LikeStatus {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum CatalogEntry {
-    Recording { recording: Recording },
-    Artist { artist: Artist },
+    Recording {
+        recording: Recording,
+        #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+        device_reports: Vec<DeviceReport>,
+    },
+    Artist {
+        artist: Artist,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct DeviceReport {
+    device_id: Uuid,
+    state: FileState,
+    updated_at: String,
+}
+
+impl From<Recording> for CatalogEntry {
+    fn from(recording: Recording) -> Self {
+        Self::Recording {
+            recording,
+            device_reports: Vec::new(),
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -159,7 +183,7 @@ async fn read_page(
     {
         if let Ok(mut database) = open_offline_database(state, session).await {
             // Catalog access remains available if the optional local projection cannot be read.
-            let _ = attach_likes(&mut database, &mut page.items).await;
+            let _ = attach_local_info(&mut database, session.device, &mut page.items).await;
         }
     }
     Ok(page)
@@ -236,12 +260,12 @@ async fn cached_recordings(
     let mut items: Vec<_> = items
         .into_iter()
         .map(|payload| {
-            serde_json::from_str(&payload)
-                .map(|recording| CatalogEntry::Recording { recording })
+            serde_json::from_str::<Recording>(&payload)
+                .map(CatalogEntry::from)
                 .map_err(|_| AuthError::SyncStorageUnavailable)
         })
         .collect::<Result<_, _>>()?;
-    attach_likes(&mut transaction, &mut items)
+    attach_local_info(&mut transaction, session.device, &mut items)
         .await
         .map_err(storage_error)?;
     Ok(CatalogPage {
@@ -252,20 +276,22 @@ async fn cached_recordings(
     })
 }
 
-async fn attach_likes(
+async fn attach_local_info(
     database: &mut SqliteConnection,
+    device: Uuid,
     items: &mut [CatalogEntry],
 ) -> Result<(), sqlx::Error> {
     let ids = items
         .iter()
         .filter_map(|entry| match entry {
-            CatalogEntry::Recording { recording } => Some(recording.id),
+            CatalogEntry::Recording { recording, .. } => Some(recording.id),
             CatalogEntry::Artist { .. } => None,
         })
         .collect::<Vec<_>>();
     if ids.is_empty() {
         return Ok(());
     }
+    let ids = serde_json::json!(ids).to_string();
     #[derive(sqlx::FromRow)]
     struct Row {
         id: String,
@@ -279,16 +305,40 @@ async fn attach_likes(
         FROM cached_entities recording LEFT JOIN ranked ON ranked.id = recording.entity_id AND ranked.priority = 1
         WHERE recording.kind = 'recording' AND recording.entity_id IN (SELECT value FROM json_each(?))
           AND EXISTS(SELECT 1 FROM sync_state WHERE scope = 'library' AND include_likes = 1)");
-    let mut states: std::collections::HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
-        .bind(serde_json::json!(ids).to_string())
-        .fetch_all(database)
+    let mut states: HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
+        .bind(&ids)
+        .fetch_all(&mut *database)
         .await?
         .into_iter()
         .map(|row| (row.id, row.status))
         .collect();
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT json_extract(payload, '$.recording_id'), payload FROM cached_entities
+         WHERE kind = 'availability'
+           AND json_extract(payload, '$.recording_id') IN (SELECT value FROM json_each(?))
+           AND json_extract(payload, '$.device_id') <> ?
+           AND EXISTS(SELECT 1 FROM sync_state WHERE scope = 'library' AND include_availability = 1)
+         ORDER BY unixepoch(json_extract(payload, '$.updated_at'), 'subsec') DESC, entity_id",
+    )
+    .bind(ids)
+    .bind(device.to_string())
+    .fetch_all(database)
+    .await?;
+    let mut reports = HashMap::<_, Vec<_>>::new();
+    for (recording, payload) in rows {
+        let report = serde_json::from_str::<DeviceReport>(&payload)
+            .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+        reports.entry(recording).or_default().push(report);
+    }
     for entry in items {
-        if let CatalogEntry::Recording { recording } = entry {
-            recording.like = states.remove(&recording.id.to_string());
+        if let CatalogEntry::Recording {
+            recording,
+            device_reports,
+        } = entry
+        {
+            let id = recording.id.to_string();
+            recording.like = states.remove(&id);
+            *device_reports = reports.remove(&id).unwrap_or_default();
         }
     }
     Ok(())
@@ -335,11 +385,7 @@ async fn fetch_page(
             let page: CatalogPage<Recording> =
                 send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
             Ok(CatalogPage {
-                items: page
-                    .items
-                    .into_iter()
-                    .map(|recording| CatalogEntry::Recording { recording })
-                    .collect(),
+                items: page.items.into_iter().map(CatalogEntry::from).collect(),
                 next_cursor: page.next_cursor,
                 cached: false,
                 likes_pending: false,
@@ -407,15 +453,61 @@ mod tests {
             .execute(&mut database)
             .await
             .unwrap();
+            let [remote, another] = [Uuid::new_v4(), Uuid::new_v4()];
+            let first_id = "00000000-0000-4000-8000-000000000000";
+            for (device, recording, status, date) in [
+                (
+                    session.device,
+                    first_id,
+                    "available",
+                    "2026-01-03T00:00:00Z",
+                ),
+                (remote, first_id, "missing", "2026-01-02T00:00:00Z"),
+                (another, first_id, "available", "2026-01-01T00:00:00Z"),
+                (
+                    remote,
+                    "00000000-0000-4000-8000-000000000001",
+                    "removed",
+                    "2026-01-03T00:00:00Z",
+                ),
+            ] {
+                sqlx::query("INSERT INTO cached_entities VALUES ('availability', ?, 1, ?)")
+                    .bind(format!("{device}/{recording}"))
+                    .bind(
+                        serde_json::json!({"device_id":device,"recording_id":recording,
+                        "state":status,"updated_at":date})
+                        .to_string(),
+                    )
+                    .execute(&mut database)
+                    .await
+                    .unwrap();
+            }
             *state.session.lock().await = Some(session);
 
             let first = read_page(&state, CatalogView::Recent, None).await.unwrap();
             assert!(first.cached);
+            assert!(
+                matches!(&first.items[0], CatalogEntry::Recording { device_reports, .. } if device_reports.is_empty())
+            );
+            sqlx::query("UPDATE sync_state SET include_availability = 1")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let first = read_page(&state, CatalogView::Recent, None).await.unwrap();
+            let projection = serde_json::to_value(&first.items).unwrap();
+            assert_eq!(
+                projection[0]["device_reports"],
+                serde_json::json!([
+                    {"device_id":remote,"state":"missing","updated_at":"2026-01-02T00:00:00Z"},
+                    {"device_id":another,"state":"available","updated_at":"2026-01-01T00:00:00Z"}
+                ])
+            );
+            assert!(projection[1].get("device_reports").is_none());
             let titles = |page: CatalogPage<CatalogEntry>| {
                 page.items
                     .into_iter()
                     .map(|entry| match entry {
-                        CatalogEntry::Recording { recording } => recording.title,
+                        CatalogEntry::Recording { recording, .. } => recording.title,
                         CatalogEntry::Artist { .. } => panic!("expected recording"),
                     })
                     .collect::<Vec<_>>()
@@ -452,7 +544,7 @@ mod tests {
             let liked = read_page(&state, CatalogView::Liked, None).await.unwrap();
             assert!(liked.cached);
             assert!(
-                matches!(&liked.items[0], CatalogEntry::Recording { recording }
+                matches!(&liked.items[0], CatalogEntry::Recording { recording, .. }
                 if matches!(&recording.like, Some(status) if status.active && !status.pending && !status.conflict))
             );
             let liked_cursor = liked.next_cursor.clone().unwrap();
