@@ -3,6 +3,9 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::auth::{iso_time, now_ms};
 
+mod jobs;
+pub use jobs::run_taste_refresh;
+
 const DAY_MS: i64 = 86_400_000;
 const SHORT_DAYS: i64 = 90;
 const LONG_DAYS: i64 = 365;
@@ -74,7 +77,7 @@ impl Snapshot {
     }
 }
 
-#[derive(sqlx::FromRow)]
+#[derive(PartialEq, Eq, sqlx::FromRow)]
 struct Sources {
     watermark: i64,
     credits: i64,
@@ -143,8 +146,23 @@ async fn refresh(database: &SqlitePool, headers: &HeaderMap) -> Result<Snapshot,
     }
     let profile = calculate(&mut transaction, user, now).await?;
     let valid_until = valid_until(&mut transaction, user, now).await?;
-    let payload = serde_json::to_string(&profile).map_err(|_| AuthFailure::Unavailable)?;
-    let snapshot = sqlx::query_as(
+    let snapshot =
+        save_snapshot(&mut transaction, user, &sources, now, valid_until, profile).await?;
+    transaction.commit().await?;
+    Ok(snapshot)
+}
+
+async fn save_snapshot(
+    database: &mut SqliteConnection,
+    user: &str,
+    sources: &Sources,
+    now: i64,
+    valid_until: i64,
+    profile: Horizons,
+) -> Result<Snapshot, sqlx::Error> {
+    let payload =
+        serde_json::to_string(&profile).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    sqlx::query_as(
         "INSERT INTO taste_profiles
            (user_id, version, source_watermark, credit_revision, config_version, profile, updated_at, valid_until)
          VALUES (?, 1, ?, ?, ?, ?, ?, ?)
@@ -155,9 +173,7 @@ async fn refresh(database: &SqlitePool, headers: &HeaderMap) -> Result<Snapshot,
          RETURNING version, source_watermark, updated_at, profile",
     )
     .bind(user).bind(sources.watermark).bind(sources.credits).bind(CONFIG_VERSION)
-    .bind(payload).bind(now).bind(valid_until).fetch_one(&mut *transaction).await?;
-    transaction.commit().await?;
-    Ok(snapshot)
+    .bind(payload).bind(now).bind(valid_until).fetch_one(database).await
 }
 
 async fn valid_until(
@@ -184,6 +200,21 @@ async fn calculate(
     user: &str,
     now: i64,
 ) -> Result<Horizons, sqlx::Error> {
+    Ok(read_inputs(database, user, now).await?.build(now))
+}
+
+struct Inputs {
+    likes: Vec<String>,
+    artists_by_recording: BTreeMap<String, Vec<String>>,
+    short: Vec<DailySignal>,
+    long: Vec<DailySignal>,
+}
+
+async fn read_inputs(
+    database: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+) -> Result<Inputs, sqlx::Error> {
     let likes: Vec<String> = sqlx::query_scalar(
         "SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY entity_id",
     )
@@ -215,11 +246,34 @@ async fn calculate(
 
     let short = read_signals(database, user, now - SHORT_DAYS * DAY_MS, now).await?;
     let long = read_signals(database, user, now - LONG_DAYS * DAY_MS, now).await?;
-    let day = now.div_euclid(DAY_MS);
-    Ok(Horizons {
-        short: build_horizon(short, day, 14.0, &likes, &artists_by_recording),
-        long: build_horizon(long, day, 90.0, &likes, &artists_by_recording),
+    Ok(Inputs {
+        likes,
+        artists_by_recording,
+        short,
+        long,
     })
+}
+
+impl Inputs {
+    fn build(self, now: i64) -> Horizons {
+        let day = now.div_euclid(DAY_MS);
+        Horizons {
+            short: build_horizon(
+                self.short,
+                day,
+                14.0,
+                &self.likes,
+                &self.artists_by_recording,
+            ),
+            long: build_horizon(
+                self.long,
+                day,
+                90.0,
+                &self.likes,
+                &self.artists_by_recording,
+            ),
+        }
+    }
 }
 
 async fn read_signals(

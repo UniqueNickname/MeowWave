@@ -7,7 +7,7 @@ use std::{
 
 use meowwave_server::{
     auth::{auth_router, bootstrap_admin},
-    health_router, open_database,
+    health_router, open_database, run_taste_refresh,
 };
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -64,6 +64,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
         .map_err(|_| "Could not initialize authentication")?;
     let app = health_router(database.clone()).merge(auth);
     let listener = TcpListener::bind(bind).await?;
+    let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(
         listener,
@@ -71,6 +72,8 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     )
     .with_graceful_shutdown(shutdown_signal())
     .await;
+    taste_refresh.abort();
+    let _ = taste_refresh.await;
     database.close().await;
     result?;
     Ok(())

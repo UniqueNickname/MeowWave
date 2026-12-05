@@ -22,6 +22,7 @@ mod snapshots;
 mod taste;
 
 pub(crate) use listening::{backfill_listening_daily, backfill_playback_attempts};
+pub use taste::run_taste_refresh;
 
 struct SyncState {
     database: SqlitePool,
