@@ -56,6 +56,8 @@ enum ItemEdit {
 }
 
 const BATCH_LIMIT: i64 = 100;
+const REQUEST_LIMIT: usize = 512 * 1024;
+const LISTENING_PAYLOAD_LIMIT: i64 = REQUEST_LIMIT as i64 - 1024;
 const RESPONSE_LIMIT: usize = 512 * 1024;
 
 impl PendingEdit {
@@ -70,9 +72,14 @@ impl PendingEdit {
                 ),
             ),
             "availability" => (
-                self.recording_id()?,
+                self.scoped_entity_id()?,
                 json!(serde_json::from_str::<Report>(&self.payload)
                     .map_err(|_| AuthError::SyncStorageUnavailable)?),
+            ),
+            "listening_event" => (
+                self.scoped_entity_id()?,
+                serde_json::from_str(&self.payload)
+                    .map_err(|_| AuthError::SyncStorageUnavailable)?,
             ),
             "playlist_create" => (
                 parse(&self.id)?,
@@ -101,10 +108,10 @@ impl PendingEdit {
         }))
     }
 
-    fn recording_id(&self) -> Result<Uuid, AuthError> {
+    fn scoped_entity_id(&self) -> Result<Uuid, AuthError> {
         self.id
             .split_once('/')
-            .and_then(|(_, recording)| Uuid::parse_str(recording).ok())
+            .and_then(|(_, entity)| Uuid::parse_str(entity).ok())
             .ok_or(AuthError::SyncStorageUnavailable)
     }
 }
@@ -120,6 +127,7 @@ struct Receipt {
     status: ReceiptStatus,
     version: Option<i64>,
     current: Option<serde_json::Map<String, Value>>,
+    code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -144,33 +152,42 @@ pub(in crate::auth) async fn replay(
         require_profile(session, origin, account)?;
         session.device
     };
-    let availability_scope = format!("{device}/*");
+    let device_scope = format!("{device}/*");
+    sqlx::query(
+        "UPDATE outbox SET state = 'conflict'
+         WHERE kind = 'listening_event' AND state = 'pending' AND entity_id GLOB ?
+           AND length(CAST(payload AS BLOB)) > ?",
+    )
+    .bind(&device_scope)
+    .bind(LISTENING_PAYLOAD_LIMIT)
+    .execute(&mut *database)
+    .await
+    .map_err(cache::storage_error)?;
     let through: i64 = sqlx::query_scalar("SELECT coalesce(max(local_seq), 0) FROM outbox")
         .fetch_one(&mut *database)
         .await
         .map_err(cache::storage_error)?;
+    let mut send_listening = true;
     loop {
         // Each entity needs its confirmed revision before its next edit can be sent.
         let batch = sqlx::query_as::<_, PendingEdit>(
             "SELECT p.local_seq, p.op_id, p.entity_id, p.kind, p.payload, p.base_version
-             FROM outbox p WHERE p.state = 'pending' AND p.local_seq <= ?
-             AND (p.kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete') OR (p.kind = 'availability' AND p.entity_id GLOB ?)
+             FROM outbox p WHERE p.state = 'pending' AND p.local_seq <= ?1
+             AND (p.kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete')
+                  OR (p.kind = 'availability' AND p.entity_id GLOB ?2)
+                  OR (?3 AND p.kind = 'listening_event' AND p.entity_id GLOB ?2)
                   OR (p.kind = 'playlist_item' AND json_extract(p.payload, '$.action') IN ('insert', 'move', 'remove')))
              AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.entity_id = p.entity_id
                              AND (c.kind = p.kind OR (c.kind IN ('playlist_edit', 'playlist_item', 'playlist_delete')
                                                   AND p.kind IN ('playlist_edit', 'playlist_item', 'playlist_delete')))
                              AND (c.kind IN ('like', 'availability', 'playlist_create', 'playlist_edit', 'playlist_delete') OR json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove'))
                              AND (c.state = 'conflict' OR (c.state = 'pending' AND c.local_seq < p.local_seq)))
-             ORDER BY p.local_seq LIMIT ?",
-        ).bind(through).bind(&availability_scope).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
+             ORDER BY p.local_seq LIMIT ?4",
+        ).bind(through).bind(&device_scope).bind(send_listening).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
         if batch.is_empty() {
             break;
         }
-        let operations = batch
-            .iter()
-            .map(PendingEdit::request)
-            .collect::<Result<Vec<_>, _>>()?;
-        let body = json!({ "operations": operations });
+        let (body, count) = encode_batch(&batch)?;
         let mut current = state.session.lock().await;
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
         require_profile(session, origin, account)?;
@@ -179,23 +196,50 @@ pub(in crate::auth) async fn replay(
         }
         let reply: BatchReply = session
             .request_sync_json(state, "v1/sync/push", RESPONSE_LIMIT, |url| {
-                state.http.post(url).json(&body)
+                state
+                    .http
+                    .post(url)
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(body.clone())
             })
             .await?;
-        apply_receipts(database, &batch, reply.receipts).await?;
+        send_listening &= !apply_receipts(database, &batch[..count], reply.receipts).await?;
     }
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
-                         AND (kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete') OR (kind = 'availability' AND entity_id GLOB ?)
+                         AND (kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete')
+                              OR (kind IN ('availability', 'listening_event') AND entity_id GLOB ?)
                               OR (kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))))")
-        .bind(&availability_scope)
+        .bind(&device_scope)
         .fetch_one(database).await.map_err(cache::storage_error)
+}
+
+fn encode_batch(batch: &[PendingEdit]) -> Result<(String, usize), AuthError> {
+    let mut body = String::from(r#"{"operations":["#);
+    let mut count = 0;
+    for edit in batch {
+        let operation = edit.request()?.to_string();
+        let separator = usize::from(count > 0);
+        if body.len() + separator + operation.len() + 2 > REQUEST_LIMIT {
+            break;
+        }
+        if count > 0 {
+            body.push(',');
+        }
+        body.push_str(&operation);
+        count += 1;
+    }
+    if count == 0 {
+        return Err(AuthError::SyncStorageUnavailable);
+    }
+    body.push_str("]}");
+    Ok((body, count))
 }
 
 async fn apply_receipts(
     database: &mut SqliteConnection,
     batch: &[PendingEdit],
     receipts: Vec<Receipt>,
-) -> Result<(), AuthError> {
+) -> Result<bool, AuthError> {
     if receipts.len() != batch.len() {
         return Err(AuthError::UnexpectedResponse);
     }
@@ -203,9 +247,28 @@ async fn apply_receipts(
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(cache::storage_error)?;
+    let mut listening_unsupported = false;
     for (op, receipt) in batch.iter().zip(receipts) {
         if Uuid::parse_str(&op.op_id).ok() != Some(receipt.op_id) {
             return Err(AuthError::UnexpectedResponse);
+        }
+        if op.kind == "listening_event" {
+            if receipt.version.is_some() || receipt.current.is_some() {
+                return Err(AuthError::UnexpectedResponse);
+            }
+            if matches!(
+                receipt.status,
+                ReceiptStatus::Applied | ReceiptStatus::Duplicate
+            ) {
+                acknowledge_listening(&mut transaction, op).await?;
+                continue;
+            }
+            if matches!(receipt.status, ReceiptStatus::Rejected)
+                && receipt.code.as_deref() == Some("SYNC_OPERATION_UNSUPPORTED")
+            {
+                listening_unsupported = true;
+                continue;
+            }
         }
         match receipt.status {
             ReceiptStatus::Applied | ReceiptStatus::Duplicate => {
@@ -250,7 +313,8 @@ async fn apply_receipts(
                     let current = receipt.current.ok_or(AuthError::UnexpectedResponse)?;
                     let desired: Report = serde_json::from_str(&op.payload)
                         .map_err(|_| AuthError::SyncStorageUnavailable)?;
-                    if upsert_key("availability", op.recording_id()?, revision, &current)? != op.id
+                    if upsert_key("availability", op.scoped_entity_id()?, revision, &current)?
+                        != op.id
                         || current.get("state") != Some(&json!(desired.state))
                     {
                         return Err(AuthError::UnexpectedResponse);
@@ -291,7 +355,7 @@ async fn apply_receipts(
                         (1.., Some(current))
                             if upsert_key(
                                 "availability",
-                                op.recording_id()?,
+                                op.scoped_entity_id()?,
                                 revision,
                                 &current,
                             )? == op.id => {}
@@ -317,7 +381,35 @@ async fn apply_receipts(
             }
         }
     }
-    transaction.commit().await.map_err(cache::storage_error)
+    transaction.commit().await.map_err(cache::storage_error)?;
+    Ok(listening_unsupported)
+}
+
+async fn acknowledge_listening(
+    database: &mut SqliteConnection,
+    op: &PendingEdit,
+) -> Result<(), AuthError> {
+    let updated = sqlx::query(
+        "UPDATE playback_journal SET pending = 0
+         WHERE pending = 1 AND event_id = ? AND device_id || '/' || event_id = ?",
+    )
+    .bind(&op.op_id)
+    .bind(&op.id)
+    .execute(&mut *database)
+    .await
+    .map_err(cache::storage_error)?;
+    let removed = sqlx::query(
+        "DELETE FROM outbox WHERE local_seq = ? AND op_id = ? AND kind = 'listening_event' AND state = 'pending'",
+    )
+    .bind(op.local_seq)
+    .bind(&op.op_id)
+    .execute(database)
+    .await
+    .map_err(cache::storage_error)?;
+    if updated.rows_affected() != 1 || removed.rows_affected() != 1 {
+        return Err(AuthError::SyncConflict);
+    }
+    Ok(())
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -1050,6 +1142,45 @@ mod tests {
     use zeroize::Zeroizing;
 
     #[test]
+    fn batches_large_listening_payloads_within_the_request_limit() {
+        let device = Uuid::new_v4();
+        let ranges: Vec<_> = (0..512)
+            .map(|index| {
+                let start = 10_000_000 + index * 1000;
+                json!({"start_ms":start,"end_ms":start + 500})
+            })
+            .collect();
+        let edits: Vec<_> = (1..=BATCH_LIMIT)
+            .map(|local_seq| {
+                let event = Uuid::new_v4();
+                PendingEdit {
+                    local_seq,
+                    op_id: event.to_string(),
+                    id: format!("{device}/{event}"),
+                    kind: "listening_event".to_owned(),
+                    payload: json!({"event_id":event,"ranges":ranges}).to_string(),
+                    base_version: 0,
+                }
+            })
+            .collect();
+        let mut next = 0;
+        while next < edits.len() {
+            let (body, count) = encode_batch(&edits[next..]).unwrap();
+            assert!(body.len() <= REQUEST_LIMIT);
+            assert!(count < edits.len());
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let operations = parsed["operations"].as_array().unwrap();
+            assert_eq!(operations.len(), count);
+            for (operation, edit) in operations.iter().zip(&edits[next..next + count]) {
+                assert_eq!(operation["local_seq"], edit.local_seq);
+                assert_eq!(operation["op_id"], edit.op_id);
+                assert_eq!(operation["entity_id"], edit.op_id);
+            }
+            next += count;
+        }
+    }
+
+    #[test]
     fn creation_review_keeps_the_server_copy_and_replaces_only_the_conflicted_operation() {
         tauri::async_runtime::block_on(async {
             let directory = tempfile::tempdir().unwrap();
@@ -1417,12 +1548,14 @@ mod tests {
                 Receipt {
                     op_id: Uuid::parse_str(&batch[0].op_id).unwrap(),
                     status: ReceiptStatus::Applied,
+                    code: None,
                     version: Some(2),
                     current: None,
                 },
                 Receipt {
                     op_id: Uuid::parse_str(&batch[1].op_id).unwrap(),
                     status: ReceiptStatus::Applied,
+                    code: None,
                     version: Some(2),
                     current: json!({"recording_id":recording,"device_id":Uuid::new_v4(),
                         "state":"available","updated_at":"2026-01-01T00:00:00Z"})
@@ -1482,6 +1615,7 @@ mod tests {
             let receipt = |reporter| Receipt {
                 op_id: first.op_id.parse().unwrap(),
                 status: ReceiptStatus::Conflict,
+                code: None,
                 version: Some(5),
                 current: json!({"device_id":reporter, "recording_id":recording,
                     "state":"missing","updated_at":"2026-01-01T00:00:00Z"})
@@ -1557,6 +1691,7 @@ mod tests {
                 vec![Receipt {
                     op_id: retry[0].op_id.parse().unwrap(),
                     status: ReceiptStatus::Conflict,
+                    code: None,
                     version: Some(0),
                     current: None,
                 }],
@@ -1577,6 +1712,7 @@ mod tests {
                 vec![Receipt {
                     op_id: recovered.op_id.parse().unwrap(),
                     status: ReceiptStatus::Applied,
+                    code: None,
                     version: Some(1),
                     current: json!({"device_id":device,"recording_id":recording,"state":"missing",
                     "updated_at":"2026-01-01T00:00:00Z"})
@@ -1604,6 +1740,7 @@ mod tests {
                 vec![Receipt {
                     op_id: subsequent.op_id.parse().unwrap(),
                     status: ReceiptStatus::Rejected,
+                    code: None,
                     version: None,
                     current: None,
                 }],

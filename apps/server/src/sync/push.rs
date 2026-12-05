@@ -186,7 +186,11 @@ async fn process(
         }
         let mut receipt: Receipt =
             serde_json::from_str(&result).map_err(|_| AuthFailure::Unavailable)?;
-        if receipt.status != Status::Blocked {
+        // A pre-journal server may have saved this receipt before it supported the event.
+        let listening_now_supported = op.kind == "listening_event"
+            && receipt.status == Status::Rejected
+            && receipt.code.as_deref() == Some("SYNC_OPERATION_UNSUPPORTED");
+        if receipt.status != Status::Blocked && !listening_now_supported {
             if receipt.succeeded() {
                 receipt.status = Status::Duplicate;
             }

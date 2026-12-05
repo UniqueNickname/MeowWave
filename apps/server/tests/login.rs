@@ -71,6 +71,18 @@ async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
     );
     let (_, replay) = sync_push(&router, token, &initial_batch).await;
     assert_eq!(replay["receipts"][0]["status"], "duplicate");
+    // Keep the original operation digest while reconstructing a pre-journal receipt.
+    sqlx::raw_sql(
+        "DELETE FROM listening_events;
+         UPDATE operation_receipts SET succeeded = 0, result = json_object(
+             'op_id', op_id, 'status', 'rejected', 'code', 'SYNC_OPERATION_UNSUPPORTED'
+         );",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let (_, after_upgrade) = sync_push(&router, token, &initial_batch).await;
+    assert_eq!(after_upgrade["receipts"][0]["status"], "applied");
     // Removing receipts simulates a retry beyond their retention window.
     sqlx::query("DELETE FROM operation_receipts")
         .execute(&database)
