@@ -8,9 +8,11 @@ use crate::auth::{now_ms, ActiveAccount, AuthFailure};
 mod daily;
 mod history;
 mod projection;
+mod stats;
 pub(crate) use daily::backfill_listening_daily;
 pub(super) use history::list_history;
 pub(crate) use projection::backfill_playback_attempts;
+pub(super) use stats::list_stats;
 
 const MAX_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_TOLERANCE_MS: i64 = 5_000;

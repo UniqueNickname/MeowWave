@@ -21,6 +21,144 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_stats_page_private_recordings_for_the_selected_window() {
+    use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, foreign) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let foreign = foreign["access_token"].as_str().unwrap();
+
+    let [left, right, quarter, archived, future] = std::array::from_fn(|_| Uuid::new_v4());
+    let (recent, month) = (left.min(right), left.max(right));
+    let time = OffsetDateTime::now_utc();
+    let event = |recording, days_ago, played_ms| {
+        let id = Uuid::new_v4();
+        let occurred_at = (time - Duration::days(days_ago)).format(&Rfc3339).unwrap();
+        json!({"operations":[{"op_id":id,"local_seq":1,"kind":"listening_event","entity_id":id,
+            "payload":{"event_id":id,"attempt_id":Uuid::new_v4(),"recording_id":recording,"seq":1,
+                "kind":"finish","occurred_at":occurred_at,"played_ms":played_ms,"position_ms":played_ms,
+                "ranges":[{"start_ms":0,"end_ms":played_ms}],"speed":1,"context":{"kind":"track"}}}]})
+    };
+    for (recording, days, played) in [
+        (recent, 1, 5_000),
+        (month, 10, 5_000),
+        (quarter, 40, 3_000),
+        (archived, 100, 2_000),
+        (future, -1, 6_000),
+    ] {
+        sqlx::query(
+            "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                     VALUES (?, 'Track', 'track', 'original', 0, 1)",
+        )
+        .bind(recording.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        let (_, pushed) = sync_push(&router, owner, &event(recording, days, played)).await;
+        assert_eq!(pushed["receipts"][0]["status"], "applied");
+    }
+
+    let path = "/v1/me/listening/stats";
+    assert_eq!(
+        protected(&router, Method::GET, path, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    for (query, expected) in [
+        ("days=7", vec![recent]),
+        ("days=30", vec![recent, month]),
+        ("days=90", vec![recent, month, quarter]),
+        (
+            "dimension=recording",
+            vec![recent, month, quarter, archived],
+        ),
+    ] {
+        let (status, page) = protected(
+            &router,
+            Method::GET,
+            &format!("{path}?{query}"),
+            Some(owner),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let keys: Vec<_> = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["key"].clone())
+            .collect();
+        assert_eq!(
+            keys,
+            expected.into_iter().map(|id| json!(id)).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            page["items"][0],
+            json!({"dimension":"recording","key":recent,"listened_ms":5000,
+            "qualified":0,"full":0,"quick_skips":0,"repeats":0})
+        );
+    }
+    for query in ["days=8", "dimension=artist", "limit=0", "limit=251"] {
+        assert_eq!(
+            protected(
+                &router,
+                Method::GET,
+                &format!("{path}?{query}"),
+                Some(owner)
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    let (_, first) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?days=30&limit=1"),
+        Some(owner),
+    )
+    .await;
+    assert_eq!(first["has_more"], true);
+    let cursor = first["next_cursor"].as_str().unwrap();
+    let next = format!("{path}?days=30&cursor={cursor}");
+    for (token, url) in [
+        (foreign, next.clone()),
+        (owner, format!("{path}?days=7&cursor={cursor}")),
+    ] {
+        let (status, response) = protected(&router, Method::GET, &url, Some(token)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(response["code"], "VALIDATION_FAILED");
+    }
+    let (_, empty) = protected(&router, Method::GET, path, Some(foreign)).await;
+    assert_eq!(empty, json!({"items":[],"has_more":false}));
+    let (_, foreign_push) = sync_push(&router, foreign, &event(month, 1, 9_000)).await;
+    assert_eq!(foreign_push["receipts"][0]["status"], "applied");
+    let (status, tail) = protected(&router, Method::GET, &next, Some(owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tail["items"][0]["key"], json!(month));
+    assert_eq!(tail["items"][0]["listened_ms"], 5_000);
+    assert_eq!(tail["has_more"], false);
+    assert!(tail.get("next_cursor").is_none());
+    let (_, new_event) = sync_push(&router, owner, &event(month, 1, 1_000)).await;
+    assert_eq!(new_event["receipts"][0]["status"], "applied");
+    let (status, stale) = protected(&router, Method::GET, &next, Some(owner)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(stale["code"], "VALIDATION_FAILED");
+}
+
+#[tokio::test]
 async fn listening_daily_redistributes_late_intervals_across_utc_midnight() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

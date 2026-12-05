@@ -3,7 +3,14 @@ use time::OffsetDateTime;
 
 use super::{projection, Event, Neighbor};
 
-const DAY_MS: i64 = 86_400_000;
+pub(super) const DAY_MS: i64 = 86_400_000;
+
+pub(super) fn day_label(day: i64) -> Result<String, sqlx::Error> {
+    Ok(OffsetDateTime::from_unix_timestamp(day * (DAY_MS / 1000))
+        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?
+        .date()
+        .to_string())
+}
 
 struct AttemptKey<'a> {
     user: &'a str,
@@ -178,10 +185,7 @@ async fn adjust_day(
     day: i64,
     delta: Delta,
 ) -> Result<(), sqlx::Error> {
-    let day = OffsetDateTime::from_unix_timestamp(day * 86_400)
-        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?
-        .date()
-        .to_string();
+    let day = day_label(day)?;
     sqlx::query(
         "INSERT INTO listening_daily
          (user_id, day, dimension, bucket, listened_ms, qualified, skips, full, repeats)

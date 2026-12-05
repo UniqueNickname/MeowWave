@@ -38,6 +38,7 @@
 | listening_history_revisions | user_id U PK→users, revision I | Триггеры продвигают ревизию порядка истории при добавлении, удалении и изменении started_at попытки. |
 | listening_intervals | device_id U, attempt_id U, seq I, user_id U, recording_id U→recordings, started_at T, ended_at T | PK(device_id,attempt_id,seq), FK исходного события и владельца устройства. Интервал прироста played_ms хранится в UTC epoch ms. Индекс (user_id,ended_at). |
 | listening_daily | user_id U→users, day S, dimension S, bucket S, listened_ms I, qualified I, skips I, full I, repeats I | PK(user_id,day,dimension,bucket). Для dimension=recording bucket содержит UUID записи, day — дату UTC в ISO. Затронутые суммы обновляются вместе с интервалами. |
+| listening_stats_revisions | user_id U PK→users, revision I | Триггер продвигает ревизию после сохранения нового события. Курсоры статистики привязаны к ревизии аккаунта. |
 | taste_profiles | user_id U PK→users, version I, source_watermark I, config_version S, profile J, updated_at T | Только владелец, атомарное обновление. |
 | collection_runs | id U PK, user_id U→users, kind S, slot S, status S, config_version S, published_at T?, expires_at T?, head_key S? | UNIQUE(user_id,kind,slot), индекс (user_id,kind,published_at). |
 | collection_items | run_id U→collection_runs, position I, recording_id U?→recordings, release_id U?→releases, data J | PK(run_id,position), ровно одна из записи, релиза или структурированного семени в data. |

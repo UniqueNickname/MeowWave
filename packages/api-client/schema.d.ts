@@ -677,7 +677,7 @@ export interface paths {
         };
         /**
          * Статистика по окну и измерению
-         * @description Доступ в пределах описанного сценария.
+         * @description Возвращает статистику владельца по записям. Строки идут по убыванию listened_ms, при равенстве — по возрастанию key. Конец скользящего окна фиксируется на первой странице. Курсор привязан к аккаунту, эпохе, ревизии журнала и параметрам окна. После изменения журнала владельца старый курсор возвращает 400 VALIDATION_FAILED. Для завершённой страницы next_cursor опускается.
          */
         get: operations["getStats"];
         put?: never;
@@ -3304,7 +3304,7 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 days?: 7 | 30 | 90;
-                dimension?: string;
+                dimension?: "recording";
             };
             header?: never;
             path?: never;

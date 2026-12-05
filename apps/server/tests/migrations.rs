@@ -140,6 +140,13 @@ async fn playback_attempt_migration_projects_existing_events_across_pages() {
             .await
             .unwrap();
         assert_eq!(count, 251);
+        let revision: i64 = sqlx::query_scalar(
+            "SELECT revision FROM listening_stats_revisions WHERE user_id = 'owner'",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(revision, 1);
         database.close().await;
     }
 }

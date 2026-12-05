@@ -1180,9 +1180,9 @@
     "get":
       "operationId": "getStats"
       "summary": "Статистика по окну и измерению"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Возвращает статистику владельца по записям. Строки идут по убыванию listened_ms, при равенстве — по возрастанию key. Конец скользящего окна фиксируется на первой странице. Курсор привязан к аккаунту, эпохе, ревизии журнала и параметрам окна. После изменения журнала владельца старый курсор возвращает 400 VALIDATION_FAILED. Для завершённой страницы next_cursor опускается."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"days","in":"query","required":false,"schema":{"type":"integer","enum":[7,30,90],"description":"Без значения — всё время."}},{"name":"dimension","in":"query","required":false,"schema":{"type":"string"}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"days","in":"query","required":false,"schema":{"type":"integer","enum":[7,30,90],"description":"Без значения возвращается статистика с начала истории до конца окна."}},{"name":"dimension","in":"query","required":false,"schema":{"type":"string","enum":["recording"],"default":"recording"}}]
       "responses":
         "200":
           "description": "Успешно"
