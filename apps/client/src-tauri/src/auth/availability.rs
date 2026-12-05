@@ -16,13 +16,29 @@ pub(super) struct Report {
 
 #[cfg(windows)]
 pub(super) async fn enqueue(
-    database: &mut sqlx::SqliteConnection,
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     device: uuid::Uuid,
     recording: uuid::Uuid,
     state: FileState,
 ) -> Result<(), sqlx::Error> {
     let id = format!("{device}/{recording}");
     let payload = serde_json::json!(Report { state }).to_string();
+    let conflict_revision: Option<i64> = sqlx::query_scalar(
+        "SELECT conflict_revision FROM outbox WHERE kind = 'availability' AND entity_id = ?
+         AND state = 'conflict' AND conflict_revision IS NOT NULL ORDER BY local_seq LIMIT 1",
+    )
+    .bind(&id)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    if conflict_revision.is_some() {
+        // The conflict has prevented any newer pending reports for this file from being sent.
+        sqlx::query(
+            "DELETE FROM outbox WHERE kind = 'availability' AND entity_id = ? AND state IN ('conflict', 'pending')",
+        )
+        .bind(&id)
+        .execute(&mut **transaction)
+        .await?;
+    }
     sqlx::query(
         "WITH latest AS (
              SELECT coalesce(confirmed_revision, base_version) AS version, payload
@@ -32,13 +48,14 @@ pub(super) async fn enqueue(
              FROM cached_entities WHERE kind = 'availability' AND entity_id = ?1
          )
          INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
-         SELECT ?2, 'availability', ?1, coalesce((SELECT version FROM latest), (SELECT version FROM cached), 0), ?3
-         WHERE coalesce((SELECT payload FROM latest), (SELECT payload FROM cached), '') <> ?3",
+         SELECT ?2, 'availability', ?1, coalesce(?4, (SELECT version FROM latest), (SELECT version FROM cached), 0), ?3
+         WHERE ?4 IS NOT NULL OR coalesce((SELECT payload FROM latest), (SELECT payload FROM cached), '') <> ?3",
     )
     .bind(id)
     .bind(uuid::Uuid::new_v4().to_string())
     .bind(payload)
-    .execute(database)
+    .bind(conflict_revision)
+    .execute(&mut **transaction)
     .await?;
     Ok(())
 }

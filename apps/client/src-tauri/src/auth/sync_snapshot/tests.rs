@@ -646,6 +646,47 @@ fn row(seq: u32, title: &str) -> SnapshotRow {
 }
 
 #[test]
+fn availability_conflict_migration_recovers_only_a_known_different_version() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sync.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(10, &mut previous).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO cached_entities VALUES ('availability', 'device/reported', 3, '{}');
+             INSERT INTO outbox (kind, entity_id, op_id, base_version, payload, state) VALUES
+                ('availability', 'device/reported', 'stale', 1, '{}', 'conflict'),
+                ('availability', 'device/unknown', 'unknown', 0, '{}', 'conflict'),
+                ('like', 'recording', 'like', 1, '{}', 'conflict');",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+        let mut database = open_database(&path).await.unwrap();
+        let saved: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT op_id, conflict_revision FROM outbox ORDER BY local_seq")
+                .fetch_all(&mut database)
+                .await
+                .unwrap();
+        assert_eq!(
+            saved,
+            [
+                ("stale".into(), Some(3)),
+                ("unknown".into(), None),
+                ("like".into(), None)
+            ]
+        );
+    });
+}
+
+#[test]
 fn legacy_checkpoint_migration_keeps_the_cached_library_and_outbox() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();

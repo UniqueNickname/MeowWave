@@ -99,7 +99,16 @@ impl<'a> LocalAudioProfile<'a> {
         } else {
             FileState::Missing
         };
-        enqueue(&mut self.database, self.device, recording, state)
+        let mut transaction = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        enqueue(&mut transaction, self.device, recording, state)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        transaction
+            .commit()
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
