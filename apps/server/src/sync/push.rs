@@ -10,8 +10,8 @@ use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
     playlists::{
-        apply_create, apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome, LikeState,
-        Playlist, PlaylistInput, SetSaved,
+        apply_create, apply_edit, apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome,
+        LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
     },
 };
 
@@ -247,6 +247,17 @@ async fn apply(
     if op.kind == "playlist_create" {
         return apply_create_operation(database, account, op, request_id).await;
     }
+    if op.kind == "playlist_edit" {
+        let id = op.entity_id.to_string();
+        let result = match (
+            op.base_version,
+            serde_json::from_value::<PlaylistPatch>(Value::Object(op.payload)),
+        ) {
+            (Some(version), Ok(patch)) => apply_edit(database, account, &id, version, patch).await,
+            _ => Err(AuthFailure::Validation),
+        };
+        return playlist_receipt(database, account, op.op_id, &id, result).await;
+    }
     if op.kind != "playlist_item" {
         return Ok(Receipt::new(
             op.op_id,
@@ -287,6 +298,16 @@ async fn apply(
     } else {
         edit.rollback().await?;
     }
+    playlist_receipt(database, account, op.op_id, &id, result).await
+}
+
+async fn playlist_receipt(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op_id: Uuid,
+    id: &str,
+    result: Result<(Playlist, bool), AuthFailure>,
+) -> Result<Receipt, AuthFailure> {
     let (status, code, current) = match result {
         Ok((playlist, duplicate)) => (
             if duplicate {
@@ -300,7 +321,7 @@ async fn apply(
         Err(AuthFailure::SyncConflict) => (
             Status::Conflict,
             Some("SYNC_CONFLICT"),
-            get_playlist(database, &account.user_id, &id).await?,
+            get_playlist(database, &account.user_id, id).await?,
         ),
         Err(AuthFailure::PlaylistNotFound) => (Status::Rejected, Some("PLAYLIST_NOT_FOUND"), None),
         Err(AuthFailure::TrackNotFound) => (Status::Rejected, Some("TRACK_NOT_FOUND"), None),
@@ -309,7 +330,7 @@ async fn apply(
         Err(error) => return Err(error),
     };
     Ok(Receipt::new(
-        op.op_id,
+        op_id,
         status,
         code,
         current.map(Current::Playlist),
@@ -336,31 +357,14 @@ async fn apply_create_operation(
         }
         _ => Err(AuthFailure::Validation),
     };
-    let (status, code, current) = match result {
-        Ok((playlist, duplicate)) => (
-            if duplicate {
-                Status::Duplicate
-            } else {
-                Status::Applied
-            },
-            None,
-            Some(playlist),
-        ),
-        Err(AuthFailure::SyncConflict) => (
-            Status::Conflict,
-            Some("SYNC_CONFLICT"),
-            get_playlist(database, &account.user_id, &op.entity_id.to_string()).await?,
-        ),
-        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
-        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
-        Err(error) => return Err(error),
-    };
-    Ok(Receipt::new(
+    playlist_receipt(
+        database,
+        account,
         op.op_id,
-        status,
-        code,
-        current.map(Current::Playlist),
-    ))
+        &op.entity_id.to_string(),
+        result,
+    )
+    .await
 }
 
 async fn apply_availability_operation(

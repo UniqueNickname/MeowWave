@@ -63,7 +63,7 @@
 | `GET /v1/me/recommendations/radios` | user | Выбранные персональные радиостанции | — → 200 `Station` (страница) |
 | `POST /v1/me/recommendations/streams` | user | Запуск волны или радио | `StreamCreate` → 201 `StreamBatch` |
 | `POST /v1/me/recommendations/streams/{stream_id}/next` | user | Пополнение волны или радио | `StreamNext` → 200 `StreamBatch` |
-| `POST /v1/sync/push` | user | Применение пакета изменений устройства, включая создание личных плейлистов с клиентскими UUID | `SyncPush` → 200 `SyncResults` |
+| `POST /v1/sync/push` | user | Пакет изменений устройства, включая создание плейлистов с клиентскими UUID и редактирование карточек с проверкой ревизии | `SyncPush` → 200 `SyncResults` |
 | `GET /v1/sync/pull` | user | Чтение изменений после курсора | — → 200 `Changes` |
 | `POST /v1/sync/snapshots` | user | Начало чтения неизменяемого снимка. `include_likes=true` включает версии лайков, `include_availability=true` включает версии отчётов устройств | — → 201 `Snapshot` |
 | `GET /v1/sync/snapshots/{snapshot_id}` | user | Страница снимка | — → 200 `SnapshotPage` |

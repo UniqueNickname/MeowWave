@@ -12,7 +12,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chacha20poly1305::XChaCha20Poly1305;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
@@ -174,18 +174,79 @@ pub(crate) struct PlaylistInput {
 
 impl PlaylistInput {
     pub(crate) fn validate(&self) -> Result<(), AuthFailure> {
-        if self.title.trim().is_empty()
-            || self.title.chars().count() > 200
-            || self.title.chars().any(char::is_control)
-            || self
-                .description
-                .as_ref()
-                .is_some_and(|text| text.chars().count() > 2000)
-        {
-            return Err(AuthFailure::Validation);
-        }
-        Ok(())
+        validate_metadata(Some(&self.title), self.description.as_deref())
     }
+}
+
+fn validate_metadata(title: Option<&str>, description: Option<&str>) -> Result<(), AuthFailure> {
+    if title.is_some_and(|text| {
+        text.trim().is_empty() || text.chars().count() > 200 || text.chars().any(char::is_control)
+    }) || description.is_some_and(|text| text.chars().count() > 2000)
+    {
+        return Err(AuthFailure::Validation);
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PlaylistPatch {
+    #[serde(default, deserialize_with = "present_string")]
+    title: Option<String>,
+    #[serde(default, deserialize_with = "present_string")]
+    description: Option<String>,
+}
+
+fn present_string<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(input).map(Some)
+}
+
+pub(crate) async fn apply_edit(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    id: &str,
+    base_version: i64,
+    patch: PlaylistPatch,
+) -> Result<(Playlist, bool), AuthFailure> {
+    if base_version < 1 || (patch.title.is_none() && patch.description.is_none()) {
+        return Err(AuthFailure::Validation);
+    }
+    validate_metadata(patch.title.as_deref(), patch.description.as_deref())?;
+    let mut playlist = get_playlist(database, &account.user_id, id)
+        .await?
+        .ok_or(AuthFailure::PlaylistNotFound)?;
+    if playlist.revision != base_version {
+        return Err(AuthFailure::SyncConflict);
+    }
+    let title = patch.title.unwrap_or_else(|| playlist.title.clone());
+    let description = patch.description.or_else(|| playlist.description.clone());
+    if title == playlist.title && description == playlist.description {
+        return Ok((playlist, true));
+    }
+    let revision = base_version
+        .checked_add(1)
+        .ok_or(AuthFailure::Unavailable)?;
+    let updated = sqlx::query(
+        "UPDATE playlists SET title = ?, description = ?, revision = ?
+         WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL",
+    )
+    .bind(&title)
+    .bind(&description)
+    .bind(revision)
+    .bind(&account.user_id)
+    .bind(id)
+    .bind(base_version)
+    .execute(&mut *database)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(AuthFailure::Unavailable);
+    }
+    playlist.title = title;
+    playlist.description = description;
+    playlist.revision = revision;
+    let body = serde_json::to_string(&playlist).map_err(|_| AuthFailure::Unavailable)?;
+    publish_change(database, &account.user_id, &playlist, &body).await?;
+    Ok((playlist, false))
 }
 
 async fn create(
@@ -258,11 +319,7 @@ pub(crate) async fn apply_create(
         })?;
     let body = serde_json::to_string(&playlist).map_err(|_| AuthFailure::Unavailable)?;
     if inserted {
-        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-        sqlx::query(
-            "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
-             VALUES (?, 'personal', 'playlist', ?, 1, ?, 'upsert', ?)",
-        ).bind(&account.user_id).bind(&id).bind(&body).bind(now).execute(&mut *database).await?;
+        publish_change(database, &account.user_id, &playlist, &body).await?;
     }
     sqlx::query(
         "INSERT INTO playlist_receipts (user_id, device_id, request_id, playlist_id, digest, response)
@@ -270,6 +327,20 @@ pub(crate) async fn apply_create(
     ).bind(&account.user_id).bind(&account.device_id).bind(request_id).bind(id)
         .bind(digest.as_slice()).bind(body).execute(database).await?;
     Ok((playlist, !inserted))
+}
+
+async fn publish_change(
+    database: &mut SqliteConnection,
+    owner: &str,
+    playlist: &Playlist,
+    body: &str,
+) -> Result<(), AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    sqlx::query(
+        "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
+         VALUES (?, 'personal', 'playlist', ?, ?, ?, 'upsert', ?)",
+    ).bind(owner).bind(&playlist.id).bind(playlist.revision).bind(body).bind(now).execute(database).await?;
+    Ok(())
 }
 
 fn response<T: Serialize>(status: StatusCode, body: T) -> Response {
