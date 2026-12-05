@@ -21,9 +21,11 @@ const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
 const session = useAccountSession()
 const { account } = session
+const libraryRevision = ref(0)
 const updateLibrary = useLibrarySync(
   () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
   () => { void session.loadProfile() },
+  () => { libraryRevision.value++ },
 )
 const section = ref<WorkspaceSection>(readSection())
 
@@ -79,6 +81,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       :session="session"
       :section="section"
       :update-library="updateLibrary"
+      :library-revision="libraryRevision"
       @navigate="navigate"
     >
       <SettingsPage v-if="section === 'settings'" v-model="theme" />

@@ -106,10 +106,10 @@ async function submitPlaylist() {
               <component :is="category.icon" :size="17" aria-hidden="true" /> {{ t(category.title) }}
             </h3>
             <template v-if="category.id === 'playlists' && active">
-              <UiButton v-if="!cached && !formOpen" id="library-new-playlist" :class="$style['small-button']" variant="ghost" @click="showForm">
+              <UiButton v-if="!formOpen" id="library-new-playlist" :class="$style['small-button']" variant="ghost" @click="showForm">
                 <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
               </UiButton>
-              <form v-else-if="!cached" id="library-create-playlist" @submit.prevent="submitPlaylist">
+              <form v-else id="library-create-playlist" @submit.prevent="submitPlaylist">
                 <UiField
                   id="playlist-title" v-model="title" :label="t('playlistName')"
                   :max-length="200" :disabled="creating" required
@@ -138,7 +138,8 @@ async function submitPlaylist() {
                 <li v-for="playlist in items" :id="`playlist-${ playlist.id}`" :key="playlist.id">
                   <UiButton :class="$style['playlist-link']" variant="ghost" @click="emit('openPlaylist', playlist)">
                     <span>{{ playlist.title }}</span>
-                    <small>{{ t('playlistItemCount', { count: playlist.item_count }) }}</small>
+                    <small v-if="playlist.creation_status">{{ t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') }}</small>
+                    <small v-else>{{ t('playlistItemCount', { count: playlist.item_count }) }}</small>
                   </UiButton>
                 </li>
               </ul>

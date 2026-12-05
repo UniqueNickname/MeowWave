@@ -109,6 +109,8 @@
   "libraryNoPlaylists": "No playlists yet.",
   "libraryNoAlbums": "No liked albums yet.",
   "playlistCreate": "Create playlist",
+  "playlistCreationPending": "Pending sync",
+  "playlistCreationConflict": "Creation needs review",
   "playlistName": "Name",
   "playlistSave": "Create",
   "playlistCancel": "Cancel",

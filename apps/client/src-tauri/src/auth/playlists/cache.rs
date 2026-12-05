@@ -31,13 +31,39 @@ pub(super) async fn list(
 ) -> Result<PlaylistPage, AuthError> {
     let mut database = open(state, session).await?;
     let mut transaction = database.begin().await.map_err(storage_error)?;
-    let page = LocalPage::load(&mut transaction, "playlists", cursor, &[]).await?;
+    load_list(&mut transaction, cursor).await
+}
+
+pub(super) async fn pending_list(
+    state: &AuthClient,
+    session: &Session,
+) -> Result<Option<PlaylistPage>, AuthError> {
+    let Ok(mut database) = open(state, session).await else {
+        return Ok(None);
+    };
+    let mut transaction = database.begin().await.map_err(storage_error)?;
+    let any: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM local_playlist_creations)")
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
+    if any {
+        return load_list(&mut transaction, None).await.map(Some);
+    }
+    Ok(None)
+}
+
+async fn load_list(
+    transaction: &mut Transaction<'_, sqlx::Sqlite>,
+    cursor: Option<&str>,
+) -> Result<PlaylistPage, AuthError> {
+    let page = LocalPage::load(transaction, "playlists", cursor, &[]).await?;
     let mut rows: Vec<Playlist> = sqlx::query_scalar::<_, String>(
-        "SELECT payload FROM projected_playlists ORDER BY entity_id LIMIT ? OFFSET ?",
+        "SELECT payload FROM projected_playlists
+         ORDER BY json_extract(payload, '$.creation_status') IS NULL, entity_id LIMIT ? OFFSET ?",
     )
     .bind(PAGE_SIZE + 1)
     .bind(page.offset)
-    .fetch_all(&mut *transaction)
+    .fetch_all(&mut **transaction)
     .await
     .map_err(storage_error)?
     .into_iter()
@@ -84,6 +110,7 @@ pub(super) async fn pending_items(
     let has_pending: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM pending_playlist_removals WHERE playlist_id = ?1)
              OR EXISTS(SELECT 1 FROM pending_playlist_insertions WHERE playlist_id = ?1)
+             OR EXISTS(SELECT 1 FROM local_playlist_creations WHERE entity_id = ?1)
              OR EXISTS(SELECT 1 FROM outbox WHERE kind = 'playlist_item' AND entity_id = ?1
                        AND state IN ('pending', 'acknowledged') AND json_extract(payload, '$.action') = 'move')",
     )
@@ -233,12 +260,22 @@ impl LocalPage {
         cursor: Option<&str>,
         order_edits: &[OrderEdit],
     ) -> Result<Self, AuthError> {
-        let snapshot: String =
+        let creations: Vec<(String, String)> = sqlx::query_as(
+            "SELECT op_id, creation_status FROM local_playlist_creations
+             WHERE ?1 = 'playlists' OR entity_id = ?1 ORDER BY entity_id",
+        )
+        .bind(scope)
+        .fetch_all(&mut **database)
+        .await
+        .map_err(storage_error)?;
+        let snapshot: Option<String> =
             sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
                 .fetch_optional(&mut **database)
                 .await
-                .map_err(storage_error)?
-                .ok_or(AuthError::ServerUnreachable)?;
+                .map_err(storage_error)?;
+        if snapshot.is_none() && creations.is_empty() {
+            return Err(AuthError::ServerUnreachable);
+        }
         let removals: Vec<(String, String)> = sqlx::query_as(
             "SELECT playlist_id, item_id FROM pending_playlist_removals
              WHERE ?1 = 'playlists' OR playlist_id = ?1 ORDER BY playlist_id, item_id",
@@ -255,8 +292,15 @@ impl LocalPage {
         .fetch_all(&mut **database)
         .await
         .map_err(storage_error)?;
-        let projection = serde_json::to_vec(&(snapshot, scope, removals, insertions, order_edits))
-            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        let projection = serde_json::to_vec(&(
+            snapshot,
+            scope,
+            creations,
+            removals,
+            insertions,
+            order_edits,
+        ))
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
         let tag = Uuid::new_v5(&Uuid::NAMESPACE_URL, &projection);
         let offset = match cursor {
             None => 0,

@@ -109,6 +109,8 @@
   "libraryNoPlaylists": "Плейлистов пока нет.",
   "libraryNoAlbums": "Понравившихся альбомов пока нет.",
   "playlistCreate": "Создать плейлист",
+  "playlistCreationPending": "Ожидает синхронизации",
+  "playlistCreationConflict": "Нужно проверить создание",
   "playlistName": "Название",
   "playlistSave": "Создать",
   "playlistCancel": "Отмена",

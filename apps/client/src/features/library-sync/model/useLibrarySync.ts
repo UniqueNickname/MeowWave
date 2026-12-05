@@ -18,7 +18,7 @@ function failure(error: unknown) {
   return { code: error, delay: 0 }
 }
 
-export function useLibrarySync(profile: () => string | null, onExpired: () => void) {
+export function useLibrarySync(profile: () => string | null, onExpired: () => void, onPublished: () => void) {
   let generation = 0
   let operationId: string | undefined
   let inFlight: { generation: number; promise: Promise<void> } | undefined
@@ -59,9 +59,11 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
       attempts = 0
       retryAfter = 0
       accessDenied = false
+      onPublished()
     }).catch((error: unknown) => {
       if (current === generation) {
         const { code, delay } = failure(error)
+        if (code === 'OUTBOX_CONFLICT') onPublished()
         if (typeof code === 'string' && retryable.has(code)) {
           lastError = error
           retryAfter = Date.now() + delay

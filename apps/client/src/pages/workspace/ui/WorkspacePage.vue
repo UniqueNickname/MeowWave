@@ -4,7 +4,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
 import type { WorkspaceSection } from '../model/section'
 import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { usePlaylists } from '../../../features/manage-playlists'
@@ -18,7 +18,7 @@ import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 
-const { account, session, section, updateLibrary } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void> }>()
+const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
@@ -33,14 +33,22 @@ const libraryPreference = 'meowwave.library-compact'
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
-const playlists = usePlaylists(() => account.status === 'active', session.loadProfile)
-const { items: playlistChoices, cached: cachedPlaylists } = playlists
+const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary)
+const { cached: cachedPlaylists } = playlists
+const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
 const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
 const adding = ref(false)
 const addError = ref<keyof Messages>()
 let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string; cached: boolean } | undefined
+let loadedRevision = 0
+
+watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
+  if (busy || loadedRevision === revision) return
+  loadedRevision = revision
+  if (playlists.items.value.some((playlist) => playlist.creation_status)) void playlists.load(true)
+})
 
 function openPlaylist(playlist: Playlist) {
   selectedPlaylist.value = playlist

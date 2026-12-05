@@ -25,6 +25,15 @@ pub(crate) struct Playlist {
     pending_removals: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pending_insertions: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    creation_status: Option<CreationStatus>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum CreationStatus {
+    Pending,
+    Conflict,
 }
 
 fn is_zero(value: &u64) -> bool {
@@ -301,16 +310,28 @@ pub(crate) async fn playlist_page(
     state: State<'_, AuthClient>,
     cursor: Option<String>,
 ) -> Result<PlaylistPage, AuthError> {
+    read_playlist_page(&state, cursor).await
+}
+
+pub(super) async fn read_playlist_page(
+    state: &AuthClient,
+    cursor: Option<String>,
+) -> Result<PlaylistPage, AuthError> {
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     if cache::is_local(cursor.as_deref()) {
-        return cache::list(&state, session, cursor.as_deref()).await;
+        return cache::list(state, session, cursor.as_deref()).await;
+    }
+    if cursor.is_none() {
+        if let Some(page) = cache::pending_list(state, session).await? {
+            return Ok(page);
+        }
     }
     let online = session
-        .request_json(&state, PATH, RESPONSE_LIMIT, |mut url| {
+        .request_json(state, PATH, RESPONSE_LIMIT, |mut url| {
             url.query_pairs_mut()
                 .append_pair("limit", &PAGE_SIZE.to_string());
             if let Some(cursor) = &cursor {
@@ -320,7 +341,7 @@ pub(crate) async fn playlist_page(
         })
         .await;
     if cursor.is_none() && cache::can_fallback(&online) {
-        return cache::list(&state, session, None).await;
+        return cache::list(state, session, None).await;
     }
     online
 }
@@ -330,6 +351,16 @@ pub(crate) async fn playlist_create(
     state: State<'_, AuthClient>,
     input: PlaylistInput,
     operation_id: Uuid,
+    cached: Option<bool>,
+) -> Result<Playlist, AuthError> {
+    create_playlist(&state, input, operation_id, cached.unwrap_or(false)).await
+}
+
+pub(super) async fn create_playlist(
+    state: &AuthClient,
+    input: PlaylistInput,
+    operation_id: Uuid,
+    cached: bool,
 ) -> Result<Playlist, AuthError> {
     if input.title.trim().is_empty()
         || input.title.chars().count() > 200
@@ -337,14 +368,23 @@ pub(crate) async fn playlist_create(
     {
         return Err(AuthError::ValidationFailed);
     }
-    request(&state, PATH, |url| {
-        state
-            .http
-            .post(url)
-            .header("Idempotency-Key", operation_id.to_string())
-            .json(&input)
-    })
-    .await
+    let mut current = state.session.lock().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if !cached {
+        let online = session
+            .request_json(state, PATH, RESPONSE_LIMIT, |url| {
+                state
+                    .http
+                    .post(url)
+                    .header("Idempotency-Key", operation_id.to_string())
+                    .json(&input)
+            })
+            .await;
+        if !cache::can_fallback(&online) || !session.can_read_offline() {
+            return online;
+        }
+    }
+    outbox::create(state, session, input, operation_id).await
 }
 
 async fn request<T: DeserializeOwned>(

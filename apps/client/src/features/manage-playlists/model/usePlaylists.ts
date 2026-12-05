@@ -2,7 +2,7 @@ import type {Playlist} from '../../../shared/platform';
 import { onScopeDispose, ref, watch } from 'vue'
 import { createPlaylist,  readPlaylists } from '../../../shared/platform'
 
-export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
+export function usePlaylists(enabled: () => boolean, onExpired: () => void, updateLibrary: () => Promise<void>) {
   const items = ref<Playlist[]>([])
   const cursor = ref<string | null>(null)
   const cached = ref(false)
@@ -39,7 +39,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
 
   async function create(title: string): Promise<boolean> {
     const label = title.trim()
-    if (!enabled() || cached.value || creating.value || !label) return false
+    if (!enabled() || creating.value || !label) return false
     const request = generation
     if (pending?.title !== label) {
       pending = { id: crypto.randomUUID(), title: label, operationId: crypto.randomUUID() }
@@ -48,9 +48,18 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void) {
     creating.value = true
     createFailed.value = false
     try {
-      const playlist = await createPlaylist({ id, title: label }, operationId)
+      const playlist = await createPlaylist({ id, title: label }, operationId, cached.value)
       if (request !== generation) return false
       items.value = [playlist, ...items.value.filter((item) => item.id !== playlist.id)]
+      if (playlist.creation_status) {
+        cached.value = true
+        loadFailed.value = false
+        if (cursor.value) {
+          cursor.value = null
+          void load(true)
+        }
+        if (playlist.creation_status === 'pending' && navigator.onLine) void updateLibrary().catch(() => undefined)
+      }
       pending = undefined
       return true
     } catch (reason) {

@@ -339,7 +339,7 @@ describe('shared catalog', () => {
     })
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-cached button')).not.toBeNull())
-    expect(mount.querySelector('#library-new-playlist')).toBeNull()
+    expect(mount.querySelector('#library-new-playlist')).not.toBeNull()
     mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
     expect(Array.from(mount.querySelectorAll<HTMLButtonElement>('main [aria-label^="Move"]'), button => button.disabled)).toEqual([true, true])
@@ -349,7 +349,7 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
     cached = false
     mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
-    await vi.waitFor(() => expect(mount.querySelector('#library-new-playlist')).not.toBeNull())
+    await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).toBeNull())
   })
 
   it('adds a catalog track and retries its removal from the playlist', async () => {
@@ -523,6 +523,42 @@ describe('shared catalog', () => {
     mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
     await nextTick()
     expect(mount.querySelector('#media-library [aria-label="New Mix"]')).not.toBeNull()
+  })
+
+  it('creates a playlist from the offline library and shows it as pending', async () => {
+    let online = false
+    const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
+    onTestFinished(() => connectivity.mockRestore())
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let draft: { id: string; title: string; revision: number; item_count: number } | undefined
+    let synced = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: synced && draft ? [draft] : [], next_cursor: null, cached: !synced }
+      if (command === 'playlist_create') {
+        const { input } = args as { input: { id: string; title: string } }
+        draft = { ...input, revision: 1, item_count: 0 }
+        return { ...draft, creation_status: 'pending' }
+      }
+      if (command === 'sync_snapshot') { synced = true; return null }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()
+    await nextTick()
+    enter('#playlist-title', 'Offline Mix')
+    submit('#library-create-playlist')
+    await vi.waitFor(() => expect(mount.querySelector('#media-library ul')?.textContent).toContain('Offline Mix'))
+    expect(invoke).toHaveBeenCalledWith('playlist_create', {
+      input: { id: expect.any(String), title: 'Offline Mix' }, operationId: expect.any(String), cached: true,
+    })
+    expect(mount.querySelector('#media-library ul')?.textContent).toContain('Pending sync')
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => {
+      expect(mount.querySelector('#media-library ul')?.textContent).toContain('Offline Mix')
+      expect(mount.querySelector('#media-library ul')?.textContent).not.toContain('Pending sync')
+    })
   })
 
   it('collapses the media library without moving Home, and restores the preference', async () => {

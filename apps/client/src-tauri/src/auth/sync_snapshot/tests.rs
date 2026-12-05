@@ -3,6 +3,139 @@ use crate::auth::api;
 use serde_json::json;
 
 #[test]
+fn offline_creation_survives_restart_and_lost_ack_until_snapshot() {
+    use crate::auth::{offline::tests::signed_grant, playlists, Role, SessionReply, User};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+    };
+
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin =
+            api::server_url(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let [account, device, playlist, operation, snapshot] =
+            std::array::from_fn(|_| Uuid::new_v4());
+        let now = UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let session = || {
+            SessionReply {
+                user: User {
+                    id: account,
+                    username: "test".into(),
+                    role: Role::User,
+                    status: Status::Active,
+                    version: 1,
+                },
+                access_token: "x".repeat(43),
+                refresh_token: "y".repeat(43),
+                offline_grant: Some(signed_grant(account, device, now, now + 60, 1)),
+            }
+            .into_session(origin.clone(), device, None)
+            .unwrap()
+        };
+        let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        *state.session.lock().await = Some(session());
+        let input = |title| serde_json::from_value(json!({"id":playlist,"title":title})).unwrap();
+        for _ in 0..2 {
+            let local = playlists::create_playlist(&state, input("Offline mix"), operation, true)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::to_value(local).unwrap()["creation_status"],
+                "pending"
+            );
+        }
+        assert!(matches!(
+            playlists::create_playlist(&state, input("Other title"), operation, true).await,
+            Err(AuthError::SyncConflict)
+        ));
+        drop(state);
+        let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        *state.session.lock().await = Some(session());
+        let listing = || playlists::read_playlist_page(&state, None);
+        let page = serde_json::to_value(listing().await.unwrap()).unwrap();
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["id"], json!(playlist));
+        assert_eq!(page["items"][0]["creation_status"], "pending");
+        let card = json!({"id":playlist,"title":"Offline mix","revision":1,"item_count":0});
+        let expected = json!({"operations":[{"op_id":operation,"local_seq":1,"kind":"playlist_create",
+            "entity_id":playlist,"base_version":0,"payload":{"title":"Offline mix"}}]});
+        let server = std::thread::spawn(move || {
+            for (method, body) in [
+                ("POST /v1/sync/push".to_owned(), None),
+                (
+                    "POST /v1/sync/push".to_owned(),
+                    Some(json!({"receipts":[{"op_id":operation,
+                    "status":"duplicate","version":1,"current":card}]})),
+                ),
+                (
+                    "POST /v1/sync/snapshots?".to_owned(),
+                    Some(json!({"id":snapshot,"snapshot_cursor":"after"})),
+                ),
+                (
+                    format!("GET /v1/sync/snapshots/{snapshot}"),
+                    Some(json!({"items":[{"seq":1,
+                    "scope":"personal","kind":"playlist","entity_id":playlist,
+                    "version":1,"action":"upsert","payload":card}],"has_more":false})),
+                ),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(line.starts_with(&method), "{line}");
+                let mut length = 0;
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("content-length") {
+                            length = value.trim().parse().unwrap();
+                        }
+                    }
+                }
+                if method == "POST /v1/sync/push" {
+                    let mut bytes = vec![0; length];
+                    reader.read_exact(&mut bytes).unwrap();
+                    assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), expected);
+                }
+                if let Some(body) = body {
+                    let body = body.to_string();
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            }
+        });
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServerUnreachable)
+        );
+        assert_eq!(
+            serde_json::to_value(listing().await.unwrap()).unwrap(),
+            page
+        );
+        update(&state, Uuid::new_v4()).await.unwrap();
+        server.join().unwrap();
+        let confirmed = serde_json::to_value(listing().await.unwrap()).unwrap();
+        assert_eq!(confirmed["items"].as_array().unwrap().len(), 1);
+        assert!(confirmed["items"][0].get("creation_status").is_none());
+        let mut database = open_database(&profile_path(directory.path(), &origin, account))
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
+                .fetch_one(&mut database)
+                .await
+                .unwrap(),
+            0
+        );
+    });
+}
+
+#[test]
 fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
     use crate::auth::{Role, User};
     use std::{
