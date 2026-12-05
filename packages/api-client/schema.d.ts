@@ -688,6 +688,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/taste/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Базовый профиль вкуса
+         * @description Рассчитывает профиль владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней.
+         */
+        get: operations["getTasteProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/listening/recent": {
         parameters: {
             query?: never;
@@ -1641,6 +1661,23 @@ export interface components {
             full: number;
             quick_skips: number;
             repeats: number;
+        };
+        TasteProfile: {
+            config_version: string;
+            /** Format: date-time */
+            calculated_at: string;
+            short: components["schemas"]["TasteHorizon"];
+            long: components["schemas"]["TasteHorizon"];
+        };
+        TasteHorizon: {
+            recordings: components["schemas"]["TasteSignal"][];
+            artists: components["schemas"]["TasteSignal"][];
+        };
+        TasteSignal: {
+            /** Format: uuid */
+            id: string;
+            weight: number;
+            negative: number;
         };
         RecentItem: {
             /** Format: uuid */
@@ -3329,6 +3366,30 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getTasteProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущий профиль вкуса */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasteProfile"];
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             503: components["responses"]["Error503"];
         };
     };
