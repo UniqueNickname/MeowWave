@@ -79,7 +79,7 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
       <p v-if="snapshotError" role="alert" :class="$style.error">
         {{ t(snapshotError) }}
       </p>
-      <PlaylistRemovalConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
+      <PlaylistRemovalConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @confirmed="updateSnapshot" @deletion-resolved="resolvePlaylistMetadata" />
       <PlaylistCreationConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolvePlaylistMetadata" />
       <PlaylistRenameConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolvePlaylistMetadata" />
       <LikeConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />

@@ -226,6 +226,44 @@ describe('account screen', () => {
     expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
   })
 
+  it('cancels deletion without a server copy and confirms deletion on the displayed revision', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'existing', title: 'Updated mix', revision: 5, item_count: 0 }
+    let hidden = false
+    let conflicts = [
+      { op_id: 'gone', action: 'delete', playlist_id: 'removed', playlist_title: null, current_revision: null },
+      { op_id: 'retry', action: 'delete', playlist_id: playlist.id, playlist_title: playlist.title, current_revision: 5 },
+    ]
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: hidden ? [] : [playlist], next_cursor: null, cached: false }
+      if (command === 'playlist_removal_conflicts') return conflicts
+      if (command === 'resolve_playlist_removal') {
+        const { operationId } = args as { operationId: string }
+        conflicts = conflicts.filter(conflict => conflict.op_id !== operationId)
+        if (operationId === 'retry') hidden = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="playlist-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Updated mix'))
+    expect(mount.querySelector(review)?.textContent).toContain('Current playlist revision 5')
+    const buttons = (text: string) => [...mount.querySelectorAll<HTMLButtonElement>(`${review} button`)]
+      .filter(button => button.textContent?.includes(text))
+    expect(buttons('Confirm playlist deletion')).toHaveLength(1)
+    buttons('Cancel playlist deletion')[0]!.click()
+    await vi.waitFor(() => expect(buttons('Cancel playlist deletion')).toHaveLength(1))
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_removal', { operationId: 'gone', revision: null })
+    expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
+    buttons('Confirm playlist deletion')[0]!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_removal', { operationId: 'retry', revision: 5 })
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
   it('lets the user cancel a conflicted move without resending it against the new revision', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let resolved = false

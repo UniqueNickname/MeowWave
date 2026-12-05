@@ -7,7 +7,7 @@ import { readPlaylistRemovalConflicts, resolvePlaylistRemoval } from '../../../s
 import { UiButton } from '../../../shared/ui'
 
 const props = defineProps<{ refreshKey: number; disabled: boolean }>()
-const emit = defineEmits<{ confirmed: [] }>()
+const emit = defineEmits<{ confirmed: []; deletionResolved: [action: 'discard' | 'retry'] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const conflicts = ref<PlaylistRemovalConflict[]>([])
 const resolving = ref(false)
@@ -27,13 +27,14 @@ async function load() {
   }
 }
 
-async function resolve(id: string, revision: number | null) {
+async function resolve(conflict: PlaylistRemovalConflict, revision: number | null) {
   if (resolving.value || props.disabled) return
   resolving.value = true
   failed.value = false
   try {
-    await resolvePlaylistRemoval(id, revision)
-    if (revision !== null) emit('confirmed')
+    await resolvePlaylistRemoval(conflict.op_id, revision)
+    if (conflict.action === 'delete') emit('deletionResolved', revision === null ? 'discard' : 'retry')
+    else if (revision !== null) emit('confirmed')
     await load()
   } catch {
     await load()
@@ -54,7 +55,9 @@ watch(() => props.refreshKey, load, { immediate: true })
     <ul v-if="conflicts.length" :class="$style.conflicts">
       <li v-for="conflict in conflicts" :key="conflict.op_id">
         <p>
-          {{ conflict.playlist_title ?? conflict.playlist_id }} · {{ conflict.track_title ?? conflict.item_id }}
+          {{ conflict.playlist_title ?? conflict.playlist_id }}<template v-if="conflict.action !== 'delete'">
+            · {{ conflict.track_title ?? conflict.item_id }}
+          </template>
         </p>
         <p v-if="conflict.action === 'insert'" :class="$style.muted">
           {{ t('syncInsertionConflict') }}
@@ -65,16 +68,19 @@ watch(() => props.refreshKey, load, { immediate: true })
         <p v-else-if="conflict.current_revision !== null" :class="$style.muted">
           {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
         </p>
+        <p v-else-if="conflict.action === 'delete'" :class="$style.muted">
+          {{ t('syncPlaylistDeletionNeedsFreshCopy') }}
+        </p>
         <div :class="$style.actions">
           <UiButton
-            v-if="conflict.action === 'remove' && conflict.current_revision !== null"
+            v-if="(conflict.action === 'remove' || conflict.action === 'delete') && conflict.current_revision !== null"
             :disabled="disabled || resolving"
-            @click="resolve(conflict.op_id, conflict.current_revision)"
+            @click="resolve(conflict, conflict.current_revision)"
           >
-            {{ t('syncConfirmRemoval') }}
+            {{ t(conflict.action === 'delete' ? 'syncConfirmPlaylistDeletion' : 'syncConfirmRemoval') }}
           </UiButton>
-          <UiButton variant="ghost" :disabled="disabled || resolving" @click="resolve(conflict.op_id, null)">
-            {{ t(conflict.action === 'insert' ? 'syncCancelInsertion' : conflict.action === 'move' ? 'syncCancelMove' : 'syncCancelRemoval') }}
+          <UiButton variant="ghost" :disabled="disabled || resolving" @click="resolve(conflict, null)">
+            {{ t(conflict.action === 'delete' ? 'syncCancelPlaylistDeletion' : conflict.action === 'insert' ? 'syncCancelInsertion' : conflict.action === 'move' ? 'syncCancelMove' : 'syncCancelRemoval') }}
           </UiButton>
         </div>
       </li>

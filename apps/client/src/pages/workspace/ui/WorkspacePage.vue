@@ -47,7 +47,7 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
-  if (cachedPlaylists.value || playlists.items.value.some((playlist) => playlist.creation_status || playlist.metadata_status)) void playlists.load(true)
+  void playlists.load(true)
 })
 
 function refreshPlaylist(playlist: Playlist) {
