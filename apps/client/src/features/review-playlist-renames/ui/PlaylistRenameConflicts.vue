@@ -52,9 +52,17 @@ watch(() => props.refreshKey, load, { immediate: true })
     </h3>
     <ul v-if="conflicts.length" :class="$style.conflicts">
       <li v-for="conflict in conflicts" :key="conflict.op_id">
-        <p>{{ t('syncPlaylistLocalTitle', { title: conflict.title }) }}</p>
+        <p v-if="conflict.title !== null">
+          {{ t('syncPlaylistLocalTitle', { title: conflict.title }) }}
+        </p>
         <p v-if="conflict.server_title !== null" :class="$style.muted">
           {{ t('syncPlaylistServerCopy', { title: conflict.server_title }) }}
+        </p>
+        <p v-if="conflict.description !== null" :class="$style.description">
+          {{ t('syncPlaylistLocalDescription', { description: conflict.description || t('playlistNoDescription') }) }}
+        </p>
+        <p v-if="conflict.description !== null && conflict.current_revision !== null" :class="[$style.muted, $style.description]">
+          {{ t('syncPlaylistServerDescription', { description: conflict.server_description || t('playlistNoDescription') }) }}
         </p>
         <p v-if="conflict.can_retry" :class="$style.muted">
           {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
@@ -95,6 +103,10 @@ watch(() => props.refreshKey, load, { immediate: true })
 
 .muted {
   color: var(--color-text-secondary);
+}
+
+.description {
+  white-space: pre-wrap;
 }
 
 .actions {

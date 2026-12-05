@@ -87,11 +87,11 @@ async function signIn() {
 }
 
 describe('account screen', () => {
-  it('retries a rename at the displayed revision and discards one without a server copy', async () => {
+  it('retries a description edit at the displayed revision and discards a rename without a server copy', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let conflicts = [
-      { op_id: 'rename', title: 'Local mix', server_title: 'Server mix', current_revision: 5, can_retry: true },
-      { op_id: 'deleted', title: 'Removed mix', server_title: null, current_revision: null, can_retry: false },
+      { op_id: 'edit', title: null, server_title: 'Server mix', description: '', server_description: 'Server notes', current_revision: 5, can_retry: true },
+      { op_id: 'deleted', title: 'Removed mix', server_title: null, description: null, server_description: null, current_revision: null, can_retry: false },
     ]
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_rename_conflicts') return conflicts
@@ -106,7 +106,8 @@ describe('account screen', () => {
     mount.querySelector<HTMLButtonElement>('#open-account')!.click()
     const review = '[aria-labelledby="playlist-rename-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Server copy: Server mix'))
-    expect(mount.querySelector(review)?.textContent).toContain('Your name: Local mix')
+    expect(mount.querySelector(review)?.textContent).toContain('Your description: No description')
+    expect(mount.querySelector(review)?.textContent).toContain('Server description: Server notes')
     expect(mount.querySelector(review)?.textContent).toContain('Current playlist revision 5')
     expect(mount.querySelectorAll(`${review} [data-action="retry"]`)).toHaveLength(1)
     mount.querySelector<HTMLButtonElement>(`${review} li:last-child [data-action="discard"]`)!.click()
@@ -114,7 +115,7 @@ describe('account screen', () => {
     expect(invoke).toHaveBeenCalledWith('resolve_playlist_rename', { operationId: 'deleted', action: 'discard', revision: null })
     mount.querySelector<HTMLButtonElement>(`${review} [data-action="retry"]`)!.click()
     await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
-    expect(invoke).toHaveBeenCalledWith('resolve_playlist_rename', { operationId: 'rename', action: 'retry', revision: 5 })
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_rename', { operationId: 'edit', action: 'retry', revision: 5 })
     expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
   })
 
@@ -508,15 +509,19 @@ describe('shared catalog', () => {
     await vi.waitFor(() => expect(mount.querySelector('#playlist-mix')).not.toBeNull())
   })
 
-  it('queues a playlist rename from the cached card', async () => {
+  it.each([
+    ['#playlist-rename-title', 'Studio Mix', { title: 'Studio Mix' }],
+    ['#playlist-description', 'For the studio', { description: 'For the studio' }],
+    ['#playlist-description', '', { description: '' }],
+  ])('queues a cached playlist edit to %s with %j', async (field, value, patch) => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
-    const playlist = { id: 'mix', title: 'Desk Mix', revision: 3, item_count: 0 }
+    const playlist = { id: 'mix', title: 'Desk Mix', description: 'For the desk', revision: 3, item_count: 0 }
     let updated: typeof playlist & { metadata_status?: 'pending' } = playlist
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'playlist_page') return { items: [updated], next_cursor: null, cached: true }
       if (command === 'playlist_items') return { playlist: updated, items: [], next_cursor: null, cached: true }
       if (command === 'playlist_rename') {
-        updated = { ...playlist, title: 'Studio Mix', metadata_status: 'pending' }
+        updated = { ...playlist, ...patch, metadata_status: 'pending' }
         return updated
       }
       return fallback(command, args)
@@ -527,12 +532,14 @@ describe('shared catalog', () => {
     await vi.waitFor(() => expect(mount.querySelector('#playlist-rename')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#playlist-rename')!.click()
     await nextTick()
-    enter('#playlist-rename-title', 'Studio Mix')
+    enter(field, value)
     submit('#playlist-rename-form')
-    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent).toContain('Studio Mix'))
-    expect(mount.querySelector('#playlist-mix')?.textContent).toContain('Studio Mix')
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-rename-form')).toBeNull())
+    expect(mount.querySelector('#workspace-heading')?.textContent).toContain(updated.title)
+    expect(mount.querySelector('#playlist-mix')?.textContent).toContain(updated.title)
+    expect(mount.querySelector('#playlist-current-description')?.textContent?.trim() ?? '').toBe(updated.description)
     expect(invoke).toHaveBeenCalledWith('playlist_rename', {
-      playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3, title: 'Studio Mix',
+      playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3, ...patch,
     })
   })
 

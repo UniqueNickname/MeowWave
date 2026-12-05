@@ -30,6 +30,15 @@ struct TitlePayload {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::auth) struct MetadataPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::auth) title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::auth) description: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum ItemEdit {
     Insert {
@@ -65,9 +74,14 @@ impl PendingEdit {
                 json!(serde_json::from_str::<Report>(&self.payload)
                     .map_err(|_| AuthError::SyncStorageUnavailable)?),
             ),
-            "playlist_create" | "playlist_edit" => (
+            "playlist_create" => (
                 parse(&self.id)?,
                 json!(serde_json::from_str::<TitlePayload>(&self.payload)
+                    .map_err(|_| AuthError::SyncStorageUnavailable)?),
+            ),
+            "playlist_edit" => (
+                parse(&self.id)?,
+                json!(serde_json::from_str::<MetadataPatch>(&self.payload)
                     .map_err(|_| AuthError::SyncStorageUnavailable)?),
             ),
             "playlist_delete" => (parse(&self.id)?, json!({})),
@@ -246,10 +260,13 @@ async fn apply_receipts(
                     let current = receipt.current.ok_or(AuthError::UnexpectedResponse)?;
                     let playlist: Playlist = serde_json::from_value(Value::Object(current))
                         .map_err(|_| AuthError::UnexpectedResponse)?;
-                    let desired: TitlePayload = serde_json::from_str(&op.payload)
+                    let desired: MetadataPatch = serde_json::from_str(&op.payload)
                         .map_err(|_| AuthError::SyncStorageUnavailable)?;
                     if playlist.id.to_string() != op.id
-                        || playlist.title != desired.title
+                        || desired.title.is_some_and(|title| playlist.title != title)
+                        || desired
+                            .description
+                            .is_some_and(|text| playlist.description.as_deref() != Some(&text))
                         || playlist.revision != revision
                         || (op.kind == "playlist_create" && playlist.item_count != 0)
                     {
@@ -398,8 +415,10 @@ async fn resolve_creation(
 #[derive(Serialize, sqlx::FromRow)]
 pub(crate) struct RenameConflict {
     op_id: String,
-    title: String,
+    title: Option<String>,
     server_title: Option<String>,
+    description: Option<String>,
+    server_description: Option<String>,
     current_revision: Option<i64>,
     can_retry: bool,
 }
@@ -426,11 +445,12 @@ async fn read_rename_conflicts(
 ) -> Result<Vec<RenameConflict>, AuthError> {
     sqlx::query_as(
         "SELECT blocked.op_id, json_extract(latest.payload, '$.title') AS title,
+                json_extract(latest.payload, '$.description') AS description,
+                json_extract(p.payload, '$.description') AS server_description,
                 json_extract(p.payload, '$.title') AS server_title, p.version AS current_revision,
                 coalesce(p.version > blocked.base_version, 0) AS can_retry
          FROM outbox blocked
-         JOIN local_playlist_edits e USING (entity_id)
-         JOIN outbox latest ON latest.local_seq = e.local_seq
+         JOIN local_playlist_metadata latest USING (entity_id)
          LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = blocked.entity_id
          WHERE blocked.kind = 'playlist_edit' AND blocked.state = 'conflict'
          ORDER BY blocked.local_seq",
@@ -478,8 +498,7 @@ async fn resolve_rename(
         sqlx::query_as(
             "SELECT blocked.local_seq, blocked.entity_id, blocked.base_version, latest.payload, p.version
              FROM outbox blocked
-             JOIN local_playlist_edits e USING (entity_id)
-             JOIN outbox latest ON latest.local_seq = e.local_seq
+             JOIN local_playlist_metadata latest USING (entity_id)
              LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = blocked.entity_id
              WHERE blocked.kind = 'playlist_edit' AND blocked.state = 'conflict' AND blocked.op_id = ?",
         )
@@ -798,18 +817,25 @@ pub(in crate::auth) async fn delete(
     transaction.commit().await.map_err(cache::storage_error)
 }
 
-pub(in crate::auth) async fn rename(
+pub(in crate::auth) async fn edit_metadata(
     state: &AuthClient,
     session: &Session,
     playlist_id: Uuid,
     operation_id: Uuid,
     base_version: i64,
-    title: String,
+    patch: MetadataPatch,
 ) -> Result<Playlist, AuthError> {
     if base_version < 1
-        || title.trim().is_empty()
-        || title.chars().count() > 200
-        || title.chars().any(char::is_control)
+        || (patch.title.is_none() && patch.description.is_none())
+        || patch.title.as_ref().is_some_and(|title| {
+            title.trim().is_empty()
+                || title.chars().count() > 200
+                || title.chars().any(char::is_control)
+        })
+        || patch
+            .description
+            .as_ref()
+            .is_some_and(|description| description.chars().count() > 2000)
     {
         return Err(AuthError::ValidationFailed);
     }
@@ -820,7 +846,7 @@ pub(in crate::auth) async fn rename(
         .map_err(cache::storage_error)?;
     let id = playlist_id.to_string();
     let operation = operation_id.to_string();
-    let payload = json!(TitlePayload { title }).to_string();
+    let payload = json!(patch).to_string();
     let saved: Option<(String, String, String)> =
         sqlx::query_as("SELECT kind, entity_id, payload FROM outbox WHERE op_id = ?")
             .bind(&operation)
@@ -1229,7 +1255,7 @@ mod tests {
                 (
                     blocked,
                     "playlist_edit",
-                    json!({"title":"First mix"}),
+                    json!({"title":"First mix","description":"Local notes"}),
                     "conflict",
                 ),
                 (
@@ -1261,7 +1287,8 @@ mod tests {
             let conflicts = read_rename_conflicts(&mut database).await.unwrap();
             assert_eq!(conflicts.len(), 1);
             assert_eq!(conflicts[0].op_id, blocked.to_string());
-            assert_eq!(conflicts[0].title, "Latest mix");
+            assert_eq!(conflicts[0].title.as_deref(), Some("Latest mix"));
+            assert_eq!(conflicts[0].description.as_deref(), Some("Local notes"));
             assert_eq!(conflicts[0].server_title.as_deref(), Some("Server mix"));
             assert!(!conflicts[0].can_retry);
             assert_eq!(
@@ -1298,7 +1325,7 @@ mod tests {
             assert_eq!(retry.base_version, 5);
             assert_eq!(
                 retry.request().unwrap()["payload"],
-                json!({"title":"Latest mix"})
+                json!({"title":"Latest mix","description":"Local notes"})
             );
             assert_eq!(operations[1].op_id, item.to_string());
             assert_eq!(operations[1].base_version, 3);

@@ -1,0 +1,23 @@
+CREATE VIEW local_playlist_metadata AS
+WITH ranked_fields AS (
+    SELECT e.entity_id, field.key, field.value,
+           row_number() OVER (PARTITION BY e.entity_id, field.key ORDER BY o.local_seq DESC) AS rank
+    FROM local_playlist_edits e
+    JOIN outbox o ON o.entity_id = e.entity_id AND o.kind = 'playlist_edit'
+    JOIN json_each(o.payload) field ON field.key IN ('title', 'description')
+    WHERE e.metadata_status = 'pending' OR o.state IN ('pending', 'conflict')
+)
+SELECT entity_id, json_group_object(key, value) AS payload
+FROM ranked_fields WHERE rank = 1 GROUP BY entity_id;
+
+DROP VIEW playlist_cards;
+
+CREATE VIEW playlist_cards AS
+SELECT p.entity_id, json_set(
+    json_patch(p.payload, coalesce(CASE WHEN e.metadata_status = 'pending' THEN m.payload END, '{}')),
+    '$.metadata_status', e.metadata_status
+) AS payload
+FROM projected_playlists p
+LEFT JOIN local_playlist_edits e USING (entity_id)
+LEFT JOIN local_playlist_metadata m USING (entity_id)
+WHERE NOT EXISTS (SELECT 1 FROM local_playlist_deletions d WHERE d.entity_id = p.entity_id);

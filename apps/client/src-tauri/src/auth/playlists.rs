@@ -207,17 +207,18 @@ pub(crate) async fn playlist_rename(
     playlist_id: Uuid,
     operation_id: Uuid,
     base_version: i64,
-    title: String,
+    title: Option<String>,
+    description: Option<String>,
 ) -> Result<Playlist, AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    outbox::rename(
+    outbox::edit_metadata(
         &state,
         session,
         playlist_id,
         operation_id,
         base_version,
-        title,
+        outbox::MetadataPatch { title, description },
     )
     .await
 }

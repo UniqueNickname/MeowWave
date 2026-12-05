@@ -36,7 +36,12 @@ export function resolvePlaylistCreation(operationId: string, action: 'discard' |
   return invoke('resolve_playlist_creation', { operationId, action })
 }
 
-export interface PlaylistRenameConflict extends PlaylistCreationConflict {
+export interface PlaylistRenameConflict {
+  op_id: string
+  title: string | null
+  server_title: string | null
+  description: string | null
+  server_description: string | null
   current_revision: number | null
   can_retry: boolean
 }

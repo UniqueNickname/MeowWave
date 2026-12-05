@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { movePlaylistItem, readPlaylistItems, removePlaylistItem, renamePlaylist } from '../../../shared/platform'
+import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 
 const props = defineProps<{
@@ -27,14 +27,24 @@ const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
 const playlist = ref<Playlist>()
-const renameOpen = ref(false)
+const editCard = ref<Playlist>()
 const title = ref('')
+const description = ref('')
+const metadataPatch = computed(() => {
+  const original = editCard.value
+  const label = title.value === original?.title ? title.value : title.value.trim()
+  return {
+    title: label === original?.title ? undefined : label,
+    description: description.value === (original?.description ?? '') ? undefined : description.value,
+  }
+})
+const metadataChanged = computed(() => metadataPatch.value.title !== undefined || metadataPatch.value.description !== undefined)
 const renameField = ref<InstanceType<typeof UiField>>()
 const deleteCard = ref<Playlist>()
 const deleteForm = ref<HTMLFormElement>()
 const deleteTrigger = ref<InstanceType<typeof UiButton>>()
 let deleteOperation: { version: number; id: string } | undefined
-let renameOperation: { title: string; version: number; id: string } | undefined
+let renameOperation: { body: string; version: number; id: string } | undefined
 let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
 let disposed = false
@@ -71,20 +81,22 @@ async function load(reset = false, minItems = 0) {
 async function showRename() {
   if (!playlist.value) return
   title.value = playlist.value.title
-  renameOpen.value = true
+  description.value = playlist.value.description ?? ''
+  editCard.value = playlist.value
   await nextTick()
   renameField.value?.focus()
 }
 
 async function rename() {
-  const label = title.value.trim()
-  const card = playlist.value
-  if (!card || !label || label === card.title || editDisabled.value) return
-  if (renameOperation?.title !== label || renameOperation.version !== card.revision) {
-    renameOperation = { title: label, version: card.revision, id: crypto.randomUUID() }
+  const card = editCard.value
+  if (!card || !title.value.trim() || !metadataChanged.value || editDisabled.value) return
+  const patch = metadataPatch.value
+  const body = JSON.stringify(patch)
+  if (renameOperation?.body !== body || renameOperation.version !== card.revision) {
+    renameOperation = { body, version: card.revision, id: crypto.randomUUID() }
   }
   const operation = renameOperation
-  const send = () => renamePlaylist(props.playlistId, operation.id, operation.version, label)
+  const send = () => editPlaylist(props.playlistId, operation.id, operation.version, patch)
   editing.value = true
   editError.value = undefined
   try {
@@ -95,7 +107,7 @@ async function rename() {
       return send()
     })
     if (disposed || !updated) return
-    renameOpen.value = false
+    editCard.value = undefined
     renameOperation = undefined
     playlist.value = updated
     emit('refreshed', updated)
@@ -207,6 +219,9 @@ onUnmounted(() => { disposed = true })
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
+    <p v-if="playlist?.description" id="playlist-current-description" :class="$style.description">
+      {{ playlist.description }}
+    </p>
     <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
       <p id="playlist-delete-question">
         {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
@@ -221,21 +236,22 @@ onUnmounted(() => { disposed = true })
       </div>
     </form>
     <template v-else-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'">
-      <UiButton v-if="!renameOpen" id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
+      <UiButton v-if="!editCard" id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
         {{ t('playlistRename') }}
       </UiButton>
       <form v-else id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
         <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
+        <UiField id="playlist-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="editing" />
         <div :class="$style.actions">
-          <UiButton type="submit" :disabled="editDisabled || !title.trim() || title.trim() === playlist.title">
+          <UiButton type="submit" :disabled="editDisabled || !title.trim() || !metadataChanged">
             {{ t('playlistSave') }}
           </UiButton>
-          <UiButton variant="ghost" :disabled="editing" @click="renameOpen = false">
+          <UiButton variant="ghost" :disabled="editing" @click="editCard = undefined">
             {{ t('playlistCancel') }}
           </UiButton>
         </div>
       </form>
-      <UiButton v-if="!renameOpen" id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
+      <UiButton v-if="!editCard" id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
         {{ t('playlistDelete') }}
       </UiButton>
     </template>
@@ -307,6 +323,11 @@ onUnmounted(() => { disposed = true })
 
 .actions {
   display: flex;
+}
+
+.description {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .rename-form {

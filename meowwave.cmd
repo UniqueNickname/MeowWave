@@ -1,0 +1,59 @@
+@echo off
+setlocal
+pushd "%~dp0" || exit /b 1
+
+if /i "%~1"=="build" goto build
+if /i "%~1"=="server" goto server
+if /i "%~1"=="client" goto client
+if /i "%~1"=="bootstrap" goto bootstrap
+if /i "%~1"=="package" goto package
+
+echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+popd
+exit /b 2
+
+:build
+cargo build --locked -p meowwave-server --bin meowwave-server || goto failed
+cd apps\client || goto failed
+call npm.cmd ci || goto failed
+call npm.cmd run tauri -- build --debug --no-bundle -- --locked
+goto finish
+
+:package
+cd apps\client || goto failed
+call npm.cmd ci || goto failed
+call npm.cmd run tauri -- build -- --locked
+goto finish
+
+:server
+call :database || goto failed
+cargo run --locked -p meowwave-server --bin meowwave-server
+goto finish
+
+:bootstrap
+call :database || goto failed
+cargo run --locked -p meowwave-server --bin meowwave-server -- bootstrap-admin owner
+goto finish
+
+:client
+if not exist "apps\client\dist\index.html" (
+    echo Run meowwave.cmd build first.
+    goto failed
+)
+cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
+goto finish
+
+:database
+if defined MEOWWAVE_DB_PATH exit /b 0
+if not exist ".tmp\" mkdir ".tmp" || exit /b 1
+set "MEOWWAVE_DB_PATH=%CD%\.tmp\local-dev.sqlite"
+exit /b 0
+
+:failed
+popd
+exit /b 1
+
+:finish
+set "result=%ERRORLEVEL%"
+popd
+exit /b %result%

@@ -58,9 +58,19 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
         .unwrap();
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
         let current = session();
-        playlists::outbox::rename(&state, &current, playlist, rename, 2, "New mix".into())
-            .await
-            .unwrap();
+        playlists::outbox::edit_metadata(
+            &state,
+            &current,
+            playlist,
+            rename,
+            2,
+            playlists::outbox::MetadataPatch {
+                title: Some("New mix".into()),
+                description: None,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(
             playlists::outbox::delete(&state, &current, playlist, operation, 1).await,
             Err(AuthError::SyncConflict)
@@ -351,9 +361,9 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
         let push_move = json!({"operations":[{"op_id":move_id,"local_seq":5,"kind":"playlist_item",
             "entity_id":playlist,"base_version":4,"payload":move_payload}]});
         let rename = Uuid::new_v4();
-        let renamed = json!({"id":playlist,"title":"Studio mix","revision":6,"item_count":1});
+        let renamed = json!({"id":playlist,"title":"Studio mix","description":"Studio notes","revision":6,"item_count":1});
         let push_rename = json!({"operations":[{"op_id":rename,"local_seq":11,"kind":"playlist_edit",
-            "entity_id":playlist,"base_version":5,"payload":{"title":"Studio mix"}}]});
+            "entity_id":playlist,"base_version":5,"payload":{"title":"Studio mix","description":"Studio notes"}}]});
         let expected = [
             (first.clone(), None),
             (
@@ -463,18 +473,22 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
         }
         {
             let current = state.session.lock().await;
-            let result = outbox::rename(
+            let result = outbox::edit_metadata(
                 &state,
                 current.as_ref().unwrap(),
                 playlist,
                 rename,
                 1,
-                "Studio mix".into(),
+                outbox::MetadataPatch {
+                    title: Some("Studio mix".into()),
+                    description: Some("Studio notes".into()),
+                },
             )
             .await
             .unwrap();
             let card = serde_json::to_value(result).unwrap();
             assert_eq!(card["title"], "Studio mix");
+            assert_eq!(card["description"], "Studio notes");
             assert_eq!(card["metadata_status"], "pending");
         }
         let worker = std::thread::spawn(move || {
@@ -562,14 +576,15 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
         cache = Cache::open(&profile_path(directory.path(), &origin, account))
             .await
             .unwrap();
-        let local: String = sqlx::query_scalar(
-            "SELECT json_extract(payload,'$.title') FROM playlist_cards WHERE entity_id = ?",
+        let local: (String, String) = sqlx::query_as(
+            "SELECT json_extract(payload,'$.title'), json_extract(payload,'$.description')
+             FROM playlist_cards WHERE entity_id = ?",
         )
         .bind(playlist.to_string())
         .fetch_one(&mut cache.database)
         .await
         .unwrap();
-        assert_eq!(local, "Studio mix");
+        assert_eq!(local, ("Studio mix".into(), "Studio notes".into()));
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServerUnreachable)
@@ -620,15 +635,15 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .await
                 .unwrap();
         assert_eq!(visible, [inserted.to_string()]);
-        let title: (String, Option<String>) = sqlx::query_as(
-            "SELECT json_extract(payload,'$.title'),
+        let metadata: (String, String, Option<String>) = sqlx::query_as(
+            "SELECT json_extract(payload,'$.title'), json_extract(payload,'$.description'),
             json_extract(payload,'$.metadata_status') FROM playlist_cards WHERE entity_id = ?",
         )
         .bind(playlist.to_string())
         .fetch_one(&mut cache.database)
         .await
         .unwrap();
-        assert_eq!(title, ("Studio mix".into(), None));
+        assert_eq!(metadata, ("Studio mix".into(), "Studio notes".into(), None));
         worker.join().unwrap();
     });
 }

@@ -10,6 +10,7 @@ defineProps<{
   required?: boolean
   disabled?: boolean
   maxLength?: number
+  rows?: number
   keyShortcut?: string
   inlineLabel?: boolean
   revealLabel?: string
@@ -17,7 +18,7 @@ defineProps<{
 }>()
 const model = defineModel<string>({ required: true })
 const visible = ref(false)
-const input = ref<HTMLInputElement>()
+const input = ref<HTMLInputElement | HTMLTextAreaElement>()
 defineExpose({ focus: () => input.value?.focus() })
 </script>
 
@@ -26,7 +27,12 @@ defineExpose({ focus: () => input.value?.focus() })
     <label :for="id" :class="{ [$style['screen-reader']]: inlineLabel }">{{ label }}</label>
     <div :class="$style.control">
       <span v-if="$slots.icon" :class="$style.icon" aria-hidden="true"><slot name="icon" /></span>
+      <textarea
+        v-if="rows" :id="id" ref="input" v-model="model"
+        :rows="rows" :required="required" :disabled="disabled" :maxlength="maxLength"
+      />
       <input
+        v-else
         :id="id" ref="input" v-model="model" :type="visible ? 'text' : type ?? 'text'"
         :required="required" :disabled="disabled" :autocomplete="autocomplete"
         :maxlength="maxLength"
@@ -89,7 +95,7 @@ defineExpose({ focus: () => input.value?.focus() })
   color: var(--color-text-secondary);
 }
 
-:where(.field) input {
+:where(.field) :is(input, textarea) {
   inline-size: 100%;
   min-inline-size: 0;
   align-self: stretch;
@@ -98,6 +104,11 @@ defineExpose({ focus: () => input.value?.focus() })
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
+}
+
+:where(.field) textarea {
+  padding-block: var(--space-sm);
+  resize: vertical;
 }
 
 :where(.field) input::placeholder {
