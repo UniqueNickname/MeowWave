@@ -51,6 +51,8 @@ struct PullQuery {
     limit: Option<u16>,
     #[serde(default)]
     include_likes: bool,
+    #[serde(default)]
+    include_availability: bool,
 }
 
 impl PageQuery {
@@ -126,7 +128,11 @@ async fn pull(
 
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let context = pull_context(&account.user_id, query.include_likes);
+    let context = pull_context(
+        &account.user_id,
+        query.include_likes,
+        query.include_availability,
+    );
     let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
         let cursor: Cursor = sync.decode(&cursor, context.as_bytes())?;
@@ -146,13 +152,14 @@ async fn pull(
          UNION ALL
          SELECT seq, scope, kind, entity_key, version, operation, payload
          FROM change_log WHERE audience_id = ?2 AND scope = 'personal' AND seq > ?1
-           AND kind <> 'availability' AND (?4 OR kind <> 'like')
+           AND (?4 OR kind <> 'like') AND (?5 OR kind <> 'availability')
          ORDER BY seq LIMIT ?3",
     )
     .bind(after)
     .bind(&account.user_id)
     .bind(i64::from(limit) + 1)
     .bind(query.include_likes)
+    .bind(query.include_availability)
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -177,11 +184,12 @@ async fn pull(
         .into_response())
 }
 
-fn pull_context(user: &str, include_likes: bool) -> Cow<'_, str> {
-    if include_likes {
-        Cow::Owned(format!("likes/{user}"))
-    } else {
-        Cow::Borrowed(user)
+fn pull_context(user: &str, include_likes: bool, include_availability: bool) -> Cow<'_, str> {
+    match (include_likes, include_availability) {
+        (true, true) => Cow::Owned(format!("likes/availability/{user}")),
+        (false, true) => Cow::Owned(format!("availability/pull/{user}")),
+        (true, false) => Cow::Owned(format!("likes/{user}")),
+        (false, false) => Cow::Borrowed(user),
     }
 }
 

@@ -29,7 +29,7 @@ struct Row {
 #[derive(Serialize, Deserialize)]
 pub(super) struct Availability {
     device_id: String,
-    recording_id: String,
+    pub(super) recording_id: String,
     state: String,
     updated_at: String,
 }
@@ -43,6 +43,24 @@ impl Row {
             updated_at: iso_time(self.checked_at)?,
         })
     }
+}
+
+pub(super) async fn snapshot_rows(
+    database: &mut SqliteConnection,
+    user: &str,
+    limit: i64,
+) -> Result<Vec<(i64, Availability)>, AuthFailure> {
+    sqlx::query_as::<_, Row>(
+        "SELECT device_id, recording_id, state, version, checked_at
+         FROM device_availability WHERE user_id = ? ORDER BY device_id, recording_id LIMIT ?",
+    )
+    .bind(user)
+    .bind(limit)
+    .fetch_all(database)
+    .await?
+    .into_iter()
+    .map(|row| Ok((row.version, row.availability()?)))
+    .collect()
 }
 
 pub(super) async fn list(

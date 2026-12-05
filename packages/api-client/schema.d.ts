@@ -837,7 +837,7 @@ export interface paths {
         };
         /**
          * Чтение изменений после курсора
-         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. Лайки включаются при include_likes=true. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и значению include_likes. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
+         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
          */
         get: operations["pullSync"];
         put?: never;
@@ -859,7 +859,7 @@ export interface paths {
         put?: never;
         /**
          * Начало чтения неизменяемого снимка
-         * @description Создаёт снимок каталога и личных плейлистов на пять минут. При include_likes=true последняя секция содержит активные и снятые лайки аккаунта в порядке entity_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же значением include_likes. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429.
+         * @description Создаёт снимок каталога и личных плейлистов на пять минут. Запрошенные секции добавляются в порядке like (include_likes=true) и availability (include_availability=true). Лайки упорядочены по entity_id, отчёты устройств по device_id, recording_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же набором секций. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429.
          */
         post: operations["createSnapshot"];
         delete?: never;
@@ -3559,6 +3559,7 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
                 include_likes?: boolean;
+                include_availability?: boolean;
             };
             header?: never;
             path?: never;
@@ -3587,6 +3588,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_likes?: boolean;
+                include_availability?: boolean;
             };
             header: {
                 "Idempotency-Key": string;

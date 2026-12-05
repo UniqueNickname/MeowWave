@@ -21,6 +21,163 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn availability_snapshot_recovers_each_device_and_resumes_ordered_pull() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let first_device = Uuid::from_u128(1);
+    let second_device = Uuid::from_u128(2);
+    let (_, first) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        first_device,
+    )
+    .await;
+    let (_, second) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        second_device,
+    )
+    .await;
+    let first = first["access_token"].as_str().unwrap();
+    let second = second["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let track = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let feed = "/v1/sync/pull?include_likes=true&include_availability=true";
+    let (status, start) = protected(&router, Method::GET, feed, Some(first)).await;
+    assert_eq!(status, StatusCode::OK);
+    let report = |seq, version, state| {
+        json!({"operations":[{"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"availability",
+               "entity_id":track,"base_version":version,"payload":{"state":state}}]})
+    };
+    let (_, removed) = sync_push(&router, first, &report(1, 0, "removed")).await;
+    let (_, available) = sync_push(&router, second, &report(1, 0, "available")).await;
+    assert_eq!(
+        sync_push(&router, bob, &report(1, 0, "missing")).await.0,
+        StatusCode::OK
+    );
+    let like = set_like(&router, first, track, Uuid::new_v4(), true, 0).await;
+    assert_eq!(like.0, StatusCode::OK);
+    let mut transaction = database.begin().await.unwrap();
+    sqlx::query("UPDATE sync_state SET retained_through = (SELECT max(seq) FROM change_log)")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM change_log")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    let expired = format!("{feed}&cursor={}", start["next_cursor"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::GET, &expired, Some(first))
+            .await
+            .0,
+        StatusCode::GONE
+    );
+
+    let key = Uuid::new_v4();
+    let create = "/v1/sync/snapshots?include_likes=true&include_availability=true";
+    let frozen = snapshot_post_at(&router, first, key, create).await;
+    assert_eq!(frozen.0, StatusCode::CREATED);
+    let (_, updated) = sync_push(&router, first, &report(2, 1, "available")).await;
+    let (_, other) = sync_push(&router, bob, &report(2, 1, "removed")).await;
+    assert_eq!(other["receipts"][0]["status"], "applied");
+    let unlike = set_like(&router, first, track, Uuid::new_v4(), false, 1).await;
+    assert_eq!(unlike.0, StatusCode::OK);
+    assert_eq!(snapshot_post_at(&router, first, key, create).await, frozen);
+    let mismatch =
+        snapshot_post_at(&router, first, key, "/v1/sync/snapshots?include_likes=true").await;
+    assert_eq!(mismatch.0, StatusCode::CONFLICT);
+    assert_eq!(mismatch.1["code"], "IDEMPOTENCY_MISMATCH");
+
+    let page = format!("/v1/sync/snapshots/{}", frozen.1["id"].as_str().unwrap());
+    assert_eq!(
+        protected(&router, Method::GET, &page, Some(bob)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, head) = protected(
+        &router,
+        Method::GET,
+        &format!("{page}?limit=3"),
+        Some(second),
+    )
+    .await;
+    assert_eq!(head["items"][1]["payload"], like.1);
+    assert_eq!(
+        head["items"][2],
+        json!({
+            "seq":3, "scope":"personal", "kind":"availability", "entity_id":track,
+            "action":"upsert", "version":1, "payload":removed["receipts"][0]["current"]
+        })
+    );
+    let next = format!(
+        "{page}?cursor={}",
+        head["next_page_cursor"].as_str().unwrap()
+    );
+    let (_, tail) = protected(&router, Method::GET, &next, Some(second)).await;
+    assert_eq!(tail["has_more"], false);
+    assert_eq!(
+        tail["items"],
+        json!([{
+            "seq":4, "scope":"personal", "kind":"availability", "entity_id":track,
+            "action":"upsert", "version":1, "payload":available["receipts"][0]["current"]
+        }])
+    );
+    let cursor = frozen.1["snapshot_cursor"].as_str().unwrap();
+    for wrong_feed in [
+        "/v1/sync/pull?include_likes=true",
+        "/v1/sync/pull?include_availability=true",
+    ] {
+        assert_eq!(
+            protected(
+                &router,
+                Method::GET,
+                &format!("{wrong_feed}&cursor={cursor}"),
+                Some(second)
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let resume = format!("{feed}&limit=1&cursor={cursor}");
+    assert_eq!(
+        protected(&router, Method::GET, &resume, Some(bob)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, page) = protected(&router, Method::GET, &resume, Some(second)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["version"], 2);
+    assert_eq!(
+        page["items"][0]["payload"],
+        updated["receipts"][0]["current"]
+    );
+    assert_eq!(page["has_more"], true);
+    let next = format!("{feed}&cursor={}", page["next_cursor"].as_str().unwrap());
+    let (_, tail) = protected(&router, Method::GET, &next, Some(second)).await;
+    assert_eq!(tail["has_more"], false);
+    assert_eq!(tail["items"].as_array().unwrap().len(), 1);
+    assert_eq!(tail["items"][0]["payload"], unlike.1);
+    assert!(page["items"][0]["seq"].as_i64().unwrap() < tail["items"][0]["seq"].as_i64().unwrap());
+}
+
+#[tokio::test]
 async fn availability_reports_are_private_device_scoped_and_retry_safe() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;

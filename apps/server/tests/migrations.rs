@@ -2,6 +2,29 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn availability_scope_migration_preserves_like_snapshots() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(15, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 'user', 'active', 1, 0, 0);
+         INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES ('device','owner','Test','windows',0);
+         INSERT INTO sync_snapshots (id,user_id,device_id,request_id,epoch,watermark,pull_cursor,expires_at,include_likes)
+             SELECT 'snapshot','owner','device','request',epoch,0,'likes-cursor',1000,1 FROM sync_state;",
+    ).execute(&mut previous).await.unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let mode: (bool, bool, String) = sqlx::query_as(
+        "SELECT include_likes, include_availability, pull_cursor FROM sync_snapshots WHERE id = 'snapshot'",
+    ).fetch_one(&database).await.unwrap();
+    assert_eq!(mode, (true, false, "likes-cursor".to_owned()));
+}
+
+#[tokio::test]
 async fn snapshot_scope_migration_preserves_existing_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");
