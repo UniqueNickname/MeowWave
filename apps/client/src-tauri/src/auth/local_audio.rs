@@ -1,12 +1,16 @@
-use sqlx::SqliteConnection;
+use sqlx::{Connection, SqliteConnection};
 use tokio::sync::MutexGuard;
 
-use super::{sync_snapshot, AuthClient, Path, PathBuf, Session, Uuid};
+use super::{
+    availability::{enqueue, FileState},
+    sync_snapshot, AuthClient, Path, PathBuf, Session, Uuid,
+};
 use crate::audio::AudioError;
 
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub(crate) path: PathBuf,
+    device: Uuid,
     database: SqliteConnection,
 }
 
@@ -27,9 +31,11 @@ impl<'a> LocalAudioProfile<'a> {
         let database = sync_snapshot::open_database(&path)
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let device = session.device;
         Ok(Self {
             _session: current,
             path,
+            device,
             database,
         })
     }
@@ -55,16 +61,47 @@ impl<'a> LocalAudioProfile<'a> {
         path: &[u16],
     ) -> Result<(), AudioError> {
         let bytes: Vec<u8> = path.iter().flat_map(|part| part.to_le_bytes()).collect();
+        let mut transaction = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         sqlx::query(
             "INSERT INTO local_audio_links (recording_id, windows_path) VALUES (?, ?)
              ON CONFLICT (recording_id) DO UPDATE SET windows_path = excluded.windows_path",
         )
         .bind(recording.to_string())
         .bind(bytes)
-        .execute(&mut self.database)
+        .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        Ok(())
+        enqueue(
+            &mut transaction,
+            self.device,
+            recording,
+            FileState::Available,
+        )
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        transaction
+            .commit()
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+
+    pub(crate) async fn observe(
+        &mut self,
+        recording: Uuid,
+        available: bool,
+    ) -> Result<(), AudioError> {
+        let state = if available {
+            FileState::Available
+        } else {
+            FileState::Missing
+        };
+        enqueue(&mut self.database, self.device, recording, state)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
 }
 
@@ -134,7 +171,26 @@ mod tests {
             let file = root.join("пример.wav");
             std::fs::write(&file, b"fixture").unwrap();
             let path: Vec<u16> = file.as_os_str().encode_wide().collect();
+            sqlx::query(
+                "CREATE TRIGGER reject_report BEFORE INSERT ON outbox
+                         BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END",
+            )
+            .execute(&mut first.database)
+            .await
+            .unwrap();
+            assert_eq!(
+                first.remember(recording, &path).await,
+                Err(AudioError::AudioLinkStorageUnavailable)
+            );
+            assert_eq!(first.linked(recording).await.unwrap(), None);
+            sqlx::query("DROP TRIGGER reject_report")
+                .execute(&mut first.database)
+                .await
+                .unwrap();
             first.remember(recording, &path).await.unwrap();
+            first.observe(recording, true).await.unwrap();
+            first.observe(recording, false).await.unwrap();
+            first.observe(recording, false).await.unwrap();
             drop(first);
             drop(auth);
 
@@ -144,6 +200,24 @@ mod tests {
                 .unwrap();
             assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
             assert_eq!(reopened.linked(Uuid::new_v4()).await.unwrap(), None);
+            let reports: Vec<(String, i64, String)> = sqlx::query_as(
+                "SELECT entity_id, base_version, payload FROM outbox WHERE kind = 'availability' ORDER BY local_seq",
+            ).fetch_all(&mut reopened.database).await.unwrap();
+            assert_eq!(
+                reports,
+                [
+                    (
+                        format!("{device}/{recording}"),
+                        0,
+                        r#"{"state":"available"}"#.into()
+                    ),
+                    (
+                        format!("{device}/{recording}"),
+                        0,
+                        r#"{"state":"missing"}"#.into()
+                    )
+                ]
+            );
             drop(reopened);
 
             *restarted.session.lock().await = Some(session(Uuid::new_v4(), now, now + 60));

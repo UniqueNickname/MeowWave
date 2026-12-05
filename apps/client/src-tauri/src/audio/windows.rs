@@ -132,7 +132,11 @@ pub(super) async fn open(
         let mut profile = LocalAudioProfile::open(auth, None).await?;
         if let Some(path) = profile.linked(recording).await? {
             match service.request(Request::Open { path, generation }).await {
-                Err(AudioError::FileMissing) => {}
+                Err(AudioError::FileMissing) => profile.observe(recording, false).await?,
+                Ok(Some(snapshot)) if snapshot.error.is_none() => {
+                    profile.observe(recording, true).await?;
+                    return Ok(Some(snapshot));
+                }
                 result => return result,
             }
         }

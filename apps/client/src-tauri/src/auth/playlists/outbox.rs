@@ -4,7 +4,11 @@ use sqlx::{Connection, SqliteConnection};
 use tauri::State;
 
 use super::{cache, AuthClient, AuthError, Playlist, PlaylistInsert, Uuid};
-use crate::auth::{sync_snapshot::require_profile, Session, Url};
+use crate::auth::{
+    availability::Report,
+    sync_snapshot::{require_profile, upsert_key},
+    Session, Url,
+};
 
 #[derive(sqlx::FromRow)]
 struct PendingEdit {
@@ -40,22 +44,40 @@ const RESPONSE_LIMIT: usize = 512 * 1024;
 impl PendingEdit {
     fn request(&self) -> Result<Value, AuthError> {
         let parse = |value| Uuid::parse_str(value).map_err(|_| AuthError::SyncStorageUnavailable);
-        let payload = if self.kind == "like" {
-            let like: crate::auth::likes::DesiredLike = serde_json::from_str(&self.payload)
-                .map_err(|_| AuthError::SyncStorageUnavailable)?;
-            json!(like)
-        } else {
-            json!(serde_json::from_str::<ItemEdit>(&self.payload)
-                .map_err(|_| AuthError::SyncStorageUnavailable)?)
+        let (id, payload) = match self.kind.as_str() {
+            "like" => (
+                parse(&self.id)?,
+                json!(
+                    serde_json::from_str::<crate::auth::likes::DesiredLike>(&self.payload)
+                        .map_err(|_| AuthError::SyncStorageUnavailable)?
+                ),
+            ),
+            "availability" => (
+                self.recording_id()?,
+                json!(serde_json::from_str::<Report>(&self.payload)
+                    .map_err(|_| AuthError::SyncStorageUnavailable)?),
+            ),
+            _ => (
+                parse(&self.id)?,
+                json!(serde_json::from_str::<ItemEdit>(&self.payload)
+                    .map_err(|_| AuthError::SyncStorageUnavailable)?),
+            ),
         };
         Ok(json!({
             "op_id": parse(&self.op_id)?,
             "local_seq": self.local_seq,
             "kind": self.kind,
-            "entity_id": parse(&self.id)?,
+            "entity_id": id,
             "base_version": self.base_version,
             "payload": payload,
         }))
+    }
+
+    fn recording_id(&self) -> Result<Uuid, AuthError> {
+        self.id
+            .split_once('/')
+            .and_then(|(_, recording)| Uuid::parse_str(recording).ok())
+            .ok_or(AuthError::SyncStorageUnavailable)
     }
 }
 
@@ -88,6 +110,13 @@ pub(in crate::auth) async fn replay(
     origin: &Url,
     account: Uuid,
 ) -> Result<bool, AuthError> {
+    let device = {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        require_profile(session, origin, account)?;
+        session.device
+    };
+    let availability_scope = format!("{device}/*");
     let through: i64 = sqlx::query_scalar("SELECT coalesce(max(local_seq), 0) FROM outbox")
         .fetch_one(&mut *database)
         .await
@@ -97,12 +126,13 @@ pub(in crate::auth) async fn replay(
         let batch = sqlx::query_as::<_, PendingEdit>(
             "SELECT p.local_seq, p.op_id, p.entity_id, p.kind, p.payload, p.base_version
              FROM outbox p WHERE p.state = 'pending' AND p.local_seq <= ?
-             AND (p.kind = 'like' OR (p.kind = 'playlist_item' AND json_extract(p.payload, '$.action') IN ('insert', 'move', 'remove')))
+             AND (p.kind = 'like' OR (p.kind = 'availability' AND p.entity_id GLOB ?)
+                  OR (p.kind = 'playlist_item' AND json_extract(p.payload, '$.action') IN ('insert', 'move', 'remove')))
              AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.kind = p.kind AND c.entity_id = p.entity_id
-                             AND (c.kind = 'like' OR json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove'))
+                             AND (c.kind IN ('like', 'availability') OR json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove'))
                              AND (c.state = 'conflict' OR (c.state = 'pending' AND c.local_seq < p.local_seq)))
              ORDER BY p.local_seq LIMIT ?",
-        ).bind(through).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
+        ).bind(through).bind(&availability_scope).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
         if batch.is_empty() {
             break;
         }
@@ -114,6 +144,9 @@ pub(in crate::auth) async fn replay(
         let mut current = state.session.lock().await;
         let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
         require_profile(session, origin, account)?;
+        if session.device != device {
+            return Err(AuthError::AuthSessionExpired);
+        }
         let reply: BatchReply = session
             .request_sync_json(state, "v1/sync/push", RESPONSE_LIMIT, |url| {
                 state.http.post(url).json(&body)
@@ -122,7 +155,9 @@ pub(in crate::auth) async fn replay(
         apply_receipts(database, &batch, reply.receipts).await?;
     }
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
-                         AND (kind = 'like' OR (kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))))")
+                         AND (kind = 'like' OR (kind = 'availability' AND entity_id GLOB ?)
+                              OR (kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))))")
+        .bind(&availability_scope)
         .fetch_one(database).await.map_err(cache::storage_error)
 }
 
@@ -149,7 +184,8 @@ async fn apply_receipts(
                     .filter(|v| *v > 0)
                     .ok_or(AuthError::UnexpectedResponse)?;
                 let like = op.kind == "like";
-                if (!like || matches!(receipt.status, ReceiptStatus::Applied))
+                let availability = op.kind == "availability";
+                if ((!like && !availability) || matches!(receipt.status, ReceiptStatus::Applied))
                     && Some(revision) != op.base_version.checked_add(1)
                 {
                     return Err(AuthError::UnexpectedResponse);
@@ -169,6 +205,16 @@ async fn apply_receipts(
                         return Err(AuthError::UnexpectedResponse);
                     }
                     Some(id.to_string())
+                } else if availability {
+                    let current = receipt.current.ok_or(AuthError::UnexpectedResponse)?;
+                    let desired: Report = serde_json::from_str(&op.payload)
+                        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+                    if upsert_key("availability", op.recording_id()?, revision, &current)? != op.id
+                        || current.get("state") != Some(&json!(desired.state))
+                    {
+                        return Err(AuthError::UnexpectedResponse);
+                    }
+                    Some(op.id.clone())
                 } else {
                     None
                 };
@@ -308,7 +354,7 @@ async fn acknowledge(
     sqlx::query(
         "UPDATE outbox SET base_version = ?
                  WHERE entity_id = ? AND base_version = ? AND local_seq > ? AND state = 'pending'
-                 AND kind = ? AND (kind = 'like' OR json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))",
+                 AND kind = ? AND (kind IN ('like', 'availability') OR json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))",
     )
     .bind(revision)
     .bind(&op.id)
@@ -337,8 +383,8 @@ pub(in crate::auth) async fn prune_confirmed(
                        AND playlist.entity_id = outbox.entity_id AND playlist.version < outbox.confirmed_revision
                    )")
         .execute(&mut *database).await.map_err(cache::storage_error)?;
-    sqlx::query("DELETE FROM outbox WHERE kind = 'like' AND state = 'acknowledged'
-                 AND EXISTS (SELECT 1 FROM cached_entities WHERE kind = 'like'
+    sqlx::query("DELETE FROM outbox WHERE kind IN ('like', 'availability') AND state = 'acknowledged'
+                 AND EXISTS (SELECT 1 FROM cached_entities WHERE kind = outbox.kind
                    AND entity_id = outbox.confirmed_entity_id AND version >= outbox.confirmed_revision)")
         .execute(database).await.map_err(cache::storage_error)?;
     Ok(())
@@ -506,21 +552,36 @@ mod tests {
                 .await
                 .unwrap();
             let mut batch = Vec::new();
-            for local_seq in 1..=2 {
+            let (device, recording) = (Uuid::new_v4(), Uuid::new_v4());
+            for (local_seq, kind, id, payload) in [
+                (
+                    1,
+                    "playlist_item",
+                    Uuid::new_v4().to_string(),
+                    json!({"action":"remove","item_id":Uuid::new_v4()}),
+                ),
+                (
+                    2,
+                    "availability",
+                    format!("{device}/{recording}"),
+                    json!({"state":"available"}),
+                ),
+            ] {
                 let op = PendingEdit {
                     local_seq,
                     op_id: Uuid::new_v4().to_string(),
-                    id: Uuid::new_v4().to_string(),
-                    kind: "playlist_item".into(),
-                    payload: json!({"action":"remove","item_id":Uuid::new_v4()}).to_string(),
+                    id,
+                    kind: kind.into(),
+                    payload: payload.to_string(),
                     base_version: 1,
                 };
                 sqlx::query(
                     "INSERT INTO outbox (local_seq, op_id, kind, entity_id, base_version, payload)
-                             VALUES (?, ?, 'playlist_item', ?, ?, ?)",
+                             VALUES (?, ?, ?, ?, ?, ?)",
                 )
                 .bind(op.local_seq)
                 .bind(&op.op_id)
+                .bind(&op.kind)
                 .bind(&op.id)
                 .bind(op.base_version)
                 .bind(&op.payload)
@@ -539,8 +600,11 @@ mod tests {
                 Receipt {
                     op_id: Uuid::parse_str(&batch[1].op_id).unwrap(),
                     status: ReceiptStatus::Applied,
-                    version: Some(3),
-                    current: None,
+                    version: Some(2),
+                    current: json!({"recording_id":recording,"device_id":Uuid::new_v4(),
+                        "state":"available","updated_at":"2026-01-01T00:00:00Z"})
+                    .as_object()
+                    .cloned(),
                 },
             ];
             assert_eq!(

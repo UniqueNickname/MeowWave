@@ -254,7 +254,7 @@ pub(super) fn validate_like(
     Ok(())
 }
 
-fn upsert_key(
+pub(super) fn upsert_key(
     kind: &str,
     entity_id: Uuid,
     version: i64,
