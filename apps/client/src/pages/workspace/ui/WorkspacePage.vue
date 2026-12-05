@@ -47,8 +47,13 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
-  if (playlists.items.value.some((playlist) => playlist.creation_status)) void playlists.load(true)
+  if (playlists.items.value.some((playlist) => playlist.creation_status || playlist.metadata_status)) void playlists.load(true)
 })
+
+function refreshPlaylist(playlist: Playlist) {
+  playlists.update(playlist)
+  if (selectedPlaylist.value?.id === playlist.id) selectedPlaylist.value = playlist
+}
 
 function openPlaylist(playlist: Playlist) {
   selectedPlaylist.value = playlist
@@ -229,7 +234,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </header>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" @expired="session.loadProfile" @refreshed="playlists.update"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
+        :update-library="updateLibrary" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">

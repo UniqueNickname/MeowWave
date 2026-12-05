@@ -137,7 +137,7 @@ fn offline_creation_survives_restart_and_lost_ack_until_snapshot() {
 
 #[test]
 fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
-    use crate::auth::{Role, User};
+    use crate::auth::{offline::tests::signed_grant, OfflineAccess, Role, User};
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -191,6 +191,10 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
             "entity_id":playlist,"base_version":3,"payload":insert_payload}]});
         let push_move = json!({"operations":[{"op_id":move_id,"local_seq":5,"kind":"playlist_item",
             "entity_id":playlist,"base_version":4,"payload":move_payload}]});
+        let rename = Uuid::new_v4();
+        let renamed = json!({"id":playlist,"title":"Studio mix","revision":6,"item_count":1});
+        let push_rename = json!({"operations":[{"op_id":rename,"local_seq":11,"kind":"playlist_edit",
+            "entity_id":playlist,"base_version":5,"payload":{"title":"Studio mix"}}]});
         let expected = [
             (first.clone(), None),
             (
@@ -221,15 +225,28 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 push_move,
                 Some(json!({"receipts":[{"op_id":move_id,"version":5,"status":"duplicate"}]})),
             ),
+            (push_rename.clone(), None),
+            (
+                push_rename,
+                Some(
+                    json!({"receipts":[{"op_id":rename,"version":6,"status":"duplicate","current":renamed}]}),
+                ),
+            ),
         ];
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        let now = UNIX_EPOCH.elapsed().unwrap().as_secs();
         *state.session.lock().await = Some(Session {
             origin: origin.clone(),
             device,
             access: Zeroizing::new("x".repeat(43)),
             refresh: Zeroizing::new("y".repeat(43)),
             pending_refresh: None,
-            offline: None,
+            offline: OfflineAccess::from_reply(
+                None,
+                Some(signed_grant(account, device, now, now + 60, 1)),
+                account,
+                device,
+            ),
             user: User {
                 id: account,
                 username: "test".into(),
@@ -285,6 +302,22 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .bind(json!({"state":status}).to_string())
                 .execute(&mut cache.database).await.unwrap();
         }
+        {
+            let current = state.session.lock().await;
+            let result = outbox::rename(
+                &state,
+                current.as_ref().unwrap(),
+                playlist,
+                rename,
+                1,
+                "Studio mix".into(),
+            )
+            .await
+            .unwrap();
+            let card = serde_json::to_value(result).unwrap();
+            assert_eq!(card["title"], "Studio mix");
+            assert_eq!(card["metadata_status"], "pending");
+        }
         let worker = std::thread::spawn(move || {
             for (request, ack) in expected {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -313,8 +346,8 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             }
-            let latest = json!({"items":[{"seq":5,"scope":"personal","kind":"playlist","entity_id":playlist,"version":5,
-                "action":"upsert","payload":{"id":playlist,"title":"Mix","revision":5,"item_count":1}},
+            let latest = json!({"items":[{"seq":5,"scope":"personal","kind":"playlist","entity_id":playlist,"version":6,
+                "action":"upsert","payload":renamed},
                 {"seq":6,"scope":"personal","kind":"like","entity_id":recording,"version":4,"action":"upsert","payload":like_removed},
                 {"seq":7,"scope":"personal","kind":"availability","entity_id":recording,
                     "version":2,"action":"upsert","payload":missing_state}],
@@ -347,7 +380,7 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .next()
                 .unwrap()
                 .unwrap()
-                .starts_with(&format!("GET /v1/me/playlists/{playlist}/items?version=5")));
+                .starts_with(&format!("GET /v1/me/playlists/{playlist}/items?version=6")));
             for line in lines {
                 if line.unwrap().is_empty() {
                     break;
@@ -366,10 +399,18 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .fetch_one(&mut cache.database)
                 .await
                 .unwrap();
-        assert_eq!(pending, 10);
+        assert_eq!(pending, 11);
         cache = Cache::open(&profile_path(directory.path(), &origin, account))
             .await
             .unwrap();
+        let local: String = sqlx::query_scalar(
+            "SELECT json_extract(payload,'$.title') FROM playlist_cards WHERE entity_id = ?",
+        )
+        .bind(playlist.to_string())
+        .fetch_one(&mut cache.database)
+        .await
+        .unwrap();
+        assert_eq!(local, "Studio mix");
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServerUnreachable)
@@ -388,12 +429,16 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
         );
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
+            Err(AuthError::ServerUnreachable)
+        );
+        assert_eq!(
+            update(&state, Uuid::new_v4()).await,
             Err(AuthError::ServiceUnavailable)
         );
         let (acknowledged, visible): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM outbox WHERE state = 'acknowledged'), (SELECT count(*) FROM visible_playlist_items)",
         ).fetch_one(&mut cache.database).await.unwrap();
-        assert_eq!((acknowledged, visible), (8, 1));
+        assert_eq!((acknowledged, visible), (9, 1));
         assert_eq!(
             update(&state, Uuid::new_v4()).await,
             Err(AuthError::OutboxConflict)
@@ -416,6 +461,15 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 .await
                 .unwrap();
         assert_eq!(visible, [inserted.to_string()]);
+        let title: (String, Option<String>) = sqlx::query_as(
+            "SELECT json_extract(payload,'$.title'),
+            json_extract(payload,'$.metadata_status') FROM playlist_cards WHERE entity_id = ?",
+        )
+        .bind(playlist.to_string())
+        .fetch_one(&mut cache.database)
+        .await
+        .unwrap();
+        assert_eq!(title, ("Studio mix".into(), None));
         worker.join().unwrap();
     });
 }

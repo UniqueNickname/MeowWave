@@ -26,12 +26,14 @@ pub(crate) struct Playlist {
     #[serde(default, skip_serializing_if = "is_zero")]
     pending_insertions: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    creation_status: Option<CreationStatus>,
+    creation_status: Option<PlaylistSyncStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    metadata_status: Option<PlaylistSyncStatus>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum CreationStatus {
+enum PlaylistSyncStatus {
     Pending,
     Conflict,
 }
@@ -196,6 +198,27 @@ pub(crate) async fn playlist_insert(
             .header("Idempotency-Key", operation_id.to_string())
             .json(&input)
     })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_rename(
+    state: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    operation_id: Uuid,
+    base_version: i64,
+    title: String,
+) -> Result<Playlist, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    outbox::rename(
+        &state,
+        session,
+        playlist_id,
+        operation_id,
+        base_version,
+        title,
+    )
     .await
 }
 

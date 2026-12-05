@@ -381,6 +381,34 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('queues a playlist rename from the cached card', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'mix', title: 'Desk Mix', revision: 3, item_count: 0 }
+    let updated: typeof playlist & { metadata_status?: 'pending' } = playlist
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: [updated], next_cursor: null, cached: true }
+      if (command === 'playlist_items') return { playlist: updated, items: [], next_cursor: null, cached: true }
+      if (command === 'playlist_rename') {
+        updated = { ...playlist, title: 'Studio Mix', metadata_status: 'pending' }
+        return updated
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-mix button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-mix button')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-rename')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-rename')!.click()
+    await nextTick()
+    enter('#playlist-rename-title', 'Studio Mix')
+    submit('#playlist-rename-form')
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent).toContain('Studio Mix'))
+    expect(mount.querySelector('#playlist-mix')?.textContent).toContain('Studio Mix')
+    expect(invoke).toHaveBeenCalledWith('playlist_rename', {
+      playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3, title: 'Studio Mix',
+    })
+  })
+
   it('queues a removal from a cached playlist and can reload the online list', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'cached', title: 'Cached Mix', revision: 1, item_count: 1 }
@@ -541,7 +569,7 @@ describe('shared catalog', () => {
     await vi.waitFor(() => expect(mount.querySelector('main ol li')).not.toBeNull())
     const moveDown = () => mount.querySelector<HTMLButtonElement>('[aria-label="Move first down"]')
     expect(moveDown()?.disabled).toBe(true)
-    mount.querySelector<HTMLButtonElement>('main section[aria-busy] > button')!.click()
+    mount.querySelector<HTMLButtonElement>('#playlist-items-more')!.click()
     await vi.waitFor(() => expect(moveDown()?.disabled).toBe(false))
     moveDown()!.click()
     await vi.waitFor(() => expect(mount.querySelector('main [role=alert]')).not.toBeNull())

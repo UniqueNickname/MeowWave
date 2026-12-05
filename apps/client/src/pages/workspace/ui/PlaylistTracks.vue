@@ -2,13 +2,13 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Playlist, PlaylistItem } from '../../../shared/platform'
 import { ChevronDown, ChevronUp, X } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { movePlaylistItem, readPlaylistItems, removePlaylistItem } from '../../../shared/platform'
-import { UiButton } from '../../../shared/ui'
+import { movePlaylistItem, readPlaylistItems, removePlaylistItem, renamePlaylist } from '../../../shared/platform'
+import { UiButton, UiField } from '../../../shared/ui'
 
-const props = defineProps<{ playlistId: string }>()
+const props = defineProps<{ playlistId: string; libraryRevision: number; updateLibrary: () => Promise<void> }>()
 const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
@@ -21,6 +21,12 @@ const error = ref<keyof Messages>()
 const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
+const playlist = ref<Playlist>()
+const renameOpen = ref(false)
+const title = ref('')
+const renameField = ref<InstanceType<typeof UiField>>()
+let renameOperation: { title: string; version: number; id: string } | undefined
+let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
 let disposed = false
 
@@ -42,6 +48,7 @@ async function load(reset = false, minItems = 0) {
     cached.value = page.cached === true
     changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
     version.value = page.playlist.revision
+    playlist.value = page.playlist
     emit('refreshed', page.playlist)
   } catch (reason) {
     if (disposed) return
@@ -51,6 +58,54 @@ async function load(reset = false, minItems = 0) {
     loading.value = false
   }
 }
+
+async function showRename() {
+  if (!playlist.value) return
+  title.value = playlist.value.title
+  renameOpen.value = true
+  await nextTick()
+  renameField.value?.focus()
+}
+
+async function rename() {
+  const label = title.value.trim()
+  const card = playlist.value
+  if (!card || !label || label === card.title || editDisabled.value) return
+  if (renameOperation?.title !== label || renameOperation.version !== card.revision) {
+    renameOperation = { title: label, version: card.revision, id: crypto.randomUUID() }
+  }
+  const operation = renameOperation
+  const send = () => renamePlaylist(props.playlistId, operation.id, operation.version, label)
+  editing.value = true
+  editError.value = undefined
+  try {
+    const updated = await send().catch(async (reason: unknown) => {
+      if (cached.value || !navigator.onLine || (reason !== 'SERVER_UNREACHABLE' && reason !== 'PLAYLIST_NOT_FOUND' && reason !== 'SYNC_CONFLICT')) throw reason
+      await props.updateLibrary().catch((error: unknown) => { if (error !== 'OUTBOX_CONFLICT') throw error })
+      if (disposed) return undefined
+      return send()
+    })
+    if (disposed || !updated) return
+    renameOpen.value = false
+    renameOperation = undefined
+    playlist.value = updated
+    emit('refreshed', updated)
+    await load(true, items.value.length)
+    if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
+  } catch (reason) {
+    if (disposed) return
+    editError.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistRenameError'
+    if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+  } finally {
+    editing.value = false
+  }
+}
+
+watch([() => props.libraryRevision, loading, editing], ([revision, reading, writing]) => {
+  if (reading || writing || loadedRevision === revision) return
+  loadedRevision = revision
+  if (playlist.value?.metadata_status) void load(true, items.value.length)
+})
 
 function move(index: number, direction: -1 | 1) {
   const item = items.value[index]
@@ -99,10 +154,29 @@ onUnmounted(() => { disposed = true })
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
+    <template v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'">
+      <UiButton v-if="!renameOpen" id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
+        {{ t('playlistRename') }}
+      </UiButton>
+      <form v-else id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
+        <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
+        <div :class="$style.actions">
+          <UiButton type="submit" :disabled="editDisabled || !title.trim() || title.trim() === playlist.title">
+            {{ t('playlistSave') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="editing" @click="renameOpen = false">
+            {{ t('playlistCancel') }}
+          </UiButton>
+        </div>
+      </form>
+    </template>
     <p v-if="cached" role="status">
       {{ t('playlistCached') }}
     </p>
-    <p v-if="changesPending" role="status">
+    <p v-if="playlist?.metadata_status === 'conflict'" role="alert">
+      {{ t('playlistRenameConflict') }}
+    </p>
+    <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
     <ol v-if="items.length">
@@ -148,7 +222,7 @@ onUnmounted(() => { disposed = true })
     <p v-if="editError" role="alert">
       {{ t(editError) }}
     </p>
-    <UiButton v-if="cursor || error" variant="ghost" :disabled="loading || editing" @click="load(Boolean(error))">
+    <UiButton v-if="cursor || error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load(Boolean(error))">
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
     <UiButton v-if="cached && !error" variant="ghost" :disabled="loading || editing" @click="load(true)">
@@ -164,6 +238,12 @@ onUnmounted(() => { disposed = true })
 
 .actions {
   display: flex;
+}
+
+.rename-form {
+  display: grid;
+  gap: var(--space-sm);
+  max-inline-size: 24rem;
 }
 
 :where(.tracks) ol {
