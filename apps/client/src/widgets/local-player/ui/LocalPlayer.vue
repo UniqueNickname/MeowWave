@@ -22,6 +22,8 @@ let timer: ReturnType<typeof setInterval> | undefined
 function message(reason: unknown): keyof Messages {
   switch (reason) {
     case 'FILE_MISSING': return 'audioFileUnavailable'
+    case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
+    case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
     case 'AUDIO_FORMAT_UNSUPPORTED': return 'audioFormatUnsupported'
     case 'SEEK_UNSUPPORTED': return 'audioSeekUnsupported'
     default: return 'audioPlaybackFailed'
@@ -38,6 +40,11 @@ async function update(run: () => Promise<AudioSnapshot | null>) {
     if (request === generation && next) snapshot.value = next
   } catch (reason) {
     if (request === generation) error.value = message(reason)
+    if (reason === 'AUDIO_LINK_STORAGE_UNAVAILABLE') {
+      // The file may have opened before saving its association failed.
+      const current = await controlAudio({ kind: 'snapshot' }).catch(() => undefined)
+      if (request === generation && current) snapshot.value = current
+    }
   } finally {
     if (request === generation) busy.value = false
   }
@@ -60,6 +67,12 @@ async function poll() {
 function apply(action: AudioAction) {
   return update(() => controlAudio(action))
 }
+
+function openRecording(recordingId: string) {
+  return update(() => openAudioFile(recordingId))
+}
+
+defineExpose({ openRecording, busy })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

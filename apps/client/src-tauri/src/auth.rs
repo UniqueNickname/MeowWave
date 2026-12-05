@@ -14,6 +14,8 @@ pub(crate) mod catalog;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod likes;
+#[cfg(windows)]
+pub(crate) mod local_audio;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod sync_snapshot;

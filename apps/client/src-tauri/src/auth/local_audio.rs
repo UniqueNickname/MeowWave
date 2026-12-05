@@ -1,0 +1,165 @@
+use sqlx::SqliteConnection;
+use tokio::sync::MutexGuard;
+
+use super::{sync_snapshot, AuthClient, Path, PathBuf, Session, Uuid};
+use crate::audio::AudioError;
+
+pub(crate) struct LocalAudioProfile<'a> {
+    _session: MutexGuard<'a, Option<Session>>,
+    pub(crate) path: PathBuf,
+    database: SqliteConnection,
+}
+
+impl<'a> LocalAudioProfile<'a> {
+    pub(crate) async fn open(
+        state: &'a AuthClient,
+        expected: Option<&Path>,
+    ) -> Result<Self, AudioError> {
+        let current = state.session.lock().await;
+        let session = current
+            .as_ref()
+            .filter(|session| session.can_read_offline())
+            .ok_or(AudioError::AudioProfileUnavailable)?;
+        let path = sync_snapshot::profile_path(&state.data_root, &session.origin, session.user.id);
+        if expected.is_some_and(|expected| expected != path) {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        let database = sync_snapshot::open_database(&path)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        Ok(Self {
+            _session: current,
+            path,
+            database,
+        })
+    }
+
+    pub(crate) async fn linked(&mut self, recording: Uuid) -> Result<Option<Vec<u16>>, AudioError> {
+        let bytes: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT windows_path FROM local_audio_links WHERE recording_id = ?")
+                .bind(recording.to_string())
+                .fetch_optional(&mut self.database)
+                .await
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        Ok(bytes.map(|bytes| {
+            bytes
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect()
+        }))
+    }
+
+    pub(crate) async fn remember(
+        &mut self,
+        recording: Uuid,
+        path: &[u16],
+    ) -> Result<(), AudioError> {
+        let bytes: Vec<u8> = path.iter().flat_map(|part| part.to_le_bytes()).collect();
+        sqlx::query(
+            "INSERT INTO local_audio_links (recording_id, windows_path) VALUES (?, ?)
+             ON CONFLICT (recording_id) DO UPDATE SET windows_path = excluded.windows_path",
+        )
+        .bind(recording.to_string())
+        .bind(bytes)
+        .execute(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{os::windows::ffi::OsStrExt, time::SystemTime};
+
+    use sqlx::{sqlite::SqliteConnectOptions, Connection};
+
+    use super::*;
+    use crate::auth::{api::server_url, offline, vault, Role, SessionReply, Status, User};
+
+    #[test]
+    fn link_survives_restart_and_is_private_to_the_offline_profile() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let root = directory.path();
+            let origin = server_url("http://127.0.0.1:1234").unwrap();
+            let (owner, device, recording) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+            let now = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            let session = |account, issued_at, expires_at| {
+                SessionReply {
+                    user: User {
+                        id: account,
+                        username: "test".into(),
+                        role: Role::User,
+                        status: Status::Active,
+                        version: 1,
+                    },
+                    access_token: "x".repeat(43),
+                    refresh_token: "y".repeat(43),
+                    offline_grant: Some(offline::tests::signed_grant(
+                        account, device, issued_at, expires_at, 1,
+                    )),
+                }
+                .into_session(origin.clone(), device, None)
+                .unwrap()
+            };
+            let previous_path = sync_snapshot::profile_path(root, &origin, owner);
+            std::fs::create_dir_all(previous_path.parent().unwrap()).unwrap();
+            let mut previous = SqliteConnection::connect_with(
+                &SqliteConnectOptions::new()
+                    .filename(&previous_path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+            sqlx::migrate!().run_to(9, &mut previous).await.unwrap();
+            sqlx::query("INSERT INTO sync_state VALUES ('library', 'previous', 0, 1, 1)")
+                .execute(&mut previous)
+                .await
+                .unwrap();
+            previous.close().await.unwrap();
+
+            vault::save(root, &session(owner, now, now + 60)).unwrap();
+            let auth = AuthClient::new(root.to_owned()).unwrap();
+            let mut first = LocalAudioProfile::open(&auth, None).await.unwrap();
+            assert_eq!(first.linked(recording).await.unwrap(), None);
+            let previous_cursor: String = sqlx::query_scalar("SELECT cursor FROM sync_state")
+                .fetch_one(&mut first.database)
+                .await
+                .unwrap();
+            assert_eq!(previous_cursor, "previous");
+            let file = root.join("пример.wav");
+            std::fs::write(&file, b"fixture").unwrap();
+            let path: Vec<u16> = file.as_os_str().encode_wide().collect();
+            first.remember(recording, &path).await.unwrap();
+            drop(first);
+            drop(auth);
+
+            let restarted = AuthClient::new(root.to_owned()).unwrap();
+            let mut reopened = LocalAudioProfile::open(&restarted, Some(&previous_path))
+                .await
+                .unwrap();
+            assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
+            assert_eq!(reopened.linked(Uuid::new_v4()).await.unwrap(), None);
+            drop(reopened);
+
+            *restarted.session.lock().await = Some(session(Uuid::new_v4(), now, now + 60));
+            assert!(matches!(
+                LocalAudioProfile::open(&restarted, Some(&previous_path)).await,
+                Err(AudioError::AudioProfileUnavailable)
+            ));
+            let mut other = LocalAudioProfile::open(&restarted, None).await.unwrap();
+            assert_eq!(other.linked(recording).await.unwrap(), None);
+            drop(other);
+            *restarted.session.lock().await = Some(session(owner, now - 60, now - 1));
+            assert!(matches!(
+                LocalAudioProfile::open(&restarted, None).await,
+                Err(AudioError::AudioProfileUnavailable)
+            ));
+            assert_eq!(std::fs::read(file).unwrap(), b"fixture");
+        });
+    }
+}

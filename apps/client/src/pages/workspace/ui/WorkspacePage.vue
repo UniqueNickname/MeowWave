@@ -28,6 +28,7 @@ const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, 
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
+const player = ref<InstanceType<typeof LocalPlayer>>()
 const libraryPreference = 'meowwave.library-compact'
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
@@ -268,10 +269,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       v-model="queueTab"
       :items="queueItems"
       :save-failed="saveFailed"
+      :local-audio="localPlayer"
+      :audio-busy="player?.busy"
       @move="queue.move"
       @remove="queue.remove"
+      @open-recording="player?.openRecording($event)"
     />
-    <LocalPlayer v-if="account.status === 'active'" @available="localPlayer = $event" />
+    <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
   </div>
 </template>
 

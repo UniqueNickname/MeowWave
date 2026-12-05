@@ -583,6 +583,25 @@ describe('shared catalog', () => {
     expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
   })
 
+  it('opens the local file for a queued recording by catalogue ID', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const local = { title: 'Moonlit.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open') return local
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    const add = '[aria-label="Add Moonlit Signal to queue"]'
+    await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(add)!.click()
+    const open = '#playback-panel [aria-label="Open local file for Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(open)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(open)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(local.title))
+    expect(invoke).toHaveBeenCalledWith('audio_open', { recordingId: recording.recording.id })
+  })
+
   it('shows recent recordings and filters and paginates server search results', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

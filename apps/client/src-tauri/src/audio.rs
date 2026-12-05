@@ -13,6 +13,8 @@ pub(crate) enum AudioError {
     AudioUnavailable,
     AudioFormatUnsupported,
     AudioPlaybackFailed,
+    AudioProfileUnavailable,
+    AudioLinkStorageUnavailable,
     FileMissing,
     SeekUnsupported,
 }
@@ -61,8 +63,10 @@ pub(crate) async fn audio_open() -> Result<Option<AudioSnapshot>, AudioError> {
 pub(crate) async fn audio_open(
     window: tauri::WebviewWindow,
     service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: Option<uuid::Uuid>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open(window, &service).await
+    windows::open(window, &service, &auth, recording_id).await
 }
 
 #[cfg(windows)]

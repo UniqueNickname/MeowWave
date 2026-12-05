@@ -15,8 +15,8 @@ export interface AudioSnapshot {
   error?: string | null
 }
 
-export function openAudioFile(): Promise<AudioSnapshot | null> {
-  return invoke('audio_open')
+export function openAudioFile(recordingId?: string): Promise<AudioSnapshot | null> {
+  return invoke('audio_open', recordingId ? { recordingId } : undefined)
 }
 
 export function controlAudio(action: AudioAction): Promise<AudioSnapshot> {

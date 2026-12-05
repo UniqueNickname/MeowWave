@@ -10,6 +10,7 @@ use std::{
 
 use tauri::WebviewWindow;
 use tokio::sync::{mpsc, oneshot, Mutex};
+use uuid::Uuid;
 use windows::{
     core::{HSTRING, PCWSTR, PWSTR},
     Foundation::{TimeSpan, TypedEventHandler},
@@ -29,6 +30,7 @@ use windows::{
 };
 
 use super::{Action, AudioError, AudioSnapshot, PlaybackState};
+use crate::auth::{local_audio::LocalAudioProfile, AuthClient};
 
 const TICKS_PER_MS: u64 = 10_000;
 
@@ -38,7 +40,7 @@ enum Request {
 }
 
 enum Reply {
-    Snapshot(AudioSnapshot),
+    Snapshot(Option<AudioSnapshot>),
     Generation(u64),
 }
 
@@ -99,7 +101,7 @@ impl AudioService {
         result.await.map_err(|_| AudioError::AudioUnavailable)?
     }
 
-    async fn request(&self, request: Request) -> Result<AudioSnapshot, AudioError> {
+    async fn request(&self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
         match self.call(JobRequest::Audio(request)).await? {
             Reply::Snapshot(snapshot) => Ok(snapshot),
             Reply::Generation(_) => Err(AudioError::AudioUnavailable),
@@ -107,13 +109,17 @@ impl AudioService {
     }
 
     pub(super) async fn control(&self, action: Action) -> Result<AudioSnapshot, AudioError> {
-        self.request(Request::Control(action)).await
+        self.request(Request::Control(action))
+            .await?
+            .ok_or(AudioError::AudioUnavailable)
     }
 }
 
 pub(super) async fn open(
     window: WebviewWindow,
     service: &AudioService,
+    auth: &AuthClient,
+    recording_id: Option<Uuid>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let _picker = service
         .picker
@@ -122,6 +128,38 @@ pub(super) async fn open(
     let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
         return Err(AudioError::AudioUnavailable);
     };
+    let profile = if let Some(recording) = recording_id {
+        let mut profile = LocalAudioProfile::open(auth, None).await?;
+        if let Some(path) = profile.linked(recording).await? {
+            match service.request(Request::Open { path, generation }).await {
+                Err(AudioError::FileMissing) => {}
+                result => return result,
+            }
+        }
+        Some((recording, profile.path.clone()))
+    } else {
+        None
+    };
+    let Some(path) = select_file(window).await? else {
+        return Ok(None);
+    };
+    if let Some((recording, expected)) = profile {
+        let mut profile = LocalAudioProfile::open(auth, Some(&expected)).await?;
+        let snapshot = service
+            .request(Request::Open {
+                path: path.clone(),
+                generation,
+            })
+            .await?;
+        if snapshot.as_ref().is_some_and(|state| state.error.is_none()) {
+            profile.remember(recording, &path).await?;
+        }
+        return Ok(snapshot);
+    }
+    service.request(Request::Open { path, generation }).await
+}
+
+async fn select_file(window: WebviewWindow) -> Result<Option<Vec<u16>>, AudioError> {
     let (reply, result) = oneshot::channel();
     let owner = window.clone();
     window
@@ -133,13 +171,7 @@ pub(super) async fn open(
             let _ = reply.send(selected);
         })
         .map_err(|_| AudioError::AudioUnavailable)?;
-    let Some(path) = result.await.map_err(|_| AudioError::AudioUnavailable)?? else {
-        return Ok(None);
-    };
-    service
-        .request(Request::Open { path, generation })
-        .await
-        .map(Some)
+    result.await.map_err(|_| AudioError::AudioUnavailable)?
 }
 
 fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
@@ -187,12 +219,13 @@ impl Engine {
         }
     }
 
-    fn handle(&mut self, request: Request) -> Result<AudioSnapshot, AudioError> {
+    fn handle(&mut self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
         match request {
             Request::Open { path, generation } if generation == self.generation => {
                 self.track = Some(Track::open(&path, self.volume)?);
             }
-            Request::Open { .. } | Request::Control(Action::Snapshot) => {}
+            Request::Open { .. } => return Ok(None),
+            Request::Control(Action::Snapshot) => {}
             Request::Control(Action::Stop) => {
                 self.generation = self.generation.wrapping_add(1);
                 self.track = None;
@@ -212,7 +245,7 @@ impl Engine {
                 }
             }
         }
-        self.snapshot()
+        self.snapshot().map(Some)
     }
 
     fn snapshot(&self) -> Result<AudioSnapshot, AudioError> {
@@ -402,14 +435,32 @@ mod tests {
     fn stopping_invalidates_a_file_picker_completion() {
         let mut engine = Engine::new();
         engine.handle(Request::Control(Action::Stop)).unwrap();
-        let state = engine
+        let opened = engine
             .handle(Request::Open {
                 path: vec![],
                 generation: 0,
             })
             .unwrap();
+        assert!(opened.is_none());
+        let state = engine.snapshot().unwrap();
         assert_eq!(state.state, PlaybackState::Idle);
         assert!(state.title.is_none());
+    }
+
+    #[test]
+    fn missing_linked_file_is_reported_by_the_native_engine() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("missing.wav");
+            let audio = AudioService::new().unwrap();
+            let result = audio
+                .request(Request::Open {
+                    path: path.as_os_str().encode_wide().collect(),
+                    generation: 0,
+                })
+                .await;
+            assert!(matches!(result, Err(AudioError::FileMissing)));
+        });
     }
 
     #[test]
@@ -438,6 +489,7 @@ mod tests {
                     generation: 0,
                 })
                 .await
+                .unwrap()
                 .unwrap();
             assert_eq!(opened.title.as_deref(), Some("тестовый.wav"));
             assert_ne!(opened.state, PlaybackState::Playing);

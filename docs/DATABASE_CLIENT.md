@@ -8,6 +8,7 @@
 | cached_entities | kind S, entity_id S, version I, payload J, deleted I; PK(kind,entity_id); отдельный локальный FTS для каталога и коллекции. |
 | playlist_items | item_id U PK, playlist_id U, recording_id U, order_key I, pending I; индекс (playlist_id,order_key,item_id); проекция snapshot + outbox. |
 | outbox | op_id U PK, local_seq I UNIQUE, kind S, entity_id S, base_version I?, payload J, state S, next_retry T?, receipt J?; индекс (state,local_seq); durable. |
+| local_audio_links | recording_id U PK, windows_path BLOB; выбранные вручную внешние файлы Windows. Путь хранится в UTF-16LE в базе профиля. |
 | audio_assets | id U PK, recording_id U, media_key S UNIQUE, sha256 S, codec S, bytes I, duration_ms I?, state S, protection_zero_since T?, managed I; индекс (recording_id,state), (state,protection_zero_since). |
 | storage_reasons | asset_id U→audio_assets, kind S, ref_id U; PK(asset_id,kind,ref_id); CASCADE при удалении записи файла, пересчитать в транзакции. |
 | downloads | id U PK, recording_id U, source_id U?, scratch_key S?, bytes_done I, etag S?, state S, attempts I, retry_at T?, error_code S?, quality S; индекс (state,retry_at). |
@@ -20,6 +21,8 @@
 | local_settings | key S PK, value J, modified_at T; тема, язык, Wi-Fi, автоскачивание; секреты не в SQLite. |
 
 Связь файлов с каталогом допускает локальные ещё не сопоставленные записи. Кеш-проекции могут временно отсутствовать; каталог восстанавливается из snapshot без потери файлов и outbox. Для действий хранения и очереди идентификатор представления и FK на файл валидируются локальной транзакцией. Снятие доступа к SAF даёт состояние missing, а не повод удалять запись. Обратная совместимость миграций проверяется на реальных схемах предыдущего релиза.
+
+Действие в очереди Windows сохраняет привязку после открытия выбранного файла. Привязка принадлежит профилю сервера и аккаунта, сохраняется при обновлении снимка и используется только при действующем офлайн-допуске. Исходный файл остаётся по выбранному пути. При следующем открытии Windows проверяет файл заново и предлагает повторный выбор, если прежний файл недоступен.
 
 Нативный клиент хранит снимок в `profiles/<profile UUID>/sync.sqlite`. UUID профиля вычисляется из адреса сервера и ID аккаунта. Строки снимка лежат в `cached_entities` с ключом `(kind, entity_id)`. Позиции плейлистов сохраняются в виде строк `playlist_item` с порядком в payload. Строки `like` хранят версию и состояние, включая снятые лайки с `active=false`. Для строк `availability` локальный `entity_id` имеет вид `device_id/recording_id`, поэтому отчёты разных устройств по одной записи сохраняются отдельно. Курсор и флаги `include_likes` и `include_availability` для следующего pull хранятся в `sync_state` со scope `library`. При миграции новый флаг прежнего курсора равен 0, локальная копия и очередь сохраняются. Временная таблица страниц принадлежит соединению загрузки. При обрыве соединение закрывается, а последняя завершённая проекция остаётся доступной.
 

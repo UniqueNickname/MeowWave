@@ -29,7 +29,7 @@
 | 25 | Восстанавливаемый планировщик | [Планировщик](SCHEDULER.md) | jobs | AC-01,12,17 |
 | 26–27 | Desktop и главная | [Desktop UI](UI_DESKTOP.md) | desk layout, home | AC-14,15 |
 | 28 | Android UI и нативные возможности | [Mobile UI](UI_MOBILE.md), [Платформа](MOBILE.md) | Android, mobile layout | AC-14,15 |
-| 29 | Контракт и возможности плеера | [Аудиодвижок](AUDIO_ENGINE.md) | playback/platform | AC-05,09,14 |
+| 29 | Контракт и возможности плеера | [Аудиодвижок](AUDIO_ENGINE.md) | playback/platform. Открытие файла по ID записи в очереди проверяет [тест интерфейса](../apps/client/tests/auth.test.ts). Миграцию, повторное чтение привязки после перезапуска и изоляцию профилей проверяет [тест базы клиента](../apps/client/src-tauri/src/auth/local_audio.rs), недоступный путь и отмену при остановке проверяют [тесты WinRT](../apps/client/src-tauri/src/audio/windows.rs). | AC-05,09,14 |
 | 30 | Lyrics/LRC | [Тексты](LYRICS.md) | lyrics | AC-16,20 |
 | 31 | Импорт | [Импорт](IMPORT.md) | import | AC-16 |
 | 32 | Социальные функции | [Социальное](SOCIAL.md) | catalog, privacy | AC-02 |

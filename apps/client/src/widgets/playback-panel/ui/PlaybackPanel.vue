@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ArrowDown, ArrowUp, History, ListMusic, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; saveFailed: boolean }>()
-defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string] }>()
+defineProps<{ items: QueueItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean }>()
+defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [recordingId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -31,6 +31,14 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow :entry="{ kind: 'recording', recording: item.recording }" />
             <div :class="$style.actions">
+              <UiButton
+                v-if="localAudio" variant="ghost" :disabled="audioBusy"
+                :aria-label="t('audioOpenRecording', { title: item.recording.title })"
+                :title="t('audioOpenRecording', { title: item.recording.title })"
+                @click="$emit('openRecording', item.recording.id)"
+              >
+                <FolderOpen :size="16" aria-hidden="true" />
+              </UiButton>
               <UiButton variant="ghost" :disabled="index === 0" :aria-label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
                 <ArrowUp :size="16" aria-hidden="true" />
               </UiButton>
