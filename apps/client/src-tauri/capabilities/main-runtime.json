@@ -22,6 +22,8 @@
     "allow-resolve-playlist-removal",
     "allow-playlist-creation-conflicts",
     "allow-resolve-playlist-creation",
+    "allow-playlist-rename-conflicts",
+    "allow-resolve-playlist-rename",
     "allow-audio-open",
     "allow-audio-control"
   ]

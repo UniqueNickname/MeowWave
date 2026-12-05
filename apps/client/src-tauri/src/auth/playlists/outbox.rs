@@ -388,6 +388,134 @@ async fn resolve_creation(
     Ok(())
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct RenameConflict {
+    op_id: String,
+    title: String,
+    server_title: Option<String>,
+    current_revision: Option<i64>,
+    can_retry: bool,
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_rename_conflicts(
+    state: State<'_, AuthClient>,
+) -> Result<Vec<RenameConflict>, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(Vec::new());
+    }
+    let mut database = cache::open(&state, session).await?;
+    read_rename_conflicts(&mut database).await
+}
+
+async fn read_rename_conflicts(
+    database: &mut SqliteConnection,
+) -> Result<Vec<RenameConflict>, AuthError> {
+    sqlx::query_as(
+        "SELECT blocked.op_id, json_extract(latest.payload, '$.title') AS title,
+                json_extract(p.payload, '$.title') AS server_title, p.version AS current_revision,
+                coalesce(p.version > blocked.base_version, 0) AS can_retry
+         FROM outbox blocked
+         JOIN local_playlist_edits e USING (entity_id)
+         JOIN outbox latest ON latest.local_seq = e.local_seq
+         LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = blocked.entity_id
+         WHERE blocked.kind = 'playlist_edit' AND blocked.state = 'conflict'
+         ORDER BY blocked.local_seq",
+    )
+    .fetch_all(database)
+    .await
+    .map_err(cache::storage_error)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum RenameResolution {
+    Discard,
+    Retry,
+}
+
+#[tauri::command]
+pub(crate) async fn resolve_playlist_rename(
+    state: State<'_, AuthClient>,
+    operation_id: Uuid,
+    action: RenameResolution,
+    revision: Option<i64>,
+) -> Result<(), AuthError> {
+    let _run = state
+        .snapshot
+        .try_lock()
+        .map_err(|_| AuthError::SyncConflict)?;
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut database = cache::open(&state, session).await?;
+    resolve_rename(&mut database, operation_id, action, revision).await
+}
+
+async fn resolve_rename(
+    database: &mut SqliteConnection,
+    operation_id: Uuid,
+    action: RenameResolution,
+    revision: Option<i64>,
+) -> Result<(), AuthError> {
+    let mut transaction = database
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(cache::storage_error)?;
+    let (sequence, entity, base, payload, cached_revision): (i64, String, i64, String, Option<i64>) =
+        sqlx::query_as(
+            "SELECT blocked.local_seq, blocked.entity_id, blocked.base_version, latest.payload, p.version
+             FROM outbox blocked
+             JOIN local_playlist_edits e USING (entity_id)
+             JOIN outbox latest ON latest.local_seq = e.local_seq
+             LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = blocked.entity_id
+             WHERE blocked.kind = 'playlist_edit' AND blocked.state = 'conflict' AND blocked.op_id = ?",
+        )
+        .bind(operation_id.to_string())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(cache::storage_error)?
+        .ok_or(AuthError::SyncConflict)?;
+    if cached_revision != revision {
+        return Err(AuthError::SyncConflict);
+    }
+    let retry = matches!(action, RenameResolution::Retry);
+    if retry {
+        let revision = revision
+            .filter(|version| *version > base)
+            .ok_or(AuthError::SyncConflict)?;
+        // Keep the blocked edit's place ahead of later playlist item edits.
+        sqlx::query(
+            "UPDATE outbox SET op_id = ?, payload = ?, base_version = ?, state = 'pending',
+                               conflict_revision = NULL
+             WHERE local_seq = ?",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(payload)
+        .bind(revision)
+        .bind(sequence)
+        .execute(&mut *transaction)
+        .await
+        .map_err(cache::storage_error)?;
+    }
+    sqlx::query(
+        "DELETE FROM outbox WHERE kind = 'playlist_edit' AND entity_id = ?
+         AND state IN ('pending', 'conflict') AND (NOT ? OR local_seq <> ?)",
+    )
+    .bind(entity)
+    .bind(retry)
+    .bind(sequence)
+    .execute(&mut *transaction)
+    .await
+    .map_err(cache::storage_error)?;
+    transaction.commit().await.map_err(cache::storage_error)
+}
+
 #[tauri::command]
 pub(crate) async fn playlist_removal_conflicts(
     state: State<'_, AuthClient>,
@@ -932,6 +1060,129 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(remaining, 2);
+        });
+    }
+
+    #[test]
+    fn reviews_latest_rename_and_preserves_item_edits() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("sync.sqlite");
+            let mut database = open_database(&path).await.unwrap();
+            let [playlist, blocked, latest, item] = std::array::from_fn(|_| Uuid::new_v4());
+            let entity = playlist.to_string();
+            for (op, kind, payload, state) in [
+                (
+                    blocked,
+                    "playlist_edit",
+                    json!({"title":"First mix"}),
+                    "conflict",
+                ),
+                (
+                    item,
+                    "playlist_item",
+                    json!({"action":"remove","item_id":item}),
+                    "pending",
+                ),
+                (
+                    latest,
+                    "playlist_edit",
+                    json!({"title":"Latest mix"}),
+                    "pending",
+                ),
+            ] {
+                sqlx::query("INSERT INTO outbox (kind,entity_id,op_id,base_version,payload,state) VALUES (?,?,?,3,?,?)")
+                    .bind(kind).bind(&entity).bind(op.to_string()).bind(payload.to_string())
+                    .bind(state).execute(&mut database).await.unwrap();
+            }
+            sqlx::query("INSERT INTO cached_entities VALUES ('playlist', ?, 3, ?)")
+                .bind(&entity)
+                .bind(
+                    json!({"id":playlist,"title":"Server mix","revision":3,"item_count":0})
+                        .to_string(),
+                )
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let conflicts = read_rename_conflicts(&mut database).await.unwrap();
+            assert_eq!(conflicts.len(), 1);
+            assert_eq!(conflicts[0].op_id, blocked.to_string());
+            assert_eq!(conflicts[0].title, "Latest mix");
+            assert_eq!(conflicts[0].server_title.as_deref(), Some("Server mix"));
+            assert!(!conflicts[0].can_retry);
+            assert_eq!(
+                resolve_rename(&mut database, blocked, RenameResolution::Retry, Some(3)).await,
+                Err(AuthError::SyncConflict)
+            );
+            sqlx::query("UPDATE cached_entities SET version = 5, payload = json_set(payload, '$.revision', 5)")
+                .execute(&mut database).await.unwrap();
+            let conflicts = read_rename_conflicts(&mut database).await.unwrap();
+            assert!(conflicts[0].can_retry);
+            assert_eq!(conflicts[0].current_revision, Some(5));
+            assert_eq!(
+                resolve_rename(&mut database, blocked, RenameResolution::Discard, Some(3)).await,
+                Err(AuthError::SyncConflict)
+            );
+            resolve_rename(&mut database, blocked, RenameResolution::Retry, Some(5))
+                .await
+                .unwrap();
+            database.close().await.unwrap();
+            let mut database = open_database(&path).await.unwrap();
+            let operations: Vec<PendingEdit> = sqlx::query_as(
+                "SELECT local_seq, op_id, entity_id, kind, payload, base_version FROM outbox
+                 WHERE state = 'pending' ORDER BY local_seq",
+            )
+            .fetch_all(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(operations.len(), 2);
+            let retry = &operations[0];
+            assert_eq!(retry.local_seq, 1);
+            assert_eq!(retry.id, entity);
+            assert_ne!(retry.op_id, blocked.to_string());
+            assert_ne!(retry.op_id, latest.to_string());
+            assert_eq!(retry.base_version, 5);
+            assert_eq!(
+                retry.request().unwrap()["payload"],
+                json!({"title":"Latest mix"})
+            );
+            assert_eq!(operations[1].op_id, item.to_string());
+            assert_eq!(operations[1].base_version, 3);
+            let mut projection = database.begin().await.unwrap();
+            assert_eq!(
+                cache::projected_playlist(&mut projection, &entity)
+                    .await
+                    .unwrap()
+                    .title,
+                "Latest mix"
+            );
+            projection.commit().await.unwrap();
+
+            sqlx::query("UPDATE outbox SET state = 'conflict' WHERE op_id = ?")
+                .bind(&retry.op_id)
+                .execute(&mut database)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM cached_entities")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let conflicts = read_rename_conflicts(&mut database).await.unwrap();
+            assert_eq!(conflicts[0].server_title, None);
+            assert!(!conflicts[0].can_retry);
+            resolve_rename(
+                &mut database,
+                retry.op_id.parse().unwrap(),
+                RenameResolution::Discard,
+                None,
+            )
+            .await
+            .unwrap();
+            let remaining: Vec<String> = sqlx::query_scalar("SELECT op_id FROM outbox")
+                .fetch_all(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(remaining, vec![item.to_string()]);
         });
     }
 

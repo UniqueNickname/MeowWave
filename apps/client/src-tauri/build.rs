@@ -21,6 +21,8 @@ fn main() {
             "resolve_playlist_removal",
             "playlist_creation_conflicts",
             "resolve_playlist_creation",
+            "playlist_rename_conflicts",
+            "resolve_playlist_rename",
             "audio_open",
             "audio_control",
         ]),

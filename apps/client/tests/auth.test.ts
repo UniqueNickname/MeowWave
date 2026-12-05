@@ -49,6 +49,7 @@ beforeEach(async () => {
     if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'playlist_removal_conflicts') return []
     if (command === 'playlist_creation_conflicts') return []
+    if (command === 'playlist_rename_conflicts') return []
     if (command === 'like_conflicts') return []
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
@@ -86,6 +87,37 @@ async function signIn() {
 }
 
 describe('account screen', () => {
+  it('retries a rename at the displayed revision and discards one without a server copy', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let conflicts = [
+      { op_id: 'rename', title: 'Local mix', server_title: 'Server mix', current_revision: 5, can_retry: true },
+      { op_id: 'deleted', title: 'Removed mix', server_title: null, current_revision: null, can_retry: false },
+    ]
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_rename_conflicts') return conflicts
+      if (command === 'resolve_playlist_rename') {
+        const { operationId } = args as { operationId: string }
+        conflicts = conflicts.filter(({ op_id }) => op_id !== operationId)
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="playlist-rename-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Server copy: Server mix'))
+    expect(mount.querySelector(review)?.textContent).toContain('Your name: Local mix')
+    expect(mount.querySelector(review)?.textContent).toContain('Current playlist revision 5')
+    expect(mount.querySelectorAll(`${review} [data-action="retry"]`)).toHaveLength(1)
+    mount.querySelector<HTMLButtonElement>(`${review} li:last-child [data-action="discard"]`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).not.toContain('Removed mix'))
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_rename', { operationId: 'deleted', action: 'discard', revision: null })
+    mount.querySelector<HTMLButtonElement>(`${review} [data-action="retry"]`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_rename', { operationId: 'rename', action: 'retry', revision: 5 })
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
   it('discards or retries conflicted playlist drafts from the account screen', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let conflicts = [

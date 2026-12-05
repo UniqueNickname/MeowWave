@@ -35,3 +35,16 @@ export function readPlaylistCreationConflicts(): Promise<PlaylistCreationConflic
 export function resolvePlaylistCreation(operationId: string, action: 'discard' | 'retry'): Promise<void> {
   return invoke('resolve_playlist_creation', { operationId, action })
 }
+
+export interface PlaylistRenameConflict extends PlaylistCreationConflict {
+  current_revision: number | null
+  can_retry: boolean
+}
+
+export function readPlaylistRenameConflicts(): Promise<PlaylistRenameConflict[]> {
+  return invoke('playlist_rename_conflicts')
+}
+
+export function resolvePlaylistRename(conflict: PlaylistRenameConflict, action: 'discard' | 'retry'): Promise<void> {
+  return invoke('resolve_playlist_rename', { operationId: conflict.op_id, action, revision: conflict.current_revision })
+}

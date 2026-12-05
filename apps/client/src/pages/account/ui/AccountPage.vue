@@ -9,6 +9,7 @@ import { AccountDevices } from '../../../features/manage-devices'
 import { LikeConflicts } from '../../../features/review-like-conflicts'
 import { PlaylistCreationConflicts } from '../../../features/review-playlist-creations'
 import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
+import { PlaylistRenameConflicts } from '../../../features/review-playlist-renames'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const { account, session, updateLibrary, libraryRevision } = defineProps<{
@@ -49,7 +50,7 @@ async function updateSnapshot() {
   }
 }
 
-function resolveCreation(action: 'discard' | 'retry') {
+function resolvePlaylistMetadata(action: 'discard' | 'retry') {
   if (snapshotError.value === 'syncChangesConflict') snapshotError.value = undefined
   emit('playlistDraftChanged')
   if (action === 'retry' && navigator.onLine) void updateSnapshot()
@@ -79,7 +80,8 @@ function resolveCreation(action: 'discard' | 'retry') {
         {{ t(snapshotError) }}
       </p>
       <PlaylistRemovalConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
-      <PlaylistCreationConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolveCreation" />
+      <PlaylistCreationConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolvePlaylistMetadata" />
+      <PlaylistRenameConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolvePlaylistMetadata" />
       <LikeConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
     </section>
     <p v-if="errorKey" role="alert" :class="$style.error">

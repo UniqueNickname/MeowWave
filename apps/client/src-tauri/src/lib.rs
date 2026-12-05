@@ -61,6 +61,8 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_removal,
             auth::playlists::outbox::playlist_creation_conflicts,
             auth::playlists::outbox::resolve_playlist_creation,
+            auth::playlists::outbox::playlist_rename_conflicts,
+            auth::playlists::outbox::resolve_playlist_rename,
             audio::audio_open,
             audio::audio_control,
         ])
