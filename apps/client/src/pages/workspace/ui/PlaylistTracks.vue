@@ -8,7 +8,12 @@ import { CatalogRow } from '../../../entities/catalog-entry'
 import { movePlaylistItem, readPlaylistItems, removePlaylistItem, renamePlaylist } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 
-const props = defineProps<{ playlistId: string; libraryRevision: number; updateLibrary: () => Promise<void> }>()
+const props = defineProps<{
+  playlistId: string
+  libraryRevision: number
+  updateLibrary: () => Promise<void>
+  removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
+}>()
 const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
@@ -25,6 +30,10 @@ const playlist = ref<Playlist>()
 const renameOpen = ref(false)
 const title = ref('')
 const renameField = ref<InstanceType<typeof UiField>>()
+const deleteCard = ref<Playlist>()
+const deleteForm = ref<HTMLFormElement>()
+const deleteTrigger = ref<InstanceType<typeof UiButton>>()
+let deleteOperation: { version: number; id: string } | undefined
 let renameOperation: { title: string; version: number; id: string } | undefined
 let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
@@ -101,6 +110,50 @@ async function rename() {
   }
 }
 
+async function showDelete() {
+  if (!playlist.value || editDisabled.value) return
+  editError.value = undefined
+  deleteCard.value = playlist.value
+  await nextTick()
+  deleteForm.value?.querySelector<HTMLButtonElement>('#playlist-delete-cancel')?.focus()
+}
+
+async function cancelDelete() {
+  deleteCard.value = undefined
+  await nextTick()
+  deleteTrigger.value?.$el.focus()
+}
+
+async function removePlaylist() {
+  const card = deleteCard.value
+  if (!card || editDisabled.value) return
+  if (card.revision !== playlist.value?.revision || card.title !== playlist.value?.title) {
+    deleteCard.value = undefined
+    editError.value = 'playlistChanged'
+    return
+  }
+  if (deleteOperation?.version !== card.revision) {
+    deleteOperation = { version: card.revision, id: crypto.randomUUID() }
+  }
+  editing.value = true
+  editError.value = undefined
+  try {
+    await props.removePlaylist(card, deleteOperation.id, cached.value)
+  } catch (reason) {
+    if (disposed) return
+    if (reason === 'SYNC_CONFLICT') {
+      deleteCard.value = undefined
+      editError.value = 'playlistChanged'
+      await load(true, items.value.length)
+    } else {
+      editError.value = 'playlistDeleteError'
+      if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+    }
+  } finally {
+    editing.value = false
+  }
+}
+
 watch([() => props.libraryRevision, loading, editing], ([revision, reading, writing]) => {
   if (reading || writing || loadedRevision === revision) return
   loadedRevision = revision
@@ -154,7 +207,20 @@ onUnmounted(() => { disposed = true })
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
-    <template v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'">
+    <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
+      <p id="playlist-delete-question">
+        {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
+      </p>
+      <div :class="$style.actions">
+        <UiButton id="playlist-delete-cancel" variant="ghost" :disabled="editing" @click="cancelDelete">
+          {{ t('playlistCancel') }}
+        </UiButton>
+        <UiButton type="submit" :disabled="editDisabled">
+          {{ t('playlistDelete') }}
+        </UiButton>
+      </div>
+    </form>
+    <template v-else-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'">
       <UiButton v-if="!renameOpen" id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
         {{ t('playlistRename') }}
       </UiButton>
@@ -169,6 +235,9 @@ onUnmounted(() => { disposed = true })
           </UiButton>
         </div>
       </form>
+      <UiButton v-if="!renameOpen" id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
+        {{ t('playlistDelete') }}
+      </UiButton>
     </template>
     <p v-if="cached" role="status">
       {{ t('playlistCached') }}
@@ -187,21 +256,21 @@ onUnmounted(() => { disposed = true })
         </p>
         <div :class="$style.actions">
           <UiButton
-            variant="ghost" :disabled="editDisabled || index === 0"
+            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || index === 0"
             :aria-label="t('playlistMoveUp', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="move(index, -1)"
           >
             <ChevronUp :size="18" aria-hidden="true" />
           </UiButton>
           <UiButton
-            variant="ghost" :disabled="editDisabled || index === items.length - 1"
+            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
             :aria-label="t('playlistMoveDown', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="move(index, 1)"
           >
             <ChevronDown :size="18" aria-hidden="true" />
           </UiButton>
           <UiButton
-            variant="ghost" :disabled="editDisabled || item.pending_insertion"
+            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || item.pending_insertion"
             :aria-label="t('playlistRemoveTrack', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
             @click="edit(item.id)"
           >

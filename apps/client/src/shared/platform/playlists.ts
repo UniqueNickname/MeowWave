@@ -26,6 +26,11 @@ export function createPlaylist(input: { id: string; title: string }, operationId
 export function renamePlaylist(playlistId: string, operationId: string, baseVersion: number, title: string): Promise<Playlist> {
   return invoke('playlist_rename', { playlistId, operationId, baseVersion, title })
 }
+
+export function deletePlaylist(playlistId: string, operationId: string, baseVersion: number): Promise<void> {
+  return invoke('playlist_delete', { playlistId, operationId, baseVersion })
+}
+
 export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null) {
   return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor })
 }

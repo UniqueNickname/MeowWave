@@ -47,12 +47,21 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
-  if (playlists.items.value.some((playlist) => playlist.creation_status || playlist.metadata_status)) void playlists.load(true)
+  if (cachedPlaylists.value || playlists.items.value.some((playlist) => playlist.creation_status || playlist.metadata_status)) void playlists.load(true)
 })
 
 function refreshPlaylist(playlist: Playlist) {
   playlists.update(playlist)
   if (selectedPlaylist.value?.id === playlist.id) selectedPlaylist.value = playlist
+}
+
+async function removePlaylist(playlist: Playlist, operationId: string, cached: boolean) {
+  if (!await playlists.remove(playlist, operationId, cached)) return
+  if (selectedPlaylist.value?.id !== playlist.id) return
+  selectedPlaylist.value = undefined
+  if (section !== 'catalog') return
+  await nextTick()
+  workspaceHeading.value?.focus()
 }
 
 function openPlaylist(playlist: Playlist) {
@@ -235,7 +244,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
-        :update-library="updateLibrary" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        :update-library="updateLibrary" :remove-playlist="removePlaylist" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">

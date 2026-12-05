@@ -1,6 +1,6 @@
 import type {Playlist} from '../../../shared/platform';
 import { onScopeDispose, ref, watch } from 'vue'
-import { createPlaylist,  readPlaylists } from '../../../shared/platform'
+import { createPlaylist, deletePlaylist, readPlaylists } from '../../../shared/platform'
 
 export function usePlaylists(enabled: () => boolean, onExpired: () => void, updateLibrary: () => Promise<void>) {
   const items = ref<Playlist[]>([])
@@ -11,6 +11,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
   const creating = ref(false)
   const createFailed = ref(false)
   let generation = 0
+  let listRequest = 0
   let pending: { id: string; title: string; operationId: string } | undefined
 
   onScopeDispose(() => { generation++ })
@@ -18,18 +19,19 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
   async function load(reset = false) {
     if (!enabled() || loading.value) return
     const request = generation
+    const reading = ++listRequest
     loading.value = true
     loadFailed.value = false
     try {
       const page = await readPlaylists(reset ? null : cursor.value)
-      if (request !== generation) return
+      if (request !== generation || reading !== listRequest) return
       if (reset) items.value = []
       const known = new Set(items.value.map(({ id }) => id))
       items.value.push(...page.items.filter(({ id }) => !known.has(id)))
       cursor.value = page.next_cursor
       cached.value = page.cached === true
     } catch (reason) {
-      if (request !== generation) return
+      if (request !== generation || reading !== listRequest) return
       if (reset && reason === 'SERVER_UNREACHABLE') {
         items.value = items.value.filter((item) => !item.creation_status)
         cursor.value = null
@@ -37,7 +39,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
       loadFailed.value = true
       if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
     } finally {
-      if (request === generation) loading.value = false
+      if (request === generation && reading === listRequest) loading.value = false
     }
   }
 
@@ -80,6 +82,29 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     items.value = items.value.map((item) => item.id === playlist.id ? playlist : item)
   }
 
+  async function remove(playlist: Playlist, operationId: string, fromCache: boolean) {
+    const request = generation
+    const send = () => deletePlaylist(playlist.id, operationId, playlist.revision)
+    try {
+      await send()
+    } catch (reason) {
+      if (fromCache || !navigator.onLine || request !== generation
+        || (reason !== 'SERVER_UNREACHABLE' && reason !== 'PLAYLIST_NOT_FOUND' && reason !== 'SYNC_CONFLICT')) throw reason
+      await updateLibrary().catch((error: unknown) => { if (error !== 'OUTBOX_CONFLICT') throw error })
+      if (request !== generation) return false
+      await send()
+    }
+    if (request !== generation) return false
+    listRequest++
+    loading.value = false
+    cursor.value = null
+    items.value = items.value.filter(({ id }) => id !== playlist.id)
+    cached.value = true
+    void load(true)
+    if (navigator.onLine) void updateLibrary().catch(() => undefined)
+    return true
+  }
+
   watch(enabled, (active) => {
     generation++
     items.value = []
@@ -93,5 +118,5 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     if (active) void load()
   }, { immediate: true })
 
-  return { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed, update }
+  return { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed, update, remove }
 }

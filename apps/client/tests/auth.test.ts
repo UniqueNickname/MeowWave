@@ -413,6 +413,63 @@ describe('account screen', () => {
 })
 
 describe('shared catalog', () => {
+  it('confirms offline playlist deletion and restores the card if sync reports a conflict', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const playlist = { id: 'mix', title: 'Desk Mix', revision: 3, item_count: 0 }
+    let hidden = false
+    let failed = false
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => { online.mockRestore() })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') return { items: hidden ? [] : [playlist], next_cursor: null, cached: true }
+      if (command === 'playlist_items') return { playlist, items: [], next_cursor: null, cached: true }
+      if (command === 'playlist_delete') {
+        if (!failed) {
+          failed = true
+          throw new Error('SYNC_STORAGE_UNAVAILABLE')
+        }
+        hidden = true
+        return null
+      }
+      if (command === 'sync_snapshot') {
+        hidden = false
+        throw Object.assign(new Error('Outbox conflict'), { code: 'OUTBOX_CONFLICT' })
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-mix button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-mix button')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-delete')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#playlist-delete')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playlist-delete-form')?.textContent).toContain('Desk Mix')
+    expect(document.activeElement?.id).toBe('playlist-delete-cancel')
+    mount.querySelector<HTMLButtonElement>('#playlist-delete-cancel')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playlist-delete-form')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('playlist_delete', expect.anything())
+
+    mount.querySelector<HTMLButtonElement>('#playlist-delete')!.click()
+    await nextTick()
+    submit('#playlist-delete-form')
+    await vi.waitFor(() => expect(mount.querySelector('main [role="alert"]')?.textContent?.trim()).toBe('Could not delete the playlist.'))
+    expect(mount.querySelector('#playlist-mix')).not.toBeNull()
+    submit('#playlist-delete-form')
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-mix')).toBeNull())
+    expect(mount.querySelector('#workspace-heading')?.textContent).not.toContain('Desk Mix')
+    expect(invoke).toHaveBeenCalledWith('playlist_delete', {
+      playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3,
+    })
+    const attempts = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'playlist_delete')
+    expect(attempts).toHaveLength(2)
+    expect(attempts[1]).toEqual(attempts[0])
+    expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-mix')).not.toBeNull())
+  })
+
   it('queues a playlist rename from the cached card', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const playlist = { id: 'mix', title: 'Desk Mix', revision: 3, item_count: 0 }
