@@ -56,7 +56,7 @@
 | `POST /v1/me/playlists/{playlist_id}/items` | user | Добавить переместить или удалить позицию | `PlaylistOp` → 200 `Playlist` |
 | `GET /v1/me/availability` | user | Последние статусы файлов на устройствах аккаунта по `(device_id, recording_id)` | — → 200 `Availability` (страница с курсором аккаунта) |
 | `GET /v1/me/listening/history` | user | Попытки со всех устройств аккаунта по убыванию `started_at`, `device_id` и `id` | `cursor`, `limit` → 200 `Attempt` (страница) |
-| `GET /v1/me/listening/stats` | user | Статистика аккаунта по записям за последние 7, 30, 90 дней или за всё время | `days`, `dimension=recording`, `cursor`, `limit` → 200 `StatRow` (страница) |
+| `GET /v1/me/listening/stats` | user | Статистика аккаунта по записям и исполнителям за последние 7, 30, 90 дней или за всё время | `days`, `dimension=recording` или `artist`, `cursor`, `limit` → 200 `StatRow` (страница) |
 | `GET /v1/me/listening/recent` | user | Недавние сущности воспроизведения | — → 200 `RecentItem` (страница) |
 | `GET /v1/me/recommendations/collections` | user | Опубликованные персональные подборки | — → 200 `Collection` (страница) |
 | `GET /v1/me/recommendations/collections/{collection_id}/items` | user | Упорядоченные записи или релизы подборки | — → 200 `CollectionItem` (страница) |

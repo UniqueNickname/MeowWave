@@ -21,6 +21,170 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_stats_credits_each_artist_once_without_changing_recording_totals() {
+    use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, foreign) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let foreign = foreign["access_token"].as_str().unwrap();
+    let [first_artist, second_artist, replacement, duet, solo, uncredited] =
+        std::array::from_fn(|_| Uuid::new_v4());
+    for (artist, name) in [
+        (first_artist, "First"),
+        (second_artist, "Second"),
+        (replacement, "Replacement"),
+    ] {
+        sqlx::query("INSERT INTO artists (id,name,sort_key,created_at) VALUES (?, ?, ?, 0)")
+            .bind(artist.to_string())
+            .bind(name)
+            .bind(name)
+            .execute(&database)
+            .await
+            .unwrap();
+    }
+    let occurred_at = (OffsetDateTime::now_utc() - Duration::days(1))
+        .format(&Rfc3339)
+        .unwrap();
+    for (recording, kind, played_ms) in [
+        (duet, "finish", 50_000),
+        (solo, "skip", 3_000),
+        (uncredited, "finish", 8_000),
+    ] {
+        sqlx::query(
+            "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                     VALUES (?, 'Track', 'track', 'original', 0, 1)",
+        )
+        .bind(recording.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        let id = Uuid::new_v4();
+        let (_, pushed) = sync_push(&router, owner, &json!({"operations":[
+            {"op_id":id,"local_seq":1,"kind":"listening_event","entity_id":id,
+             "payload":{"event_id":id,"attempt_id":Uuid::new_v4(),"recording_id":recording,"seq":1,
+                "kind":kind,"occurred_at":occurred_at,"played_ms":played_ms,"position_ms":played_ms,
+                "duration_ms":60_000,"ranges":[{"start_ms":0,"end_ms":played_ms}],
+                "speed":1,"context":{"kind":"track"},"replay_of":(recording == duet).then(Uuid::new_v4)}}]
+        })).await;
+        assert_eq!(pushed["receipts"][0]["status"], "applied");
+    }
+    for (recording, position, artist, role) in [
+        (duet, 1, first_artist, "credited"),
+        (duet, 2, second_artist, "credited"),
+        (duet, 3, first_artist, "featured"),
+        (solo, 1, first_artist, "credited"),
+    ] {
+        sqlx::query("INSERT INTO recording_credits VALUES (?, ?, ?, ?)")
+            .bind(recording.to_string())
+            .bind(position)
+            .bind(artist.to_string())
+            .bind(role)
+            .execute(&database)
+            .await
+            .unwrap();
+    }
+
+    let path = "/v1/me/listening/stats";
+    let artist_page = format!("{path}?days=7&dimension=artist");
+    let (status, page) = protected(&router, Method::GET, &artist_page, Some(owner)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        page,
+        json!({"items":[
+        {"dimension":"artist","key":first_artist,"listened_ms":53_000,"qualified":1,"full":1,"quick_skips":1,"repeats":1},
+        {"dimension":"artist","key":second_artist,"listened_ms":50_000,"qualified":1,"full":1,"quick_skips":0,"repeats":1}
+    ],"has_more":false})
+    );
+    let recording_page = format!("{path}?days=7");
+    let (_, recordings) = protected(&router, Method::GET, &recording_page, Some(owner)).await;
+    let total: i64 = recordings["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["listened_ms"].as_i64().unwrap())
+        .sum();
+    assert_eq!(total, 61_000);
+
+    let (_, first_artists) = protected(
+        &router,
+        Method::GET,
+        &format!("{artist_page}&limit=1"),
+        Some(owner),
+    )
+    .await;
+    let cursor = first_artists["next_cursor"].as_str().unwrap();
+    let next_artist = format!("{artist_page}&cursor={cursor}");
+    let (_, foreign_page) = protected(&router, Method::GET, &artist_page, Some(foreign)).await;
+    assert_eq!(foreign_page, json!({"items":[],"has_more":false}));
+    assert_eq!(
+        protected(&router, Method::GET, &next_artist, Some(foreign))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, artists_tail) = protected(&router, Method::GET, &next_artist, Some(owner)).await;
+    assert_eq!(artists_tail["items"], json!([page["items"][1].clone()]));
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{recording_page}&cursor={cursor}"),
+            Some(owner)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, first_recordings) = protected(
+        &router,
+        Method::GET,
+        &format!("{recording_page}&limit=1"),
+        Some(owner),
+    )
+    .await;
+    let recording_cursor = first_recordings["next_cursor"].as_str().unwrap();
+
+    sqlx::query(
+        "UPDATE recording_credits SET artist_id = ? WHERE recording_id = ? AND position = 2",
+    )
+    .bind(replacement.to_string())
+    .bind(duet.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    let (status, stale) = protected(&router, Method::GET, &next_artist, Some(owner)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(stale["code"], "VALIDATION_FAILED");
+    let (_, refreshed) = protected(&router, Method::GET, &artist_page, Some(owner)).await;
+    assert_eq!(refreshed["items"][1]["key"], json!(replacement));
+    let (status, recordings_tail) = protected(
+        &router,
+        Method::GET,
+        &format!("{recording_page}&cursor={recording_cursor}"),
+        Some(owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        recordings_tail["items"],
+        json!(&recordings["items"].as_array().unwrap()[1..])
+    );
+}
+
+#[tokio::test]
 async fn listening_stats_page_private_recordings_for_the_selected_window() {
     use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 
@@ -109,7 +273,7 @@ async fn listening_stats_page_private_recordings_for_the_selected_window() {
             "qualified":0,"full":0,"quick_skips":0,"repeats":0})
         );
     }
-    for query in ["days=8", "dimension=artist", "limit=0", "limit=251"] {
+    for query in ["days=8", "dimension=genre", "limit=0", "limit=251"] {
         assert_eq!(
             protected(
                 &router,

@@ -12,7 +12,25 @@ pub(in crate::sync) struct StatsQuery {
     cursor: Option<String>,
     limit: Option<u16>,
     days: Option<u16>,
-    dimension: Option<String>,
+    #[serde(default)]
+    dimension: Dimension,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Dimension {
+    #[default]
+    Recording,
+    Artist,
+}
+
+impl Dimension {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Recording => "recording",
+            Self::Artist => "artist",
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -42,26 +60,30 @@ pub(in crate::sync) async fn list_stats(
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let limit = usize::from(page_limit(query.limit, query.cursor.as_deref())?);
-    if !matches!(query.days, None | Some(7 | 30 | 90))
-        || !matches!(query.dimension.as_deref(), None | Some("recording"))
-    {
+    if !matches!(query.days, None | Some(7 | 30 | 90)) {
         return Err(AuthFailure::Validation);
     }
 
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let (epoch, revision): (String, i64) = sqlx::query_as(
-        "SELECT epoch, coalesce((SELECT revision FROM listening_stats_revisions WHERE user_id = ?), 0)
+    let dimension = query.dimension.as_str();
+    let (epoch, revision, credit_revision): (String, i64, Option<i64>) = sqlx::query_as(
+        "SELECT epoch, coalesce((SELECT revision FROM listening_stats_revisions WHERE user_id = ?1), 0),
+                CASE WHEN ?2 = 'artist' THEN (SELECT revision FROM listening_credit_revision WHERE singleton = 1) END
          FROM sync_state WHERE singleton = 1",
     )
     .bind(&account.user_id)
+    .bind(dimension)
     .fetch_one(&mut *transaction)
     .await?;
     let days = query.days.unwrap_or_default();
-    let scope = format!(
-        "listening/stats/recording/{}/{epoch}/{revision}/{days}",
+    let mut scope = format!(
+        "listening/stats/{dimension}/{}/{epoch}/{revision}/{days}",
         account.user_id
     );
+    if let Some(credit_revision) = credit_revision {
+        scope.push_str(&format!("/{credit_revision}"));
+    }
     let cursor: Option<Cursor> = query
         .cursor
         .as_deref()
@@ -74,6 +96,7 @@ pub(in crate::sync) async fn list_stats(
     let mut items = read_rows(
         &mut transaction,
         &account.user_id,
+        query.dimension,
         query.days,
         end_ms,
         cursor.as_ref(),
@@ -102,6 +125,7 @@ pub(in crate::sync) async fn list_stats(
 async fn read_rows(
     database: &mut SqliteConnection,
     user: &str,
+    dimension: Dimension,
     days: Option<u16>,
     end_ms: i64,
     cursor: Option<&Cursor>,
@@ -137,13 +161,24 @@ async fn read_rows(
              FROM edges e JOIN playback_attempts a ON a.user_id = ?1
                AND a.started_at >= e.lo AND a.started_at < e.hi
              GROUP BY a.recording_id
-         ), totals AS (
-             SELECT 'recording' AS dimension, key, sum(listened_ms) AS listened_ms,
+         ), recording_totals AS (
+             SELECT key, sum(listened_ms) AS listened_ms,
                     sum(qualified) AS qualified, sum(full) AS full,
                     sum(quick_skips) AS quick_skips, sum(repeats) AS repeats
              FROM parts GROUP BY key
+         ), credited AS (
+             SELECT DISTINCT r.key AS recording_id, c.artist_id, r.listened_ms,
+                             r.qualified, r.full, r.quick_skips, r.repeats
+             FROM recording_totals r JOIN recording_credits c ON c.recording_id = r.key
+             WHERE ?12 = 'artist'
+         ), totals (key, listened_ms, qualified, full, quick_skips, repeats) AS (
+             SELECT key, listened_ms, qualified, full, quick_skips, repeats
+             FROM recording_totals WHERE ?12 = 'recording'
+             UNION ALL
+             SELECT artist_id, sum(listened_ms), sum(qualified), sum(full), sum(quick_skips), sum(repeats)
+             FROM credited GROUP BY artist_id
          )
-         SELECT dimension, key, listened_ms, qualified, full, quick_skips, repeats FROM totals
+         SELECT ?12 AS dimension, key, listened_ms, qualified, full, quick_skips, repeats FROM totals
          WHERE (listened_ms > 0 OR qualified > 0 OR full > 0 OR quick_skips > 0 OR repeats > 0)
            AND (?9 IS NULL OR listened_ms < ?9 OR (listened_ms = ?9 AND key > ?10))
          ORDER BY listened_ms DESC, key ASC LIMIT ?11",
@@ -153,6 +188,7 @@ async fn read_rows(
     .bind(last_day * DAY_MS).bind(end_ms).bind(MAX_MS)
     .bind(cursor.map(|cursor| cursor.listened_ms)).bind(cursor.map(|cursor| &cursor.key))
     .bind(limit as i64)
+    .bind(dimension.as_str())
     .fetch_all(database).await
 }
 
@@ -177,6 +213,7 @@ mod tests {
              INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES ('device','owner','Test','windows',0);",
         ).execute(&database).await.unwrap();
         let recording = Uuid::new_v4();
+        let artist = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
                      VALUES (?, 'Track', 'track', 'original', 0, 1)",
@@ -185,6 +222,20 @@ mod tests {
         .execute(&database)
         .await
         .unwrap();
+
+        sqlx::query(
+            "INSERT INTO artists (id,name,sort_key,created_at) VALUES (?, 'Artist', 'artist', 0)",
+        )
+        .bind(artist.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
+            .bind(recording.to_string())
+            .bind(artist.to_string())
+            .execute(&database)
+            .await
+            .unwrap();
 
         let account = ActiveAccount {
             user_id: "owner".to_owned(),
@@ -215,9 +266,17 @@ mod tests {
                 Ok(false)
             ));
         }
-        let rows = read_rows(&mut transaction, "owner", Some(7), last, None, 50)
-            .await
-            .unwrap();
+        let rows = read_rows(
+            &mut transaction,
+            "owner",
+            Dimension::Recording,
+            Some(7),
+            last,
+            None,
+            50,
+        )
+        .await
+        .unwrap();
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
         assert_eq!(row.key, recording.to_string());
@@ -226,5 +285,19 @@ mod tests {
             (row.qualified, row.full, row.quick_skips, row.repeats),
             (2, 2, 2, 1)
         );
+        let artists = read_rows(
+            &mut transaction,
+            "owner",
+            Dimension::Artist,
+            Some(7),
+            last,
+            None,
+            50,
+        )
+        .await
+        .unwrap();
+        assert_eq!(artists.len(), 1);
+        assert_eq!(artists[0].key, artist.to_string());
+        assert_eq!(artists[0].listened_ms, 33_000);
     }
 }
