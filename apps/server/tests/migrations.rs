@@ -96,6 +96,28 @@ async fn playback_attempt_migration_projects_existing_events_across_pages() {
         .execute(&mut previous)
         .await
         .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_last_interval BEFORE INSERT ON listening_intervals
+         WHEN NEW.seq = 251 BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    assert!(open_database(&path).await.is_err());
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    let daily_state: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM playback_attempts), (SELECT count(*) FROM listening_intervals),
+                (SELECT count(*) FROM listening_daily)",
+    ).fetch_one(&mut previous).await.unwrap();
+    assert_eq!(daily_state, (1, 0, 0));
+    sqlx::query("DROP TRIGGER reject_last_interval")
+        .execute(&mut previous)
+        .await
+        .unwrap();
     previous.close().await.unwrap();
 
     for _ in 0..2 {
@@ -107,6 +129,17 @@ async fn playback_attempt_migration_projects_existing_events_across_pages() {
             attempts,
             [(251_000, 251_000, 250_000, "finish".to_owned(), true)]
         );
+        let daily: Vec<(String, i64, i64, i64)> =
+            sqlx::query_as("SELECT day, listened_ms, qualified, full FROM listening_daily")
+                .fetch_all(&database)
+                .await
+                .unwrap();
+        assert_eq!(daily, [("2026-01-01".to_owned(), 251_000, 1, 1)]);
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_intervals")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        assert_eq!(count, 251);
         database.close().await;
     }
 }

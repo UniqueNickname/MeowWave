@@ -5,8 +5,10 @@ use uuid::Uuid;
 
 use crate::auth::{now_ms, ActiveAccount, AuthFailure};
 
+mod daily;
 mod history;
 mod projection;
+pub(crate) use daily::backfill_listening_daily;
 pub(super) use history::list_history;
 pub(crate) use projection::backfill_playback_attempts;
 
@@ -181,7 +183,7 @@ pub(super) async fn apply(
     .bind(event.seq)
     .fetch_all(&mut *database)
     .await?;
-    for neighbor in neighbors {
+    for neighbor in &neighbors {
         if neighbor.seq == event.seq || neighbor.recording_id != recording {
             return Err(AuthFailure::SyncConflict);
         }
@@ -223,12 +225,13 @@ pub(super) async fn apply(
     .bind(payload)
     .execute(&mut *database)
     .await?;
-    projection::apply(
+    daily::apply(
         database,
         &account.user_id,
         &account.device_id,
         &event,
         wall_at,
+        &neighbors,
     )
     .await?;
     Ok(false)

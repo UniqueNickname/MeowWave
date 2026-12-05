@@ -20,7 +20,7 @@ mod listening;
 mod push;
 mod snapshots;
 
-pub(crate) use listening::backfill_playback_attempts;
+pub(crate) use listening::{backfill_listening_daily, backfill_playback_attempts};
 
 struct SyncState {
     database: SqlitePool,

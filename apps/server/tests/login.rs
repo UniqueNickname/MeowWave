@@ -21,6 +21,98 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_daily_redistributes_late_intervals_across_utc_midnight() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let user = owner["user"]["id"].as_str().unwrap();
+    let [recording, attempt, replay_of] = std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let event = |local_seq, seq, kind, occurred_at, played_ms| {
+        let id = Uuid::new_v4();
+        let ranges = if played_ms == 0 {
+            json!([])
+        } else {
+            json!([{"start_ms":0,"end_ms":played_ms}])
+        };
+        json!({"op_id":id,"local_seq":local_seq,"kind":"listening_event","entity_id":id,
+            "payload":{"event_id":id,"attempt_id":attempt,"recording_id":recording,"seq":seq,
+                "kind":kind,"occurred_at":occurred_at,"played_ms":played_ms,"position_ms":played_ms,
+                "duration_ms":60_000,"ranges":ranges,"speed":1,"context":{"kind":"track"}}})
+    };
+    let finish = event(1, 3, "finish", "2026-01-02T00:00:30Z", 30_000);
+    let (_, response) = sync_push(&router, token, &json!({"operations":[finish.clone()]})).await;
+    assert_eq!(response["receipts"][0]["status"], "applied");
+    let daily = || {
+        sqlx::query_as::<_, (String, i64, i64, i64)>(
+            "SELECT day,listened_ms,qualified,repeats FROM listening_daily
+             WHERE user_id = ? AND dimension = 'recording' AND bucket = ? ORDER BY day",
+        )
+        .bind(user)
+        .bind(recording.to_string())
+        .fetch_all(&database)
+    };
+    assert_eq!(
+        daily().await.unwrap(),
+        [("2026-01-02".to_owned(), 30_000, 1, 0)]
+    );
+
+    let checkpoint = event(2, 2, "checkpoint", "2026-01-02T00:00:10Z", 20_000);
+    let mut start = event(3, 1, "start", "2026-01-01T23:59:50Z", 0);
+    start["payload"]["replay_of"] = json!(replay_of);
+    let mut duplicate = finish;
+    duplicate["op_id"] = json!(Uuid::new_v4());
+    duplicate["local_seq"] = json!(4);
+    let (_, response) = sync_push(
+        &router,
+        token,
+        &json!({"operations":[checkpoint,start,duplicate]}),
+    )
+    .await;
+    let statuses: Vec<_> = response["receipts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|receipt| receipt["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, ["applied", "applied", "duplicate"]);
+    assert_eq!(
+        daily().await.unwrap(),
+        [
+            ("2026-01-01".to_owned(), 10_000, 1, 1),
+            ("2026-01-02".to_owned(), 20_000, 0, 0),
+        ]
+    );
+    let intervals: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT seq, started_at, ended_at FROM listening_intervals
+         WHERE user_id = ? ORDER BY seq",
+    )
+    .bind(user)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    let midnight = 1_767_312_000_000_i64;
+    assert_eq!(
+        intervals,
+        [
+            (1, midnight - 10_000, midnight - 10_000),
+            (2, midnight - 10_000, midnight + 10_000),
+            (3, midnight + 20_000, midnight + 30_000),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn listening_history_pages_attempts_owned_by_the_authenticated_account() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
@@ -328,11 +420,11 @@ async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
         sync_push(&router, token, &initial_batch).await.0,
         StatusCode::SERVICE_UNAVAILABLE
     );
-    let attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_attempts")
-        .fetch_one(&database)
-        .await
-        .unwrap();
-    assert_eq!(attempts, 0);
+    let projections: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM playback_attempts), (SELECT count(*) FROM listening_intervals),
+                (SELECT count(*) FROM listening_daily)",
+    ).fetch_one(&database).await.unwrap();
+    assert_eq!(projections, (0, 0, 0));
     sqlx::query("DROP TRIGGER reject_receipt")
         .execute(&database)
         .await
@@ -347,7 +439,9 @@ async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
     assert_eq!(replay["receipts"][0]["status"], "duplicate");
     // Keep the original operation digest while reconstructing a pre-journal receipt.
     sqlx::raw_sql(
-        "DELETE FROM playback_attempts;
+        "DELETE FROM listening_daily;
+         DELETE FROM listening_intervals;
+         DELETE FROM playback_attempts;
          DELETE FROM listening_events;
          UPDATE operation_receipts SET succeeded = 0, result = json_object(
              'op_id', op_id, 'status', 'rejected', 'code', 'SYNC_OPERATION_UNSUPPORTED'

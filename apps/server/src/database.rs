@@ -24,5 +24,6 @@ pub async fn open_database(path: &Path) -> Result<SqlitePool, sqlx::Error> {
         .await?;
     MIGRATIONS.run(&database).await?;
     crate::sync::backfill_playback_attempts(&database).await?;
+    crate::sync::backfill_listening_daily(&database).await?;
     Ok(database)
 }
