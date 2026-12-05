@@ -1215,7 +1215,7 @@
     "get":
       "operationId": "getTasteProfile"
       "summary": "Базовый профиль вкуса"
-      "description": "Рассчитывает профиль владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней."
+      "description": "Возвращает версионированный снимок владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней. При изменении входных данных или временной границы сервер обновляет снимок при запросе."
       "security": [{"deviceToken":[]}]
       "responses":
         "200":
@@ -3072,6 +3072,13 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "version":
+          "type": "integer"
+          "minimum": 1
+        "source_watermark":
+          "type": "integer"
+          "minimum": 0
+          "description": "Сумма ревизий журнала прослушиваний и активных лайков владельца."
         "config_version":
           "type": "string"
         "calculated_at":
@@ -3081,7 +3088,7 @@
           "$ref": "#/components/schemas/TasteHorizon"
         "long":
           "$ref": "#/components/schemas/TasteHorizon"
-      "required": ["config_version","calculated_at","short","long"]
+      "required": ["version","source_watermark","config_version","calculated_at","short","long"]
     "TasteHorizon":
       "type": "object"
       "additionalProperties": false

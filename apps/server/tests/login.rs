@@ -21,6 +21,103 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn taste_snapshot_survives_restart_and_refreshes_atomically_for_credit_changes() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let user = owner["user"]["id"].as_str().unwrap();
+    let (recording, artist) = (Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO artists (id,name,sort_key,created_at) VALUES (?, 'Artist', 'artist', 0)",
+    )
+    .bind(artist.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
+        .bind(recording.to_string())
+        .bind(artist.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    let like = json!({"operations":[{"op_id":Uuid::new_v4(),"local_seq":1,"kind":"like",
+        "entity_id":recording,"base_version":0,"payload":{"active":true}}]});
+    let (_, liked) = sync_push(&router, token, &like).await;
+    assert_eq!(liked["receipts"][0]["status"], "applied");
+    let url = "/v1/me/taste/profile";
+    let (_, first) = protected(&router, Method::GET, url, Some(token)).await;
+    assert_eq!(first["version"], 1);
+    assert_eq!(first["source_watermark"], 1);
+    assert_eq!(first["short"]["artists"][0]["id"], json!(artist));
+    drop(router);
+    database.close().await;
+    let database = open_database(&directory.path().join("server.sqlite"))
+        .await
+        .unwrap();
+    let router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
+        .await
+        .unwrap();
+    let (_, reopened) = protected(&router, Method::GET, url, Some(token)).await;
+    assert_eq!(reopened, first);
+    let (_, replay) = sync_push(&router, token, &like).await;
+    assert_eq!(replay["receipts"][0]["status"], "duplicate");
+    let (_, unchanged) = protected(&router, Method::GET, url, Some(token)).await;
+    assert_eq!(unchanged, first);
+
+    sqlx::query("UPDATE recording_credits SET role = 'featured' WHERE recording_id = ?")
+        .bind(recording.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_taste_snapshot BEFORE UPDATE ON taste_profiles
+                 BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        protected(&router, Method::GET, url, Some(token)).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let saved: (i64, i64) =
+        sqlx::query_as("SELECT version, source_watermark FROM taste_profiles WHERE user_id = ?")
+            .bind(user)
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(saved, (1, 1));
+    sqlx::query("DROP TRIGGER reject_taste_snapshot")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, refreshed) = protected(&router, Method::GET, url, Some(token)).await;
+    assert_eq!(refreshed["version"], 2);
+    assert_eq!(refreshed["source_watermark"], 1);
+    assert_eq!(refreshed["short"]["artists"], json!([]));
+    assert_eq!(
+        refreshed["short"]["recordings"],
+        first["short"]["recordings"]
+    );
+}
+
+#[tokio::test]
 async fn taste_profile_decays_caps_and_removes_explicit_signals() {
     use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 

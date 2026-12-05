@@ -2,6 +2,37 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn taste_migration_seeds_revisions_from_existing_active_likes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(22, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 'user', 'active', 1, 0, 0);
+         INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES ('active','Track','track','original',0,1), ('inactive','Old','old','original',0,1);
+         INSERT INTO likes VALUES ('owner','active',1,3,100), ('owner','inactive',0,2,100);",
+    ).execute(&mut previous).await.unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let revision: i64 =
+        sqlx::query_scalar("SELECT revision FROM taste_like_revisions WHERE user_id = 'owner'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(revision, 1);
+    let active: Vec<(String, i64)> =
+        sqlx::query_as("SELECT entity_id, version FROM likes WHERE active = 1")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(active, [("active".to_owned(), 3)]);
+}
+
+#[tokio::test]
 async fn history_migration_seeds_revisions_for_existing_attempts() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");

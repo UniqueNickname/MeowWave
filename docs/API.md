@@ -58,7 +58,7 @@
 | `GET /v1/me/listening/history` | user | Попытки со всех устройств аккаунта по убыванию `started_at`, `device_id` и `id` | `cursor`, `limit` → 200 `Attempt` (страница) |
 | `GET /v1/me/listening/stats` | user | Статистика аккаунта по записям, исполнителям и контексту запуска за последние 7, 30, 90 дней или за всё время | `days`, `dimension` (`recording`, `artist`, `context`), `cursor`, `limit` → 200 `StatRow` (страница) |
 | `GET /v1/me/listening/recent` | user | Недавние сущности воспроизведения | — → 200 `RecentItem` (страница) |
-| `GET /v1/me/taste/profile` | user | Базовый профиль вкуса на двух горизонтах | — → 200 `TasteProfile` |
+| `GET /v1/me/taste/profile` | user | Версионированный снимок профиля вкуса на двух горизонтах | — → 200 `TasteProfile` |
 | `GET /v1/me/recommendations/collections` | user | Опубликованные персональные подборки | — → 200 `Collection` (страница) |
 | `GET /v1/me/recommendations/collections/{collection_id}/items` | user | Упорядоченные записи или релизы подборки | — → 200 `CollectionItem` (страница) |
 | `GET /v1/me/recommendations/radios` | user | Выбранные персональные радиостанции | — → 200 `Station` (страница) |
