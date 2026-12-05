@@ -14,7 +14,7 @@
 | downloads | id U PK, recording_id U, source_id U?, scratch_key S?, bytes_done I, etag S?, state S, attempts I, retry_at T?, error_code S?, quality S; индекс (state,retry_at). |
 | player_state | id I PK=1, queue_revision I, current_item_id U?, position_ms I, speed F, volume F, repeat S, shuffle_seed S?, updated_at T; настройки локальны. |
 | queue_items | item_id U PK, recording_id U, order_key I, source_context J; UNIQUE order_key. |
-| playback_journal | event_id U PK, attempt_id U, seq I, payload J, pending I, wall_at T; UNIQUE(attempt_id,seq), индекс (pending,wall_at); экспорт в sync outbox. |
+| playback_journal | event_id U PK, attempt_id U, device_id U, seq I, payload J, pending I, wall_at T; UNIQUE(attempt_id,seq), индекс (pending,wall_at); экспорт в sync outbox. В Windows wall_at хранится в миллисекундах Unix, а payload содержит время RFC 3339. |
 | text_cache | recording_id U, provider S, locale S, version S, payload J, expires_at T?, offset_ms I; составной PK первых четырёх, удалять при истечении прав. |
 | media_cache | key S PK, relative_path S, bytes I, hash S?, accessed_at T, expires_at T?; LRU для обложек. |
 | analysis_queue | recording_id U, model_version S, asset_id U→audio_assets, state S, attempts I, retry_at T?; PK(recording_id,model_version); asset FK обнуляется либо задача отменяется до чистки. |

@@ -20,7 +20,7 @@ const MAX_ROWS: u32 = 25_000;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
 
-pub(super) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
+pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
     let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
     std::fs::create_dir_all(parent).map_err(|_| AuthError::SyncStorageUnavailable)?;
     let mut database = SqliteConnection::connect_with(

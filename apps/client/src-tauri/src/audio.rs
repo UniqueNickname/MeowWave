@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
+mod journal;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::AudioService;
@@ -30,7 +32,7 @@ pub(crate) enum Action {
     Stop,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum PlaybackState {
     Idle,

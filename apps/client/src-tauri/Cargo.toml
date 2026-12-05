@@ -34,6 +34,8 @@ tokio = { version = "1", features = ["macros", "net", "rt"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-single-instance = "2"
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["time"] }
 windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography"] }
 windows = { version = "0.62", features = ["Foundation", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs"] }
 

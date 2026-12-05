@@ -10,7 +10,7 @@ use crate::audio::AudioError;
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub(crate) path: PathBuf,
-    device: Uuid,
+    pub(crate) device: Uuid,
     database: SqliteConnection,
 }
 

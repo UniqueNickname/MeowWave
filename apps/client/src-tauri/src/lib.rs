@@ -31,6 +31,17 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    #[cfg(windows)]
+    let builder = builder.on_window_event(|window, event| {
+        if matches!(event, tauri::WindowEvent::Focused(false)) {
+            let app = window.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(audio) = app.try_state::<audio::AudioService>() {
+                    audio.checkpoint().await;
+                }
+            });
+        }
+    });
     builder
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);

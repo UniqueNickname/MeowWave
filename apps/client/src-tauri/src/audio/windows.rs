@@ -3,9 +3,10 @@ use std::{
     os::windows::ffi::OsStringExt,
     path::Path,
     sync::{
-        atomic::{AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Arc,
     },
+    time::{Duration, Instant},
 };
 
 use tauri::WebviewWindow;
@@ -29,14 +30,22 @@ use windows::{
     },
 };
 
-use super::{Action, AudioError, AudioSnapshot, PlaybackState};
+use super::{
+    journal::{Journal, Meter, Target},
+    Action, AudioError, AudioSnapshot, PlaybackState,
+};
 use crate::auth::{local_audio::LocalAudioProfile, AuthClient};
 
 const TICKS_PER_MS: u64 = 10_000;
 
 enum Request {
-    Open { path: Vec<u16>, generation: u64 },
+    Open {
+        path: Vec<u16>,
+        generation: u64,
+        target: Option<Target>,
+    },
     Control(Action),
+    Checkpoint,
 }
 
 enum Reply {
@@ -69,21 +78,42 @@ impl AudioService {
                 if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
                     return;
                 }
-                {
+                tauri::async_runtime::block_on(async {
                     let mut engine = Engine::new();
-                    while let Some(Job { request, reply }) = pending.blocking_recv() {
+                    loop {
+                        let job = if engine.meter.is_some() || engine.journal.has_pending() {
+                            match tokio::time::timeout(Duration::from_millis(200), pending.recv())
+                                .await
+                            {
+                                Ok(job) => job,
+                                Err(_) => {
+                                    engine.sample();
+                                    engine.journal.flush().await;
+                                    continue;
+                                }
+                            }
+                        } else {
+                            pending.recv().await
+                        };
+                        let Some(Job { request, reply }) = job else {
+                            break;
+                        };
                         if reply.is_closed() {
                             continue;
                         }
+                        engine.sample();
                         let result = match request {
                             JobRequest::Audio(request) => {
                                 engine.handle(request).map(Reply::Snapshot)
                             }
                             JobRequest::BeginPick => Ok(Reply::Generation(engine.generation)),
                         };
+                        engine.journal.flush().await;
                         let _ = reply.send(result);
                     }
-                }
+                    engine.interrupt();
+                    engine.journal.flush().await;
+                });
                 unsafe { RoUninitialize() };
             })?;
         Ok(Self {
@@ -113,6 +143,10 @@ impl AudioService {
             .await?
             .ok_or(AudioError::AudioUnavailable)
     }
+
+    pub(crate) async fn checkpoint(&self) {
+        let _ = self.request(Request::Checkpoint).await;
+    }
 }
 
 pub(super) async fn open(
@@ -131,7 +165,19 @@ pub(super) async fn open(
     let profile = if let Some(recording) = recording_id {
         let mut profile = LocalAudioProfile::open(auth, None).await?;
         if let Some(path) = profile.linked(recording).await? {
-            match service.request(Request::Open { path, generation }).await {
+            let target = Target {
+                path: profile.path.clone(),
+                device: profile.device,
+                recording,
+            };
+            match service
+                .request(Request::Open {
+                    path,
+                    generation,
+                    target: Some(target),
+                })
+                .await
+            {
                 Err(AudioError::FileMissing) => profile.observe(recording, false).await?,
                 Ok(Some(snapshot)) if snapshot.error.is_none() => {
                     profile.observe(recording, true).await?;
@@ -153,6 +199,11 @@ pub(super) async fn open(
             .request(Request::Open {
                 path: path.clone(),
                 generation,
+                target: Some(Target {
+                    path: profile.path.clone(),
+                    device: profile.device,
+                    recording,
+                }),
             })
             .await?;
         if snapshot.as_ref().is_some_and(|state| state.error.is_none()) {
@@ -160,7 +211,13 @@ pub(super) async fn open(
         }
         return Ok(snapshot);
     }
-    service.request(Request::Open { path, generation }).await
+    service
+        .request(Request::Open {
+            path,
+            generation,
+            target: None,
+        })
+        .await
 }
 
 async fn select_file(window: WebviewWindow) -> Result<Option<Vec<u16>>, AudioError> {
@@ -210,6 +267,8 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 
 struct Engine {
     track: Option<Track>,
+    meter: Option<(Target, Meter)>,
+    journal: Journal,
     volume: f64,
     generation: u64,
 }
@@ -218,6 +277,8 @@ impl Engine {
     fn new() -> Self {
         Self {
             track: None,
+            meter: None,
+            journal: Journal::default(),
             volume: 0.65,
             generation: 0,
         }
@@ -225,13 +286,31 @@ impl Engine {
 
     fn handle(&mut self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
         match request {
-            Request::Open { path, generation } if generation == self.generation => {
-                self.track = Some(Track::open(&path, self.volume)?);
+            Request::Open {
+                path,
+                generation,
+                target,
+            } if generation == self.generation => {
+                let track = Track::open(&path, self.volume)?;
+                self.interrupt();
+                self.meter = target.map(|target| {
+                    let meter = Meter::new(target.recording);
+                    (target, meter)
+                });
+                self.track = Some(track);
             }
             Request::Open { .. } => return Ok(None),
+            Request::Checkpoint => {
+                if let Some((target, meter)) = &mut self.meter {
+                    self.journal
+                        .append(target, meter.checkpoint(Instant::now()));
+                }
+                return Ok(None);
+            }
             Request::Control(Action::Snapshot) => {}
             Request::Control(Action::Stop) => {
                 self.generation = self.generation.wrapping_add(1);
+                self.interrupt();
                 self.track = None;
             }
             Request::Control(Action::Volume { value }) => {
@@ -245,11 +324,42 @@ impl Engine {
             }
             Request::Control(action) => {
                 if let Some(track) = &self.track {
+                    let seek = matches!(action, Action::Seek { .. });
                     track.control(action)?;
+                    if seek {
+                        if let Some((_, meter)) = &mut self.meter {
+                            meter.seek();
+                        }
+                    }
                 }
             }
         }
         self.snapshot().map(Some)
+    }
+
+    fn sample(&mut self) {
+        let (Some(track), Some((target, meter))) = (&self.track, &mut self.meter) else {
+            return;
+        };
+        let Ok(snapshot) = track.snapshot(self.volume) else {
+            meter.reset_clock();
+            return;
+        };
+        let events = meter.observe(
+            Instant::now(),
+            snapshot.position_ms,
+            snapshot.duration_ms,
+            snapshot.state,
+            track.seeking.load(Ordering::Acquire),
+        );
+        self.journal.append(target, events);
+    }
+
+    fn interrupt(&mut self) {
+        if let Some((target, mut meter)) = self.meter.take() {
+            self.journal
+                .append(&target, meter.interrupt(Instant::now()));
+        }
     }
 
     fn snapshot(&self) -> Result<AudioSnapshot, AudioError> {
@@ -283,6 +393,8 @@ struct Track {
     event: Arc<AtomicU8>,
     ended_token: i64,
     failed_token: i64,
+    seeking: Arc<AtomicBool>,
+    seek_token: i64,
 }
 
 impl Track {
@@ -325,12 +437,22 @@ impl Track {
             );
             Ok(())
         })))?;
+        let seeking = Arc::new(AtomicBool::new(false));
+        let seek_completed = seeking.clone();
+        let seek_token = playback(playback(player.PlaybackSession())?.SeekCompleted(
+            &TypedEventHandler::new(move |_, _| {
+                seek_completed.store(false, Ordering::Release);
+                Ok(())
+            }),
+        ))?;
         let track = Self {
             title: file_name.to_string_lossy().into_owned(),
             player,
             event,
             ended_token,
             failed_token,
+            seeking,
+            seek_token,
         };
         playback(track.player.SetSource(&source))?;
         Ok(track)
@@ -357,9 +479,13 @@ impl Track {
         }
         let duration = playback(session.NaturalDuration())?.Duration.max(0) as u64;
         let position = position_ms.saturating_mul(TICKS_PER_MS).min(duration);
-        playback(session.SetPosition(TimeSpan {
+        self.seeking.store(true, Ordering::Release);
+        if let Err(error) = playback(session.SetPosition(TimeSpan {
             Duration: position as i64,
-        }))?;
+        })) {
+            self.seeking.store(false, Ordering::Release);
+            return Err(error);
+        }
         let _ = self.event.compare_exchange(
             TrackEvent::Ended as u8,
             TrackEvent::Active as u8,
@@ -417,6 +543,9 @@ impl Drop for Track {
         let _ = self.player.Pause();
         let _ = self.player.RemoveMediaEnded(self.ended_token);
         let _ = self.player.RemoveMediaFailed(self.failed_token);
+        if let Ok(session) = self.player.PlaybackSession() {
+            let _ = session.RemoveSeekCompleted(self.seek_token);
+        }
         let _ = self.player.Close();
     }
 }
@@ -443,6 +572,7 @@ mod tests {
             .handle(Request::Open {
                 path: vec![],
                 generation: 0,
+                target: None,
             })
             .unwrap();
         assert!(opened.is_none());
@@ -461,6 +591,7 @@ mod tests {
                 .request(Request::Open {
                     path: path.as_os_str().encode_wide().collect(),
                     generation: 0,
+                    target: None,
                 })
                 .await;
             assert!(matches!(result, Err(AudioError::FileMissing)));
@@ -487,10 +618,19 @@ mod tests {
 
             let audio = AudioService::new().unwrap();
             audio.control(Action::Volume { value: 0.0 }).await.unwrap();
+            let target = Target {
+                path: directory.path().join("profile.sqlite"),
+                device: Uuid::new_v4(),
+                recording: Uuid::new_v4(),
+            };
+            let mut database = crate::auth::sync_snapshot::open_database(&target.path)
+                .await
+                .unwrap();
             let opened = audio
                 .request(Request::Open {
                     path: file.as_os_str().encode_wide().collect(),
                     generation: 0,
+                    target: Some(target.clone()),
                 })
                 .await
                 .unwrap()
@@ -530,6 +670,13 @@ mod tests {
                 audio.control(Action::Stop).await.unwrap().state,
                 PlaybackState::Idle
             );
+            let (kind, played_ms, recording): (String, i64, String) = sqlx::query_as(
+                "SELECT json_extract(payload, '$.kind'), json_extract(payload, '$.played_ms'),
+                        json_extract(payload, '$.recording_id') FROM playback_journal ORDER BY seq DESC LIMIT 1",
+            ).fetch_one(&mut database).await.unwrap();
+            assert_eq!(kind, "interrupted");
+            assert_eq!(recording, target.recording.to_string());
+            assert!((1..2000).contains(&played_ms));
         });
     }
 }

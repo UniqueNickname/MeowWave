@@ -2539,6 +2539,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tempfile",
+ "time",
  "tokio",
  "url",
  "uuid",
