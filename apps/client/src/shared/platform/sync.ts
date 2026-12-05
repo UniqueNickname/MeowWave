@@ -21,3 +21,17 @@ export function readPlaylistRemovalConflicts(): Promise<PlaylistRemovalConflict[
 export function resolvePlaylistRemoval(operationId: string, revision: number | null): Promise<void> {
   return invoke('resolve_playlist_removal', { operationId, revision })
 }
+
+export interface PlaylistCreationConflict {
+  op_id: string
+  title: string
+  server_title: string | null
+}
+
+export function readPlaylistCreationConflicts(): Promise<PlaylistCreationConflict[]> {
+  return invoke('playlist_creation_conflicts')
+}
+
+export function resolvePlaylistCreation(operationId: string, action: 'discard' | 'retry'): Promise<void> {
+  return invoke('resolve_playlist_creation', { operationId, action })
+}

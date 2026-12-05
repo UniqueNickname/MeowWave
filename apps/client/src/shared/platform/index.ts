@@ -9,7 +9,7 @@ export {
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
 export { createPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
-export { type PlaylistRemovalConflict, readPlaylistRemovalConflicts, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
+export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 
 export interface RuntimeInfo {
   platform: string

@@ -48,6 +48,7 @@ beforeEach(async () => {
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'playlist_removal_conflicts') return []
+    if (command === 'playlist_creation_conflicts') return []
     if (command === 'like_conflicts') return []
     if (command === 'auth_devices') {
       return args && 'cursor' in args && args.cursor
@@ -85,6 +86,68 @@ async function signIn() {
 }
 
 describe('account screen', () => {
+  it('discards or retries conflicted playlist drafts from the account screen', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let conflicts = [
+      { op_id: 'discard', title: 'Discard this mix', server_title: 'Server mix' },
+      { op_id: 'retry', title: 'Keep this mix', server_title: null },
+    ]
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_creation_conflicts') return conflicts
+      if (command === 'playlist_page') return {
+        items: conflicts.map(({ op_id, title }) => ({ id: op_id, title, revision: 1, item_count: 0, creation_status: 'conflict' })),
+        next_cursor: null, cached: true,
+      }
+      if (command === 'resolve_playlist_creation') {
+        const { operationId } = args as { operationId: string }
+        conflicts = conflicts.filter(({ op_id }) => op_id !== operationId)
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-discard')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const review = '[aria-labelledby="playlist-creation-conflicts-heading"]'
+    await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Server mix'))
+    mount.querySelector<HTMLButtonElement>(`${review} [data-action="discard"]`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-discard')).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_creation', { operationId: 'discard', action: 'discard' })
+    expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
+    mount.querySelector<HTMLButtonElement>(`${review} [data-action="retry"]`)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(review)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('resolve_playlist_creation', { operationId: 'retry', action: 'retry' })
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
+  it('clears the last discarded draft when there is no server snapshot', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const unavailable = vi.fn().mockRejectedValue('SERVER_UNREACHABLE')
+    let discarded = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'playlist_page') {
+        if (discarded) return unavailable()
+        return { items: [{ id: 'draft', title: 'Local mix', revision: 1, item_count: 0, creation_status: 'conflict' }],
+          next_cursor: null, cached: true }
+      }
+      if (command === 'playlist_creation_conflicts') {
+        return discarded ? [] : [{ op_id: 'operation', title: 'Local mix', server_title: null }]
+      }
+      if (command === 'resolve_playlist_creation') {
+        discarded = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-draft')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    const discard = '[aria-labelledby="playlist-creation-conflicts-heading"] [data-action="discard"]'
+    await vi.waitFor(() => expect(mount.querySelector(discard)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(discard)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#playlist-draft')).toBeNull())
+  })
+
   it('reviews a like conflict against the displayed revision', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let resolved = false

@@ -30,6 +30,10 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
       cached.value = page.cached === true
     } catch (reason) {
       if (request !== generation) return
+      if (reset && reason === 'SERVER_UNREACHABLE') {
+        items.value = items.value.filter((item) => !item.creation_status)
+        cursor.value = null
+      }
       loadFailed.value = true
       if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
     } finally {

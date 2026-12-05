@@ -18,6 +18,8 @@ fn main() {
             "sync_snapshot",
             "playlist_removal_conflicts",
             "resolve_playlist_removal",
+            "playlist_creation_conflicts",
+            "resolve_playlist_creation",
             "audio_open",
             "audio_control",
         ]),

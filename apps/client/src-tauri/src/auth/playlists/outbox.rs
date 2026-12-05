@@ -298,6 +298,87 @@ pub(crate) struct RemovalConflict {
     current_revision: Option<i64>,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct CreationConflict {
+    op_id: String,
+    title: String,
+    server_title: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum CreationResolution {
+    Discard,
+    Retry,
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_creation_conflicts(
+    state: State<'_, AuthClient>,
+) -> Result<Vec<CreationConflict>, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let path = profile_path(&state.data_root, &session.origin, session.user.id);
+    if !path
+        .try_exists()
+        .map_err(|_| AuthError::SyncStorageUnavailable)?
+    {
+        return Ok(Vec::new());
+    }
+    let mut database = cache::open(&state, session).await?;
+    read_creation_conflicts(&mut database).await
+}
+
+async fn read_creation_conflicts(
+    database: &mut SqliteConnection,
+) -> Result<Vec<CreationConflict>, AuthError> {
+    sqlx::query_as(
+        "SELECT o.op_id, json_extract(o.payload, '$.title') AS title,
+                json_extract(p.payload, '$.title') AS server_title
+         FROM outbox o LEFT JOIN cached_entities p ON p.kind = 'playlist' AND p.entity_id = o.entity_id
+         WHERE o.kind = 'playlist_create' AND o.state = 'conflict' ORDER BY o.local_seq",
+    ).fetch_all(database).await.map_err(cache::storage_error)
+}
+
+#[tauri::command]
+pub(crate) async fn resolve_playlist_creation(
+    state: State<'_, AuthClient>,
+    operation_id: Uuid,
+    action: CreationResolution,
+) -> Result<(), AuthError> {
+    let _run = state
+        .snapshot
+        .try_lock()
+        .map_err(|_| AuthError::SyncConflict)?;
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut database = cache::open(&state, session).await?;
+    resolve_creation(&mut database, operation_id, action).await
+}
+
+async fn resolve_creation(
+    database: &mut SqliteConnection,
+    operation_id: Uuid,
+    action: CreationResolution,
+) -> Result<(), AuthError> {
+    let operation = operation_id.to_string();
+    let result = match action {
+        CreationResolution::Discard => sqlx::query(
+            "DELETE FROM outbox WHERE kind = 'playlist_create' AND state = 'conflict' AND op_id = ?",
+        ).bind(operation).execute(database).await,
+        CreationResolution::Retry => sqlx::query(
+            "UPDATE outbox SET entity_id = ?, op_id = ?, state = 'pending', base_version = 0,
+                               confirmed_entity_id = NULL, confirmed_revision = NULL, conflict_revision = NULL
+             WHERE kind = 'playlist_create' AND state = 'conflict' AND op_id = ?",
+        ).bind(Uuid::new_v4().to_string()).bind(Uuid::new_v4().to_string())
+            .bind(operation).execute(database).await,
+    }.map_err(cache::storage_error)?;
+    if result.rows_affected() != 1 {
+        return Err(AuthError::SyncConflict);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) async fn playlist_removal_conflicts(
     state: State<'_, AuthClient>,
@@ -649,6 +730,129 @@ mod tests {
         net::TcpListener,
     };
     use zeroize::Zeroizing;
+
+    #[test]
+    fn creation_review_keeps_the_server_copy_and_replaces_only_the_conflicted_operation() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("sync.sqlite");
+            let mut database = open_database(&path).await.unwrap();
+            let [playlist, operation, unrelated, pending] = std::array::from_fn(|_| Uuid::new_v4());
+            sqlx::query("INSERT INTO cached_entities VALUES ('playlist', ?, 5, ?)")
+                .bind(playlist.to_string())
+                .bind(
+                    json!({"id":playlist,"title":"Server mix","revision":5,"item_count":0})
+                        .to_string(),
+                )
+                .execute(&mut database)
+                .await
+                .unwrap();
+            for (id, op, kind, state, title) in [
+                (
+                    playlist,
+                    operation,
+                    "playlist_create",
+                    "conflict",
+                    "Draft mix",
+                ),
+                (Uuid::new_v4(), unrelated, "like", "conflict", "Unrelated"),
+                (
+                    Uuid::new_v4(),
+                    pending,
+                    "playlist_create",
+                    "pending",
+                    "Pending mix",
+                ),
+            ] {
+                sqlx::query("INSERT INTO outbox (kind,entity_id,op_id,base_version,payload,state) VALUES (?,?,?,0,?,?)")
+                    .bind(kind).bind(id.to_string()).bind(op.to_string()).bind(json!({"title":title}).to_string())
+                    .bind(state).execute(&mut database).await.unwrap();
+            }
+            let conflicts = read_creation_conflicts(&mut database).await.unwrap();
+            assert_eq!(conflicts.len(), 1);
+            assert_eq!(conflicts[0].op_id, operation.to_string());
+            assert_eq!(conflicts[0].title, "Draft mix");
+            assert_eq!(conflicts[0].server_title.as_deref(), Some("Server mix"));
+            for id in [unrelated, pending] {
+                assert_eq!(
+                    resolve_creation(&mut database, id, CreationResolution::Discard).await,
+                    Err(AuthError::SyncConflict)
+                );
+            }
+            sqlx::query(
+                "CREATE TRIGGER reject_retry BEFORE UPDATE ON outbox
+                         BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END",
+            )
+            .execute(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(
+                resolve_creation(&mut database, operation, CreationResolution::Retry).await,
+                Err(AuthError::SyncStorageUnavailable)
+            );
+            assert_eq!(
+                read_creation_conflicts(&mut database).await.unwrap()[0].op_id,
+                operation.to_string()
+            );
+            sqlx::query("DROP TRIGGER reject_retry")
+                .execute(&mut database)
+                .await
+                .unwrap();
+            resolve_creation(&mut database, operation, CreationResolution::Retry)
+                .await
+                .unwrap();
+            assert_eq!(
+                resolve_creation(&mut database, operation, CreationResolution::Discard).await,
+                Err(AuthError::SyncConflict)
+            );
+            database.close().await.unwrap();
+            let mut database = open_database(&path).await.unwrap();
+            let retry: PendingEdit = sqlx::query_as(
+                "SELECT local_seq, op_id, entity_id, kind, payload, base_version FROM outbox
+                 WHERE kind = 'playlist_create' AND state = 'pending' AND local_seq = 1",
+            )
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+            assert_ne!(retry.op_id, operation.to_string());
+            assert_ne!(retry.id, playlist.to_string());
+            assert_eq!(
+                retry.request().unwrap()["payload"],
+                json!({"title":"Draft mix"})
+            );
+            assert_eq!(retry.base_version, 0);
+            sqlx::query("UPDATE outbox SET state = 'conflict' WHERE op_id = ?")
+                .bind(&retry.op_id)
+                .execute(&mut database)
+                .await
+                .unwrap();
+            resolve_creation(
+                &mut database,
+                retry.op_id.parse().unwrap(),
+                CreationResolution::Discard,
+            )
+            .await
+            .unwrap();
+            assert!(read_creation_conflicts(&mut database)
+                .await
+                .unwrap()
+                .is_empty());
+            let server: String = sqlx::query_scalar(
+                "SELECT json_extract(payload, '$.title')
+                FROM projected_playlists WHERE entity_id = ?",
+            )
+            .bind(playlist.to_string())
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(server, "Server mix");
+            let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
+            assert_eq!(remaining, 2);
+        });
+    }
 
     #[test]
     fn invalid_receipt_rolls_back_the_batch() {

@@ -85,7 +85,11 @@ watchSyncEffect(() => applyTheme(theme.value))
       @navigate="navigate"
     >
       <SettingsPage v-if="section === 'settings'" v-model="theme" />
-      <AccountPage v-else-if="section === 'account'" :account="account" :session="session" :update-library="updateLibrary" />
+      <AccountPage
+        v-else-if="section === 'account'" :account="account" :session="session"
+        :update-library="updateLibrary" :library-revision="libraryRevision"
+        @playlist-draft-changed="libraryRevision++"
+      />
     </WorkspacePage>
     <main v-else-if="section === 'settings'" :class="$style.preview">
       <UiButton id="settings-back" variant="ghost" @click="navigate('catalog')">

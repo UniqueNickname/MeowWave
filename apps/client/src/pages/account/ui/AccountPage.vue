@@ -7,14 +7,17 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AccountDevices } from '../../../features/manage-devices'
 import { LikeConflicts } from '../../../features/review-like-conflicts'
+import { PlaylistCreationConflicts } from '../../../features/review-playlist-creations'
 import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
-const { account, session, updateLibrary } = defineProps<{
+const { account, session, updateLibrary, libraryRevision } = defineProps<{
   account: Account
   session: AccountSession
   updateLibrary: () => Promise<void>
+  libraryRevision: number
 }>()
+const emit = defineEmits<{ playlistDraftChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { busy, errorKey } = session
 const updating = ref(false)
@@ -45,6 +48,12 @@ async function updateSnapshot() {
     updating.value = false
   }
 }
+
+function resolveCreation(action: 'discard' | 'retry') {
+  if (snapshotError.value === 'syncChangesConflict') snapshotError.value = undefined
+  emit('playlistDraftChanged')
+  if (action === 'retry' && navigator.onLine) void updateSnapshot()
+}
 </script>
 
 <template>
@@ -70,6 +79,7 @@ async function updateSnapshot() {
         {{ t(snapshotError) }}
       </p>
       <PlaylistRemovalConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
+      <PlaylistCreationConflicts :refresh-key="refreshKey + libraryRevision" :disabled="busy || updating" @resolved="resolveCreation" />
       <LikeConflicts :refresh-key="refreshKey" :disabled="busy || updating" @confirmed="updateSnapshot" />
     </section>
     <p v-if="errorKey" role="alert" :class="$style.error">

@@ -19,6 +19,8 @@
     "allow-sync-snapshot",
     "allow-playlist-removal-conflicts",
     "allow-resolve-playlist-removal",
+    "allow-playlist-creation-conflicts",
+    "allow-resolve-playlist-creation",
     "allow-audio-open",
     "allow-audio-control"
   ]
