@@ -6,6 +6,7 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 use super::availability::{self, Availability, Outcome};
+use super::listening;
 use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
@@ -244,6 +245,9 @@ async fn apply(
     if op.kind == "availability" {
         return apply_availability_operation(database, account, op).await;
     }
+    if op.kind == "listening_event" {
+        return apply_listening_operation(database, account, op).await;
+    }
     if op.kind == "playlist_create" {
         return apply_create_operation(database, account, op, request_id).await;
     }
@@ -302,6 +306,29 @@ async fn apply(
         edit.rollback().await?;
     }
     playlist_receipt(database, account, op.op_id, &id, result).await
+}
+
+async fn apply_listening_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+) -> Result<Receipt, AuthFailure> {
+    let result = match serde_json::from_value::<listening::Event>(Value::Object(op.payload)) {
+        Ok(event) if event.event_id == op.entity_id && op.base_version.unwrap_or(0) == 0 => {
+            listening::apply(database, account, event).await
+        }
+        _ => Err(AuthFailure::Validation),
+    };
+    let (status, code) = match result {
+        Ok(false) => (Status::Applied, None),
+        Ok(true) => (Status::Duplicate, None),
+        Err(AuthFailure::SyncConflict) => (Status::Conflict, Some("SYNC_CONFLICT")),
+        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH")),
+        Err(AuthFailure::TrackNotFound) => (Status::Rejected, Some("TRACK_NOT_FOUND")),
+        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED")),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt::new(op.op_id, status, code, None))
 }
 
 async fn apply_delete_operation(

@@ -16,6 +16,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
 mod availability;
+mod listening;
 mod push;
 mod snapshots;
 

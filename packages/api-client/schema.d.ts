@@ -819,7 +819,7 @@ export interface paths {
         put?: never;
         /**
          * Применение пакета изменений устройства
-         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает like, availability, playlist_create, playlist_edit и действия insert, move, remove для playlist_item. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка или отчёта о доступности отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
+         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает like, availability, playlist_create, playlist_edit, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
          */
         post: operations["pushSync"];
         delete?: never;
@@ -1604,6 +1604,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
         };
+        /** @description Неизменяемый снимок прогресса попытки. Владелец и устройство определяются по сессии. Позиция и диапазоны ограничены известной длительностью. */
         ListeningEvent: {
             /** Format: uuid */
             event_id: string;
@@ -1619,6 +1620,7 @@ export interface components {
             played_ms: number;
             position_ms: number;
             duration_ms?: number;
+            /** @description Полуоткрытые диапазоны в порядке start_ms без пересечений. */
             ranges: components["schemas"]["TimeRange"][];
             speed: number;
             context: components["schemas"]["PlaybackContext"];
@@ -1800,9 +1802,13 @@ export interface components {
             local_seq: number;
             /** @constant */
             kind: "listening_event";
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Должен совпадать с payload.event_id.
+             */
             entity_id: string;
-            base_version?: number;
+            /** @constant */
+            base_version?: 0;
             depends_on?: string[];
             payload: components["schemas"]["ListeningEvent"];
         } | {
@@ -1824,7 +1830,7 @@ export interface components {
             status: "applied" | "duplicate" | "conflict" | "rejected" | "blocked";
             version?: number;
             code?: string;
-            /** @description Карточка плейлиста, состояние лайка или отчёт о доступности на момент результата операции. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует. */
+            /** @description Карточка плейлиста, состояние лайка или отчёт о доступности на момент результата операции. Успешный playlist_delete и его повтор возвращают версию удаления без current. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует. */
             current?: {
                 [key: string]: unknown;
             };

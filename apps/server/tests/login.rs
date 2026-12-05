@@ -21,6 +21,157 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let recording = Uuid::new_v4();
+    let attempt = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let event = |seq, kind, seconds, played| {
+        let event_id = Uuid::new_v4();
+        json!({"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"listening_event","entity_id":event_id,
+            "payload":{"event_id":event_id,"attempt_id":attempt,"seq":seq,"recording_id":recording,
+                "kind":kind,"occurred_at":format!("2026-01-01T00:00:{seconds:02}Z"),"played_ms":played,
+                "position_ms":played,"duration_ms":100_000,"speed":1,"context":{"kind":"track"},
+                "ranges":[{"start_ms":0,"end_ms":played}]}})
+    };
+    let finish = event(3, "finish", 30, 30_000);
+    let initial_batch = json!({"operations":[finish.clone()]});
+    sqlx::query(
+        "CREATE TRIGGER reject_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, token, &initial_batch).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    sqlx::query("DROP TRIGGER reject_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, response) = sync_push(&router, token, &initial_batch).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        response["receipts"][0],
+        json!({"op_id":finish["op_id"],"status":"applied"})
+    );
+    let (_, replay) = sync_push(&router, token, &initial_batch).await;
+    assert_eq!(replay["receipts"][0]["status"], "duplicate");
+    // Removing receipts simulates a retry beyond their retention window.
+    sqlx::query("DELETE FROM operation_receipts")
+        .execute(&database)
+        .await
+        .unwrap();
+    let mut same_event = finish.clone();
+    same_event["op_id"] = json!(Uuid::new_v4());
+    same_event["local_seq"] = json!(7);
+    let (_, replay) = sync_push(&router, token, &json!({"operations":[same_event.clone()]})).await;
+    assert_eq!(replay["receipts"][0]["status"], "duplicate");
+
+    let mut changed = same_event;
+    changed["op_id"] = json!(Uuid::new_v4());
+    changed["payload"]["position_ms"] = json!(29_000);
+    let mut late = event(2, "checkpoint", 20, 20_000);
+    late["local_seq"] = json!(8);
+    let mut occupied_seq = event(2, "checkpoint", 20, 20_000);
+    occupied_seq["local_seq"] = json!(9);
+    let mut after_finish = event(4, "checkpoint", 40, 40_000);
+    after_finish["local_seq"] = json!(10);
+    let (_, response) = sync_push(
+        &router,
+        token,
+        &json!({"operations":[changed,late,occupied_seq,after_finish]}),
+    )
+    .await;
+    let receipts = response["receipts"].as_array().unwrap();
+    assert_eq!(receipts[0]["code"], "IDEMPOTENCY_MISMATCH");
+    assert_eq!(receipts[1]["status"], "applied");
+    assert_eq!(receipts[2]["code"], "SYNC_CONFLICT");
+    assert_eq!(receipts[3]["code"], "SYNC_CONFLICT");
+    assert!(receipts
+        .iter()
+        .all(|receipt| receipt.get("current").is_none()));
+
+    let mut invalid_batch = Vec::new();
+    for (field, invalid_value) in [
+        ("user_id", json!(Uuid::new_v4())),
+        ("device_id", json!(Uuid::new_v4())),
+        ("seq", json!(0)),
+        ("speed", json!(5)),
+        ("duration_ms", json!(9_999)),
+        (
+            "ranges",
+            json!([{"start_ms":0,"end_ms":10}, {"start_ms":5,"end_ms":20}]),
+        ),
+        ("occurred_at", json!("invalid timestamp")),
+    ] {
+        let mut invalid = event(1, "start", 10, 10_000);
+        invalid["local_seq"] = json!(11 + invalid_batch.len());
+        invalid["payload"][field] = invalid_value;
+        invalid_batch.push(invalid);
+    }
+    let mut too_fast = event(1, "start", 19, 1_000);
+    too_fast["local_seq"] = json!(11 + invalid_batch.len());
+    invalid_batch.push(too_fast);
+    let (_, response) = sync_push(&router, token, &json!({"operations":invalid_batch})).await;
+    assert!(
+        response["receipts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|receipt| {
+                receipt["status"] == "rejected" && receipt["code"] == "VALIDATION_FAILED"
+            }),
+        "{response}"
+    );
+
+    let mut missing = event(1, "start", 10, 10_000);
+    missing["payload"]["recording_id"] = json!(Uuid::new_v4());
+    let (_, response) = sync_push(&router, token, &json!({"operations":[missing]})).await;
+    assert_eq!(response["receipts"][0]["code"], "TRACK_NOT_FOUND");
+
+    let [other_user, other_device] = std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query("INSERT INTO users (id,username,username_key,password_hash,role,status,version,created_at,updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(other_user.to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, other_device).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let (_, response) = sync_push(&router, bob, &initial_batch).await;
+    assert_eq!(response["receipts"][0]["status"], "applied");
+    for token in [token, bob] {
+        let (_, pull) = protected(&router, Method::GET, "/v1/sync/pull", Some(token)).await;
+        assert_eq!(pull["items"], json!([]));
+    }
+
+    let saved: Vec<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT user_id,device_id,seq,json_extract(payload,'$.played_ms')
+         FROM listening_events ORDER BY seq, device_id",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(saved.len(), 3);
+    let owner_id = owner["user"]["id"].as_str().unwrap().to_owned();
+    assert!(saved.contains(&(owner_id.clone(), device.to_string(), 2, 20_000)));
+    assert!(saved.contains(&(owner_id, device.to_string(), 3, 30_000)));
+    assert!(saved.contains(&(other_user.to_string(), other_device.to_string(), 3, 30_000)));
+}
+
+#[tokio::test]
 async fn sync_deletes_playlist_once_and_publishes_private_tombstone() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
