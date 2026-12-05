@@ -17,6 +17,7 @@ const LOCAL_PREFIX: &str = "catalog-cache:";
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CatalogView {
     Recent,
+    Liked,
     Search {
         query: String,
         filter: Option<CatalogFilter>,
@@ -75,14 +76,27 @@ async fn read_page(
     view: CatalogView,
     cursor: Option<&str>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    if cursor.is_some_and(|cursor| cursor.len() > 4096) {
+        return Err(AuthError::ValidationFailed);
+    }
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if matches!(view, CatalogView::Liked) {
+        let cursor = cursor
+            .map(|cursor| {
+                cursor
+                    .strip_prefix(LOCAL_PREFIX)
+                    .ok_or(AuthError::ValidationFailed)
+            })
+            .transpose()?;
+        return cached_recordings(state, session, cursor, true).await;
+    }
     let url = page_url(&session.origin, &view, cursor)?;
     if let Some(local) = cursor.and_then(|cursor| cursor.strip_prefix(LOCAL_PREFIX)) {
         if !matches!(view, CatalogView::Recent) {
             return Err(AuthError::ValidationFailed);
         }
-        return cached_recent(state, session, Some(local)).await;
+        return cached_recordings(state, session, Some(local), false).await;
     }
     let result = match fetch_page(&state.http, &view, &url, &session.access).await {
         Err(AuthError::AuthSessionExpired) => {
@@ -103,29 +117,33 @@ async fn read_page(
         && cursor.is_none()
         && result.as_ref().is_err_and(|error| error.is_unavailable())
     {
-        return cached_recent(state, session, None).await;
+        return cached_recordings(state, session, None, false).await;
     }
     result
 }
 
-async fn cached_recent(
+async fn cached_recordings(
     state: &AuthClient,
     session: &Session,
     cursor: Option<&str>,
+    liked: bool,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let mut database = open_offline_database(state, session).await?;
     let storage_error = |_| AuthError::SyncStorageUnavailable;
     let mut transaction = database.begin().await.map_err(storage_error)?;
-    let snapshot: String =
-        sqlx::query_scalar("SELECT cursor FROM sync_state WHERE scope = 'library'")
-            .fetch_optional(&mut *transaction)
-            .await
-            .map_err(storage_error)?
-            .ok_or(AuthError::ServerUnreachable)?;
+    let snapshot: String = sqlx::query_scalar(
+        "SELECT cursor FROM sync_state WHERE scope = 'library' AND (NOT ? OR include_likes = 1)",
+    )
+    .bind(liked)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(storage_error)?
+    .ok_or(AuthError::ServerUnreachable)?;
+    let view = if liked { "liked" } else { "recent" };
     let tag = Uuid::new_v5(
         &Uuid::NAMESPACE_URL,
         format!(
-            "recent\0{}\0{}\0{snapshot}",
+            "{view}\0{}\0{}\0{snapshot}",
             session.origin, session.user.id
         )
         .as_bytes(),
@@ -143,16 +161,36 @@ async fn cached_recent(
     } else {
         0
     };
-    let mut items = sqlx::query_scalar::<_, String>(
+    let sql = if liked {
+        "WITH RECURSIVE linked(source, id, active, changed_at) AS (
+            SELECT entity_id, entity_id, json_extract(payload, '$.active'),
+                   unixepoch(json_extract(payload, '$.changed_at'), 'subsec')
+            FROM cached_entities WHERE kind = 'like'
+            UNION
+            SELECT linked.source, json_extract(redirect.payload, '$.recording_id'),
+                   linked.active, linked.changed_at
+            FROM linked JOIN cached_entities redirect ON redirect.kind = 'recording_redirect'
+                 AND redirect.entity_id = linked.id
+         ), ranked AS (
+            SELECT recording.payload, linked.id, linked.active, linked.changed_at,
+                   row_number() OVER (PARTITION BY linked.id
+                       ORDER BY linked.changed_at DESC, (linked.source = linked.id) DESC, linked.source DESC) AS priority
+            FROM linked JOIN cached_entities recording
+                 ON recording.kind = 'recording' AND recording.entity_id = linked.id
+         )
+         SELECT payload FROM ranked WHERE priority = 1 AND active = 1 ORDER BY changed_at DESC, id DESC
+         LIMIT ? OFFSET ?"
+    } else {
         "SELECT payload FROM cached_entities WHERE kind = 'recording'
          ORDER BY unixepoch(json_extract(payload, '$.added_at'), 'subsec') DESC, entity_id DESC
-         LIMIT ? OFFSET ?",
-    )
-    .bind(PAGE_SIZE + 1)
-    .bind(offset)
-    .fetch_all(&mut *transaction)
-    .await
-    .map_err(storage_error)?;
+         LIMIT ? OFFSET ?"
+    };
+    let mut items = sqlx::query_scalar::<_, String>(sql)
+        .bind(PAGE_SIZE + 1)
+        .bind(offset)
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(storage_error)?;
     let next_cursor = (items.len() > PAGE_SIZE as usize)
         .then(|| format!("{LOCAL_PREFIX}{tag}:{}", offset + PAGE_SIZE));
     items.truncate(PAGE_SIZE as usize);
@@ -172,11 +210,9 @@ async fn cached_recent(
 }
 
 fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
-    if cursor.is_some_and(|cursor| cursor.len() > 4096) {
-        return Err(AuthError::ValidationFailed);
-    }
     let mut url = match view {
         CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
+        CatalogView::Liked => return Err(AuthError::ValidationFailed),
         CatalogView::Search { query, filter } => {
             let query = query.trim();
             if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -223,6 +259,7 @@ async fn fetch_page(
                 cached: false,
             })
         }
+        CatalogView::Liked => Err(AuthError::ValidationFailed),
         CatalogView::Search { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
     }
 }
@@ -232,7 +269,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recent_recordings_use_only_the_verified_local_snapshot_when_offline() {
+    fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         use crate::auth::{
             offline::tests::signed_grant,
             sync_snapshot::{open_database, profile_path},
@@ -307,6 +344,43 @@ mod tests {
                 .unwrap();
             assert!(last.next_cursor.is_none());
             assert_eq!(titles(last), ["Track 1"]);
+            assert_eq!(
+                read_page(&state, CatalogView::Liked, None).await.err(),
+                Some(AuthError::ServerUnreachable)
+            );
+            sqlx::raw_sql(
+                "UPDATE sync_state SET include_likes = 1;
+                 INSERT INTO cached_entities VALUES
+                     ('recording', '00000000-0000-4000-8000-00000000000b', 1,
+                      '{\"id\":\"00000000-0000-4000-8000-00000000000b\",\"title\":\"Track 11\",\"artists\":[],\"version_kind\":\"original\"}'),
+                     ('recording_redirect', '00000000-0000-4000-8000-00000000000c', 1,
+                      '{\"recording_id\":\"00000000-0000-4000-8000-000000000001\"}');
+                 INSERT INTO cached_entities
+                 SELECT 'like', entity_id, 1, json_object('active',
+                        entity_id != '00000000-0000-4000-8000-000000000000',
+                        'changed_at', '2026-01-01T00:00:00Z')
+                 FROM cached_entities WHERE kind = 'recording';
+                 INSERT INTO cached_entities VALUES ('like', '00000000-0000-4000-8000-00000000000c', 1,
+                     '{\"active\":true,\"changed_at\":\"2026-01-01T00:00:00.001Z\"}');",
+            ).execute(&mut database).await.unwrap();
+            let liked = read_page(&state, CatalogView::Liked, None).await.unwrap();
+            assert!(liked.cached);
+            let liked_cursor = liked.next_cursor.clone().unwrap();
+            assert_eq!(
+                titles(liked),
+                [1, 11, 10, 9, 8, 7, 6, 5, 4, 3].map(|i| format!("Track {i}"))
+            );
+            let page = read_page(&state, CatalogView::Liked, Some(&liked_cursor))
+                .await
+                .unwrap();
+            assert!(page.next_cursor.is_none());
+            assert_eq!(titles(page), ["Track 2"]);
+            assert_eq!(
+                read_page(&state, CatalogView::Liked, Some(&cursor))
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
             let search = CatalogView::Search {
                 query: "Track".into(),
                 filter: None,
@@ -315,7 +389,11 @@ mod tests {
                 read_page(&state, search, Some(&cursor)).await.err(),
                 Some(AuthError::ValidationFailed)
             );
-            sqlx::query("UPDATE sync_state SET cursor = 'second'")
+            sqlx::raw_sql(
+                "UPDATE sync_state SET cursor = 'second';
+                 UPDATE cached_entities SET payload = '{\"active\":false,\"changed_at\":\"2026-01-02T00:00:00Z\"}'
+                     WHERE kind = 'like' AND entity_id = '00000000-0000-4000-8000-000000000001';",
+            )
                 .execute(&mut database)
                 .await
                 .unwrap();
@@ -324,6 +402,21 @@ mod tests {
                     .await
                     .err(),
                 Some(AuthError::SyncConflict)
+            );
+            assert_eq!(
+                read_page(&state, CatalogView::Liked, Some(&liked_cursor))
+                    .await
+                    .err(),
+                Some(AuthError::SyncConflict)
+            );
+            let updated = read_page(&state, CatalogView::Liked, None).await.unwrap();
+            assert!(updated.next_cursor.is_none());
+            assert_eq!(
+                titles(updated),
+                (2..=11)
+                    .rev()
+                    .map(|i| format!("Track {i}"))
+                    .collect::<Vec<_>>()
             );
             {
                 let mut current = state.session.lock().await;
@@ -334,6 +427,10 @@ mod tests {
             }
             assert_eq!(
                 read_page(&state, CatalogView::Recent, None).await.err(),
+                Some(AuthError::AuthSessionExpired)
+            );
+            assert_eq!(
+                read_page(&state, CatalogView::Liked, None).await.err(),
                 Some(AuthError::AuthSessionExpired)
             );
         });

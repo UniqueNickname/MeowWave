@@ -5,7 +5,7 @@ type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
 export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & { artists: Artist[] }
 
 export type CatalogFilter = 'recording' | 'artist'
-export type CatalogView = { kind: 'recent' } | { kind: 'search'; query: string; filter?: CatalogFilter }
+export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter }
 export type CatalogEntry = { kind: 'recording'; recording: CatalogTrack } | { kind: 'artist'; artist: Artist }
 
 interface CatalogPage {

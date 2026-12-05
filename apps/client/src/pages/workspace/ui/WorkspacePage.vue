@@ -4,7 +4,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
 import type { WorkspaceSection } from '../model/section'
 import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { usePlaylists } from '../../../features/manage-playlists'
@@ -18,12 +18,13 @@ import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 
-const { account, session, section } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection }>()
+const { account, session, section, updateLibrary } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void> }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
+const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show } = useCatalog(session.loadProfile)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -44,6 +45,16 @@ function openPlaylist(playlist: Playlist) {
   selectedPlaylist.value = playlist
   pendingTrack.value = undefined
   emit('navigate', 'catalog')
+}
+
+async function openLikedTracks() {
+  selectedPlaylist.value = undefined
+  pendingTrack.value = undefined
+  query.value = ''
+  show({ kind: 'liked' })
+  emit('navigate', 'catalog')
+  await nextTick()
+  workspaceHeading.value?.focus()
 }
 
 function pickPlaylist(track: CatalogTrack) {
@@ -199,12 +210,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </header>
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist"
+      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks"
     />
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
-        <h1 id="workspace-heading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : 'home') }}
+        <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
       <PlaylistTracks

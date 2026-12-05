@@ -25,7 +25,7 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : 'catalogRecent')" :aria-busy="loading">
+  <section :class="$style.catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
@@ -39,7 +39,7 @@ const filters = [
         {{ t(filter.label) }}
       </UiButton>
     </div>
-    <h2 v-else>
+    <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
     <p v-if="cached" role="status" :class="$style.feedback">
@@ -68,7 +68,7 @@ const filters = [
     </ul>
     <p v-else-if="!loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
-      {{ t(view.kind === 'search' ? 'catalogNoMatches' : 'catalogEmpty') }}
+      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
     </p>
     <p v-if="loading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}

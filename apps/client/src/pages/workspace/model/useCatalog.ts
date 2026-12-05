@@ -3,7 +3,7 @@ import type { CatalogEntry, CatalogView } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
 import { readCatalogPage } from '../../../shared/platform'
 
-export function useCatalog(onExpired: () => void) {
+export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
   const view = ref<CatalogView>({ kind: 'recent' })
   const items = ref<CatalogEntry[]>([])
   const cursor = ref<string | null>(null)
@@ -20,7 +20,18 @@ export function useCatalog(onExpired: () => void) {
     loading.value = true
     error.value = undefined
     try {
-      const page = await readCatalogPage(view.value, cursor.value)
+      const currentView = view.value
+      const currentCursor = cursor.value
+      const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
+        if (request !== generation || currentView.kind !== 'liked' || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
+        try {
+          await updateLibrary()
+        } catch (error) {
+          if (error !== 'OUTBOX_CONFLICT') throw error
+        }
+        if (request !== generation) throw reason
+        return readCatalogPage(currentView, null)
+      })
       if (request !== generation) return
       items.value.push(...page.items)
       cursor.value = page.next_cursor
@@ -35,7 +46,7 @@ export function useCatalog(onExpired: () => void) {
       } else {
         error.value = reason === 'VALIDATION_FAILED' && view.value.kind === 'search'
           ? 'catalogInvalidQuery'
-          : 'catalogUnavailable'
+          : view.value.kind === 'liked' ? 'likedTracksUnavailable' : 'catalogUnavailable'
       }
     } finally {
       if (request === generation) loading.value = false

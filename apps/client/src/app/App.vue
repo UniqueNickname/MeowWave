@@ -78,6 +78,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       :account="account"
       :session="session"
       :section="section"
+      :update-library="updateLibrary"
       @navigate="navigate"
     >
       <SettingsPage v-if="section === 'settings'" v-model="theme" />

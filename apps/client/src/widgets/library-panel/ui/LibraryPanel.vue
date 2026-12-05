@@ -2,13 +2,13 @@
 import type { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Playlist } from '../../../shared/platform'
-import { Disc3, ListMusic, PanelLeftClose, PanelLeftOpen, Plus } from '@lucide/vue'
+import { Disc3, Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Plus } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField } from '../../../shared/ui'
 
 const props = defineProps<{ active: boolean; playlists: ReturnType<typeof usePlaylists> }>()
-const emit = defineEmits<{ openPlaylist: [playlist: Playlist] }>()
+const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: [] }>()
 const categories = [
   { id: 'playlists', title: 'libraryPlaylists', empty: 'libraryNoPlaylists', icon: ListMusic },
   { id: 'albums', title: 'libraryAlbums', empty: 'libraryNoAlbums', icon: Disc3 },
@@ -66,6 +66,12 @@ async function submitPlaylist() {
     </header>
     <div v-if="compact" :class="$style.rail" role="group" :aria-label="t('libraryCategories')">
       <UiButton
+        v-if="active" id="library-liked-tracks" :class="$style['icon-button']" variant="ghost"
+        :aria-label="t('libraryLikedTracks')" :title="t('libraryLikedTracks')" @click="emit('openLikedTracks')"
+      >
+        <Heart :size="19" aria-hidden="true" />
+      </UiButton>
+      <UiButton
         v-for="category in categories" :key="category.id" :class="$style['icon-button']" variant="ghost"
         :aria-label="t(category.title)" :title="t(category.title)" @click="openCategory(category.id)"
       >
@@ -80,6 +86,9 @@ async function submitPlaylist() {
     </div>
     <div id="library-content" ref="content" :hidden="compact">
       <template v-if="!compact">
+        <UiButton v-if="active" id="library-liked-tracks" :class="$style['small-button']" variant="ghost" @click="emit('openLikedTracks')">
+          <Heart :size="17" aria-hidden="true" /> {{ t('libraryLikedTracks') }}
+        </UiButton>
         <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
           <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
             {{ t('libraryAll') }}

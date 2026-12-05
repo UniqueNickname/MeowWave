@@ -589,6 +589,33 @@ describe('shared catalog', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
   })
 
+  it('opens liked tracks from the compact and expanded library', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const readLikes = vi.fn()
+      .mockRejectedValueOnce('SERVER_UNREACHABLE')
+      .mockResolvedValueOnce({ items: [recording], next_cursor: null, cached: true })
+      .mockResolvedValueOnce({ items: [], next_cursor: null, cached: true })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page' && (args as { view: { kind: string } }).view.kind === 'liked') return readLikes()
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('main h1')?.textContent?.trim()).toBe('Liked tracks')
+    expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.')
+    expect(readLikes).toHaveBeenCalledTimes(2)
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+  })
+
   it('labels cached recordings and restarts paging when the local copy changes', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const latest = { ...recording, recording: { ...recording.recording, id: 'latest', title: 'Moon at Dawn' } }
