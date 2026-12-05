@@ -10,8 +10,8 @@ use super::*;
 use crate::{
     auth::{now_ms, ActiveAccount},
     playlists::{
-        apply_create, apply_edit, apply_item, apply_like, get_playlist, ItemOperation, LikeOutcome,
-        LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
+        apply_create, apply_delete, apply_edit, apply_item, apply_like, get_playlist,
+        ItemOperation, LikeOutcome, LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
     },
 };
 
@@ -247,6 +247,9 @@ async fn apply(
     if op.kind == "playlist_create" {
         return apply_create_operation(database, account, op, request_id).await;
     }
+    if op.kind == "playlist_delete" {
+        return apply_delete_operation(database, account, op).await;
+    }
     if op.kind == "playlist_edit" {
         let id = op.entity_id.to_string();
         let result = match (
@@ -299,6 +302,34 @@ async fn apply(
         edit.rollback().await?;
     }
     playlist_receipt(database, account, op.op_id, &id, result).await
+}
+
+async fn apply_delete_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+) -> Result<Receipt, AuthFailure> {
+    let id = op.entity_id.to_string();
+    let result = match op.base_version {
+        Some(version) if version >= 0 && op.payload.is_empty() => {
+            apply_delete(database, account, &id, version).await
+        }
+        _ => Err(AuthFailure::Validation),
+    };
+    match result {
+        Ok((version, duplicate)) => Ok(Receipt {
+            op_id: op.op_id,
+            status: if duplicate {
+                Status::Duplicate
+            } else {
+                Status::Applied
+            },
+            version: Some(version),
+            code: None,
+            current: None,
+        }),
+        Err(error) => playlist_receipt(database, account, op.op_id, &id, Err(error)).await,
+    }
 }
 
 async fn playlist_receipt(

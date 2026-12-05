@@ -249,6 +249,54 @@ pub(crate) async fn apply_edit(
     Ok((playlist, false))
 }
 
+pub(crate) async fn apply_delete(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    id: &str,
+    base_version: i64,
+) -> Result<(i64, bool), AuthFailure> {
+    let (version, deleted_at): (i64, Option<i64>) =
+        sqlx::query_as("SELECT revision, deleted_at FROM playlists WHERE user_id = ? AND id = ?")
+            .bind(&account.user_id)
+            .bind(id)
+            .fetch_optional(&mut *database)
+            .await?
+            .ok_or(AuthFailure::PlaylistNotFound)?;
+    if deleted_at.is_some() {
+        return Ok((version, true));
+    }
+    if version != base_version {
+        return Err(AuthFailure::SyncConflict);
+    }
+    let revision = version.checked_add(1).ok_or(AuthFailure::Unavailable)?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let updated = sqlx::query(
+        "UPDATE playlists SET deleted_at = ?, revision = ?
+         WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL",
+    )
+    .bind(now)
+    .bind(revision)
+    .bind(&account.user_id)
+    .bind(id)
+    .bind(version)
+    .execute(&mut *database)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(AuthFailure::Unavailable);
+    }
+    sqlx::query(
+        "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, operation, created_at)
+         VALUES (?, 'personal', 'playlist', ?, ?, 'delete', ?)",
+    )
+    .bind(&account.user_id)
+    .bind(id)
+    .bind(revision)
+    .bind(now)
+    .execute(database)
+    .await?;
+    Ok((revision, false))
+}
+
 async fn create(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(library): State<Arc<Library>>,

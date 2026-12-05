@@ -21,6 +21,161 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn sync_deletes_playlist_once_and_publishes_private_tombstone() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let (_, peer) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let owner = owner["access_token"].as_str().unwrap();
+    let peer = peer["access_token"].as_str().unwrap();
+    sqlx::query("INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+                 SELECT ?, 'Bob', 'bob', password_hash, 'user', 'active', 1, 0, 0 FROM users")
+        .bind(Uuid::new_v4().to_string()).execute(&database).await.unwrap();
+    let (_, bob) = login(&router, "127.0.0.1:1234", "Bob", PASSWORD, Uuid::new_v4()).await;
+    let bob = bob["access_token"].as_str().unwrap();
+    let [id, item, recording] = std::array::from_fn(|_| Uuid::new_v4());
+    let input = json!({"id":id,"title":"Mix"});
+    assert_eq!(
+        playlist_post(&router, owner, Uuid::new_v4(), &input)
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let op = |seq, kind, version, payload| {
+        json!({"op_id":Uuid::new_v4(),"local_seq":seq,"kind":kind,
+               "entity_id":id,"base_version":version,"payload":payload})
+    };
+    let insert = json!({"operations":[op(1,"playlist_item",1,json!({"action":"insert","item_id":item,"recording_id":recording}))]});
+    let (_, inserted) = sync_push(&router, owner, &insert).await;
+    assert_eq!(inserted["receipts"][0]["version"], 2);
+    let feed = "/v1/sync/pull";
+    let (_, before) = protected(&router, Method::GET, feed, Some(peer)).await;
+    let after = format!("{feed}?cursor={}", before["next_cursor"].as_str().unwrap());
+    let delete = json!({"operations":[op(4,"playlist_delete",2,json!({}))]});
+    let (_, foreign) = sync_push(&router, bob, &delete).await;
+    assert_eq!(foreign["receipts"][0]["code"], "PLAYLIST_NOT_FOUND");
+    assert!(foreign["receipts"][0].get("version").is_none());
+    assert!(foreign["receipts"][0].get("current").is_none());
+    let invalid = json!({"operations":[op(2,"playlist_delete",2,json!({"title":"Unexpected"})),
+        op(3,"playlist_delete",1,json!({}))]});
+    let (_, results) = sync_push(&router, owner, &invalid).await;
+    assert_eq!(results["receipts"][0]["code"], "VALIDATION_FAILED");
+    assert_eq!(results["receipts"][1]["status"], "conflict");
+    assert_eq!(
+        results["receipts"][1]["current"],
+        inserted["receipts"][0]["current"]
+    );
+
+    sqlx::query(
+        "CREATE TRIGGER reject_delete_receipt BEFORE INSERT ON operation_receipts
+                 BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert_eq!(
+        sync_push(&router, owner, &delete).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let playlist = format!("/v1/me/playlists/{id}");
+    assert_eq!(
+        protected(&router, Method::GET, &playlist, Some(peer))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        protected(&router, Method::GET, &after, Some(peer)).await.1["items"],
+        json!([])
+    );
+    sqlx::query("DROP TRIGGER reject_delete_receipt")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (_, applied) = sync_push(&router, owner, &delete).await;
+    assert_eq!(applied["receipts"][0]["status"], "applied");
+    assert_eq!(applied["receipts"][0]["version"], 3);
+    assert!(applied["receipts"][0].get("current").is_none());
+    let (_, retry) = sync_push(&router, owner, &delete).await;
+    assert_eq!(retry["receipts"][0]["status"], "duplicate");
+    assert_eq!(retry["receipts"][0]["version"], 3);
+    let mut changed = delete.clone();
+    changed["operations"][0]["base_version"] = json!(1);
+    assert_eq!(
+        sync_push(&router, owner, &changed).await.1["receipts"][0]["code"],
+        "IDEMPOTENCY_MISMATCH"
+    );
+    let subsequent = json!({"operations":[op(1,"playlist_edit",2,json!({"title":"Rename"})),
+        op(2,"playlist_item",2,json!({"action":"remove","item_id":item})),
+        op(3,"playlist_create",0,json!({"title":"Mix"})),
+        op(4,"playlist_delete",2,json!({}))]});
+    let (_, results) = sync_push(&router, peer, &subsequent).await;
+    assert_eq!(results["receipts"][0]["code"], "PLAYLIST_NOT_FOUND");
+    assert_eq!(results["receipts"][1]["code"], "PLAYLIST_NOT_FOUND");
+    assert_eq!(results["receipts"][2]["status"], "conflict");
+    assert!(results["receipts"][2].get("current").is_none());
+    assert_eq!(results["receipts"][3]["status"], "duplicate");
+    assert_eq!(results["receipts"][3]["version"], 3);
+    assert_eq!(
+        protected(&router, Method::GET, &playlist, Some(peer))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, changes) = protected(&router, Method::GET, &after, Some(peer)).await;
+    let rows = changes["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["scope"], "personal");
+    assert_eq!(rows[0]["kind"], "playlist");
+    assert_eq!(rows[0]["entity_id"], json!(id));
+    assert_eq!(rows[0]["version"], 3);
+    assert_eq!(rows[0]["action"], "delete");
+    assert!(rows[0].get("payload").is_none());
+    assert_eq!(
+        protected(&router, Method::GET, feed, Some(bob)).await.1["items"],
+        json!([])
+    );
+    let (_, snapshot) = snapshot_post(&router, peer, Uuid::new_v4()).await;
+    let page = format!("/v1/sync/snapshots/{}", snapshot["id"].as_str().unwrap());
+    let (_, snapshot) = protected(&router, Method::GET, &page, Some(peer)).await;
+    let rows = snapshot["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["entity_id"], json!(recording));
+    let saved: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM playlist_items WHERE id = ?)")
+            .bind(item.to_string())
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert!(saved);
+}
+
+#[tokio::test]
 async fn sync_edits_playlist_metadata_with_revision_checks_and_retry() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
