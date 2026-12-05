@@ -839,7 +839,7 @@ export interface paths {
         put?: never;
         /**
          * Применение пакета изменений устройства
-         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает like, availability, playlist_create, playlist_edit, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
+         * @description Принимает до 100 операций в строго возрастающем порядке local_seq. Поддерживает like, availability, playlist_create, playlist_edit, preferences, listening_event и действия insert, move, remove для playlist_item. Для listening_event entity_id должен совпадать с payload.event_id, а base_version может отсутствовать или быть равен 0. Повтор события текущего устройства с тем же payload возвращает duplicate, изменённый payload с тем же event_id получает rejected с кодом IDEMPOTENCY_MISMATCH. Конфликт последовательности попытки даёт SYNC_CONFLICT без текущего объекта. playlist_create использует UUID плейлиста из entity_id и отсутствующий или нулевой base_version. Успешное создание возвращает исходную карточку плейлиста с ревизией 1. При занятом UUID конфликт возвращает карточку только для активного плейлиста владельца. playlist_edit изменяет переданные поля на текущей положительной base_version. Устаревшая ревизия возвращает конфликт с текущей карточкой, совпадающий patch на текущей ревизии возвращает duplicate. Для like поле payload.active задаёт состояние, а base_version задаёт исходную версию. Совпадающее состояние возвращает duplicate, изменение с устаревшей версией возвращает conflict с текущим состоянием. Вставка с устаревшей ревизией допустима после существующей активной позиции того же плейлиста. Вставка в начало, перемещение и удаление требуют текущую ревизию. Для move передаётся item_id и, при перемещении после другой позиции, after_item_id. Если запись для вставки, лайка, отчёта о доступности или события прослушивания отсутствует, операция получает rejected с кодом TRACK_NOT_FOUND. Для preferences entity_id равен UUID владельца. Отсутствующая base_version означает версию 1. Устаревшая версия даёт SYNC_CONFLICT, а подтверждение содержит текущие на момент операции настройки. Операции других видов получают rejected с кодом SYNC_OPERATION_UNSUPPORTED. Результаты возвращаются в порядке операций.
          */
         post: operations["pushSync"];
         delete?: never;
@@ -857,7 +857,7 @@ export interface paths {
         };
         /**
          * Чтение изменений после курсора
-         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
+         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. При include_preferences=true включаются настройки владельца с kind=preferences, его UUID в entity_id и объектом Preferences в payload. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
          */
         get: operations["pullSync"];
         put?: never;
@@ -1871,7 +1871,7 @@ export interface components {
             status: "applied" | "duplicate" | "conflict" | "rejected" | "blocked";
             version?: number;
             code?: string;
-            /** @description Карточка плейлиста, состояние лайка или отчёт о доступности на момент результата операции. Успешный playlist_delete и его повтор возвращают версию удаления без current. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует. */
+            /** @description Карточка плейлиста, состояние лайка, отчёт о доступности или настройки владельца на момент результата операции. Успешный playlist_delete и его повтор возвращают версию удаления без current. Для лайка версии 0 поле changed_at отсутствует. Для ещё не созданного отчёта current отсутствует. */
             current?: {
                 [key: string]: unknown;
             };
@@ -3632,6 +3632,7 @@ export interface operations {
                 limit?: number;
                 include_likes?: boolean;
                 include_availability?: boolean;
+                include_preferences?: boolean;
             };
             header?: never;
             path?: never;

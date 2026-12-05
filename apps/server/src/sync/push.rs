@@ -9,7 +9,7 @@ use super::availability::{self, Availability, Outcome};
 use super::listening;
 use super::*;
 use crate::{
-    auth::{now_ms, ActiveAccount},
+    auth::{now_ms, preferences, ActiveAccount},
     playlists::{
         apply_create, apply_delete, apply_edit, apply_item, apply_like, get_playlist,
         ItemOperation, LikeOutcome, LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
@@ -93,6 +93,7 @@ enum Current {
     Playlist(Playlist),
     Like(LikeState),
     Availability(Availability),
+    Preferences(preferences::Preferences),
 }
 
 impl Receipt {
@@ -105,6 +106,7 @@ impl Receipt {
                 Current::Playlist(playlist) => Some(playlist.revision),
                 Current::Like(like) => Some(like.version),
                 Current::Availability(_) => None,
+                Current::Preferences(preferences) => Some(preferences.version),
             }),
             current,
         }
@@ -186,11 +188,11 @@ async fn process(
         }
         let mut receipt: Receipt =
             serde_json::from_str(&result).map_err(|_| AuthFailure::Unavailable)?;
-        // A pre-journal server may have saved this receipt before it supported the event.
-        let listening_now_supported = op.kind == "listening_event"
+        // A prior server may have recorded the operation before it supported its kind.
+        let now_supported = matches!(op.kind.as_str(), "listening_event" | "preferences")
             && receipt.status == Status::Rejected
             && receipt.code.as_deref() == Some("SYNC_OPERATION_UNSUPPORTED");
-        if receipt.status != Status::Blocked && !listening_now_supported {
+        if receipt.status != Status::Blocked && !now_supported {
             if receipt.succeeded() {
                 receipt.status = Status::Duplicate;
             }
@@ -252,6 +254,9 @@ async fn apply(
     if op.kind == "listening_event" {
         return apply_listening_operation(database, account, op).await;
     }
+    if op.kind == "preferences" {
+        return apply_preferences_operation(database, account, op).await;
+    }
     if op.kind == "playlist_create" {
         return apply_create_operation(database, account, op, request_id).await;
     }
@@ -310,6 +315,34 @@ async fn apply(
         edit.rollback().await?;
     }
     playlist_receipt(database, account, op.op_id, &id, result).await
+}
+
+async fn apply_preferences_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+) -> Result<Receipt, AuthFailure> {
+    let patch = preferences::Patch::for_sync(op.base_version, op.payload);
+    let (Ok(patch), true) = (patch, op.entity_id.to_string() == account.user_id) else {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("VALIDATION_FAILED"),
+            None,
+        ));
+    };
+    let (preferences, outcome) = preferences::apply(database, &account.user_id, patch).await?;
+    let (status, code) = match outcome {
+        preferences::Outcome::Applied => (Status::Applied, None),
+        preferences::Outcome::Duplicate => (Status::Duplicate, None),
+        preferences::Outcome::Conflict => (Status::Conflict, Some("SYNC_CONFLICT")),
+    };
+    Ok(Receipt::new(
+        op.op_id,
+        status,
+        code,
+        Some(Current::Preferences(preferences)),
+    ))
 }
 
 async fn apply_listening_operation(

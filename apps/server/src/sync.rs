@@ -61,6 +61,8 @@ struct PullQuery {
     include_likes: bool,
     #[serde(default)]
     include_availability: bool,
+    #[serde(default)]
+    include_preferences: bool,
 }
 
 impl PageQuery {
@@ -141,6 +143,11 @@ async fn pull(
         query.include_likes,
         query.include_availability,
     );
+    let context = if query.include_preferences {
+        Cow::Owned(format!("preferences/{context}"))
+    } else {
+        context
+    };
     let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
         let cursor: Cursor = sync.decode(&cursor, context.as_bytes())?;
@@ -161,6 +168,7 @@ async fn pull(
          SELECT seq, scope, kind, entity_key, version, operation, payload
          FROM change_log WHERE audience_id = ?2 AND scope = 'personal' AND seq > ?1
            AND (?4 OR kind <> 'like') AND (?5 OR kind <> 'availability')
+           AND (?6 OR kind <> 'preferences')
          ORDER BY seq LIMIT ?3",
     )
     .bind(after)
@@ -168,6 +176,7 @@ async fn pull(
     .bind(i64::from(limit) + 1)
     .bind(query.include_likes)
     .bind(query.include_availability)
+    .bind(query.include_preferences)
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;

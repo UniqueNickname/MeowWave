@@ -7,11 +7,11 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
 
-use super::{idempotency_key, local_peer, login::AuthState, require_active, AuthFailure};
+use super::{idempotency_key, local_peer, login::AuthState, now_ms, require_active, AuthFailure};
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,7 +34,7 @@ struct Privacy {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Patch {
+pub(crate) struct Patch {
     version: i64,
     #[serde(default, deserialize_with = "present")]
     timezone: Option<String>,
@@ -42,6 +42,23 @@ pub(super) struct Patch {
     explicit_policy: Option<ExplicitPolicy>,
     #[serde(default, deserialize_with = "present")]
     privacy: Option<Privacy>,
+}
+
+impl Patch {
+    pub(crate) fn for_sync(
+        base_version: Option<i64>,
+        mut payload: Map<String, Value>,
+    ) -> Result<Self, AuthFailure> {
+        let version = base_version.unwrap_or(1);
+        if version < 0
+            || payload
+                .insert("version".into(), Value::from(version))
+                .is_some()
+        {
+            return Err(AuthFailure::Validation);
+        }
+        serde_json::from_value(Value::Object(payload)).map_err(|_| AuthFailure::Validation)
+    }
 }
 
 fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -60,12 +77,18 @@ struct Settings {
     explicit_policy: Option<ExplicitPolicy>,
 }
 
-#[derive(Serialize)]
-struct Preferences {
-    version: i64,
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Preferences {
+    pub(crate) version: i64,
     #[serde(flatten)]
     settings: Settings,
     privacy: Privacy,
+}
+
+pub(crate) enum Outcome {
+    Applied,
+    Duplicate,
+    Conflict,
 }
 
 async fn load(database: &mut SqliteConnection, user: &str) -> Result<Preferences, AuthFailure> {
@@ -134,32 +157,9 @@ pub(super) async fn patch(
         return Ok(response(body));
     }
 
-    let mut current = load(&mut transaction, &account.user_id).await?;
-    if current.version != input.version {
+    let (current, outcome) = apply(&mut transaction, &account.user_id, input).await?;
+    if matches!(outcome, Outcome::Conflict) {
         return Err(AuthFailure::SyncConflict);
-    }
-    let merged = Settings {
-        timezone: input.timezone.or_else(|| current.settings.timezone.clone()),
-        explicit_policy: input.explicit_policy.or(current.settings.explicit_policy),
-    };
-    if merged != current.settings {
-        current.version = current
-            .version
-            .checked_add(1)
-            .ok_or(AuthFailure::Unavailable)?;
-        let data = serde_json::to_string(&merged).map_err(|_| AuthFailure::Unavailable)?;
-        sqlx::query(
-            "INSERT INTO preferences (user_id, data, privacy, version)
-             VALUES (?, ?, json_object('history_visibility', 'private'), ?)
-             ON CONFLICT(user_id) DO UPDATE SET data = json_patch(data, excluded.data),
-               privacy = json_patch(privacy, excluded.privacy), version = excluded.version",
-        )
-        .bind(&account.user_id)
-        .bind(data)
-        .bind(current.version)
-        .execute(&mut *transaction)
-        .await?;
-        current.settings = merged;
     }
     let body = serde_json::to_string(&current).map_err(|_| AuthFailure::Unavailable)?;
     sqlx::query(
@@ -175,4 +175,51 @@ pub(super) async fn patch(
     .await?;
     transaction.commit().await?;
     Ok(response(current))
+}
+
+pub(crate) async fn apply(
+    database: &mut SqliteConnection,
+    user: &str,
+    input: Patch,
+) -> Result<(Preferences, Outcome), AuthFailure> {
+    let mut current = load(database, user).await?;
+    if current.version != input.version {
+        return Ok((current, Outcome::Conflict));
+    }
+    let merged = Settings {
+        timezone: input.timezone.or_else(|| current.settings.timezone.clone()),
+        explicit_policy: input.explicit_policy.or(current.settings.explicit_policy),
+    };
+    if merged == current.settings {
+        return Ok((current, Outcome::Duplicate));
+    }
+    current.version = current
+        .version
+        .checked_add(1)
+        .ok_or(AuthFailure::Unavailable)?;
+    current.settings = merged;
+    let data = serde_json::to_string(&current.settings).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query(
+        "INSERT INTO preferences (user_id, data, privacy, version)
+         VALUES (?, ?, json_object('history_visibility', 'private'), ?)
+         ON CONFLICT(user_id) DO UPDATE SET data = json_patch(data, excluded.data),
+           privacy = json_patch(privacy, excluded.privacy), version = excluded.version",
+    )
+    .bind(user)
+    .bind(data)
+    .bind(current.version)
+    .execute(&mut *database)
+    .await?;
+    let body = serde_json::to_string(&current).map_err(|_| AuthFailure::Unavailable)?;
+    sqlx::query(
+        "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
+         VALUES (?1, 'personal', 'preferences', ?1, ?2, ?3, 'upsert', ?4)",
+    )
+    .bind(user)
+    .bind(current.version)
+    .bind(body)
+    .bind(now_ms().ok_or(AuthFailure::Unavailable)?)
+    .execute(database)
+    .await?;
+    Ok((current, Outcome::Applied))
 }
