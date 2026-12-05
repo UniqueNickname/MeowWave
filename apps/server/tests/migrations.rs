@@ -2,6 +2,77 @@ use meowwave_server::{open_database, sqlite_options};
 use sqlx::{Connection, SqliteConnection};
 
 #[tokio::test]
+async fn playback_attempt_migration_projects_existing_events_across_pages() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(17, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users VALUES ('owner', 'Owner', 'owner', 'fixture', 'user', 'active', 1, 0, 0);
+         INSERT INTO devices (id,user_id,name,platform,last_seen) VALUES ('device','owner','Test','windows',0);
+         INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+             VALUES ('00000000-0000-4000-8000-000000000001','Track','track','original',0,1);
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 251),
+         events AS (
+             SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS event_id,
+                    '00000000-0000-4000-8000-000000000002' AS attempt,
+                    '00000000-0000-4000-8000-000000000001' AS recording
+             FROM n
+         )
+         INSERT INTO listening_events
+         SELECT 'device', event_id, 'owner', attempt, recording, i,
+                (1767225600 + i) * 1000, (1767225600 + i) * 1000,
+                json_object('event_id', event_id, 'attempt_id', attempt, 'recording_id', recording,
+                    'seq', i, 'kind', CASE i WHEN 1 THEN 'start' WHEN 251 THEN 'finish' ELSE 'checkpoint' END,
+                    'occurred_at', strftime('%Y-%m-%dT%H:%M:%SZ', 1767225600 + i, 'unixepoch'),
+                    'played_ms', i * 1000, 'position_ms', i * 1000, 'duration_ms', 300000,
+                    'ranges', json_array(json_object('start_ms', 0, 'end_ms', i * 1000)),
+                    'speed', 1, 'context', json_object('kind', 'track'))
+         FROM events;",
+    ).execute(&mut previous).await.unwrap();
+    sqlx::migrate!().run_to(18, &mut previous).await.unwrap();
+    sqlx::query(
+        "CREATE TRIGGER reject_last_event BEFORE INSERT ON playback_attempts
+                 WHEN NEW.listened_ms = 251000 BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    assert!(open_database(&path).await.is_err());
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM listening_events), (SELECT count(*) FROM playback_attempts)",
+    )
+    .fetch_one(&mut previous)
+    .await
+    .unwrap();
+    assert_eq!(counts, (251, 0));
+    sqlx::query("DROP TRIGGER reject_last_event")
+        .execute(&mut previous)
+        .await
+        .unwrap();
+    previous.close().await.unwrap();
+
+    for _ in 0..2 {
+        let database = open_database(&path).await.unwrap();
+        let attempts: Vec<(i64, i64, i64, String, bool)> = sqlx::query_as(
+            "SELECT listened_ms, unique_ms, ended_at - started_at, terminal, full FROM playback_attempts",
+        ).fetch_all(&database).await.unwrap();
+        assert_eq!(
+            attempts,
+            [(251_000, 251_000, 250_000, "finish".to_owned(), true)]
+        );
+        database.close().await;
+    }
+}
+
+#[tokio::test]
 async fn availability_scope_migration_preserves_like_snapshots() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("meowwave.sqlite");

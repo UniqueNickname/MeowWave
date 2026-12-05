@@ -5,6 +5,9 @@ use uuid::Uuid;
 
 use crate::auth::{now_ms, ActiveAccount, AuthFailure};
 
+mod projection;
+pub(crate) use projection::backfill_playback_attempts;
+
 const MAX_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const CLOCK_TOLERANCE_MS: i64 = 5_000;
 
@@ -43,11 +46,14 @@ enum Kind {
 }
 
 impl Kind {
-    fn terminal(&self) -> bool {
-        matches!(
-            self,
-            Self::Skip | Self::Finish | Self::Interrupted | Self::Error
-        )
+    fn terminal_code(&self) -> Option<&'static str> {
+        match self {
+            Self::Skip => Some("skip"),
+            Self::Finish => Some("finish"),
+            Self::Interrupted => Some("interrupted"),
+            Self::Error => Some("error"),
+            _ => None,
+        }
     }
 }
 
@@ -73,7 +79,7 @@ enum ContextKind {
     Queue,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Range {
     start_ms: i64,
@@ -185,7 +191,7 @@ pub(super) async fn apply(
             )
         } else {
             (
-                event.kind.terminal(),
+                event.kind.terminal_code().is_some(),
                 neighbor.played_ms - event.played_ms,
                 neighbor.wall_at - wall_at,
             )
@@ -213,7 +219,15 @@ pub(super) async fn apply(
     .bind(wall_at)
     .bind(now_ms().ok_or(AuthFailure::Unavailable)?)
     .bind(payload)
-    .execute(database)
+    .execute(&mut *database)
+    .await?;
+    projection::apply(
+        database,
+        &account.user_id,
+        &account.device_id,
+        &event,
+        wall_at,
+    )
     .await?;
     Ok(false)
 }

@@ -21,6 +21,139 @@ use uuid::Uuid;
 const PASSWORD: &str = "a synthetic account password";
 
 #[tokio::test]
+async fn listening_attempt_converges_after_seek_replay_and_late_events() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let [recording, attempt, replay_of] = std::array::from_fn(|_| Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+                 VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(recording.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let event = |local_seq, seq, kind, seconds, played_ms, ranges| {
+        let event_id = Uuid::new_v4();
+        json!({"op_id":event_id,"local_seq":local_seq,"kind":"listening_event","entity_id":event_id,
+            "payload":{"event_id":event_id,"attempt_id":attempt,"seq":seq,"recording_id":recording,
+                "kind":kind,"occurred_at":format!("2026-01-01T00:{:02}:{:02}Z",seconds / 60,seconds % 60),
+                "played_ms":played_ms,"position_ms":0,"speed":1,"context":{"kind":"track"},"ranges":ranges}})
+    };
+    let finish = event(
+        1,
+        4,
+        "finish",
+        65,
+        55_000,
+        json!([{"start_ms":85_000,"end_ms":95_000}]),
+    );
+    let (status, response) =
+        sync_push(&router, token, &json!({"operations":[finish.clone()]})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["receipts"][0]["status"], "applied");
+    let read = "SELECT listened_ms, unique_ms, duration_ms, coverage, terminal, qualified, quick_skip, full
+                FROM playback_attempts WHERE device_id = ? AND attempt_id = ?";
+    let load = || {
+        sqlx::query(read)
+            .bind(device.to_string())
+            .bind(attempt.to_string())
+            .fetch_one(&database)
+    };
+    use sqlx::Row;
+    let projected = load().await.unwrap();
+    assert_eq!(projected.get::<i64, _>("listened_ms"), 55_000);
+    assert_eq!(projected.get::<Option<f64>, _>("coverage"), None);
+
+    let mut pause = event(
+        2,
+        2,
+        "pause",
+        30,
+        30_000,
+        json!([{"start_ms":0,"end_ms":30_000}]),
+    );
+    pause["payload"]["duration_ms"] = json!(100_000);
+    let mut start = event(3, 1, "start", 0, 0, json!([]));
+    start["payload"]["replay_of"] = json!(replay_of);
+    start["payload"]["duration_ms"] = json!(99_000);
+    let checkpoint = event(
+        4,
+        3,
+        "checkpoint",
+        55,
+        45_000,
+        json!([{"start_ms":10_000,"end_ms":25_000}]),
+    );
+    let mut duplicate = finish;
+    duplicate["local_seq"] = json!(5);
+    duplicate["op_id"] = json!(Uuid::new_v4());
+    let (_, response) = sync_push(
+        &router,
+        token,
+        &json!({"operations":[pause,start,checkpoint,duplicate]}),
+    )
+    .await;
+    let receipts: Vec<_> = response["receipts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|receipt| receipt["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(receipts, ["applied", "applied", "applied", "duplicate"]);
+
+    let projected = load().await.unwrap();
+    assert_eq!(projected.get::<i64, _>("listened_ms"), 55_000);
+    assert_eq!(projected.get::<i64, _>("unique_ms"), 40_000);
+    assert_eq!(projected.get::<i64, _>("duration_ms"), 100_000);
+    assert_eq!(projected.get::<f64, _>("coverage"), 0.4);
+    assert_eq!(projected.get::<String, _>("terminal"), "finish");
+    assert!(projected.get::<bool, _>("qualified"));
+    assert!(!projected.get::<bool, _>("quick_skip"));
+    assert!(!projected.get::<bool, _>("full"));
+    let metadata: (String, i64, i64, String, String) = sqlx::query_as(
+        "SELECT user_id, started_at, ended_at, replay_of, union_ranges FROM playback_attempts",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(metadata.0, owner["user"]["id"].as_str().unwrap());
+    assert_eq!(metadata.2 - metadata.1, 65_000);
+    assert_eq!(metadata.3, replay_of.to_string());
+    assert_eq!(
+        serde_json::from_str::<Value>(&metadata.4).unwrap(),
+        json!([{"start_ms":0,"end_ms":30_000},{"start_ms":85_000,"end_ms":95_000}])
+    );
+    for (kind, played, expected_flags) in [
+        ("skip", 10_000, (false, true, false)),
+        ("error", 90_000, (true, false, false)),
+        ("finish", 90_000, (true, false, true)),
+    ] {
+        let next_attempt = Uuid::new_v4();
+        let mut operation = event(
+            6,
+            1,
+            kind,
+            100,
+            played,
+            json!([{"start_ms":0,"end_ms":played}]),
+        );
+        operation["payload"]["attempt_id"] = json!(next_attempt);
+        operation["payload"]["duration_ms"] = json!(100_000);
+        let (_, response) = sync_push(&router, token, &json!({"operations":[operation]})).await;
+        assert_eq!(response["receipts"][0]["status"], "applied");
+        let flags: (bool, bool, bool) = sqlx::query_as(
+            "SELECT qualified, quick_skip, full FROM playback_attempts WHERE device_id = ? AND attempt_id = ?",
+        ).bind(device.to_string()).bind(next_attempt.to_string()).fetch_one(&database).await.unwrap();
+        assert_eq!(flags, expected_flags);
+    }
+}
+
+#[tokio::test]
 async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
@@ -59,6 +192,11 @@ async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
         sync_push(&router, token, &initial_batch).await.0,
         StatusCode::SERVICE_UNAVAILABLE
     );
+    let attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_attempts")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(attempts, 0);
     sqlx::query("DROP TRIGGER reject_receipt")
         .execute(&database)
         .await
@@ -73,7 +211,8 @@ async fn sync_listening_event_is_immutable_private_and_safe_to_retry() {
     assert_eq!(replay["receipts"][0]["status"], "duplicate");
     // Keep the original operation digest while reconstructing a pre-journal receipt.
     sqlx::raw_sql(
-        "DELETE FROM listening_events;
+        "DELETE FROM playback_attempts;
+         DELETE FROM listening_events;
          UPDATE operation_receipts SET succeeded = 0, result = json_object(
              'op_id', op_id, 'status', 'rejected', 'code', 'SYNC_OPERATION_UNSUPPORTED'
          );",

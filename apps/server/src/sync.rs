@@ -20,6 +20,8 @@ mod listening;
 mod push;
 mod snapshots;
 
+pub(crate) use listening::backfill_playback_attempts;
+
 struct SyncState {
     database: SqlitePool,
     cursor: XChaCha20Poly1305,
