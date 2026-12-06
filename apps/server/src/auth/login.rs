@@ -32,6 +32,7 @@ use super::{
     invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
+    password::change_password,
     preferences,
     rate_limit::LoginAttempts,
     refresh::refresh,
@@ -102,6 +103,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
+        .route("/v1/auth/password", post(change_password))
         .route("/v1/me", get(current_user))
         .route(
             "/v1/me/preferences",

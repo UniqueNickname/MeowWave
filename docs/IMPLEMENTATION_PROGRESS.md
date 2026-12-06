@@ -8,7 +8,8 @@
 - Этап 4 (личные коллекции): сохранение альбомов и подписки на исполнителей — миграция 0027 `saved_collections`, эндпоинты `GET/PUT /v1/me/albums*` и `GET/PUT /v1/me/artists*`, офлайн-виды `save_album`/`follow_artist`; тесты `tests/me_collections.rs`.
 - Этап 4 (поиск): вариант `release` в `/v1/catalog/search` — миграция 0028 `release_search` пересобирает подсистему FTS (документы вида `release`, вьюхи форм/зависимостей, триггеры релизов, групп и треков, бэкфилл); карточка результата содержит полный объект релиза; тест `search_returns_release_cards_for_group_names_credits_and_aliases` в `tests/catalog_releases.rs`.
 - Этап 4 (недавнее прослушивание): `GET /v1/me/listening/recent` — чтение `playback_attempts` c группировкой по сущности контекста запуска (`recent.rs`, курсор привязан к аккаунту, эпохе и ревизии истории); контексты без идентификатора (`wave`, `queue`, `radio` без id) не отдаются; тесты `tests/listening_recent.rs`. Миграция не потребовалась.
-- Проверки: `cargo clippy -p meowwave-server --all-targets -- -D warnings` — чисто; `cargo test -p meowwave-server` — зелёные (77 тестов).
+- Этап 4 (авторизация): `POST /v1/auth/password` — смена пароля с проверкой текущего (`auth/password.rs`), Argon2id, политика 12–128, статус `must_change_password` допускает маршрут и снимается, сессии сохраняются, запись `password_change` в аудит; тесты `tests/password_change.rs`. Миграция не потребовалась.
+- Проверки: `cargo clippy -p meowwave-server --all-targets -- -D warnings` — чисто; `cargo test -p meowwave-server` — зелёные (79 тестов).
 
 ## Результаты проверок
 
@@ -24,4 +25,4 @@
 
 ## Следующий шаг
 
-- `/v1/auth/password` (смена пароля владельцем), админ-срезы (`/v1/admin/users*` — часть уже есть), рекомендации (`/v1/me/recommendations/*` на таблицах вкуса 0023–0024).
+- Админ-срезы: `/v1/admin/users*` (список/создание/правки/сброс пароля/устройства), `/v1/admin/status`; затем рекомендации (`/v1/me/recommendations/*` на таблицах вкуса 0023–0024).

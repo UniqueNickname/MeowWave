@@ -26,7 +26,7 @@
 | `POST /v1/auth/register` | bootstrap | Регистрация по одноразовому приглашению | `Register` → 201 `Session` |
 | `POST /v1/auth/refresh` | bootstrap | Ротация токена устройства | `Refresh` → 200 `Session` |
 | `POST /v1/auth/logout` | user | Отзыв текущей сессии | — → 204 |
-| `POST /v1/auth/password` | user | Смена пароля | `PasswordChange` → 204 |
+| `POST /v1/auth/password` | user | Смена пароля с проверкой текущего; статус обязательной смены снимается, сессии сохраняются | `PasswordChange` → 204 |
 | `GET /v1/me` | user | Текущий аккаунт | — → 200 `User` |
 | `GET /v1/me/devices` | user | Устройства аккаунта | — → 200 `Device` (страница) |
 | `DELETE /v1/me/devices/{device_id}` | user | Отзыв устройства | — → 204 |
