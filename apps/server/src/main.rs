@@ -7,7 +7,9 @@ use std::{
 
 use meowwave_server::{
     auth::{auth_router, bootstrap_admin},
-    health_router, open_database, run_snapshot_jobs, run_taste_refresh,
+    health_router, open_database,
+    restore::apply_pending_restore,
+    run_snapshot_jobs, run_taste_refresh,
 };
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -53,6 +55,18 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
         Err(env::VarError::NotPresent) => SocketAddr::from(([127, 0, 0, 1], 8787)),
         Err(_) => return Err("Invalid MEOWWAVE_BIND address".into()),
     };
+
+    // Подтверждённое восстановление БД исполняется до занимания порта: до
+    // запуска транспорта нет слушателя и соединений к базе — это и есть окно
+    // maintenance (ADMIN.md). Ошибка не отменяет запуск: откат уже выполнен,
+    // задача db_restore останется в очереди с новой попыткой.
+    if database_path.exists() {
+        match apply_pending_restore(database_path).await {
+            Ok(true) => println!("Applied the committed database restore before start."),
+            Ok(false) => {}
+            Err(error) => eprintln!("Startup restore check failed: {error}"),
+        }
+    }
 
     let database = open_database(database_path)
         .await

@@ -17,6 +17,7 @@ mod collection;
 mod database;
 mod playlists;
 mod recommendations;
+pub mod restore;
 mod scheduler;
 mod sync;
 pub use database::{open_database, sqlite_options};
