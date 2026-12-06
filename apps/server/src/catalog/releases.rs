@@ -1,0 +1,356 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{
+        rejection::{PathRejection, QueryRejection},
+        ConnectInfo, Path, Query, State,
+    },
+    http::{header, HeaderMap},
+    response::{IntoResponse, Response},
+    Json,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::QueryBuilder;
+use uuid::Uuid;
+
+use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
+
+use super::{Artist, Catalog, RecordingRow, Track, TrackPage, SELECT_PLACED_TRACK};
+
+const SELECT_RELEASE: &str = "
+    SELECT r.id, r.group_id, r.title, r.release_date, r.date_precision, r.cover_ref, g.type,
+           (
+               SELECT json_group_array(json_object(
+                   'id', a.id,
+                   'name', a.name,
+                   'country', a.country,
+                   'alias_names', json((
+                       SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
+                       FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
+                   ))
+               ) ORDER BY a.first_position)
+               FROM (
+                   SELECT artist.id, artist.name, artist.country,
+                          min(rt.disc * 1000000 + rt.position * 1000 + c.position)
+                              AS first_position
+                   FROM release_tracks rt
+                   JOIN recording_credits c ON c.recording_id = rt.recording_id
+                   JOIN artists artist ON artist.id = c.artist_id
+                   WHERE rt.release_id = r.id
+                   GROUP BY artist.id, artist.name, artist.country
+               ) a
+           ) AS artists
+    FROM releases r
+    JOIN release_groups g ON g.id = r.group_id";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PageQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
+}
+
+fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
+    let limit = query.limit.unwrap_or(50);
+    if !(1..=250).contains(&limit) {
+        return Err(AuthFailure::Validation);
+    }
+    Ok(limit)
+}
+
+fn decode_cursor(
+    catalog: &Catalog,
+    cursor: Option<String>,
+    context: &str,
+) -> Result<Option<serde_json::Value>, AuthFailure> {
+    let Some(cursor) = cursor else {
+        return Ok(None);
+    };
+    if cursor.len() > 4096 {
+        return Err(AuthFailure::Validation);
+    }
+    let sealed = URL_SAFE_NO_PAD
+        .decode(cursor)
+        .map_err(|_| AuthFailure::Validation)?;
+    open_sealed(&catalog.cursor_cipher, &sealed, context.as_bytes())
+        .map(Some)
+        .map_err(|_| AuthFailure::Validation)
+}
+
+fn encode_cursor(
+    catalog: &Catalog,
+    value: serde_json::Value,
+    context: &str,
+) -> Result<String, AuthFailure> {
+    Ok(URL_SAFE_NO_PAD.encode(seal(&catalog.cursor_cipher, &value, context.as_bytes())?))
+}
+
+#[derive(sqlx::FromRow)]
+struct ReleaseRow {
+    id: String,
+    group_id: String,
+    title: String,
+    release_date: Option<String>,
+    date_precision: String,
+    cover_ref: Option<String>,
+    r#type: String,
+    artists: String,
+}
+
+#[derive(Serialize)]
+struct Release {
+    id: Uuid,
+    group_id: Uuid,
+    title: String,
+    artists: Vec<Artist>,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_date: Option<String>,
+    date_precision: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_ref: Option<String>,
+}
+
+impl TryFrom<ReleaseRow> for Release {
+    type Error = AuthFailure;
+
+    fn try_from(row: ReleaseRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: Uuid::parse_str(&row.id).map_err(|_| AuthFailure::Unavailable)?,
+            group_id: Uuid::parse_str(&row.group_id).map_err(|_| AuthFailure::Unavailable)?,
+            title: row.title,
+            artists: serde_json::from_str(&row.artists).map_err(|_| AuthFailure::Unavailable)?,
+            kind: row.r#type,
+            release_date: row.release_date,
+            date_precision: row.date_precision,
+            cover_ref: row.cover_ref,
+        })
+    }
+}
+
+#[derive(Serialize)]
+struct ReleasePage {
+    items: Vec<Release>,
+    has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PlacementRow {
+    disc: i64,
+    position: i64,
+    #[sqlx(flatten)]
+    recording: RecordingRow,
+}
+
+pub(super) async fn get_artist(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(artist_id) = path.map_err(|_| AuthFailure::Validation)?;
+
+    let mut transaction = catalog.database.begin().await?;
+    require_active(&mut *transaction, &headers).await?;
+    let row: Option<(String, String, Option<String>, String)> = sqlx::query_as(
+        "SELECT a.id, a.name, a.country,
+                (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
+                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id)
+         FROM artists a WHERE a.id = ?",
+    )
+    .bind(artist_id.to_string())
+    .fetch_optional(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    let artist = row
+        .map(
+            |(id, name, country, alias_names)| -> Result<Artist, AuthFailure> {
+                Ok(Artist {
+                    id: Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
+                    name,
+                    country,
+                    alias_names: serde_json::from_str(&alias_names)
+                        .map_err(|_| AuthFailure::Unavailable)?,
+                })
+            },
+        )
+        .transpose()?
+        .ok_or(AuthFailure::ArtistNotFound)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(artist)).into_response())
+}
+
+pub(super) async fn list_artist_releases(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(artist_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let limit = page_limit(&query)?;
+
+    let mut transaction = catalog.database.begin().await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let known: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM artists WHERE id = ?)")
+        .bind(artist_id.to_string())
+        .fetch_one(&mut *transaction)
+        .await?;
+    if known == 0 {
+        return Err(AuthFailure::ArtistNotFound);
+    }
+    let context = format!("artist-releases/{artist_id}/{}", account.user_id);
+    let mut select = QueryBuilder::new(SELECT_RELEASE);
+    select.push(
+        " WHERE EXISTS (
+             SELECT 1 FROM release_tracks rt
+             JOIN recording_credits c ON c.recording_id = rt.recording_id
+             WHERE rt.release_id = r.id AND c.artist_id = ",
+    );
+    select.push_bind(artist_id.to_string()).push(")");
+    if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {
+        let after: Uuid = serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
+        select.push(
+            " AND (g.sort_key, g.id, r.release_date IS NULL, coalesce(r.release_date, ''), r.id) > (
+                 SELECT g2.sort_key, g2.id, r2.release_date IS NULL, coalesce(r2.release_date, ''), r2.id
+                 FROM releases r2 JOIN release_groups g2 ON g2.id = r2.group_id WHERE r2.id = ",
+        );
+        select.push_bind(after.to_string()).push(")");
+    }
+    select
+        .push(
+            " ORDER BY g.sort_key, g.id, r.release_date IS NULL, coalesce(r.release_date, ''), r.id LIMIT ",
+        )
+        .push_bind(i64::from(limit) + 1);
+    let mut rows = select
+        .build_query_as::<ReleaseRow>()
+        .fetch_all(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+
+    let has_more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let items = rows
+        .into_iter()
+        .map(Release::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let next_cursor = if has_more {
+        let id = items.last().ok_or(AuthFailure::Unavailable)?.id;
+        Some(encode_cursor(&catalog, json!(id), &context)?)
+    } else {
+        None
+    };
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(ReleasePage {
+            items,
+            has_more,
+            next_cursor,
+        }),
+    )
+        .into_response())
+}
+
+pub(super) async fn get_release(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(release_id) = path.map_err(|_| AuthFailure::Validation)?;
+
+    let mut transaction = catalog.database.begin().await?;
+    require_active(&mut *transaction, &headers).await?;
+    let row = QueryBuilder::new(SELECT_RELEASE)
+        .push(" WHERE r.id = ")
+        .push_bind(release_id.to_string())
+        .build_query_as::<ReleaseRow>()
+        .fetch_optional(&mut *transaction)
+        .await?;
+    let release = row
+        .map(Release::try_from)
+        .transpose()?
+        .ok_or(AuthFailure::ReleaseNotFound)?;
+    transaction.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
+}
+
+pub(super) async fn list_release_recordings(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(release_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let limit = page_limit(&query)?;
+
+    let mut transaction = catalog.database.begin().await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let known: i64 = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM releases WHERE id = ?)")
+        .bind(release_id.to_string())
+        .fetch_one(&mut *transaction)
+        .await?;
+    if known == 0 {
+        return Err(AuthFailure::ReleaseNotFound);
+    }
+    let context = format!("release-recordings/{release_id}/{}", account.user_id);
+    let mut select = QueryBuilder::new(SELECT_PLACED_TRACK);
+    select
+        .push(" JOIN release_tracks rt ON rt.recording_id = r.id WHERE rt.release_id = ")
+        .push_bind(release_id.to_string())
+        .push(" AND r.merged_to IS NULL");
+    if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {
+        let [disc, position]: [i64; 2] =
+            serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
+        select
+            .push(" AND (rt.disc, rt.position) > (")
+            .push_bind(disc)
+            .push(", ")
+            .push_bind(position)
+            .push(")");
+    }
+    select
+        .push(" ORDER BY rt.disc, rt.position LIMIT ")
+        .push_bind(i64::from(limit) + 1);
+    let mut rows = select
+        .build_query_as::<PlacementRow>()
+        .fetch_all(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+
+    let has_more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let tail = rows
+        .last()
+        .map(|row| json!([row.disc, row.position]))
+        .ok_or(AuthFailure::Unavailable);
+    let items = rows
+        .into_iter()
+        .map(|row| Track::try_from(row.recording))
+        .collect::<Result<Vec<_>, _>>()?;
+    let next_cursor = if has_more {
+        Some(encode_cursor(&catalog, tail?, &context)?)
+    } else {
+        None
+    };
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(TrackPage {
+            items,
+            has_more,
+            next_cursor,
+        }),
+    )
+        .into_response())
+}
