@@ -28,7 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    admin,
+    admin, admin_jobs,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
@@ -53,6 +53,7 @@ pub(super) struct AuthState {
     pub(super) device_cursor: XChaCha20Poly1305,
     pub(super) admin_users_cursor: XChaCha20Poly1305,
     pub(super) admin_devices_cursor: XChaCha20Poly1305,
+    pub(super) admin_jobs_cursor: XChaCha20Poly1305,
     pub(super) admin_receipt_cipher: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
@@ -97,6 +98,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let recommendations = crate::recommendations::router(database.clone(), recommendation_cursor);
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
+    let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;
     let admin_receipt_cipher = grant.receipt_cipher(b"meowwave/admin-action-receipt/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
@@ -139,6 +141,15 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             "/v1/admin/users/{user_id}/devices/{device_id}",
             delete(admin::revoke_device),
         )
+        .route(
+            "/v1/admin/jobs",
+            get(admin_jobs::list_jobs).post(admin_jobs::create_job),
+        )
+        .route("/v1/admin/jobs/{job_id}/retry", post(admin_jobs::retry_job))
+        .route(
+            "/v1/admin/schedule",
+            get(admin_jobs::get_schedule).put(admin_jobs::update_schedule),
+        )
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
@@ -148,6 +159,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             device_cursor,
             admin_users_cursor,
             admin_devices_cursor,
+            admin_jobs_cursor,
             admin_receipt_cipher,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
@@ -219,6 +231,7 @@ pub(crate) enum AuthFailure {
     PlaylistNotFound,
     RecommendationNotFound,
     RecommendationStreamNotFound,
+    JobNotFound,
     SnapshotNotFound,
     SnapshotTooLarge,
     Conflict,
@@ -259,6 +272,7 @@ impl IntoResponse for AuthFailure {
                 "RECOMMENDATION_STREAM_NOT_FOUND",
                 None,
             ),
+            Self::JobNotFound => (StatusCode::NOT_FOUND, "JOB_NOT_FOUND", None),
             Self::SnapshotNotFound => (StatusCode::NOT_FOUND, "SNAPSHOT_NOT_FOUND", None),
             Self::SnapshotTooLarge => (StatusCode::CONFLICT, "SNAPSHOT_TOO_LARGE", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),

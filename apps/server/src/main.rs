@@ -7,7 +7,7 @@ use std::{
 
 use meowwave_server::{
     auth::{auth_router, bootstrap_admin},
-    health_router, open_database, run_taste_refresh,
+    health_router, open_database, run_snapshot_jobs, run_taste_refresh,
 };
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -65,6 +65,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let app = health_router(database.clone()).merge(auth);
     let listener = TcpListener::bind(bind).await?;
     let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
+    let snapshot_jobs = tokio::spawn(run_snapshot_jobs(database.clone()));
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(
         listener,
@@ -73,7 +74,9 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     .with_graceful_shutdown(shutdown_signal())
     .await;
     taste_refresh.abort();
+    snapshot_jobs.abort();
     let _ = taste_refresh.await;
+    let _ = snapshot_jobs.await;
     database.close().await;
     result?;
     Ok(())

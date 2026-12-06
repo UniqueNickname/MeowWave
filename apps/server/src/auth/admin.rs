@@ -110,7 +110,7 @@ struct DeviceRow {
     revoked_at: Option<i64>,
 }
 
-async fn require_admin<'e>(
+pub(super) async fn require_admin<'e>(
     database: impl SqliteExecutor<'e>,
     headers: &HeaderMap,
 ) -> Result<(String, String), AuthFailure> {
@@ -122,7 +122,7 @@ async fn require_admin<'e>(
     Ok((session.user.id, session.device_id))
 }
 
-fn digest_of(action: &str, target: &str, body: &Value) -> Result<Vec<u8>, AuthFailure> {
+pub(super) fn digest_of(action: &str, target: &str, body: &Value) -> Result<Vec<u8>, AuthFailure> {
     let canonical = serde_json::to_vec(&json!(
         { "action": action, "target": target, "body": body }
     ))
@@ -131,7 +131,7 @@ fn digest_of(action: &str, target: &str, body: &Value) -> Result<Vec<u8>, AuthFa
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn replay_guard(
+pub(super) async fn replay_guard(
     state: &AuthState,
     transaction: &mut Transaction<'_, Sqlite>,
     actor: &str,
@@ -182,7 +182,7 @@ async fn replay_guard(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn save_receipt(
+pub(super) async fn save_receipt(
     state: &AuthState,
     transaction: &mut Transaction<'_, Sqlite>,
     actor: &str,
@@ -216,7 +216,7 @@ async fn save_receipt(
     Ok(())
 }
 
-async fn audit(
+pub(super) async fn audit(
     transaction: &mut Transaction<'_, Sqlite>,
     actor: &str,
     action: &str,
@@ -241,14 +241,14 @@ async fn audit(
     Ok(())
 }
 
-fn respond(status: StatusCode, body: Option<Value>) -> Response {
+pub(super) fn respond(status: StatusCode, body: Option<Value>) -> Response {
     match body {
         Some(body) => (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response(),
         None => (status, [(header::CACHE_CONTROL, "no-store")]).into_response(),
     }
 }
 
-fn parse_page(
+pub(super) fn parse_page(
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<(u16, Option<String>), AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
@@ -259,7 +259,7 @@ fn parse_page(
     Ok((limit, query.cursor))
 }
 
-async fn decode_cursor(
+pub(super) async fn decode_cursor(
     cipher: &XChaCha20Poly1305,
     cursor: Option<String>,
     context: &[u8],
