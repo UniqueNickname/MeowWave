@@ -43,9 +43,14 @@
 | listening_credit_revision | singleton I PK, revision I | Триггеры продвигают ревизию при изменении связей recording_credits. Ревизия входит в область курсора статистики по исполнителям. |
 | taste_like_revisions | user_id U PK→users, revision I | Триггеры продвигают ревизию при изменении активных лайков. Миграция учитывает уже сохранённые активные лайки. |
 | taste_profiles | user_id U PK→users, version I, source_watermark I, credit_revision I, config_version S, profile J, updated_at T, valid_until T | Снимок владельца обновляется атомарно. source_watermark складывает слушательскую ревизию и ревизию лайков. credit_revision хранит ревизию связей каталога. |
-| collection_runs | id U PK, user_id U→users, kind S, slot S, status S, config_version S, published_at T?, expires_at T?, head_key S? | UNIQUE(user_id,kind,slot), индекс (user_id,kind,published_at). |
-| collection_items | run_id U→collection_runs, position I, recording_id U?→recordings, release_id U?→releases, data J | PK(run_id,position), ровно одна из записи, релиза или структурированного семени в data. |
-| stream_sessions | id U PK, user_id U, device_id U, kind S, seed J?, config_version S, state J, revision I, expires_at T | FK устройства; индекс expires_at, bounded seen и issued. |
+| recommendation_templates | id S PK, version S, title_key S, predicate J, size I, min_candidates I | Системные шаблоны `decade_2010s` и `decade_2020s`; предикат содержит только поля каталога, предикаты по тегам появятся вместе с тегами. size и min_candidates положительны. |
+| recommendation_runs | id U PK, user_id U→users, kind S, slot S, template_id S?→recommendation_templates, config_version S, state S, profile_version I?, title_vars J?, published_at T | kind: daily_mix, weekly_releases, thematic; state: ready, partial, stale. UNIQUE(user_id,kind,slot,template_id) и частичный UNIQUE(user_id,kind,slot) при template_id IS NULL. ID детерминирован по владельцу, виду, слоту и шаблону, поэтому перезапуск сервера не публикует новый снимок того же слота. Индекс (user_id,published_at,id). |
+| recommendation_run_items | run_id U→recommendation_runs, position I, recording_id U | PK(run_id,position), позиция от 0. Запись хранится без FK: снимок остаётся после изменений каталога, доступность проверяется при выдаче. Индекс recording_id. |
+| radio_stations | id U PK, user_id U→users, seed_kind S, seed_id S, config_version S, created_at T, updated_at T | seed_kind: recording, artist; UNIQUE(user_id,seed_kind,seed_id). Запуск того же семени переиспользует станцию. |
+| radio_station_items | station_id U→radio_stations, position I, recording_id U | PK(station_id,position); карусель семени обновляется при запуске потока. |
+| recommendation_streams | id U PK, user_id U→users, device_id U, station_id U?→radio_stations, kind S, config_version S, revision I, issued J, last_activity_at T, expires_at T | kind: wave, radio; составной FK (user_id,device_id)→devices, индекс (user_id,last_activity_at). revision от 1, issued — JSON-массив уже выданных записей сессии, срок жизни продлевается активностью. |
+| recommendation_stream_batches | stream_id U→recommendation_streams, revision I, response J, created_at T | PK(stream_id,revision); сохранённый ответ батча для точного повтора по ключу идемпотентности. |
+| recommendation_stream_receipts | user_id U, device_id U, request_id U, digest B, stream_id U, revision I | PK(user_id,device_id,request_id), FK устройства и батча. Повтор сверяет digest; чужой поток или другое тело дают конфликт. |
 | jobs | id U PK, kind S, scope S, slot S, status S, scheduled_at T, last_started_at T?, succeeded_at T?, attempt I, next_attempt_at T, lease_until T?, fence I, error_code S?, details J? | Реализована очередь taste_refresh. UNIQUE(kind,scope,slot), индекс (kind,status,next_attempt_at); детали очищены от секретов. |
 | provider_cache | provider S, scope_key S, cache_key S, payload J, expires_at T, stale_until T, etag S? | PK(provider,scope_key,cache_key), индекс expiry; публичный кеш отделён от user scope. |
 | change_log | seq I PK, audience_id U?→users, scope S, kind S, entity_key S, version I, payload J?, operation S, created_at T | seq монотонный, никогда не переиспользуется; персональный индекс (audience_id,seq). Tombstone при удалении. |
@@ -88,6 +93,10 @@ erDiagram
   RECORDINGS ||--o{ SOURCES : available_via
   RECORDINGS ||--o{ EMBEDDINGS : described_by
   DEVICES ||--o{ LISTENING_EVENTS : produces
-  USERS ||--o{ COLLECTION_RUNS : receives
-  COLLECTION_RUNS ||--o{ COLLECTION_ITEMS : contains
+  USERS ||--o{ RECOMMENDATION_RUNS : receives
+  RECOMMENDATION_RUNS ||--o{ RECOMMENDATION_RUN_ITEMS : contains
+  USERS ||--o{ RADIO_STATIONS : seeds
+  RADIO_STATIONS ||--o{ RADIO_STATION_ITEMS : rotates
+  USERS ||--o{ RECOMMENDATION_STREAMS : plays
+  RECOMMENDATION_STREAMS ||--o{ RECOMMENDATION_STREAM_BATCHES : issues
 ```

@@ -93,6 +93,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let collections = crate::collection::router(database.clone(), collection_cursor);
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
+    let recommendation_cursor = grant.receipt_cipher(b"meowwave/recommendation-cursor/v1")?;
+    let recommendations = crate::recommendations::router(database.clone(), recommendation_cursor);
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
     let admin_receipt_cipher = grant.receipt_cipher(b"meowwave/admin-action-receipt/v1")?;
@@ -154,6 +156,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .merge(catalog)
         .merge(collections)
         .merge(playlists)
+        .merge(recommendations)
         .merge(sync))
 }
 
@@ -214,6 +217,8 @@ pub(crate) enum AuthFailure {
     ArtistNotFound,
     ReleaseNotFound,
     PlaylistNotFound,
+    RecommendationNotFound,
+    RecommendationStreamNotFound,
     SnapshotNotFound,
     SnapshotTooLarge,
     Conflict,
@@ -246,6 +251,14 @@ impl IntoResponse for AuthFailure {
             Self::ArtistNotFound => (StatusCode::NOT_FOUND, "ARTIST_NOT_FOUND", None),
             Self::ReleaseNotFound => (StatusCode::NOT_FOUND, "RELEASE_NOT_FOUND", None),
             Self::PlaylistNotFound => (StatusCode::NOT_FOUND, "PLAYLIST_NOT_FOUND", None),
+            Self::RecommendationNotFound => {
+                (StatusCode::NOT_FOUND, "RECOMMENDATION_NOT_FOUND", None)
+            }
+            Self::RecommendationStreamNotFound => (
+                StatusCode::NOT_FOUND,
+                "RECOMMENDATION_STREAM_NOT_FOUND",
+                None,
+            ),
             Self::SnapshotNotFound => (StatusCode::NOT_FOUND, "SNAPSHOT_NOT_FOUND", None),
             Self::SnapshotTooLarge => (StatusCode::CONFLICT, "SNAPSHOT_TOO_LARGE", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
