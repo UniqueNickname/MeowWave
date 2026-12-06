@@ -10,6 +10,7 @@ use super::listening;
 use super::*;
 use crate::{
     auth::{now_ms, preferences, ActiveAccount},
+    collection::{self, Collection, SavedOutcome, SavedState},
     playlists::{
         apply_create, apply_delete, apply_edit, apply_item, apply_like, get_playlist,
         ItemOperation, LikeOutcome, LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
@@ -94,6 +95,7 @@ enum Current {
     Like(LikeState),
     Availability(Availability),
     Preferences(preferences::Preferences),
+    Saved(SavedState),
 }
 
 impl Receipt {
@@ -107,6 +109,7 @@ impl Receipt {
                 Current::Like(like) => Some(like.version),
                 Current::Availability(_) => None,
                 Current::Preferences(preferences) => Some(preferences.version),
+                Current::Saved(saved) => Some(saved.version),
             }),
             current,
         }
@@ -189,8 +192,10 @@ async fn process(
         let mut receipt: Receipt =
             serde_json::from_str(&result).map_err(|_| AuthFailure::Unavailable)?;
         // A prior server may have recorded the operation before it supported its kind.
-        let now_supported = matches!(op.kind.as_str(), "listening_event" | "preferences")
-            && receipt.status == Status::Rejected
+        let now_supported = matches!(
+            op.kind.as_str(),
+            "listening_event" | "preferences" | "save_album" | "follow_artist"
+        ) && receipt.status == Status::Rejected
             && receipt.code.as_deref() == Some("SYNC_OPERATION_UNSUPPORTED");
         if receipt.status != Status::Blocked && !now_supported {
             if receipt.succeeded() {
@@ -247,6 +252,9 @@ async fn apply(
 ) -> Result<Receipt, AuthFailure> {
     if op.kind == "like" {
         return apply_like_operation(database, account, op, request_id).await;
+    }
+    if matches!(op.kind.as_str(), "save_album" | "follow_artist") {
+        return apply_saved_operation(database, account, op, request_id).await;
     }
     if op.kind == "availability" {
         return apply_availability_operation(database, account, op).await;
@@ -548,5 +556,57 @@ async fn apply_like_operation(
         status,
         code,
         current.map(Current::Like),
+    ))
+}
+
+async fn apply_saved_operation(
+    database: &mut SqliteConnection,
+    account: &ActiveAccount,
+    op: Operation,
+    request_id: &str,
+) -> Result<Receipt, AuthFailure> {
+    let (Some(base_version), Ok(DesiredState { active }), Some(collection)) = (
+        op.base_version,
+        serde_json::from_value(Value::Object(op.payload.clone())),
+        match op.kind.as_str() {
+            "save_album" => Some(Collection::Album),
+            "follow_artist" => Some(Collection::Artist),
+            _ => None,
+        },
+    ) else {
+        return Ok(Receipt::new(
+            op.op_id,
+            Status::Rejected,
+            Some("VALIDATION_FAILED"),
+            None,
+        ));
+    };
+    let result = collection::apply(
+        database,
+        account,
+        collection,
+        &op.entity_id.to_string(),
+        request_id,
+        SetSaved {
+            active,
+            base_version,
+        },
+    )
+    .await;
+    let (status, code, current) = match result {
+        Ok(SavedOutcome::Applied(saved)) => (Status::Applied, None, Some(saved)),
+        Ok(SavedOutcome::Duplicate(saved)) => (Status::Duplicate, None, Some(saved)),
+        Ok(SavedOutcome::Conflict(saved)) => (Status::Conflict, Some("SYNC_CONFLICT"), Some(saved)),
+        Err(AuthFailure::ReleaseNotFound) => (Status::Rejected, Some("RELEASE_NOT_FOUND"), None),
+        Err(AuthFailure::ArtistNotFound) => (Status::Rejected, Some("ARTIST_NOT_FOUND"), None),
+        Err(AuthFailure::Validation) => (Status::Rejected, Some("VALIDATION_FAILED"), None),
+        Err(AuthFailure::Conflict) => (Status::Rejected, Some("IDEMPOTENCY_MISMATCH"), None),
+        Err(error) => return Err(error),
+    };
+    Ok(Receipt::new(
+        op.op_id,
+        status,
+        code,
+        current.map(Current::Saved),
     ))
 }

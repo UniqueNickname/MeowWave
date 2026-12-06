@@ -84,6 +84,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let catalog = crate::catalog::router(database.clone(), catalog_cursor);
     let playlist_cursor = grant.receipt_cipher(b"meowwave/playlist-cursor/v1")?;
     let playlists = crate::playlists::router(database.clone(), playlist_cursor);
+    let collection_cursor = grant.receipt_cipher(b"meowwave/collection-cursor/v1")?;
+    let collections = crate::collection::router(database.clone(), collection_cursor);
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
     let dummy_hash = tokio::task::spawn_blocking(|| {
@@ -120,6 +122,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             dummy_hash: dummy_hash.into(),
         }))
         .merge(catalog)
+        .merge(collections)
         .merge(playlists)
         .merge(sync))
 }

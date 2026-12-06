@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 pub mod auth;
 mod catalog;
+mod collection;
 mod database;
 mod playlists;
 mod sync;
