@@ -19,7 +19,7 @@ use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
 use super::{Artist, Catalog, RecordingRow, Track, TrackPage, SELECT_PLACED_TRACK};
 
-const SELECT_RELEASE: &str = "
+pub(super) const SELECT_RELEASE: &str = "
     SELECT r.id, r.group_id, r.title, r.release_date, r.date_precision, r.cover_ref, g.type,
            (
                SELECT json_group_array(json_object(
@@ -88,7 +88,7 @@ fn encode_cursor(
 }
 
 #[derive(sqlx::FromRow)]
-struct ReleaseRow {
+pub(super) struct ReleaseRow {
     id: String,
     group_id: String,
     title: String,
@@ -100,8 +100,8 @@ struct ReleaseRow {
 }
 
 #[derive(Serialize)]
-struct Release {
-    id: Uuid,
+pub(super) struct Release {
+    pub(super) id: Uuid,
     group_id: Uuid,
     title: String,
     artists: Vec<Artist>,
