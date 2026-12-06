@@ -1,12 +1,21 @@
-// Фоновый исполнитель снимков рекомендаций (docs/SCHEDULER.md): poller подбирает
-// из jobs задачи daily_mix, weekly_releases и thematic, публикует снимки
-// текущего слота ленивой публикацией recommendations и ведёт lease/fence/backoff.
-// Задачи устаревших слотов закрываются как superseded; публикация снимков
+// Фоновый исполнитель (docs/SCHEDULER.md): poller подбирает из jobs задачи
+// daily_mix, weekly_releases и thematic, публикует снимки текущего слота
+// ленивой публикацией recommendations и ведёт lease/fence/backoff. Задачи
+// устаревших слотов закрываются как superseded; публикация снимков
 // радио-заставок и агрегатов слушания появится вместе с их конвейерами.
+// Отдельно исполнитель выполняет снимки БД (ADMIN.md): VACUUM INTO в серверный
+// корень backups/ с проверкой quick_check, foreign_key_check и digest. Физическая
+// замена БД (db_restore) требует перехода в maintenance и подключается вместе
+// с этим режимом — задачи db_restore пока остаются в очереди.
 
-use std::time::Duration;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use sqlx::SqlitePool;
+use sha2::{Digest, Sha256};
+use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection, SqlitePool};
 use tokio::time::{self, MissedTickBehavior};
 use uuid::Uuid;
 
@@ -16,6 +25,14 @@ use crate::recommendations::{self, daily_slot, slot_hour_ms, weekly_slot, Collec
 
 const POLL: Duration = Duration::from_secs(15);
 const LEASE_MS: i64 = 90_000;
+
+pub(crate) const BACKUP_JOB_KIND: &str = "backup_create";
+pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
+pub(crate) const BACKUP_ERROR: &str = "BACKUP_CREATE_FAILED";
+
+// После четвёртой попытки снимок закрывается как failed: админ видит итог
+// и создаёт новый, бесконечный backoff для бэкапов не предусмотрен.
+const BACKUP_MAX_ATTEMPTS: i64 = 4;
 
 #[derive(sqlx::FromRow)]
 struct Claimed {
@@ -48,7 +65,20 @@ async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
             break;
         };
         if process(database, &job).await.is_err() {
-            retry(database, &job, clock()?).await?;
+            retry(database, &job, clock()?, "SNAPSHOT_PUBLISH_FAILED").await?;
+        }
+    }
+    for _ in 0..2 {
+        let Some(job) = claim_global(database, clock()?).await? else {
+            break;
+        };
+        if process_backup(database, &job).await.is_err() {
+            let now = clock()?;
+            if job.attempt >= BACKUP_MAX_ATTEMPTS {
+                fail_backup(database, &job, now).await?;
+            } else {
+                retry(database, &job, now, BACKUP_ERROR).await?;
+            }
         }
     }
     Ok(())
@@ -130,7 +160,12 @@ async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error
     transaction.commit().await
 }
 
-async fn retry(database: &SqlitePool, job: &Claimed, now: i64) -> Result<(), sqlx::Error> {
+async fn retry(
+    database: &SqlitePool,
+    job: &Claimed,
+    now: i64,
+    error_code: &str,
+) -> Result<(), sqlx::Error> {
     let delay = match job.attempt {
         1 => 60_000,
         2 => 300_000,
@@ -138,18 +173,187 @@ async fn retry(database: &SqlitePool, job: &Claimed, now: i64) -> Result<(), sql
         _ => 3_600_000,
     };
     sqlx::query(
-        "UPDATE jobs SET status = 'retry', lease_until = NULL, error_code = 'SNAPSHOT_PUBLISH_FAILED',
-           next_attempt_at = ?4 + abs(random() % (?5 / 10 + 1))
+        "UPDATE jobs SET status = 'retry', lease_until = NULL, error_code = ?5,
+           next_attempt_at = ?4 + abs(random() % (?6 / 10 + 1))
          WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3",
     )
     .bind(&job.id)
     .bind(job.fence)
     .bind(now)
     .bind(now + delay)
+    .bind(error_code)
     .bind(delay)
     .execute(database)
     .await?;
     Ok(())
+}
+
+async fn claim_global(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
+    sqlx::query_as(
+        "UPDATE jobs SET status = 'running', fence = fence + 1, attempt = attempt + 1,
+           last_started_at = ?1, lease_until = ?2
+         WHERE id = (
+           SELECT j.id FROM jobs j
+           WHERE j.kind = 'backup_create'
+             AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
+                  OR (j.status = 'running' AND j.lease_until <= ?1))
+           ORDER BY j.next_attempt_at, j.id LIMIT 1
+         )
+         RETURNING id, kind, scope, slot, fence, attempt",
+    )
+    .bind(now)
+    .bind(now + LEASE_MS)
+    .fetch_optional(database)
+    .await
+}
+
+// Путь снимка в серверном корне: каталог backups рядом с файлом основной БД,
+// имя выводится из id снимка (ADMIN.md: путь выводится политикой сервера).
+async fn backup_file(
+    connection: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    backup_id: &str,
+) -> Result<PathBuf, sqlx::Error> {
+    let database_file: String =
+        sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .fetch_one(&mut **connection)
+            .await?;
+    Ok(Path::new(&database_file)
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("backups")
+        .join(format!("{backup_id}.sqlite")))
+}
+
+// Снимок БД: VACUUM INTO в файл снимка, проверка quick_check/foreign_key_check
+// внутри файла и digest для будущего preview. Итог пишется под защитой fence.
+async fn process_backup(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let now = clock()?;
+    let owns_lease: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM jobs
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3)",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !owns_lease {
+        return transaction.commit().await;
+    }
+    let queued: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM backups WHERE id = ?1 AND state = 'queued')",
+    )
+    .bind(&job.slot)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !queued {
+        return transaction.commit().await;
+    }
+    let target = backup_file(&mut transaction, &job.slot).await?;
+
+    // Файл может остаться от прерванной попытки — VACUUM INTO не перезаписывает.
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    }
+    let _ = fs::remove_file(&target);
+    let target_text = target.to_string_lossy().to_string();
+    transaction.commit().await?;
+
+    sqlx::query("VACUUM INTO ?")
+        .bind(&target_text)
+        .execute(database)
+        .await?;
+
+    // Проверка выполняется уже в файле снимка, отдельным соединением.
+    let options = SqliteConnectOptions::new()
+        .filename(&target)
+        .create_if_missing(false)
+        .read_only(true);
+    let mut connection = SqliteConnection::connect_with(&options).await?;
+    let checks: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_all(&mut connection)
+        .await?;
+    let foreign_violations: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pragma_foreign_key_check")
+            .fetch_one(&mut connection)
+            .await?;
+    connection.close().await?;
+    if checks.len() != 1 || checks[0] != "ok" || foreign_violations != 0 {
+        let _ = fs::remove_file(&target);
+        return Err(sqlx::Error::Protocol(
+            "Backup integrity check failed".into(),
+        ));
+    }
+
+    let bytes = fs::read(&target).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    let digest = Sha256::digest(&bytes);
+    let sha256 = digest.iter().fold(String::new(), |mut acc, byte| {
+        acc.push_str(&format!("{byte:02x}"));
+        acc
+    });
+    let size_bytes = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let now = clock()?;
+    let owns_lease: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM jobs
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3)",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if owns_lease {
+        sqlx::query(
+            "UPDATE backups SET state = 'ready', size_bytes = ?2, sha256 = ?3, completed_at = ?4
+             WHERE id = ?1 AND state = 'queued'",
+        )
+        .bind(&job.slot)
+        .bind(size_bytes)
+        .bind(&sha256)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "UPDATE jobs SET status = 'succeeded', succeeded_at = ?3, lease_until = NULL,
+               error_code = NULL
+             WHERE id = ?1 AND fence = ?2 AND status = 'running'",
+        )
+        .bind(&job.id)
+        .bind(job.fence)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await
+}
+
+// Исчерпанные попытки снимка: задача и строка backups закрываются вместе.
+async fn fail_backup(database: &SqlitePool, job: &Claimed, now: i64) -> Result<(), sqlx::Error> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::query(
+        "UPDATE jobs SET status = 'failed', error_code = 'BACKUP_CREATE_FAILED', lease_until = NULL
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    // Обновление привязано к задаче, чтобы не пометить failed чужой снимок.
+    sqlx::query(
+        "UPDATE backups SET state = 'failed', error_code = 'BACKUP_CREATE_FAILED', completed_at = ?3
+         WHERE id = ?1 AND state = 'queued'
+           AND EXISTS (SELECT 1 FROM jobs WHERE id = ?2 AND status = 'failed')",
+    )
+    .bind(&job.slot)
+    .bind(&job.id)
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
 }
 
 #[cfg(test)]
@@ -271,5 +475,84 @@ mod tests {
                 .await
                 .unwrap();
         assert!((clock().unwrap() + 60_000..=clock().unwrap() + 66_000).contains(&next));
+    }
+
+    #[tokio::test]
+    async fn poll_creates_a_verified_backup_snapshot() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        let backup_id = "11111111-1111-4111-8111-111111111111";
+        let schema_version: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO backups (id, created_at, state, schema_version, filename)
+             VALUES (?1, 0, 'queued', ?2, ?3)",
+        )
+        .bind(backup_id)
+        .bind(schema_version)
+        .bind(format!("{backup_id}.sqlite"))
+        .execute(&database)
+        .await
+        .unwrap();
+        add_job(&database, BACKUP_JOB_KIND, "global", backup_id).await;
+        poll(&database).await.unwrap();
+
+        assert_eq!(job_status(&database, BACKUP_JOB_KIND).await.0, "succeeded");
+        let (state, size, sha256): (String, Option<i64>, Option<String>) =
+            sqlx::query_as("SELECT state, size_bytes, sha256 FROM backups WHERE id = ?1")
+                .bind(backup_id)
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert_eq!(state, "ready");
+        assert!(size.unwrap() > 0);
+        assert_eq!(sha256.unwrap().len(), 64);
+        assert!(directory
+            .path()
+            .join("backups")
+            .join(format!("{backup_id}.sqlite"))
+            .exists());
+    }
+
+    #[tokio::test]
+    async fn exhausted_backup_attempts_close_job_and_row_together() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        let backup_id = "22222222-2222-4222-8222-222222222222";
+        sqlx::query(
+            "INSERT INTO backups (id, created_at, state, schema_version, filename)
+             VALUES (?1, 0, 'queued', 1, ?2)",
+        )
+        .bind(backup_id)
+        .bind(format!("{backup_id}.sqlite"))
+        .execute(&database)
+        .await
+        .unwrap();
+        add_job(&database, BACKUP_JOB_KIND, "global", backup_id).await;
+        let job = claim_global(&database, clock().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        fail_backup(&database, &job, clock().unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(job_status(&database, BACKUP_JOB_KIND).await.0, "failed");
+        let (state, error_code): (String, Option<String>) =
+            sqlx::query_as("SELECT state, error_code FROM backups WHERE id = ?1")
+                .bind(backup_id)
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert_eq!(
+            (state.as_str(), error_code.as_deref()),
+            ("failed", Some(BACKUP_ERROR))
+        );
     }
 }

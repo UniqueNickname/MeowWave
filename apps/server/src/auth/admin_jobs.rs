@@ -136,6 +136,21 @@ fn job_json(row: JobRow) -> Result<Value, AuthFailure> {
     Ok(value)
 }
 
+// Общий рендер задачи по id для других админских контуров (commit restore).
+pub(super) async fn job_json_by_id(
+    database: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    job_id: &str,
+) -> Result<Option<Value>, AuthFailure> {
+    let row: Option<JobRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {cols} FROM jobs WHERE id = ?1",
+        cols = JOB_COLUMNS
+    )))
+    .bind(job_id)
+    .fetch_optional(&mut **database)
+    .await?;
+    row.map(job_json).transpose()
+}
+
 fn parse_jobs_query(
     query: Result<Query<JobsQuery>, QueryRejection>,
 ) -> Result<(u16, Option<String>, Option<String>), AuthFailure> {

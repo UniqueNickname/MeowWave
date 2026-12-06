@@ -9,6 +9,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 mod admin;
+mod admin_backups;
 mod admin_jobs;
 mod devices;
 mod invites;

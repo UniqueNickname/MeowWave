@@ -28,7 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    admin, admin_jobs,
+    admin, admin_backups, admin_jobs,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
@@ -54,6 +54,7 @@ pub(super) struct AuthState {
     pub(super) admin_users_cursor: XChaCha20Poly1305,
     pub(super) admin_devices_cursor: XChaCha20Poly1305,
     pub(super) admin_jobs_cursor: XChaCha20Poly1305,
+    pub(super) admin_backups_cursor: XChaCha20Poly1305,
     pub(super) admin_receipt_cipher: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
@@ -99,6 +100,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
     let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;
+    let admin_backups_cursor = grant.receipt_cipher(b"meowwave/admin-backups-cursor/v1")?;
     let admin_receipt_cipher = grant.receipt_cipher(b"meowwave/admin-action-receipt/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
@@ -150,6 +152,18 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             "/v1/admin/schedule",
             get(admin_jobs::get_schedule).put(admin_jobs::update_schedule),
         )
+        .route(
+            "/v1/admin/backups",
+            get(admin_backups::list_backups).post(admin_backups::create_backup),
+        )
+        .route(
+            "/v1/admin/backups/{backup_id}/restore-plan",
+            post(admin_backups::create_restore_plan),
+        )
+        .route(
+            "/v1/admin/restore-plans/{plan_id}/commit",
+            post(admin_backups::commit_restore),
+        )
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
@@ -160,6 +174,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             admin_users_cursor,
             admin_devices_cursor,
             admin_jobs_cursor,
+            admin_backups_cursor,
             admin_receipt_cipher,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
@@ -232,6 +247,10 @@ pub(crate) enum AuthFailure {
     RecommendationNotFound,
     RecommendationStreamNotFound,
     JobNotFound,
+    BackupNotFound,
+    RestorePlanNotFound,
+    BackupNotRestorable,
+    RestorePlanExpired,
     SnapshotNotFound,
     SnapshotTooLarge,
     Conflict,
@@ -273,6 +292,10 @@ impl IntoResponse for AuthFailure {
                 None,
             ),
             Self::JobNotFound => (StatusCode::NOT_FOUND, "JOB_NOT_FOUND", None),
+            Self::BackupNotFound => (StatusCode::NOT_FOUND, "BACKUP_NOT_FOUND", None),
+            Self::RestorePlanNotFound => (StatusCode::NOT_FOUND, "RESTORE_PLAN_NOT_FOUND", None),
+            Self::BackupNotRestorable => (StatusCode::CONFLICT, "BACKUP_NOT_RESTORABLE", None),
+            Self::RestorePlanExpired => (StatusCode::CONFLICT, "RESTORE_PLAN_EXPIRED", None),
             Self::SnapshotNotFound => (StatusCode::NOT_FOUND, "SNAPSHOT_NOT_FOUND", None),
             Self::SnapshotTooLarge => (StatusCode::CONFLICT, "SNAPSHOT_TOO_LARGE", None),
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
