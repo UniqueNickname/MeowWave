@@ -1239,7 +1239,7 @@
     "get":
       "operationId": "getRecent"
       "summary": "Недавние сущности воспроизведения"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Попытки со всех устройств аккаунта группируются по сущности контекста запуска. Запуски записей определяются по самой записи, прочие контексты — по идентификатору из контекста; контексты без идентификатора не возвращаются. Порядок — по убыванию времени последней прослушанной попытки."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
