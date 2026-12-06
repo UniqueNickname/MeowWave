@@ -13,7 +13,7 @@ use axum::{
     extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -28,6 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    admin,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
@@ -50,6 +51,9 @@ pub(super) struct AuthState {
     pub(super) refresh_cipher: XChaCha20Poly1305,
     pub(super) invite_cipher: XChaCha20Poly1305,
     pub(super) device_cursor: XChaCha20Poly1305,
+    pub(super) admin_users_cursor: XChaCha20Poly1305,
+    pub(super) admin_devices_cursor: XChaCha20Poly1305,
+    pub(super) admin_receipt_cipher: XChaCha20Poly1305,
     attempts: Mutex<LoginAttempts>,
     checks: Arc<Semaphore>,
     dummy_hash: Arc<str>,
@@ -89,6 +93,9 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let collections = crate::collection::router(database.clone(), collection_cursor);
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
+    let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
+    let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
+    let admin_receipt_cipher = grant.receipt_cipher(b"meowwave/admin-action-receipt/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -112,6 +119,24 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/me/devices", get(list_devices))
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
+        .route("/v1/admin/status", get(admin::status))
+        .route(
+            "/v1/admin/users",
+            get(admin::list_users).post(admin::create_user),
+        )
+        .route("/v1/admin/users/{user_id}", patch(admin::update_user))
+        .route(
+            "/v1/admin/users/{user_id}/password-reset",
+            post(admin::reset_password),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/devices",
+            get(admin::list_devices),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/devices/{device_id}",
+            delete(admin::revoke_device),
+        )
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
@@ -119,6 +144,9 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             refresh_cipher,
             invite_cipher,
             device_cursor,
+            admin_users_cursor,
+            admin_devices_cursor,
+            admin_receipt_cipher,
             attempts: Mutex::default(),
             checks: Arc::new(Semaphore::new(4)),
             dummy_hash: dummy_hash.into(),
@@ -193,6 +221,9 @@ pub(crate) enum AuthFailure {
     CursorExpired,
     InviteAlreadyIssued,
     UsernameTaken,
+    UserNotFound,
+    LastAdminProtected,
+    CredentialsIssued,
     RateLimited(u64),
     Unavailable,
 }
@@ -222,6 +253,13 @@ impl IntoResponse for AuthFailure {
             Self::CursorExpired => (StatusCode::GONE, "CURSOR_EXPIRED", None),
             Self::InviteAlreadyIssued => (StatusCode::CONFLICT, "AUTH_INVITE_ALREADY_ISSUED", None),
             Self::UsernameTaken => (StatusCode::CONFLICT, "AUTH_USERNAME_TAKEN", None),
+            Self::UserNotFound => (StatusCode::NOT_FOUND, "USER_NOT_FOUND", None),
+            Self::LastAdminProtected => (StatusCode::CONFLICT, "AUTH_LAST_ADMIN_PROTECTED", None),
+            Self::CredentialsIssued => (
+                StatusCode::CONFLICT,
+                "AUTH_CREDENTIALS_ALREADY_ISSUED",
+                None,
+            ),
             Self::RateLimited(delay) => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "RATE_LIMIT_EXCEEDED",

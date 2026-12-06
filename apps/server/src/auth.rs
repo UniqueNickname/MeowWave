@@ -8,6 +8,7 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod admin;
 mod devices;
 mod invites;
 mod login;

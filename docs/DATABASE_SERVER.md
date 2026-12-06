@@ -54,6 +54,7 @@
 | sync_snapshot_entries | snapshot_id U, seq I, scope S, kind S, entity_id S, version I, payload J | PK(snapshot_id,seq), порядковый номер внутри снимка, удаление каскадом вместе со снимком. |
 | operation_receipts | user_id U, device_id U, op_id U, local_seq I, digest B, result J, succeeded I, created_at T | PK(user_id,device_id,op_id), FK устройства. Порядок и результат нужны для проверки зависимостей. Подтверждение вставки, перемещения или удаления содержит фактическую ревизию после применения. Перемещение сверяет исходную ревизию и меняет ключ порядка существующей позиции. Срок и epoch в [SYNC.md](SYNC.md). |
 | audit_log | id U PK, actor_id U?→users, action S, target_kind S, target_id S, request_id S, outcome S, created_at T | Индекс (created_at,id); без секретов и содержимого истории. |
+| admin_action_receipts | actor_id U, device_id U, request_id U, action S, target_id S, digest B, sealed_response B?, status_code I, created_at T | PK(actor_id,device_id,request_id), FK(actor_id,device_id)→devices(user_id,id), индекс target_id. Повтор сверяет digest; зашифрованный ответ с временным паролем доступен только в окне выдачи, после чего столбец очищается и повтор сообщает о состоявшейся операции. Строка остаётся навсегда. |
 | backups | id U PK, created_at T, status S, digest S?, size_bytes I?, schema_version I, local_key S? | Доступ по роли; local_key не экспортируется в API. |
 | service_config | config_key S PK, value J, revision I, updated_at T | Версионируемые несекретные параметры, аудит. |
 
