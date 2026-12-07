@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 mod api;
 mod availability;
 pub(crate) mod catalog;
+pub(crate) mod collection_files;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod likes;
@@ -65,6 +66,8 @@ pub(crate) enum AuthError {
     SnapshotTooLarge,
     DeviceUnavailable,
     SavedSessionUnreadable,
+    CollectionFileTooLarge,
+    CollectionDialogUnavailable,
     #[cfg(windows)]
     CredentialStorageUnavailable,
     #[serde(untagged)]

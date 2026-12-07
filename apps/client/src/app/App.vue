@@ -15,6 +15,7 @@ import {  applyLocale  } from '../shared/i18n'
 import { isNativeApp } from '../shared/platform'
 import { applyTheme, getInitialTheme  } from '../shared/theme'
 import { UiButton } from '../shared/ui'
+import { ImportPanel } from '../widgets/import-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
@@ -33,6 +34,7 @@ function readSection(): WorkspaceSection {
   switch (location.hash) {
     case '#/account': return 'account'
     case '#/settings': return 'settings'
+    case '#/import': return 'import'
     default: return 'catalog'
   }
 }
@@ -85,6 +87,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       @navigate="navigate"
     >
       <SettingsPage v-if="section === 'settings'" v-model="theme" />
+      <ImportPanel v-else-if="section === 'import'" />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"
         :update-library="updateLibrary" :library-revision="libraryRevision"

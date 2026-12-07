@@ -1,1 +1,1 @@
-export type WorkspaceSection = 'catalog' | 'settings' | 'account'
+export type WorkspaceSection = 'catalog' | 'settings' | 'account' | 'import'

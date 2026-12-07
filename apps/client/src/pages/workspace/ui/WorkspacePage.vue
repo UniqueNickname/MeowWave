@@ -3,7 +3,7 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
 import type { WorkspaceSection } from '../model/section'
-import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
+import { House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
@@ -218,6 +218,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           <ListMusic :size="19" aria-hidden="true" />
         </UiButton>
         <UiButton
+          v-if="account.status === 'active'"
+          id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
+          @click="$emit('navigate', 'import')"
+        >
+          <Upload :size="19" aria-hidden="true" /> {{ t('importCollection') }}
+        </UiButton>
+        <UiButton
           id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
           @click="$emit('navigate', 'settings')"
         >
@@ -238,7 +245,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
       <PlaylistTracks

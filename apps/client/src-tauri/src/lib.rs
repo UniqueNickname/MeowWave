@@ -57,6 +57,7 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
             auth::likes::like_conflicts,
             auth::likes::resolve_like,
