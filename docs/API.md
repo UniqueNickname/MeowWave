@@ -4,7 +4,7 @@
 
 Курсор непрозрачен и привязан к пользователю, фильтру, сортировке и версии данных. `limit` по умолчанию 50, максимум 250. При `has_more=true` ответ содержит курсор продолжения. Snapshot и pull используют независимые курсоры. Запросы чтения безопасны для повтора. Объявленный в схеме `Idempotency-Key` привязан к устройству, маршруту и каноническому телу. Повтор возвращает исходный результат, конфликт digest даёт 409. Тело операции sync валидируется по её виду. Отсутствие after_item_id означает начало списка, recording_id обязателен при insert. Для wave поля семени опускаются, radio требует и seed_kind, и seed_id. Пропущенная дата указанной точности не заменяется фиктивной датой. Restore принимает ID ранее проверенного плана. Временные креды не журналируются и не попадают в общие receipts. Для одноразовой выдачи сервер хранит зашифрованный ответ отдельно на ограниченный срок. После истечения срока тот же ключ сообщает о состоявшейся операции, администратор может явно выдать новый код.
 
-Ошибки: 400 `VALIDATION_FAILED`, 401 `AUTH_INVALID_CREDENTIALS/AUTH_SESSION_EXPIRED`, 403 `AUTH_FORBIDDEN`, 404 `PLAYLIST_NOT_FOUND/TRACK_NOT_FOUND/ARTIST_NOT_FOUND/RELEASE_NOT_FOUND`, 409 `SYNC_CONFLICT/IDEMPOTENCY_MISMATCH`, 410 `CURSOR_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED`, 503 `SERVICE_UNAVAILABLE`. Внешняя запись с отсутствующим источником допустима, приложение переводит это в `TRACK_SOURCE_UNAVAILABLE`. Клиент сам локализует code и safe params. Ошибки отдельной операции batch не превращают весь HTTP-ответ в 409.
+Ошибки: 400 `VALIDATION_FAILED`, 401 `AUTH_INVALID_CREDENTIALS/AUTH_SESSION_EXPIRED/ACCOUNT_DELETED`, 403 `AUTH_FORBIDDEN`, 404 `PLAYLIST_NOT_FOUND/TRACK_NOT_FOUND/ARTIST_NOT_FOUND/RELEASE_NOT_FOUND`, 409 `SYNC_CONFLICT/IDEMPOTENCY_MISMATCH`, 410 `CURSOR_EXPIRED`, 429 `RATE_LIMIT_EXCEEDED`, 503 `SERVICE_UNAVAILABLE`. Внешняя запись с отсутствующим источником допустима, приложение переводит это в `TRACK_SOURCE_UNAVAILABLE`. Клиент сам локализует code и safe params. Ошибки отдельной операции batch не превращают весь HTTP-ответ в 409.
 
 При выдаче приглашения тот же `Idempotency-Key` возвращает исходный код в течение 60 секунд, пока приглашение активно. После использования приглашения или окончания окна повтор возвращает 409 `AUTH_INVITE_ALREADY_ISSUED`. Конфликт имени при регистрации возвращает 409 `AUTH_USERNAME_TAKEN` и сохраняет действие приглашения.
 
@@ -74,6 +74,7 @@
 | `GET /v1/admin/users` | admin | Пользователи | — → 200 `User` (страница) |
 | `POST /v1/admin/users` | admin | Создать аккаунт | `AdminUserInput` → 201 `InitialCredentials` |
 | `PATCH /v1/admin/users/{user_id}` | admin | Блокировка или смена роли | `AdminUserUpdate` → 200 `User` |
+| `DELETE /v1/admin/users/{user_id}` | admin | Удалить аккаунт со всеми персональными данными, отозвать сессии, устройства и токены; запись в журнал удалений ([ADR-17](DECISIONS.md)) | — → 204 |
 | `POST /v1/admin/users/{user_id}/password-reset` | admin | Сброс и отзыв действующих сессий | — → 200 `InitialCredentials` |
 | `GET /v1/admin/users/{user_id}/devices` | admin | Устройства пользователя | — → 200 `Device` (страница) |
 | `DELETE /v1/admin/users/{user_id}/devices/{device_id}` | admin | Отозвать устройство пользователя | — → 204 |

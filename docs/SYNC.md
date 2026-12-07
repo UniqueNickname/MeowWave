@@ -1,6 +1,6 @@
 # Синхронизация MeowWave
 
-**REQUIRED.** Sync передаёт изменения метаданных и персональных сущностей. Catalogue, collection, timeline, availability и recommendations применяются в единой последовательности. Локальные файлы и SQLite по сети не передаются.
+**REQUIRED.** Sync передаёт изменения метаданных и персональных сущностей. Catalogue, collection, timeline, availability и recommendations применяются в единой последовательности. Локальные файлы и SQLite по сети не передаются. Перед применением изменений после офлайна клиент подтверждает сессию и состояние аккаунта; при сведениях об удалении аккаунта outbox отбрасывается, а профиль удаляется ([OFFLINE_MODE.md](OFFLINE_MODE.md), [DATABASE_CLIENT.md](DATABASE_CLIENT.md)).
 
 **PROPOSED.** SQLite-транзакция фиксирует действие в outbox и оптимистическую проекцию. `POST /v1/sync/push` принимает до 100 операций в порядке local_seq. Каждая имеет op_id UUID, kind, entity_id, base_version при проверяемой версии, payload, local_seq. Сервер проверяет device/owner из сессии. Применение одной операции, её receipt и запись изменения в журнал выполняются одной транзакцией. HTTP 200 возвращает по порядку applied/duplicate/conflict/rejected/blocked с кодом и текущей версией. Если op_id повторён с другим содержимым, ответ `IDEMPOTENCY_MISMATCH`. Зависимые правки передают depends_on из более ранних op_id, непрошедшая зависимость блокирует правку.
 
