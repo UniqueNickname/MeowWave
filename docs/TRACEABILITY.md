@@ -7,7 +7,7 @@
 | 1–3 | Исходные данные, REA, метод | [Исследование](research/OBSERVATIONS.md) | Исследование | AC-20 |
 | 4 | Автономность, статусы, лицензии | [Требования](REQUIREMENTS.md), [Лицензии](research/LICENSES.md) | Документация и release | AC-20 |
 | 5 | Единый частный музыкальный сервис | [Продукт](PRODUCT.md) | Система | AC-01,02 |
-| 6 | Server/Windows/Android | [Архитектура](ARCHITECTURE.md), [Стек](TECH_STACK.md) | server, Tauri | AC-01,14 |
+| 6 | Server/Windows/Android | [Архитектура](ARCHITECTURE.md), [Стек](TECH_STACK.md), [Развёртывание](DEPLOYMENT.md). Платформонезависимость бэкенда, конфигурируемость путей/портов и перенос между хостами зафиксированы [ADR-11](DECISIONS.md) | server, Tauri | AC-01,14 |
 | 7 | Монорепозиторий | [Структура](PROJECT_STRUCTURE.md) | Workspaces | AC-19 |
 | 8 | Распределение данных и запрет серверного аудио | [Сервер](SERVER.md), [Модель](DATABASE_SERVER.md), [Загрузки](DOWNLOADS.md) | catalog, client storage | AC-06 |
 | 9 | Первый администратор, вход по паролю, приглашения и устройства | [Авторизация](AUTH.md), [API](API.md), [Офлайн-допуск](OFFLINE_MODE.md) | auth. Смену пароля с проверкой текущего, политику длины, снятие статуса обязательной смены, сохранение действующих сессий и запись в аудит проверяют [тесты смены пароля](../apps/server/tests/password_change.rs). | AC-03,05,17 |
