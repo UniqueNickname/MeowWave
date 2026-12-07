@@ -109,7 +109,7 @@ async fn claim(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx:
            last_started_at = ?1, lease_until = ?2
          WHERE id = (
            SELECT j.id FROM jobs j JOIN users u ON u.id = j.scope
-           WHERE j.kind IN ('daily_mix', 'weekly_releases', 'thematic') AND u.status = 'active'
+           WHERE j.kind IN ('daily_mix', 'weekly_releases', 'thematic', 'radio_seeds') AND u.status = 'active'
              AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
                   OR (j.status = 'running' AND j.lease_until <= ?1))
            ORDER BY j.next_attempt_at, j.id LIMIT 1
@@ -135,6 +135,36 @@ async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error
     .fetch_one(&mut *transaction)
     .await?;
     if !owns_lease {
+        return transaction.commit().await;
+    }
+
+    if job.kind == "radio_seeds" {
+        // Семена радио живут дневным слотом, как daily_mix: пропущенный слот
+        // не выполняется задним числом (docs/SCHEDULER.md).
+        let hour_ms = slot_hour_ms(&mut transaction).await?;
+        if daily_slot(now, hour_ms) != job.slot {
+            sqlx::query(
+                "UPDATE jobs SET status = 'superseded', lease_until = NULL WHERE id = ?1 AND fence = ?2",
+            )
+            .bind(&job.id)
+            .bind(job.fence)
+            .execute(&mut *transaction)
+            .await?;
+            return transaction.commit().await;
+        }
+        recommendations::refresh_radio_seeds(&mut transaction, &job.scope, now)
+            .await
+            .map_err(|_| sqlx::Error::Protocol("Radio seeds refresh failed".into()))?;
+        sqlx::query(
+            "UPDATE jobs SET status = 'succeeded', succeeded_at = ?3, lease_until = NULL,
+               error_code = NULL
+             WHERE id = ?1 AND fence = ?2 AND status = 'running'",
+        )
+        .bind(&job.id)
+        .bind(job.fence)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
         return transaction.commit().await;
     }
 
@@ -919,5 +949,204 @@ mod tests {
                 .unwrap();
         assert_eq!((count, status.as_str(), attempt), (1, "succeeded", 1));
         assert!(dirty_days(&database).await.is_empty());
+    }
+
+    // Пользователь с историей прослушивания и каталогом: две записи одного
+    // ведущего исполнителя (cap), третья — у другого исполнителя и с лайком.
+    async fn add_radio_seed_fixture(database: &SqlitePool, day: &str) {
+        add_user(database, "carol").await;
+        sqlx::query(
+            "INSERT INTO devices (id, user_id, name, platform, last_seen)
+             VALUES ('dev-carol', 'carol', 'desktop', 'windows', 0)",
+        )
+        .execute(database)
+        .await
+        .unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO artists (id, name, sort_key, country, created_at) VALUES
+                ('art-1', 'Aria', 'aria', NULL, 1),
+                ('art-2', 'Sega', 'sega', NULL, 1),
+                ('art-3', 'Nova', 'nova', NULL, 1);
+             INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision) VALUES
+                ('rec-1', 'One', 'one', 60000, 'master', 0, 1, 1),
+                ('rec-2', 'Two', 'two', 60000, 'master', 0, 1, 1),
+                ('rec-3', 'Three', 'three', 60000, 'master', 0, 1, 1),
+                ('rec-4', 'Four', 'four', 60000, 'master', 0, 1, 1);
+             INSERT INTO recording_credits (recording_id, position, artist_id, role) VALUES
+                ('rec-1', 0, 'art-1', 'credited'),
+                ('rec-2', 0, 'art-1', 'credited'),
+                ('rec-3', 0, 'art-2', 'credited'),
+                ('rec-4', 0, 'art-3', 'credited');
+             INSERT INTO release_groups (id, title, sort_key, type, first_date, date_precision, created_at) VALUES
+                ('grp-1', 'One', 'one', 'single', '{day}', 'day', 1),
+                ('grp-2', 'Two', 'two', 'single', '{day}', 'day', 1),
+                ('grp-3', 'Three', 'three', 'single', '{day}', 'day', 1),
+                ('grp-4', 'Four', 'four', 'single', '{day}', 'day', 1);
+             INSERT INTO releases (id, group_id, title, release_date, date_precision, territory, cover_ref, revision) VALUES
+                ('rel-1', 'grp-1', 'One', '{day}', 'day', NULL, NULL, 1),
+                ('rel-2', 'grp-2', 'Two', '{day}', 'day', NULL, NULL, 1),
+                ('rel-3', 'grp-3', 'Three', '{day}', 'day', NULL, NULL, 1),
+                ('rel-4', 'grp-4', 'Four', '{day}', 'day', NULL, NULL, 1);
+             INSERT INTO release_tracks (release_id, disc, position, recording_id) VALUES
+                ('rel-1', 1, 1, 'rec-1'),
+                ('rel-2', 1, 1, 'rec-2'),
+                ('rel-3', 1, 1, 'rec-3'),
+                ('rel-4', 1, 1, 'rec-4');
+             INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at) VALUES
+                ('carol', 'dev-carol', 'rec-1', 'available', 1, 1),
+                ('carol', 'dev-carol', 'rec-2', 'available', 1, 1),
+                ('carol', 'dev-carol', 'rec-3', 'available', 1, 1),
+                ('carol', 'dev-carol', 'rec-4', 'available', 1, 1);
+             INSERT INTO likes (user_id, entity_id, active, version, changed_at) VALUES
+                ('carol', 'rec-3', 1, 1, 1);
+             INSERT INTO listening_daily (user_id, day, dimension, bucket, listened_ms, qualified, skips, full, repeats) VALUES
+                ('carol', '{day}', 'recording', 'rec-1', 120000, 2, 0, 2, 1),
+                ('carol', '{day}', 'recording', 'rec-2', 20000, 1, 0, 0, 0),
+                ('carol', '{day}', 'recording', 'rec-3', 60000, 1, 1, 1, 0);",
+        )))
+        .execute(database)
+        .await
+        .unwrap();
+    }
+
+    async fn daily_seed_rows(database: &SqlitePool) -> Vec<(String, String)> {
+        sqlx::query_as(
+            "SELECT seed_kind, seed_id FROM radio_stations
+             WHERE user_id = 'carol' AND source = 'daily' ORDER BY seed_kind, seed_id",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn radio_seeds_materializes_daily_station_carousels() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        let now = clock().unwrap();
+        let day = daily_slot(now, 0);
+        add_radio_seed_fixture(&database, &day).await;
+        // Станция, запущенная пользователем, остаётся независимо от семян;
+        // устаревшая daily-станция (rec-4 без истории) будет удалена.
+        sqlx::raw_sql(sqlx::AssertSqlSafe(
+            "INSERT INTO radio_stations (id, user_id, seed_kind, seed_id, config_version, created_at, updated_at, source)
+             VALUES ('st-user', 'carol', 'recording', 'rec-2', 'recommendations-v1', 1, 1, 'user'),
+                    ('st-stale', 'carol', 'recording', 'rec-4', 'recommendations-v1', 1, 1, 'daily');",
+        ))
+        .execute(&database)
+        .await
+        .unwrap();
+        let hour_ms = {
+            let mut connection = database.acquire().await.unwrap();
+            slot_hour_ms(&mut connection).await.unwrap()
+        };
+        add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
+        poll(&database).await.unwrap();
+
+        assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
+        // Не более одного семени-записи на ведущего исполнителя: rec-2 уступает
+        // rec-1; исполнитель представлен art-1 и art-2.
+        assert_eq!(
+            daily_seed_rows(&database).await,
+            [
+                ("artist".to_owned(), "art-1".to_owned()),
+                ("artist".to_owned(), "art-2".to_owned()),
+                ("recording".to_owned(), "rec-1".to_owned()),
+                ("recording".to_owned(), "rec-3".to_owned()),
+            ]
+        );
+        let user_station: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM radio_stations WHERE id = 'st-user' AND source = 'user'",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(user_station, 1);
+        let stale_left: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM radio_stations WHERE id = 'st-stale'")
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert_eq!(stale_left, 0);
+
+        // Карусели построены: у записи-семени семя открывает карусель.
+        let built: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM radio_stations
+             WHERE user_id = 'carol' AND source = 'daily' AND carousel_updated_at IS NOT NULL",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert_eq!(built, 4);
+        let items: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT position, recording_id FROM radio_station_items
+             WHERE station_id = (SELECT id FROM radio_stations
+                                 WHERE user_id = 'carol' AND source = 'daily'
+                                   AND seed_kind = 'recording' AND seed_id = 'rec-1')
+             ORDER BY position",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert!(!items.is_empty());
+        assert_eq!(items[0], (0, "rec-1".to_owned()));
+        assert_eq!(items.len(), 4);
+        // Карусельные выдачи попадают в историю выдач радио (не в прослушивание).
+        let issued: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM recommendation_issuances WHERE user_id = 'carol' AND mechanism = 'radio'",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap();
+        assert!(issued > 0);
+
+        // Повтор в том же слоте не перестраивает карусели раньше 72 часов и
+        // оставляет набор семян тем же.
+        let before: Vec<i64> = sqlx::query_scalar(
+            "SELECT carousel_updated_at FROM radio_stations
+             WHERE user_id = 'carol' AND source = 'daily' ORDER BY id",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE jobs SET status = 'queued', next_attempt_at = 0 WHERE kind = 'radio_seeds'")
+            .execute(&database)
+            .await
+            .unwrap();
+        poll(&database).await.unwrap();
+        let after: Vec<i64> = sqlx::query_scalar(
+            "SELECT carousel_updated_at FROM radio_stations
+             WHERE user_id = 'carol' AND source = 'daily' ORDER BY id",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(before, after);
+        assert_eq!(daily_seed_rows(&database).await.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn radio_seeds_without_history_and_stale_slot() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        add_user(&database, "carol").await;
+        let now = clock().unwrap();
+        let hour_ms = {
+            let mut connection = database.acquire().await.unwrap();
+            slot_hour_ms(&mut connection).await.unwrap()
+        };
+        // Устаревший слот закрывается как superseded, текущий — без семян:
+        // карусель пуста, доступен ручной старт (docs/RADIO.md).
+        add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
+        poll(&database).await.unwrap();
+        assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
+        add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
+        poll(&database).await.unwrap();
+        assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
+        assert!(daily_seed_rows(&database).await.is_empty());
     }
 }

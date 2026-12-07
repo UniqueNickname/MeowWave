@@ -22,7 +22,6 @@ pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
 pub(crate) const DAILY_MINIMUM: usize = 12;
 pub(crate) const WEEKLY_TARGET: usize = 10;
-pub(crate) const RADIO_CAROUSEL: usize = 10;
 pub(crate) const TEMPLATE_LIMIT: usize = 6;
 
 const SOURCE_LIMIT: usize = 200;

@@ -516,7 +516,7 @@ async fn radio_station_seed_opens_carousel() {
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["state"], json!("ready"));
     let items = created["items"].as_array().unwrap();
-    assert_eq!(items.len(), 10);
+    assert_eq!(items.len(), 8); // RADIO.md: запуск радио — 8 элементов
     assert_eq!(items[0]["recording_id"], json!(seed)); // семя открывает карусель
 
     let (status, radios) = call(
@@ -532,6 +532,7 @@ async fn radio_station_seed_opens_carousel() {
     assert_eq!(radios["items"].as_array().unwrap().len(), 1);
     assert_eq!(radios["items"][0]["seed_kind"], json!("recording"));
     assert_eq!(radios["items"][0]["seed_id"], json!(seed));
+    assert_eq!(radios["items"][0]["source"], json!("user"));
 
     // Второй поток с тем же семенем переиспользует станцию.
     let (status, _) = call(
@@ -841,7 +842,7 @@ async fn radio_carousel_excludes_recently_heard() {
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["state"], json!("ready"));
     let items = created["items"].as_array().unwrap();
-    assert_eq!(items.len(), 10);
+    assert_eq!(items.len(), 8); // запуск радио — 8 элементов
     assert_eq!(items[0]["recording_id"], json!(seed)); // семя вне окна прослушивания
     let issued = item_ids(items);
     for id in heard {

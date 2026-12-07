@@ -3189,10 +3189,13 @@
         "seed_id":
           "type": "string"
           "format": "uuid"
+        "source":
+          "type": "string"
+          "enum": ["user","daily"]
         "updated_at":
           "type": "string"
           "format": "date-time"
-      "required": ["id","seed_kind","seed_id","updated_at"]
+      "required": ["id","seed_kind","seed_id","source","updated_at"]
     "StreamCreate":
       "type": "object"
       "additionalProperties": false
