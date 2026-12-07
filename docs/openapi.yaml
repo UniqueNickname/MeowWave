@@ -2883,9 +2883,6 @@
           "type": "integer"
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
       "required": ["version","privacy"]
@@ -2897,9 +2894,6 @@
           "type": "integer"
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
       "required": ["version"]
@@ -3896,9 +3890,6 @@
       "properties":
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
     "Privacy":

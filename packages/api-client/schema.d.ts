@@ -1585,15 +1585,11 @@ export interface components {
         Preferences: {
             version: number;
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy: components["schemas"]["Privacy"];
         };
         PreferencePatch: {
             version: number;
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy?: components["schemas"]["Privacy"];
         };
         SavedEntity: {
@@ -2180,8 +2176,6 @@ export interface components {
         };
         SyncPreferencePatch: {
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy?: components["schemas"]["Privacy"];
         };
         Privacy: {

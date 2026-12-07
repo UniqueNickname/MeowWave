@@ -42,6 +42,13 @@ const SESSION_TTL_MS: i64 = 86_400_000;
 const WAVE_INITIAL: usize = 8;
 const DAILY_FAMILIAR: usize = 30;
 const DAILY_FRESH: usize = 20;
+// Стартовые доли знакомых записей в выдаче (ADR-15): микс дня 60/40, волна 50/50,
+// радио 30/70, тематические подборки 10/90; новинки недели по своей природе 0/100.
+// Доли входят в версионируемую конфигурацию конвейера (CONFIG_VERSION).
+const DAILY_FAMILIAR_PCT: usize = 60;
+const WAVE_FAMILIAR_PCT: usize = 50;
+const RADIO_FAMILIAR_PCT: usize = 30;
+const THEMATIC_FAMILIAR_PCT: usize = 10;
 const PER_ARTIST: usize = 2;
 // Недобор дневного микса ослабляет лимит артиста до 4 (DAILY_MIX.md).
 const PER_ARTIST_RELAX: usize = 4;
@@ -383,7 +390,7 @@ async fn publish_daily(
             pool,
         ));
     }
-    let mix = interleave(known, discovery);
+    let mix = interleave(known, discovery, 100 - DAILY_FAMILIAR_PCT);
     let state = if mix.len() >= pipeline::DAILY_TARGET {
         "ready"
     } else if mix.len() >= pipeline::DAILY_MINIMUM {
@@ -406,21 +413,38 @@ async fn publish_daily(
     .await
 }
 
-// Знакомые и новые записи чередуются в фиксированном ритме 3:2 (цель 30/20 на 50 позиций).
-fn interleave(known: Vec<Candidate>, fresh: Vec<Candidate>) -> Vec<Candidate> {
+// Знакомые и новые записи чередуются по конфигурируемой доле новых (ADR-15):
+// аккумулятор выдаёт новую позицию, когда накопленная доля пересекает процент
+// (алгоритм Брезенхэма). При fresh_pct = 40 ритм совпадает с прежним 3:2.
+// Пустой сегмент заполняется другим (MY_WAVE.md).
+fn interleave(known: Vec<Candidate>, fresh: Vec<Candidate>, fresh_pct: usize) -> Vec<Candidate> {
     let mut out = Vec::with_capacity(known.len() + fresh.len());
     let (mut k, mut f) = (0usize, 0usize);
+    let mut err: i64 = 0;
     while k < known.len() || f < fresh.len() {
-        let want_fresh = f < fresh.len() && (k >= known.len() || matches!((k + f) % 5, 2 | 4));
+        err += fresh_pct as i64;
+        let want_fresh = if f >= fresh.len() {
+            false
+        } else if k >= known.len() {
+            true
+        } else {
+            err >= 100
+        };
         if want_fresh {
             out.push(fresh[f].clone());
             f += 1;
+            err -= 100;
         } else {
             out.push(known[k].clone());
             k += 1;
         }
     }
     out
+}
+
+// Квота знакомых при округлении до ближайшего целого (ADR-15).
+fn familiar_quota(wanted: usize, familiar_pct: usize) -> usize {
+    (wanted * familiar_pct + 50) / 100
 }
 
 async fn publish_weekly(
@@ -536,16 +560,26 @@ async fn publish_thematic(
             }
         }
     }
-    let selected = pipeline::diversify(
-        matching,
+    // Стартовая доля знакомых 10/90 (ADR-15): квота знакомых округляется, остаток
+    // добирается новыми; пустой сегмент заполняется другим.
+    let (known, fresh): (Vec<Candidate>, Vec<Candidate>) = matching
+        .into_iter()
+        .partition(|candidate| candidate.familiar);
+    let known_quota = familiar_quota(template.size, THEMATIC_FAMILIAR_PCT);
+    let known_picked =
+        pipeline::diversify(known, &scores, known_quota, PER_ARTIST, PER_RELEASE, PER_WORK, None, pool);
+    let used: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
+    let fresh_picked = pipeline::diversify(
+        fresh.into_iter().filter(|c| !used.contains(c.id.as_str())).collect(),
         &scores,
-        template.size,
+        template.size - known_picked.len(),
         PER_ARTIST,
         PER_RELEASE,
         PER_WORK,
         None,
         pool,
     );
+    let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
     if selected.is_empty() {
         return Ok(false);
     }
@@ -1134,16 +1168,38 @@ async fn start_stream(
         .cloned()
         .collect();
     let seed_ref = seed.as_ref().map(|(_, id)| id.as_str());
-    items.extend(pipeline::diversify(
-        rest,
+    // Стартовая доля знакомых по ADR-15: радио 30/70, волна 50/50. Семенная запись
+    // открывает карусель и учитывается как знакомая; квота распределяется на остаток.
+    let familiar_pct = if station_id.is_some() {
+        RADIO_FAMILIAR_PCT
+    } else {
+        WAVE_FAMILIAR_PCT
+    };
+    let wanted_rest = wanted - items.len();
+    let (known, fresh): (Vec<Candidate>, Vec<Candidate>) =
+        rest.into_iter().partition(|candidate| candidate.familiar);
+    let known_picked = pipeline::diversify(
+        known,
         &scores,
-        wanted - items.len(),
+        familiar_quota(wanted_rest, familiar_pct),
         PER_ARTIST,
         PER_RELEASE,
         PER_WORK,
         seed_ref,
         &pool,
-    ));
+    );
+    let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
+    let fresh_picked = pipeline::diversify(
+        fresh.into_iter().filter(|c| !picked.contains(c.id.as_str())).collect(),
+        &scores,
+        wanted_rest - known_picked.len(),
+        PER_ARTIST,
+        PER_RELEASE,
+        PER_WORK,
+        seed_ref,
+        &pool,
+    );
+    items.extend(interleave(known_picked, fresh_picked, 100 - familiar_pct));
     record_issuances(&mut transaction, &account.user_id, kind, &items, now).await?;
     let stream_id = Uuid::new_v4().to_string();
     let expires_at = now
@@ -1735,16 +1791,37 @@ async fn next_batch(
         .await?;
         pipeline::soft_candidates(&unseen, &cooldown, &relaxed, wanted)
     };
-    let items = pipeline::diversify(
-        unseen,
+    // Стартовая доля знакомых по ADR-15: радио 30/70, волна 50/50; пустой сегмент
+    // заполняется другим.
+    let familiar_pct = if station_id.is_some() {
+        RADIO_FAMILIAR_PCT
+    } else {
+        WAVE_FAMILIAR_PCT
+    };
+    let (known, fresh): (Vec<Candidate>, Vec<Candidate>) =
+        unseen.into_iter().partition(|candidate| candidate.familiar);
+    let known_picked = pipeline::diversify(
+        known,
         &scores,
-        wanted,
+        familiar_quota(wanted, familiar_pct),
         PER_ARTIST,
         PER_RELEASE,
         PER_WORK,
         seed_id.as_deref(),
         &pool,
     );
+    let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
+    let fresh_picked = pipeline::diversify(
+        fresh.into_iter().filter(|c| !picked.contains(c.id.as_str())).collect(),
+        &scores,
+        wanted - known_picked.len(),
+        PER_ARTIST,
+        PER_RELEASE,
+        PER_WORK,
+        seed_id.as_deref(),
+        &pool,
+    );
+    let items = interleave(known_picked, fresh_picked, 100 - familiar_pct);
     record_issuances(&mut transaction, &account.user_id, &kind, &items, now).await?;
     let revision = revision.checked_add(1).ok_or(AuthFailure::Unavailable)?;
     let expires_at = now

@@ -65,7 +65,7 @@ async fn sync_preferences_replay_the_original_receipt_and_publish_only_to_the_ow
             &router,
             other_device,
             Some(Uuid::new_v4()),
-            &json!({"version":2,"explicit_policy":"hide"})
+            &json!({"version":2,"timezone":"America/New_York"})
         )
         .await
         .0,
@@ -88,8 +88,9 @@ async fn sync_preferences_replay_the_original_receipt_and_publish_only_to_the_ow
     assert_eq!(receipt["status"], "conflict");
     assert_eq!(receipt["code"], "SYNC_CONFLICT");
     assert_eq!(receipt["version"], 3);
-    assert_eq!(receipt["current"]["explicit_policy"], "hide");
+    assert_eq!(receipt["current"]["timezone"], "America/New_York");
     next["op_id"] = json!(Uuid::new_v4());
+    next["payload"]["timezone"] = json!("America/New_York");
     next["base_version"] = json!(3);
     let (_, duplicate) = sync_push(&router, token, &json!({"operations":[next]})).await;
     assert_eq!(duplicate["receipts"][0]["status"], "duplicate");
@@ -142,9 +143,9 @@ async fn sync_preferences_retries_an_old_unsupported_receipt_and_rolls_back_on_f
     let op_id = Uuid::new_v4();
     let user = owner["user"]["id"].as_str().unwrap();
     let op = json!({"op_id":op_id,"local_seq":1,"kind":"preferences",
-        "entity_id":user,"base_version":1,"depends_on":[],"payload":{"explicit_policy":"hide"}});
+        "entity_id":user,"base_version":1,"depends_on":[],"payload":{"timezone":"Asia/Omsk"}});
     let encoded = format!(
-        "{{\"op_id\":\"{op_id}\",\"local_seq\":1,\"kind\":\"preferences\",\"entity_id\":\"{user}\",\"base_version\":1,\"depends_on\":[],\"payload\":{{\"explicit_policy\":\"hide\"}}}}"
+        "{{\"op_id\":\"{op_id}\",\"local_seq\":1,\"kind\":\"preferences\",\"entity_id\":\"{user}\",\"base_version\":1,\"depends_on\":[],\"payload\":{{\"timezone\":\"Asia/Omsk\"}}}}"
     );
     sqlx::query(
         "INSERT INTO operation_receipts (user_id, device_id, op_id, local_seq, digest, result, succeeded, created_at)
@@ -182,7 +183,7 @@ async fn sync_preferences_retries_an_old_unsupported_receipt_and_rolls_back_on_f
         .unwrap();
     let (_, retried) = sync_push(&router, token, &batch).await;
     assert_eq!(retried["receipts"][0]["status"], "applied");
-    assert_eq!(retried["receipts"][0]["current"]["explicit_policy"], "hide");
+    assert_eq!(retried["receipts"][0]["current"]["timezone"], "Asia/Omsk");
 }
 
 #[tokio::test]
@@ -223,13 +224,13 @@ async fn preferences_merge_for_the_owner_and_replay_the_original_response() {
         &router,
         owner,
         Some(Uuid::new_v4()),
-        &json!({"version":2,"explicit_policy":"hide"}),
+        &json!({"version":2,"timezone":"America/New_York"}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         second,
-        json!({"version":3,"timezone":"Asia/Omsk","explicit_policy":"hide","privacy":defaults["privacy"]})
+        json!({"version":3,"timezone":"America/New_York","privacy":defaults["privacy"]})
     );
     drop(router);
     database.close().await;
@@ -296,7 +297,7 @@ async fn preferences_reject_invalid_patches_and_roll_back_on_receipt_failure() {
         json!({"timezone":"UTC"}),
         json!({"version":1,"user_id":"other"}),
         json!({"version":1,"timezone":null}),
-        json!({"version":1,"explicit_policy":"unknown"}),
+        json!({"version":1,"explicit_policy":"hide"}),
         json!({"version":1,"privacy":{}}),
         json!({"version":1,"privacy":{"history_visibility":"public"}}),
         json!({"version":1,"privacy":{"history_visibility":"private","extra":false}}),

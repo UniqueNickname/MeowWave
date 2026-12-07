@@ -13,13 +13,6 @@ use sqlx::SqliteConnection;
 
 use super::{idempotency_key, local_peer, login::AuthState, now_ms, require_active, AuthFailure};
 
-#[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum ExplicitPolicy {
-    Allow,
-    Hide,
-}
-
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum HistoryVisibility {
@@ -38,8 +31,6 @@ pub(crate) struct Patch {
     version: i64,
     #[serde(default, deserialize_with = "present")]
     timezone: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    explicit_policy: Option<ExplicitPolicy>,
     #[serde(default, deserialize_with = "present")]
     privacy: Option<Privacy>,
 }
@@ -73,8 +64,6 @@ where
 struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     timezone: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    explicit_policy: Option<ExplicitPolicy>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -188,7 +177,6 @@ pub(crate) async fn apply(
     }
     let merged = Settings {
         timezone: input.timezone.or_else(|| current.settings.timezone.clone()),
-        explicit_policy: input.explicit_policy.or(current.settings.explicit_policy),
     };
     if merged == current.settings {
         return Ok((current, Outcome::Duplicate));

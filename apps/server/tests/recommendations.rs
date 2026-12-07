@@ -271,7 +271,7 @@ async fn collections_are_published_once_and_paginated() {
     let first = collections(&router, &token, "").await;
     let daily = kind_of(&first, "daily_mix");
     assert_eq!(daily["state"], json!("partial")); // 22 записи при цели 50
-    assert_eq!(daily["config_version"], json!("recommendations-v1"));
+    assert_eq!(daily["config_version"], json!("recommendations-v2"));
     Uuid::parse_str(daily["id"].as_str().unwrap()).unwrap();
     let thematic: Vec<&Value> = first["items"]
         .as_array()
@@ -572,7 +572,7 @@ async fn radio_station_seed_opens_carousel() {
 }
 
 #[tokio::test]
-async fn availability_and_explicit_policy_filter_the_pool() {
+async fn availability_filters_the_pool() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
@@ -583,9 +583,7 @@ async fn availability_and_explicit_policy_filter_the_pool() {
     let teen_two = "4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e41";
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "UPDATE device_availability SET state = 'missing'
-          WHERE recording_id IN ('{teen_one}', '{teen_two}');
-         UPDATE preferences SET data = json_set(data, '$.explicit_policy', 'hide')
-          WHERE user_id = '{owner}';",
+          WHERE recording_id IN ('{teen_one}', '{teen_two}');",
     )))
     .execute(&database)
     .await
@@ -598,15 +596,149 @@ async fn availability_and_explicit_policy_filter_the_pool() {
         .iter()
         .map(|item| item["recording_id"].as_str().unwrap())
         .collect();
-    // 22 - 2 недоступных - 1 явная запись при политике hide.
-    assert_eq!(ids.len(), 19);
-    assert!(!ids.contains(&REC_EXPLICIT));
+    // 22 - 2 недоступных на устройстве. Явная запись не исключается (ADR-14):
+    // explicit остаётся описательным флагом и фильтру не подвержен.
+    assert_eq!(ids.len(), 20);
+    assert!(ids.contains(&REC_EXPLICIT));
     assert!(!ids.contains(&teen_one) && !ids.contains(&teen_two));
 
     // Тематический шаблон 2010-х не публикуется: кандидатов меньше минимума.
     let thematic = collections(&router, &token, "?kind=thematic").await;
     assert_eq!(thematic["items"].as_array().unwrap().len(), 1);
     assert_eq!(thematic["items"][0]["template_id"], json!("decade_2020s"));
+}
+
+// Знакомые записи (лайки) для проверки стартовых долей ADR-15.
+async fn seed_likes(database: &SqlitePool, user: &str, ids: &[&str]) {
+    let values = ids
+        .iter()
+        .map(|id| format!("('{user}', '{id}', 1, 1, 100)"))
+        .collect::<Vec<_>>()
+        .join(",");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO likes (user_id, entity_id, active, version, changed_at) VALUES {values};"
+    )))
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+fn familiar_positions(items: &[Value], familiar: &[&str]) -> Vec<usize> {
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| familiar.contains(&item["recording_id"].as_str().unwrap()))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+// ADR-15: волна стартует со знакомых 50/50 — четыре знакомые записи чередуются
+// с четырьмя новыми на чётных позициях стартового батча.
+#[tokio::test]
+async fn wave_opens_with_half_familiar() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let (liked_one, liked_two, liked_three) =
+        (recording_id(40), recording_id(41), recording_id(42));
+    let familiar = [
+        liked_one.as_str(),
+        liked_two.as_str(),
+        liked_three.as_str(),
+        REC_FRESH_ONE, // уже лайкнута seed_catalog
+    ];
+    seed_likes(&database, &owner, &familiar[..3]).await;
+
+    let (status, created) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["state"], json!("ready"));
+    let items = created["items"].as_array().unwrap();
+    assert_eq!(items.len(), 8);
+    assert_eq!(familiar_positions(items, &familiar), vec![0, 2, 4, 6]);
+
+    // История выдач содержит ровно те восемь записей батча.
+    let issued = item_ids(items);
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM recommendation_issuances
+         WHERE user_id = ? AND mechanism = 'wave' AND day = date('now')
+         ORDER BY recording_id",
+    )
+    .bind(&owner)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    let mut expected = issued.clone();
+    expected.sort();
+    assert_eq!(stored, expected);
+}
+
+// ADR-15: радио 30/70 — семя открывает карусель, из семи оставшихся знакомые
+// ровно две (квота округляется вниз), на позициях 1 и 4.
+#[tokio::test]
+async fn radio_fills_seventy_percent_fresh() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let seed = recording_id(40);
+    let (liked_one, liked_two) = (recording_id(41), recording_id(42));
+    let familiar = [liked_one.as_str(), liked_two.as_str(), REC_FRESH_ONE];
+    seed_likes(&database, &owner, &familiar[..2]).await; // REC_FRESH_ONE уже лайкнута
+
+    let (status, created) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "radio", "seed_kind": "recording", "seed_id": seed })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["state"], json!("ready"));
+    let items = created["items"].as_array().unwrap();
+    assert_eq!(items.len(), 8);
+    assert_eq!(items[0]["recording_id"], json!(seed)); // семя не из знакомых
+    assert_eq!(familiar_positions(items, &familiar), vec![1, 4]);
+}
+
+// ADR-15: тематические подборки 10/90 — при квоте знакомых 3 из 30 две знакомые
+// записи встают на первую и последнюю позицию десяти элементов темы.
+#[tokio::test]
+async fn thematic_keeps_familiar_to_a_tenth() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let (liked_one, liked_two) = (recording_id(40), recording_id(41));
+    let familiar = [liked_one.as_str(), liked_two.as_str()];
+    seed_likes(&database, &owner, &familiar).await;
+
+    let ids = thematic_items(&router, &token, "decade_2010s").await;
+    assert_eq!(ids.len(), 10);
+    let familiar_ids: Vec<&str> = familiar.to_vec();
+    let positions: Vec<usize> = ids
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| familiar_ids.contains(&id.as_str()))
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(positions, vec![0, 9]);
 }
 
 #[tokio::test]

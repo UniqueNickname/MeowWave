@@ -16,7 +16,7 @@ use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
 
-pub(crate) const CONFIG_VERSION: &str = "recommendations-v1";
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v2";
 pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
 pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
@@ -54,15 +54,8 @@ struct ProfileJson {
     long: HorizonSlice,
 }
 
-// Строка загрузки записи: id, work_id, список исполнителей, релиз, дата и признак 18+.
-type RecordingRow = (
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<i64>,
-);
+// Строка загрузки записи: id, work_id, список исполнителей, релиз, дата.
+type RecordingRow = (String, Option<String>, Option<String>, Option<String>, Option<String>);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
@@ -258,14 +251,6 @@ pub(crate) async fn build_pool(
         ),
         None => (ProfileJson::default(), None),
     };
-    let hide_explicit: bool = sqlx::query_scalar(
-        "SELECT coalesce(json_extract(data, '$.explicit_policy'), 'allow') = 'hide'
-         FROM preferences WHERE user_id = ?",
-    )
-    .bind(user)
-    .fetch_optional(&mut *database)
-    .await?
-    .unwrap_or(false);
     let followed: HashSet<String> = sqlx::query_scalar(
         "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
     )
@@ -415,8 +400,7 @@ pub(crate) async fn build_pool(
                       JOIN releases rel2 ON rel2.id = t2.release_id
                       JOIN release_groups g ON g.id = rel2.group_id
                       WHERE t2.recording_id = r.id AND g.date_precision = 'day'
-                      ORDER BY g.first_date DESC LIMIT 1) AS first_date,
-                    r.explicit
+                      ORDER BY g.first_date DESC LIMIT 1) AS first_date
              FROM recordings r
              WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
         )));
@@ -424,8 +408,8 @@ pub(crate) async fn build_pool(
             query = query.bind(id);
         }
         let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
-        for (id, work_id, artists, release_id, first_date, explicit) in rows {
-            if !available.contains(&id) || (hide_explicit && explicit == Some(1)) {
+        for (id, work_id, artists, release_id, first_date) in rows {
+            if !available.contains(&id) {
                 continue;
             }
             let artists: Vec<String> = artists
