@@ -2,11 +2,13 @@
 // daily_mix, weekly_releases и thematic, публикует снимки текущего слота
 // ленивой публикацией recommendations и ведёт lease/fence/backoff. Задачи
 // устаревших слотов закрываются как superseded; публикация снимков
-// радио-заставок и агрегатов слушания появится вместе с их конвейерами.
-// Отдельно исполнитель выполняет снимки БД (ADMIN.md): VACUUM INTO в серверный
-// корень backups/ с проверкой quick_check, foreign_key_check и digest. Физическую
-// замену БД (db_restore) выполняет модуль restore при запуске сервера — до
-// занимания порта, то есть в окне maintenance; поллер эти задачи не берёт.
+// радио-заставок появится вместе с их конвейерами. Отдельно поллер пересчитывает
+// грязные сутки агрегатов слушания (listening_aggregate) и ставит эту задачу сам,
+// когда метки появляются. Ещё отдельно исполнитель выполняет снимки БД (ADMIN.md):
+// VACUUM INTO в серверный корень backups/ с проверкой quick_check,
+// foreign_key_check и digest. Физическую замену БД (db_restore) выполняет модуль
+// restore при запуске сервера — до занимания порта, то есть в окне maintenance;
+// поллер эти задачи не берёт.
 
 use std::{
     fs,
@@ -28,7 +30,13 @@ const LEASE_MS: i64 = 90_000;
 
 pub(crate) const BACKUP_JOB_KIND: &str = "backup_create";
 pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
+pub(crate) const AGGREGATE_JOB_KIND: &str = "listening_aggregate";
 pub(crate) const BACKUP_ERROR: &str = "BACKUP_CREATE_FAILED";
+const AGGREGATE_ERROR: &str = "LISTENING_AGGREGATE_FAILED";
+
+// Одна попытка пересчитывает не больше стольких суток: остальные дождутся
+// следующего цикла, чтобы пакетная сверка не удерживала очередь.
+const AGGREGATE_BATCH: i64 = 200;
 
 // После четвёртой попытки снимок закрывается как failed: админ видит итог
 // и создаёт новый, бесконечный backoff для бэкапов не предусмотрен.
@@ -60,6 +68,17 @@ fn clock() -> Result<i64, sqlx::Error> {
 }
 
 async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
+    enqueue_aggregate(database, clock()?).await?;
+    // Агрегаты пересчитываются до снимков рекомендаций: планировщик обещает
+    // сверку «перед дневной генерацией» (docs/SCHEDULER.md).
+    for _ in 0..2 {
+        let Some(job) = claim_global(database, clock()?, AGGREGATE_JOB_KIND).await? else {
+            break;
+        };
+        if process_aggregate(database, &job).await.is_err() {
+            retry(database, &job, clock()?, AGGREGATE_ERROR).await?;
+        }
+    }
     for _ in 0..4 {
         let Some(job) = claim(database, clock()?).await? else {
             break;
@@ -69,7 +88,7 @@ async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
         }
     }
     for _ in 0..2 {
-        let Some(job) = claim_global(database, clock()?).await? else {
+        let Some(job) = claim_global(database, clock()?, BACKUP_JOB_KIND).await? else {
             break;
         };
         if process_backup(database, &job).await.is_err() {
@@ -188,13 +207,50 @@ async fn retry(
     Ok(())
 }
 
-async fn claim_global(database: &SqlitePool, now: i64) -> Result<Option<Claimed>, sqlx::Error> {
+// Агрегаты слушания: поллер сам ставит задачу, когда появились грязные сутки
+// (docs/SCHEDULER.md). Слот — дневной, как у ручной постановки из admin API,
+// поэтому администратор и поллер работают с одной строкой задачи. Живую задачу
+// постановка не переоткрывает, чтобы не сбрасывать attempt и аренду.
+async fn enqueue_aggregate(database: &SqlitePool, now: i64) -> Result<(), sqlx::Error> {
+    let dirty: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM listening_dirty_days)")
+        .fetch_one(database)
+        .await?;
+    if !dirty {
+        return Ok(());
+    }
+    let slot = {
+        let mut connection = database.acquire().await?;
+        daily_slot(now, slot_hour_ms(&mut connection).await?)
+    };
+    sqlx::query(
+        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
+         VALUES (?1, ?2, 'global', ?3, 'queued', ?4, ?4)
+         ON CONFLICT (kind, scope, slot) DO UPDATE SET
+           status = 'queued', scheduled_at = excluded.scheduled_at,
+           next_attempt_at = excluded.next_attempt_at, attempt = 0,
+           error_code = NULL, lease_until = NULL
+         WHERE jobs.status IN ('succeeded', 'failed', 'superseded')",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(AGGREGATE_JOB_KIND)
+    .bind(&slot)
+    .bind(now)
+    .execute(database)
+    .await?;
+    Ok(())
+}
+
+async fn claim_global(
+    database: &SqlitePool,
+    now: i64,
+    kind: &str,
+) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(
         "UPDATE jobs SET status = 'running', fence = fence + 1, attempt = attempt + 1,
            last_started_at = ?1, lease_until = ?2
          WHERE id = (
            SELECT j.id FROM jobs j
-           WHERE j.kind = 'backup_create'
+           WHERE j.kind = ?3
              AND ((j.status IN ('queued', 'retry') AND j.next_attempt_at <= ?1)
                   OR (j.status = 'running' AND j.lease_until <= ?1))
            ORDER BY j.next_attempt_at, j.id LIMIT 1
@@ -203,6 +259,7 @@ async fn claim_global(database: &SqlitePool, now: i64) -> Result<Option<Claimed>
     )
     .bind(now)
     .bind(now + LEASE_MS)
+    .bind(kind)
     .fetch_optional(database)
     .await
 }
@@ -354,6 +411,116 @@ async fn fail_backup(database: &SqlitePool, job: &Claimed, now: i64) -> Result<(
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await
+}
+
+// Пакетная сверка агрегатов слушания (docs/SCHEDULER.md): грязные сутки
+// пересчитываются заново из источников — прослушанное время берётся из
+// listening_intervals с обрезкой по границе суток UTC, счётчики попыток — из
+// playback_attempts по дню старта попытки. Строка дня удаляется до вставки,
+// поэтому испорченное инкрементальной правкой значение не переживает пересчёт,
+// а нулевые строки не накапливаются.
+async fn process_aggregate(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
+    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let now = clock()?;
+    let owns_lease: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM jobs
+         WHERE id = ?1 AND fence = ?2 AND status = 'running' AND lease_until > ?3)",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !owns_lease {
+        return transaction.commit().await;
+    }
+    let marks: Vec<(String, String)> = sqlx::query_as(
+        "SELECT user_id, day FROM listening_dirty_days ORDER BY day, user_id LIMIT ?1",
+    )
+    .bind(AGGREGATE_BATCH)
+    .fetch_all(&mut *transaction)
+    .await?;
+    for (user_id, day) in marks {
+        recompute_day(&mut transaction, &user_id, &day).await?;
+        sqlx::query("DELETE FROM listening_dirty_days WHERE user_id = ?1 AND day = ?2")
+            .bind(&user_id)
+            .bind(&day)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    sqlx::query(
+        "UPDATE jobs SET status = 'succeeded', succeeded_at = ?3, lease_until = NULL,
+           error_code = NULL
+         WHERE id = ?1 AND fence = ?2 AND status = 'running'",
+    )
+    .bind(&job.id)
+    .bind(job.fence)
+    .bind(now)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
+}
+
+// Пересчёт одних суток для одного аккаунта. Метка снимается и для повреждённой
+// метки даты: источник истины — интервалы и попытки, а не строка прослушанного дня.
+async fn recompute_day(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: &str,
+    day: &str,
+) -> Result<(), sqlx::Error> {
+    let bounds: Option<(Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT CAST(strftime('%s', ?1) AS INTEGER) * 1000,
+                CAST(strftime('%s', ?1) AS INTEGER) * 1000 + 86400000",
+    )
+    .bind(day)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((Some(day_start), Some(day_end))) = bounds else {
+        return Ok(());
+    };
+    sqlx::query(
+        "DELETE FROM listening_daily WHERE user_id = ?1 AND day = ?2 AND dimension = 'recording'",
+    )
+    .bind(user_id)
+    .bind(day)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query(
+        "WITH played AS (
+           SELECT i.recording_id AS bucket,
+                  sum(max(0, min(i.ended_at, ?4) - max(i.started_at, ?3))) AS listened_ms
+             FROM listening_intervals i
+            WHERE i.user_id = ?1 AND i.ended_at > ?3 AND i.started_at < ?4
+            GROUP BY i.recording_id
+         ),
+         attempts AS (
+           SELECT a.recording_id AS bucket, sum(a.qualified) AS qualified,
+                  sum(a.quick_skip) AS skips, sum(a.full) AS full,
+                  sum(a.replay_of IS NOT NULL) AS repeats
+             FROM playback_attempts a
+            WHERE a.user_id = ?1 AND a.started_at >= ?3 AND a.started_at < ?4
+            GROUP BY a.recording_id
+         )
+         INSERT INTO listening_daily
+           (user_id, day, dimension, bucket, listened_ms, qualified, skips, full, repeats)
+         SELECT ?1, ?2, 'recording', bucket,
+                sum(listened_ms), sum(qualified), sum(skips), sum(full), sum(repeats)
+           FROM (
+             SELECT bucket, listened_ms, 0 AS qualified, 0 AS skips, 0 AS full, 0 AS repeats
+               FROM played
+             UNION ALL
+             SELECT bucket, 0, qualified, skips, full, repeats FROM attempts
+           )
+          GROUP BY bucket
+         HAVING sum(listened_ms) + sum(qualified) + sum(skips) + sum(full) + sum(repeats) > 0",
+    )
+    .bind(user_id)
+    .bind(day)
+    .bind(day_start)
+    .bind(day_end)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -535,7 +702,7 @@ mod tests {
         .await
         .unwrap();
         add_job(&database, BACKUP_JOB_KIND, "global", backup_id).await;
-        let job = claim_global(&database, clock().unwrap())
+        let job = claim_global(&database, clock().unwrap(), BACKUP_JOB_KIND)
             .await
             .unwrap()
             .unwrap();
@@ -554,5 +721,203 @@ mod tests {
             (state.as_str(), error_code.as_deref()),
             ("failed", Some(BACKUP_ERROR))
         );
+    }
+
+    // Сутки 2026-01-01 в миллисекундах UTC: 1 767 225 600 000 .. 1 767 312 000 000.
+    const DAY_START: i64 = 1_767_225_600_000;
+    const NEXT_DAY_START: i64 = DAY_START + 86_400_000;
+
+    // Аккаунт с устройством, двумя записями и двумя попытками воспроизведения:
+    // первая целиком внутри суток, вторая пересекает полночь UTC.
+    async fn add_listening_fixture(database: &SqlitePool) {
+        add_user(database, "bob").await;
+        sqlx::query(
+            "INSERT INTO devices (id, user_id, name, platform, last_seen)
+             VALUES ('dev-bob', 'bob', 'desktop', 'windows', 0)",
+        )
+        .execute(database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
+             VALUES ('rec-1', 'One', 'one', 60000, 'master', 0, 0, 1),
+                    ('rec-2', 'Two', 'two', 30000, 'master', 0, 0, 1)",
+        )
+        .execute(database)
+        .await
+        .unwrap();
+        for (event, attempt, recording, played_ms, wall_at, terminal, replay_of) in [
+            (
+                "ev-a",
+                "att-a",
+                "rec-1",
+                30_000,
+                DAY_START + 90_000,
+                "skip",
+                None,
+            ),
+            (
+                "ev-b",
+                "att-b",
+                "rec-2",
+                30_000,
+                NEXT_DAY_START + 20_000,
+                "finish",
+                Some("att-a"),
+            ),
+        ] {
+            sqlx::query(
+                "INSERT INTO listening_events
+                   (device_id, event_id, user_id, attempt_id, recording_id, seq, wall_at, received_at, payload)
+                 VALUES ('dev-bob', ?1, 'bob', ?2, ?3, 1, ?4, 0, ?5)",
+            )
+            .bind(event)
+            .bind(attempt)
+            .bind(recording)
+            .bind(wall_at)
+            .bind(format!(r#"{{"played_ms": {played_ms}}}"#))
+            .execute(database)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO listening_intervals
+                   (user_id, device_id, attempt_id, recording_id, seq, started_at, ended_at)
+                 VALUES ('bob', 'dev-bob', ?1, ?2, 1, ?3, ?4)",
+            )
+            .bind(attempt)
+            .bind(recording)
+            .bind(wall_at - played_ms)
+            .bind(wall_at)
+            .execute(database)
+            .await
+            .unwrap();
+            let mut query = sqlx::query(
+                "INSERT INTO playback_attempts
+                   (device_id, attempt_id, user_id, recording_id, first_seq, started_at, ended_at,
+                    listened_ms, duration_seq, duration_ms, unique_ms, union_ranges, context, terminal, replay_of)
+                 VALUES ('dev-bob', ?1, 'bob', ?2, 1, ?3, ?4, 30000, 1, ?5, 30000, '[]', '{}', ?6, ?7)",
+            )
+            .bind(attempt)
+            .bind(recording)
+            .bind(wall_at - played_ms)
+            .bind(wall_at)
+            .bind(if recording == "rec-1" { 60_000 } else { 30_000 })
+            .bind(terminal);
+            query = match replay_of {
+                Some(source) => query.bind(source),
+                None => query.bind(None::<String>),
+            };
+            query.execute(database).await.unwrap();
+        }
+    }
+
+    async fn dirty_days(database: &SqlitePool) -> Vec<String> {
+        sqlx::query_scalar("SELECT day FROM listening_dirty_days ORDER BY day")
+            .fetch_all(database)
+            .await
+            .unwrap()
+    }
+
+    async fn mark_day_dirty(database: &SqlitePool, user: &str, day: &str) {
+        sqlx::query(
+            "INSERT INTO listening_dirty_days (user_id, day, marked_at) VALUES (?1, ?2, 0)
+             ON CONFLICT (user_id, day) DO NOTHING",
+        )
+        .bind(user)
+        .bind(day)
+        .execute(database)
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn poll_recomputes_dirty_days_from_the_source_events() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        add_listening_fixture(&database).await;
+        // Испорченный агрегат: завышенное время по rec-1 и лишняя строка по записи,
+        // которой нет в источниках.
+        sqlx::query(
+            "INSERT INTO listening_daily
+               (user_id, day, dimension, bucket, listened_ms, qualified, skips, full, repeats)
+             VALUES ('bob', '2026-01-01', 'recording', 'rec-1', 90000, 4, 0, 0, 0),
+                    ('bob', '2026-01-01', 'recording', 'rec-9', 1000, 1, 0, 0, 0)",
+        )
+        .execute(&database)
+        .await
+        .unwrap();
+        mark_day_dirty(&database, "bob", "2026-01-01").await;
+
+        poll(&database).await.unwrap();
+
+        assert_eq!(
+            job_status(&database, AGGREGATE_JOB_KIND).await.0,
+            "succeeded"
+        );
+        // Пересчёт берёт время из интервалов с обрезкой по полночи, а счётчики —
+        // из попыток по дню старта; строка без источника удалена.
+        let rows: Vec<(String, i64, i64, i64, i64, i64)> = sqlx::query_as(
+            "SELECT bucket, listened_ms, qualified, skips, full, repeats
+             FROM listening_daily WHERE user_id = 'bob' AND day = '2026-01-01' ORDER BY bucket",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("rec-1".to_owned(), 30_000, 1, 0, 0, 0),
+                ("rec-2".to_owned(), 10_000, 1, 0, 1, 1),
+            ]
+        );
+        assert!(dirty_days(&database).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn aggregate_queue_follows_the_dirty_day_marks() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+            .await
+            .unwrap();
+        add_listening_fixture(&database).await;
+
+        // Пока нет грязных суток, поллер не создаёт задачу агрегата.
+        poll(&database).await.unwrap();
+        let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = ?1")
+            .bind(AGGREGATE_JOB_KIND)
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        assert_eq!(jobs, 0);
+
+        mark_day_dirty(&database, "bob", "2026-01-02").await;
+        poll(&database).await.unwrap();
+        assert_eq!(
+            job_status(&database, AGGREGATE_JOB_KIND).await.0,
+            "succeeded"
+        );
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT bucket, listened_ms FROM listening_daily
+             WHERE user_id = 'bob' AND day = '2026-01-02' ORDER BY bucket",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
+        assert_eq!(rows, [("rec-2".to_owned(), 20_000)]);
+
+        // Новая метка переоткрывает ту же строку задачи вместо новой очереди,
+        // а живую задачу постановка не трогает.
+        mark_day_dirty(&database, "bob", "2026-01-02").await;
+        poll(&database).await.unwrap();
+        let (count, status, attempt): (i64, String, i64) =
+            sqlx::query_as("SELECT count(*), max(status), max(attempt) FROM jobs WHERE kind = ?1")
+                .bind(AGGREGATE_JOB_KIND)
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert_eq!((count, status.as_str(), attempt), (1, "succeeded", 1));
+        assert!(dirty_days(&database).await.is_empty());
     }
 }

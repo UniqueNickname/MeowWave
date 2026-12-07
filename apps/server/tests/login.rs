@@ -1157,6 +1157,15 @@ async fn listening_daily_redistributes_late_intervals_across_utc_midnight() {
             (3, midnight + 20_000, midnight + 30_000),
         ]
     );
+    // Каждое затронутое сутки помечаются грязными: их заново пересчитывает
+    // задача listening_aggregate (docs/SCHEDULER.md).
+    let dirty: Vec<String> =
+        sqlx::query_scalar("SELECT day FROM listening_dirty_days WHERE user_id = ? ORDER BY day")
+            .bind(user)
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(dirty, ["2026-01-01".to_owned(), "2026-01-02".to_owned()]);
 }
 
 #[tokio::test]
