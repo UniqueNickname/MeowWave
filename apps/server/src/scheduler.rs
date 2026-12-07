@@ -1111,10 +1111,12 @@ mod tests {
         .fetch_all(&database)
         .await
         .unwrap();
-        sqlx::query("UPDATE jobs SET status = 'queued', next_attempt_at = 0 WHERE kind = 'radio_seeds'")
-            .execute(&database)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE jobs SET status = 'queued', next_attempt_at = 0 WHERE kind = 'radio_seeds'",
+        )
+        .execute(&database)
+        .await
+        .unwrap();
         poll(&database).await.unwrap();
         let after: Vec<i64> = sqlx::query_scalar(
             "SELECT carousel_updated_at FROM radio_stations

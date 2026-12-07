@@ -815,6 +815,71 @@ async fn wave_cooldown_relaxes_when_pool_runs_short() {
     assert_eq!(created["items"].as_array().unwrap().len(), 8);
 }
 
+// Упорядоченные recording_id элементов тематической коллекции шаблона.
+async fn thematic_items(app: &Router, token: &str, template: &str) -> Vec<String> {
+    let list = collections(app, token, "?kind=thematic").await;
+    let collection = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["template_id"] == json!(template))
+        .cloned()
+        .unwrap_or_else(|| panic!("нет коллекции шаблона {template}"));
+    all_items(app, token, collection["id"].as_str().unwrap(), 50)
+        .await
+        .iter()
+        .map(|item| item["recording_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn thematic_penalty_sinks_last_week_picks() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    // Пять записей темы выданы пять дней назад: мягкий штраф опускает их в конец,
+    // но не исключает — коллекция по-прежнему содержит весь пул из десяти.
+    let penalized: Vec<String> = (40..45).map(recording_id).collect();
+    seed_issuances(&database, &owner, "thematic", 5, &penalized).await;
+
+    let ids = thematic_items(&router, &token, "decade_2010s").await;
+    assert_eq!(ids.len(), 10);
+    let tail = &ids[ids.len() - penalized.len()..];
+    for id in &penalized {
+        assert!(tail.contains(id), "{id} должна быть в конце подбора");
+    }
+}
+
+#[tokio::test]
+async fn thematic_penalty_expires_after_the_week() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    // Выдачи девятого дня уже за окном штрафа, пятого дня — внутри него.
+    let stale: Vec<String> = (40..45).map(recording_id).collect();
+    let fresh: Vec<String> = (45..47).map(recording_id).collect();
+    seed_issuances(&database, &owner, "thematic", 9, &stale).await;
+    seed_issuances(&database, &owner, "thematic", 5, &fresh).await;
+
+    let ids = thematic_items(&router, &token, "decade_2010s").await;
+    assert_eq!(ids.len(), 10);
+    let tail = &ids[ids.len() - fresh.len()..];
+    for id in &fresh {
+        assert!(tail.contains(id), "{id} должна быть в конце подбора");
+    }
+    for id in &stale {
+        assert!(!tail.contains(id), "{id} вне недельного окна штрафа");
+    }
+}
+
 #[tokio::test]
 async fn radio_carousel_excludes_recently_heard() {
     let directory = tempfile::tempdir().unwrap();

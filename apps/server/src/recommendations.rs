@@ -61,6 +61,10 @@ const RADIO_SEEDS_PER_KIND: usize = 5;
 const SEED_RECENT_DAYS: i64 = 30;
 const SEED_HALF_LIFE_DAYS: f64 = 14.0;
 const SEED_LONG_DAYS: i64 = 90;
+// THEMATIC_PLAYLISTS.md: прошлый недельный результат — мягкий штраф: выдачи темы
+// за последние семь суток получают половину базового score, но не исключаются.
+const THEMATIC_PENALTY_DAYS: i64 = 7;
+const THEMATIC_PENALTY_FACTOR: f64 = 0.5;
 
 struct Recommendations {
     database: SqlitePool,
@@ -505,7 +509,19 @@ async fn publish_thematic(
     if matching.len() < template.min_candidates {
         return Ok(false);
     }
-    let scores = score_map(
+    // Мягкий штраф прошлой недели (THEMATIC_PLAYLISTS.md): записи, выданные темой
+    // за последние семь суток, получают долю базового score. Штраф не исключает
+    // кандидатов и не зависит от размера пула — публикацию по-прежнему ограничивает
+    // только min_candidates.
+    let penalized = pipeline::recent_issuances(
+        transaction,
+        &account.user_id,
+        "thematic",
+        THEMATIC_PENALTY_DAYS,
+        now,
+    )
+    .await?;
+    let mut scores = score_map(
         pool,
         &matching,
         &account.user_id,
@@ -513,6 +529,13 @@ async fn publish_thematic(
         now,
         Boost::default(),
     );
+    if !penalized.is_empty() {
+        for (id, score) in &mut scores {
+            if penalized.contains(id) {
+                *score *= THEMATIC_PENALTY_FACTOR;
+            }
+        }
+    }
     let selected = pipeline::diversify(
         matching,
         &scores,
@@ -1079,12 +1102,18 @@ async fn start_stream(
         }
         pipeline::soft_candidates(&pool.candidates, &heard, &relaxed, wanted)
     } else {
-        let cooldown =
-            pipeline::recent_issuances(&mut transaction, &account.user_id, WAVE_COOLDOWN_DAYS, now)
-                .await?;
+        let cooldown = pipeline::recent_issuances(
+            &mut transaction,
+            &account.user_id,
+            "wave",
+            WAVE_COOLDOWN_DAYS,
+            now,
+        )
+        .await?;
         let relaxed = pipeline::recent_issuances(
             &mut transaction,
             &account.user_id,
+            "wave",
             WAVE_COOLDOWN_RELAX_DAYS,
             now,
         )
@@ -1688,12 +1717,18 @@ async fn next_batch(
         .await?;
         pipeline::soft_candidates(&unseen, &heard, &relaxed, wanted)
     } else {
-        let cooldown =
-            pipeline::recent_issuances(&mut transaction, &account.user_id, WAVE_COOLDOWN_DAYS, now)
-                .await?;
+        let cooldown = pipeline::recent_issuances(
+            &mut transaction,
+            &account.user_id,
+            "wave",
+            WAVE_COOLDOWN_DAYS,
+            now,
+        )
+        .await?;
         let relaxed = pipeline::recent_issuances(
             &mut transaction,
             &account.user_id,
+            "wave",
             WAVE_COOLDOWN_RELAX_DAYS,
             now,
         )

@@ -703,15 +703,17 @@ pub(crate) async fn recent_run_ids(
 pub(crate) async fn recent_issuances(
     database: &mut SqliteConnection,
     user: &str,
+    mechanism: &str,
     days: i64,
     now: i64,
 ) -> Result<HashSet<String>, AuthFailure> {
     let since = date_string(now.saturating_sub(days * DAY_MS));
     let ids = sqlx::query_scalar(
         "SELECT DISTINCT recording_id FROM recommendation_issuances
-         WHERE user_id = ? AND day >= ?",
+         WHERE user_id = ? AND mechanism = ? AND day >= ?",
     )
     .bind(user)
+    .bind(mechanism)
     .bind(since)
     .fetch_all(&mut *database)
     .await?;
