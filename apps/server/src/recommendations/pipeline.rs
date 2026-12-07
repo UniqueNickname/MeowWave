@@ -549,6 +549,35 @@ pub(crate) fn diversify(
     selected
 }
 
+// Мягкое временное исключение (RADIO.md, MY_WAVE.md): строгое окно действует,
+// только если остальных кандидатов хватает на батч; иначе применяется суженное
+// окно, затем исключение снимается. Жёсткая политика (канон сессии, доступность)
+// ослаблению не подлежит.
+pub(crate) fn soft_candidates(
+    candidates: &[Candidate],
+    excluded: &HashSet<String>,
+    relaxed: &HashSet<String>,
+    wanted: usize,
+) -> Vec<Candidate> {
+    let strict: Vec<Candidate> = candidates
+        .iter()
+        .filter(|candidate| !excluded.contains(&candidate.id))
+        .cloned()
+        .collect();
+    if strict.len() >= wanted {
+        return strict;
+    }
+    let narrowed: Vec<Candidate> = candidates
+        .iter()
+        .filter(|candidate| !relaxed.contains(&candidate.id))
+        .cloned()
+        .collect();
+    if narrowed.len() >= wanted {
+        return narrowed;
+    }
+    candidates.to_vec()
+}
+
 pub(crate) struct Template {
     pub(crate) id: String,
     pub(crate) version: String,
@@ -665,6 +694,45 @@ pub(crate) async fn recent_run_ids(
     .bind(user)
     .bind(kind)
     .bind(i64::try_from(slots).unwrap_or(i64::MAX))
+    .fetch_all(&mut *database)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+// Записи, выданные механизмом владельцу за последние `days` суток включительно
+// (RECOMMENDATIONS.md: временные исключения ориентируются на выдачи механизма).
+pub(crate) async fn recent_issuances(
+    database: &mut SqliteConnection,
+    user: &str,
+    days: i64,
+    now: i64,
+) -> Result<HashSet<String>, AuthFailure> {
+    let since = date_string(now.saturating_sub(days * DAY_MS));
+    let ids = sqlx::query_scalar(
+        "SELECT DISTINCT recording_id FROM recommendation_issuances
+         WHERE user_id = ? AND day >= ?",
+    )
+    .bind(user)
+    .bind(since)
+    .fetch_all(&mut *database)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+// Квалифицированно прослушанные записи за последние `window_ms`
+// (RADIO.md: в норме исключаются слушавшиеся за 72 часа).
+pub(crate) async fn recently_heard(
+    database: &mut SqliteConnection,
+    user: &str,
+    window_ms: i64,
+    now: i64,
+) -> Result<HashSet<String>, AuthFailure> {
+    let ids = sqlx::query_scalar(
+        "SELECT DISTINCT recording_id FROM playback_attempts
+         WHERE user_id = ? AND qualified = 1 AND started_at >= ?",
+    )
+    .bind(user)
+    .bind(now.saturating_sub(window_ms))
     .fetch_all(&mut *database)
     .await?;
     Ok(ids.into_iter().collect())

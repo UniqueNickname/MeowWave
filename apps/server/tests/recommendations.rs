@@ -671,3 +671,180 @@ async fn another_user_gets_isolated_empty_snapshots() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], json!("RECOMMENDATION_NOT_FOUND"));
 }
+
+// История выдач (MY_WAVE.md, RADIO.md): выдача фиксируется на сутки и мягко
+// исключается в новых сессиях; при нехватке кандидатов окно сужается или снимается.
+async fn seed_issuances(
+    database: &SqlitePool,
+    user: &str,
+    mechanism: &str,
+    day_offset: i64,
+    ids: &[String],
+) {
+    let values = ids
+        .iter()
+        .map(|id| {
+            format!(
+                "('{user}', '{mechanism}', date('now','-{day_offset} day'), '{id}', \
+                 cast(strftime('%s','now') as integer) * 1000 - {} * 86400000)",
+                day_offset
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO recommendation_issuances \
+           (user_id, mechanism, day, recording_id, issued_at) VALUES {values};"
+    )))
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+// Квалифицированные прослушивания час назад (окно RADIO.md — 72 часа).
+async fn seed_recent_listens(database: &SqlitePool, user: &str, device: &str, ids: &[String]) {
+    let values = ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            format!(
+                "('{device}', 'attempt-{index}', '{user}', '{id}', 1, \
+                 cast(strftime('%s','now') as integer) * 1000 - 3600000, \
+                 cast(strftime('%s','now') as integer) * 1000, 50000, 1, 100000, 50000, \
+                 '[[0,50000]]', '{{}}', 'finish', NULL)"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO playback_attempts
+           (device_id, attempt_id, user_id, recording_id, first_seq, started_at, ended_at,
+            listened_ms, duration_seq, duration_ms, unique_ms, union_ranges, context, terminal, replay_of)
+         VALUES {values};"
+    )))
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+fn item_ids(items: &[Value]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item["recording_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn recording_id(index: u32) -> String {
+    format!("4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e{index}")
+}
+
+#[tokio::test]
+async fn wave_session_excludes_recent_issuances() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    // 14 записей выданы волной два дня назад: кулдаун семидневного окна действует,
+    // остальных как раз хватает на стартовый батч из восьми.
+    let cooled: Vec<String> = (40..54).map(recording_id).collect();
+    seed_issuances(&database, &owner, "wave", 2, &cooled).await;
+
+    let (status, created) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["state"], json!("ready"));
+    let items = created["items"].as_array().unwrap();
+    let issued = item_ids(items);
+    assert_eq!(issued.len(), 8);
+    for id in &cooled {
+        assert!(!issued.contains(id), "{id} в кулдауне");
+    }
+
+    // Новые выдачи той же транзакцией попадают в историю на текущие сутки.
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM recommendation_issuances
+         WHERE user_id = ? AND mechanism = 'wave' AND day = date('now')
+         ORDER BY recording_id",
+    )
+    .bind(&owner)
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    let mut expected = issued.clone();
+    expected.sort();
+    assert_eq!(stored, expected);
+}
+
+#[tokio::test]
+async fn wave_cooldown_relaxes_when_pool_runs_short() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    // Весь пул выдан сегодня: семидневное и суточное окна не оставляют кандидатов,
+    // поэтому мягкое исключение снимается — сессия всё равно собирает батч.
+    let mut all: Vec<String> = (40..59).map(recording_id).collect();
+    all.extend([recording_id(60), recording_id(31), recording_id(32)]);
+    seed_issuances(&database, &owner, "wave", 0, &all).await;
+
+    let (status, created) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["state"], json!("ready"));
+    assert_eq!(created["items"].as_array().unwrap().len(), 8);
+}
+
+#[tokio::test]
+async fn radio_carousel_excludes_recently_heard() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let seed = recording_id(40);
+    let heard = [recording_id(41), recording_id(42), recording_id(43)];
+    // Явно выбранное семя тоже слушано недавно, но окно на него не действует.
+    let mut listened = vec![seed.clone()];
+    listened.extend(heard.iter().cloned());
+    seed_recent_listens(&database, &owner, &device.to_string(), &listened).await;
+
+    let (status, created) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "radio", "seed_kind": "recording", "seed_id": seed })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["state"], json!("ready"));
+    let items = created["items"].as_array().unwrap();
+    assert_eq!(items.len(), 10);
+    assert_eq!(items[0]["recording_id"], json!(seed)); // семя вне окна прослушивания
+    let issued = item_ids(items);
+    for id in heard {
+        assert!(!issued.contains(&id), "{id} слушана недавно");
+    }
+}

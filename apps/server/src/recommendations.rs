@@ -43,8 +43,16 @@ const WAVE_INITIAL: usize = 8;
 const DAILY_FAMILIAR: usize = 30;
 const DAILY_FRESH: usize = 20;
 const PER_ARTIST: usize = 2;
+// Недобор дневного микса ослабляет лимит артиста до 4 (DAILY_MIX.md).
+const PER_ARTIST_RELAX: usize = 4;
 const PER_RELEASE: usize = 1;
 const PER_WORK: usize = 2;
+// История выдач хранится с запасом поверх мягкого семидневного кулдауна волны.
+const ISSUANCE_RETENTION_DAYS: i64 = 31;
+const WAVE_COOLDOWN_DAYS: i64 = 7;
+const WAVE_COOLDOWN_RELAX_DAYS: i64 = 1;
+const RADIO_HEARD_MS: i64 = 72 * 3_600_000;
+const RADIO_HEARD_RELAX_MS: i64 = 24 * 3_600_000;
 
 struct Recommendations {
     database: SqlitePool,
@@ -350,11 +358,13 @@ async fn publish_daily(
             .cloned()
             .collect();
         let extra = pipeline::DAILY_TARGET - known.len() - discovery.len();
+        // Недобор ослабляет мягкие ограничения: отказ прошлых миксов уже снят
+        // выше, лимит артиста поднимается до 4 (DAILY_MIX.md).
         discovery.extend(pipeline::diversify(
             rest,
             &scores,
             extra,
-            PER_ARTIST,
+            PER_ARTIST_RELAX,
             PER_RELEASE,
             PER_WORK,
             None,
@@ -587,6 +597,40 @@ async fn insert_run(
         .execute(&mut *transaction)
         .await?;
     }
+    record_issuances(transaction, &account.user_id, kind, items, now).await
+}
+
+// Учёт истории выдач между днями: каждая выдача механизма (снимок, батч волны
+// или радио) фиксируется на сутки; выдача не равна прослушиванию (MY_WAVE.md).
+// Строки старше окна хранения удаляются той же транзакцией.
+async fn record_issuances(
+    transaction: &mut SqliteConnection,
+    user: &str,
+    mechanism: &str,
+    items: &[Candidate],
+    now: i64,
+) -> Result<(), AuthFailure> {
+    let day = pipeline::date_string(now);
+    for item in items {
+        sqlx::query(
+            "INSERT INTO recommendation_issuances (user_id, mechanism, day, recording_id, issued_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (user_id, mechanism, day, recording_id) DO NOTHING",
+        )
+        .bind(user)
+        .bind(mechanism)
+        .bind(&day)
+        .bind(&item.id)
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    let floor = pipeline::date_string(now - ISSUANCE_RETENTION_DAYS * pipeline::DAY_MS);
+    sqlx::query("DELETE FROM recommendation_issuances WHERE user_id = ? AND day < ?")
+        .bind(user)
+        .bind(floor)
+        .execute(&mut *transaction)
+        .await?;
     Ok(())
 }
 
@@ -1006,16 +1050,47 @@ async fn start_stream(
         WAVE_INITIAL
     };
     let scores = score_map(&pool, &pool.candidates, &account.user_id, slot, now, boost);
+    // Мягкое окно прошлых выдач: волна исключает выдачи за 7 суток, радио —
+    // квалифицированно слушавшиеся за 72 часа; при нехватке окно сужается.
+    let eligible = if station_id.is_some() {
+        // Явно выбранное семя-запись не подпадает под окно прослушивания (RADIO.md).
+        let mut heard =
+            pipeline::recently_heard(&mut transaction, &account.user_id, RADIO_HEARD_MS, now)
+                .await?;
+        let mut relaxed = pipeline::recently_heard(
+            &mut transaction,
+            &account.user_id,
+            RADIO_HEARD_RELAX_MS,
+            now,
+        )
+        .await?;
+        if let Some((SeedKind::Recording, seed_id)) = seed.as_ref() {
+            heard.remove(seed_id.as_str());
+            relaxed.remove(seed_id.as_str());
+        }
+        pipeline::soft_candidates(&pool.candidates, &heard, &relaxed, wanted)
+    } else {
+        let cooldown =
+            pipeline::recent_issuances(&mut transaction, &account.user_id, WAVE_COOLDOWN_DAYS, now)
+                .await?;
+        let relaxed = pipeline::recent_issuances(
+            &mut transaction,
+            &account.user_id,
+            WAVE_COOLDOWN_RELAX_DAYS,
+            now,
+        )
+        .await?;
+        pipeline::soft_candidates(&pool.candidates, &cooldown, &relaxed, wanted)
+    };
     let mut items: Vec<Candidate> = Vec::new();
     if let Some((SeedKind::Recording, seed_id)) = seed.as_ref() {
         // Семенная запись открывает карусель, если доступна на устройстве.
-        if let Some(candidate) = pool.candidates.iter().find(|c| c.id == *seed_id) {
+        if let Some(candidate) = eligible.iter().find(|c| c.id == *seed_id) {
             items.push(candidate.clone());
         }
     }
     let used: HashSet<String> = items.iter().map(|c| c.id.clone()).collect();
-    let rest: Vec<Candidate> = pool
-        .candidates
+    let rest: Vec<Candidate> = eligible
         .iter()
         .filter(|c| !used.contains(&c.id))
         .cloned()
@@ -1031,6 +1106,7 @@ async fn start_stream(
         seed_ref,
         &pool,
     ));
+    record_issuances(&mut transaction, &account.user_id, kind, &items, now).await?;
     let stream_id = Uuid::new_v4().to_string();
     let expires_at = now
         .checked_add(SESSION_TTL_MS)
@@ -1240,6 +1316,32 @@ async fn next_batch(
         .filter(|c| !issued.contains(&c.id))
         .cloned()
         .collect();
+    // Мягкое окно прошлых выдач между сессиями; канон сессии остаётся жёстким.
+    let unseen = if station_id.is_some() {
+        let heard =
+            pipeline::recently_heard(&mut transaction, &account.user_id, RADIO_HEARD_MS, now)
+                .await?;
+        let relaxed = pipeline::recently_heard(
+            &mut transaction,
+            &account.user_id,
+            RADIO_HEARD_RELAX_MS,
+            now,
+        )
+        .await?;
+        pipeline::soft_candidates(&unseen, &heard, &relaxed, wanted)
+    } else {
+        let cooldown =
+            pipeline::recent_issuances(&mut transaction, &account.user_id, WAVE_COOLDOWN_DAYS, now)
+                .await?;
+        let relaxed = pipeline::recent_issuances(
+            &mut transaction,
+            &account.user_id,
+            WAVE_COOLDOWN_RELAX_DAYS,
+            now,
+        )
+        .await?;
+        pipeline::soft_candidates(&unseen, &cooldown, &relaxed, wanted)
+    };
     let items = pipeline::diversify(
         unseen,
         &scores,
@@ -1250,6 +1352,7 @@ async fn next_batch(
         seed_id.as_deref(),
         &pool,
     );
+    record_issuances(&mut transaction, &account.user_id, &kind, &items, now).await?;
     let revision = revision.checked_add(1).ok_or(AuthFailure::Unavailable)?;
     let expires_at = now
         .checked_add(SESSION_TTL_MS)
