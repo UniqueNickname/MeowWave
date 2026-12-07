@@ -257,7 +257,7 @@ async fn list_recordings(
         .into_response())
 }
 
-fn search_key(value: &str) -> String {
+pub(crate) fn search_key(value: &str) -> String {
     let normalizer = ComposingNormalizer::new_nfkc();
     let normalized = normalizer.normalize(value);
     let folded = CaseMapper::new().fold_string(&normalized);

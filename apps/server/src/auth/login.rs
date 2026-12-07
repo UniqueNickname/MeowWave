@@ -91,6 +91,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let catalog = crate::catalog::router(database.clone(), catalog_cursor);
     let playlist_cursor = grant.receipt_cipher(b"meowwave/playlist-cursor/v1")?;
     let playlists = crate::playlists::router(database.clone(), playlist_cursor);
+    let imports = crate::imports::router(database.clone());
     let collection_cursor = grant.receipt_cipher(b"meowwave/collection-cursor/v1")?;
     let collections = crate::collection::router(database.clone(), collection_cursor);
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
@@ -183,6 +184,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .merge(catalog)
         .merge(collections)
         .merge(playlists)
+        .merge(imports)
         .merge(recommendations)
         .merge(sync))
 }
@@ -244,6 +246,9 @@ pub(crate) enum AuthFailure {
     ArtistNotFound,
     ReleaseNotFound,
     PlaylistNotFound,
+    ImportPreviewNotFound,
+    ImportAlreadyApplied,
+    ImportPreviewExpired,
     RecommendationNotFound,
     RecommendationStreamNotFound,
     JobNotFound,
@@ -283,6 +288,11 @@ impl IntoResponse for AuthFailure {
             Self::ArtistNotFound => (StatusCode::NOT_FOUND, "ARTIST_NOT_FOUND", None),
             Self::ReleaseNotFound => (StatusCode::NOT_FOUND, "RELEASE_NOT_FOUND", None),
             Self::PlaylistNotFound => (StatusCode::NOT_FOUND, "PLAYLIST_NOT_FOUND", None),
+            Self::ImportPreviewNotFound => {
+                (StatusCode::NOT_FOUND, "IMPORT_PREVIEW_NOT_FOUND", None)
+            }
+            Self::ImportAlreadyApplied => (StatusCode::CONFLICT, "IMPORT_ALREADY_APPLIED", None),
+            Self::ImportPreviewExpired => (StatusCode::CONFLICT, "IMPORT_PREVIEW_EXPIRED", None),
             Self::RecommendationNotFound => {
                 (StatusCode::NOT_FOUND, "RECOMMENDATION_NOT_FOUND", None)
             }

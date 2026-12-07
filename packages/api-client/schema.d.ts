@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Смена пароля
-         * @description Доступ в пределах описанного сценария.
+         * @description Требуется действующая сессия устройства и верный текущий пароль. Политика 12–128 символов проверяется до хеширования, новый пароль сохраняется Argon2id. Статус обязательной смены пароля допускает этот маршрут и снимается успешной сменой; действующие сессии сохраняются.
          */
         post: operations["changePassword"];
         delete?: never;
@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * Поиск в каталоге и разрешённых метаданных
-         * @description Локальный поиск по записям и исполнителям. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. До подключения каталога релизов фильтр release возвращает пустую страницу. Внешние провайдеры пока недоступны.
+         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Внешние провайдеры пока недоступны.
          */
         get: operations["searchCatalog"];
         put?: never;
@@ -628,6 +628,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать снимок сопоставления импорта
+         * @description Принимает строки, разобранные и нормализованные клиентом; сервер не читает файлы. Каждая строка получает состояние: exact, probable, unmatched, duplicate или unavailable, для probable — до пяти кандидатов из каталога. Снимок подтвердим в течение семи дней; идентичный по содержимому снимок помечает уже импортированные строки и возвращает previously_applied.
+         */
+        post: operations["createImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/imports/preview/{preview_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Прочитать снимок сопоставления
+         * @description Доступно владельцу. Для чужого или отсутствующего снимка возвращается IMPORT_PREVIEW_NOT_FOUND. Просроченный открытый снимок переходит в состояние expired.
+         */
+        get: operations["getImportPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/imports/preview/{preview_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить импорт и создать плейлист
+         * @description Создаёт упорядоченный плейлист из подтверждённых строк: однозначные совпадения, явные resolutions и пропущенные строки из skip. Дубликаты снимка и неразрешённые вероятные строки не импортируются и возвращаются в unresolved. Повтор запроса с тем же Idempotency-Key возвращает сохранённый результат; другой запрос с этим ключом возвращает IDEMPOTENCY_MISMATCH. Уже применённый снимок возвращает IMPORT_ALREADY_APPLIED, просроченный — IMPORT_PREVIEW_EXPIRED.
+         */
+        post: operations["confirmImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/availability": {
         parameters: {
             query?: never;
@@ -717,7 +777,7 @@ export interface paths {
         };
         /**
          * Недавние сущности воспроизведения
-         * @description Доступ в пределах описанного сценария.
+         * @description Попытки со всех устройств аккаунта группируются по сущности контекста запуска. Запуски записей определяются по самой записи, прочие контексты — по идентификатору из контекста; контексты без идентификатора не возвращаются. Порядок — по убыванию времени последней прослушанной попытки.
          */
         get: operations["getRecent"];
         put?: never;
@@ -1562,6 +1622,88 @@ export interface components {
             title: string;
             description?: string;
         };
+        ImportPreviewInput: {
+            /** @enum {string} */
+            source: "spotify" | "yandex" | "json" | "csv" | "txt" | "m3u" | "m3u8" | "local_files" | "manual";
+            items: components["schemas"]["ImportItemInput"][];
+        };
+        ImportItemInput: {
+            line_id: string;
+            title?: string;
+            artists?: string[];
+            duration_ms?: number;
+            provider_ref?: string;
+            /** Format: uuid */
+            recording_id?: string;
+        };
+        ImportPreview: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            checksum: string;
+            /** @enum {string} */
+            state: "open" | "applied" | "expired";
+            counts: components["schemas"]["ImportCounts"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            applied_at?: string;
+            /** Format: uuid */
+            playlist_id?: string;
+            items: components["schemas"]["ImportPreviewItem"][];
+        };
+        ImportPreviewItem: {
+            position: number;
+            line_id: string;
+            /** @enum {string} */
+            state: "exact" | "probable" | "unmatched" | "duplicate" | "unavailable";
+            payload: components["schemas"]["ImportItemInput"];
+            recording?: components["schemas"]["Track"];
+            candidates?: components["schemas"]["Track"][];
+            duplicate_of?: number;
+            already_imported: boolean;
+        };
+        ImportCounts: {
+            exact: number;
+            probable: number;
+            unmatched: number;
+            duplicate: number;
+            unavailable: number;
+            already_imported: number;
+        };
+        ImportPreviouslyApplied: {
+            /** Format: uuid */
+            preview_id: string;
+            /** Format: uuid */
+            playlist_id: string;
+            /** Format: date-time */
+            applied_at: string;
+        };
+        ImportConfirmInput: {
+            playlist: components["schemas"]["PlaylistInput"];
+            resolutions?: {
+                line_id: string;
+                /** Format: uuid */
+                recording_id: string;
+            }[];
+            skip?: string[];
+        };
+        ImportConfirmResult: {
+            /** Format: uuid */
+            preview_id: string;
+            playlist: components["schemas"]["Playlist"];
+            counts: components["schemas"]["ImportCounts"];
+            imported: {
+                line_id: string;
+                /** Format: uuid */
+                recording_id: string;
+                position: number;
+            }[];
+            skipped: string[];
+            unresolved: string[];
+        };
         PlaylistEdit: {
             title?: string;
             description?: string;
@@ -1721,6 +1863,8 @@ export interface components {
             seed_kind: "recording" | "artist";
             /** Format: uuid */
             seed_id: string;
+            /** @enum {string} */
+            source: "user" | "daily";
             /** Format: date-time */
             updated_at: string;
         };
@@ -3263,6 +3407,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    createImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        preview: components["schemas"]["ImportPreview"];
+                        previously_applied?: components["schemas"]["ImportPreviouslyApplied"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    confirmImportPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConfirmResult"];
                 };
             };
             400: components["responses"]["Error400"];

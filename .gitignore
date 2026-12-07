@@ -1,5 +1,6 @@
 .codex
 .tmp
+.tmp-tests/
 /target/
 /apps/client/node_modules/
 /apps/client/dist/

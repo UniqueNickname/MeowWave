@@ -15,6 +15,7 @@ pub mod auth;
 mod catalog;
 mod collection;
 mod database;
+mod imports;
 mod playlists;
 mod recommendations;
 pub mod restore;
