@@ -1,6 +1,6 @@
 # MeowWave Mobile
 
-**REQUIRED.** Подписанный самостоятельный Android APK, общий Vue frontend. Работает на экране блокировки, реагирует на кнопки Bluetooth и системные команды, при звонке соблюдает audio focus, восстанавливает очередь и состояние. База и основной кеш размещаются в app-specific storage; импорт внешнего файла через SAF. Точные minSdk, OEM и WebView проверяются рано.
+**REQUIRED.** Подписанный самостоятельный Android APK, общий Vue frontend. Работает на экране блокировки, реагирует на кнопки Bluetooth и системные команды, при звонке соблюдает audio focus, восстанавливает очередь и состояние. База и основной кеш размещаются в app-specific storage; импорт внешнего файла через SAF. Адрес сервера меняется в настройках без потери локальной библиотеки, профиля и пользовательских данных ([ADR-22](DECISIONS.md)). Точные minSdk, OEM и WebView проверяются рано.
 
 **PROPOSED.** Media3 ExoPlayer внутри `MediaSessionService` владеет очередью, текущим треком и checkpoint, Activity подключается через `MediaController`. Разрешения сервиса и type mediaPlayback задаются в manifest. Системное восстановление реагирует на явный запрос пользователя, произвольный автозапуск после boot не входит в контракт. При transient audio focus — pause/duck согласно типу потери; permanent loss прекращает текущий autoplay. `ACTION_AUDIO_BECOMING_NOISY` при разрыве вывода ставит паузу. Состояние queue/play events хранится вне WebView, защищается одним writer или транзакционным IPC. Экранный плеер переподписывается при resume и использует snapshot + seq.
 

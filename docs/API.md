@@ -22,6 +22,7 @@
 |---|---|---|---|
 | `GET /health/live` | public | Процесс отвечает | — → 200 `Health` |
 | `GET /health/ready` | public | Сервер готов принимать запросы | — → 200 `Health` |
+| `GET /v1/server/info` | public | Стабильный идентификатор сервера и версия API; не зависит от base URL, который меняется при смене туннеля, домена или хоста — клиент привязывает локальный профиль к server_id ([ADR-22](DECISIONS.md)) | — → 200 `ServerInfo` |
 | `POST /v1/auth/login` | bootstrap | Вход по логину и паролю | `Login` → 200 `Session` |
 | `POST /v1/auth/register` | bootstrap | Регистрация по одноразовому приглашению | `Register` → 201 `Session` |
 | `POST /v1/auth/refresh` | bootstrap | Ротация токена устройства | `Refresh` → 200 `Session` |
