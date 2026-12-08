@@ -1,0 +1,36 @@
+pub(super) const SLOT_HOUR_MS: i64 = 5 * 3_600_000;
+pub(super) const WEEKLY_WINDOW_DAYS: i64 = 6;
+pub(super) const SESSION_TTL_MS: i64 = 86_400_000;
+pub(super) const WAVE_INITIAL: usize = 8;
+pub(super) const DAILY_FAMILIAR: usize = 30;
+pub(super) const DAILY_FRESH: usize = 20;
+// Стартовые доли знакомых записей в выдаче (ADR-15): микс дня 60/40, волна 50/50,
+// радио 30/70, тематические подборки 10/90; новинки недели по своей природе 0/100.
+// Доли входят в версионируемую конфигурацию конвейера (CONFIG_VERSION).
+pub(super) const DAILY_FAMILIAR_PCT: usize = 60;
+pub(super) const WAVE_FAMILIAR_PCT: usize = 50;
+pub(super) const RADIO_FAMILIAR_PCT: usize = 30;
+pub(super) const THEMATIC_FAMILIAR_PCT: usize = 10;
+pub(super) const PER_ARTIST: usize = 2;
+// Недобор дневного микса ослабляет лимит артиста до 4 (DAILY_MIX.md).
+pub(super) const PER_ARTIST_RELAX: usize = 4;
+pub(super) const PER_RELEASE: usize = 1;
+pub(super) const PER_WORK: usize = 2;
+// История выдач хранится с запасом поверх мягкого семидневного кулдауна волны.
+pub(super) const ISSUANCE_RETENTION_DAYS: i64 = 31;
+pub(super) const WAVE_COOLDOWN_DAYS: i64 = 7;
+pub(super) const WAVE_COOLDOWN_RELAX_DAYS: i64 = 1;
+pub(super) const RADIO_HEARD_MS: i64 = 72 * 3_600_000;
+pub(super) const RADIO_HEARD_RELAX_MS: i64 = 24 * 3_600_000;
+// RADIO.md: оба типа радио запускают 8 элементов.
+pub(super) const RADIO_START: usize = 8;
+// Отбор семян домашней карусели (RADIO.md): до 5+5, recent 30 дней с half-life 14,
+// long 90 дней; признак отсутствует при нулевом max.
+pub(super) const RADIO_SEEDS_PER_KIND: usize = 5;
+pub(super) const SEED_RECENT_DAYS: i64 = 30;
+pub(super) const SEED_HALF_LIFE_DAYS: f64 = 14.0;
+pub(super) const SEED_LONG_DAYS: i64 = 90;
+// THEMATIC_PLAYLISTS.md: прошлый недельный результат — мягкий штраф: выдачи темы
+// за последние семь суток получают половину базового score, но не исключаются.
+pub(super) const THEMATIC_PENALTY_DAYS: i64 = 7;
+pub(super) const THEMATIC_PENALTY_FACTOR: f64 = 0.5;

@@ -1,0 +1,59 @@
+// Персональные подборки, радио и потоки рекомендаций. Снимки подборок создаются
+// лениво при первом обращении к списку в текущем слоте и публикуются однократно
+// (детерминированный id снимка), потоки волны и радио живут сессией с TTL и
+// пополняются батчами по expected_revision с идемпотентным повтором ответа.
+
+use std::sync::Arc;
+
+use axum::{
+    extract::DefaultBodyLimit,
+    routing::{get, post},
+    Router,
+};
+use chacha20poly1305::XChaCha20Poly1305;
+use sqlx::SqlitePool;
+
+mod collections;
+mod config;
+mod issuances;
+mod models;
+mod pagination;
+mod pipeline;
+mod radio;
+mod responses;
+mod selection;
+mod slots;
+mod streams;
+
+pub(crate) use pipeline::{Boost, Candidate, CONFIG_VERSION};
+
+use collections::{list_collection_items, list_collections};
+use radio::list_radios;
+use streams::{next_batch, start_stream};
+
+pub(crate) use collections::ensure_runs;
+pub(crate) use models::CollectionKind;
+pub(crate) use radio::refresh_radio_seeds;
+pub(crate) use slots::{daily_slot, slot_hour_ms, weekly_slot};
+
+struct Recommendations {
+    database: SqlitePool,
+    cursor: XChaCha20Poly1305,
+}
+
+pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
+    Router::new()
+        .route("/v1/me/recommendations/collections", get(list_collections))
+        .route(
+            "/v1/me/recommendations/collections/{collection_id}/items",
+            get(list_collection_items),
+        )
+        .route("/v1/me/recommendations/radios", get(list_radios))
+        .route("/v1/me/recommendations/streams", post(start_stream))
+        .route(
+            "/v1/me/recommendations/streams/{stream_id}/next",
+            post(next_batch),
+        )
+        .layer(DefaultBodyLimit::max(32 * 1024))
+        .with_state(Arc::new(Recommendations { database, cursor }))
+}

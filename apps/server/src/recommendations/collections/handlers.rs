@@ -1,0 +1,172 @@
+// Строка снимка подборки: id, вид, слот, состояние, опубликовано, шаблон, переменные заголовка.
+
+use crate::auth::{iso_time, local_peer, now_ms, require_active, seal, AuthFailure};
+use crate::recommendations::collections::ensure_runs;
+use crate::recommendations::models::{CollectionKind, CollectionPage, PageQuery};
+use crate::recommendations::pagination::decode_cursor;
+use crate::recommendations::responses::{item_json, page};
+use crate::recommendations::Recommendations;
+use crate::recommendations::CONFIG_VERSION;
+use axum::extract::rejection::PathRejection;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::ConnectInfo;
+use axum::extract::Path;
+use axum::extract::Query;
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
+use axum::response::Response;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use serde_json::json;
+use serde_json::Value;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub(crate) type CollectionRow = (
+    String,
+    String,
+    String,
+    String,
+    i64,
+    Option<String>,
+    Option<String>,
+);
+
+pub(crate) async fn list_collections(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<Recommendations>>,
+    headers: HeaderMap,
+    query: Result<Query<CollectionPage>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let limit = query.limit.unwrap_or(50);
+    if !(1..=250).contains(&limit) {
+        return Err(AuthFailure::Validation);
+    }
+    let kind = match query.kind.as_deref() {
+        None => None,
+        Some(value) => Some(
+            value
+                .parse::<CollectionKind>()
+                .map_err(|_| AuthFailure::Validation)?,
+        ),
+    };
+    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    ensure_runs(&mut transaction, &account, kind, now).await?;
+    let context = format!("recommendation-collections/{}", account.user_id);
+    let (before, before_id): (i64, String) =
+        decode_cursor(&state.cursor, query.cursor.as_deref(), &context)?
+            .unwrap_or((i64::MAX, String::new()));
+    let kind = kind.map(CollectionKind::as_str);
+    let mut rows: Vec<CollectionRow> = sqlx::query_as(
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars
+             FROM recommendation_runs
+             WHERE user_id = ? AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
+             ORDER BY published_at DESC, id DESC LIMIT ?",
+    )
+    .bind(&account.user_id)
+    .bind(kind)
+    .bind(kind)
+    .bind(before)
+    .bind(&before_id)
+    .bind(i64::from(limit) + 1)
+    .fetch_all(&mut *transaction)
+    .await?;
+    let has_more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let next = if has_more {
+        let last = rows.last().ok_or(AuthFailure::Unavailable)?;
+        let payload = json!([last.4, last.0]);
+        Some(URL_SAFE_NO_PAD.encode(seal(&state.cursor, &payload, context.as_bytes())?))
+    } else {
+        None
+    };
+    transaction.commit().await?;
+    let items = rows
+        .into_iter()
+        .map(|(id, kind, slot, state, published_at, template_id, title_vars)| -> Result<Value, AuthFailure> {
+            let mut item = json!({
+                "id": id,
+                "kind": kind,
+                "slot": slot,
+                "published_at": iso_time(published_at)?,
+                "state": state,
+                "config_version": CONFIG_VERSION,
+            });
+            if let Some(template_id) = template_id {
+                item["template_id"] = json!(template_id);
+            }
+            if let Some(title_vars) = title_vars {
+                item["title_vars"] =
+                    serde_json::from_str(&title_vars).map_err(|_| AuthFailure::Unavailable)?;
+            }
+            Ok(item)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(page(StatusCode::OK, items, next, has_more))
+}
+
+pub(crate) async fn list_collection_items(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<Recommendations>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Path(collection_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let collection_id = collection_id.to_string();
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let limit = query.limit.unwrap_or(50);
+    if !(1..=250).contains(&limit) {
+        return Err(AuthFailure::Validation);
+    }
+    let mut transaction = state.database.begin().await?;
+    let account = require_active(&mut *transaction, &headers).await?;
+    let owned: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE id = ? AND user_id = ?)",
+    )
+    .bind(&collection_id)
+    .bind(&account.user_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if !owned {
+        return Err(AuthFailure::RecommendationNotFound);
+    }
+    let context = format!("recommendation-items/{}/{}", account.user_id, collection_id);
+    let before =
+        decode_cursor::<i64>(&state.cursor, query.cursor.as_deref(), &context)?.unwrap_or(-1);
+    let mut rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT position, recording_id,
+                (SELECT t.release_id FROM release_tracks t
+                  WHERE t.recording_id = recommendation_run_items.recording_id
+                  ORDER BY t.release_id LIMIT 1) AS release_id
+         FROM recommendation_run_items
+         WHERE run_id = ? AND position > ?
+         ORDER BY position LIMIT ?",
+    )
+    .bind(&collection_id)
+    .bind(before)
+    .bind(i64::from(limit) + 1)
+    .fetch_all(&mut *transaction)
+    .await?;
+    let has_more = rows.len() > usize::from(limit);
+    rows.truncate(usize::from(limit));
+    let next = if has_more {
+        let position = rows.last().ok_or(AuthFailure::Unavailable)?.0;
+        let payload = json!(position);
+        Some(URL_SAFE_NO_PAD.encode(seal(&state.cursor, &payload, context.as_bytes())?))
+    } else {
+        None
+    };
+    transaction.commit().await?;
+    let items = rows
+        .into_iter()
+        .map(|(position, recording_id, release_id)| item_json(position, recording_id, release_id))
+        .collect();
+    Ok(page(StatusCode::OK, items, next, has_more))
+}
