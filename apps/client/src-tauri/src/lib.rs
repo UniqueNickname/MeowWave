@@ -3,6 +3,7 @@ use tauri::Manager;
 
 mod audio;
 mod auth;
+mod lyrics;
 
 #[derive(Serialize)]
 struct RuntimeInfo {
