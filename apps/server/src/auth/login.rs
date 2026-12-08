@@ -242,6 +242,8 @@ pub(crate) enum AuthFailure {
     Credentials,
     Expired,
     Forbidden,
+    #[allow(dead_code)]
+    AccountDeleted,
     DeviceNotFound,
     TrackNotFound,
     ArtistNotFound,
@@ -287,6 +289,7 @@ impl IntoResponse for AuthFailure {
             Self::Credentials => (StatusCode::UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", None),
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
+            Self::AccountDeleted => (StatusCode::UNAUTHORIZED, "ACCOUNT_DELETED", None),
             Self::DeviceNotFound => (StatusCode::NOT_FOUND, "DEVICE_NOT_FOUND", None),
             Self::TrackNotFound => (StatusCode::NOT_FOUND, "TRACK_NOT_FOUND", None),
             Self::ArtistNotFound => (StatusCode::NOT_FOUND, "ARTIST_NOT_FOUND", None),
