@@ -14,3 +14,8 @@ run-tasks.ps1
 tasks.json.bak
 tasks.next.json
 tasks.*.json
+/graphify-out/cache/
+/graphify-out/cost.json
+/graphify-out/.graphify_python
+/graphify-out/.graphify_root
+/graphify-out/.graphify_detect.json
