@@ -1,6 +1,7 @@
 // Агрегаты слушания: поллер ставит задачу по меткам грязных суток и пересчитывает
 // сутки заново из источников, не накапливая дублирующиеся строки очереди.
 
+use crate::config::ServerConfig;
 use crate::scheduler::aggregate::AGGREGATE_JOB_KIND;
 use crate::scheduler::poll;
 
@@ -26,7 +27,8 @@ async fn poll_recomputes_dirty_days_from_the_source_events() {
     .unwrap();
     mark_day_dirty(&database, "bob", "2026-01-01").await;
 
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
 
     assert_eq!(
         job_status(&database, AGGREGATE_JOB_KIND).await.0,
@@ -60,7 +62,8 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
     add_listening_fixture(&database).await;
 
     // Пока нет грязных суток, поллер не создаёт задачу агрегата.
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
     let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = ?1")
         .bind(AGGREGATE_JOB_KIND)
         .fetch_one(&database)
@@ -69,7 +72,7 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
     assert_eq!(jobs, 0);
 
     mark_day_dirty(&database, "bob", "2026-01-02").await;
-    poll(&database).await.unwrap();
+    poll(&database, &config).await.unwrap();
     assert_eq!(
         job_status(&database, AGGREGATE_JOB_KIND).await.0,
         "succeeded"
@@ -86,7 +89,7 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
     // Новая метка переоткрывает ту же строку задачи вместо новой очереди,
     // а живую задачу постановка не трогает.
     mark_day_dirty(&database, "bob", "2026-01-02").await;
-    poll(&database).await.unwrap();
+    poll(&database, &config).await.unwrap();
     let (count, status, attempt): (i64, String, i64) =
         sqlx::query_as("SELECT count(*), max(status), max(attempt) FROM jobs WHERE kind = ?1")
             .bind(AGGREGATE_JOB_KIND)

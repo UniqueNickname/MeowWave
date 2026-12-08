@@ -1,6 +1,7 @@
 // Снимки БД: проверенный файл снимка с digest и закрытие пары jobs/backups
 // после исчерпания попыток.
 
+use crate::config::ServerConfig;
 use crate::scheduler::BACKUP_JOB_KIND;
 use crate::scheduler::{backup, clock, poll, queue};
 
@@ -28,7 +29,8 @@ async fn poll_creates_a_verified_backup_snapshot() {
     .await
     .unwrap();
     add_job(&database, BACKUP_JOB_KIND, "global", backup_id).await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
 
     assert_eq!(job_status(&database, BACKUP_JOB_KIND).await.0, "succeeded");
     let (state, size, sha256): (String, Option<i64>, Option<String>) =

@@ -239,7 +239,8 @@ pub(super) async fn add_embedding_vector(database: &SqlitePool, recording: &str,
         "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
          VALUES (?1, ?2, ?3, 4, x'0000803f0000803f0000803f0000803f',
          '0000000000000000000000000000000000000000000000000000000000000004',
-         'embedding analysis', 0, 1)",
+         'embedding analysis', 0, 0)
+         ON CONFLICT (recording_id, model_id, version) DO NOTHING",
     )
     .bind(recording)
     .bind(model)

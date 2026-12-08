@@ -1,6 +1,7 @@
 // Механика очереди задач: сорванный публикацией снимок уходит в retry с кодом
 // ошибки, backoff и исходным fence.
 
+use crate::config::ServerConfig;
 use crate::recommendations::{daily_slot, slot_hour_ms};
 use crate::scheduler::{clock, poll};
 
@@ -26,7 +27,8 @@ async fn failed_publish_backs_off_and_keeps_the_fence() {
         slot_hour_ms(&mut connection).await.unwrap()
     };
     add_job(&database, "daily_mix", "alice", &daily_slot(now, hour_ms)).await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
 
     let (status, error_code): (String, Option<String>) = job_status(&database, "daily_mix").await;
     assert_eq!(

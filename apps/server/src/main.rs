@@ -7,6 +7,7 @@ use std::{
 
 use meowwave_server::{
     auth::{auth_router, bootstrap_admin},
+    config::{ConfigError, ServerConfig},
     health_router, open_database,
     restore::apply_pending_restore,
     run_snapshot_jobs, run_taste_refresh,
@@ -71,6 +72,8 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let database = open_database(database_path)
         .await
         .map_err(|_| "Could not open or migrate SQLite database")?;
+    let config = ServerConfig::from_env()
+        .map_err(|error: ConfigError| error.to_string())?;
     let mut signing_key = database_path.as_os_str().to_os_string();
     signing_key.push(".offline-key");
     let auth = auth_router(database.clone(), Path::new(&signing_key))
@@ -79,7 +82,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let app = health_router(database.clone()).merge(auth);
     let listener = TcpListener::bind(bind).await?;
     let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
-    let snapshot_jobs = tokio::spawn(run_snapshot_jobs(database.clone()));
+    let snapshot_jobs = tokio::spawn(run_snapshot_jobs(database.clone(), config));
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(
         listener,

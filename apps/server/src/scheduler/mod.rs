@@ -18,6 +18,7 @@ use tokio::time::{self, MissedTickBehavior};
 use crate::auth::now_ms;
 
 mod aggregate;
+pub(crate) mod analyzer;
 mod backup;
 mod embedding;
 mod queue;
@@ -29,12 +30,12 @@ pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
 
 const POLL: Duration = Duration::from_secs(15);
 
-pub async fn run_snapshot_jobs(database: SqlitePool) {
+pub async fn run_snapshot_jobs(database: SqlitePool, config: crate::config::ServerConfig) {
     let mut ticks = time::interval(POLL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
-        if poll(&database).await.is_err() {
+        if poll(&database, &config).await.is_err() {
             eprintln!("Could not process the snapshot jobs queue");
         }
     }
@@ -44,7 +45,7 @@ fn clock() -> Result<i64, sqlx::Error> {
     now_ms().ok_or_else(|| sqlx::Error::Protocol("Clock is out of range".into()))
 }
 
-async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
+async fn poll(database: &SqlitePool, config: &crate::config::ServerConfig) -> Result<(), sqlx::Error> {
     aggregate::enqueue(database, clock()?).await?;
     // Агрегаты пересчитываются до снимков рекомендаций: планировщик обещает
     // сверку «перед дневной генерацией» (docs/SCHEDULER.md).
@@ -81,13 +82,19 @@ async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
     }
     // Воркер анализа эмбеддингов (docs/SCHEDULER.md, ADR-20): поллер ставит
     // задачи для записей без совместимого вектора при допущенной модели,
-    // кеш-проверка перед получением аудио, CPU-тяжёлые задачи ограничены.
-    embedding::enqueue(database, clock()?).await?;
+    // кеш-проверка перед получением аудио, анализ через AudioAnalyzer trait,
+    // публикация вектора и закрытие задачи в ОДНОЙ транзакции с проверкой
+    // fence/аренды. Лимиты из конфигурации сервера (единственный источник
+    // размещенческих параметров — SERVER.md, строка 7). Аудио транзиентно:
+    // живёт только на время анализа, физическое отбрасывается сразу после
+    // публикации вектора (ADR-20).
+    embedding::enqueue(database, config, clock()?).await?;
     for _ in 0..2 {
         let Some(job) = queue::claim_global(database, clock()?, embedding::EMBEDDING_JOB_KIND).await? else {
             break;
         };
-        if embedding::process(database, &job).await.is_err() {
+        let analyzer = crate::scheduler::analyzer::SyntheticAnalyzer;
+        if embedding::process(database, config, &job, &analyzer).await.is_err() {
             queue::retry(database, &job, clock()?, embedding::EMBEDDING_ERROR).await?;
         }
     }

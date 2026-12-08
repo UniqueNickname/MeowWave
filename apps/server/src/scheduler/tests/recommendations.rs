@@ -1,6 +1,7 @@
 // Снимки рекомендаций и семян радио: актуальные слоты публикуются, устаревшие
 // закрываются как superseded, карусели daily-станций строятся из истории.
 
+use crate::config::ServerConfig;
 use crate::recommendations::{daily_slot, slot_hour_ms, weekly_slot};
 use crate::scheduler::{clock, poll};
 
@@ -27,7 +28,8 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     .await;
     add_job(&database, "thematic", "alice", "2000-01-01").await;
     add_job(&database, "taste_refresh", "alice", "current").await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
 
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
     assert_eq!(
@@ -77,7 +79,8 @@ async fn radio_seeds_materializes_daily_station_carousels() {
         slot_hour_ms(&mut connection).await.unwrap()
     };
     add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
 
     assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
     // Не более одного семени-записи на ведущего исполнителя: rec-2 уступает
@@ -151,7 +154,8 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     .execute(&database)
     .await
     .unwrap();
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
     let after: Vec<i64> = sqlx::query_scalar(
         "SELECT carousel_updated_at FROM radio_stations
              WHERE user_id = 'carol' AND source = 'daily' ORDER BY id",
@@ -178,10 +182,12 @@ async fn radio_seeds_without_history_and_stale_slot() {
     // Устаревший слот закрывается как superseded, текущий — без семян:
     // карусель пуста, доступен ручной старт (docs/RADIO.md).
     add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
     assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
     add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
-    poll(&database).await.unwrap();
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
     assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
     assert!(daily_seed_rows(&database).await.is_empty());
 }
