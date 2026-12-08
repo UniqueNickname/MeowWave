@@ -1851,6 +1851,13 @@ export interface components {
             /** Format: uuid */
             release_id?: string;
             provider_source_ids: string[];
+            scoring_source: {
+                /** @enum {string} */
+                kind: "tags" | "embedding";
+                /** Format: uuid */
+                model_id?: string;
+                version?: string;
+            };
         };
         Station: {
             /** Format: uuid */

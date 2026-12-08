@@ -4,6 +4,7 @@ use crate::auth::{iso_time, local_peer, now_ms, require_active, seal, AuthFailur
 use crate::recommendations::collections::ensure_runs;
 use crate::recommendations::models::{CollectionKind, CollectionPage, PageQuery};
 use crate::recommendations::pagination::decode_cursor;
+use crate::recommendations::pipeline::ScoringSource;
 use crate::recommendations::responses::{item_json, page};
 use crate::recommendations::Recommendations;
 use crate::recommendations::CONFIG_VERSION;
@@ -166,7 +167,9 @@ pub(crate) async fn list_collection_items(
     transaction.commit().await?;
     let items = rows
         .into_iter()
-        .map(|(position, recording_id, release_id)| item_json(position, recording_id, release_id))
+        .map(|(position, recording_id, release_id)| {
+            item_json(position, recording_id, release_id, &ScoringSource::Tags)
+        })
         .collect();
     Ok(page(StatusCode::OK, items, next, has_more))
 }

@@ -6,7 +6,9 @@ use crate::config::ServerConfig;
 use crate::scheduler::embedding::{EMBEDDING_ERROR, EMBEDDING_JOB_KIND};
 use crate::scheduler::poll;
 
-use super::fixtures::{add_embedding_model, add_embedding_recording, add_embedding_vector, add_job, job_status};
+use super::fixtures::{
+    add_embedding_model, add_embedding_recording, add_embedding_vector, add_job, job_status,
+};
 
 #[tokio::test]
 async fn reenqueue_does_not_create_duplicates() {
@@ -21,7 +23,8 @@ async fn reenqueue_does_not_create_duplicates() {
     // допущенной модели, забира её и закрывает как succeeded.
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("succeeded", None)
@@ -57,7 +60,8 @@ async fn lease_loss_triggers_retry_with_backoff() {
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
 
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("retry", Some(EMBEDDING_ERROR))
@@ -98,7 +102,8 @@ async fn ready_vector_cancels_the_task() {
     // → задача завершается без анализа.
     poll(&database, &config).await.unwrap();
 
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("succeeded", None)
@@ -131,7 +136,8 @@ async fn no_transient_residue_after_success() {
     poll(&database, &config).await.unwrap();
 
     // Проверка: вектор published, задача closed, audio discarded.
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("succeeded", None)
@@ -150,13 +156,11 @@ async fn no_transient_residue_after_success() {
     // Аудио отбрасывается: no temp files, no DB residue (ADR-20).
     // В тесте: аудио не хранится в БД, нет транзиентных артефактов.
     // Проверка: нет аудио в БД.
-    let audio_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM recordings WHERE id = ?1"
-    )
-    .bind("rec-x")
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let audio_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM recordings WHERE id = ?1")
+        .bind("rec-x")
+        .fetch_one(&database)
+        .await
+        .unwrap();
     assert_eq!(audio_count, 1); // recording metadata only, no audio residue
 }
 
@@ -174,7 +178,8 @@ async fn no_transient_residue_after_failure() {
     poll(&database, &config).await.unwrap();
 
     // Проверка: задача retry, audio discarded.
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("retry", Some(EMBEDDING_ERROR))
@@ -220,18 +225,18 @@ async fn concurrent_analysis_limit_respected() {
     // Первая poll: поллер ставит задачу и забира её. Лимит 2 — первая
     // задача processed, лимит не превышен.
     poll(&database, &config).await.unwrap();
-    let (status, error_code): (String, Option<String>) = job_status(&database, EMBEDDING_JOB_KIND).await;
+    let (status, error_code): (String, Option<String>) =
+        job_status(&database, EMBEDDING_JOB_KIND).await;
     assert_eq!(
         (status.as_str(), error_code.as_deref()),
         ("succeeded", None)
     );
     // Лимит соблюдается: only one task processed, limit not exceeded.
-    let running_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM jobs WHERE kind = ?1 AND status = 'running'"
-    )
-    .bind(EMBEDDING_JOB_KIND)
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let running_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = ?1 AND status = 'running'")
+            .bind(EMBEDDING_JOB_KIND)
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(running_count, 0); // task completed, not running anymore
 }

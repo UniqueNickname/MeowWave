@@ -1,5 +1,6 @@
 use super::Candidate;
 use crate::auth::{iso_time, AuthFailure};
+use crate::recommendations::pipeline::ScoringSource;
 use axum::extract::Json;
 use axum::http::header;
 use axum::http::StatusCode;
@@ -26,11 +27,30 @@ pub(crate) fn response<T: Serialize>(status: StatusCode, body: T) -> Response {
     (status, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
-pub(crate) fn item_json(position: i64, recording_id: String, release_id: Option<String>) -> Value {
+pub(crate) fn item_json(
+    position: i64,
+    recording_id: String,
+    release_id: Option<String>,
+    scoring_source: &ScoringSource,
+) -> Value {
     let mut item = json!({
         "position": position,
         "recording_id": recording_id,
         "provider_source_ids": [],
+        "scoring_source": {
+            "kind": match scoring_source {
+                ScoringSource::Tags => json!("tags"),
+                ScoringSource::Embedding { .. } => json!("embedding"),
+            },
+            "model_id": match scoring_source {
+                ScoringSource::Tags => serde_json::Value::Null,
+                ScoringSource::Embedding { model_id, .. } => json!(model_id),
+            },
+            "version": match scoring_source {
+                ScoringSource::Tags => serde_json::Value::Null,
+                ScoringSource::Embedding { version, .. } => json!(version),
+            },
+        },
     });
     if let Some(release_id) = release_id {
         item["release_id"] = json!(release_id);
@@ -51,6 +71,7 @@ pub(crate) fn batch_json(
             i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?,
             candidate.id.clone(),
             candidate.release_id.clone(),
+            &candidate.scoring_source,
         ));
     }
     Ok(json!({

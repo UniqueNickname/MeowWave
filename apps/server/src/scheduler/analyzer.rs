@@ -56,7 +56,10 @@ impl AudioAnalyzer for SyntheticAnalyzer {
         }
 
         // Выход: little-endian float32, длина = dim * 4 байт.
-        let bytes = vector.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        let bytes = vector
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>();
         Ok(bytes)
     }
 }

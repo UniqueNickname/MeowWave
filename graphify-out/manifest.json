@@ -1176,9 +1176,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/main.rs": {
-    "mtime": 1796739868.1407948,
-    "seen": 1796741538.615902,
-    "ast_hash": "333aa7044fbd8a0ffaacf69cd144e260",
+    "mtime": 1796751945.154082,
+    "seen": 1796752183.9832876,
+    "ast_hash": "7d483b5f2257c0438eb7e97164893949",
     "semantic_hash": ""
   },
   "apps/server/src/playlists.rs": {
@@ -1212,9 +1212,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/handlers.rs": {
-    "mtime": 1796723548.5293872,
-    "seen": 1796738338.2775905,
-    "ast_hash": "abb80deff9e4e4845f1720b8d57f00c3",
+    "mtime": 1796751945.1053195,
+    "seen": 1796752183.9836302,
+    "ast_hash": "e609a76cdf15913ce738b21c8b9c8f06",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/mod.rs": {
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline.rs": {
-    "mtime": 1796705639.528586,
-    "seen": 1796738338.2775981,
-    "ast_hash": "ee3e38be5d72559e2446b9c1010dd9a2",
+    "mtime": 1796751945.1150978,
+    "seen": 1796752183.9845786,
+    "ast_hash": "1d82b117ad32c084606c7f8b09a02f90",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/carousel.rs": {
@@ -1314,9 +1314,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/responses.rs": {
-    "mtime": 1796723548.5425172,
-    "seen": 1796738338.2776036,
-    "ast_hash": "b6356f23cbbd56007278e77954a426c3",
+    "mtime": 1796751945.1183918,
+    "seen": 1796752183.9849932,
+    "ast_hash": "29814e80ff43ad3c30f273f34cbe8b2e",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/selection.rs": {
@@ -1374,15 +1374,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/embedding.rs": {
-    "mtime": 1796740645.6928258,
-    "seen": 1796741538.6180565,
-    "ast_hash": "d255a4bb37f61b00e3dc82c81195c558",
+    "mtime": 1796751945.1293235,
+    "seen": 1796752183.9855943,
+    "ast_hash": "dd8931e146ae0f42710d15010bfe0f13",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/mod.rs": {
-    "mtime": 1796739961.8471396,
-    "seen": 1796741538.618058,
-    "ast_hash": "a7f9be21ced7495d5c6f92e2510fdcd1",
+    "mtime": 1796751945.1303236,
+    "seen": 1796752183.9855955,
+    "ast_hash": "6bb5ae2487d13071119caa1ab99ce1d9",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/queue.rs": {
@@ -1410,15 +1410,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/embedding.rs": {
-    "mtime": 1796740122.377031,
-    "seen": 1796741538.6181927,
-    "ast_hash": "64d7918b0b787ec492688c4bb3b4d448",
+    "mtime": 1796751945.133379,
+    "seen": 1796752183.9858778,
+    "ast_hash": "9e160dca8f6290b78a82e2dea0ca9601",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/fixtures.rs": {
-    "mtime": 1796740975.337985,
-    "seen": 1796741538.6181936,
-    "ast_hash": "60329d7f03905fae380231edb4164014",
+    "mtime": 1796751945.1343815,
+    "seen": 1796752183.9858792,
+    "ast_hash": "709db875db4b0f5a98269f27fd98bc5c",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/mod.rs": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations.rs": {
-    "mtime": 1796731361.9741786,
-    "seen": 1796738338.277655,
-    "ast_hash": "8b17dd93ee06aa6f8c9f6c5959c8819a",
+    "mtime": 1796751945.2392294,
+    "seen": 1796752183.9897106,
+    "ast_hash": "996669c14112614bfbff57cedb84e499",
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/availability.rs": {
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1796701488.0810723,
-    "seen": 1796738338.2776651,
-    "ast_hash": "b20ca8ac91039fb531ba80470cb03902",
+    "mtime": 1796746002.4015355,
+    "seen": 1796752183.9905467,
+    "ast_hash": "3ce136bee10bdb8babf3bb5614b08254",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1796660224.9431145,
-    "seen": 1796738338.2776673,
-    "ast_hash": "b6ff9d51d770362dd7babbe1b10d60de",
+    "mtime": 1796748422.725868,
+    "seen": 1796752183.9906757,
+    "ast_hash": "6511e538a916a808e450e50399eed98b",
     "semantic_hash": ""
   },
   ".agents/skills/api-design/SKILL.md": {
@@ -2226,9 +2226,9 @@
     "semantic_hash": ""
   },
   "docs/IMPLEMENTATION_PROGRESS.md": {
-    "mtime": 1796738204.7226236,
-    "seen": 1796738338.2777271,
-    "ast_hash": "922450980d20d18d559db8d98234d8e2",
+    "mtime": 1796752177.564837,
+    "seen": 1796752183.9956515,
+    "ast_hash": "abcea257934491a5ecb36150595ae11d",
     "semantic_hash": ""
   },
   "docs/IMPORT.md": {
@@ -2280,8 +2280,8 @@
     "semantic_hash": ""
   },
   "docs/OPEN_QUESTIONS.md": {
-    "mtime": 1796664410.4850142,
-    "seen": 1796738338.2777355,
+    "mtime": 1796746600.726165,
+    "seen": 1796752183.9961529,
     "ast_hash": "76f3233a0fdc9273a27e8499c6e50cd1",
     "semantic_hash": ""
   },
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1796714304.9548695,
-    "seen": 1796738338.2777507,
-    "ast_hash": "040cd4558cf5054b7d9b1dbe378885a7",
+    "mtime": 1796746064.1393485,
+    "seen": 1796752183.9973829,
+    "ast_hash": "04a0bce31c430397a14cbcc3bcce8612",
     "semantic_hash": ""
   },
   "docs/TRACK_IDENTIFICATION.md": {
@@ -2484,15 +2484,21 @@
     "semantic_hash": ""
   },
   "apps/server/src/config.rs": {
-    "mtime": 1796739946.9008558,
-    "seen": 1796741538.615704,
-    "ast_hash": "f83ed1a8947b8a23e8aa52c752f76991",
+    "mtime": 1796751945.0911415,
+    "seen": 1796752183.9830263,
+    "ast_hash": "8f21bcb1fc9b30f6d22ea1b69e91f615",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/analyzer.rs": {
-    "mtime": 1796740692.5458841,
-    "seen": 1796741538.6179883,
-    "ast_hash": "a6eb36af6b3f34d30d0dd597b868f22f",
+    "mtime": 1796751945.126689,
+    "seen": 1796752183.9855273,
+    "ast_hash": "9e9c3be82615320c85c0b827d3051ae0",
+    "semantic_hash": ""
+  },
+  "apps/server/tests/recommendations/embeddings.rs": {
+    "mtime": 1796751945.2346134,
+    "seen": 1796752183.9898586,
+    "ast_hash": "6af6e9b200901b5234a9f87606d13c3e",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

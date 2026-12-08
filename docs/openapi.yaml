@@ -3458,7 +3458,20 @@
           "items":
             "type": "string"
             "format": "uuid"
-      "required": ["position","provider_source_ids"]
+        "scoring_source":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "kind":
+              "type": "string"
+              "enum": ["tags","embedding"]
+            "model_id":
+              "type": "string"
+              "format": "uuid"
+            "version":
+              "type": "string"
+          "required": ["kind"]
+      "required": ["position","provider_source_ids","scoring_source"]
     "Station":
       "type": "object"
       "additionalProperties": false

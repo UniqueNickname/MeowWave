@@ -72,8 +72,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let database = open_database(database_path)
         .await
         .map_err(|_| "Could not open or migrate SQLite database")?;
-    let config = ServerConfig::from_env()
-        .map_err(|error: ConfigError| error.to_string())?;
+    let config = ServerConfig::from_env().map_err(|error: ConfigError| error.to_string())?;
     let mut signing_key = database_path.as_os_str().to_os_string();
     signing_key.push(".offline-key");
     let auth = auth_router(database.clone(), Path::new(&signing_key))

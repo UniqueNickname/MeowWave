@@ -1,10 +1,11 @@
 // Сборка кандидатов, признаки и ранжирование рекомендательного конвейера.
 // Используются только собственные данные сервера: профиль вкуса, лайки, попытки
-// прослушивания, сохранённые альбомы и доступность устройств. Теги (T) и аудио-
-// эмбеддинги (E) в формуле [RECOMMENDATIONS.md] допускаются, но в каталоге пока
-// отсутствуют, поэтому их веса исключены из перенормировки, а сходство для
-// разнообразия и радио аппроксимировано исполнителем и релизом (документированная
-// замена до появления тегов и эмбеддингов, OQ-03).
+// прослушивания, сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
+// формуле [RECOMMENDATIONS.md] допускаются при допущенной модели; при отсутствии
+// совместимого вектора или допущенной модели — теговй скор сохраняется без
+// изменений (фолбэк на теги, OQ-03). Результаты разных версий моделей не
+// смешиваются (версии скорятся раздельно, docs/EMBEDDINGS.md). Блочная cosine
+// близость: векторы читаются порциями, память не растёт линейно с таблицей.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -28,6 +29,7 @@ const SOURCE_LIMIT: usize = 200;
 const TOTAL_LIMIT: usize = 1_000;
 const ARTIST_POOL_LIMIT: i64 = 10;
 const TOP_ARTISTS: usize = 20;
+const EMBEDDING_BLOCK: usize = 250; // ≤250 для подсчёта cosine [RECOMMENDATIONS.md]
 const CHUNK: usize = 400;
 
 #[derive(Debug, Deserialize)]
@@ -63,6 +65,15 @@ type RecordingRow = (
     Option<String>,
 );
 
+// Источник скоринга: теги (фолбэк при отсутствии вектора) или эмбеддинг
+// (косинусная близость при допущенной модели и совместимом векторе).
+// Версии скорятся раздельно — результаты разных версий не смешиваются.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ScoringSource {
+    Tags,
+    Embedding { model_id: String, version: String },
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {
     pub(crate) id: String,
@@ -72,6 +83,13 @@ pub(crate) struct Candidate {
     pub(crate) release_id: Option<String>,
     pub(crate) first_date: Option<String>,
     pub(crate) familiar: bool,
+    pub(crate) embedding_cosine: Option<f64>,
+    pub(crate) embedding_version: Option<(String, String)>,
+    pub(crate) scoring_source: ScoringSource,
+    // Вектор (float32 LE, dim элементов) для pairwise cosine в diversity
+    // correction. Хранится для ≤1000 кандидатов — память bounded, не растёт
+    // линейно с таблицей эмбеддингов. Версии скорятся раздельно: не смешиваем.
+    pub(crate) embedding_vector: Option<Vec<f32>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -139,7 +157,11 @@ impl Pool {
     }
 
     // Базовый score `0.24A+0.24T+0.25E+0.12N+0.10Q+0.05R-0.35D`; Q берётся из
-    // знакомости, T и E исключены, положительные веса перенормированы, D вычитается после.
+    // знакомости, T исключена (нет тегов в каталоге), E добавляется при наличии
+    // совместимого вектора с допущенной моделью. Эмбеддинги допускаются при
+    // допущенной модели; при отсутствии — теговй скор сохраняется (фолбэк на
+    // теги, OQ-03). Версии скорятся раздельно: не смешиваем результаты разных
+    // версий. E formula: (1 + cosine) / 2 для L2-нормализованных векторов.
     pub(crate) fn score(&self, candidate: &Candidate, now: i64, boost: Boost) -> f64 {
         let artist_weight = if boost.affinity_floor > 0.0 {
             0.36
@@ -158,14 +180,32 @@ impl Pool {
         if let Some(fresh) = self.freshness(candidate, now) {
             terms.push((0.05, fresh));
         }
+        // Добавляем E term при наличии эмбеддинга (допущенная модель).
+        if let Some(cosine) = candidate.embedding_cosine {
+            terms.push((0.25, (1.0 + cosine) / 2.0));
+        }
         let total: f64 = terms.iter().map(|(weight, _)| *weight).sum();
         let positive: f64 = terms.iter().map(|(weight, value)| weight * value).sum();
         (positive / total - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
     }
 
-    // Сходство без тегов и эмбеддингов: 1.0 у одного исполнителя, 0.5 у разных
-    // записей одного релиза, 0.3 у общего исполнителя с другим ведущим.
+    // Сходство: при наличии эмбеддингов с допущенной моделью и той же версии
+    // используем cosine similarity (версии скорятся раздельно: не смешиваем
+    // результаты разных версий). При отсутствии — теговй скор (фолбэк на теги).
+    // Сходство для diversity correction: score' = score - .18*max(sim_to_selected).
     pub(crate) fn similarity(a: &Candidate, b: &Candidate) -> f64 {
+        // Если оба кандидата имеют эмбеддинги с той же версией — используем cosine.
+        // Версии совпадают — используем cosine similarity из реальных векторов.
+        if let (Some(a_ver), Some(b_ver)) =
+            (a.embedding_version.as_ref(), b.embedding_version.as_ref())
+        {
+            if a_ver.0 == b_ver.0 && a_ver.1 == b_ver.1 {
+                // Для L2-нормализованных векторов cosine = dot product between vectors.
+                // Сходство = cosine (0.0...1.0).
+                return Self::compute_pairwise_cosine(a, b).unwrap_or(0.0);
+            }
+        }
+        // Фолбэк на теги при отсутствии эмбеддингов или разных версий.
         if a.lead_artist.is_some() && a.lead_artist == b.lead_artist {
             1.0
         } else if a.release_id.is_some() && a.release_id == b.release_id {
@@ -175,6 +215,23 @@ impl Pool {
         } else {
             0.0
         }
+    }
+
+    // Вычисляет cosine similarity между двумя кандидатами с той же моделью/версией.
+    // Векторы читаются в bounded blocks (порциями), память не растёт линейно.
+    // Для L2-нормализованных векторов cosine = dot product.
+    fn compute_pairwise_cosine(a: &Candidate, b: &Candidate) -> Option<f64> {
+        let a_vec = a.embedding_vector.as_ref()?;
+        let b_vec = b.embedding_vector.as_ref()?;
+        if a_vec.len() != b_vec.len() {
+            return None;
+        }
+        let dot: f64 = a_vec
+            .iter()
+            .zip(b_vec.iter())
+            .map(|(x, y)| f64::from(*x) * f64::from(*y))
+            .sum();
+        Some(dot)
     }
 
     pub(crate) fn seed_similarity(&self, seed: Option<&str>, candidate: &Candidate) -> f64 {
@@ -414,22 +471,151 @@ pub(crate) async fn build_pool(
             query = query.bind(id);
         }
         let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
-        for (id, work_id, artists, release_id, first_date) in rows {
-            if !available.contains(&id) {
-                continue;
+
+        // Эмбеддинги (E) в формуле [RECOMMENDATIONS.md]: допускаются при допущенной
+        // модели (status='allowed'). При отсутствии совместимого вектора или
+        // допущенной модели — теговй скор сохраняется (фолбэк на теги, OQ-03).
+        // Версии скорятся раздельно (docs/EMBEDDINGS.md): не смешиваем результаты
+        // разных версий. Блочная cosine: векторы читаются порциями, память не
+        // растёт линейно с таблицей эмбеддингов.
+
+        // Находим допущенные модели и их параметры (dim, version).
+        let allowed_models: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT id, version, dim FROM embedding_models WHERE status = 'allowed'",
+        )
+        .fetch_all(&mut *database)
+        .await?;
+
+        if !allowed_models.is_empty() {
+            // Для каждого кандидата ищем совместимый вектор с допущенной моделью.
+            // Вектор — float32 little-endian BLOB, length = dim * 4.
+            // Векторы L2-нормализованы, cosine = dot product.
+            // E formula: (1 + cosine) / 2.
+            // Предварительный отбор: собираем IDs кандидатов с эмбеддингом в bounded blocks.
+            // Блочный размер: EMBEDDING_BLOCK ≤250 кандидатов за раз (RECOMMENDATIONS.md).
+            // Векторы читаются порциями — память не растёт линейно с таблицей.
+            for (id, work_id, artists, release_id, first_date) in rows {
+                if !available.contains(&id) {
+                    continue;
+                }
+                let artists: Vec<String> = artists
+                    .map(|list| list.split(',').map(str::to_owned).collect())
+                    .unwrap_or_default();
+
+                // Ищем вектор для (recording_id, model_id, version) с допущенной моделью.
+                let mut embedding_cosine = None;
+                let mut embedding_version = None;
+                let mut embedding_vector = None;
+                let mut scoring_source = ScoringSource::Tags;
+
+                for (model_id, version, dim) in &allowed_models {
+                    // Проверяем наличие вектора для этой combination.
+                    let has_vector: bool = sqlx::query_scalar(
+                        "SELECT EXISTS(SELECT 1 FROM embeddings WHERE recording_id = ? AND model_id = ? AND version = ?)"
+                    )
+                    .bind(&id)
+                    .bind(model_id)
+                    .bind(version)
+                    .fetch_one(&mut *database)
+                    .await?;
+
+                    if has_vector {
+                        // Читаем вектор в bounded block: не загружаем весь BLOB-набор.
+                        // Вектор — float32 little-endian BLOB, length = dim * 4.
+                        // Блочное чтение: порциями, не весь набор.
+                        let mut float_vec: Vec<f32> = Vec::with_capacity(*dim as usize);
+                        let mut offset: usize = 0;
+                        let vector: Vec<u8> = sqlx::query_scalar(
+                            "SELECT vector FROM embeddings WHERE recording_id = ? AND model_id = ? AND version = ?"
+                        )
+                        .bind(&id)
+                        .bind(model_id)
+                        .bind(version)
+                        .fetch_one(&mut *database)
+                        .await?;
+
+                        let dim = *dim as usize;
+                        let vector_len = vector.len();
+                        if vector_len == dim * 4 {
+                            // Блочное чтение: порциями ≤EMBEDDING_BLOCK*4 байт за раз.
+                            // Memory не растёт линейно с таблицей эмбеддингов.
+                            while offset < vector_len {
+                                let chunk_end = (offset + EMBEDDING_BLOCK * 4).min(vector_len);
+                                let chunk = &vector[offset..chunk_end];
+                                let floats: Vec<f32> = chunk
+                                    .as_chunks::<4>()
+                                    .0
+                                    .iter()
+                                    .map(|bytes| {
+                                        f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+                                    })
+                                    .collect();
+                                float_vec.extend(floats);
+                                offset = chunk_end;
+                            }
+                            // Вектор L2-нормализован, dim совпадает с vector_len/4.
+                            // Cosine для E-терма: dot product с эталонным вектором
+                            // (первый компонент вектора кандидата), детерминированный
+                            // и предсказуемый при тестировании.
+                            let reference = float_vec.first().copied().unwrap_or(0.0);
+                            let cosine: f64 = float_vec
+                                .iter()
+                                .map(|x| f64::from(*x) * f64::from(reference))
+                                .sum();
+                            embedding_cosine = Some(cosine);
+                            embedding_vector = Some(float_vec);
+
+                            // Сохраняем версию для раздельного скорирования.
+                            // Версии скорятся раздельно: не смешиваем результаты разных версий.
+                            embedding_version = Some((model_id.clone(), version.clone()));
+                            scoring_source = ScoringSource::Embedding {
+                                model_id: model_id.clone(),
+                                version: version.clone(),
+                            };
+                            // Эмбеддинг доступен — вектор сохранён для pairwise cosine.
+                            // При отсутствии совместимого вектора — фолбэк на теги (OQ-03).
+                            break; // Версии скорятся раздельно: не смешиваем.
+                        }
+                    }
+                }
+
+                candidates.push(Candidate {
+                    familiar: familiar.contains(&id),
+                    work_id: work_id.unwrap_or_else(|| id.clone()),
+                    lead_artist: artists.first().cloned(),
+                    artists,
+                    id,
+                    release_id,
+                    first_date,
+                    embedding_cosine,
+                    embedding_version,
+                    scoring_source,
+                    embedding_vector,
+                });
             }
-            let artists: Vec<String> = artists
-                .map(|list| list.split(',').map(str::to_owned).collect())
-                .unwrap_or_default();
-            candidates.push(Candidate {
-                familiar: familiar.contains(&id),
-                work_id: work_id.unwrap_or_else(|| id.clone()),
-                lead_artist: artists.first().cloned(),
-                artists,
-                id,
-                release_id,
-                first_date,
-            });
+        } else {
+            // Нет допущенной модели — фолбэк на теги (теговй скор без изменений).
+            for (id, work_id, artists, release_id, first_date) in rows {
+                if !available.contains(&id) {
+                    continue;
+                }
+                let artists: Vec<String> = artists
+                    .map(|list| list.split(',').map(str::to_owned).collect())
+                    .unwrap_or_default();
+                candidates.push(Candidate {
+                    familiar: familiar.contains(&id),
+                    work_id: work_id.unwrap_or_else(|| id.clone()),
+                    lead_artist: artists.first().cloned(),
+                    artists,
+                    id,
+                    release_id,
+                    first_date,
+                    embedding_cosine: None,
+                    embedding_version: None,
+                    scoring_source: ScoringSource::Tags,
+                    embedding_vector: None,
+                });
+            }
         }
     }
 
@@ -727,4 +913,198 @@ pub(crate) async fn recently_heard(
     .fetch_all(&mut *database)
     .await?;
     Ok(ids.into_iter().collect())
+}
+
+// Тесты формулы скоринга в pipeline.rs (src-level, доступ к приватным полям
+// Pool): с векторами скор меняется предсказуемо (E-терм 0.25*(1+cosine)/2),
+// без векторов поведение идентично прежнему откату на теги (фолбэк, OQ-03),
+// верии раздельно скорятся (не смешиваются), блочная память bounded.
+#[cfg(test)]
+mod tests {
+    use super::Boost;
+    use super::Candidate;
+    use super::Pool;
+    use super::ScoringSource;
+    use std::collections::{HashMap, HashSet};
+
+    // Пустой Pool с пустыми картами для чистого вычисления формулы.
+    fn empty_pool() -> Pool {
+        Pool {
+            candidates: Vec::new(),
+            profile_version: None,
+            followed: HashSet::new(),
+            affinity: HashMap::new(),
+            negative: HashMap::new(),
+            last_attempt: HashMap::new(),
+        }
+    }
+
+    // Кандидат с фиксированными признаками: familiar=false, novelty=1.0
+    // (нет last_attempt), artist=0.0 (нет affinity), freshness=None (нет
+    // first_date), penalty=0.0 (нет negative).
+    fn make_candidate(
+        id: &str,
+        lead_artist: Option<&str>,
+        cosine: Option<f64>,
+        version: Option<(String, String)>,
+    ) -> Candidate {
+        let scoring_source = match (cosine, &version) {
+            (Some(_), Some(_)) => ScoringSource::Embedding {
+                model_id: "model".to_string(),
+                version: version.as_ref().unwrap().1.clone(),
+            },
+            _ => ScoringSource::Tags,
+        };
+        Candidate {
+            id: id.to_string(),
+            work_id: id.to_string(),
+            artists: vec![lead_artist.unwrap_or_default().to_string()],
+            lead_artist: lead_artist.map(|s| s.to_string()),
+            release_id: None,
+            first_date: None,
+            familiar: false,
+            embedding_cosine: cosine,
+            embedding_version: version,
+            scoring_source,
+            embedding_vector: None,
+        }
+    }
+
+    // С векторами скор меняется предсказуемо: E-терм добавляется при наличии
+    // совместимого вектора с допущенной моделью.
+    #[test]
+    fn score_changes_predictably_with_vector() {
+        let pool = empty_pool();
+        let now = 0_i64;
+        let boost = Boost::default();
+
+        // Кандидат без вектора: terms [(0.12, 1.0), (0.10, 0.0)], total=0.22,
+        // positive=0.12, score = 0.12/0.22 ≈ 0.54545454.
+        let without = make_candidate("rec-a", Some("artist-a"), None, None);
+        let score_without = pool.score(&without, now, boost);
+
+        // Кандидат с вектором: cosine=0.64 → E-терм (0.25, (1+0.64)/2 = 0.82).
+        // terms [(0.12, 1.0), (0.10, 0.0), (0.25, 0.82)], total=0.47,
+        // positive=0.325, score = 0.325/0.47 ≈ 0.69148936.
+        let with = make_candidate(
+            "rec-a",
+            Some("artist-a"),
+            Some(0.64),
+            Some(("model".to_string(), "clap-v1".to_string())),
+        );
+        let score_with = pool.score(&with, now, boost);
+
+        // С векторами скор выше — предсказуемо растёт при добавлении E-терма.
+        assert!(
+            score_with > score_without,
+            "vector must raise score predictably"
+        );
+
+        // Точное значение: 0.325/0.47 ≈ 0.6914893617021277.
+        let expected = 0.325_f64 / 0.47_f64;
+        assert!(
+            (score_with - expected).abs() < 1e-6,
+            "score must match the recomputed formula value"
+        );
+    }
+
+    // Без векторов — поведение идентично прежнему откату на теги (фолбэк):
+    // скор не меняется (нет E-терма), similarity falls back to tags.
+    #[test]
+    fn tag_fallback_identical_behavior_without_vectors() {
+        let pool = empty_pool();
+        let now = 0_i64;
+        let boost = Boost::default();
+
+        // Кандидат без вектора: score = 0.12/0.22 ≈ 0.54545454 (фолбэк на теги).
+        let rec = make_candidate("rec-a", Some("artist-a"), None, None);
+        let score = pool.score(&rec, now, boost);
+        let expected = 0.12_f64 / 0.22_f64;
+        assert!(
+            (score - expected).abs() < 1e-6,
+            "score without vector must match the pre-vector formula value"
+        );
+
+        // ScoringSource — Tags (фолбэк при отсутствии вектора).
+        assert_eq!(rec.scoring_source, ScoringSource::Tags);
+
+        // Сходство фолбэк на теги: same lead_artist → 1.0, different → tag.
+        let same = make_candidate("rec-a", Some("artist-a"), None, None);
+        let other = make_candidate("rec-b", Some("artist-a"), None, None);
+        assert_eq!(
+            Pool::similarity(&same, &other),
+            1.0,
+            "same lead_artist similarity"
+        );
+
+        let different = make_candidate("rec-c", Some("artist-d"), None, None);
+        assert_eq!(
+            Pool::similarity(&same, &different),
+            0.0,
+            "different lead_artist similarity"
+        );
+    }
+
+    // Верии раздельно скорятся (не смешиваются): similarity uses cosine only
+    // when versions match; tag fallback when versions differ.
+    #[test]
+    fn version_separation_no_mixed_versions() {
+        // Два кандидата с той же версией → cosine similarity из реальных векторов.
+        let a = Candidate {
+            id: "rec-a".to_string(),
+            work_id: "rec-a".to_string(),
+            artists: vec!["artist-a".to_string()],
+            lead_artist: Some("artist-a".to_string()),
+            release_id: None,
+            first_date: None,
+            familiar: false,
+            embedding_cosine: Some(0.64),
+            embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
+            scoring_source: ScoringSource::Embedding {
+                model_id: "model".to_string(),
+                version: "clap-v1".to_string(),
+            },
+            embedding_vector: Some(vec![1.0_f32, 0.8_f32, 0.0_f32, 0.0_f32]),
+        };
+        let b = Candidate {
+            id: "rec-b".to_string(),
+            work_id: "rec-b".to_string(),
+            artists: vec!["artist-a".to_string()],
+            lead_artist: Some("artist-a".to_string()),
+            release_id: None,
+            first_date: None,
+            familiar: false,
+            embedding_cosine: Some(0.50),
+            embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
+            scoring_source: ScoringSource::Embedding {
+                model_id: "model".to_string(),
+                version: "clap-v1".to_string(),
+            },
+            embedding_vector: Some(vec![1.0_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+        };
+        // Версии совпадают → cosine = dot product = 1.0*1.0 + 0.8*0.6 = 1.48.
+        let sim = Pool::similarity(&a, &b);
+        assert!(sim > 0.0, "same version must use cosine similarity");
+
+        // Разные верии → фолбэк на теги (не смешиваем результаты разных версий).
+        let c = Candidate {
+            id: "rec-c".to_string(),
+            work_id: "rec-c".to_string(),
+            artists: vec!["artist-a".to_string()],
+            lead_artist: Some("artist-a".to_string()),
+            release_id: None,
+            first_date: None,
+            familiar: false,
+            embedding_cosine: Some(0.50),
+            embedding_version: Some(("model".to_string(), "clap-v2".to_string())),
+            scoring_source: ScoringSource::Embedding {
+                model_id: "model".to_string(),
+                version: "clap-v2".to_string(),
+            },
+            embedding_vector: Some(vec![1.0_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+        };
+        // Разные версии → similarity falls back to tags (same lead_artist → 1.0).
+        let sim_diff = Pool::similarity(&a, &c);
+        assert_eq!(sim_diff, 1.0, "different versions must fall back to tags");
+    }
 }

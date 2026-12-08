@@ -5,6 +5,8 @@
 mod availability;
 #[path = "recommendations/collections.rs"]
 mod collections;
+#[path = "recommendations/embeddings.rs"]
+mod embeddings;
 #[path = "recommendations/fixtures.rs"]
 mod fixtures;
 #[path = "recommendations/helpers.rs"]

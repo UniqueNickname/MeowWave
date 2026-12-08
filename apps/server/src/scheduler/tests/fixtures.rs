@@ -234,7 +234,12 @@ pub(super) async fn add_embedding_recording(database: &SqlitePool, id: &str) {
     .unwrap();
 }
 
-pub(super) async fn add_embedding_vector(database: &SqlitePool, recording: &str, model: &str, version: &str) {
+pub(super) async fn add_embedding_vector(
+    database: &SqlitePool,
+    recording: &str,
+    model: &str,
+    version: &str,
+) {
     sqlx::query(
         "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
          VALUES (?1, ?2, ?3, 4, x'0000803f0000803f0000803f0000803f',

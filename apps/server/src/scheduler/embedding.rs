@@ -9,7 +9,7 @@
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use super::analyzer::{AudioAnalyzer, check_memory_limit};
+use super::analyzer::{check_memory_limit, AudioAnalyzer};
 use super::{clock, queue, queue::Claimed};
 use crate::config::ServerConfig;
 
@@ -21,13 +21,16 @@ pub(super) const EMBEDDING_ERROR: &str = "EMBEDDING_ANALYSIS_FAILED";
 // Кеш-проверка в процессе отменяет задачу: если вектор уже есть —
 // задача завершается без анализа. Детерминированный job id из
 // kind/scope/slot через UUIDv5.
-pub(super) async fn enqueue(database: &SqlitePool, config: &ServerConfig, now: i64) -> Result<(), sqlx::Error> {
+pub(super) async fn enqueue(
+    database: &SqlitePool,
+    config: &ServerConfig,
+    now: i64,
+) -> Result<(), sqlx::Error> {
     // Находим допущенные модели (status='allowed').
-    let models: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, version FROM embedding_models WHERE status = 'allowed'"
-    )
-    .fetch_all(database)
-    .await?;
+    let models: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, version FROM embedding_models WHERE status = 'allowed'")
+            .fetch_all(database)
+            .await?;
 
     if models.is_empty() {
         return Ok(());
@@ -40,7 +43,7 @@ pub(super) async fn enqueue(database: &SqlitePool, config: &ServerConfig, now: i
            SELECT 1 FROM embeddings e
            JOIN embedding_models em ON em.id = e.model_id AND em.version = e.version
            WHERE e.recording_id = r.id AND em.status = 'allowed'
-         )"
+         )",
     )
     .fetch_all(database)
     .await?;
@@ -49,15 +52,25 @@ pub(super) async fn enqueue(database: &SqlitePool, config: &ServerConfig, now: i
     // length-prefixed: <len>:<model_id>:<len>:<version> — парсинг не
     // зависит от наличия дефитов или ':' в id модели.
     // Лимит частота постановки из конфигурации (embedding_enqueue_rate_per_minute).
-    let rate_limit = config.embedding_enqueue_rate_per_minute.min(recordings.len() as u64) as usize;
+    let rate_limit = config
+        .embedding_enqueue_rate_per_minute
+        .min(recordings.len() as u64) as usize;
     for recording_id in recordings.iter().take(rate_limit) {
         for (model_id, version) in &models {
             // Детерминированный job id из kind/scope/slot через UUIDv5 (без времени).
             let scope = recording_id.clone();
-            let slot = format!("{}:{}:{}:{}", model_id.len(), model_id, version.len(), version);
-            let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, format!(
-                "{}:{}:{}", EMBEDDING_JOB_KIND, scope, slot
-            ).as_bytes()).to_string();
+            let slot = format!(
+                "{}:{}:{}:{}",
+                model_id.len(),
+                model_id,
+                version.len(),
+                version
+            );
+            let id = Uuid::new_v5(
+                &Uuid::NAMESPACE_URL,
+                format!("{}:{}:{}", EMBEDDING_JOB_KIND, scope, slot).as_bytes(),
+            )
+            .to_string();
 
             queue::enqueue(database, &id, EMBEDDING_JOB_KIND, &scope, &slot, now).await?;
         }
@@ -86,12 +99,11 @@ pub(super) async fn process(
     }
 
     // Проверяем лимит одновременных анализов из конфигурации.
-    let running_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM jobs WHERE kind = ?1 AND status = 'running'"
-    )
-    .bind(EMBEDDING_JOB_KIND)
-    .fetch_one(&mut *transaction)
-    .await?;
+    let running_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = ?1 AND status = 'running'")
+            .bind(EMBEDDING_JOB_KIND)
+            .fetch_one(&mut *transaction)
+            .await?;
 
     if running_count >= config.embedding_concurrent_analyses as i64 {
         // Лимит достигнут — закрываем задачу как superseded.
@@ -107,9 +119,11 @@ pub(super) async fn process(
     if slot_parts.len() != 4 {
         return Err(sqlx::Error::Protocol("Invalid embedding slot".into()));
     }
-    let model_len = slot_parts[0].parse::<usize>()
+    let model_len = slot_parts[0]
+        .parse::<usize>()
         .map_err(|_| sqlx::Error::Protocol("Invalid embedding slot".into()))?;
-    let version_len = slot_parts[2].parse::<usize>()
+    let version_len = slot_parts[2]
+        .parse::<usize>()
         .map_err(|_| sqlx::Error::Protocol("Invalid embedding slot".into()))?;
     if model_len != slot_parts[1].len() || version_len != slot_parts[3].len() {
         return Err(sqlx::Error::Protocol("Invalid embedding slot".into()));
@@ -148,16 +162,16 @@ pub(super) async fn process(
 
     // Анализ через AudioAnalyzer trait: вычислицаем float32-вектор
     // с L2-нормализацией. dim из модели (embedding_models.dim).
-    let dim: i64 = sqlx::query_scalar(
-        "SELECT dim FROM embedding_models WHERE id = ?1 AND version = ?2"
-    )
-    .bind(model_id)
-    .bind(version)
-    .fetch_one(&mut *transaction)
-    .await?;
+    let dim: i64 =
+        sqlx::query_scalar("SELECT dim FROM embedding_models WHERE id = ?1 AND version = ?2")
+            .bind(model_id)
+            .bind(version)
+            .fetch_one(&mut *transaction)
+            .await?;
     let dim = dim as usize;
 
-    let vector_bytes = analyzer.analyze(&audio, dim)
+    let vector_bytes = analyzer
+        .analyze(&audio, dim)
         .map_err(|_| sqlx::Error::Protocol("Analysis failed".into()))?;
 
     // Проверка длины вектора: length = dim * 4.
@@ -204,7 +218,10 @@ pub(super) async fn process(
 // Симуляция транзиентного получения аудио: audio bytes obtained from
 // transient source (simulated in tests). Аудио на сервере запрещено,
 // так что аудио Obtained transiently.
-async fn get_transient_audio(_database: &SqlitePool, recording_id: &str) -> Result<Vec<u8>, sqlx::Error> {
+async fn get_transient_audio(
+    _database: &SqlitePool,
+    recording_id: &str,
+) -> Result<Vec<u8>, sqlx::Error> {
     // Симулируем транзиентное получение аудио: audio bytes from transient source.
     // В реальной реализации аудио Obtained from client or separate worker.
     // В тесте: детерминированные байты из recording_id.
@@ -225,7 +242,7 @@ fn drop_audio(audio: Vec<u8>) {
 
 // SHA-256 checksum для вектора: lowercase hex, length 64.
 fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Sha256, Digest};
+    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     let result = hasher.finalize();

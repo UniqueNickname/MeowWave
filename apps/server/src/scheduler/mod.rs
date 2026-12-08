@@ -45,7 +45,10 @@ fn clock() -> Result<i64, sqlx::Error> {
     now_ms().ok_or_else(|| sqlx::Error::Protocol("Clock is out of range".into()))
 }
 
-async fn poll(database: &SqlitePool, config: &crate::config::ServerConfig) -> Result<(), sqlx::Error> {
+async fn poll(
+    database: &SqlitePool,
+    config: &crate::config::ServerConfig,
+) -> Result<(), sqlx::Error> {
     aggregate::enqueue(database, clock()?).await?;
     // Агрегаты пересчитываются до снимков рекомендаций: планировщик обещает
     // сверку «перед дневной генерацией» (docs/SCHEDULER.md).
@@ -90,11 +93,16 @@ async fn poll(database: &SqlitePool, config: &crate::config::ServerConfig) -> Re
     // публикации вектора (ADR-20).
     embedding::enqueue(database, config, clock()?).await?;
     for _ in 0..2 {
-        let Some(job) = queue::claim_global(database, clock()?, embedding::EMBEDDING_JOB_KIND).await? else {
+        let Some(job) =
+            queue::claim_global(database, clock()?, embedding::EMBEDDING_JOB_KIND).await?
+        else {
             break;
         };
         let analyzer = crate::scheduler::analyzer::SyntheticAnalyzer;
-        if embedding::process(database, config, &job, &analyzer).await.is_err() {
+        if embedding::process(database, config, &job, &analyzer)
+            .await
+            .is_err()
+        {
             queue::retry(database, &job, clock()?, embedding::EMBEDDING_ERROR).await?;
         }
     }
