@@ -113,12 +113,11 @@ pub(super) async fn match_item(
     let mut strong: Vec<(i64, String)> = Vec::new();
     let mut weak: Vec<(i64, String)> = Vec::new();
     for id in ids {
-        let Some(record): Option<(String, i64, Option<i64>)> = sqlx::query_as(
-            "SELECT sort_key, added_at, duration_ms FROM recordings WHERE id = ?",
-        )
-        .bind(&id)
-        .fetch_optional(&mut *database)
-        .await?
+        let Some(record): Option<(String, i64, Option<i64>)> =
+            sqlx::query_as("SELECT sort_key, added_at, duration_ms FROM recordings WHERE id = ?")
+                .bind(&id)
+                .fetch_optional(&mut *database)
+                .await?
         else {
             continue;
         };
@@ -138,7 +137,8 @@ pub(super) async fn match_item(
         .collect();
 
         let title_exact = sort_key == title_key;
-        let artists_matched = artist_keys.is_empty() || artist_keys.iter().all(|k| credit_keys.contains(k));
+        let artists_matched =
+            artist_keys.is_empty() || artist_keys.iter().all(|k| credit_keys.contains(k));
         let duration_ok = match (item.duration_ms, duration_ms) {
             (Some(wanted), Some(actual)) => {
                 let tolerance = 5_000.max(actual / 10);

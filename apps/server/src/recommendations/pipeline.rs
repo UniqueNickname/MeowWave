@@ -55,7 +55,13 @@ struct ProfileJson {
 }
 
 // Строка загрузки записи: id, work_id, список исполнителей, релиз, дата.
-type RecordingRow = (String, Option<String>, Option<String>, Option<String>, Option<String>);
+type RecordingRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Candidate {

@@ -21,9 +21,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::{
-    auth::{
-        idempotency_key, iso_time, local_peer, now_ms, require_active, AuthFailure,
-    },
+    auth::{idempotency_key, iso_time, local_peer, now_ms, require_active, AuthFailure},
     catalog::{resolve_track, Track},
     playlists::{apply_create, get_playlist, Playlist, PlaylistInput},
 };
@@ -291,7 +289,11 @@ async fn create_preview(
         return Err(AuthFailure::Validation);
     }
     let mut line_ids = BTreeSet::new();
-    if !input.items.iter().all(|item| line_ids.insert(&item.line_id)) {
+    if !input
+        .items
+        .iter()
+        .all(|item| line_ids.insert(&item.line_id))
+    {
         return Err(AuthFailure::Validation);
     }
     let checksum = hex_digest(
@@ -365,9 +367,14 @@ async fn create_preview(
         .execute(&mut *transaction)
         .await?;
     }
-    let previously_applied =
-        applied_snapshot(&mut transaction, &account.user_id, source.as_str(), &checksum, &preview_id)
-            .await?;
+    let previously_applied = applied_snapshot(
+        &mut transaction,
+        &account.user_id,
+        source.as_str(),
+        &checksum,
+        &preview_id,
+    )
+    .await?;
     let preview = render_preview(&mut transaction, &preview_id).await?;
     transaction.commit().await?;
     Ok(response(
@@ -392,7 +399,10 @@ async fn analyze(
     first_position: &mut BTreeMap<String, i64>,
 ) -> Result<MatchOutcome, AuthFailure> {
     let key = fingerprint(source.as_str(), item);
-    if let Some(previous) = key.as_ref().and_then(|key| first_position.get(key).copied()) {
+    if let Some(previous) = key
+        .as_ref()
+        .and_then(|key| first_position.get(key).copied())
+    {
         return Ok(MatchOutcome {
             state: ItemState::Duplicate,
             duplicate_of: Some(previous),
@@ -604,8 +614,7 @@ async fn confirm(
         if saved != digest.as_slice() {
             return Err(AuthFailure::Conflict);
         }
-        let result: Value =
-            serde_json::from_str(&body).map_err(|_| AuthFailure::Unavailable)?;
+        let result: Value = serde_json::from_str(&body).map_err(|_| AuthFailure::Unavailable)?;
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, result));
     }
@@ -654,12 +663,15 @@ async fn confirm(
         let known = items
             .iter()
             .any(|item| item.line_id == resolution.line_id && item.state != "duplicate");
-        if !known || chosen.insert(resolution.line_id.as_str(), resolution.recording_id).is_some() {
+        if !known
+            || chosen
+                .insert(resolution.line_id.as_str(), resolution.recording_id)
+                .is_some()
+        {
             return Err(AuthFailure::Validation);
         }
     }
-    let counts: Counts =
-        serde_json::from_str(&row.counts).map_err(|_| AuthFailure::Unavailable)?;
+    let counts: Counts = serde_json::from_str(&row.counts).map_err(|_| AuthFailure::Unavailable)?;
     let mut planned: Vec<(String, String, Option<String>)> = Vec::new();
     let mut skipped = Vec::new();
     let mut unresolved = Vec::new();
@@ -687,27 +699,18 @@ async fn confirm(
         planned.push((item.line_id, track.id.to_string(), item.provider_ref));
     }
 
-    let (mut playlist, _) = apply_create(
-        &mut transaction,
-        &account,
-        &request_id,
-        input.playlist,
-    )
-    .await
-    .map_err(|error| match error {
-        AuthFailure::SyncConflict => AuthFailure::Conflict,
-        error => error,
-    })?;
+    let (mut playlist, _) = apply_create(&mut transaction, &account, &request_id, input.playlist)
+        .await
+        .map_err(|error| match error {
+            AuthFailure::SyncConflict => AuthFailure::Conflict,
+            error => error,
+        })?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let mut imported = Vec::with_capacity(planned.len());
     for (index, (line_id, recording_id, provider_ref)) in planned.iter().enumerate() {
         let position = i64::try_from(index).map_err(|_| AuthFailure::Unavailable)?;
         let order_key = ORDER_GAP
-            .checked_mul(
-                position
-                    .checked_add(1)
-                    .ok_or(AuthFailure::Unavailable)?,
-            )
+            .checked_mul(position.checked_add(1).ok_or(AuthFailure::Unavailable)?)
             .ok_or(AuthFailure::Unavailable)?;
         sqlx::query(
             "INSERT INTO playlist_items (id, user_id, playlist_id, recording_id, order_key)

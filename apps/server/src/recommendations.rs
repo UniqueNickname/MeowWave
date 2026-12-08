@@ -566,11 +566,22 @@ async fn publish_thematic(
         .into_iter()
         .partition(|candidate| candidate.familiar);
     let known_quota = familiar_quota(template.size, THEMATIC_FAMILIAR_PCT);
-    let known_picked =
-        pipeline::diversify(known, &scores, known_quota, PER_ARTIST, PER_RELEASE, PER_WORK, None, pool);
+    let known_picked = pipeline::diversify(
+        known,
+        &scores,
+        known_quota,
+        PER_ARTIST,
+        PER_RELEASE,
+        PER_WORK,
+        None,
+        pool,
+    );
     let used: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
     let fresh_picked = pipeline::diversify(
-        fresh.into_iter().filter(|c| !used.contains(c.id.as_str())).collect(),
+        fresh
+            .into_iter()
+            .filter(|c| !used.contains(c.id.as_str()))
+            .collect(),
         &scores,
         template.size - known_picked.len(),
         PER_ARTIST,
@@ -1190,7 +1201,10 @@ async fn start_stream(
     );
     let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
     let fresh_picked = pipeline::diversify(
-        fresh.into_iter().filter(|c| !picked.contains(c.id.as_str())).collect(),
+        fresh
+            .into_iter()
+            .filter(|c| !picked.contains(c.id.as_str()))
+            .collect(),
         &scores,
         wanted_rest - known_picked.len(),
         PER_ARTIST,
@@ -1812,7 +1826,10 @@ async fn next_batch(
     );
     let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
     let fresh_picked = pipeline::diversify(
-        fresh.into_iter().filter(|c| !picked.contains(c.id.as_str())).collect(),
+        fresh
+            .into_iter()
+            .filter(|c| !picked.contains(c.id.as_str()))
+            .collect(),
         &scores,
         wanted - known_picked.len(),
         PER_ARTIST,

@@ -643,13 +643,11 @@ async fn embedding_registry_migration_enforces_versioned_vector_cache() {
             .await
             .unwrap();
         assert_eq!(models, 3);
-        assert!(
-            sqlx::query("PRAGMA foreign_key_check")
-                .fetch_all(&current)
-                .await
-                .unwrap()
-                .is_empty()
-        );
+        assert!(sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&current)
+            .await
+            .unwrap()
+            .is_empty());
         current.close().await;
     }
 }
