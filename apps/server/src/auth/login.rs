@@ -236,6 +236,7 @@ struct Account {
     password_hash: String,
 }
 
+#[derive(Debug)]
 pub(crate) enum AuthFailure {
     Validation,
     Credentials,

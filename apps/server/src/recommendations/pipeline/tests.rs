@@ -1,0 +1,188 @@
+// Scoring regression tests: embedding term, tag fallback and version separation.
+
+use super::Boost;
+use super::Candidate;
+use super::Pool;
+use super::ScoringSource;
+use std::collections::{HashMap, HashSet};
+
+// Пустой Pool с пустыми картами для чистого вычисления формулы.
+fn empty_pool() -> Pool {
+    Pool {
+        candidates: Vec::new(),
+        profile_version: None,
+        followed: HashSet::new(),
+        affinity: HashMap::new(),
+        negative: HashMap::new(),
+        last_attempt: HashMap::new(),
+    }
+}
+
+// Кандидат с фиксированными признаками: familiar=false, novelty=1.0
+// (нет last_attempt), artist=0.0 (нет affinity), freshness=None (нет
+// first_date), penalty=0.0 (нет negative).
+fn make_candidate(
+    id: &str,
+    lead_artist: Option<&str>,
+    cosine: Option<f64>,
+    version: Option<(String, String)>,
+) -> Candidate {
+    let scoring_source = match (cosine, &version) {
+        (Some(_), Some(_)) => ScoringSource::Embedding {
+            model_id: "model".to_string(),
+            version: version.as_ref().unwrap().1.clone(),
+        },
+        _ => ScoringSource::Tags,
+    };
+    Candidate {
+        id: id.to_string(),
+        work_id: id.to_string(),
+        artists: vec![lead_artist.unwrap_or_default().to_string()],
+        lead_artist: lead_artist.map(|s| s.to_string()),
+        release_id: None,
+        first_date: None,
+        familiar: false,
+        embedding_cosine: cosine,
+        embedding_version: version,
+        scoring_source,
+        embedding_vector: None,
+    }
+}
+
+// С векторами скор меняется предсказуемо: E-терм добавляется при наличии
+// совместимого вектора с допущенной моделью.
+#[test]
+fn score_changes_predictably_with_vector() {
+    let pool = empty_pool();
+    let now = 0_i64;
+    let boost = Boost::default();
+
+    // Кандидат без вектора: terms [(0.12, 1.0), (0.10, 0.0)], total=0.22,
+    // positive=0.12, score = 0.12/0.22 ≈ 0.54545454.
+    let without = make_candidate("rec-a", Some("artist-a"), None, None);
+    let score_without = pool.score(&without, now, boost);
+
+    // Кандидат с вектором: cosine=0.64 → E-терм (0.25, (1+0.64)/2 = 0.82).
+    // terms [(0.12, 1.0), (0.10, 0.0), (0.25, 0.82)], total=0.47,
+    // positive=0.325, score = 0.325/0.47 ≈ 0.69148936.
+    let with = make_candidate(
+        "rec-a",
+        Some("artist-a"),
+        Some(0.64),
+        Some(("model".to_string(), "clap-v1".to_string())),
+    );
+    let score_with = pool.score(&with, now, boost);
+
+    // С векторами скор выше — предсказуемо растёт при добавлении E-терма.
+    assert!(
+        score_with > score_without,
+        "vector must raise score predictably"
+    );
+
+    // Точное значение: 0.325/0.47 ≈ 0.6914893617021277.
+    let expected = 0.325_f64 / 0.47_f64;
+    assert!(
+        (score_with - expected).abs() < 1e-6,
+        "score must match the recomputed formula value"
+    );
+}
+
+// Без векторов — поведение идентично прежнему откату на теги (фолбэк):
+// скор не меняется (нет E-терма), similarity falls back to tags.
+#[test]
+fn tag_fallback_identical_behavior_without_vectors() {
+    let pool = empty_pool();
+    let now = 0_i64;
+    let boost = Boost::default();
+
+    // Кандидат без вектора: score = 0.12/0.22 ≈ 0.54545454 (фолбэк на теги).
+    let rec = make_candidate("rec-a", Some("artist-a"), None, None);
+    let score = pool.score(&rec, now, boost);
+    let expected = 0.12_f64 / 0.22_f64;
+    assert!(
+        (score - expected).abs() < 1e-6,
+        "score without vector must match the pre-vector formula value"
+    );
+
+    // ScoringSource — Tags (фолбэк при отсутствии вектора).
+    assert_eq!(rec.scoring_source, ScoringSource::Tags);
+
+    // Сходство фолбэк на теги: same lead_artist → 1.0, different → tag.
+    let same = make_candidate("rec-a", Some("artist-a"), None, None);
+    let other = make_candidate("rec-b", Some("artist-a"), None, None);
+    assert_eq!(
+        Pool::similarity(&same, &other),
+        1.0,
+        "same lead_artist similarity"
+    );
+
+    let different = make_candidate("rec-c", Some("artist-d"), None, None);
+    assert_eq!(
+        Pool::similarity(&same, &different),
+        0.0,
+        "different lead_artist similarity"
+    );
+}
+
+// Верии раздельно скорятся (не смешиваются): similarity uses cosine only
+// when versions match; tag fallback when versions differ.
+#[test]
+fn version_separation_no_mixed_versions() {
+    // Два кандидата с той же версией → cosine similarity из реальных векторов.
+    let a = Candidate {
+        id: "rec-a".to_string(),
+        work_id: "rec-a".to_string(),
+        artists: vec!["artist-a".to_string()],
+        lead_artist: Some("artist-a".to_string()),
+        release_id: None,
+        first_date: None,
+        familiar: false,
+        embedding_cosine: Some(0.64),
+        embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
+        scoring_source: ScoringSource::Embedding {
+            model_id: "model".to_string(),
+            version: "clap-v1".to_string(),
+        },
+        embedding_vector: Some(vec![1.0_f32, 0.0_f32, 0.0_f32, 0.0_f32]),
+    };
+    let b = Candidate {
+        id: "rec-b".to_string(),
+        work_id: "rec-b".to_string(),
+        artists: vec!["artist-a".to_string()],
+        lead_artist: Some("artist-a".to_string()),
+        release_id: None,
+        first_date: None,
+        familiar: false,
+        embedding_cosine: Some(0.50),
+        embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
+        scoring_source: ScoringSource::Embedding {
+            model_id: "model".to_string(),
+            version: "clap-v1".to_string(),
+        },
+        embedding_vector: Some(vec![0.8_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+    };
+    // Identical model/version: exact cosine = 0.8.
+    let sim = Pool::similarity(&a, &b);
+    assert!((sim - 0.8).abs() < 1e-6);
+
+    // Разные верии → фолбэк на теги (не смешиваем результаты разных версий).
+    let c = Candidate {
+        id: "rec-c".to_string(),
+        work_id: "rec-c".to_string(),
+        artists: vec!["artist-a".to_string()],
+        lead_artist: Some("artist-a".to_string()),
+        release_id: None,
+        first_date: None,
+        familiar: false,
+        embedding_cosine: Some(0.50),
+        embedding_version: Some(("model".to_string(), "clap-v2".to_string())),
+        scoring_source: ScoringSource::Embedding {
+            model_id: "model".to_string(),
+            version: "clap-v2".to_string(),
+        },
+        embedding_vector: Some(vec![0.8_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+    };
+    // Разные версии → similarity falls back to tags (same lead_artist → 1.0).
+    let sim_diff = Pool::similarity(&a, &c);
+    assert_eq!(sim_diff, 1.0, "different versions must fall back to tags");
+}

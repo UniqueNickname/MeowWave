@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- 2026-12-09: структурный рефакторинг `apps/server/src/recommendations/pipeline.rs`: сбор кандидатов (`pipeline/candidates.rs`), скоринг (`scoring.rs`), ранжирование (`ranking.rs`), шаблоны (`templates.rs`), даты (`dates.rs`), история (`history.rs`) и регрессионные тесты (`tests.rs`) вынесены в отдельные модули. В `pipeline.rs` сохранён интерфейс и общие типы; SQL, формулы, лимиты и `embedding_scoring.rs` не изменены. Проверено механическое сохранение перенесённых блоков; cargo test и обновление graphify не выполнялись в окружении GitHub-коннектора.
+
 - Этап 4 (каталог): добавлены карточки исполнителя и релиза, список релизов исполнителя и записи релиза в порядке дисков/номеров (миграция 0026 `release_catalog`, модуль `apps/server/src/catalog/releases.rs`, новые коды `ARTIST_NOT_FOUND`, `RELEASE_NOT_FOUND`).
 - Этап 4 (личные коллекции): сохранение альбомов и подписки на исполнителей — миграция 0027 `saved_collections`, эндпоинты `GET/PUT /v1/me/albums*` и `GET/PUT /v1/me/artists*`, офлайн-виды `save_album`/`follow_artist`; тесты `tests/me_collections.rs`.
 - Этап 4 (поиск): вариант `release` в `/v1/catalog/search` — миграция 0028 `release_search` пересобирает подсистему FTS (документы вида `release`, вьюхи форм/зависимостей, триггеры релизов, групп и треков, бэкфилл); карточка результата содержит полный объект релиза; тест `search_returns_release_cards_for_group_names_credits_and_aliases` в `tests/catalog_releases.rs`.
