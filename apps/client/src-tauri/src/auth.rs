@@ -70,6 +70,7 @@ pub(crate) enum AuthError {
     CollectionDialogUnavailable,
     #[cfg(windows)]
     CredentialStorageUnavailable,
+    AccountDeleted,
     #[serde(untagged)]
     RetryAfter {
         code: &'static str,
@@ -255,6 +256,17 @@ impl AuthClient {
                 session.revoke_offline(&self.data_root)?;
                 Err(AuthError::AuthForbidden)
             }
+            // ADR-17: a deleted account ends access with a stable error.
+            // The full local-profile cleanup (DB, outbox, local_audio_links)
+            // belongs to MW-12; here we revoke the offline grant, clear the
+            // DPAPI session (best-effort), and return the access screen with
+            // the stable ACCOUNT_DELETED error.
+            Err(AuthError::AccountDeleted) => {
+                let _ = session.revoke_offline(&self.data_root);
+                let _ = vault::clear(&self.data_root);
+                *current = None;
+                Err(AuthError::AccountDeleted)
+            }
             Err(error) if error.is_unavailable() && session.offline.is_some() => {
                 vault::clear(&self.data_root)?;
                 *current = None;
@@ -286,7 +298,7 @@ impl Session {
             && self
                 .offline
                 .as_ref()
-                .is_some_and(|offline| offline.allows_now(self.user.id, self.device))
+                .is_some_and(|offline| offline.allows(self.user.id, self.device))
     }
 
     fn revoke_offline(&mut self, data_root: &Path) -> Result<(), AuthError> {
@@ -459,10 +471,13 @@ mod tests {
                 .unwrap()
                 .is_none());
 
+            // ADR-16: an expired grant (exp already passed) does not end the
+            // local session.  The grant remains valid for an active account,
+            // so offline access continues even without server connectivity.
             vault::save(root, &session(now - 60, now - 1)).unwrap();
             let client = AuthClient::new(root.to_owned()).unwrap();
-            assert!(client.profile().await.unwrap().is_none());
-            assert!(vault::load(root).unwrap().is_none());
+            assert_eq!(client.profile().await.unwrap().unwrap().id, account);
+            assert!(vault::load(root).unwrap().is_some());
         });
     }
 
@@ -507,6 +522,54 @@ mod tests {
         .unwrap();
         assert!(matches!(
             vault::load(directory.path()),
+            Err(AuthError::SavedSessionUnreadable)
+        ));
+    }
+
+    /// MW-10: `AuthError::AccountDeleted` serialises as the stable code
+    /// `ACCOUNT_DELETED` (SCREAMING_SNAKE_CASE), matching the server's
+    /// `AuthFailure::AccountDeleted` response from MW-09.
+    #[test]
+    fn account_deleted_is_a_stable_error_code() {
+        assert_eq!(
+            serde_json::to_value(AuthError::AccountDeleted).unwrap(),
+            serde_json::json!("ACCOUNT_DELETED")
+        );
+    }
+
+    /// MW-10: an interrupted (truncated) vault write leaves the session
+    /// unreadable rather than silently corrupt.  The DPAPI vault uses
+    /// `NamedTempFile::persist` for atomicity; a partial write that lands
+    /// in the file before persist is complete produces unreadable data.
+    #[test]
+    fn interrupted_vault_write_leaves_session_unreadable() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let session = Session {
+            origin: server_url("https://server.example.test").unwrap(),
+            device: Uuid::new_v4(),
+            access: Zeroizing::new("x".repeat(43)),
+            refresh: Zeroizing::new("y".repeat(43)),
+            pending_refresh: None,
+            offline: None,
+            user: User {
+                id: Uuid::new_v4(),
+                username: "test".to_owned(),
+                role: Role::User,
+                status: Status::Active,
+                version: 1,
+            },
+        };
+        vault::save(root, &session).unwrap();
+        let restored = vault::load(root).unwrap().unwrap();
+        assert_eq!(restored.user.id, session.user.id);
+        // Simulate an interrupted write: truncate the encrypted file to a
+        // partial length.  DPAPI cannot decrypt a truncated blob.
+        let encrypted = std::fs::read(root.join("session-v1.dpapi")).unwrap();
+        let truncated = &encrypted[..encrypted.len() / 2];
+        std::fs::write(root.join("session-v1.dpapi"), truncated).unwrap();
+        assert!(matches!(
+            vault::load(root),
             Err(AuthError::SavedSessionUnreadable)
         ));
     }

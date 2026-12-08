@@ -394,6 +394,21 @@ describe('account screen', () => {
     expect(invoke).toHaveBeenCalledWith('auth_logout')
   })
 
+  it('shows a stable error when the server reports a deleted account', async () => {
+    // MW-10: ACCOUNT_DELETED (401) maps to a stable i18n key on the access
+    // screen.  The full local-profile cleanup belongs to MW-12.
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_profile') return Promise.reject('ACCOUNT_DELETED')
+      return fallback(command, args)
+    })
+    await vi.waitFor(() =>
+      expect(mount.querySelector('[role=alert]')?.textContent).toContain('deleted'),
+    )
+    expect(mount.querySelector('#auth-username')).not.toBeNull()
+    expect(mount.querySelector('form')).not.toBeNull()
+  })
+
   it('shows a localized error and clears the password on a failed registration', async () => {
     vi.mocked(invoke).mockRejectedValueOnce('AUTH_INVALID_CREDENTIALS')
     mount.querySelector<HTMLButtonElement>('#auth-toggle-mode')!.click()

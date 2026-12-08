@@ -183,6 +183,7 @@
   "authInvalidInvite": "The invitation is invalid, expired or already used.",
   "authExpired": "Your session expired. Sign in again.",
   "authForbidden": "This device or account cannot perform the requested action.",
+  "authAccountDeleted": "This account has been deleted. Sign in again.",
   "authUsernameTaken": "This username is already taken.",
   "authAlreadyConnected": "An account is already signed in.",
   "authRateLimit": "Too many attempts. Wait a moment and try again.",

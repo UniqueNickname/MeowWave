@@ -633,6 +633,8 @@ mod tests {
                     .map(|i| format!("Track {i}"))
                     .collect::<Vec<_>>()
             );
+            // ADR-16: an expired grant does not end the local session.
+            // The grant remains valid regardless of `exp` elapsed time.
             {
                 let mut current = state.session.lock().await;
                 let session = current.as_mut().unwrap();
@@ -640,14 +642,11 @@ mod tests {
                 session.offline =
                     OfflineAccess::from_reply(None, Some(expired), session.user.id, session.device);
             }
-            assert_eq!(
-                read_page(&state, CatalogView::Recent, None).await.err(),
-                Some(AuthError::AuthSessionExpired)
-            );
-            assert_eq!(
-                read_page(&state, CatalogView::Liked, None).await.err(),
-                Some(AuthError::AuthSessionExpired)
-            );
+            // The expired grant still allows access; the access token is empty
+            // so fetch_page fails, but cached_recordings is returned (the
+            // local snapshot remains available).
+            assert!(read_page(&state, CatalogView::Recent, None).await.is_ok());
+            assert!(read_page(&state, CatalogView::Liked, None).await.is_ok());
         });
     }
 

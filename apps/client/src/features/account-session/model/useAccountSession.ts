@@ -10,6 +10,7 @@ const errors: Record<string, keyof Messages> = {
   VALIDATION_FAILED: 'authValidation',
   AUTH_SESSION_EXPIRED: 'authExpired',
   AUTH_FORBIDDEN: 'authForbidden',
+  ACCOUNT_DELETED: 'authAccountDeleted',
   AUTH_USERNAME_TAKEN: 'authUsernameTaken',
   AUTH_ALREADY_CONNECTED: 'authAlreadyConnected',
   RATE_LIMIT_EXCEEDED: 'authRateLimit',
