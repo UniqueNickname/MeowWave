@@ -4,14 +4,15 @@
 //! ID search) and its cache/licensing rules. The LRC parser and current-line
 //! selection live in `lrc`; provider policy lives in `provider`.
 //!
-//! The module is not yet wired into the Tauri app (no UI, no LRCLIB adapter —
-//! those are separate tasks MW-07 and the UI lane), so dead-code allowance is
-//! applied at the module level until a command or adapter consumes it.
+//! The LRCLIB adapter (MW-07) lives in `lrclib`; the UI lane is separate.
+//! Dead-code allowance is applied at the module level until a command or the
+//! UI consumes it.
 
 #![allow(dead_code)]
 #![allow(clippy::enum_variant_names)]
 
 mod lrc;
+mod lrclib;
 mod provider;
 
 use serde::Serialize;
