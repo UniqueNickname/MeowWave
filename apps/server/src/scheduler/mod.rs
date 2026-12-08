@@ -19,6 +19,7 @@ use crate::auth::now_ms;
 
 mod aggregate;
 mod backup;
+mod embedding;
 mod queue;
 mod recommendations;
 
@@ -76,6 +77,18 @@ async fn poll(database: &SqlitePool) -> Result<(), sqlx::Error> {
             } else {
                 queue::retry(database, &job, now, backup::BACKUP_ERROR).await?;
             }
+        }
+    }
+    // Воркер анализа эмбеддингов (docs/SCHEDULER.md, ADR-20): поллер ставит
+    // задачи для записей без совместимого вектора при допущенной модели,
+    // кеш-проверка перед получением аудио, CPU-тяжёлые задачи ограничены.
+    embedding::enqueue(database, clock()?).await?;
+    for _ in 0..2 {
+        let Some(job) = queue::claim_global(database, clock()?, embedding::EMBEDDING_JOB_KIND).await? else {
+            break;
+        };
+        if embedding::process(database, &job).await.is_err() {
+            queue::retry(database, &job, clock()?, embedding::EMBEDDING_ERROR).await?;
         }
     }
     Ok(())

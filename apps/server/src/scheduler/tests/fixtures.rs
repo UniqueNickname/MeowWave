@@ -206,3 +206,45 @@ pub(super) async fn daily_seed_rows(database: &SqlitePool) -> Vec<(String, Strin
     .await
     .unwrap()
 }
+
+// Постановочные помощники для тестов воркера анализа эмбеддингов:
+// допущенная модель и записи без совместимого вектора.
+pub(super) async fn add_embedding_model(database: &SqlitePool, id: &str, version: &str) {
+    sqlx::query(
+        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at)
+         VALUES (?1, ?1, ?2, 4, '{\"sample_rate\":48000,\"normalization\":\"l2\"}',
+         'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+         'allowed', 'CC0-1.0', 0, 0)",
+    )
+    .bind(id)
+    .bind(version)
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+pub(super) async fn add_embedding_recording(database: &SqlitePool, id: &str) {
+    sqlx::query(
+        "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
+         VALUES (?1, ?1, ?1, 60000, 'master', 0, 0, 1)",
+    )
+    .bind(id)
+    .execute(database)
+    .await
+    .unwrap();
+}
+
+pub(super) async fn add_embedding_vector(database: &SqlitePool, recording: &str, model: &str, version: &str) {
+    sqlx::query(
+        "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
+         VALUES (?1, ?2, ?3, 4, x'0000803f0000803f0000803f0000803f',
+         '0000000000000000000000000000000000000000000000000000000000000004',
+         'embedding analysis', 0, 1)",
+    )
+    .bind(recording)
+    .bind(model)
+    .bind(version)
+    .execute(database)
+    .await
+    .unwrap();
+}
