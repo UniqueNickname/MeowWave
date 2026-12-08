@@ -14,10 +14,11 @@
 mod lrc;
 mod lrclib;
 mod provider;
+pub mod commands;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum LyricsError {
     LyricsUnavailable,
@@ -27,27 +28,27 @@ pub(crate) enum LyricsError {
     LyricsProviderDisabled,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct LyricsText {
     pub format: LyricsFormat,
     pub lines: Vec<LyricsLine>,
     pub offset_ms: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum LyricsFormat {
     Plain,
     Lrc,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct LyricsLine {
     pub timestamp_ms: Option<u64>,
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct LyricsQuery {
     pub title: String,
     pub artist: String,

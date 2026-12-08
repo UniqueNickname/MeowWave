@@ -228,5 +228,17 @@
   "importErrorTooManyLines": "A preview can hold up to 5000 tracks.",
   "importErrorEncoding": "The file encoding is not recognised. Save it as UTF-8 and try again.",
   "importErrorNotPlaylist": "This file does not look like an M3U/M3U8, CSV or JSON playlist.",
-  "importErrorEmpty": "The playlist is empty."
+  "importErrorEmpty": "The playlist is empty.",
+  "lyricsPanel": "Lyrics",
+  "lyricsDescription": "Current lyrics follow the playback position. Click a line to seek within the track duration.",
+  "lyricsEmpty": "No lyrics are available for this track.",
+  "lyricsSeekLine": "Seek to line",
+  "lyricsOfflineCached": "Lyrics from local cache.",
+  "lyricsFormatLrc": "LRC format",
+  "lyricsFormatPlain": "Plain text",
+  "lyricsErrorUnavailable": "Lyrics are unavailable.",
+  "lyricsErrorFormatUnsupported": "The lyrics format is not supported.",
+  "lyricsErrorCacheExpired": "The lyrics cache has expired.",
+  "lyricsErrorLicenseDenied": "Lyrics licensing does not permit display.",
+  "lyricsErrorProviderDisabled": "The lyrics provider is disabled."
 }

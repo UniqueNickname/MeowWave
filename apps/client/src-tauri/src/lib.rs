@@ -79,6 +79,8 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_rename,
             audio::audio_open,
             audio::audio_control,
+            lyrics::commands::lyrics_resolve,
+            lyrics::commands::lyrics_offline_cache,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");
