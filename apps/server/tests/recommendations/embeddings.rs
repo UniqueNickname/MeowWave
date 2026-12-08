@@ -180,7 +180,7 @@ async fn version_separation_no_mixed_versions() {
 }
 
 #[tokio::test]
-async fn bounded_memory_no_linear_growth_with_embeddings_table() {
+async fn compatible_vectors_are_exposed_for_both_recordings() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
@@ -217,15 +217,10 @@ async fn bounded_memory_no_linear_growth_with_embeddings_table() {
     assert_eq!(status, StatusCode::CREATED, "{batch}");
 
     let items = batch["items"].as_array().unwrap();
-    // Структурная проверка ограниченности загрузки векторов:
-    // векторы читаются в bounded blocks (≤EMBEDDING_BLOCK=250 за раз),
-    // память не растёт линейно с таблицей эмбеддингов.
+    // API integration check; the SQL block limit is tested in the loader.
     let embedding_items = items
         .iter()
         .filter(|item| item["scoring_source"]["kind"].as_str().unwrap() == "embedding")
         .count();
-    assert!(
-        embedding_items >= 2,
-        "Bounded vector loading must process at least 2 embeddings"
-    );
+    assert_eq!(embedding_items, 2);
 }

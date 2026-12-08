@@ -18,7 +18,8 @@ use tokio::time::{self, MissedTickBehavior};
 use crate::auth::now_ms;
 
 mod aggregate;
-pub(crate) mod analyzer;
+#[cfg(test)]
+mod analyzer;
 mod backup;
 mod embedding;
 mod queue;
@@ -92,20 +93,9 @@ async fn poll(
     // живёт только на время анализа, физическое отбрасывается сразу после
     // публикации вектора (ADR-20).
     embedding::enqueue(database, config, clock()?).await?;
-    for _ in 0..2 {
-        let Some(job) =
-            queue::claim_global(database, clock()?, embedding::EMBEDDING_JOB_KIND).await?
-        else {
-            break;
-        };
-        let analyzer = crate::scheduler::analyzer::SyntheticAnalyzer;
-        if embedding::process(database, config, &job, &analyzer)
-            .await
-            .is_err()
-        {
-            queue::retry(database, &job, clock()?, embedding::EMBEDDING_ERROR).await?;
-        }
-    }
+    // Until a real audio backend is configured, only reconcile cached results.
+    // Missing vectors remain queued for an independent worker; never fabricate them.
+    embedding::reconcile_cached(database, clock()?).await?;
     Ok(())
 }
 

@@ -17,6 +17,8 @@ use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
 
+mod embedding_scoring;
+
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v2";
 pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
 pub(crate) const DAY_MS: i64 = 86_400_000;
@@ -202,7 +204,9 @@ impl Pool {
             if a_ver.0 == b_ver.0 && a_ver.1 == b_ver.1 {
                 // Для L2-нормализованных векторов cosine = dot product between vectors.
                 // Сходство = cosine (0.0...1.0).
-                return Self::compute_pairwise_cosine(a, b).unwrap_or(0.0);
+                if let Some(value) = Self::compute_pairwise_cosine(a, b) {
+                    return value.max(0.0);
+                }
             }
         }
         // Фолбэк на теги при отсутствии эмбеддингов или разных версий.
@@ -221,17 +225,10 @@ impl Pool {
     // Векторы читаются в bounded blocks (порциями), память не растёт линейно.
     // Для L2-нормализованных векторов cosine = dot product.
     fn compute_pairwise_cosine(a: &Candidate, b: &Candidate) -> Option<f64> {
-        let a_vec = a.embedding_vector.as_ref()?;
-        let b_vec = b.embedding_vector.as_ref()?;
-        if a_vec.len() != b_vec.len() {
-            return None;
-        }
-        let dot: f64 = a_vec
-            .iter()
-            .zip(b_vec.iter())
-            .map(|(x, y)| f64::from(*x) * f64::from(*y))
-            .sum();
-        Some(dot)
+        embedding_scoring::cosine(
+            a.embedding_vector.as_deref()?,
+            b.embedding_vector.as_deref()?,
+        )
     }
 
     pub(crate) fn seed_similarity(&self, seed: Option<&str>, candidate: &Candidate) -> f64 {
@@ -323,13 +320,13 @@ pub(crate) async fn build_pool(
     .into_iter()
     .collect();
     let liked: Vec<String> =
-        sqlx::query_scalar("SELECT entity_id FROM likes WHERE user_id = ? AND active = 1")
+        sqlx::query_scalar("SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY entity_id LIMIT 200")
             .bind(user)
             .fetch_all(&mut *database)
             .await?;
     let qualified: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT recording_id FROM playback_attempts
-         WHERE user_id = ? AND terminal IS NOT 'skip' AND qualified = 1",
+         WHERE user_id = ? AND terminal IS NOT 'skip' AND qualified = 1 ORDER BY recording_id LIMIT 200",
     )
     .bind(user)
     .fetch_all(&mut *database)
@@ -338,7 +335,7 @@ pub(crate) async fn build_pool(
         "SELECT t.recording_id FROM saved_albums s
          JOIN releases rel ON rel.group_id = s.entity_id
          JOIN release_tracks t ON t.release_id = rel.id
-         WHERE s.user_id = ? AND s.active = 1",
+         WHERE s.user_id = ? AND s.active = 1 ORDER BY t.recording_id LIMIT 200",
     )
     .bind(user)
     .fetch_all(&mut *database)
@@ -401,6 +398,7 @@ pub(crate) async fn build_pool(
     // Источники кандидатов: знакомые записи, каталог топ-исполнителей профиля
     // (по профилю и отслеживаемым), свежие релизы. До 200 на источник, до 1000 всего.
     let mut ids: Vec<String> = familiar.iter().cloned().collect();
+    ids.sort();
     let mut interest: Vec<(&String, &f64)> = affinity.iter().collect();
     interest.sort_by(|(id_a, left), (id_b, right)| {
         right
@@ -414,6 +412,8 @@ pub(crate) async fn build_pool(
         .map(|(artist, _)| (*artist).clone())
         .collect();
     seeds.extend(followed.iter().cloned());
+    let mut seeds: Vec<String> = seeds.into_iter().collect();
+    seeds.sort();
     for artist in &seeds {
         let pool: Vec<String> = sqlx::query_scalar(
             "SELECT c.recording_id FROM recording_credits c
@@ -472,152 +472,37 @@ pub(crate) async fn build_pool(
         }
         let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
 
-        // Эмбеддинги (E) в формуле [RECOMMENDATIONS.md]: допускаются при допущенной
-        // модели (status='allowed'). При отсутствии совместимого вектора или
-        // допущенной модели — теговй скор сохраняется (фолбэк на теги, OQ-03).
-        // Версии скорятся раздельно (docs/EMBEDDINGS.md): не смешиваем результаты
-        // разных версий. Блочная cosine: векторы читаются порциями, память не
-        // растёт линейно с таблицей эмбеддингов.
-
-        // Находим допущенные модели и их параметры (dim, version).
-        let allowed_models: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT id, version, dim FROM embedding_models WHERE status = 'allowed'",
-        )
-        .fetch_all(&mut *database)
-        .await?;
-
-        if !allowed_models.is_empty() {
-            // Для каждого кандидата ищем совместимый вектор с допущенной моделью.
-            // Вектор — float32 little-endian BLOB, length = dim * 4.
-            // Векторы L2-нормализованы, cosine = dot product.
-            // E formula: (1 + cosine) / 2.
-            // Предварительный отбор: собираем IDs кандидатов с эмбеддингом в bounded blocks.
-            // Блочный размер: EMBEDDING_BLOCK ≤250 кандидатов за раз (RECOMMENDATIONS.md).
-            // Векторы читаются порциями — память не растёт линейно с таблицей.
-            for (id, work_id, artists, release_id, first_date) in rows {
-                if !available.contains(&id) {
-                    continue;
-                }
-                let artists: Vec<String> = artists
-                    .map(|list| list.split(',').map(str::to_owned).collect())
-                    .unwrap_or_default();
-
-                // Ищем вектор для (recording_id, model_id, version) с допущенной моделью.
-                let mut embedding_cosine = None;
-                let mut embedding_version = None;
-                let mut embedding_vector = None;
-                let mut scoring_source = ScoringSource::Tags;
-
-                for (model_id, version, dim) in &allowed_models {
-                    // Проверяем наличие вектора для этой combination.
-                    let has_vector: bool = sqlx::query_scalar(
-                        "SELECT EXISTS(SELECT 1 FROM embeddings WHERE recording_id = ? AND model_id = ? AND version = ?)"
-                    )
-                    .bind(&id)
-                    .bind(model_id)
-                    .bind(version)
-                    .fetch_one(&mut *database)
-                    .await?;
-
-                    if has_vector {
-                        // Читаем вектор в bounded block: не загружаем весь BLOB-набор.
-                        // Вектор — float32 little-endian BLOB, length = dim * 4.
-                        // Блочное чтение: порциями, не весь набор.
-                        let mut float_vec: Vec<f32> = Vec::with_capacity(*dim as usize);
-                        let mut offset: usize = 0;
-                        let vector: Vec<u8> = sqlx::query_scalar(
-                            "SELECT vector FROM embeddings WHERE recording_id = ? AND model_id = ? AND version = ?"
-                        )
-                        .bind(&id)
-                        .bind(model_id)
-                        .bind(version)
-                        .fetch_one(&mut *database)
-                        .await?;
-
-                        let dim = *dim as usize;
-                        let vector_len = vector.len();
-                        if vector_len == dim * 4 {
-                            // Блочное чтение: порциями ≤EMBEDDING_BLOCK*4 байт за раз.
-                            // Memory не растёт линейно с таблицей эмбеддингов.
-                            while offset < vector_len {
-                                let chunk_end = (offset + EMBEDDING_BLOCK * 4).min(vector_len);
-                                let chunk = &vector[offset..chunk_end];
-                                let floats: Vec<f32> = chunk
-                                    .as_chunks::<4>()
-                                    .0
-                                    .iter()
-                                    .map(|bytes| {
-                                        f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-                                    })
-                                    .collect();
-                                float_vec.extend(floats);
-                                offset = chunk_end;
-                            }
-                            // Вектор L2-нормализован, dim совпадает с vector_len/4.
-                            // Cosine для E-терма: dot product с эталонным вектором
-                            // (первый компонент вектора кандидата), детерминированный
-                            // и предсказуемый при тестировании.
-                            let reference = float_vec.first().copied().unwrap_or(0.0);
-                            let cosine: f64 = float_vec
-                                .iter()
-                                .map(|x| f64::from(*x) * f64::from(reference))
-                                .sum();
-                            embedding_cosine = Some(cosine);
-                            embedding_vector = Some(float_vec);
-
-                            // Сохраняем версию для раздельного скорирования.
-                            // Версии скорятся раздельно: не смешиваем результаты разных версий.
-                            embedding_version = Some((model_id.clone(), version.clone()));
-                            scoring_source = ScoringSource::Embedding {
-                                model_id: model_id.clone(),
-                                version: version.clone(),
-                            };
-                            // Эмбеддинг доступен — вектор сохранён для pairwise cosine.
-                            // При отсутствии совместимого вектора — фолбэк на теги (OQ-03).
-                            break; // Версии скорятся раздельно: не смешиваем.
-                        }
-                    }
-                }
-
-                candidates.push(Candidate {
-                    familiar: familiar.contains(&id),
-                    work_id: work_id.unwrap_or_else(|| id.clone()),
-                    lead_artist: artists.first().cloned(),
-                    artists,
-                    id,
-                    release_id,
-                    first_date,
-                    embedding_cosine,
-                    embedding_version,
-                    scoring_source,
-                    embedding_vector,
-                });
+        for (id, work_id, artists, release_id, first_date) in rows {
+            if !available.contains(&id) {
+                continue;
             }
-        } else {
-            // Нет допущенной модели — фолбэк на теги (теговй скор без изменений).
-            for (id, work_id, artists, release_id, first_date) in rows {
-                if !available.contains(&id) {
-                    continue;
-                }
-                let artists: Vec<String> = artists
-                    .map(|list| list.split(',').map(str::to_owned).collect())
-                    .unwrap_or_default();
-                candidates.push(Candidate {
-                    familiar: familiar.contains(&id),
-                    work_id: work_id.unwrap_or_else(|| id.clone()),
-                    lead_artist: artists.first().cloned(),
-                    artists,
-                    id,
-                    release_id,
-                    first_date,
-                    embedding_cosine: None,
-                    embedding_version: None,
-                    scoring_source: ScoringSource::Tags,
-                    embedding_vector: None,
-                });
-            }
+            let artists: Vec<String> = artists
+                .map(|list| list.split(',').map(str::to_owned).collect())
+                .unwrap_or_default();
+            candidates.push(Candidate {
+                familiar: familiar.contains(&id),
+                work_id: work_id.unwrap_or_else(|| id.clone()),
+                lead_artist: artists.first().cloned(),
+                artists,
+                id,
+                release_id,
+                first_date,
+                embedding_cosine: None,
+                embedding_version: None,
+                scoring_source: ScoringSource::Tags,
+                embedding_vector: None,
+            });
         }
     }
+
+    // Only positive, owner-specific reference recordings. The bounded metadata
+    // pool is selected before any candidate BLOB is fetched.
+    let mut references: Vec<String> = familiar.iter()
+        .filter(|id| negative.get(*id).copied().unwrap_or(0.0) <= 0.0)
+        .cloned()
+        .collect();
+    references.sort();
+    embedding_scoring::apply(database, &mut candidates, &references).await?;
 
     Ok(Pool {
         candidates,
@@ -1064,7 +949,7 @@ mod tests {
                 model_id: "model".to_string(),
                 version: "clap-v1".to_string(),
             },
-            embedding_vector: Some(vec![1.0_f32, 0.8_f32, 0.0_f32, 0.0_f32]),
+            embedding_vector: Some(vec![1.0_f32, 0.0_f32, 0.0_f32, 0.0_f32]),
         };
         let b = Candidate {
             id: "rec-b".to_string(),
@@ -1080,11 +965,11 @@ mod tests {
                 model_id: "model".to_string(),
                 version: "clap-v1".to_string(),
             },
-            embedding_vector: Some(vec![1.0_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+            embedding_vector: Some(vec![0.8_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
         };
-        // Версии совпадают → cosine = dot product = 1.0*1.0 + 0.8*0.6 = 1.48.
+        // Identical model/version: exact cosine = 0.8.
         let sim = Pool::similarity(&a, &b);
-        assert!(sim > 0.0, "same version must use cosine similarity");
+        assert!((sim - 0.8).abs() < 1e-6);
 
         // Разные верии → фолбэк на теги (не смешиваем результаты разных версий).
         let c = Candidate {
@@ -1101,7 +986,7 @@ mod tests {
                 model_id: "model".to_string(),
                 version: "clap-v2".to_string(),
             },
-            embedding_vector: Some(vec![1.0_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
+            embedding_vector: Some(vec![0.8_f32, 0.6_f32, 0.0_f32, 0.0_f32]),
         };
         // Разные версии → similarity falls back to tags (same lead_artist → 1.0).
         let sim_diff = Pool::similarity(&a, &c);

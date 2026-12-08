@@ -1,254 +1,241 @@
-// Воркер анализа эмбеддингов (docs/SCHEDULER.md, ADR-20): поллер ставит задачи
-// для записей без совместимого вектора при допущенной модели, кеш-проверка перед
-// получением аудио, анализ через AudioAnalyzer trait, публикация вектора и
-// закрытие задачи в ОДНОЙ транзакции с проверкой fence/аренды. Аудио
-// транзиентно: живёт только на время анализа, физическое отбрасывается сразу
-// после публикации вектора (ADR-20). Лимиты берутся из конфигурации сервера
-// (единственный источник размещенческих параметров — SERVER.md, строка 7).
-
+// Versioned embedding jobs. No synthetic audio or vectors in production.
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use super::analyzer::{check_memory_limit, AudioAnalyzer};
-use super::{clock, queue, queue::Claimed};
+#[cfg(test)]
+use super::{clock, queue};
 use crate::config::ServerConfig;
 
 pub(super) const EMBEDDING_JOB_KIND: &str = "embedding_analysis";
-pub(super) const EMBEDDING_ERROR: &str = "EMBEDDING_ANALYSIS_FAILED";
 
-// Постановка задач эмбеддингов: поллер ставит задачи для записей без
-// совместимого вектора при допущенной модели (docs/SCHEDULER.md).
-// Кеш-проверка в процессе отменяет задачу: если вектор уже есть —
-// задача завершается без анализа. Детерминированный job id из
-// kind/scope/slot через UUIDv5.
+fn slot(model: &str, version: &str) -> String {
+    format!("{}:{}:{}:{}", model.len(), model, version.len(), version)
+}
+
 pub(super) async fn enqueue(
     database: &SqlitePool,
     config: &ServerConfig,
     now: i64,
 ) -> Result<(), sqlx::Error> {
-    // Находим допущенные модели (status='allowed').
-    let models: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, version FROM embedding_models WHERE status = 'allowed'")
-            .fetch_all(database)
-            .await?;
-
-    if models.is_empty() {
-        return Ok(());
-    }
-
-    // Находим записи без совместимого вектора для допущенной модели.
-    let recordings: Vec<String> = sqlx::query_scalar(
-        "SELECT r.id FROM recordings r
-         WHERE NOT EXISTS (
-           SELECT 1 FROM embeddings e
-           JOIN embedding_models em ON em.id = e.model_id AND em.version = e.version
-           WHERE e.recording_id = r.id AND em.status = 'allowed'
-         )",
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM jobs WHERE kind = ? AND scheduled_at > ?",
     )
-    .fetch_all(database)
+    .bind(EMBEDDING_JOB_KIND)
+    .bind(now.saturating_sub(60_000))
+    .fetch_one(&mut *tx)
     .await?;
-
-    // Постановка задач для каждой записи+модель комбинации. Слот
-    // length-prefixed: <len>:<model_id>:<len>:<version> — парсинг не
-    // зависит от наличия дефитов или ':' в id модели.
-    // Лимит частота постановки из конфигурации (embedding_enqueue_rate_per_minute).
-    let rate_limit = config
+    let budget = config
         .embedding_enqueue_rate_per_minute
-        .min(recordings.len() as u64) as usize;
-    for recording_id in recordings.iter().take(rate_limit) {
-        for (model_id, version) in &models {
-            // Детерминированный job id из kind/scope/slot через UUIDv5 (без времени).
-            let scope = recording_id.clone();
-            let slot = format!(
-                "{}:{}:{}:{}",
-                model_id.len(),
-                model_id,
-                version.len(),
-                version
-            );
-            let id = Uuid::new_v5(
-                &Uuid::NAMESPACE_URL,
-                format!("{}:{}:{}", EMBEDDING_JOB_KIND, scope, slot).as_bytes(),
-            )
-            .to_string();
-
-            queue::enqueue(database, &id, EMBEDDING_JOB_KIND, &scope, &slot, now).await?;
-        }
+        .saturating_sub(recent as u64);
+    if budget == 0 {
+        return tx.commit().await;
     }
+    // Limit missing recording/model/version pairs, excluding already live jobs.
+    let pairs: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT r.id, m.id, m.version FROM recordings r
+         CROSS JOIN embedding_models m
+         WHERE r.merged_to IS NULL AND m.status = 'allowed'
+           AND NOT EXISTS (
+               SELECT 1 FROM embeddings e
+               WHERE e.recording_id = r.id AND e.model_id = m.id
+                 AND e.version = m.version AND e.dim = m.dim
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM jobs j WHERE j.kind = 'embedding_analysis'
+                 AND j.scope = r.id AND j.slot =
+                   length(CAST(m.id AS BLOB)) || ':' || m.id || ':' ||
+                   length(CAST(m.version AS BLOB)) || ':' || m.version
+                 AND j.status NOT IN ('succeeded', 'superseded')
+           )
+         ORDER BY r.id, m.id, m.version LIMIT ?",
+    )
+    .bind(i64::try_from(budget).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
+    for (recording, model, version) in pairs {
+        let slot = slot(&model, &version);
+        let id = Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("{EMBEDDING_JOB_KIND}:{recording}:{slot}").as_bytes(),
+        )
+        .to_string();
+        sqlx::query(
+            "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
+             VALUES (?, ?, ?, ?, 'queued', ?, ?)
+             ON CONFLICT (kind, scope, slot) DO UPDATE SET
+               status = 'queued', scheduled_at = excluded.scheduled_at,
+               next_attempt_at = excluded.next_attempt_at, attempt = 0,
+               error_code = NULL, lease_until = NULL
+             WHERE jobs.status IN ('succeeded', 'superseded')",
+        )
+        .bind(id)
+        .bind(EMBEDDING_JOB_KIND)
+        .bind(recording)
+        .bind(slot)
+        .bind(now)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
 
+// An external contributor can supply a vector after enqueue. Reconcile only
+// queued/retry jobs (or expired leases), never steal a living worker's lease.
+pub(super) async fn reconcile_cached(
+    database: &SqlitePool,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE jobs SET status = 'succeeded', succeeded_at = ?1,
+           error_code = NULL, lease_until = NULL
+         WHERE kind = 'embedding_analysis'
+           AND (status IN ('queued', 'retry') OR
+                (status = 'running' AND lease_until <= ?1))
+           AND EXISTS (
+             SELECT 1 FROM embeddings e JOIN embedding_models m
+               ON m.id = e.model_id AND m.version = e.version
+             WHERE e.recording_id = jobs.scope AND e.dim = m.dim
+               AND m.status = 'allowed' AND jobs.slot =
+                 length(CAST(m.id AS BLOB)) || ':' || m.id || ':' ||
+                 length(CAST(m.version AS BLOB)) || ':' || m.version
+           )",
+    )
+    .bind(now)
+    .execute(database)
+    .await?;
     Ok(())
 }
 
-// Обработка задач эмбеддингов: кеш-проверка перед получением аудио,
-// если вектор уже есть — задача завершается без анализа.
-// Лимит одновременных анализов из конфигурации (embedding_concurrent_analyses).
-// Аудио транзиентно: живёт только на время анализа, физическое отбрасывается
-// сразу после публикации вектора. Публиция вектора и закрытие задачи в ОДНОЙ
-// транзакции с проверкой fence/аренды.
+// Atomic admission: count only live leases and include the new claim in the
+// configured cap. The real worker must use this rather than claim_global.
+#[cfg(test)]
+pub(super) async fn claim(
+    database: &SqlitePool,
+    config: &ServerConfig,
+    now: i64,
+) -> Result<Option<queue::Claimed>, sqlx::Error> {
+    let cap = config.embedding_concurrent_analyses.min(2) as i64;
+    sqlx::query_as(
+        "UPDATE jobs SET status = 'running', fence = fence + 1,
+           attempt = attempt + 1, last_started_at = ?1, lease_until = ?2
+         WHERE id = (
+           SELECT id FROM jobs WHERE kind = 'embedding_analysis'
+             AND ((status IN ('queued', 'retry') AND next_attempt_at <= ?1)
+                  OR (status = 'running' AND lease_until <= ?1))
+             AND (SELECT count(*) FROM jobs WHERE kind = 'embedding_analysis'
+                   AND status = 'running' AND lease_until > ?1) < ?3
+           ORDER BY next_attempt_at, id LIMIT 1
+         )
+         RETURNING id, kind, scope, slot, fence, attempt",
+    )
+    .bind(now)
+    .bind(now + 90_000)
+    .bind(cap)
+    .fetch_optional(database)
+    .await
+}
+
+// Test-only execution harness. The real audio source/model adapter is not
+// available yet. Its eventual implementation must enforce hard resource
+// limits and renew the lease during analysis, outside a write transaction.
+#[cfg(test)]
 pub(super) async fn process(
     database: &SqlitePool,
     config: &ServerConfig,
-    job: &Claimed,
-    analyzer: &dyn AudioAnalyzer,
+    job: &queue::Claimed,
+    analyzer: &dyn super::analyzer::AudioAnalyzer,
+    audio: impl FnOnce() -> Vec<u8>,
 ) -> Result<(), sqlx::Error> {
-    let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
     let now = clock()?;
-    let owns_lease = queue::owns_lease(&mut transaction, job, now).await?;
-    if !owns_lease {
-        return transaction.commit().await;
+    if !queue::owns_lease(&mut tx, job, now).await? {
+        return tx.commit().await;
     }
-
-    // Проверяем лимит одновременных анализов из конфигурации.
-    let running_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = ?1 AND status = 'running'")
-            .bind(EMBEDDING_JOB_KIND)
-            .fetch_one(&mut *transaction)
-            .await?;
-
-    if running_count >= config.embedding_concurrent_analyses as i64 {
-        // Лимит достигнут — закрываем задачу как superseded.
-        queue::supersede(&mut transaction, job).await?;
-        return transaction.commit().await;
-    }
-
-    // Кеш-проверка: ищем вектор для (recording_id, model_id, version).
-    // Слот length-prefixed: <len>:<model_id>:<len>:<version> — парсим по ':',
-    // проверяем что declared len совпадает с фактической длиной частей.
-    let scope = &job.scope;
-    let slot_parts: Vec<&str> = job.slot.split(':').collect();
-    if slot_parts.len() != 4 {
-        return Err(sqlx::Error::Protocol("Invalid embedding slot".into()));
-    }
-    let model_len = slot_parts[0]
-        .parse::<usize>()
-        .map_err(|_| sqlx::Error::Protocol("Invalid embedding slot".into()))?;
-    let version_len = slot_parts[2]
-        .parse::<usize>()
-        .map_err(|_| sqlx::Error::Protocol("Invalid embedding slot".into()))?;
-    if model_len != slot_parts[1].len() || version_len != slot_parts[3].len() {
-        return Err(sqlx::Error::Protocol("Invalid embedding slot".into()));
-    }
-    let model_id = slot_parts[1];
-    let version = slot_parts[3];
-
-    let has_vector: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM embeddings WHERE recording_id = ?1 AND model_id = ?2 AND version = ?3)"
+    let model: Option<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, version, dim FROM embedding_models
+         WHERE status = 'allowed' AND
+           length(CAST(id AS BLOB)) || ':' || id || ':' ||
+           length(CAST(version AS BLOB)) || ':' || version = ?",
     )
-    .bind(scope)
-    .bind(model_id)
-    .bind(version)
-    .fetch_one(&mut *transaction)
+    .bind(&job.slot)
+    .fetch_optional(&mut *tx)
     .await?;
-
-    if has_vector {
-        // Вектор уже есть — задача завершается без анализа.
-        queue::complete(&mut transaction, job, now).await?;
-        return transaction.commit().await;
+    let Some((model, version, dim)) = model else {
+        return Err(sqlx::Error::Protocol("No admitted model".into()));
+    };
+    let cached: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM embeddings WHERE recording_id = ?
+         AND model_id = ? AND version = ? AND dim = ?)",
+    )
+    .bind(&job.scope)
+    .bind(&model)
+    .bind(&version)
+    .bind(dim)
+    .fetch_one(&mut *tx)
+    .await?;
+    if cached {
+        queue::complete(&mut tx, job, now).await?;
+        return tx.commit().await;
     }
+    tx.commit().await?;
 
-    // Вектора нет — выполняем анализ. Аудио на сервере запрещено (AGENTS.md),
-    // так что аудио Obtained transiently: живёт только на время анализа,
-    // физическое отбрасывается сразу после публикации вектора (ADR-20).
-    // Анализ через AudioAnalyzer trait, публикация вектора и закрытие задачи
-    // в ОДНОЙ транзакции с проверкой fence/аренды.
-
-    // Получение аудио по временному разрешению: симулируем транзиентное
-    // получение аудио. Аудио bytes obtained from transient source.
-    let audio = get_transient_audio(database, scope).await?;
-
-    // Проверка лимита памяти из конфигурации.
-    check_memory_limit(&audio, config.embedding_memory_bytes)
+    let start = std::time::Instant::now();
+    let audio = audio();
+    super::analyzer::check_memory_limit(&audio, config.embedding_memory_bytes)
         .map_err(|_| sqlx::Error::Protocol("Memory limit exceeded".into()))?;
-
-    // Анализ через AudioAnalyzer trait: вычислицаем float32-вектор
-    // с L2-нормализацией. dim из модели (embedding_models.dim).
-    let dim: i64 =
-        sqlx::query_scalar("SELECT dim FROM embedding_models WHERE id = ?1 AND version = ?2")
-            .bind(model_id)
-            .bind(version)
-            .fetch_one(&mut *transaction)
-            .await?;
-    let dim = dim as usize;
-
-    let vector_bytes = analyzer
-        .analyze(&audio, dim)
+    let bytes = analyzer
+        .analyze(&audio, dim as usize)
         .map_err(|_| sqlx::Error::Protocol("Analysis failed".into()))?;
-
-    // Проверка длины вектора: length = dim * 4.
-    if vector_bytes.len() != dim * 4 {
-        return Err(sqlx::Error::Protocol("Vector length mismatch".into()));
+    drop(audio);
+    if start.elapsed().as_millis() > u128::from(config.embedding_cpu_time_ms) {
+        return Err(sqlx::Error::Protocol("Analysis deadline exceeded".into()));
     }
-
-    // SHA-256 checksum для вектора.
-    let checksum = sha256_hex(&vector_bytes);
-
-    // L2-нормализация проверена в AudioAnalyzer — vector уже нормализован.
-    // trust = 1 (worker), provenance = 'embedding analysis'.
-
-    // Публиция вектора и закрытие задачи в ОДНОЙ транзакции.
-    sqlx::query(
-        "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'embedding analysis', ?7, 1, NULL)
-         ON CONFLICT (recording_id, model_id, version) DO UPDATE SET
-           vector = excluded.vector, checksum = excluded.checksum,
-           trust = excluded.trust, updated_by = NULL
-         WHERE embeddings.trust <= excluded.trust"
+    let norm: f64 = bytes.as_chunks::<4>().0.iter().map(|b| {
+        let x = f64::from(f32::from_le_bytes(*b));
+        x * x
+    }).sum();
+    if bytes.len() != dim as usize * 4 || !norm.is_finite() || (norm - 1.0).abs() > 1e-5 {
+        return Err(sqlx::Error::Protocol("Invalid vector".into()));
+    }
+    // Fresh clock and model admission under the publication transaction.
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let now = clock()?;
+    if !queue::owns_lease(&mut tx, job, now).await? {
+        return tx.commit().await;
+    }
+    let valid: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM embedding_models WHERE id = ? AND version = ?
+          AND dim = ? AND status = 'allowed') AND
+         EXISTS(SELECT 1 FROM recordings WHERE id = ? AND merged_to IS NULL)",
     )
-    .bind(scope)
-    .bind(model_id)
-    .bind(version)
-    .bind(dim as i64)
-    .bind(&vector_bytes)
-    .bind(&checksum)
-    .bind(now)
-    .execute(&mut *transaction)
+    .bind(&model)
+    .bind(&version)
+    .bind(dim)
+    .bind(&job.scope)
+    .fetch_one(&mut *tx)
     .await?;
-
-    // Закрытие задачи под тем же fence: lease снимается, ошибка очищается.
-    queue::complete(&mut transaction, job, now).await?;
-    transaction.commit().await?;
-
-    // Аудио транзиентно отбрасывается сразу после публикации вектора.
-    // Физическое отбрасывание: audio bytes discarded, no temp files, no DB residue.
-    drop_audio(audio);
-
-    Ok(())
-}
-
-// Симуляция транзиентного получения аудио: audio bytes obtained from
-// transient source (simulated in tests). Аудио на сервере запрещено,
-// так что аудио Obtained transiently.
-async fn get_transient_audio(
-    _database: &SqlitePool,
-    recording_id: &str,
-) -> Result<Vec<u8>, sqlx::Error> {
-    // Симулируем транзиентное получение аудио: audio bytes from transient source.
-    // В реальной реализации аудио Obtained from client or separate worker.
-    // В тесте: детерминированные байты из recording_id.
-    let mut audio = vec![0u8; 64];
-    // Заполняем audio bytes from recording_id (детерминированные).
-    for (i, byte) in recording_id.bytes().enumerate() {
-        audio[i % 64] = byte;
+    if !valid {
+        return Err(sqlx::Error::Protocol("Model or recording changed".into()));
     }
-    Ok(audio)
-}
-
-// Физическое отбрасывание аудио: audio bytes discarded, no temp files, no DB residue.
-fn drop_audio(audio: Vec<u8>) {
-    // Аудио транзиентно отбрасывается: bytes discarded immediately.
-    // No temp files, no DB residue (ADR-20).
-    let _ = audio;
-}
-
-// SHA-256 checksum для вектора: lowercase hex, length 64.
-fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let result = hasher.finalize();
-    let mut output = String::with_capacity(64);
-    for byte in result.iter() {
-        output.push_str(&format!("{:02x}", byte));
-    }
-    output
+    let checksum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    sqlx::query(
+        "INSERT INTO embeddings (recording_id, model_id, version, dim, vector,
+           checksum, provenance, created_at, trust, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, 'test-only analysis', ?, 0, NULL)
+         ON CONFLICT (recording_id, model_id, version) DO NOTHING",
+    )
+    .bind(&job.scope)
+    .bind(model)
+    .bind(version)
+    .bind(dim)
+    .bind(bytes)
+    .bind(checksum)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    queue::complete(&mut tx, job, now).await?;
+    tx.commit().await
 }

@@ -28,7 +28,7 @@ pub struct SyntheticAnalyzer;
 
 impl AudioAnalyzer for SyntheticAnalyzer {
     fn analyze(&self, audio: &[u8], dim: usize) -> Result<Vec<u8>, AnalysisError> {
-        if audio.is_empty() {
+        if audio.is_empty() || dim == 0 {
             return Err(AnalysisError::EmptyAudio);
         }
 
