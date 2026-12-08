@@ -1,4 +1,8 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
     extract::{
@@ -7,7 +11,7 @@ use axum::{
     },
     http::{header, HeaderMap},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -19,7 +23,9 @@ use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
+use crate::rate_limit::Limiter;
 
+mod embeddings;
 mod proposals;
 mod releases;
 mod search;
@@ -52,9 +58,32 @@ macro_rules! track_select {
 pub(crate) const SELECT_TRACK: &str = track_select!("");
 pub(crate) const SELECT_PLACED_TRACK: &str = track_select!("rt.disc, rt.position, ");
 
+/// Тело PUT .../embedding — до 2048 float; стандартный лимит каталога (48 KiB) слишком мал.
+const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
+/// Batch rate limit публикации векторов на пользователя (docs/EMBEDDINGS.md).
+const EMBEDDING_WRITES_PER_WINDOW: u8 = 30;
+const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
+
 struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
+    embedding_attempts: Mutex<Limiter<String>>,
+}
+
+impl Catalog {
+    /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только
+    /// для записи, которой ещё нет в квитанции.
+    fn charge_embedding(&self, user_id: &str) -> Result<(), AuthFailure> {
+        self.embedding_attempts
+            .lock()
+            .map_err(|_| AuthFailure::Unavailable)?
+            .consume(
+                user_id.to_owned(),
+                EMBEDDING_WRITES_PER_WINDOW,
+                EMBEDDING_WINDOW,
+            )
+            .map_err(AuthFailure::RateLimited)
+    }
 }
 
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
@@ -65,6 +94,10 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(list_recordings).post(proposals::propose_recording),
         )
         .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .route(
+            "/v1/catalog/recordings/{recording_id}/embedding",
+            put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
+        )
         .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
         .route(
             "/v1/catalog/artists/{artist_id}/releases",
@@ -82,6 +115,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
         .with_state(Arc::new(Catalog {
             database,
             cursor_cipher,
+            embedding_attempts: Mutex::default(),
         }))
 }
 

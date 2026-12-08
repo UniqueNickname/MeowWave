@@ -17,6 +17,7 @@ mod collection;
 mod database;
 mod imports;
 mod playlists;
+mod rate_limit;
 mod recommendations;
 pub mod restore;
 mod scheduler;

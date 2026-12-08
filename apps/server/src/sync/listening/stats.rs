@@ -252,6 +252,7 @@ mod tests {
         let account = ActiveAccount {
             user_id: "owner".to_owned(),
             device_id: "device".to_owned(),
+            role: "user".to_owned(),
         };
         let first = 1_767_268_800_000_i64;
         let last = first + 7 * DAY_MS;

@@ -35,12 +35,12 @@ use super::{
     offline_grant::OfflineGrant,
     password::change_password,
     preferences,
-    rate_limit::LoginAttempts,
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
     valid_password, User,
 };
+use crate::rate_limit::LoginAttempts;
 
 const ACCESS_TTL_MS: i64 = 15 * 60 * 1000;
 const REFRESH_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -258,6 +258,9 @@ pub(crate) enum AuthFailure {
     RestorePlanExpired,
     SnapshotNotFound,
     SnapshotTooLarge,
+    EmbeddingModelNotFound,
+    EmbeddingModelNotAdmitted,
+    EmbeddingTrustConflict,
     Conflict,
     SyncConflict,
     CursorExpired,
@@ -308,6 +311,15 @@ impl IntoResponse for AuthFailure {
             Self::RestorePlanExpired => (StatusCode::CONFLICT, "RESTORE_PLAN_EXPIRED", None),
             Self::SnapshotNotFound => (StatusCode::NOT_FOUND, "SNAPSHOT_NOT_FOUND", None),
             Self::SnapshotTooLarge => (StatusCode::CONFLICT, "SNAPSHOT_TOO_LARGE", None),
+            Self::EmbeddingModelNotFound => {
+                (StatusCode::NOT_FOUND, "EMBEDDING_MODEL_NOT_FOUND", None)
+            }
+            Self::EmbeddingModelNotAdmitted => {
+                (StatusCode::FORBIDDEN, "EMBEDDING_MODEL_NOT_ADMITTED", None)
+            }
+            Self::EmbeddingTrustConflict => {
+                (StatusCode::CONFLICT, "EMBEDDING_TRUST_CONFLICT", None)
+            }
             Self::Conflict => (StatusCode::CONFLICT, "IDEMPOTENCY_MISMATCH", None),
             Self::SyncConflict => (StatusCode::CONFLICT, "SYNC_CONFLICT", None),
             Self::CursorExpired => (StatusCode::GONE, "CURSOR_EXPIRED", None),

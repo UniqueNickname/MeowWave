@@ -192,6 +192,7 @@ async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error
     let account = ActiveAccount {
         user_id: job.scope.clone(),
         device_id: Uuid::nil().to_string(),
+        role: "user".to_owned(),
     };
     recommendations::ensure_runs(&mut transaction, &account, Some(kind), now)
         .await

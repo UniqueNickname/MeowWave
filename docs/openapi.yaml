@@ -3637,10 +3637,15 @@
       "properties":
         "model_id":
           "type": "string"
+          "minLength": 1
+          "maxLength": 128
         "model_version":
           "type": "string"
+          "minLength": 1
+          "maxLength": 64
         "artifact_digest":
           "type": "string"
+          "pattern": "^[a-f0-9]{64}$"
         "vector":
           "type": "array"
           "items":
@@ -3649,6 +3654,8 @@
           "minItems": 1
         "provenance":
           "type": "string"
+          "minLength": 1
+          "maxLength": 512
       "required": ["model_id","model_version","artifact_digest","vector","provenance"]
     "FingerprintInput":
       "type": "object"

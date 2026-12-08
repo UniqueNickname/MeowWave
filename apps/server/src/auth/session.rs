@@ -78,6 +78,7 @@ pub(super) async fn authenticate<'e>(
 pub(crate) struct ActiveAccount {
     pub(crate) user_id: String,
     pub(crate) device_id: String,
+    pub(crate) role: String,
 }
 
 pub(crate) async fn require_active<'e>(
@@ -92,6 +93,7 @@ pub(crate) async fn require_active<'e>(
     Ok(ActiveAccount {
         user_id: session.user.id,
         device_id: session.device_id,
+        role: session.user.role,
     })
 }
 
