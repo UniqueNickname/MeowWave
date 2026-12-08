@@ -11,3 +11,6 @@
 tasks.json
 run-tasks.ps1
 .agent-logs/
+tasks.json.bak
+tasks.next.json
+tasks.*.json
