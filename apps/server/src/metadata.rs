@@ -1,0 +1,211 @@
+//! Shared MusicBrainz adapter. Create one instance per server, never per request.
+use std::time::Duration;
+
+use reqwest::{redirect::Policy, Client, StatusCode};
+use serde::{de::DeserializeOwned, Serialize};
+use sqlx::SqlitePool;
+use tokio::{sync::{Mutex, Semaphore}, time::{sleep_until, Instant}};
+use uuid::Uuid;
+
+mod dto;
+pub use dto::{Artist, ArtistCredit, Recording, RecordingPage, Release, ReleaseGroup, ReleaseSummary};
+
+const BASE: &str = "https://musicbrainz.org/ws/2";
+const MAX_BODY: usize = 2 * 1024 * 1024;
+const DAY: i64 = 86_400_000;
+const POSITIVE_TTL: i64 = 7 * DAY;
+const NEGATIVE_TTL: i64 = 3_600_000;
+const MAX_STALE: i64 = 30 * DAY;
+
+#[derive(Debug, thiserror::Error)]
+pub enum MetadataError {
+    #[error("invalid metadata request")]
+    Invalid,
+    #[error("metadata provider unavailable")]
+    Unavailable,
+    #[error("metadata response invalid")]
+    InvalidResponse,
+    #[error("metadata provider busy")]
+    Busy,
+    #[error("metadata provider rate limited")]
+    RateLimited,
+    #[error("metadata cache unavailable")]
+    Cache(#[from] sqlx::Error),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MetadataResult<T> {
+    pub data: Option<T>,
+    pub stale: bool,
+}
+
+pub struct MusicBrainz {
+    database: SqlitePool,
+    http: Client,
+    next_request: Mutex<Instant>,
+    admission: Semaphore,
+}
+
+impl MusicBrainz {
+    /// Contact is supplied by the installation owner; no fabricated address.
+    pub fn new(database: SqlitePool, contact: &str) -> Result<Self, MetadataError> {
+        if contact.trim().is_empty() || contact.len() > 200 || contact.chars().any(char::is_control) {
+            return Err(MetadataError::Invalid);
+        }
+        let http = Client::builder()
+            .user_agent(format!("MeowWave/{} ({})", env!("CARGO_PKG_VERSION"), contact.trim()))
+            .redirect(Policy::none())
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()
+            .map_err(|_| MetadataError::Unavailable)?;
+        Ok(Self {
+            database,
+            http,
+            next_request: Mutex::new(Instant::now()),
+            admission: Semaphore::new(8),
+        })
+    }
+
+    pub async fn search_recordings(&self, title: &str, artist: Option<&str>, offset: u16) -> Result<MetadataResult<RecordingPage>, MetadataError> {
+        let query = recording_query(title, artist, offset)?;
+        self.get("recording", &[("query", query), ("limit", "25".into()), ("offset", offset.to_string())]).await
+    }
+
+    pub async fn recording(&self, id: Uuid) -> Result<MetadataResult<Recording>, MetadataError> {
+        self.get(&format!("recording/{id}"), &[("inc", "artist-credits+releases+isrcs".into())]).await
+    }
+
+    pub async fn artist(&self, id: Uuid) -> Result<MetadataResult<Artist>, MetadataError> {
+        self.get(&format!("artist/{id}"), &[("inc", "aliases".into())]).await
+    }
+
+    pub async fn release_group(&self, id: Uuid) -> Result<MetadataResult<ReleaseGroup>, MetadataError> {
+        self.get(&format!("release-group/{id}"), &[("inc", "artist-credits+releases".into())]).await
+    }
+
+    pub async fn release(&self, id: Uuid) -> Result<MetadataResult<Release>, MetadataError> {
+        self.get(&format!("release/{id}"), &[("inc", "artist-credits+recordings+release-groups".into())]).await
+    }
+
+    async fn get<T: DeserializeOwned + Serialize>(&self, path: &str, params: &[(&str, String)]) -> Result<MetadataResult<T>, MetadataError> {
+        let key = serde_json::to_string(&(path, params)).map_err(|_| MetadataError::Invalid)?;
+        if let Some(entry) = self.cached(&key, false).await? {
+            return Ok(entry);
+        }
+        // Serialize upstream traffic, coalesce identical misses via second cache check,
+        // and cap waiting requests. No database transaction spans a network call.
+        let _permit = self.admission.try_acquire().map_err(|_| MetadataError::Busy)?;
+        let mut next = tokio::time::timeout(Duration::from_secs(20), self.next_request.lock())
+            .await.map_err(|_| MetadataError::Busy)?;
+        if let Some(entry) = self.cached(&key, false).await? {
+            return Ok(entry);
+        }
+        if *next > Instant::now() + Duration::from_secs(2) {
+            return self.cached(&key, true).await?.ok_or(MetadataError::RateLimited);
+        }
+        sleep_until(*next).await;
+        *next = Instant::now() + Duration::from_secs(1);
+        let response = self.http.get(format!("{BASE}/{path}"))
+            .query(&[("fmt", "json")])
+            .query(params)
+            .send().await;
+        let result = match response {
+            Ok(response) if response.status() == StatusCode::NOT_FOUND => Ok(None),
+            Ok(response) if matches!(response.status(), StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) => {
+                let delay = response.headers().get(reqwest::header::RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(60).clamp(1, 86_400);
+                *next = Instant::now() + Duration::from_secs(delay);
+                Err(MetadataError::RateLimited)
+            }
+            Ok(response) if response.status().is_success() => read_json(response).await.map(Some),
+            _ => Err(MetadataError::Unavailable),
+        };
+        match result {
+            Ok(data) => {
+                let ttl = if data.is_some() { POSITIVE_TTL } else { NEGATIVE_TTL };
+                self.store(&key, &data, ttl).await?;
+                Ok(MetadataResult { data, stale: false })
+            }
+            Err(error) => self.cached(&key, true).await?.ok_or(error),
+        }
+    }
+
+    async fn cached<T: DeserializeOwned>(&self, key: &str, stale: bool) -> Result<Option<MetadataResult<T>>, MetadataError> {
+        let now = crate::auth::now_ms().ok_or(MetadataError::Unavailable)?;
+        let row: Option<(String, i64)> = sqlx::query_as(
+            "SELECT payload, expires_at FROM metadata_provider_cache
+             WHERE provider = 'musicbrainz' AND cache_key = ? AND observed_at <= ? AND
+             (expires_at >= ? OR (? AND observed_at >= ? AND payload <> 'null'))",
+        ).bind(key).bind(now).bind(now).bind(stale).bind(now.saturating_sub(MAX_STALE))
+            .fetch_optional(&self.database).await?;
+        row.map(|(payload, expiry)| {
+            Ok(MetadataResult {
+                data: serde_json::from_str(&payload).map_err(|_| MetadataError::InvalidResponse)?,
+                stale: expiry < now,
+            })
+        }).transpose()
+    }
+
+    async fn store<T: Serialize>(&self, key: &str, data: &Option<T>, ttl: i64) -> Result<(), MetadataError> {
+        let now = crate::auth::now_ms().ok_or(MetadataError::Unavailable)?;
+        let payload = serde_json::to_string(data).map_err(|_| MetadataError::InvalidResponse)?;
+        if payload.len() > MAX_BODY {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let mut transaction = self.database.begin().await?;
+        sqlx::query("DELETE FROM metadata_provider_cache WHERE observed_at < ?")
+            .bind(now.saturating_sub(MAX_STALE)).execute(&mut *transaction).await?;
+        sqlx::query("INSERT INTO metadata_provider_cache VALUES ('musicbrainz', ?, ?, ?, ?)
+             ON CONFLICT(provider, cache_key) DO UPDATE SET payload=excluded.payload,
+             observed_at=excluded.observed_at, expires_at=excluded.expires_at")
+            .bind(key).bind(payload).bind(now).bind(now.saturating_add(ttl)).execute(&mut *transaction).await?;
+        // Bound both row count and total bytes, including a large release response.
+        sqlx::query("DELETE FROM metadata_provider_cache WHERE rowid IN (
+             SELECT rowid FROM metadata_provider_cache ORDER BY observed_at DESC, rowid DESC LIMIT -1 OFFSET 1024)")
+            .execute(&mut *transaction).await?;
+        sqlx::query("DELETE FROM metadata_provider_cache WHERE rowid IN (
+             SELECT rowid FROM (SELECT rowid, sum(length(CAST(payload AS BLOB))) OVER
+             (ORDER BY observed_at DESC, rowid DESC) AS total FROM metadata_provider_cache)
+             WHERE total > 67108864)")
+            .execute(&mut *transaction).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+}
+
+async fn read_json<T: DeserializeOwned>(mut response: reqwest::Response) -> Result<T, MetadataError> {
+    if response.content_length().is_some_and(|size| size > MAX_BODY as u64) {
+        return Err(MetadataError::InvalidResponse);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| MetadataError::Unavailable)? {
+        if chunk.len() > MAX_BODY.saturating_sub(bytes.len()) {
+            return Err(MetadataError::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| MetadataError::InvalidResponse)
+}
+
+fn recording_query(title: &str, artist: Option<&str>, offset: u16) -> Result<String, MetadataError> {
+    fn phrase(value: &str) -> Result<String, MetadataError> {
+        if value.trim().is_empty() || value.chars().count() > 200 || value.chars().any(char::is_control) {
+            return Err(MetadataError::Invalid);
+        }
+        Ok(format!("\"{}\"", value.trim().replace('\\', "\\\\").replace('"', "\\\"")))
+    }
+    if offset > 500 || offset % 25 != 0 {
+        return Err(MetadataError::Invalid);
+    }
+    let mut query = format!("recording:{}", phrase(title)?);
+    if let Some(artist) = artist {
+        query.push_str(&format!(" AND artist:{}", phrase(artist)?));
+    }
+    Ok(query)
+}
+
+#[cfg(test)]
+mod tests;
