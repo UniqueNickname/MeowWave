@@ -303,9 +303,12 @@ async fn store(
             .bind(id).bind(&image.digest).bind(kind).bind(mbid.to_string()).bind(now).bind(now.saturating_add(7*DAY))
             .execute(&mut *tx).await?;
         // Never replace a manually set cover reference.
-        sqlx::query("UPDATE releases SET cover_ref=?, revision=revision+1 WHERE id=? AND cover_ref IS NULL
+        let changed = sqlx::query("UPDATE releases SET cover_ref=?, revision=revision+1 WHERE id=? AND cover_ref IS NULL
             AND NOT EXISTS (SELECT 1 FROM metadata_evidence WHERE kind='release' AND entity_id=? AND field='cover_ref' AND locked_by IS NOT NULL)")
-            .bind(format!("/v1/catalog/releases/{id}/artwork")).bind(id).bind(id).execute(&mut *tx).await?;
+            .bind(format!("/v1/catalog/releases/{id}/artwork")).bind(id).bind(id).execute(&mut *tx).await?.rows_affected();
+        if changed != 0 {
+            super::release_sync::publish(&mut tx, id, now).await?;
+        }
         tx.commit().await?;
     } else {
         sqlx::query(

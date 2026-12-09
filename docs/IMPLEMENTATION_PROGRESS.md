@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- META-03: opt-in snapshot/pull релизов, 0050, publication вместе с импортом, legacy scope без новых типов. Клиентские страницы и применение проекции — LIB-01. Добавлен тест scope/cursor/tracklist. Первый блок на CI; прежний client-rust в рабочей ветке прошёл (48294261419).
+
 - Первый блок: исправлены rustfmt Windows-клиента, SqlSafeStr SQLx 0.9, hex SHA-256. Добавлена долговечная очередь metadata_enrichment (0049) с кандидатами и retry, native thumbnail cache (client 0022) и отображение в CatalogRow. Новые маршруты и типы требуют повторной проверки CI. Описательное совпадение не даёт право присоединить источник к MusicBrainz MBID; сильная идентификация/merge остаются META-04/05. Никакого изменения личных лайков/плейлистов. Реальная сеть и сквозная синхронизация релизов ещё не проверены.
 
 - Первый блок (ветка feat/catalog-metadata-block, проверка): добавлены MusicBrainz search/lookup и SQLite cache, conservative resolver, импорт релиза из server-fetched MBID, album credits/track positions, CAA WebP thumbnail cache и authenticated routes. Новые миграции 0046…0048. UI integration, automatic enrichment на успешном получении, полная синхронизация релизов, редактор и client artwork cache не завершены. CI и реальные API ещё не подтверждены.

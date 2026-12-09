@@ -59,3 +59,5 @@ META-01: адаптер/кэш и HTTP search; META-02: conservative match libra
 ### Повторная проверка первого блока
 
 META-00: серверные upgrade fixtures и клиентские Rust tests прошли на CI 48291176966; отдельный rustfmt failure устранён. META-02: автоматическая очередь кандидатов после публикации источника; результаты review не изменяют канон без identity. META-03: album credits, полный импорт и recording sync; offline release projection ещё LIB-01. ART-01: native client cache, ETag, placeholder; оригиналы только после Storage. Проверка CI нового кода ещё не завершена; не закрывать весь блок без проверки. UI-01/LIB-02 остаются отдельными задачами.
+
+META-03: добавлена opt-in секция `include_releases` для snapshot/pull с ReleaseProjection и позициями треков, версионированным курсором, совместимостью старых клиентов; клиентское применение секции в LIB-01. ART-01: клиентский cache/placeholder реализованы, полноразмерное хранение после Storage. Не считать проверки успешными до CI.

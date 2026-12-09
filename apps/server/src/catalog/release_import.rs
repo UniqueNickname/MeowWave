@@ -353,6 +353,7 @@ pub(super) async fn import(
                 .await?;
         }
     }
+    super::release_sync::publish(db, &key, now).await?;
     Ok(id)
 }
 

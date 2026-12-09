@@ -31,6 +31,7 @@ mod enrichment;
 mod metadata_api;
 mod proposals;
 mod release_import;
+pub(crate) mod release_sync;
 mod releases;
 mod search;
 mod sources;
