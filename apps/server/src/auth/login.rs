@@ -38,7 +38,7 @@ use super::{
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
-    valid_password, User,
+    storage_admin, valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
 
@@ -127,6 +127,10 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
         .route("/v1/admin/status", get(admin::status))
+        .route(
+            "/v1/admin/storage/policy",
+            get(storage_admin::get_policy).put(storage_admin::update_policy),
+        )
         .route(
             "/v1/admin/users",
             get(admin::list_users).post(admin::create_user),

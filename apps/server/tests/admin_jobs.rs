@@ -129,3 +129,6 @@ mod enqueue;
 
 #[path = "admin_jobs/management.rs"]
 mod management;
+
+#[path = "admin_jobs/storage_policy.rs"]
+mod storage_policy;

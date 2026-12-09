@@ -2357,6 +2357,60 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/policy":
+    "get":
+      "operationId": "getStoragePolicy"
+      "summary": "Чтение политики Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "put":
+      "operationId": "updateStoragePolicy"
+      "summary": "Изменение политики Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePolicy"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -4056,6 +4110,19 @@
         "version":
           "type": "integer"
       "required": ["timezone","daily_local_time","backup_local_time","version"]
+    "StoragePolicy":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "auto_fill_enabled":
+          "type": "boolean"
+        "revision":
+          "type": "integer"
+        "disk_budget_bytes":
+          "type": "integer"
+        "max_concurrent_jobs":
+          "type": "integer"
+      "required": ["auto_fill_enabled","revision","disk_budget_bytes","max_concurrent_jobs"]
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false
