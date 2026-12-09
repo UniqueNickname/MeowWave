@@ -158,7 +158,7 @@ describe('catalog and playback', () => {
     const secondSource = { ...known, external_id: '0123456789A' }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [recording], next_cursor: null }
-      if (command === 'search_music') return [known, unknown, secondSource, known]
+      if (command === 'search_music') return (args as { query: string }).query === 'moon' ? [known, unknown, secondSource, known] : []
       if (command === 'lookup_music_sources') return [
         { external_key: known.external_id, recording: recording.recording },
         { external_key: secondSource.external_id, recording: second },
