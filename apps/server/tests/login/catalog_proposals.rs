@@ -196,13 +196,17 @@ async fn external_source_identity_survives_repeated_publication() {
         protected(&router, Method::GET, &path, None).await.0,
         StatusCode::UNAUTHORIZED
     );
-    let lookup = "/v1/catalog/sources/lookup?provider=youtube&external_keys=abcdefghijk,ABCDEFGHIJK";
+    let lookup =
+        "/v1/catalog/sources/lookup?provider=youtube&external_keys=abcdefghijk,ABCDEFGHIJK";
     let (status, matches) = protected(&router, Method::GET, lookup, Some(other_token)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(matches["items"], json!([{
-        "external_key": "abcdefghijk",
-        "recording": first,
-    }]));
+    assert_eq!(
+        matches["items"],
+        json!([{
+            "external_key": "abcdefghijk",
+            "recording": first,
+        }])
+    );
     assert_eq!(
         protected(&router, Method::GET, lookup, None).await.0,
         StatusCode::UNAUTHORIZED

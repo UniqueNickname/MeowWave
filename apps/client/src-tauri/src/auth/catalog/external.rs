@@ -169,12 +169,17 @@ pub(crate) async fn lookup_music_sources(
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
     let matches: Matches = session
-        .request_json(&state, "v1/catalog/sources/lookup", 512 * 1024, |mut url| {
-            url.query_pairs_mut()
-                .append_pair("provider", provider)
-                .append_pair("external_keys", &keys);
-            state.http.get(url)
-        })
+        .request_json(
+            &state,
+            "v1/catalog/sources/lookup",
+            512 * 1024,
+            |mut url| {
+                url.query_pairs_mut()
+                    .append_pair("provider", provider)
+                    .append_pair("external_keys", &keys);
+                state.http.get(url)
+            },
+        )
         .await?;
     if matches.items.len() > external_keys.len()
         || matches

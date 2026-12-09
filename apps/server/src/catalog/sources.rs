@@ -178,9 +178,7 @@ pub(super) async fn lookup(
         return Err(AuthFailure::Validation);
     }
     let keys = query.external_keys.split(',').collect::<Vec<_>>();
-    if !(1..=50).contains(&keys.len())
-        || keys.iter().collect::<HashSet<_>>().len() != keys.len()
-    {
+    if !(1..=50).contains(&keys.len()) || keys.iter().collect::<HashSet<_>>().len() != keys.len() {
         return Err(AuthFailure::Validation);
     }
     let sources = keys
