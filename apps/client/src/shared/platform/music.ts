@@ -15,6 +15,15 @@ export function searchMusic(provider: MusicProvider, query: string): Promise<Ext
   return invoke('search_music', { provider, query })
 }
 
+export interface SourceMatch {
+  external_key: string
+  recording: CatalogTrack
+}
+
+export function lookupMusicSources(provider: MusicProvider, externalKeys: string[]): Promise<SourceMatch[]> {
+  return invoke('lookup_music_sources', { provider, externalKeys })
+}
+
 export function openExternalAudio(track: ExternalTrack, authorized: boolean): Promise<AudioSnapshot | null> {
   return invoke('audio_open_external', { provider: track.provider, externalId: track.external_id, title: track.title, authorized })
 }

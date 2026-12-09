@@ -132,6 +132,7 @@ describe('catalog and playback', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') return [track]
+      if (command === 'lookup_music_sources') return []
       if (command === 'audio_open_external' || command === 'audio_control') return audio
       return fallback(command, args)
     })
@@ -151,6 +152,38 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title, authorized: true })
   })
 
+  it('merges known source identities while keeping distinct external candidates', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const known = { provider: 'youtube', external_id: 'abcdefghijk', title: 'Video title', channel: 'Uploader', duration_ms: 120000 }
+    const unknown = { ...known, external_id: 'ABCDEFGHIJK', title: 'Moonlit Signal' }
+    const second = { ...recording.recording, id: '7b30b7df-2c27-4a0a-84ac-6bb694771184', title: 'Another canonical track' }
+    const secondSource = { ...known, external_id: '0123456789A' }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'search_music') return [known, unknown, secondSource, known]
+      if (command === 'lookup_music_sources') return [
+        { external_key: known.external_id, recording: recording.recording },
+        { external_key: secondSource.external_id, recording: second },
+      ]
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'moon')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain(second.title))
+    expect(invoke).toHaveBeenCalledWith('lookup_music_sources', {
+      provider: 'youtube', externalKeys: [known.external_id, unknown.external_id, secondSource.external_id],
+    })
+    expect(mount.querySelectorAll('main [aria-label="Add Moonlit Signal to queue"]')).toHaveLength(1)
+    expect(mount.querySelector('#external-search')?.textContent).not.toContain(known.title)
+    expect(mount.querySelector('#external-search [aria-label="Add Moonlit Signal to catalog"]')).not.toBeNull()
+    enter('#catalog-query', 'different')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).not.toContain(second.title))
+  })
+
   it('publishes confirmed external metadata without treating the channel as an artist', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'External track', channel: 'Uploader', duration_ms: 120000 }
@@ -158,6 +191,7 @@ describe('catalog and playback', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') return [track]
+      if (command === 'lookup_music_sources') return []
       if (command === 'publish_external_recording') return canonical
       return fallback(command, args)
     })

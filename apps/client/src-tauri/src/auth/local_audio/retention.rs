@@ -127,7 +127,10 @@ async fn manual_paths(database: &mut SqliteConnection) -> Result<Vec<PathBuf>, A
         .collect())
 }
 
-pub(crate) async fn sweep(auth: &AuthClient, loaded_path: Option<&[u16]>) -> Result<(), AudioError> {
+pub(crate) async fn sweep(
+    auth: &AuthClient,
+    loaded_path: Option<&[u16]>,
+) -> Result<(), AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let directory = profile.managed_directory()?;
     if !safe_directory(&directory) {

@@ -2,13 +2,13 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack } from '../../../shared/platform'
 import { Play, Search } from '@lucide/vue'
-import { onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { publishExternalRecording, searchMusic } from '../../../shared/platform'
+import { lookupMusicSources, publishExternalRecording, searchMusic } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel } from '../../../shared/ui'
 
 const props = defineProps<{ query: string; audioBusy: boolean }>()
-const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; enqueue: [track: CatalogTrack]; sources: [track: CatalogTrack] }>()
+const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -22,6 +22,13 @@ const title = ref('')
 const artist = ref('')
 const version = ref('unknown')
 const saved = ref<Record<string, CatalogTrack>>({})
+const lookupFailed = ref(false)
+const visibleResults = computed(() => results.value.filter(track => !saved.value[track.external_id]))
+const matchedCount = computed(() => results.value.length - visibleResults.value.length)
+
+function publishMatches() {
+  emit('matches', [...new Map(Object.values(saved.value).map(recording => [recording.id, recording])).values()])
+}
 let retry: { body: string; id: string } | undefined
 let generation = 0
 
@@ -54,6 +61,7 @@ async function publish() {
     if (request !== generation) return
     saved.value[track.external_id] = recording
     selected.value = undefined
+    publishMatches()
     emit('saved')
   } catch {
     if (request === generation) publicationError.value = true
@@ -70,6 +78,8 @@ watch(() => props.query, () => {
   authorized.value = false
   selected.value = undefined
   saved.value = {}
+  lookupFailed.value = false
+  publishMatches()
   publicationError.value = false
   error.value = undefined
 })
@@ -84,12 +94,25 @@ async function search() {
   authorized.value = false
   selected.value = undefined
   saved.value = {}
+  lookupFailed.value = false
+  publishMatches()
   try {
     const tracks = await searchMusic('youtube', props.query)
-    if (request === generation) {
-      results.value = tracks
-      searched.value = true
+    if (request !== generation) return
+    const unique = [...new Map(tracks.map(track => [track.external_id, track])).values()]
+    if (unique.length) {
+      try {
+        const matches = await lookupMusicSources('youtube', unique.map(track => track.external_id))
+        if (request !== generation) return
+        saved.value = Object.fromEntries(matches.map(match => [match.external_key, match.recording]))
+        publishMatches()
+      } catch {
+        if (request !== generation) return
+        lookupFailed.value = true
+      }
     }
+    results.value = unique
+    searched.value = true
   } catch (reason) {
     if (request === generation) {
       error.value = reason === 'PROVIDER_UNAVAILABLE' ? 'musicProviderMissing'
@@ -118,14 +141,20 @@ async function search() {
     <p v-else-if="searched && !results.length" role="status">
       {{ t('catalogNoMatches') }}
     </p>
-    <template v-if="results.length">
+    <p v-if="lookupFailed" role="status">
+      {{ t('musicMatchUnavailable') }}
+    </p>
+    <p v-if="matchedCount" role="status">
+      {{ t('musicMatchedCount', { count: matchedCount }) }}
+    </p>
+    <template v-if="visibleResults.length">
       <label :class="$style.permission">
         <input id="external-audio-permission" v-model="authorized" type="checkbox">
         {{ t('musicPermissionRequired') }}
       </label>
       <p>{{ t('musicTemporaryNotice') }}</p>
       <ul :class="$style.results">
-        <li v-for="track in results" :key="track.external_id">
+        <li v-for="track in visibleResults" :key="track.external_id">
           <div :class="$style.track">
             <strong>{{ track.title }}</strong>
             <span>{{ track.channel ?? 'YouTube' }}</span>
@@ -139,15 +168,7 @@ async function search() {
             <Play :size="18" aria-hidden="true" />
             {{ t('audioPlay') }}
           </UiButton>
-          <template v-if="saved[track.external_id]">
-            <UiButton variant="ghost" @click="emit('enqueue', saved[track.external_id]!)">
-              {{ t('queueAddTrack', { title: saved[track.external_id]!.title }) }}
-            </UiButton>
-            <UiButton variant="ghost" :aria-label="t('musicSourcesFor', { title: saved[track.external_id]!.title })" @click="emit('sources', saved[track.external_id]!)">
-              {{ t('musicPlaySaved') }} / {{ t('downloadSave') }}
-            </UiButton>
-          </template>
-          <UiButton v-else variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+          <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
             {{ t('musicPublish') }}
           </UiButton>
         </li>
@@ -182,7 +203,7 @@ async function search() {
 .panel {
   display: grid;
   gap: var(--space-sm);
-  margin: var(--space-md);
+  margin-block-start: var(--space-md);
 }
 
 .form {

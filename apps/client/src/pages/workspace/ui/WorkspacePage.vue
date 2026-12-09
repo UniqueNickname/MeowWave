@@ -7,7 +7,6 @@ import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from 
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
-import { ExternalSearchPanel } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
@@ -300,20 +299,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-error="likeError"
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
+          :audio-busy="player?.busy ?? false"
+          @play-external="(track, authorized) => player?.openExternalTrack(track, authorized)"
+          @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"
           @add-to-playlist="pickPlaylist"
           @toggle-like="toggleLike"
-        />
-        <ExternalSearchPanel
-          v-if="localPlayer && view.kind === 'search' && (!view.filter || view.filter === 'recording')"
-          :query="view.query" :audio-busy="player?.busy ?? false"
-          @play="(track, authorized) => player?.openExternalTrack(track, authorized)"
-          @saved="show(view)"
-          @enqueue="enqueue"
-          @sources="recording => player?.selectSource(recording)"
         />
       </template>
       <DownloadsPanel v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false" @play="item => player?.openManagedTrack(item)" />
