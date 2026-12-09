@@ -147,21 +147,38 @@ struct Complete {
 impl Complete {
     fn valid(&self) -> bool {
         self.digest.len() == 64
-            && self.digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && self
+                .digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             && (1..=40 * 1024 * 1024).contains(&self.size_bytes)
             && (1..=512).contains(&self.provenance.len())
             && !self.provenance.chars().any(char::is_control)
             && match &self.media {
-                Media::Audio { container, codec, bitrate, sample_rate, duration_ms, .. } => {
-                    matches!((container.as_str(), codec.as_str()),
-                        ("m4a", "aac") | ("flac", "flac") | ("mp3", "mp3") | ("wav", "pcm_s16le"))
-                        && (1..=20_000_000).contains(bitrate)
+                Media::Audio {
+                    container,
+                    codec,
+                    bitrate,
+                    sample_rate,
+                    duration_ms,
+                    ..
+                } => {
+                    matches!(
+                        (container.as_str(), codec.as_str()),
+                        ("m4a", "aac") | ("flac", "flac") | ("mp3", "mp3") | ("wav", "pcm_s16le")
+                    ) && (1..=20_000_000).contains(bitrate)
                         && (8_000..=384_000).contains(sample_rate)
                         && (1..=1_205_000).contains(duration_ms)
                 }
-                Media::Artwork { mime_type, width, height } => {
-                    matches!(mime_type.as_str(), "image/jpeg" | "image/png" | "image/webp")
-                        && (1..=4096).contains(width)
+                Media::Artwork {
+                    mime_type,
+                    width,
+                    height,
+                } => {
+                    matches!(
+                        mime_type.as_str(),
+                        "image/jpeg" | "image/png" | "image/webp"
+                    ) && (1..=4096).contains(width)
                         && (1..=4096).contains(height)
                         && self.size_bytes <= 8 * 1024 * 1024
                 }
@@ -176,10 +193,22 @@ async fn save_asset(
 ) -> Result<String, AuthFailure> {
     let id = Uuid::new_v4().to_string();
     match &input.media {
-        Media::Audio { source_id, container, codec, bitrate, sample_rate, duration_ms } => {
-            let recording = target.recording_id.as_ref().ok_or(AuthFailure::Validation)?;
+        Media::Audio {
+            source_id,
+            container,
+            codec,
+            bitrate,
+            sample_rate,
+            duration_ms,
+        } => {
+            let recording = target
+                .recording_id
+                .as_ref()
+                .ok_or(AuthFailure::Validation)?;
             if !matches!(target.kind.as_str(), "resolve" | "audio")
-                || !target.duration_ms.is_some_and(|expected| expected.abs_diff(*duration_ms) <= 5000)
+                || !target
+                    .duration_ms
+                    .is_some_and(|expected| expected.abs_diff(*duration_ms) <= 5000)
             {
                 return Err(AuthFailure::Validation);
             }
@@ -219,7 +248,11 @@ async fn save_asset(
             .ok_or(AuthFailure::SyncConflict)?;
             Ok(id)
         }
-        Media::Artwork { mime_type, width, height } => {
+        Media::Artwork {
+            mime_type,
+            width,
+            height,
+        } => {
             let release = target.release_id.as_ref().ok_or(AuthFailure::Validation)?;
             if target.kind != "artwork" {
                 return Err(AuthFailure::Validation);
@@ -341,17 +374,15 @@ async fn complete(
     .bind(now)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(
-        "INSERT INTO storage_job_completions VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&lease.job_id)
-    .bind(lease.fence)
-    .bind(node)
-    .bind(lease.generation)
-    .bind(hash)
-    .bind(&asset)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("INSERT INTO storage_job_completions VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(&lease.job_id)
+        .bind(lease.fence)
+        .bind(node)
+        .bind(lease.generation)
+        .bind(hash)
+        .bind(&asset)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
         "UPDATE storage_jobs SET status = 'completed', node_id = NULL,
          lease_until = NULL, lease_generation = NULL, error_code = NULL WHERE id = ?",

@@ -236,7 +236,8 @@ impl Storage {
     /// Stage an explicitly provided local file with a known digest. This does
     /// not validate codec, provenance or rights and never marks an asset ready.
     pub async fn stage(&mut self, kind: Kind, source: &Path, digest: &str) -> Result<()> {
-        self.stage_with_budget(kind, source, digest, self.budget).await
+        self.stage_with_budget(kind, source, digest, self.budget)
+            .await
     }
 
     async fn stage_with_budget(

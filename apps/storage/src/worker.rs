@@ -54,8 +54,8 @@ async fn post<T: DeserializeOwned>(
     action: &str,
     input: &impl Serialize,
 ) -> Result<T> {
-    let endpoint = server_origin(&credentials.server)?
-        .join(&format!("/v1/storage/jobs/{action}"))?;
+    let endpoint =
+        server_origin(&credentials.server)?.join(&format!("/v1/storage/jobs/{action}"))?;
     let response = client
         .post(endpoint)
         .bearer_auth(&credentials.credential)
@@ -113,7 +113,11 @@ impl Storage {
                 return Ok(());
             };
             let artwork = target.kind == "artwork";
-            let limit = if artwork { 8 * 1024 * 1024 } else { 40 * 1024 * 1024 };
+            let limit = if artwork {
+                8 * 1024 * 1024
+            } else {
+                40 * 1024 * 1024
+            };
             if fs2::available_space(&self.root)? < self.reserve.saturating_add(limit * 2) {
                 report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
                 return Ok(());

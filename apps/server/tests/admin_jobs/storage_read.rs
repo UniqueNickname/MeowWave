@@ -73,10 +73,12 @@ async fn read_ticket_requires_ready_current_node_and_active_session() {
         .await
         .unwrap();
 
-    sqlx::query("INSERT INTO storage_asset_permissions VALUES ('asset', 'audio', 'synthetic fixture', 1)")
-        .execute(&database)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO storage_asset_permissions VALUES ('asset', 'audio', 'synthetic fixture', 1)",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
 
     let request = json!({"recording_id": recording});
     let issue = "/v1/storage/read-ticket";

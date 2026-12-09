@@ -9,7 +9,10 @@ use reqwest::{Client, Url};
 use serde::Deserialize;
 use tempfile::NamedTempFile;
 
-use super::{super::{hash_file, safe_metadata, valid_digest, Result}, Target};
+use super::{
+    super::{hash_file, safe_metadata, valid_digest, Result},
+    Target,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,17 +48,26 @@ fn approved_url(value: &str) -> Option<Url> {
         && url.query().is_none()
         && url.fragment().is_none()
         && url.port_or_known_default() == Some(443))
-        .then_some(url)
+    .then_some(url)
 }
 
 impl Entry {
     fn valid(&self) -> bool {
-        let audio = self.provider.as_ref().is_some_and(|value| !value.is_empty())
-            && self.external_key.as_ref().is_some_and(|value| !value.is_empty())
+        let audio = self
+            .provider
+            .as_ref()
+            .is_some_and(|value| !value.is_empty())
+            && self
+                .external_key
+                .as_ref()
+                .is_some_and(|value| !value.is_empty())
             && self.release_id.is_none();
         let artwork = self.provider.is_none()
             && self.external_key.is_none()
-            && self.release_id.as_ref().is_some_and(|value| !value.is_empty());
+            && self
+                .release_id
+                .as_ref()
+                .is_some_and(|value| !value.is_empty());
         (audio || artwork)
             && match (&self.file, &self.url) {
                 (Some(file), None) => single_filename(file),
@@ -78,7 +90,11 @@ impl Entry {
             }
             std::io::copy(&mut File::open(path)?.take(limit + 1), &mut temporary)?;
         } else {
-            let url = self.url.as_deref().and_then(approved_url).ok_or("invalid source URL")?;
+            let url = self
+                .url
+                .as_deref()
+                .and_then(approved_url)
+                .ok_or("invalid source URL")?;
             // The URL is local operator configuration, not remote catalog data.
             let client = Client::builder()
                 .no_proxy()
@@ -86,9 +102,15 @@ impl Entry {
                 .connect_timeout(Duration::from_secs(3))
                 .timeout(Duration::from_secs(12))
                 .build()?;
-            let mut response = client.get(url).send().await.map_err(|_| "source unavailable")?;
+            let mut response = client
+                .get(url)
+                .send()
+                .await
+                .map_err(|_| "source unavailable")?;
             if !response.status().is_success()
-                || response.content_length().is_some_and(|length| length > limit)
+                || response
+                    .content_length()
+                    .is_some_and(|length| length > limit)
             {
                 return Err("source unavailable".into());
             }
@@ -131,7 +153,9 @@ impl Manifest {
     pub(super) fn select<'a>(&'a self, target: &Target) -> Option<(&'a Entry, String)> {
         if target.kind == "artwork" {
             let release = target.release_id.as_ref()?;
-            return self.entries.iter()
+            return self
+                .entries
+                .iter()
                 .find(|entry| entry.release_id.as_ref() == Some(release))
                 .map(|entry| (entry, String::new()));
         }

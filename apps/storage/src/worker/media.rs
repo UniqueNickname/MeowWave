@@ -38,13 +38,18 @@ pub(super) async fn audio(
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .args([
-            "-v", "error",
-            "-protocol_whitelist", "file",
-            "-format_whitelist", "mov,mp3,flac,wav",
-            "-select_streams", "a:0",
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            "mov,mp3,flac,wav",
+            "-select_streams",
+            "a:0",
             "-show_entries",
             "stream=codec_name,sample_rate,bit_rate,duration:format=format_name,duration,bit_rate",
-            "-of", "json",
+            "-of",
+            "json",
             "-i",
         ])
         .arg(path);
@@ -77,7 +82,10 @@ pub(super) async fn audio(
     if !expected_duration.is_some_and(|expected| expected.abs_diff(duration_ms) <= 5000) {
         return Err("duration mismatch".into());
     }
-    let sample_rate: i64 = stream["sample_rate"].as_str().ok_or("sample rate missing")?.parse()?;
+    let sample_rate: i64 = stream["sample_rate"]
+        .as_str()
+        .ok_or("sample rate missing")?
+        .parse()?;
     let bitrate: i64 = stream["bit_rate"]
         .as_str()
         .or_else(|| format["bit_rate"].as_str())
