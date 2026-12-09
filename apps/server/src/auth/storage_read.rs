@@ -97,6 +97,7 @@ async fn issue(
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
          JOIN storage_nodes n ON n.id = o.node_id
          WHERE a.verification_state = 'verified' AND o.status = 'ready'
+           AND EXISTS (SELECT 1 FROM storage_asset_permissions p WHERE p.asset_id = a.id AND p.kind = 'audio')
            AND o.object_key = a.sha256 AND o.size_bytes = a.size_bytes
            AND o.size_bytes BETWEEN 1 AND ?2
            AND ((a.container = 'm4a' AND a.codec = 'aac')
@@ -195,6 +196,7 @@ async fn authorize(
                AND n.last_heartbeat > ?8 AND o.generation = n.generation
                AND o.status = 'ready' AND a.id = ?9
                AND a.verification_state = 'verified'
+               AND EXISTS (SELECT 1 FROM storage_asset_permissions p WHERE p.asset_id = a.id AND p.kind = 'audio')
                AND a.sha256 = o.object_key AND a.size_bytes = o.size_bytes
                AND o.size_bytes = ?10
          )",
