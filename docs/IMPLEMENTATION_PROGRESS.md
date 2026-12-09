@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- LIB-02: прямые like/download для provisional внешнего результата без формы; durable intents на профиле, публикация source observation и отложенный like после появления canonical в sync; ручной download worker повторяет по стабильному descriptor. Windows; история provisional playback и проверка CI ещё открыты.
+
 - LIB-01: сохранение album group через локальный outbox `save_album`, серверный snapshot сохранённых альбомов, отдельный список в медиатеке, pending/conflict и явный повтор. Издания одной группы используют общий save state; личные лайки треков не создаются. CI ожидается.
 
 - LIB-01: клиент запрашивает opt-in release projections при snapshot/pull, сохраняет их атомарно с курсором; локальный треклист и дискография строятся из полной проекции (даже если страница прежде не открывалась), с отдельным versioned pagination. Legacy cursor требует нового snapshot, outbox сохраняется. CI ещё не подтверждён.

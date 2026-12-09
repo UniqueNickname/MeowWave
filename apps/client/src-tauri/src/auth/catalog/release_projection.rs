@@ -25,7 +25,11 @@ pub(super) async fn read(
     .ok_or(AuthError::ServerUnreachable)?;
     let tag = Uuid::new_v5(
         &Uuid::NAMESPACE_URL,
-        format!("{kind}/{id}/{}\0{}\0{snapshot}", session.origin, session.user.id).as_bytes(),
+        format!(
+            "{kind}/{id}/{}\0{}\0{snapshot}",
+            session.origin, session.user.id
+        )
+        .as_bytes(),
     );
     let offset = if let Some(cursor) = cursor {
         let (version, offset) = cursor.split_once(':').ok_or(AuthError::ValidationFailed)?;
@@ -74,8 +78,8 @@ pub(super) async fn read(
         .fetch_all(&mut *tx)
         .await
         .map_err(storage_error)?;
-    let next_cursor = (rows.len() > PAGE_SIZE as usize)
-        .then(|| format!("{PREFIX}{tag}:{}", offset + PAGE_SIZE));
+    let next_cursor =
+        (rows.len() > PAGE_SIZE as usize).then(|| format!("{PREFIX}{tag}:{}", offset + PAGE_SIZE));
     rows.truncate(PAGE_SIZE as usize);
     let mut items = rows
         .into_iter()

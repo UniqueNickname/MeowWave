@@ -44,3 +44,13 @@ export function publishExternalRecording(input: ExternalPublication, operationId
 export function openCatalogSource(recordingId: string): Promise<AudioSnapshot | null> {
   return invoke('audio_open_catalog_source', { recordingId })
 }
+
+export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download'): Promise<void> {
+  return invoke('request_external_action', {
+    provider: track.provider,
+    externalId: track.external_id,
+    title: track.title,
+    durationMs: track.duration_ms,
+    action,
+  })
+}

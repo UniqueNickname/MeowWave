@@ -2,6 +2,9 @@
 use serde_json::json;
 use uuid::Uuid;
 
+mod actions;
+pub(crate) use actions::request_external_action;
+
 use super::{
     external::{hold_profile_scope, ProfileScope},
     AuthClient, AuthError, Recording,
@@ -25,6 +28,24 @@ pub(crate) async fn enqueue(
 ) -> Result<(), AuthError> {
     let _lease = hold_profile_scope(state, scope).await?;
     let mut db = open_database(&scope.path).await?;
+    insert(&mut db, scope.device, provider, external_key, title, duration_ms).await
+}
+
+async fn insert(
+    db: &mut sqlx::SqliteConnection,
+    device: Uuid,
+    provider: MusicProvider,
+    external_key: &str,
+    title: &str,
+    duration_ms: Option<u64>,
+) -> Result<(), AuthError> {
+    if !provider.valid_id(external_key)
+        || title.trim().is_empty()
+        || title.chars().count() > 300
+        || title.chars().any(char::is_control)
+    {
+        return Err(AuthError::ValidationFailed);
+    }
     let mut payload = json!({
         "title": title,
         "artists": [],
@@ -41,12 +62,12 @@ pub(crate) async fn enqueue(
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(device_id, provider, external_key) DO NOTHING",
     )
-    .bind(scope.device.to_string())
+    .bind(device.to_string())
     .bind(provider.as_str())
     .bind(external_key)
     .bind(Uuid::new_v4().to_string())
     .bind(payload.to_string())
-    .execute(&mut db)
+    .execute(db)
     .await
     .map_err(storage_error)?;
     Ok(())
@@ -63,6 +84,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
         return Ok(());
     }
     let mut db = open_database(&path).await?;
+    actions::reconcile_likes(&mut db, session.device).await?;
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT operation_id, payload FROM provider_observations
          WHERE device_id = ? AND recording_id IS NULL AND next_attempt_at <= unixepoch()

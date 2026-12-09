@@ -111,6 +111,7 @@
   "likeKeepServer": "Keep server state",
   "libraryNoPlaylists": "No playlists yet.",
   "libraryNoAlbums": "No liked albums yet.",
+  "externalActionQueued": "Queued for synchronization",
   "albumSave": "Save album",
   "albumRemove": "Remove from library",
   "playlistCreate": "Create playlist",

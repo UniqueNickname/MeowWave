@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
-import { ListPlus, Music2, Play } from '@lucide/vue'
+import { Download, Heart, ListPlus, Music2, Play } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { lookupMusicSources, publishExternalRecording } from '../../../shared/platform'
+import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 import { queueSearch } from '../model/searchQueue'
 
@@ -17,6 +17,7 @@ const searched = ref(false)
 const error = ref<keyof Messages>()
 const publishing = ref(false)
 const publicationError = ref(false)
+const actionStates = ref<Record<string, 'pending' | 'queued' | 'error'>>({})
 const selected = ref<ExternalTrack>()
 const title = ref('')
 const artist = ref('')
@@ -42,6 +43,18 @@ function publishMatches() {
 }
 let retry: { body: string; id: string } | undefined
 let generation = 0
+
+async function requestAction(track: ExternalTrack, action: 'like' | 'download') {
+  const request = generation
+  const key = `${sourceKey(track)}:${action}`
+  actionStates.value[key] = 'pending'
+  try {
+    await requestExternalAction(track, action)
+    if (request === generation) actionStates.value[key] = 'queued'
+  } catch {
+    if (request === generation) actionStates.value[key] = 'error'
+  }
+}
 
 function select(track: ExternalTrack) {
   selected.value = track
@@ -93,6 +106,7 @@ async function search() {
   searched.value = false
   selected.value = undefined
   saved.value = {}
+  actionStates.value = {}
   lookupFailed.value = false
   origins.value = {}
   failedSources.value = []
@@ -187,9 +201,30 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
           >
             <Play :size="18" aria-hidden="true" />
           </UiButton>
+          <UiButton
+            variant="ghost" :aria-label="t('trackLike', { title: track.title })"
+            :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
+            :aria-pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
+            @click="requestAction(track, 'like')"
+          >
+            <Heart :size="18" aria-hidden="true" />
+          </UiButton>
+          <UiButton
+            variant="ghost" :aria-label="t('downloadSave')"
+            :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
+            @click="requestAction(track, 'download')"
+          >
+            <Download :size="18" aria-hidden="true" />
+          </UiButton>
           <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" :title="t('musicPublishTrack', { title: track.title })" @click="select(track)">
             <ListPlus :size="18" aria-hidden="true" />
           </UiButton>
+          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
+            {{ t('externalActionQueued') }}
+          </small>
+          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
+            {{ t('musicPublishFailed') }}
+          </small>
         </li>
       </ul>
       <form v-if="selected" id="publish-external-recording" :class="$style.form" @submit.prevent="publish">
@@ -279,7 +314,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 
 .results li {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto auto auto;
+  grid-template-columns: 2.5rem minmax(0, 1fr) repeat(5, auto);
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-sm);

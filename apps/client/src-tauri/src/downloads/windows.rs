@@ -86,16 +86,23 @@ impl DownloadService {
     }
 
     pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
-        self.start_scoped(auth, recording, None).await
+        self.start_scoped(auth, recording, None, false).await
     }
 
     pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
         use crate::auth::local_audio::auto_download;
+        if let Some(candidate) = auto_download::next_manual(auth).await? {
+            let result = self
+                .start_scoped(auth, candidate.recording, Some(&candidate.scope), false)
+                .await;
+            auto_download::finish_manual(auth, &candidate, &result).await?;
+            return result;
+        }
         let Some(candidate) = auto_download::next(auth).await? else {
             return Ok(());
         };
         let result = self
-            .start_scoped(auth, candidate.recording, Some(&candidate.scope))
+            .start_scoped(auth, candidate.recording, Some(&candidate.scope), true)
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
         result
@@ -106,6 +113,7 @@ impl DownloadService {
         auth: &AuthClient,
         recording: Uuid,
         expected: Option<&ProfileScope>,
+        automatic: bool,
     ) -> Result<(), AudioError> {
         let _lease = self
             .maintenance
@@ -115,7 +123,7 @@ impl DownloadService {
         if expected.is_some_and(|expected| expected != &scope) {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        if expected.is_some() {
+        if automatic {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
             if profile.device != scope.device || !profile.auto_download_allowed(recording).await? {
                 return Err(AudioError::DownloadCanceled);

@@ -38,9 +38,10 @@ pub(super) fn validate(payload: &Map<String, Value>, id: Uuid) -> Result<(), Aut
     if release.id != id
         || release.group_id.is_nil()
         || release.title.trim().is_empty()
-        || release.artists.iter().any(|artist| {
-            artist.id.is_nil() || artist.name.trim().is_empty()
-        })
+        || release
+            .artists
+            .iter()
+            .any(|artist| artist.id.is_nil() || artist.name.trim().is_empty())
         || projection.tracks.len() > 500
     {
         return Err(AuthError::UnexpectedResponse);

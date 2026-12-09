@@ -8,6 +8,9 @@ use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use super::{AudioError, AuthClient, LocalAudioProfile};
 use crate::auth::catalog::external::ProfileScope;
 
+mod manual;
+pub(crate) use manual::{finish_manual, next_manual};
+
 const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
 
 pub(crate) struct Candidate {

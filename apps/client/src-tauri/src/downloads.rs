@@ -109,3 +109,12 @@ pub(crate) async fn download_list(
         Ok(Vec::new())
     }
 }
+
+#[cfg(windows)]
+pub(crate) use crate::auth::catalog::observations::request_external_action;
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) fn request_external_action() -> Result<(), AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
