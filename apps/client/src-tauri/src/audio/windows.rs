@@ -35,7 +35,7 @@ use super::{
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
 use crate::auth::{
-    catalog::external::{profile_scope, resolve_source, ProfileScope, SourceInput},
+    catalog::external::{hold_profile_scope, profile_scope, resolve_source, ProfileScope, SourceInput},
     local_audio::LocalAudioProfile,
     AuthClient,
 };
@@ -392,15 +392,23 @@ async fn open_provider_audio(
                 MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
                 _ => AudioError::ExternalAudioUnavailable,
             })?;
-    let profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
-    if profile.device != scope.device {
-        return Err(AudioError::AudioProfileUnavailable);
-    }
-    let target = recording.map(|recording| Target {
-        path: profile.path.clone(),
-        device: profile.device,
-        recording,
-    });
+    let _lease = hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let target = if let Some(recording) = recording {
+        // Catalogue playback records listening history; temporary discovery
+        // playback has no recording ID and does not need a database at all.
+        crate::auth::sync_snapshot::open_database(&scope.path)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        Some(Target {
+            path: scope.path,
+            device: scope.device,
+            recording,
+        })
+    } else {
+        None
+    };
     service
         .request(Request::OpenExternal {
             audio,

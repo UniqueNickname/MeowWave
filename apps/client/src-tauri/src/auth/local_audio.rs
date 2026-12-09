@@ -275,6 +275,22 @@ mod tests {
                 .unwrap()
                 .is_none());
             assert_eq!(std::fs::read(file).unwrap(), b"fixture");
+            drop(reopened);
+
+            // A broken profile database must not prevent temporary playback
+            // or allow audio from a different account to be opened.
+            use crate::auth::catalog::external::{hold_profile_scope, profile_scope};
+            let scope = profile_scope(&restarted).await.unwrap();
+            std::fs::write(&scope.path, b"not a SQLite database").unwrap();
+            assert!(matches!(
+                LocalAudioProfile::open(&restarted, None).await,
+                Err(AudioError::AudioLinkStorageUnavailable)
+            ));
+            let lease = hold_profile_scope(&restarted, &scope).await.unwrap();
+            assert!(restarted.session.try_lock().is_err());
+            drop(lease);
+            *restarted.session.lock().await = Some(session(Uuid::new_v4(), now, now + 60));
+            assert!(hold_profile_scope(&restarted, &scope).await.is_err());
         });
     }
 }
