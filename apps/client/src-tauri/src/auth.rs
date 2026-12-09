@@ -16,6 +16,7 @@ pub(crate) mod collection_files;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod likes;
+pub(crate) mod lyrics_profile;
 #[cfg(windows)]
 pub(crate) mod local_audio;
 mod offline;

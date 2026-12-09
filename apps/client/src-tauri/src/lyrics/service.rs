@@ -1,0 +1,153 @@
+//! Bounded, client-only LRCLIB transport with a process-wide request budget.
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+use reqwest::{redirect::Policy, Client, StatusCode};
+use tokio::sync::Mutex;
+use url::Url;
+
+use super::{
+    lrclib::LrclibAdapter,
+    provider::{LyricsProvider, ResolvedLyrics},
+    LyricsError, LyricsQuery,
+};
+
+const RESPONSE_LIMIT: usize = 512 * 1024;
+const INTERVAL: Duration = Duration::from_millis(500);
+const WINDOW: Duration = Duration::from_secs(60);
+
+struct Budget {
+    requests: VecDeque<Instant>,
+    retry_until: Option<Instant>,
+    limit: usize,
+}
+
+impl Budget {
+    fn reserve(&mut self, now: Instant) -> bool {
+        while self
+            .requests
+            .front()
+            .is_some_and(|time| now.duration_since(*time) >= WINDOW)
+        {
+            self.requests.pop_front();
+        }
+        if self.retry_until.is_some_and(|until| now < until)
+            || self.requests.len() >= self.limit
+            || self
+                .requests
+                .back()
+                .is_some_and(|last| now.duration_since(*last) < INTERVAL)
+        {
+            return false;
+        }
+        self.requests.push_back(now);
+        true
+    }
+}
+
+pub(crate) struct LyricsService {
+    http: Client,
+    pub adapter: LrclibAdapter,
+    budget: Mutex<Budget>,
+}
+
+impl LyricsService {
+    pub(crate) fn new() -> Result<Self, reqwest::Error> {
+        let enabled = std::env::var("MEOWWAVE_LRCLIB_ENABLED")
+            .map(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true"))
+            .unwrap_or(true);
+        let limit = std::env::var("MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(30)
+            .clamp(1, 30);
+        Ok(Self {
+            http: Client::builder()
+                .redirect(Policy::none())
+                .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(10))
+                .build()?,
+            adapter: LrclibAdapter::new(enabled),
+            budget: Mutex::new(Budget {
+                requests: VecDeque::new(),
+                retry_until: None,
+                limit,
+            }),
+        })
+    }
+
+    pub(crate) async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
+        let url = self.adapter.request_url(query)?;
+        let bytes = self.fetch(url).await?;
+        self.adapter.decode(query, &bytes)
+    }
+
+    async fn fetch(&self, url: Url) -> Result<Vec<u8>, LyricsError> {
+        let mut budget = self.budget.lock().await;
+        if !budget.reserve(Instant::now()) {
+            return Err(LyricsError::LyricsUnavailable);
+        }
+        let mut response = self
+            .http
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| LyricsError::LyricsUnavailable)?;
+        if matches!(response.status(), StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) {
+            let seconds = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(60)
+                .clamp(1, 86_400);
+            budget.retry_until = Instant::now().checked_add(Duration::from_secs(seconds));
+        }
+        if !response.status().is_success()
+            || response
+                .content_length()
+                .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+        {
+            return Err(LyricsError::LyricsUnavailable);
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| LyricsError::LyricsUnavailable)?
+        {
+            if chunk.len() > RESPONSE_LIMIT - bytes.len() {
+                return Err(LyricsError::LyricsUnavailable);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interval_window_and_retry_after_are_enforced() {
+        let start = Instant::now();
+        let mut budget = Budget {
+            requests: VecDeque::new(),
+            retry_until: None,
+            limit: 2,
+        };
+        assert!(budget.reserve(start));
+        assert!(!budget.reserve(start + Duration::from_millis(499)));
+        assert!(budget.reserve(start + INTERVAL));
+        assert!(!budget.reserve(start + Duration::from_secs(1)));
+        assert!(budget.reserve(start + WINDOW));
+        budget.retry_until = Some(start + Duration::from_secs(120));
+        assert!(!budget.reserve(start + Duration::from_secs(90)));
+        assert!(budget.reserve(start + Duration::from_secs(120)));
+    }
+}

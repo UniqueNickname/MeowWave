@@ -4,7 +4,10 @@
 //! ID search) and its cache/licensing rules. Cache rules are stored together
 //! with the text; offline reading is permitted only by the provider license.
 
-use super::LyricsError;
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use super::{LyricsError, LyricsQuery, LyricsText};
 
 /// What a provider can do: search mode and supported text formats.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +29,7 @@ pub(crate) enum CachePolicy {
 /// Licensing rules governing display, caching, offline reading and commercial
 /// use. Offline access is permitted only when the license allows it (ADR-07,
 /// ADR-13).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LicensePolicy {
     pub allow_display: bool,
     pub allow_cache: bool,
@@ -36,7 +39,7 @@ pub(crate) struct LicensePolicy {
 
 /// A registered lyrics provider with its declared capabilities and rules.
 #[derive(Debug, Clone)]
-pub(crate) struct LyricsProvider {
+pub(crate) struct ProviderPolicy {
     pub name: String,
     pub capabilities: ProviderCapabilities,
     pub cache_policy: CachePolicy,
@@ -44,7 +47,7 @@ pub(crate) struct LyricsProvider {
     pub enabled: bool,
 }
 
-impl LyricsProvider {
+impl ProviderPolicy {
     /// Whether a network fetch is allowed right now. Disabled providers never
     /// perform network calls (docs/LYRICS.md: выключенный гейт).
     pub fn can_fetch(&self) -> bool {
@@ -54,7 +57,7 @@ impl LyricsProvider {
     /// Whether cached text may be read offline. Offline mode reads only
     /// permitted cached text (docs/LYRICS.md, ADR-13).
     pub fn can_read_offline(&self) -> bool {
-        self.license.allow_offline && self.license.allow_cache
+        self.license.allow_display && self.license.allow_offline && self.license.allow_cache
     }
 
     /// Whether the cached entry is still valid by TTL, or permanent.
@@ -78,27 +81,32 @@ impl LyricsProvider {
         }
     }
 
-    /// Resolve a query: metadata search or external ID search, depending on
-    /// declared capabilities. Returns a stable error when the provider is
-    /// disabled or lacks the needed capability.
-    pub fn resolve(&self, query: &super::LyricsQuery) -> Result<super::LyricsText, LyricsError> {
+    pub fn check_query(&self, query: &LyricsQuery) -> Result<(), LyricsError> {
         if !self.enabled {
             return Err(LyricsError::LyricsProviderDisabled);
         }
         if !self.license.allow_display {
             return Err(LyricsError::LyricsLicenseDenied);
         }
-        // External ID search takes precedence when declared.
-        if self.capabilities.search_by_external_id && query.external_id.is_some() {
-            return Err(LyricsError::LyricsUnavailable);
-        }
-        if self.capabilities.search_by_metadata {
-            // Metadata search is declared; actual fetch is a provider adapter
-            // concern (MW-07, not this module).
-            return Err(LyricsError::LyricsUnavailable);
+        if self.capabilities.search_by_external_id && query.external_id.is_some()
+            || self.capabilities.search_by_metadata
+        {
+            return Ok(());
         }
         Err(LyricsError::LyricsFormatUnsupported)
     }
+}
+
+pub(crate) struct ResolvedLyrics {
+    pub text: LyricsText,
+    pub original: String,
+}
+
+/// Provider-specific request construction and decoding are separate from transport.
+pub(crate) trait LyricsProvider {
+    fn policy(&self) -> &ProviderPolicy;
+    fn request_url(&self, query: &LyricsQuery) -> Result<Url, LyricsError>;
+    fn decode(&self, query: &LyricsQuery, bytes: &[u8]) -> Result<ResolvedLyrics, LyricsError>;
 }
 
 #[cfg(test)]

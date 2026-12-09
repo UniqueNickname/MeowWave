@@ -12,9 +12,11 @@
 #![allow(clippy::enum_variant_names)]
 
 pub mod commands;
+mod cache;
 mod lrc;
 mod lrclib;
 mod provider;
+pub(crate) mod service;
 
 use serde::{Deserialize, Serialize};
 
@@ -48,13 +50,15 @@ pub(crate) struct LyricsLine {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LyricsQuery {
     pub title: String,
     pub artist: String,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
     pub external_id: Option<String>,
+    #[serde(default)]
+    pub version_kind: Option<String>,
 }
 
 #[cfg(test)]

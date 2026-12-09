@@ -1,27 +1,15 @@
-//! LRCLIB adapter (ADR-13, docs/LYRICS.md, MW-07).
-//!
-//! LRCLIB is the first active LyricsProvider for the current private scenario
-//! (T-03 resolved by owner, not a license confirmation). Enabled by default
-//! with a configurable gate; permanent local cache (expires_at absent);
-//! offline read permitted by license; commercial use not confirmed and a
-//! fresh legal check is required before public commercial distribution.
-//!
-//! Search by metadata or external LRCLIB ID, plain/LRC mapping (LRC preferred
-//! over plain), and cache/offline resolution follow the provider license.
-//! Disabled gate performs no network requests (docs/LYRICS.md).
-
-use super::lrc::parse_lrc;
-use super::provider::{CachePolicy, LicensePolicy, LyricsProvider, ProviderCapabilities};
-use super::{LyricsError, LyricsFormat, LyricsLine, LyricsQuery, LyricsText};
+//! LRCLIB adapter: only high-confidence metadata matches are accepted.
+use serde::{Deserialize, Serialize};
 use url::Url;
 
-/// Fixed LRCLIB provider configuration (ADR-13, T-03).
-///
-/// `enabled` is the configurable gate. Per docs/LYRICS.md and ADR-13, LRCLIB
-/// is enabled by default; the gate can be turned off by configuration. A
-/// disabled provider performs no network requests.
-pub(crate) fn lrclib_provider(enabled: bool) -> LyricsProvider {
-    LyricsProvider {
+use super::lrc::parse_lrc;
+use super::provider::{
+    CachePolicy, LicensePolicy, LyricsProvider, ProviderCapabilities, ProviderPolicy, ResolvedLyrics,
+};
+use super::{LyricsError, LyricsFormat, LyricsLine, LyricsQuery, LyricsText};
+
+pub(crate) fn lrclib_provider(enabled: bool) -> ProviderPolicy {
+    ProviderPolicy {
         name: "lrclib".into(),
         capabilities: ProviderCapabilities {
             supports_plain: true,
@@ -29,10 +17,7 @@ pub(crate) fn lrclib_provider(enabled: bool) -> LyricsProvider {
             search_by_metadata: true,
             search_by_external_id: true,
         },
-        // Permanent cache: expires_at absent (ADR-13, docs/LYRICS.md).
         cache_policy: CachePolicy::Permanent,
-        // T-03: display/cache/offline permitted for the private scenario;
-        // commercial use is not confirmed and requires a fresh legal check.
         license: LicensePolicy {
             allow_display: true,
             allow_cache: true,
@@ -43,135 +28,182 @@ pub(crate) fn lrclib_provider(enabled: bool) -> LyricsProvider {
     }
 }
 
-/// Build the LRCLIB metadata-search URL from a query (track_name/artist_name/
-/// album_name/duration). Pure function — fixture-testable, no network.
-pub(crate) fn search_url(query: &LyricsQuery) -> Result<Url, LyricsError> {
-    let mut url =
-        Url::parse("https://lrclib.net/api/search").map_err(|_| LyricsError::LyricsUnavailable)?;
-    url.query_pairs_mut()
-        .append_pair("track_name", &query.title);
-    url.query_pairs_mut()
-        .append_pair("artist_name", &query.artist);
-    if let Some(album) = query.album.as_ref() {
-        url.query_pairs_mut().append_pair("album_name", album);
-    }
-    if let Some(duration) = query.duration_ms {
-        // LRCLIB duration is in seconds; convert ms → s.
-        url.query_pairs_mut()
-            .append_pair("duration", &(duration / 1000).to_string());
-    }
-    Ok(url)
-}
-
-/// Build the LRCLIB external-ID URL (`/api/get/{id}`). Pure, fixture-testable.
-pub(crate) fn get_url(external_id: &str) -> Result<Url, LyricsError> {
-    let mut url =
-        Url::parse("https://lrclib.net/api/get").map_err(|_| LyricsError::LyricsUnavailable)?;
-    url.path_segments_mut()
-        .map_err(|_| LyricsError::LyricsUnavailable)?
-        .push(external_id);
-    Ok(url)
-}
-
-/// Map an LRCLIB JSON response body to `LyricsText`.
-///
-/// Prefer `syncLyrics` (LRC) over `plainLyrics` (Plain) per ADR-13. Parse the
-/// LRC via the existing parser; if the LRC is empty/unparseable, fall back to
-/// plain. No lyrics at all → `LyricsUnavailable` (empty response).
-pub(crate) fn map_response(body: &str) -> Result<LyricsText, LyricsError> {
-    let parsed: serde_json::Value =
-        serde_json::from_str(body).map_err(|_| LyricsError::LyricsUnavailable)?;
-    let sync = parsed.get("syncLyrics").and_then(|v| v.as_str());
-    let plain = parsed.get("plainLyrics").and_then(|v| v.as_str());
-
-    // LRC preferred (ADR-13, docs/LYRICS.md).
-    if let Some(sync) = sync {
-        if let Some(text) = parse_lrc(sync) {
-            return Ok(text);
-        }
-        // Empty/unparseable LRC → fall back to plain (docs/LYRICS.md).
-    }
-    if let Some(plain) = plain {
-        let lines: Vec<LyricsLine> = plain
-            .lines()
-            .map(|l| LyricsLine {
-                timestamp_ms: None,
-                text: l.trim().to_string(),
-            })
-            .collect();
-        if !lines.is_empty() {
-            return Ok(LyricsText {
-                format: LyricsFormat::Plain,
-                lines,
-                offset_ms: 0,
-            });
-        }
-    }
-    // No lyrics → empty response.
-    Err(LyricsError::LyricsUnavailable)
-}
-
-/// The LRCLIB adapter: resolves a query through the provider config, builds
-/// the URL, fetches the response, and maps it. Disabled gate → no requests.
-///
-/// `fetch` is injected so tests can supply fixture bodies without network.
 pub(crate) struct LrclibAdapter {
-    provider: LyricsProvider,
+    policy: ProviderPolicy,
 }
 
 impl LrclibAdapter {
     pub fn new(enabled: bool) -> Self {
         Self {
-            provider: lrclib_provider(enabled),
+            policy: lrclib_provider(enabled),
         }
     }
+}
 
-    /// Policy gate: disabled provider never fetches (docs/LYRICS.md).
-    pub fn can_fetch(&self) -> bool {
-        self.provider.can_fetch()
-    }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Track {
+    id: u64,
+    track_name: String,
+    artist_name: String,
+    album_name: String,
+    duration: f64,
+    #[serde(default)]
+    instrumental: bool,
+    plain_lyrics: Option<String>,
+    synced_lyrics: Option<String>,
+}
 
-    /// Resolve a query. Checks gate/license/capabilities, builds the URL,
-    /// calls the injected fetcher for the response body, and maps it.
-    /// Fixture-testable without network.
-    pub fn resolve<F>(&self, query: &LyricsQuery, fetch: F) -> Result<LyricsText, LyricsError>
-    where
-        F: FnOnce(&Url) -> Result<String, LyricsError>,
+fn normalized(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn validate_query(query: &LyricsQuery) -> Result<(), LyricsError> {
+    let valid = |value: &str| {
+        !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
+    };
+    if !valid(&query.title)
+        || !valid(&query.artist)
+        || query.album.as_deref().is_some_and(|value| !valid(value))
+        || query
+            .external_id
+            .as_deref()
+            .is_some_and(|id| id.parse::<u64>().ok().filter(|id| *id != 0).is_none())
+        || query.duration_ms.is_some_and(|duration| duration == 0)
     {
-        // Disabled gate → stable error, no network call.
-        if !self.provider.enabled {
-            return Err(LyricsError::LyricsProviderDisabled);
+        return Err(LyricsError::LyricsUnavailable);
+    }
+    // Metadata-only matching needs a duration. For non-original versions,
+    // insist on an explicit version marker, or a separately verified ID.
+    if query.external_id.is_none() {
+        if query.duration_ms.is_none() {
+            return Err(LyricsError::LyricsUnavailable);
         }
-        if !self.provider.license.allow_display {
-            return Err(LyricsError::LyricsLicenseDenied);
-        }
-        // External ID search takes precedence when declared.
-        if self.provider.capabilities.search_by_external_id {
-            if let Some(id) = query.external_id.as_ref() {
-                let url = get_url(id)?;
-                let body = fetch(&url)?;
-                return map_response(&body);
+        if let Some(kind) = query.version_kind.as_deref() {
+            if kind != "original"
+                && !normalized(&query.title).contains(&normalized(kind))
+                && !query
+                    .album
+                    .as_deref()
+                    .is_some_and(|album| normalized(album).contains(&normalized(kind)))
+            {
+                return Err(LyricsError::LyricsUnavailable);
             }
         }
-        if self.provider.capabilities.search_by_metadata {
-            let url = search_url(query)?;
-            let body = fetch(&url)?;
-            return map_response(&body);
+    }
+    Ok(())
+}
+
+impl LyricsProvider for LrclibAdapter {
+    fn policy(&self) -> &ProviderPolicy {
+        &self.policy
+    }
+
+    fn request_url(&self, query: &LyricsQuery) -> Result<Url, LyricsError> {
+        self.policy.check_query(query)?;
+        validate_query(query)?;
+        if let Some(id) = query.external_id.as_ref() {
+            let mut url = Url::parse("https://lrclib.net/api/get")
+                .map_err(|_| LyricsError::LyricsUnavailable)?;
+            url.path_segments_mut()
+                .map_err(|_| LyricsError::LyricsUnavailable)?
+                .push(id);
+            return Ok(url);
         }
-        Err(LyricsError::LyricsFormatUnsupported)
+        let mut url = Url::parse("https://lrclib.net/api/search")
+            .map_err(|_| LyricsError::LyricsUnavailable)?;
+        url.query_pairs_mut()
+            .append_pair("track_name", &query.title)
+            .append_pair("artist_name", &query.artist);
+        if let Some(album) = query.album.as_ref() {
+            url.query_pairs_mut().append_pair("album_name", album);
+        }
+        Ok(url)
     }
 
-    /// Offline cache validity under the provider license (permanent cache,
-    /// expires_at absent). Offline read is permitted only when the license
-    /// allows cache and offline (ADR-13, docs/LYRICS.md).
-    pub fn cache_is_valid(&self, expires_at: Option<u64>, now: u64) -> bool {
-        self.provider.cache_is_valid(expires_at, now)
+    fn decode(&self, query: &LyricsQuery, bytes: &[u8]) -> Result<ResolvedLyrics, LyricsError> {
+        self.policy.check_query(query)?;
+        validate_query(query)?;
+        let tracks: Vec<Track> = if query.external_id.is_some() {
+            vec![serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?]
+        } else {
+            serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?
+        };
+        let mut best: Option<(u64, LyricsText, Track)> = None;
+        let mut ambiguous = false;
+        for track in tracks {
+            let Some(distance) = match_distance(query, &track) else {
+                continue;
+            };
+            let Some(text) = track_text(&track) else {
+                continue;
+            };
+            match best.as_ref() {
+                None => best = Some((distance, text, track)),
+                Some((previous, old_text, _)) => {
+                    let rank = (distance, text.format != LyricsFormat::Lrc);
+                    let old_rank = (*previous, old_text.format != LyricsFormat::Lrc);
+                    if rank < old_rank {
+                        best = Some((distance, text, track));
+                        ambiguous = false;
+                    } else if rank == old_rank && text != *old_text {
+                        ambiguous = true;
+                    }
+                }
+            }
+        }
+        if ambiguous {
+            return Err(LyricsError::LyricsUnavailable);
+        }
+        let (_, text, track) = best.ok_or(LyricsError::LyricsUnavailable)?;
+        let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
+        Ok(ResolvedLyrics { text, original })
     }
+}
 
-    /// Whether cached text may be read offline (license-gated).
-    pub fn can_read_offline(&self) -> bool {
-        self.provider.can_read_offline()
+fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
+    if track.instrumental
+        || !track.duration.is_finite()
+        || track.duration <= 0.0
+        || track.duration > 86_400.0
+        || normalized(&track.track_name) != normalized(&query.title)
+        || normalized(&track.artist_name) != normalized(&query.artist)
+        || query
+            .album
+            .as_deref()
+            .is_some_and(|album| normalized(album) != normalized(&track.album_name))
+        || query
+            .external_id
+            .as_deref()
+            .is_some_and(|id| id.parse::<u64>().ok() != Some(track.id))
+    {
+        return None;
     }
+    let distance = query
+        .duration_ms
+        .map_or(0, |duration| duration.abs_diff((track.duration * 1000.0).round() as u64));
+    (distance <= 2_000).then_some(distance)
+}
+
+fn track_text(track: &Track) -> Option<LyricsText> {
+    if let Some(text) = track.synced_lyrics.as_deref().and_then(parse_lrc) {
+        return Some(text);
+    }
+    let plain = track.plain_lyrics.as_deref()?;
+    if plain.trim().is_empty() {
+        return None;
+    }
+    Some(LyricsText {
+        format: LyricsFormat::Plain,
+        lines: plain
+            .lines()
+            .map(|line| LyricsLine {
+                timestamp_ms: None,
+                text: line.to_owned(),
+            })
+            .collect(),
+        offset_ms: 0,
+    })
 }
 
 #[cfg(test)]

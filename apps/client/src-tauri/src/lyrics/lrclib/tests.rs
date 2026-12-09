@@ -1,203 +1,91 @@
 use super::*;
-use crate::lyrics::provider::{LicensePolicy, LyricsProvider};
-use crate::lyrics::{LyricsError, LyricsFormat, LyricsQuery};
+use serde_json::{json, Value};
 
-/// Fixture bodies mimic LRCLIB API JSON responses. Tests run on fixtures
-/// without network (docs/LYRICS.md, TESTING.md).
-
-#[test]
-fn success_fixture_maps_sync_lyrics_to_lrc() {
-    // Fixture: LRCLIB response with syncLyrics (LRC) and plainLyrics.
-    let body = serde_json::json!({
-        "syncLyrics": "[00:30.00]First line\n[02:30.50]Second line",
-        "plainLyrics": "First line\nSecond line",
-    })
-    .to_string();
-    let adapter = LrclibAdapter::new(true);
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: None,
-    };
-    // Fixture fetcher returns the body without network.
-    let fetch = |_: &Url| Ok(body.clone());
-    let text = adapter.resolve(&query, fetch).unwrap();
-    // LRC preferred over plain (ADR-13).
-    assert_eq!(text.format, LyricsFormat::Lrc);
-    assert_eq!(text.lines.len(), 2);
-    assert_eq!(text.lines[0].timestamp_ms, Some(30_000));
-    assert_eq!(text.lines[1].timestamp_ms, Some(150_500));
-}
-
-#[test]
-fn success_fixture_maps_plain_only_to_plain() {
-    // Fixture: response with plainLyrics only (no syncLyrics).
-    let body = serde_json::json!({
-        "plainLyrics": "Line A\nLine B",
-    })
-    .to_string();
-    let adapter = LrclibAdapter::new(true);
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: None,
-    };
-    let fetch = |_: &Url| Ok(body.clone());
-    let text = adapter.resolve(&query, fetch).unwrap();
-    assert_eq!(text.format, LyricsFormat::Plain);
-    assert_eq!(text.lines.len(), 2);
-    assert_eq!(text.lines[0].text, "Line A");
-    assert_eq!(text.lines[1].text, "Line B");
-}
-
-#[test]
-fn success_fixture_maps_external_id_to_lrc() {
-    // Fixture: external-ID path (get_url) with syncLyrics.
-    let body = serde_json::json!({
-        "syncLyrics": "[00:30.00]Only line",
-    })
-    .to_string();
-    let adapter = LrclibAdapter::new(true);
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: Some("ext-123".into()),
-    };
-    let fetch = |url: &Url| {
-        // Verify external-ID URL is built from the id.
-        assert_eq!(url.as_str(), "https://lrclib.net/api/get/ext-123");
-        Ok(body.clone())
-    };
-    let text = adapter.resolve(&query, fetch).unwrap();
-    assert_eq!(text.format, LyricsFormat::Lrc);
-    assert_eq!(text.lines.len(), 1);
-}
-
-#[test]
-fn empty_fixture_returns_lyrics_unavailable() {
-    // Fixture: response with no lyrics fields (empty).
-    let body = serde_json::json!({
-        "trackName": "Song",
-        "artistName": "Artist",
-    })
-    .to_string();
-    let adapter = LrclibAdapter::new(true);
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: None,
-    };
-    let fetch = |_: &Url| Ok(body.clone());
-    assert_eq!(
-        adapter.resolve(&query, fetch),
-        Err(LyricsError::LyricsUnavailable)
-    );
-}
-
-#[test]
-fn error_fixture_unparsable_json_returns_stable_error() {
-    // Fixture: invalid JSON → stable error, no network crash.
-    let body = "not a json".to_string();
-    let adapter = LrclibAdapter::new(true);
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: None,
-    };
-    let fetch = |_: &Url| Ok(body.clone());
-    assert_eq!(
-        adapter.resolve(&query, fetch),
-        Err(LyricsError::LyricsUnavailable)
-    );
-}
-
-#[test]
-fn disabled_gate_never_fetches() {
-    // Disabled adapter performs no network requests (docs/LYRICS.md).
-    let adapter = LrclibAdapter::new(false);
-    assert!(!adapter.can_fetch());
-    let query = LyricsQuery {
-        title: "Song".into(),
-        artist: "Artist".into(),
-        album: None,
-        duration_ms: None,
-        external_id: None,
-    };
-    // Fetcher must NOT be called — disabled gate short-circuits before fetch.
-    let mut fetch_called = false;
-    let fetch = |_: &Url| {
-        fetch_called = true;
-        Ok(String::new())
-    };
-    assert_eq!(
-        adapter.resolve(&query, fetch),
-        Err(LyricsError::LyricsProviderDisabled)
-    );
-    assert!(!fetch_called);
-}
-
-#[test]
-fn cache_denial_when_license_disallows_cache() {
-    // License disallows cache → offline read denied (ADR-13, docs/LYRICS.md).
-    let provider = lrclib_provider(true);
-    let denied = LyricsProvider {
-        name: provider.name.clone(),
-        capabilities: provider.capabilities.clone(),
-        cache_policy: provider.cache_policy.clone(),
-        license: LicensePolicy {
-            allow_display: true,
-            allow_cache: false,
-            allow_offline: true,
-            allow_commercial: false,
-        },
-        enabled: true,
-    };
-    assert!(!denied.can_read_offline());
-    // With cache allowed → offline read permitted.
-    let allowed = LyricsProvider {
-        name: provider.name.clone(),
-        capabilities: provider.capabilities.clone(),
-        cache_policy: provider.cache_policy.clone(),
-        license: LicensePolicy {
-            allow_display: true,
-            allow_cache: true,
-            allow_offline: true,
-            allow_commercial: false,
-        },
-        enabled: true,
-    };
-    assert!(allowed.can_read_offline());
-}
-
-#[test]
-fn permanent_cache_never_expires() {
-    // LRCLIB permanent cache: expires_at absent → always valid (ADR-13).
-    let adapter = LrclibAdapter::new(true);
-    assert!(adapter.cache_is_valid(None, 0));
-    assert!(adapter.cache_is_valid(None, u64::MAX));
-}
-
-#[test]
-fn search_url_builds_metadata_query() {
-    // Pure URL construction from metadata query (fixture-testable).
-    let query = LyricsQuery {
+fn query() -> LyricsQuery {
+    LyricsQuery {
         title: "Song".into(),
         artist: "Artist".into(),
         album: Some("Album".into()),
         duration_ms: Some(180_000),
         external_id: None,
-    };
-    let url = search_url(&query).unwrap();
-    // track_name/artist_name/album_name/duration (duration in seconds).
-    assert_eq!(url.as_str(), "https://lrclib.net/api/search?track_name=Song&artist_name=Artist&album_name=Album&duration=180");
+        version_kind: Some("original".into()),
+    }
+}
+
+fn fixture(id: u64, title: &str, duration: f64, synced: Option<&str>) -> Value {
+    json!({
+        "id": id, "trackName": title, "artistName": "Artist", "albumName": "Album",
+        "duration": duration, "instrumental": false, "plainLyrics": "First line",
+        "syncedLyrics": synced
+    })
+}
+
+#[test]
+fn search_decodes_array_and_rejects_wrong_metadata() {
+    let adapter = LrclibAdapter::new(true);
+    let response = json!([
+        fixture(1, "Song (live)", 180.0, Some("[00:01.00]Wrong")),
+        fixture(2, "Song", 190.0, Some("[00:01.00]Wrong length")),
+        fixture(3, "Song", 180.0, Some("[00:01.500]Correct"))
+    ]);
+    let result = adapter
+        .decode(&query(), response.to_string().as_bytes())
+        .unwrap();
+    assert_eq!(result.text.format, LyricsFormat::Lrc);
+    assert_eq!(result.text.lines[0].timestamp_ms, Some(1500));
+    assert_eq!(result.text.lines[0].text, "Correct");
+}
+
+#[test]
+fn external_id_requires_same_id_and_metadata_and_falls_back_to_plain() {
+    let adapter = LrclibAdapter::new(true);
+    let mut query = query();
+    query.external_id = Some("3".into());
+    let url = adapter.request_url(&query).unwrap();
+    assert_eq!(url.as_str(), "https://lrclib.net/api/get/3");
+    let body = fixture(3, "Song", 180.0, Some("not a marker")).to_string();
+    let result = adapter.decode(&query, body.as_bytes()).unwrap();
+    assert_eq!(result.text.format, LyricsFormat::Plain);
+    assert_eq!(result.text.lines[0].text, "First line");
+    assert!(adapter
+        .decode(&query, fixture(4, "Song", 180.0, None).to_string().as_bytes())
+        .is_err());
+}
+
+#[test]
+fn ambiguous_tracks_and_invalid_requests_are_not_accepted() {
+    let adapter = LrclibAdapter::new(true);
+    let body = json!([
+        fixture(1, "Song", 180.0, Some("[00:01.00]A")),
+        fixture(2, "Song", 180.0, Some("[00:01.00]B"))
+    ]);
+    assert!(adapter.decode(&query(), body.to_string().as_bytes()).is_err());
+    assert!(adapter.decode(&query(), b"[]").is_err());
+    assert!(adapter.decode(&query(), b"bad json").is_err());
+    let mut wrong = query();
+    wrong.version_kind = Some("live".into());
+    assert!(adapter.request_url(&wrong).is_err());
+    wrong.external_id = Some("../other".into());
+    assert!(adapter.request_url(&wrong).is_err());
+}
+
+#[test]
+fn disabled_gate_precedes_request_construction() {
+    let adapter = LrclibAdapter::new(false);
+    assert_eq!(
+        adapter.request_url(&query()),
+        Err(LyricsError::LyricsProviderDisabled)
+    );
+    let enabled = LrclibAdapter::new(true);
+    let url = enabled.request_url(&query()).unwrap();
+    assert_eq!(url.host_str(), Some("lrclib.net"));
+    assert_eq!(url.path(), "/api/search");
+    assert_eq!(
+        url.query_pairs().collect::<Vec<_>>(),
+        vec![
+            ("track_name".into(), "Song".into()),
+            ("artist_name".into(), "Artist".into()),
+            ("album_name".into(), "Album".into())
+        ]
+    );
 }

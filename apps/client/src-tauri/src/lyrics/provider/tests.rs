@@ -11,14 +11,15 @@ fn provider(
     cache: CachePolicy,
     license: LicensePolicy,
     enabled: bool,
-) -> LyricsProvider {
-    LyricsProvider {
+) -> ProviderPolicy {
+    ProviderPolicy {
         name: name.into(),
         capabilities: ProviderCapabilities {
             supports_plain,
             supports_lrc,
             search_by_metadata: search_metadata,
             search_by_external_id: search_external,
+        version_kind: None,
         },
         cache_policy: cache,
         license,
@@ -51,8 +52,9 @@ fn disabled_provider_never_fetches() {
         album: None,
         duration_ms: None,
         external_id: None,
+        version_kind: None,
     };
-    assert_eq!(p.resolve(&query), Err(LyricsError::LyricsProviderDisabled));
+    assert_eq!(p.check_query(&query), Err(LyricsError::LyricsProviderDisabled));
 }
 
 #[test]
@@ -78,8 +80,9 @@ fn license_denied_blocks_display() {
         album: None,
         duration_ms: None,
         external_id: None,
+        version_kind: None,
     };
-    assert_eq!(p.resolve(&query), Err(LyricsError::LyricsLicenseDenied));
+    assert_eq!(p.check_query(&query), Err(LyricsError::LyricsLicenseDenied));
 }
 
 #[test]
@@ -244,8 +247,8 @@ fn external_id_search_takes_precedence() {
         album: None,
         duration_ms: None,
         external_id: Some("ext-123".into()),
+        version_kind: None,
     };
-    // External ID declared → resolve uses external ID path (still unavailable
-    // without a real adapter; stable error).
-    assert_eq!(p.resolve(&query), Err(LyricsError::LyricsUnavailable));
+    // The policy admits an explicit ID; the adapter constructs the request.
+    assert_eq!(p.check_query(&query), Ok(()));
 }

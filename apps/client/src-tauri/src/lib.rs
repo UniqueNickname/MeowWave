@@ -46,6 +46,7 @@ pub fn run() {
     builder
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
+            app.manage(lyrics::service::LyricsService::new()?);
             #[cfg(windows)]
             app.manage(audio::AudioService::new()?);
             Ok(())

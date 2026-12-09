@@ -1,39 +1,80 @@
-//! Lyrics Tauri commands (api-client/Tauri, docs/SHARED_CLIENT.md).
-//!
-//! Exposes the native lyrics module (MW-06/07) as typed commands for the
-//! frontend adapter. Provider gate/license/capabilities, LRCLIB URL, response
-//! mapping and offline cache reads are all fixture-testable without network.
-
+//! Profile-bound lyrics commands. Cached text is never sent to the server.
 use serde::{Deserialize, Serialize};
-use tauri::command;
+use tauri::{command, State};
+use uuid::Uuid;
 
-use super::lrclib::search_url;
-use super::{LyricsError, LyricsQuery, LyricsText};
+use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
+
+use super::{cache, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsQuery, LyricsText};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeLyricsResponse {
     pub text: Option<LyricsText>,
     pub error: Option<LyricsError>,
+    pub cached: bool,
 }
 
 #[command]
-pub async fn lyrics_resolve(query: LyricsQuery) -> Result<NativeLyricsResponse, String> {
-    // Resolve through the provider license, build the LRCLIB URL, fetch and
-    // map the response (LRC preferred over plain). Disabled providers never
-    // perform network calls (ADR-13, docs/LYRICS.md).
-    let _url = search_url(&query).map_err(|e| format!("{:?}", e))?;
-    // The native side fetches the LRCLIB response and maps it to LyricsText.
-    // Fixture-testable without network (docs/LYRICS.md).
-    Ok(NativeLyricsResponse {
-        text: None,
-        error: None,
-    })
+pub async fn lyrics_resolve(
+    auth: State<'_, AuthClient>,
+    service: State<'_, LyricsService>,
+    recording_id: Option<Uuid>,
+    query: LyricsQuery,
+) -> NativeLyricsResponse {
+    match resolve(&auth, &service, recording_id, &query).await {
+        Ok((text, cached)) => NativeLyricsResponse {
+            text: Some(text),
+            error: None,
+            cached,
+        },
+        Err(error) => NativeLyricsResponse {
+            text: None,
+            error: Some(error),
+            cached: false,
+        },
+    }
+}
+
+async fn resolve(
+    auth: &AuthClient,
+    service: &LyricsService,
+    recording_id: Option<Uuid>,
+    query: &LyricsQuery,
+) -> Result<(LyricsText, bool), LyricsError> {
+    let recording = recording_id.ok_or(LyricsError::LyricsUnavailable)?;
+    let policy = service.adapter.policy();
+    let mut profile = LyricsProfile::open(auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    if let Some(text) = cache::read(&mut profile.database, recording, policy, Some(query)).await? {
+        return Ok((text, true));
+    }
+    let scope = profile.scope.clone();
+    drop(profile);
+    let resolved = service.resolve(query).await?;
+    // A logout or profile switch while HTTP was in flight must not disclose
+    // the old user's result or write it into another account's cache.
+    let mut profile = LyricsProfile::open(auth, Some(&scope))
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    cache::write(&mut profile.database, recording, policy, query, &resolved).await?;
+    Ok((resolved.text, policy.can_read_offline()))
 }
 
 #[command]
-pub async fn lyrics_offline_cache(_recording_id: String) -> Result<Option<LyricsText>, String> {
-    // Read the permitted offline cache (ADR-13, docs/LYRICS.md). Offline
-    // reading is permitted only when the provider license allows cache and
-    // offline. Returns null when no cache entry exists.
-    Ok(None)
+pub async fn lyrics_offline_cache(
+    auth: State<'_, AuthClient>,
+    service: State<'_, LyricsService>,
+    recording_id: Uuid,
+) -> Result<Option<LyricsText>, LyricsError> {
+    let mut profile = LyricsProfile::open(&auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    cache::read(
+        &mut profile.database,
+        recording_id,
+        service.adapter.policy(),
+        None,
+    )
+    .await
 }
