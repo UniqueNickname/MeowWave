@@ -1,0 +1,39 @@
+import type { components } from '@meowwave/api-client'
+import { invoke } from '@tauri-apps/api/core'
+
+export type StoragePolicy = components['schemas']['StoragePolicy']
+export type StorageQueue = components['schemas']['StorageQueue']
+export type StoragePairing = components['schemas']['StoragePairingCreated']
+export interface StorageOverview {
+  policy: StoragePolicy
+  nodes: components['schemas']['StorageNodeList']
+  queue: StorageQueue
+}
+
+export function readStorageOverview(): Promise<StorageOverview | null> {
+  return invoke('storage_admin_overview')
+}
+
+export function updateStoragePolicy(policy: StoragePolicy): Promise<StoragePolicy> {
+  return invoke('storage_admin_policy', { policy })
+}
+
+export function createStorageBatch(): Promise<components['schemas']['StorageBatchCreated']> {
+  return invoke('storage_admin_batch')
+}
+
+export function cancelStorageBatch(batchId: string): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_cancel', { batchId })
+}
+
+export function retryStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_retry', { jobId })
+}
+
+export function createStoragePairing(nodeId: string, storageEndpoint: string): Promise<StoragePairing> {
+  return invoke('storage_admin_pairing', { nodeId, storageEndpoint })
+}
+
+export function revokeStorageNode(nodeId: string): Promise<void> {
+  return invoke('storage_admin_revoke', { nodeId })
+}
