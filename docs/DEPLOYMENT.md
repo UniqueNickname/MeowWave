@@ -35,3 +35,7 @@ cargo run --locked -p meowwave-storage -- run D:/MeowWaveStorage 80000000000 500
 ```
 
 Токен не передавать аргументом; процесс `run` держит эксклюзивную блокировку корня. Не публиковать credential и SQLite/WAL; переносить их в защищённом backup. На Windows ограничить ACL корня, на Unix создать корень с mode 0700. Endpoint для раздачи не равен адресу центрального Server; HTTP-раздача пока отсутствует.
+
+STORAGE-06 (direct HTTP): отдельная команда `serve` слушает loopback; локально проверяет подпись Ed25519, scope/issuer/audience/expiry, затем live authorization Server перед каждым GET/HEAD. Только известный digest и локальный verified_bytes с повторной SHA-256 проверкой; размер до 40 MiB, поток 64 KiB, до 4 одновременных read, Range/If-Range/ETag/206/416. При отказе Server fail-closed; HTTPS завершается доверенным туннелем. Старые pairing без read_public_key требуют повторного pairing. Фактическая публикация, client fallback и новый CI ещё открыты.
+
+Для прямой раздачи после нового pairing: `cargo run --locked -p meowwave-storage -- serve D:/MeowWaveStorage 80000000000 5000000000 127.0.0.1:8788`. HTTPS endpoint Storage направляется на этот loopback порт. Не логировать Authorization и тела контрольных запросов. `run` остаётся heartbeat-only диагностикой.

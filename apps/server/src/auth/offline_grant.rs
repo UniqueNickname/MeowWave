@@ -86,10 +86,8 @@ impl OfflineGrant {
         }
         let (message, signature) = token.rsplit_once('.')?;
         let payload = message.strip_prefix("mw-storage-v1.")?;
-        let signature = ed25519_dalek::Signature::from_slice(
-            &URL_SAFE_NO_PAD.decode(signature).ok()?,
-        )
-        .ok()?;
+        let signature =
+            ed25519_dalek::Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).ok()?).ok()?;
         self.0
             .verifying_key()
             .verify_strict(message.as_bytes(), &signature)

@@ -72,7 +72,13 @@ fn verify(ticket: &str, credentials: &Credentials, digest: &str) -> Option<Claim
         .verify_strict(message.as_bytes(), &signature)
         .ok()?;
     let claims: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
-    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
+    let now = i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_millis(),
+    )
+    .ok()?;
     (claims.issuer == credentials.read_public_key
         && claims.scope == "audio:read"
         && claims.node_id == credentials.node_id
@@ -213,7 +219,9 @@ async fn read(
     let matches_if_range = headers
         .get(header::IF_RANGE)
         .is_none_or(|value| value.to_str().ok() == Some(etag.as_str()));
-    let (start, end, partial) = if let Some(value) = headers.get(header::RANGE).filter(|_| matches_if_range) {
+    let (start, end, partial) = if let Some(value) =
+        headers.get(header::RANGE).filter(|_| matches_if_range)
+    {
         if headers.get_all(header::RANGE).iter().count() != 1 {
             return invalid_range(size);
         }
@@ -248,7 +256,10 @@ async fn read(
     let output = response.headers_mut();
     output.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     output.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    output.insert(header::ETAG, HeaderValue::from_str(&etag).expect("digest ETag"));
+    output.insert(
+        header::ETAG,
+        HeaderValue::from_str(&etag).expect("digest ETag"),
+    );
     output.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_str(&claims.mime_type).expect("validated MIME"),

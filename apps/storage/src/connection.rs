@@ -59,8 +59,7 @@ pub(super) fn server_origin(value: &str) -> Result<Url> {
         || url.query().is_some()
         || url.fragment().is_some()
         || !(url.scheme() == "https"
-            || (url.scheme() == "http"
-                && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))))
+            || (url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))))
     {
         return Err("Server origin must be HTTPS or loopback HTTP".into());
     }
