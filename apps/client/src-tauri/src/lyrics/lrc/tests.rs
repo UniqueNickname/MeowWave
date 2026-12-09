@@ -134,3 +134,36 @@ fn current_line_with_no_markers_returns_none() {
     };
     assert!(current_line(&text, 50_000, 0).is_none());
 }
+
+#[test]
+fn fractional_seconds_sorting_and_unicode() {
+    let text = parse_lrc("[00:02.500]B\n[00:01.5]　A\n[00:01.50]C\n[00:01.500]D").unwrap();
+    assert_eq!(
+        text.lines
+            .iter()
+            .map(|line| (line.timestamp_ms, line.text.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(1500), "A"),
+            (Some(1500), "C"),
+            (Some(1500), "D"),
+            (Some(2500), "B")
+        ]
+    );
+}
+
+#[test]
+fn malformed_and_overflowing_markers_are_rejected() {
+    assert!(parse_lrc("[18446744073709551615:00]overflow").is_none());
+    assert!(parse_lrc("[00:60]invalid").is_none());
+    assert!(parse_lrc("[00:01.1234]invalid").is_none());
+}
+
+#[test]
+fn source_offset_delays_markers_and_user_offset_advances_position() {
+    let text = parse_lrc("[offset:500]\n[00:01.000]A").unwrap();
+    assert!(current_line(&text, 1499, 0).is_none());
+    assert_eq!(current_line(&text, 1500, 0).unwrap().text, "A");
+    assert_eq!(current_line(&text, 1000, 500).unwrap().text, "A");
+    assert!(current_line(&text, 0, i64::MIN).is_none());
+}

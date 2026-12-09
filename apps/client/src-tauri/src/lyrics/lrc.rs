@@ -41,6 +41,7 @@ pub(crate) fn parse_lrc(source: &str) -> Option<LyricsText> {
     if lines.is_empty() {
         return None;
     }
+    lines.sort_by_key(|line| line.timestamp_ms);
     Some(LyricsText {
         format: LyricsFormat::Lrc,
         lines,
@@ -57,12 +58,16 @@ pub(crate) fn current_line(
     position_ms: u64,
     user_offset_ms: i64,
 ) -> Option<&LyricsLine> {
-    let effective = position_ms.checked_add_signed(user_offset_ms).unwrap_or(0);
+    let effective =
+        i128::from(position_ms) + i128::from(user_offset_ms) - i128::from(text.offset_ms);
     // Last marker ≤ effective position; equal timestamps keep original order.
     text.lines
         .iter()
         .rev()
-        .find(|line| line.timestamp_ms.map(|ts| ts <= effective).unwrap_or(false))
+        .find(|line| {
+            line.timestamp_ms
+                .is_some_and(|ts| i128::from(ts) <= effective)
+        })
 }
 
 fn parse_offset_tag(line: &str) -> Option<i64> {
@@ -85,7 +90,9 @@ fn parse_offset_value(value: &str) -> Option<i64> {
     }
     let sign = if value.starts_with('-') { -1 } else { 1 };
     let body = value.trim_start_matches('-').trim_start_matches('+');
-    parse_timestamp_ms(body).map(|ms| sign * ms as i64)
+    parse_timestamp_ms(body)
+        .and_then(|ms| i64::try_from(ms).ok())
+        .and_then(|ms| ms.checked_mul(sign))
 }
 
 fn parse_milliseconds(value: &str) -> Option<i64> {
@@ -115,7 +122,7 @@ fn parse_timestamped(line: &str) -> (Vec<u64>, String) {
                 while cursor < line.len() {
                     let ch = line[cursor..].chars().next().unwrap();
                     if ch.is_whitespace() {
-                        cursor += 1;
+                        cursor += ch.len_utf8();
                     } else {
                         break;
                     }
@@ -130,27 +137,24 @@ fn parse_timestamped(line: &str) -> (Vec<u64>, String) {
 }
 
 fn parse_timestamp_ms(marker: &str) -> Option<u64> {
-    // mm:ss.cc → milliseconds. Also accepts mm:ss without centiseconds.
-    let (minutes, seconds, centis) = parse_parts(marker)?;
-    Some(minutes * 60_000 + seconds * 1_000 + centis * 10)
-}
-
-fn parse_parts(marker: &str) -> Option<(u64, u64, u64)> {
-    // mm:ss.cc or mm:ss
-    if let Some(colon) = marker.find(':') {
-        let minutes = marker[..colon].parse::<u64>().ok()?;
-        let rest = &marker[colon + 1..];
-        if let Some(dot) = rest.find('.') {
-            let seconds = rest[..dot].parse::<u64>().ok()?;
-            let centis = rest[dot + 1..].parse::<u64>().ok()?;
-            Some((minutes, seconds, centis))
-        } else {
-            let seconds = rest.parse::<u64>().ok()?;
-            Some((minutes, seconds, 0))
-        }
-    } else {
-        None
+    let (minutes, rest) = marker.split_once(':')?;
+    let minutes = minutes.parse::<u64>().ok()?;
+    let (seconds, fraction) = rest.split_once('.').unwrap_or((rest, ""));
+    let seconds = seconds.parse::<u64>().ok()?;
+    if seconds >= 60 {
+        return None;
     }
+    let millis = match fraction.len() {
+        0 if !rest.contains('.') => 0,
+        1..=3 if fraction.bytes().all(|byte| byte.is_ascii_digit()) => {
+            fraction.parse::<u64>().ok()? * 10_u64.pow(3 - fraction.len() as u32)
+        }
+        _ => return None,
+    };
+    minutes
+        .checked_mul(60_000)?
+        .checked_add(seconds * 1_000)?
+        .checked_add(millis)
 }
 
 #[cfg(test)]
