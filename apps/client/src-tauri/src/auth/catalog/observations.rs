@@ -1,5 +1,6 @@
 //! Publish source observations after successful native audio open, never during search.
 use serde_json::json;
+use sqlx::Connection;
 use uuid::Uuid;
 
 mod actions;
@@ -92,7 +93,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
         return Ok(());
     }
     let mut db = open_database(&path).await?;
-    actions::reconcile_likes(&mut db, session.device).await?;
+    let _ = actions::reconcile_likes(&mut db, session.device).await;
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT operation_id, payload FROM provider_observations
          WHERE device_id = ? AND recording_id IS NULL AND next_attempt_at <= unixepoch()
@@ -118,13 +119,41 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
         .await;
     match reply {
         Ok(recording) => {
+            let mut tx = db
+                .begin_with("BEGIN IMMEDIATE")
+                .await
+                .map_err(storage_error)?;
             sqlx::query("UPDATE provider_observations SET recording_id = ? WHERE operation_id = ?")
                 .bind(recording.id.to_string())
                 .bind(&operation)
-                .execute(&mut db)
+                .execute(&mut *tx)
                 .await
                 .map_err(storage_error)?;
-            Ok(())
+            sqlx::query(
+                "INSERT INTO playback_journal (event_id,attempt_id,device_id,seq,payload,wall_at)
+                 SELECT e.event_id,e.attempt_id,e.device_id,e.seq,
+                        json_set(e.payload,'$.recording_id',p.recording_id),e.wall_at
+                 FROM pending_source_events e JOIN provider_observations p
+                   ON (p.device_id,p.provider,p.external_key)=(e.device_id,e.provider,e.external_key)
+                 WHERE p.operation_id=? ORDER BY e.wall_at,e.attempt_id,e.seq
+                 ON CONFLICT(event_id) DO NOTHING",
+            )
+            .bind(&operation)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage_error)?;
+            sqlx::query(
+                "DELETE FROM pending_source_events WHERE EXISTS (
+                    SELECT 1 FROM provider_observations p WHERE p.operation_id=?
+                    AND (p.device_id,p.provider,p.external_key)=
+                        (pending_source_events.device_id,pending_source_events.provider,pending_source_events.external_key)
+                 )",
+            )
+            .bind(&operation)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage_error)?;
+            tx.commit().await.map_err(storage_error)
         }
         Err(error) => {
             sqlx::query(

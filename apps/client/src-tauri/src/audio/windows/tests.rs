@@ -64,6 +64,7 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             path: directory.path().join("profile.sqlite"),
             device: Uuid::new_v4(),
             recording: Uuid::new_v4(),
+            source: None,
         };
         let mut database = crate::auth::sync_snapshot::open_database(&target.path)
             .await

@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- LIB-02: Windows временное воспроизведение ведёт source-scoped listening journal; до canonical ID события остаются в `pending_source_events`, после публикации источник и события переводятся в обычный journal/outbox атомарно. Ошибка локального кэша не блокирует запуск внешнего звука. CI и сквозная проверка ещё не подтверждены.
+
 - UI-01: MusicBrainz metadata candidates параллельно с локальным и аудио поиском; кандидат явно отделён от проверенного playable recording, release импортируется сервером по MBID и открывается в каталоге. Отмена устаревшего UI, partial failure, RU/EN. Полный внешний artist search и живые проверки ещё открыты.
 
 - LIB-02: прямые like/download для provisional внешнего результата без формы; durable intents на профиле, публикация source observation и отложенный like после появления canonical в sync; ручной download worker повторяет по стабильному descriptor. Windows; история provisional playback и проверка CI ещё открыты.

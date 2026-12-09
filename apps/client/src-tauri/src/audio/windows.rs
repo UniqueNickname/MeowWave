@@ -35,9 +35,7 @@ use super::{
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
 use crate::auth::{
-    catalog::external::{
-        hold_profile_scope, profile_scope, resolve_source, ProfileScope, SourceInput,
-    },
+    catalog::external::resolve_source,
     local_audio::LocalAudioProfile,
     AuthClient,
 };
@@ -196,6 +194,7 @@ pub(super) async fn open(
                         path: profile.path.clone(),
                         device: profile.device,
                         recording,
+                        source: None,
                     },
                     autoplay: false,
                 })
@@ -206,6 +205,7 @@ pub(super) async fn open(
                 path: profile.path.clone(),
                 device: profile.device,
                 recording,
+                source: None,
             };
             match service
                 .request(Request::Open {
@@ -240,6 +240,7 @@ pub(super) async fn open(
                     path: profile.path.clone(),
                     device: profile.device,
                     recording,
+                    source: None,
                 }),
             })
             .await?;
@@ -255,51 +256,6 @@ pub(super) async fn open(
             target: None,
         })
         .await
-}
-
-pub(super) async fn open_external(
-    service: &AudioService,
-    auth: &AuthClient,
-    provider: crate::music::MusicProvider,
-    external_id: String,
-    title: String,
-) -> Result<Option<AudioSnapshot>, AudioError> {
-    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
-    {
-        return Err(AudioError::ExternalAudioUnavailable);
-    }
-    let scope = profile_scope(auth)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    let result = open_provider_audio(
-        service,
-        auth,
-        SourceInput {
-            provider,
-            external_key: external_id.clone(),
-        },
-        title.clone(),
-        scope.clone(),
-        None,
-    )
-    .await;
-    if let Some(snapshot) = result
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .filter(|snapshot| snapshot.error.is_none())
-    {
-        let _ = crate::auth::catalog::observations::enqueue(
-            auth,
-            &scope,
-            provider,
-            &external_id,
-            &title,
-            snapshot.duration_ms,
-        )
-        .await;
-    }
-    result
 }
 
 pub(super) async fn open_managed(
@@ -328,6 +284,7 @@ pub(super) async fn open_managed(
                 path: profile.path.clone(),
                 device: profile.device,
                 recording,
+                source: None,
             },
             autoplay: true,
         })
@@ -358,6 +315,7 @@ pub(super) async fn open_catalog_source(
                         path: profile.path.clone(),
                         device: profile.device,
                         recording,
+                        source: None,
                     },
                     autoplay: true,
                 })
@@ -377,65 +335,6 @@ pub(super) async fn open_catalog_source(
         Some(resolved.recording),
     )
     .await
-}
-
-async fn open_provider_audio(
-    service: &AudioService,
-    auth: &AuthClient,
-    source: SourceInput,
-    title: String,
-    scope: ProfileScope,
-    recording: Option<Uuid>,
-) -> Result<Option<AudioSnapshot>, AudioError> {
-    use crate::music::MusicError;
-
-    let _picker = service
-        .picker
-        .try_lock()
-        .map_err(|_| AudioError::AudioUnavailable)?;
-    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
-        return Err(AudioError::AudioUnavailable);
-    };
-    if profile_scope(auth)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?
-        != scope
-    {
-        return Err(AudioError::AudioProfileUnavailable);
-    }
-    let audio =
-        tauri::async_runtime::spawn_blocking(move || source.provider.prepare(&source.external_key))
-            .await
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?
-            .map_err(|error| match error {
-                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-                _ => AudioError::ExternalAudioUnavailable,
-            })?;
-    let _lease = hold_profile_scope(auth, &scope)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    let target = if let Some(recording) = recording {
-        // Catalogue playback records listening history; temporary discovery
-        // playback has no recording ID and does not need a database at all.
-        crate::auth::sync_snapshot::open_database(&scope.path)
-            .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        Some(Target {
-            path: scope.path,
-            device: scope.device,
-            recording,
-        })
-    } else {
-        None
-    };
-    service
-        .request(Request::OpenExternal {
-            audio,
-            title,
-            generation,
-            target,
-        })
-        .await
 }
 
 async fn select_file(window: WebviewWindow) -> Result<Option<Vec<u16>>, AudioError> {
@@ -487,5 +386,8 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 mod tests;
 
 mod engine;
+mod provider;
+pub(super) use provider::open_external;
+use provider::open_provider_audio;
 mod maintenance;
 use engine::Engine;
