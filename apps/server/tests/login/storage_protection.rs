@@ -81,15 +81,20 @@ async fn respects_all_protection_reasons_and_invalidates_stale_evidence() {
         .execute(&database)
         .await
         .unwrap();
-    assert_eq!(evidence(&router, token, id).await["items"][0]["protected"], false);
+    assert_eq!(
+        evidence(&router, token, id).await["items"][0]["protected"],
+        false
+    );
 
     let group = Uuid::new_v4().to_string();
     let release = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO release_groups VALUES (?, 'Album', 'album', 'album', NULL, 'unknown', 1)")
-        .bind(&group)
-        .execute(&database)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO release_groups VALUES (?, 'Album', 'album', 'album', NULL, 'unknown', 1)",
+    )
+    .bind(&group)
+    .execute(&database)
+    .await
+    .unwrap();
     sqlx::query("INSERT INTO releases VALUES (?, ?, 'Album', NULL, 'unknown', NULL, NULL, 1)")
         .bind(&release)
         .bind(&group)

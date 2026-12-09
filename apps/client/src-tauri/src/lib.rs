@@ -65,7 +65,7 @@ pub fn run() {
                         let downloads = handle.state::<downloads::DownloadService>();
                         if let Some(_lease) = downloads.maintenance_guard() {
                             let _ = audio.maintain(&auth).await;
-                        }
+                        };
                     }
                 });
             }

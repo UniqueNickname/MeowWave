@@ -129,10 +129,7 @@ async fn manual_paths(database: &mut SqliteConnection) -> Result<Vec<PathBuf>, A
         .collect())
 }
 
-pub(crate) async fn sweep(
-    auth: &AuthClient,
-    loaded_path: Option<&[u16]>,
-) -> Result<(), AudioError> {
+pub(crate) async fn sweep(auth: &AuthClient, loaded_path: Option<&[u16]>) -> Result<(), AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let directory = profile.managed_directory()?;
     if !safe_directory(&directory) {
@@ -331,15 +328,9 @@ mod tests {
             local_observed_at_ms: RETENTION_MS - 3_600_000,
         };
         let now = RETENTION_MS + 1_000;
-        assert_eq!(
-            unprotected_since(Some(&old), "epoch/1/2", now, now),
-            1_000
-        );
+        assert_eq!(unprotected_since(Some(&old), "epoch/1/2", now, now), 1_000);
         assert_eq!(now - 1_000, RETENTION_MS);
-        assert_eq!(
-            unprotected_since(Some(&old), "epoch/2/2", now, now),
-            now
-        );
+        assert_eq!(unprotected_since(Some(&old), "epoch/2/2", now, now), now);
         assert_eq!(
             unprotected_since(Some(&old), "epoch/1/2", now, 100),
             now
