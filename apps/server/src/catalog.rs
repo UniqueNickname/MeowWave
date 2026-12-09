@@ -119,6 +119,7 @@ pub(crate) fn router(
     });
     enrichment::start(&catalog);
     Router::new()
+        .route("/v1/catalog/recordings/{recording_id}/artwork", get(artwork::recording_artwork))
         .route(
             "/v1/catalog/releases/{release_id}/artwork",
             get(artwork::get_artwork),

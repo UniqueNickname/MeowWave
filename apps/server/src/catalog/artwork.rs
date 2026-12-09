@@ -358,32 +358,59 @@ pub(super) async fn get_artwork(
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
-    local_peer(peer)?;
     let Path(release) = path.map_err(|_| AuthFailure::Validation)?;
-    let id = release.to_string();
-    let mut tx = catalog.database.begin().await?;
-    let account = require_active(&mut *tx, &headers).await?;
-    tx.commit().await?;
-    catalog
-        .metadata_attempts
-        .lock()
-        .map_err(|_| AuthFailure::Unavailable)?
-        .consume(account.user_id, 10, Duration::from_secs(60))
-        .map_err(AuthFailure::RateLimited)?;
-    let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let (release_mbid, group_mbid) = source(&catalog, &id).await?;
-    let (old, fresh) = cached(&catalog, service, &id).await?;
-    if fresh {
-        return Ok(response(old, &headers));
+    let account = authorize(&catalog, peer, &headers).await?;
+    serve_artwork(&catalog, &headers, &release.to_string(), &account).await
+}
+
+pub(super) async fn recording_artwork(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(recording) = path.map_err(|_| AuthFailure::Validation)?;
+    let account = authorize(&catalog, peer, &headers).await?;
+    let release: Option<String> = sqlx::query_scalar(
+        "WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT r.merged_to FROM recordings r
+            JOIN chain ON chain.id=r.id WHERE r.merged_to IS NOT NULL)
+         SELECT rel.id FROM release_tracks rt JOIN releases rel ON rel.id=rt.release_id
+         JOIN release_groups g ON g.id=rel.group_id
+         WHERE rt.recording_id IN (SELECT id FROM chain)
+         ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
+            rel.release_date IS NULL, rel.release_date, rel.id LIMIT 1",
+    ).bind(recording.to_string()).fetch_optional(&catalog.database).await?;
+    match release {
+        Some(id) => serve_artwork(&catalog, &headers, &id, &account).await,
+        None => Ok(response(None,&headers)),
     }
+}
+
+async fn authorize(catalog: &Catalog, peer: SocketAddr, headers: &HeaderMap) -> Result<String,AuthFailure> {
+    local_peer(peer)?;
+    let mut tx = catalog.database.begin().await?;
+    let account = require_active(&mut *tx,headers).await?;
+    tx.commit().await?;
+    Ok(account.user_id)
+}
+
+async fn serve_artwork(catalog: &Catalog, headers: &HeaderMap, id: &str, account: &str) -> Result<Response,AuthFailure> {
+    let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let (release_mbid, group_mbid) = source(catalog, id).await?;
+    let (old, fresh) = cached(catalog, service, id).await?;
+    if fresh {
+        return Ok(response(old, headers));
+    }
+    catalog.metadata_attempts.lock().map_err(|_|AuthFailure::Unavailable)?
+        .consume(account.to_owned(),10,Duration::from_secs(60)).map_err(AuthFailure::RateLimited)?;
     // One upstream image operation at a time; callers can keep a placeholder.
     let mut next = service
         .next
         .try_lock()
         .map_err(|_| AuthFailure::RateLimited(1))?;
-    let (old_after_lock, fresh) = cached(&catalog, service, &id).await?;
+    let (old_after_lock, fresh) = cached(catalog, service, id).await?;
     if fresh {
-        return Ok(response(old_after_lock, &headers));
+        return Ok(response(old_after_lock, headers));
     }
     let old = old_after_lock.or(old);
     for (kind, mbid) in [("release", release_mbid), ("release-group", group_mbid)] {
@@ -392,53 +419,20 @@ pub(super) async fn get_artwork(
         };
         match service.fetch(kind, mbid, &mut next).await {
             Ok(Some(image)) => {
-                store(&catalog, service, &id, Some((&image, kind, mbid))).await?;
-                return Ok(response(Some(image), &headers));
+                store(catalog, service, id, Some((&image, kind, mbid))).await?;
+                return Ok(response(Some(image), headers));
             }
             Ok(None) => {}
             Err(error) => {
                 return old
-                    .map(|image| response(Some(image), &headers))
+                    .map(|image| response(Some(image), headers))
                     .ok_or(error)
             }
         }
     }
-    store(&catalog, service, &id, None).await?;
-    Ok(response(None, &headers))
+    store(catalog, service, id, None).await?;
+    Ok(response(None, headers))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn validates_image_and_deduplicates_by_digest() {
-        let source = image::DynamicImage::new_rgb8(500, 500);
-        let mut bytes = Cursor::new(Vec::new());
-        source.write_to(&mut bytes, ImageFormat::Png).unwrap();
-        let image = thumbnail(bytes.into_inner()).unwrap();
-        assert_eq!(image::load_from_memory(&image.bytes).unwrap().width(), 256);
-        assert!(thumbnail(b"<html>bad</html>".to_vec()).is_err());
-        let dir = tempfile::tempdir().unwrap();
-        write_image(dir.path(), &image).unwrap();
-        write_image(dir.path(), &image).unwrap();
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-        assert!(read_image(dir.path(), &image.digest).is_some());
-        assert!(read_image(dir.path(), "../bad").is_none());
-    }
-
-    #[test]
-    fn rejects_untrusted_redirects() {
-        assert!(trusted_redirect(
-            &reqwest::Url::parse("https://ia123.us.archive.org/test").unwrap()
-        ));
-        for url in [
-            "http://archive.org/a",
-            "https://archive.org.evil.invalid/a",
-            "https://127.0.0.1/a",
-            "https://user@archive.org/a",
-        ] {
-            assert!(!trusted_redirect(&reqwest::Url::parse(url).unwrap()));
-        }
-    }
-}
+mod tests;
