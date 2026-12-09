@@ -115,7 +115,8 @@ pub(crate) async fn resolve_source(
         .request_json(state, &path, 128 * 1024, |url| state.http.get(url))
         .await?;
     Ok(page.items.into_iter().find_map(|source| {
-        if source.provider != "youtube"
+        let provider = MusicProvider::from_name(&source.provider)?;
+        if !provider.valid_id(&source.external_key)
             || source.entitlement != "user_permission_required"
             || source.availability == "unavailable"
             || !matches!(source.capability.as_str(), "both" | "download")
@@ -127,7 +128,7 @@ pub(crate) async fn resolve_source(
             title: track.title.clone(),
             duration_ms: track.duration_ms,
             source: SourceInput {
-                provider: MusicProvider::Youtube,
+                provider,
                 external_key: source.external_key,
             },
             scope: scope.clone(),
@@ -153,18 +154,11 @@ pub(crate) async fn lookup_music_sources(
     external_keys: Vec<String>,
 ) -> Result<Vec<SourceMatch>, AuthError> {
     if !(1..=50).contains(&external_keys.len())
-        || external_keys.iter().any(|key| {
-            key.len() != 11
-                || !key
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        })
+        || external_keys.iter().any(|key| !provider.valid_id(key))
     {
         return Err(AuthError::ValidationFailed);
     }
-    let provider = match provider {
-        MusicProvider::Youtube => "youtube",
-    };
+    let provider = provider.as_str();
     let keys = external_keys.join(",");
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;

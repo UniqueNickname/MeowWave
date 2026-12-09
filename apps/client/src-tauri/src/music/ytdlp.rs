@@ -28,13 +28,6 @@ struct Entry {
     live_status: Option<String>,
 }
 
-fn valid_id(id: &str) -> bool {
-    id.len() == 11
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-}
-
 fn clean_label(value: Option<String>, max: usize) -> Option<String> {
     let value: String = value?
         .trim()
@@ -45,7 +38,10 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
     (!value.trim().is_empty()).then_some(value)
 }
 
-fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
+fn parse_results(
+    provider: MusicProvider,
+    bytes: &[u8],
+) -> Result<Vec<ExternalTrack>, MusicError> {
     let response: SearchResponse =
         serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
     let mut seen = std::collections::HashSet::new();
@@ -54,7 +50,17 @@ fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
         .into_iter()
         .flatten()
         .filter_map(|entry| {
-            let id = entry.id.filter(|id| valid_id(id))?;
+            let id = entry.id?;
+            let id = if provider == MusicProvider::Soundcloud {
+                id.strip_prefix("soundcloud:tracks:")
+                    .unwrap_or(&id)
+                    .to_owned()
+            } else {
+                id
+            };
+            if !provider.valid_id(&id) {
+                return None;
+            }
             let title = clean_label(entry.title, 300)?;
             let seconds = entry.duration?;
             if !seconds.is_finite()
@@ -68,7 +74,7 @@ fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
                 return None;
             }
             Some(ExternalTrack {
-                provider: MusicProvider::Youtube,
+                provider,
                 external_id: id,
                 title,
                 channel: clean_label(entry.channel.or(entry.uploader), 128),
@@ -174,6 +180,7 @@ fn run(
 fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
     match provider {
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
+        MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::YoutubeMusic => {
             let mut url = reqwest::Url::parse("https://music.youtube.com/search")
                 .map_err(|_| MusicError::ProviderFailed)?;
@@ -200,17 +207,18 @@ pub(super) fn search(
         &target,
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), || true)?;
-    parse_results(&bytes)
+    parse_results(provider.source(), &bytes)
 }
 
 #[cfg(windows)]
 pub(super) fn prepare(
+    provider: MusicProvider,
     id: &str,
     root: Option<&std::path::Path>,
     progress: impl Fn(u64) -> bool,
 ) -> Result<super::PreparedAudio, MusicError> {
     const FILE_LIMIT: u64 = 40 * 1024 * 1024;
-    if !valid_id(id) {
+    if !provider.valid_id(id) {
         return Err(MusicError::InvalidQuery);
     }
     let mut builder = tempfile::Builder::new();
@@ -222,10 +230,21 @@ pub(super) fn prepare(
     .map_err(|_| MusicError::ProviderFailed)?;
     let path = directory.path().join("audio.m4a");
     let mut command = command();
+    let (target, format) = match provider {
+        MusicProvider::Youtube => (
+            format!("https://www.youtube.com/watch?v={id}"),
+            "bestaudio[ext=m4a][protocol=https]",
+        ),
+        MusicProvider::Soundcloud => (
+            format!("https://api.soundcloud.com/tracks/{id}"),
+            "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
+        ),
+    };
     command.args([
         "--no-playlist",
+        "--abort-on-unavailable-fragments",
         "--format",
-        "bestaudio[ext=m4a][protocol=https]",
+        format,
         "--max-filesize",
         "40M",
         "--match-filters",
@@ -234,7 +253,7 @@ pub(super) fn prepare(
         "--output",
     ]);
     command.arg(directory.path().join("audio.%(ext)s"));
-    command.args(["--", &format!("https://www.youtube.com/watch?v={id}")]);
+    command.args(["--", &target]);
     run(&mut command, Duration::from_secs(120), || {
         std::fs::read_dir(directory.path()).is_ok_and(|entries| {
             entries
@@ -281,19 +300,37 @@ mod tests {
             {"id":"0123456789A","title":"Too long","duration":1201},
             {"id":"0123456789B","title":"Other","uploader":"Uploader","duration":60}
         ]}"#;
-        let results = parse_results(bytes).unwrap();
+        let results = parse_results(MusicProvider::Youtube, bytes).unwrap();
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].external_id, "abcdefghijk");
         assert_eq!(results[0].duration_ms, Some(180_500));
         assert_eq!(results[1].channel.as_deref(), Some("Uploader"));
-        assert!(!valid_id("--help"));
-        assert!(!valid_id("https://x.y"));
+        assert!(!MusicProvider::Youtube.valid_id("--help"));
+        assert!(!MusicProvider::Youtube.valid_id("https://x.y"));
+    }
+
+    #[test]
+    fn soundcloud_search_preserves_numeric_track_identity() {
+        let target = search_target(MusicSearchProvider::Soundcloud, "Artist Song").unwrap();
+        assert_eq!(target, "scsearch10:Artist Song");
+        let bytes = br#"{"entries":[
+            {"id":"12345678901","title":"Song","uploader":"Artist","duration":180.5},
+            {"id":"soundcloud:tracks:12345678901","title":"Duplicate","duration":180},
+            {"id":"0123","title":"Invalid","duration":180},
+            {"id":"https://example.test","title":"Invalid","duration":180}
+        ]}"#;
+        let tracks = parse_results(MusicProvider::Soundcloud, bytes).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].provider, MusicProvider::Soundcloud);
+        assert_eq!(tracks[0].external_id, "12345678901");
+        assert_eq!(tracks[0].duration_ms, Some(180_500));
+        assert!(!MusicProvider::Soundcloud.valid_id("12a"));
     }
 
     #[test]
     fn malformed_provider_response_is_not_an_empty_success() {
         assert!(matches!(
-            parse_results(b"not json"),
+            parse_results(MusicProvider::Youtube, b"not json"),
             Err(MusicError::ProviderFailed)
         ));
     }
