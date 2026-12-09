@@ -62,7 +62,10 @@ pub(crate) async fn request_external_action(
     tx.commit().await.map_err(storage_error)
 }
 
-pub(super) async fn reconcile_likes(db: &mut SqliteConnection, device: Uuid) -> Result<(), AuthError> {
+pub(super) async fn reconcile_likes(
+    db: &mut SqliteConnection,
+    device: Uuid,
+) -> Result<(), AuthError> {
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT recording_id,like_op FROM provider_observations p
          WHERE device_id=? AND like_op IS NOT NULL

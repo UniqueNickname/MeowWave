@@ -1,6 +1,8 @@
 use super::*;
 use crate::audio::journal::SourceRef;
-use crate::auth::catalog::external::{hold_profile_scope, profile_scope, ProfileScope, SourceInput};
+use crate::auth::catalog::external::{
+    hold_profile_scope, profile_scope, ProfileScope, SourceInput,
+};
 
 pub(in crate::audio) async fn open_external(
     service: &AudioService,

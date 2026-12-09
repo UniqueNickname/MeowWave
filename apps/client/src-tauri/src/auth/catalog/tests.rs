@@ -106,7 +106,8 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
             projection[0].clone()
         ]))
         .unwrap();
-        attach_local_info(&mut database, state.session.lock().await.as_ref().unwrap().device, &mut repeated)
+        let device = state.session.lock().await.as_ref().unwrap().device;
+        attach_local_info(&mut database, device, &mut repeated)
             .await
             .unwrap();
         let repeated = serde_json::to_value(repeated).unwrap();

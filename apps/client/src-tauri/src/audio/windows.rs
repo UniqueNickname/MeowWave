@@ -384,6 +384,6 @@ mod tests;
 mod engine;
 mod maintenance;
 mod provider;
+use engine::Engine;
 pub(super) use provider::open_external;
 use provider::open_provider_audio;
-use engine::Engine;
