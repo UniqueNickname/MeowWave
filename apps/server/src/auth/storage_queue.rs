@@ -108,10 +108,7 @@ async fn gate(
     Ok(gate)
 }
 
-async fn expire_leases(
-    tx: &mut Transaction<'_, Sqlite>,
-    now: i64,
-) -> Result<(), AuthFailure> {
+async fn expire_leases(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(), AuthFailure> {
     // Recovery includes revoked nodes and replaced credentials, not just timeouts.
     sqlx::query(
         "UPDATE storage_jobs SET
@@ -148,11 +145,10 @@ async fn claim(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
     expire_leases(&mut tx, now).await?;
-    let running: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM storage_jobs WHERE status = 'running'",
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    let running: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'running'")
+            .fetch_one(&mut *tx)
+            .await?;
     let job: Option<Job> = if running >= gate.max_concurrent_jobs {
         None
     } else {
@@ -229,10 +225,7 @@ async fn renew(
     .await?
     .ok_or(AuthFailure::SyncConflict)?;
     tx.commit().await?;
-    Ok(respond(
-        StatusCode::OK,
-        Some(json!({"lease_until": lease})),
-    ))
+    Ok(respond(StatusCode::OK, Some(json!({"lease_until": lease}))))
 }
 
 #[derive(Deserialize)]

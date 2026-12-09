@@ -49,7 +49,12 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     let path = "/v1/storage/jobs/claim";
     let mut input = json!({"generation": 1, "policy_revision": 1, "kind": "resolve"});
     let (status, body) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -60,26 +65,46 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
         .await
         .unwrap();
     let (status, _) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     input["policy_revision"] = json!(2);
     let (status, first) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let id = first["job"]["id"].as_str().unwrap();
     assert_eq!(first["job"]["fence"], 1);
     let (_, second) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert!(second["job"].is_null());
     let mut lease = json!({"job_id": id, "generation": 1, "policy_revision": 2, "fence": 1});
     let (status, _) = call_key(
-        &router, Method::POST, "/v1/storage/jobs/renew", Some(credential), None, Some(&lease),
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -90,7 +115,12 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
         .await
         .unwrap();
     let (_, body) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert!(body["job"].is_null());
@@ -100,12 +130,22 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
         .await
         .unwrap();
     let (_, body) = call_key(
-        &router, Method::POST, path, Some(credential), None, Some(&input),
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
     )
     .await;
     assert_eq!(body["job"]["fence"], 2);
     let (status, _) = call_key(
-        &router, Method::POST, "/v1/storage/jobs/renew", Some(credential), None, Some(&lease),
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -117,7 +157,12 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
         .unwrap();
     lease["policy_revision"] = json!(3);
     let (status, _) = call_key(
-        &router, Method::POST, "/v1/storage/jobs/renew", Some(credential), None, Some(&lease),
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -126,26 +171,46 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     });
     let report_path = "/v1/storage/jobs/fail";
     let (status, _) = call_key(
-        &router, Method::POST, report_path, Some(credential), None, Some(&report),
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     report["fence"] = json!(2);
     let (status, result) = call_key(
-        &router, Method::POST, report_path, Some(credential), None, Some(&report),
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(result["status"], "retry");
     let (status, replay) = call_key(
-        &router, Method::POST, report_path, Some(credential), None, Some(&report),
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(result, replay);
     report["retryable"] = json!(false);
     let (status, _) = call_key(
-        &router, Method::POST, report_path, Some(credential), None, Some(&report),
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
