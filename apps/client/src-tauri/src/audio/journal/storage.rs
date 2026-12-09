@@ -18,12 +18,24 @@ pub(super) async fn save(target: &Target, event: &Event) -> Result<(), ()> {
         .await
         .map_err(|_| ())?;
     if let Some(source) = &target.source {
+        // First audible event is also a durable observation. This recovers
+        // from a transient failure to enqueue immediately after native open.
+        crate::auth::catalog::observations::insert(
+            &mut tx,
+            target.device,
+            source.provider,
+            &source.external_key,
+            &source.title,
+            event.duration_ms,
+        )
+        .await
+        .map_err(|_| ())?;
         let canonical: Option<String> = sqlx::query_scalar(
             "SELECT recording_id FROM provider_observations
              WHERE device_id=? AND provider=? AND external_key=? AND recording_id IS NOT NULL",
         )
         .bind(target.device.to_string())
-        .bind(&source.provider)
+        .bind(source.provider.as_str())
         .bind(&source.external_key)
         .fetch_optional(&mut *tx)
         .await
@@ -42,7 +54,7 @@ pub(super) async fn save(target: &Target, event: &Event) -> Result<(), ()> {
             .bind(event.event_id.to_string())
             .bind(event.attempt_id.to_string())
             .bind(target.device.to_string())
-            .bind(&source.provider)
+            .bind(source.provider.as_str())
             .bind(&source.external_key)
             .bind(event.seq as i64)
             .bind(payload.to_string())

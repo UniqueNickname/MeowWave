@@ -355,9 +355,7 @@ async fn read_json<T: DeserializeOwned>(
 }
 
 fn phrase(value: &str) -> Result<String, MetadataError> {
-    if value.trim().is_empty()
-        || value.chars().count() > 200
-        || value.chars().any(char::is_control)
+    if value.trim().is_empty() || value.chars().count() > 200 || value.chars().any(char::is_control)
     {
         return Err(MetadataError::Invalid);
     }

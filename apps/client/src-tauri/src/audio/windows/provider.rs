@@ -74,8 +74,9 @@ pub(super) async fn open_provider_audio(
         return Err(AudioError::AudioProfileUnavailable);
     }
     let observation = recording.is_none().then(|| SourceRef {
-        provider: source.provider.as_str().to_owned(),
+        provider: source.provider,
         external_key: source.external_key.clone(),
+        title: title.clone(),
     });
     let audio =
         tauri::async_runtime::spawn_blocking(move || source.provider.prepare(&source.external_key))

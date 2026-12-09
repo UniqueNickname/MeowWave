@@ -26,8 +26,9 @@ pub(super) struct Target {
 
 #[derive(Clone)]
 pub(super) struct SourceRef {
-    pub(super) provider: String,
+    pub(super) provider: crate::music::MusicProvider,
     pub(super) external_key: String,
+    pub(super) title: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
