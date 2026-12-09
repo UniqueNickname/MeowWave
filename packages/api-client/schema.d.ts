@@ -1686,7 +1686,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export";
             source?: {
                 /** @enum {string} */
-                provider: "youtube";
+                provider: "youtube" | "soundcloud";
                 external_key: string;
             };
         };
@@ -2868,7 +2868,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube";
+                provider: "youtube" | "soundcloud";
                 external_keys: string;
             };
             header?: never;

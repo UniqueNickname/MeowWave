@@ -454,7 +454,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":599}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -3074,10 +3074,10 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube"]
+              "enum": ["youtube","soundcloud"]
             "external_key":
               "type": "string"
-              "pattern": "^[A-Za-z0-9_-]{11}$"
+              "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"
           "required": ["provider","external_key"]
       "required": ["title","artists","version_kind","provenance"]
     "Preferences":

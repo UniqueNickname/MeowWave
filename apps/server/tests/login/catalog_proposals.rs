@@ -238,4 +238,36 @@ async fn external_source_identity_survives_repeated_publication() {
     .await
     .unwrap();
     assert_eq!(counts, (1, 1, 1));
+
+    let mut cloud = proposal.clone();
+    cloud["title"] = json!("Another recording");
+    cloud["source"] = json!({"provider":"soundcloud","external_key":"12345678901"});
+    let (status, cloud_track) = propose(&router, Some(token), Uuid::new_v4(), &cloud).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_ne!(cloud_track["id"], first["id"]);
+    let (_, repeated) = propose(&router, Some(other_token), Uuid::new_v4(), &cloud).await;
+    assert_eq!(repeated, cloud_track);
+    let path = format!(
+        "/v1/catalog/recordings/{}/sources",
+        cloud_track["id"].as_str().unwrap()
+    );
+    let (status, sources) = protected(&router, Method::GET, &path, Some(token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sources["items"][0]["provider"], "soundcloud");
+    assert_eq!(sources["items"][0]["external_key"], "12345678901");
+
+    let (status, matches) = protected(
+        &router,
+        Method::GET,
+        "/v1/catalog/sources/lookup?provider=soundcloud&external_keys=12345678901",
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(matches["items"][0]["recording"], cloud_track);
+    cloud["source"]["external_key"] = json!("0123");
+    assert_eq!(
+        propose(&router, Some(token), Uuid::new_v4(), &cloud).await.0,
+        StatusCode::BAD_REQUEST
+    );
 }

@@ -29,12 +29,21 @@ pub(super) struct SourceInput {
 
 impl SourceInput {
     pub(super) fn is_valid(&self) -> bool {
-        self.provider == "youtube"
-            && self.external_key.len() == 11
-            && self
-                .external_key
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        match self.provider.as_str() {
+            "youtube" => {
+                self.external_key.len() == 11
+                    && self
+                        .external_key
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            }
+            "soundcloud" => {
+                (1..=20).contains(&self.external_key.len())
+                    && !self.external_key.starts_with('0')
+                    && self.external_key.bytes().all(|byte| byte.is_ascii_digit())
+            }
+            _ => false,
+        }
     }
 
     pub(super) async fn find(
@@ -174,7 +183,7 @@ pub(super) async fn lookup(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    if query.external_keys.len() > 599 {
+    if query.external_keys.len() > 1049 {
         return Err(AuthFailure::Validation);
     }
     let keys = query.external_keys.split(',').collect::<Vec<_>>();
