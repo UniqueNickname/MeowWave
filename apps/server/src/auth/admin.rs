@@ -144,7 +144,7 @@ pub(super) async fn replay_guard(
 ) -> Result<Option<(StatusCode, Option<Value>)>, AuthFailure> {
     sqlx::query(
         "UPDATE admin_action_receipts SET sealed_response = NULL
-         WHERE action IN ('create', 'reset') AND sealed_response IS NOT NULL AND created_at <= ?",
+         WHERE action IN ('create', 'reset', 'storage_pairing_create') AND sealed_response IS NOT NULL AND created_at <= ?",
     )
     .bind(now - CREDENTIAL_WINDOW_MS)
     .execute(&mut **transaction)
@@ -170,7 +170,7 @@ pub(super) async fn replay_guard(
     )
     .map_err(|_| AuthFailure::Unavailable)?;
     let Some(sealed) = receipt.sealed_response else {
-        return Err(if matches!(action, "create" | "reset") {
+        return Err(if matches!(action, "create" | "reset" | "storage_pairing_create") {
             AuthFailure::CredentialsIssued
         } else {
             // A deleted target's receipt retains its digest but no personal response.
