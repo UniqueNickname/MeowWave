@@ -18,7 +18,6 @@ const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
 const sourceRecording = ref<CatalogTrack>()
-const sourceAuthorized = ref(false)
 const downloading = ref(false)
 const downloadError = ref<keyof Messages>()
 const downloadStatus = ref<DownloadStatus | null>(null)
@@ -52,7 +51,6 @@ function message(reason: unknown): keyof Messages {
     case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
     case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
     case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
-    case 'EXTERNAL_PERMISSION_REQUIRED': return 'musicPermissionRequired'
     case 'FILE_MISSING': return 'audioFileUnavailable'
     case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
     case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
@@ -115,24 +113,22 @@ function openRecording(recording: CatalogTrack) {
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined))
 }
 
-function openExternalTrack(track: ExternalTrack, authorized: boolean) {
-  return update(() => openExternalAudio(track, authorized), () => openedTrack())
+function openExternalTrack(track: ExternalTrack) {
+  return update(() => openExternalAudio(track), () => openedTrack())
 }
 
 function selectSource(recording: CatalogTrack) {
   if (busy.value || downloading.value) return
   sourceRecording.value = recording
-  sourceAuthorized.value = false
   downloadError.value = undefined
 }
 
 async function playSource() {
   const recording = sourceRecording.value
-  if (!recording || !sourceAuthorized.value || busy.value) return
-  await update(() => openCatalogSource(recording.id, true), (next) => {
+  if (!recording || busy.value) return
+  await update(() => openCatalogSource(recording.id), (next) => {
     openedTrack(next.title && !next.error ? recording : undefined)
     sourceRecording.value = undefined
-    sourceAuthorized.value = false
   })
 }
 
@@ -151,13 +147,13 @@ async function pollDownload() {
 
 async function downloadSource() {
   const recording = sourceRecording.value
-  if (!recording || !sourceAuthorized.value || downloading.value) return
+  if (!recording || downloading.value) return
   downloading.value = true
   downloadError.value = undefined
   downloadStatus.value = null
   downloadTimer = setInterval(pollDownload, 500)
   try {
-    await startDownload(recording.id, true)
+    await startDownload(recording.id)
     if (!disposed) {
       await pollDownload()
     }
@@ -286,14 +282,10 @@ onUnmounted(() => {
     </UiPanel>
     <UiPanel v-if="sourceRecording" id="catalog-source-playback">
       <strong>{{ sourceRecording.title }}</strong>
-      <label>
-        <input id="catalog-source-permission" v-model="sourceAuthorized" type="checkbox" :disabled="busy || downloading">
-        {{ t('musicPermissionRequired') }}
-      </label>
-      <UiButton id="play-catalog-source" :disabled="busy || downloading || !sourceAuthorized" @click="playSource">
+      <UiButton id="play-catalog-source" :disabled="busy || downloading" @click="playSource">
         {{ t('musicPlaySaved') }}
       </UiButton>
-      <UiButton id="download-catalog-source" :disabled="downloading || !sourceAuthorized" @click="downloadSource">
+      <UiButton id="download-catalog-source" :disabled="downloading" @click="downloadSource">
         {{ t('downloadSave') }}
       </UiButton>
       <UiButton v-if="downloading" id="cancel-source-download" variant="ghost" @click="cancelSourceDownload">

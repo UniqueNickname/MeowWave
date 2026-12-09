@@ -190,7 +190,6 @@
   "musicProviderBusy": "A previous request is still running. Try again.",
   "musicSearchFailed": "Could not retrieve music results.",
   "musicPlaybackUnavailable": "Could not obtain supported audio from the source.",
-  "musicPermissionRequired": "I have permission to obtain and play this audio.",
   "musicTemporaryNotice": "Direct playback is temporary. Add the recording to the catalog to keep metadata and listening history.",
   "musicPlayExternal": "Play {title} from {provider}",
   "catalogCached": "Showing the local copy.",

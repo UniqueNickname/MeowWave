@@ -17,8 +17,8 @@ export interface DownloadItem {
   duration_ms: number
 }
 
-export function startDownload(recordingId: string, authorized: boolean): Promise<void> {
-  return invoke('download_start', { recordingId, authorized })
+export function startDownload(recordingId: string): Promise<void> {
+  return invoke('download_start', { recordingId })
 }
 
 export function readDownloadStatus(): Promise<DownloadStatus | null> {

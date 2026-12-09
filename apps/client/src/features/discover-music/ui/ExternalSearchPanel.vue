@@ -9,12 +9,11 @@ import { UiButton, UiField, UiPanel } from '../../../shared/ui'
 import SoundCloudSearch from './SoundCloudSearch.vue'
 
 const props = defineProps<{ query: string; audioBusy: boolean }>()
-const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; matches: [recordings: CatalogTrack[]] }>()
+const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
 const searched = ref(false)
-const authorized = ref(false)
 const error = ref<keyof Messages>()
 const publishing = ref(false)
 const publicationError = ref(false)
@@ -80,7 +79,6 @@ watch(() => props.query, () => {
   results.value = []
   searched.value = false
   loading.value = false
-  authorized.value = false
   selected.value = undefined
   saved.value = {}
   lookupFailed.value = false
@@ -99,7 +97,6 @@ async function search(mode: MusicSearchProvider | 'all') {
   error.value = undefined
   results.value = []
   searched.value = false
-  authorized.value = false
   selected.value = undefined
   saved.value = {}
   lookupFailed.value = false
@@ -190,10 +187,6 @@ async function search(mode: MusicSearchProvider | 'all') {
       {{ t('musicMatchedCount', { count: matchedCount }) }}
     </p>
     <template v-if="visibleResults.length">
-      <label :class="$style.permission">
-        <input id="external-audio-permission" v-model="authorized" type="checkbox">
-        {{ t('musicPermissionRequired') }}
-      </label>
       <p>{{ t('musicTemporaryNotice') }}</p>
       <ul :class="$style.results">
         <li v-for="track in visibleResults" :key="track.external_id">
@@ -203,9 +196,9 @@ async function search(mode: MusicSearchProvider | 'all') {
           </div>
           <UiButton
             variant="ghost"
-            :disabled="!authorized || audioBusy"
+            :disabled="audioBusy"
             :aria-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            @click="emit('play', track, authorized)"
+            @click="emit('play', track)"
           >
             <Play :size="18" aria-hidden="true" />
             {{ t('audioPlay') }}
@@ -268,12 +261,6 @@ async function search(mode: MusicSearchProvider | 'all') {
 .form {
   display: grid;
   gap: var(--space-sm);
-}
-
-.permission {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-xs);
 }
 
 .results {

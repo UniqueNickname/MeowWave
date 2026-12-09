@@ -15,7 +15,6 @@ pub(crate) enum AudioError {
     AudioUnavailable,
     ExternalProviderUnavailable,
     ExternalAudioUnavailable,
-    ExternalPermissionRequired,
     ExternalSourceMissing,
     DownloadBusy,
     DownloadCanceled,
@@ -102,11 +101,7 @@ pub(crate) async fn audio_open_external(
     provider: crate::music::MusicProvider,
     external_id: String,
     title: String,
-    authorized: bool,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    if !authorized {
-        return Err(AudioError::ExternalPermissionRequired);
-    }
     windows::open_external(&service, &auth, provider, external_id, title).await
 }
 
@@ -122,11 +117,7 @@ pub(crate) async fn audio_open_catalog_source(
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,
     recording_id: uuid::Uuid,
-    authorized: bool,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    if !authorized {
-        return Err(AudioError::ExternalPermissionRequired);
-    }
     windows::open_catalog_source(&service, &auth, recording_id).await
 }
 

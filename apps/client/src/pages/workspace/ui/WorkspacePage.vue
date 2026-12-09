@@ -300,7 +300,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false"
-          @play-external="(track, authorized) => player?.openExternalTrack(track, authorized)"
+          @play-external="track => player?.openExternalTrack(track)"
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"

@@ -125,7 +125,7 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'release' }, cursor: null })
   })
 
-  it('searches an external source and plays authorized audio through the native player', async () => {
+  it('searches an external source and plays audio directly through the native player', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'External track', channel: 'Artist', duration_ms: 120000 }
     const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
@@ -144,12 +144,11 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'external' })
     const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play External track from YouTube"]')!
-    expect(play.disabled).toBe(true)
-    mount.querySelector<HTMLInputElement>('#external-audio-permission')!.click()
-    await nextTick()
+    expect(play.disabled).toBe(false)
+    expect(mount.querySelector('#external-audio-permission')).toBeNull()
     play.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
-    expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title, authorized: true })
+    expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title })
   })
 
   it('merges known source identities while keeping distinct external candidates', async () => {
@@ -246,7 +245,7 @@ describe('catalog and playback', () => {
     })
   })
 
-  it('plays a saved source by recording ID only after permission confirmation', async () => {
+  it('plays a saved source directly by recording ID', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const canonical = recording.recording
     const audio = { title: canonical.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
@@ -261,16 +260,15 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>(selector)!.click()
     await nextTick()
     const play = mount.querySelector<HTMLButtonElement>('#play-catalog-source')!
-    expect(play.disabled).toBe(true)
+    expect(play.disabled).toBe(false)
+    expect(mount.querySelector('#catalog-source-permission')).toBeNull()
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
-    mount.querySelector<HTMLInputElement>('#catalog-source-permission')!.click()
-    await nextTick()
     play.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id, authorized: true }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(canonical.title))
   })
 
-  it('saves authorized audio and plays a managed download without resolving a source', async () => {
+  it('saves audio directly and plays a managed download without resolving a source', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const canonical = recording.recording
     const saved = { recording_id: canonical.id, title: canonical.title, size_bytes: 1048576, duration_ms: 120000 }
@@ -293,11 +291,10 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>(selector)!.click()
     await nextTick()
     const download = mount.querySelector<HTMLButtonElement>('#download-catalog-source')!
-    expect(download.disabled).toBe(true)
-    mount.querySelector<HTMLInputElement>('#catalog-source-permission')!.click()
-    await nextTick()
+    expect(download.disabled).toBe(false)
+    expect(mount.querySelector('#catalog-source-permission')).toBeNull()
     download.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: canonical.id, authorized: true }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: canonical.id }))
     mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     const playSelector = '[aria-label="Play Moonlit Signal offline"]'
     await vi.waitFor(() => expect(mount.querySelector(playSelector)).not.toBeNull())

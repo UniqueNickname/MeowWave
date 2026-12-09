@@ -50,11 +50,7 @@ pub(crate) async fn download_start(
     service: State<'_, DownloadService>,
     auth: State<'_, AuthClient>,
     recording_id: Uuid,
-    authorized: bool,
 ) -> Result<(), AudioError> {
-    if !authorized {
-        return Err(AudioError::ExternalPermissionRequired);
-    }
     #[cfg(windows)]
     {
         service.start(&auth, recording_id).await

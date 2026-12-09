@@ -25,8 +25,8 @@ export function lookupMusicSources(provider: MusicProvider, externalKeys: string
   return invoke('lookup_music_sources', { provider, externalKeys })
 }
 
-export function openExternalAudio(track: ExternalTrack, authorized: boolean): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_external', { provider: track.provider, externalId: track.external_id, title: track.title, authorized })
+export function openExternalAudio(track: ExternalTrack): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_external', { provider: track.provider, externalId: track.external_id, title: track.title })
 }
 
 export interface ExternalPublication {
@@ -41,6 +41,6 @@ export function publishExternalRecording(input: ExternalPublication, operationId
   return invoke('publish_external_recording', { input, operationId })
 }
 
-export function openCatalogSource(recordingId: string, authorized: boolean): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_catalog_source', { recordingId, authorized })
+export function openCatalogSource(recordingId: string): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_catalog_source', { recordingId })
 }

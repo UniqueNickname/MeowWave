@@ -22,7 +22,7 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack, authorized: boolean]; published: [] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search'
@@ -147,7 +147,7 @@ const filters = [
       v-if="externalQuery"
       :query="externalQuery" :audio-busy="audioBusy"
       @matches="matched = $event"
-      @play="(track, authorized) => $emit('playExternal', track, authorized)"
+      @play="track => $emit('playExternal', track)"
       @saved="$emit('published')"
     />
   </section>
