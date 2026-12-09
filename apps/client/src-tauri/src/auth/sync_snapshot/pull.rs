@@ -37,7 +37,10 @@ impl Update {
             || !matches!(
                 (change.scope.as_str(), change.kind.as_str()),
                 ("catalog", "recording" | "recording_redirect" | "release")
-                    | ("personal", "playlist" | "like" | "availability")
+                    | (
+                        "personal",
+                        "playlist" | "like" | "availability" | "save_album" | "follow_artist"
+                    )
             )
         {
             return Err(AuthError::UnexpectedResponse);
@@ -67,7 +70,7 @@ impl Update {
                     key,
                 )
             }
-            ("delete", _) if !matches!(change.kind.as_str(), "like" | "availability") => {
+            ("delete", _) if !matches!(change.kind.as_str(), "like" | "availability" | "save_album" | "follow_artist") => {
                 (None, 0, change.entity_id.to_string())
             }
             _ => return Err(AuthError::UnexpectedResponse),

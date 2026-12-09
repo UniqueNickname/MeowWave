@@ -274,7 +274,7 @@ pub(super) fn upsert_key(
     payload: &Map<String, Value>,
 ) -> Result<String, AuthError> {
     match kind {
-        "like" => validate_like(payload, entity_id, version)?,
+        "like" | "save_album" | "follow_artist" => validate_like(payload, entity_id, version)?,
         "release" => release_projection::validate(payload, entity_id)?,
         "availability" => {
             let id = |field: &str| {
@@ -357,7 +357,7 @@ impl Cache {
                     ("catalog", "recording" | "recording_redirect" | "release")
                         | (
                             "personal",
-                            "playlist" | "playlist_item" | "like" | "availability"
+                            "playlist" | "playlist_item" | "like" | "availability" | "save_album" | "follow_artist"
                         )
                 )
             {
@@ -403,7 +403,7 @@ impl Cache {
             .begin()
             .await
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        sqlx::query("DELETE FROM cached_entities WHERE kind IN ('recording', 'recording_redirect', 'playlist', 'playlist_item', 'like', 'availability', 'release')")
+        sqlx::query("DELETE FROM cached_entities WHERE kind IN ('recording', 'recording_redirect', 'playlist', 'playlist_item', 'like', 'availability', 'release', 'save_album', 'follow_artist')")
             .execute(&mut *transaction).await.map_err(|_| AuthError::SyncStorageUnavailable)?;
         sqlx::query(
             "INSERT INTO cached_entities (kind, entity_id, version, payload)

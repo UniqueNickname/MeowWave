@@ -17,6 +17,7 @@ pub(crate) mod external;
 pub(crate) mod observations;
 mod release_pages;
 mod release_projection;
+pub(crate) mod saved_albums;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
@@ -48,6 +49,7 @@ macro_rules! ranked_likes {
 pub(crate) enum CatalogView {
     Recent,
     Liked,
+    SavedAlbums,
     Artist {
         id: Uuid,
     },
@@ -91,6 +93,10 @@ pub(crate) struct Release {
     id: Uuid,
     title: String,
     artists: Vec<Artist>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_id: Option<Uuid>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -161,6 +167,9 @@ async fn read_page(
     }
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if matches!(view, CatalogView::SavedAlbums) {
+        return saved_albums::page(state, session, cursor).await;
+    }
     if matches!(view, CatalogView::Liked) {
         let cursor = cursor
             .map(|cursor| {
@@ -387,7 +396,7 @@ async fn attach_local_info(
 fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
     let mut url = match view {
         CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
-        CatalogView::Liked => return Err(AuthError::ValidationFailed),
+        CatalogView::Liked | CatalogView::SavedAlbums => return Err(AuthError::ValidationFailed),
         CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
         CatalogView::Release { id } => {
             endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?
@@ -450,7 +459,7 @@ async fn fetch_page(
                 likes_pending: false,
             })
         }
-        CatalogView::Liked => Err(AuthError::ValidationFailed),
+        CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),
         CatalogView::Search { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
     }
 }

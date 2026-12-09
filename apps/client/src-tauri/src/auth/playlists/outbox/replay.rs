@@ -38,14 +38,14 @@ pub(in crate::auth) async fn replay(
         let batch = sqlx::query_as::<_, PendingEdit>(
             "SELECT p.local_seq, p.op_id, p.entity_id, p.kind, p.payload, p.base_version
              FROM outbox p WHERE p.state = 'pending' AND p.local_seq <= ?1
-             AND (p.kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete')
+             AND (p.kind IN ('like', 'save_album', 'playlist_create', 'playlist_edit', 'playlist_delete')
                   OR (p.kind = 'availability' AND p.entity_id GLOB ?2)
                   OR (?3 AND p.kind = 'listening_event' AND p.entity_id GLOB ?2)
                   OR (p.kind = 'playlist_item' AND json_extract(p.payload, '$.action') IN ('insert', 'move', 'remove')))
              AND NOT EXISTS (SELECT 1 FROM outbox c WHERE c.entity_id = p.entity_id
                              AND (c.kind = p.kind OR (c.kind IN ('playlist_edit', 'playlist_item', 'playlist_delete')
                                                   AND p.kind IN ('playlist_edit', 'playlist_item', 'playlist_delete')))
-                             AND (c.kind IN ('like', 'availability', 'playlist_create', 'playlist_edit', 'playlist_delete') OR json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove'))
+                             AND (c.kind IN ('like', 'save_album', 'availability', 'playlist_create', 'playlist_edit', 'playlist_delete') OR json_extract(c.payload, '$.action') IN ('insert', 'move', 'remove'))
                              AND (c.state = 'conflict' OR (c.state = 'pending' AND c.local_seq < p.local_seq)))
              ORDER BY p.local_seq LIMIT ?4",
         ).bind(through).bind(&device_scope).bind(send_listening).bind(BATCH_LIMIT).fetch_all(&mut *database).await.map_err(cache::storage_error)?;
@@ -71,7 +71,7 @@ pub(in crate::auth) async fn replay(
         send_listening &= !apply_receipts(database, &batch[..count], reply.receipts).await?;
     }
     sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM outbox WHERE state = 'conflict'
-                         AND (kind IN ('like', 'playlist_create', 'playlist_edit', 'playlist_delete')
+                         AND (kind IN ('like', 'save_album', 'playlist_create', 'playlist_edit', 'playlist_delete')
                               OR (kind IN ('availability', 'listening_event') AND entity_id GLOB ?)
                               OR (kind = 'playlist_item' AND json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))))")
         .bind(&device_scope)

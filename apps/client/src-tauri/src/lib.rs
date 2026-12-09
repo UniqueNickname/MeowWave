@@ -100,6 +100,8 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::catalog::saved_albums::saved_album_state,
+            auth::catalog::saved_albums::set_saved_album,
             auth::catalog::artwork::catalog_artwork,
             auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
