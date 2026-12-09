@@ -2,9 +2,22 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry } from '../../../shared/platform'
 import { Disc3, Music2, UserRound } from '@lucide/vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { readCatalogArtwork } from '../../../shared/platform/catalog'
 
-defineProps<{ entry: CatalogEntry }>()
+const props = defineProps<{ entry: CatalogEntry }>()
+const artwork = ref<string | null>(null)
+watch(() => props.entry, (entry, _, onCleanup) => {
+  artwork.value = null
+  if (entry.kind === 'artist') return
+  let active = true
+  onCleanup(() => { active = false })
+  const id = entry.kind === 'release' ? entry.release.id : entry.recording.id
+  void readCatalogArtwork(entry.kind, id).then((value) => {
+    if (active) artwork.value = value
+  }).catch(() => { /* retain the existing icon fallback */ })
+}, { immediate: true })
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const versions: Record<string, keyof Messages> = {
   live: 'catalogVersionLive',
@@ -32,7 +45,8 @@ function duration(milliseconds: number) {
 <template>
   <div :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
-      <Music2 v-if="entry.kind === 'recording'" :size="18" />
+      <img v-if="artwork" :src="artwork" alt="" :class="$style.cover" @error="artwork = null">
+      <Music2 v-else-if="entry.kind === 'recording'" :size="18" />
       <Disc3 v-else-if="entry.kind === 'release'" :size="18" />
       <UserRound v-else :size="18" />
     </span>
@@ -90,6 +104,13 @@ function duration(milliseconds: number) {
   border-radius: var(--radius-control);
   color: var(--color-accent);
   background: var(--color-selected);
+}
+
+.cover {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .details {

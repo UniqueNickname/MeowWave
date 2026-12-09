@@ -68,3 +68,5 @@
 | ADR-26…28: переносимость, автозагрузки и клиентский анализ | [SHARED_STORAGE](SHARED_STORAGE.md), [DOWNLOADS](DOWNLOADS.md), [EMBEDDINGS](EMBEDDINGS.md) | DEPLOY-01/02, DL-SYNC-01, ANALYSIS-01…04 | AC-27…29 |
 
 Прежние строки об inference на сервере описывают старую схему; целевое исполнение заменено ADR-27, новые тесты пока не реализованы.
+
+Первый серверный срез META-01…ART-01: `apps/server/src/metadata.rs`, `metadata/resolver.rs`, `catalog/release_import.rs`, `catalog/artwork.rs`; тесты fixtures и миграции 0046…0048. Статус реализации частичный; внешняя сеть и UI ещё не подтверждены.

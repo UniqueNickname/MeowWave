@@ -1,0 +1,144 @@
+use super::*;
+
+#[test]
+fn escapes_query_and_bounds_pagination() {
+    assert_eq!(
+        recording_query("Лунная волна", Some("A \"B\""), 25).unwrap(),
+        "recording:\"Лунная волна\" AND artist:\"A \\\"B\\\"\""
+    );
+    assert!(recording_query("title", None, 501).is_err());
+    assert!(recording_query("", None, 0).is_err());
+    assert!(recording_query("a\nb", None, 0).is_err());
+}
+
+#[test]
+fn normalizes_core_fields_without_retaining_unknown_supplemental_data() {
+    let page: RecordingPage = serde_json::from_value(serde_json::json!({
+        "count":1,"offset":0,"recordings":[{
+            "id":"00000000-0000-0000-0000-000000000001",
+            "title":"夜","length":123456,"tags":[{"name":"tag"}],
+            "artist-credit":[{"name":"Artist","joinphrase":"",
+                "artist":{"id":"00000000-0000-0000-0000-000000000002","name":"Artist"}}]
+        }]
+    }))
+    .unwrap();
+    assert_eq!(page.recordings[0].title, "夜");
+    assert_eq!(page.recordings[0].artist_credit[0].name, "Artist");
+    assert!(!serde_json::to_string(&page).unwrap().contains("tags"));
+}
+
+#[tokio::test]
+async fn cache_survives_reopen_and_negative_entries_expire() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("metadata.sqlite");
+    let database = crate::open_database(&path).await.unwrap();
+    let provider = MusicBrainz::new(database.clone(), "test@example.invalid").unwrap();
+    provider
+        .store("fixture", &Some("saved"), POSITIVE_TTL)
+        .await
+        .unwrap();
+    provider
+        .store::<String>("negative", &None, NEGATIVE_TTL)
+        .await
+        .unwrap();
+    let negative = provider
+        .cached::<String>("negative", false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(negative.data.is_none());
+    sqlx::query(
+        "UPDATE metadata_provider_cache SET observed_at=0, expires_at=0 WHERE cache_key='negative'",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    assert!(provider
+        .cached::<String>("negative", true)
+        .await
+        .unwrap()
+        .is_none());
+    drop(provider);
+    database.close().await;
+    let database = crate::open_database(&path).await.unwrap();
+    let provider = MusicBrainz::new(database, "test@example.invalid").unwrap();
+    assert_eq!(
+        provider
+            .cached::<String>("fixture", false)
+            .await
+            .unwrap()
+            .unwrap()
+            .data
+            .as_deref(),
+        Some("saved")
+    );
+}
+
+#[tokio::test]
+async fn identical_concurrent_queries_share_one_request_and_503_uses_stale_cache() {
+    use axum::{extract::State, routing::get, Json, Router};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route(
+            "/recording",
+            get(|State(calls): State<Arc<AtomicUsize>>| async move {
+                let count = calls.fetch_add(1, Ordering::SeqCst);
+                if count == 0 {
+                    (
+                        StatusCode::OK,
+                        Json(serde_json::json!({"count":0,"offset":0,"recordings":[]})),
+                    )
+                } else {
+                    (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({})))
+                }
+            }),
+        )
+        .with_state(calls.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let mut provider = MusicBrainz::new(database.clone(), "test@example.invalid").unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let (a, b) = tokio::join!(
+        provider.search_recordings("Track", None, 0),
+        provider.search_recordings("Track", None, 0)
+    );
+    assert!(a.unwrap().data.is_some());
+    assert!(b.unwrap().data.is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    sqlx::query(
+        "UPDATE metadata_provider_cache SET expires_at=observed_at, observed_at=observed_at-1",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert!(
+        provider
+            .search_recordings("Track", None, 0)
+            .await
+            .unwrap()
+            .stale
+    );
+    assert!(matches!(
+        provider.search_recordings("Other", None, 0).await,
+        Err(MetadataError::RateLimited)
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    task.abort();
+}

@@ -321,6 +321,104 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/releases/{recording_id}/artwork":
+    "get":
+      "operationId": "getRecordingArtwork"
+      "summary": "Миниатюра подтверждённого релиза записи (WebP)"
+      "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"If-None-Match","in":"header","required":false,"schema":{"type":"string"}}]
+      "responses":
+        "200":
+          "description": "Миниатюра"
+          "content":
+            "image/webp":
+              "schema": {"type":"string","format":"binary"}
+        "204":
+          "description": "Нет обложки"
+        "304":
+          "description": "Кэш актуален"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/releases/{release_id}/artwork":
+    "get":
+      "operationId": "getReleaseArtwork"
+      "summary": "Миниатюра обложки релиза (WebP)"
+      "parameters": [{"name":"release_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"If-None-Match","in":"header","required":false,"schema":{"type":"string"}}]
+      "responses":
+        "200":
+          "description": "Миниатюра"
+          "content":
+            "image/webp":
+              "schema": {"type":"string","format":"binary"}
+        "204":
+          "description": "Нет обложки"
+        "304":
+          "description": "Кэш актуален"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/metadata/recordings":
+    "get":
+      "operationId": "searchMusicBrainzRecordings"
+      "summary": "Поиск кандидатов MusicBrainz без автоматической публикации"
+      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}}]
+      "responses":
+        "200":
+          "description": "Кандидаты, не доказательство идентичности аудио"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/MusicBrainzSearchResult"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/metadata/releases/{mbid}/import":
+    "post":
+      "operationId": "importMusicBrainzRelease"
+      "summary": "Импорт проверенного треклиста релиза"
+      "parameters": [{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Канонический ID издания"
+          "content":
+            "application/json":
+              "schema": {"type":"object","required":["release_id"],"properties":{"release_id":{"type":"string","format":"uuid"}}}
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/search":
     "get":
       "operationId": "searchCatalog"
@@ -1652,9 +1750,9 @@
     "get":
       "operationId": "pullSync"
       "summary": "Чтение изменений после курсора"
-      "description": "Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. При include_preferences=true включаются настройки владельца с kind=preferences, его UUID в entity_id и объектом Preferences в payload. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED."
+      "description": "Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. При include_preferences=true включаются настройки владельца с kind=preferences, его UUID в entity_id и объектом Preferences в payload. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED. При include_releases=true добавляются изменения kind=release с payload ReleaseProjection; курсор привязан к этой секции. По умолчанию секция выключена."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"include_likes","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_availability","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_preferences","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"include_likes","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_availability","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_preferences","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_releases","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -1678,9 +1776,9 @@
     "post":
       "operationId": "createSnapshot"
       "summary": "Начало чтения неизменяемого снимка"
-      "description": "Создаёт снимок каталога и личных плейлистов на пять минут. Запрошенные секции добавляются в порядке like (include_likes=true) и availability (include_availability=true). Лайки упорядочены по entity_id, отчёты устройств по device_id, recording_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же набором секций. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429."
+      "description": "Создаёт снимок каталога и личных плейлистов на пять минут. Запрошенные секции добавляются в порядке like (include_likes=true) и availability (include_availability=true). Лайки упорядочены по entity_id, отчёты устройств по device_id, recording_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же набором секций. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429. При include_releases=true добавляются изменения kind=release с payload ReleaseProjection; курсор привязан к этой секции. По умолчанию секция выключена."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"include_likes","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_availability","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"include_likes","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_availability","in":"query","required":false,"schema":{"type":"boolean","default":false}},{"name":"include_releases","in":"query","required":false,"schema":{"type":"boolean","default":false}}]
       "responses":
         "201":
           "description": "Успешно"
@@ -2674,6 +2772,15 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
+    "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
+    "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
+    "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}
+    "MusicBrainzReleaseGroup": {"type":"object","required":["id","title","primary-type","first-release-date","artist-credit"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"primary-type":{"anyOf":[{"type":"string"},{"type":"null"}]},"first-release-date":{"anyOf":[{"type":"string"},{"type":"null"}]},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}}}}
+    "MusicBrainzReleaseSummary": {"type":"object","required":["id","title","date","country","release-group"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"release-group":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzReleaseGroup"},{"type":"null"}]}}}
+    "MusicBrainzRecording": {"type":"object","required":["id","title","length","disambiguation","artist-credit","isrcs","releases"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"length":{"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},"disambiguation":{"type":"string"},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}},"isrcs":{"type":"array","items":{"type":"string"}},"releases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzReleaseSummary"}}}}
+    "MusicBrainzRecordingPage": {"type":"object","required":["count","offset","recordings"],"properties":{"count":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"recordings":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzRecording"}}}}
+    "MusicBrainzSearchResult": {"type":"object","required":["data","stale"],"properties":{"data":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzRecordingPage"},{"type":"null"}]},"stale":{"type":"boolean"}}}
     "Error":
       "type": "object"
       "additionalProperties": false

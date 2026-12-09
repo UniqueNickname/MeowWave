@@ -51,3 +51,13 @@ STORAGE-03/08 включают Termux/Windows, совместное размещ
 ## Общая definition of done
 
 В каждом срезе: зафиксировать изменение статуса в IMPLEMENTATION_PROGRESS, профильной спецификации и TRACEABILITY; тестировать backwards-compatible миграцию/контракт, Rust fmt/clippy/tests, TS/ESLint/stylelint/tests, file-length. Не считать fixture доказательством живого API или Windows playback. Перед завершением STORAGE-08 нужны реальные проверки на выбранном телефоне и ПК, без обязательной покупки домена. Отдельные проверки Android при реализации платформы. Не сбрасывать локальные БД ради миграции.
+
+### Первый серверный срез в проверке
+
+META-01: адаптер/кэш и HTTP search; META-02: conservative match library, без небезопасного auto merge; META-03: import издания по MBID с ordered credits, track metadata и recording sync; ART-01: server thumbnail cache. Полные задачи остаются открыты до интеграции resolver/релизов/изображений с клиентом, проверки миграций и CI. UI-01/LIB-01/LIB-02 продолжают автоматизацию; не объявлять первый блок полностью завершённым по факту появления модулей.
+
+### Повторная проверка первого блока
+
+META-00: серверные upgrade fixtures и клиентские Rust tests прошли на CI 48291176966; отдельный rustfmt failure устранён. META-02: автоматическая очередь кандидатов после публикации источника; результаты review не изменяют канон без identity. META-03: album credits, полный импорт и recording sync; offline release projection ещё LIB-01. ART-01: native client cache, ETag, placeholder; оригиналы только после Storage. Проверка CI нового кода ещё не завершена; не закрывать весь блок без проверки. UI-01/LIB-02 остаются отдельными задачами.
+
+META-03: добавлена opt-in секция `include_releases` для snapshot/pull с ReleaseProjection и позициями треков, версионированным курсором, совместимостью старых клиентов; клиентское применение секции в LIB-01. ART-01: клиентский cache/placeholder реализованы, полноразмерное хранение после Storage. Не считать проверки успешными до CI.

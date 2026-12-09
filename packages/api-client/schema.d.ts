@@ -228,6 +228,74 @@ export interface paths {
         patch: operations["updatePreferences"];
         trace?: never;
     };
+    "/v1/catalog/releases/{recording_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Миниатюра подтверждённого релиза записи (WebP) */
+        get: operations["getRecordingArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/releases/{release_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Миниатюра обложки релиза (WebP) */
+        get: operations["getReleaseArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/metadata/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск кандидатов MusicBrainz без автоматической публикации */
+        get: operations["searchMusicBrainzRecordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/metadata/releases/{mbid}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Импорт проверенного треклиста релиза */
+        post: operations["importMusicBrainzRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -957,7 +1025,7 @@ export interface paths {
         };
         /**
          * Чтение изменений после курсора
-         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. При include_preferences=true включаются настройки владельца с kind=preferences, его UUID в entity_id и объектом Preferences в payload. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED.
+         * @description Возвращает общие изменения каталога и личные изменения аккаунта в порядке seq. При include_likes=true включаются лайки, при include_availability=true включаются отчёты устройств. При include_preferences=true включаются настройки владельца с kind=preferences, его UUID в entity_id и объектом Preferences в payload. Для отчёта kind=availability, entity_id равен recording_id, payload соответствует Availability. Проекция использует пару device_id, recording_id. next_cursor присутствует даже при пустом ответе. Курсор привязан к аккаунту, эпохе журнала и набору секций. Если его эпоха или позиция устарели, сервер возвращает 410 CURSOR_EXPIRED. При include_releases=true добавляются изменения kind=release с payload ReleaseProjection; курсор привязан к этой секции. По умолчанию секция выключена.
          */
         get: operations["pullSync"];
         put?: never;
@@ -979,7 +1047,7 @@ export interface paths {
         put?: never;
         /**
          * Начало чтения неизменяемого снимка
-         * @description Создаёт снимок каталога и личных плейлистов на пять минут. Запрошенные секции добавляются в порядке like (include_likes=true) и availability (include_availability=true). Лайки упорядочены по entity_id, отчёты устройств по device_id, recording_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же набором секций. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429.
+         * @description Создаёт снимок каталога и личных плейлистов на пять минут. Запрошенные секции добавляются в порядке like (include_likes=true) и availability (include_availability=true). Лайки упорядочены по entity_id, отчёты устройств по device_id, recording_id. Повтор с тем же ключом и режимом на том же устройстве возвращает активный снимок. Запрос другого режима с тем же ключом активного снимка возвращает 409 IDEMPOTENCY_MISMATCH. После чтения страниц snapshot_cursor используется в sync/pull с тем же набором секций. Превышение размера снимка возвращает 409 SNAPSHOT_TOO_LARGE, превышение квоты активных снимков возвращает 429. При include_releases=true добавляются изменения kind=release с payload ReleaseProjection; курсор привязан к этой секции. По умолчанию секция выключена.
          */
         post: operations["createSnapshot"];
         delete?: never;
@@ -1496,6 +1564,69 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ReleaseProjection: {
+            release: components["schemas"]["Release"];
+            tracks: {
+                disc: number;
+                position: number;
+                /** Format: uuid */
+                recording_id: string;
+                title: string | null;
+                number: string | null;
+            }[];
+        };
+        MusicBrainzAlias: {
+            name: string;
+            locale: string | null;
+        };
+        MusicBrainzArtist: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            disambiguation: string;
+            country: string | null;
+            aliases: components["schemas"]["MusicBrainzAlias"][];
+        };
+        MusicBrainzCredit: {
+            name: string;
+            artist: components["schemas"]["MusicBrainzArtist"];
+            joinphrase: string;
+        };
+        MusicBrainzReleaseGroup: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            "primary-type": string | null;
+            "first-release-date": string | null;
+            "artist-credit": components["schemas"]["MusicBrainzCredit"][];
+        };
+        MusicBrainzReleaseSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            date: string | null;
+            country: string | null;
+            "release-group": components["schemas"]["MusicBrainzReleaseGroup"] | null;
+        };
+        MusicBrainzRecording: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            length: number | null;
+            disambiguation: string;
+            "artist-credit": components["schemas"]["MusicBrainzCredit"][];
+            isrcs: string[];
+            releases: components["schemas"]["MusicBrainzReleaseSummary"][];
+        };
+        MusicBrainzRecordingPage: {
+            count: number;
+            offset: number;
+            recordings: components["schemas"]["MusicBrainzRecording"][];
+        };
+        MusicBrainzSearchResult: {
+            data: components["schemas"]["MusicBrainzRecordingPage"] | null;
+            stale: boolean;
+        };
         Error: {
             code: string;
             request_id: string;
@@ -2733,6 +2864,154 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getRecordingArtwork: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет обложки */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Кэш актуален */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getReleaseArtwork: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет обложки */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Кэш актуален */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    searchMusicBrainzRecordings: {
+        parameters: {
+            query: {
+                title: string;
+                artist?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кандидаты, не доказательство идентичности аудио */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicBrainzSearchResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    importMusicBrainzRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Канонический ID издания */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        release_id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };
@@ -4049,6 +4328,7 @@ export interface operations {
                 include_likes?: boolean;
                 include_availability?: boolean;
                 include_preferences?: boolean;
+                include_releases?: boolean;
             };
             header?: never;
             path?: never;
@@ -4078,6 +4358,7 @@ export interface operations {
             query?: {
                 include_likes?: boolean;
                 include_availability?: boolean;
+                include_releases?: boolean;
             };
             header: {
                 "Idempotency-Key": string;
