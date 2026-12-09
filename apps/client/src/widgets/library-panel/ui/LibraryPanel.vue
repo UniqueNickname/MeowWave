@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiField } from '../../../shared/ui'
 
 const props = defineProps<{ active: boolean; playlists: ReturnType<typeof usePlaylists> }>()
-const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: [] }>()
+const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: []; openSavedAlbums: [] }>()
 const categories = [
   { id: 'playlists', title: 'libraryPlaylists', empty: 'libraryNoPlaylists', icon: ListMusic },
   { id: 'albums', title: 'libraryAlbums', empty: 'libraryNoAlbums', icon: Disc3 },
@@ -24,6 +24,7 @@ const { items, cursor, cached, load, loading, loadFailed, create, creating, crea
   props.playlists
 
 async function openCategory(category: Category) {
+  if (category === 'albums' && props.active) emit('openSavedAlbums')
   selected.value = category
   compact.value = false
   await nextTick()
@@ -95,7 +96,7 @@ async function submitPlaylist() {
           </UiButton>
           <UiButton
             v-for="category in categories" :key="category.id" variant="ghost"
-            :aria-pressed="selected === category.id" @click="selected = category.id"
+            :aria-pressed="selected === category.id" @click="openCategory(category.id)"
           >
             {{ t(category.title) }}
           </UiButton>
@@ -159,6 +160,9 @@ async function submitPlaylist() {
                 {{ t(loadFailed ? 'authRetry' : 'catalogMore') }}
               </UiButton>
             </template>
+            <UiButton v-else-if="active && category.id === 'albums'" variant="ghost" @click="emit('openSavedAlbums')">
+              {{ t('libraryAlbums') }}
+            </UiButton>
             <p v-else>
               {{ t(category.empty) }}
             </p>

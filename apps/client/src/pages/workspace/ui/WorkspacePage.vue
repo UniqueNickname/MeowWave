@@ -72,11 +72,11 @@ function openPlaylist(playlist: Playlist) {
   emit('navigate', 'catalog')
 }
 
-async function openLikedTracks() {
+async function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   query.value = ''
-  show({ kind: 'liked' })
+  show({ kind })
   emit('navigate', 'catalog')
   await nextTick()
   workspaceHeading.value?.focus()
@@ -256,12 +256,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </header>
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks"
+      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'home') }}
         </h1>
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
@@ -307,7 +307,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false"
-          :search-revision="searchRevision"
+          :search-revision="searchRevision" :library-revision="libraryRevision"
+          @album-changed="updateLibrary().catch(() => {})"
           @play-external="track => player?.openExternalTrack(track)"
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"

@@ -8,13 +8,13 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 }
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
-export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string }
-export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
+export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string }
+export type CatalogView = { kind: 'recent' | 'liked' | 'saved_albums' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
-  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[] } }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string } }
 
 interface CatalogPage {
   items: CatalogEntry[]
@@ -31,4 +31,18 @@ export function readCatalogPage(view: CatalogView, cursor: string | null): Promi
 export function readCatalogArtwork(kind: 'recording' | 'release', id: string): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
   return invoke('catalog_artwork', { kind, id })
+}
+
+export interface SavedAlbumState {
+  active: boolean
+  pending: boolean
+  conflict: boolean
+}
+
+export function readSavedAlbum(groupId: string): Promise<SavedAlbumState> {
+  return invoke('saved_album_state', { groupId })
+}
+
+export function setSavedAlbum(groupId: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
+  return invoke('set_saved_album', { groupId, active, operationId })
 }

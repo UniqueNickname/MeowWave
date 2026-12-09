@@ -111,6 +111,8 @@
   "likeKeepServer": "Keep server state",
   "libraryNoPlaylists": "No playlists yet.",
   "libraryNoAlbums": "No liked albums yet.",
+  "albumSave": "Save album",
+  "albumRemove": "Remove from library",
   "playlistCreate": "Create playlist",
   "playlistCreationPending": "Pending sync",
   "playlistCreationConflict": "Creation needs review",

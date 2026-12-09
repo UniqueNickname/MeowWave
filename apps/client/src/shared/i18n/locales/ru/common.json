@@ -111,6 +111,8 @@
   "likeKeepServer": "Оставить состояние сервера",
   "libraryNoPlaylists": "Плейлистов пока нет.",
   "libraryNoAlbums": "Понравившихся альбомов пока нет.",
+  "albumSave": "Сохранить альбом",
+  "albumRemove": "Убрать из медиатеки",
   "playlistCreate": "Создать плейлист",
   "playlistCreationPending": "Ожидает синхронизации",
   "playlistCreationConflict": "Нужно проверить создание",

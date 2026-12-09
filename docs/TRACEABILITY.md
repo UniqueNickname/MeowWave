@@ -78,3 +78,5 @@ LIB-02 (частично, AC-02/04/22): `auth/catalog/observations.rs`, `catalog
 DL-SYNC-01 (частично, AC-28): `local_audio/auto_download.rs`, migration 0025, `downloads/windows.rs`, `useLibrarySync` — Windows queue/reconcile, retry, disk gates, canonical active likes, polling. Android/UI настройки и cross-device acceptance не закрыты.
 
 LIB-01, AC-23: opt-in release snapshot/pull, migration 0026, `sync_snapshot/release_projection.rs`, `catalog/release_projection.rs` — валидация и offline чтение. Приёмка и сохранение альбома ещё открыты.
+
+LIB-01, AC-23: `saved_albums.rs`, `SavedAlbumButton.vue`, `collection::snapshot_albums`, существующий sync push/outbox — сохранение album group и список медиатеки; проверка CI и двух устройств ожидается.

@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- LIB-01: сохранение album group через локальный outbox `save_album`, серверный snapshot сохранённых альбомов, отдельный список в медиатеке, pending/conflict и явный повтор. Издания одной группы используют общий save state; личные лайки треков не создаются. CI ожидается.
+
 - LIB-01: клиент запрашивает opt-in release projections при snapshot/pull, сохраняет их атомарно с курсором; локальный треклист и дискография строятся из полной проекции (даже если страница прежде не открывалась), с отдельным versioned pagination. Legacy cursor требует нового snapshot, outbox сохраняется. CI ещё не подтверждён.
 
 - DL-SYNC-01 (Windows, частично): долговечные per-device intents из canonical active likes, запуск через существующий download service, проверка ready, retry и suppress после отмены; периодический pull при открытом клиенте. Временный лимит managed storage 5 GiB и резерв свободного диска 256 MiB для автоочереди, один worker. Настройки UI, Android execution и сквозная проверка двух устройств остаются открытыми.

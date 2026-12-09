@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { ExternalSearchPanel } from '../../../features/discover-music'
 import { UiButton } from '../../../shared/ui'
+import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
   view: CatalogView
@@ -22,8 +23,9 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   searchRevision: number
+  libraryRevision?: number
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -61,7 +63,7 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
+  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'catalogRecent')" :aria-busy="loading">
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
@@ -78,6 +80,11 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
+    <SavedAlbumButton
+      v-if="view.kind === 'release' && view.groupId"
+      :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
+      @changed="$emit('albumChanged')"
+    />
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
@@ -89,7 +96,7 @@ const filters = [
         <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })" />
         <UiButton
           v-if="item.kind === 'artist' || item.kind === 'release'" variant="ghost"
-          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title })"
+          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title, groupId: item.release.type === 'album' ? item.release.group_id : undefined })"
         >
           {{ t(item.kind === 'artist' ? 'catalogArtist' : 'catalogRelease') }}
         </UiButton>
@@ -132,7 +139,7 @@ const filters = [
     </ul>
     <p v-else-if="!showExternal && !loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
-      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
+      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
     <p v-if="loading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
