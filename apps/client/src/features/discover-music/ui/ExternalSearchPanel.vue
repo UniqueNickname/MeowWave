@@ -220,11 +220,21 @@ async function search(mode: MusicSearchProvider | 'all') {
         <UiField id="external-artist" v-model="artist" :label="t('catalogArtist')" :max-length="128" :disabled="publishing" required />
         <label for="external-version">{{ t('musicVersion') }}</label>
         <select id="external-version" v-model="version" :disabled="publishing">
-          <option value="unknown">{{ t('musicVersionUnknown') }}</option>
-          <option value="original">{{ t('musicVersionOriginal') }}</option>
-          <option value="live">{{ t('catalogVersionLive') }}</option>
-          <option value="remix">{{ t('catalogVersionRemix') }}</option>
-          <option value="acoustic">{{ t('catalogVersionAcoustic') }}</option>
+          <option value="unknown">
+            {{ t('musicVersionUnknown') }}
+          </option>
+          <option value="original">
+            {{ t('musicVersionOriginal') }}
+          </option>
+          <option value="live">
+            {{ t('catalogVersionLive') }}
+          </option>
+          <option value="remix">
+            {{ t('catalogVersionRemix') }}
+          </option>
+          <option value="acoustic">
+            {{ t('catalogVersionAcoustic') }}
+          </option>
         </select>
         <UiButton type="submit" :disabled="publishing || !title.trim() || !artist.trim()">
           {{ t('musicPublish') }}

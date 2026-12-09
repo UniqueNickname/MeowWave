@@ -192,7 +192,7 @@ describe('catalog and playback', () => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') {
         if ((args as { provider: string }).provider === 'youtube_music') {
-          if (unavailable) throw 'PROVIDER_TIMEOUT'
+          if (unavailable) throw new Error('PROVIDER_TIMEOUT')
           return [track]
         }
         return [{ ...track, title: 'Video result' }]
