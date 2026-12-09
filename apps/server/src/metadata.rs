@@ -8,7 +8,8 @@ use tokio::{sync::{Mutex, Semaphore}, time::{sleep_until, Instant}};
 use uuid::Uuid;
 
 mod dto;
-pub use dto::{Artist, ArtistCredit, Recording, RecordingPage, Release, ReleaseGroup, ReleaseSummary};
+pub mod resolver;
+pub use dto::{Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup, ReleaseSummary, ReleaseTrack};
 
 const BASE: &str = "https://musicbrainz.org/ws/2";
 const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -42,6 +43,7 @@ pub struct MetadataResult<T> {
 pub struct MusicBrainz {
     database: SqlitePool,
     http: Client,
+    base: String,
     next_request: Mutex<Instant>,
     admission: Semaphore,
 }
@@ -63,6 +65,7 @@ impl MusicBrainz {
         Ok(Self {
             database,
             http,
+            base: BASE.into(),
             next_request: Mutex::new(Instant::now()),
             admission: Semaphore::new(8),
         })
@@ -74,19 +77,23 @@ impl MusicBrainz {
     }
 
     pub async fn recording(&self, id: Uuid) -> Result<MetadataResult<Recording>, MetadataError> {
-        self.get(&format!("recording/{id}"), &[("inc", "artist-credits+releases+isrcs".into())]).await
+        let result: MetadataResult<Recording> = self.get(&format!("recording/{id}"), &[("inc", "artist-credits+releases+isrcs".into())]).await?;
+        check_identity(result, id, |recording| recording.id)
     }
 
     pub async fn artist(&self, id: Uuid) -> Result<MetadataResult<Artist>, MetadataError> {
-        self.get(&format!("artist/{id}"), &[("inc", "aliases".into())]).await
+        let result: MetadataResult<Artist> = self.get(&format!("artist/{id}"), &[("inc", "aliases".into())]).await?;
+        check_identity(result, id, |artist| artist.id)
     }
 
     pub async fn release_group(&self, id: Uuid) -> Result<MetadataResult<ReleaseGroup>, MetadataError> {
-        self.get(&format!("release-group/{id}"), &[("inc", "artist-credits+releases".into())]).await
+        let result: MetadataResult<ReleaseGroup> = self.get(&format!("release-group/{id}"), &[("inc", "artist-credits+releases".into())]).await?;
+        check_identity(result, id, |group| group.id)
     }
 
     pub async fn release(&self, id: Uuid) -> Result<MetadataResult<Release>, MetadataError> {
-        self.get(&format!("release/{id}"), &[("inc", "artist-credits+recordings+release-groups".into())]).await
+        let result: MetadataResult<Release> = self.get(&format!("release/{id}"), &[("inc", "artist-credits+recordings+release-groups".into())]).await?;
+        check_identity(result, id, |release| release.id)
     }
 
     async fn get<T: DeserializeOwned + Serialize>(&self, path: &str, params: &[(&str, String)]) -> Result<MetadataResult<T>, MetadataError> {
@@ -107,7 +114,7 @@ impl MusicBrainz {
         }
         sleep_until(*next).await;
         *next = Instant::now() + Duration::from_secs(1);
-        let response = self.http.get(format!("{BASE}/{path}"))
+        let response = self.http.get(format!("{}/{path}", self.base))
             .query(&[("fmt", "json")])
             .query(params)
             .send().await;
@@ -176,6 +183,13 @@ impl MusicBrainz {
     }
 }
 
+fn check_identity<T>(result: MetadataResult<T>, id: Uuid, key: impl Fn(&T) -> Uuid) -> Result<MetadataResult<T>, MetadataError> {
+    if result.data.as_ref().is_some_and(|value| key(value) != id) {
+        return Err(MetadataError::InvalidResponse);
+    }
+    Ok(result)
+}
+
 async fn read_json<T: DeserializeOwned>(mut response: reqwest::Response) -> Result<T, MetadataError> {
     if response.content_length().is_some_and(|size| size > MAX_BODY as u64) {
         return Err(MetadataError::InvalidResponse);
@@ -197,7 +211,7 @@ fn recording_query(title: &str, artist: Option<&str>, offset: u16) -> Result<Str
         }
         Ok(format!("\"{}\"", value.trim().replace('\\', "\\\\").replace('"', "\\\"")))
     }
-    if offset > 500 || offset % 25 != 0 {
+    if offset > 500 || !offset.is_multiple_of(25) {
         return Err(MetadataError::Invalid);
     }
     let mut query = format!("recording:{}", phrase(title)?);

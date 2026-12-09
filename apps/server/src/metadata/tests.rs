@@ -43,3 +43,38 @@ async fn cache_survives_reopen_and_negative_entries_expire() {
     let provider = MusicBrainz::new(database, "test@example.invalid").unwrap();
     assert_eq!(provider.cached::<String>("fixture", false).await.unwrap().unwrap().data.as_deref(), Some("saved"));
 }
+
+#[tokio::test]
+async fn identical_concurrent_queries_share_one_request_and_503_uses_stale_cache() {
+    use axum::{extract::State, routing::get, Json, Router};
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
+
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("metadata.sqlite")).await.unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new().route("/recording", get(|State(calls): State<Arc<AtomicUsize>>| async move {
+        let count = calls.fetch_add(1, Ordering::SeqCst);
+        if count == 0 {
+            (StatusCode::OK, Json(serde_json::json!({"count":0,"offset":0,"recordings":[]})))
+        } else {
+            (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({})))
+        }
+    })).with_state(calls.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+    let mut provider = MusicBrainz::new(database.clone(), "test@example.invalid").unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::builder().timeout(Duration::from_secs(5)).build().unwrap();
+    let (a, b) = tokio::join!(provider.search_recordings("Track", None, 0), provider.search_recordings("Track", None, 0));
+    assert!(a.unwrap().data.is_some());
+    assert!(b.unwrap().data.is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    sqlx::query("UPDATE metadata_provider_cache SET expires_at=observed_at, observed_at=observed_at-1")
+        .execute(&database).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert!(provider.search_recordings("Track", None, 0).await.unwrap().stale);
+    assert!(matches!(provider.search_recordings("Other", None, 0).await, Err(MetadataError::RateLimited)));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    task.abort();
+}
