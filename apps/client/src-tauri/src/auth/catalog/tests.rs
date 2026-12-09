@@ -14,8 +14,7 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         let directory = tempfile::tempdir().unwrap();
         let state = AuthClient::new(directory.path().to_owned()).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin =
-            Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         drop(listener);
         let mut session = Session {
             origin: origin.clone(),
@@ -36,10 +35,9 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
         let grant = signed_grant(session.user.id, session.device, now, now + 60, 1);
         session.offline =
             OfflineAccess::from_reply(None, Some(grant), session.user.id, session.device);
-        let mut database =
-            open_database(&profile_path(directory.path(), &origin, session.user.id))
-                .await
-                .unwrap();
+        let mut database = open_database(&profile_path(directory.path(), &origin, session.user.id))
+            .await
+            .unwrap();
         sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 10)
                      INSERT INTO cached_entities
                      SELECT 'recording', id, 1, json_object('id', id, 'title', 'Track ' || i,

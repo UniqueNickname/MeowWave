@@ -99,9 +99,7 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
         let deadline = Instant::now() + Duration::from_secs(4);
         loop {
             let state = audio.control(Action::Snapshot).await.unwrap();
-            if state.state == PlaybackState::Paused
-                && (1900..=2100).contains(&state.position_ms)
-            {
+            if state.state == PlaybackState::Paused && (1900..=2100).contains(&state.position_ms) {
                 assert_eq!(state.volume, 0.0);
                 break;
             }

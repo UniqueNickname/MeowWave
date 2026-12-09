@@ -40,12 +40,18 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
             ('recording', ?3, 1, json_object('id', ?3, 'title', 'Track', 'artists', json_array(), 'version_kind', 'original'))")
             .bind(playlist.to_string()).bind(original.to_string()).bind(canonical.to_string())
             .execute(&mut database).await.unwrap();
-        sqlx::query("WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 12)
+        sqlx::query(
+            "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i < 12)
                      INSERT INTO cached_entities
                      SELECT 'playlist_item', name, 2,
                        json_object('id', name, 'playlist_id', ?, 'recording_id', ?, 'position', i)
-                     FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS name FROM n)")
-            .bind(playlist.to_string()).bind(original.to_string()).execute(&mut database).await.unwrap();
+                     FROM (SELECT i, printf('00000000-0000-4000-8000-%012x', i) AS name FROM n)",
+        )
+        .bind(playlist.to_string())
+        .bind(original.to_string())
+        .execute(&mut database)
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO sync_state (scope, cursor, written_at) VALUES ('library', 'first', 0)",
         )
@@ -153,12 +159,11 @@ fn cached_pages_preserve_positions_and_require_a_verified_profile() {
             .await
             .unwrap();
         assert_eq!(count, 1);
-        let unchanged: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM cached_entities WHERE kind = 'playlist_item'",
-        )
-        .fetch_one(&mut database)
-        .await
-        .unwrap();
+        let unchanged: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM cached_entities WHERE kind = 'playlist_item'")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
         assert_eq!(unchanged, 13);
 
         let inserted = Uuid::new_v4();

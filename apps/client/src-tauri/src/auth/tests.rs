@@ -10,8 +10,7 @@ fn windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin =
-            server_url(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let origin = server_url(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         drop(listener);
         let (account, device) = (Uuid::new_v4(), Uuid::new_v4());
         let now = SystemTime::now()

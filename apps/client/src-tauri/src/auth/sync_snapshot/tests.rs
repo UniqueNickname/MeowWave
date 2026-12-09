@@ -26,7 +26,7 @@ mod offline_playlists;
 mod replay;
 
 #[path = "tests/pull.rs"]
-mod pull;
+mod pull_flow;
 
 #[path = "tests/cache_validation.rs"]
 mod cache_validation;
