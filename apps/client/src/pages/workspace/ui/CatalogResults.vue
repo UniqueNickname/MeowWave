@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { ExternalSearchPanel } from '../../../features/discover-music'
 import { UiButton } from '../../../shared/ui'
+import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
@@ -159,6 +160,11 @@ const filters = [
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
+    <MetadataResults
+      v-if="view.kind === 'search' && view.filter !== 'artist'"
+      :query="view.query" :revision="searchRevision" :filter="view.filter"
+      @open-catalog="$emit('openCatalog', $event)"
+    />
     <ExternalSearchPanel
       v-if="externalQuery"
       v-show="showExternal"

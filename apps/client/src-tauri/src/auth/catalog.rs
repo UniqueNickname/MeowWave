@@ -13,6 +13,7 @@ use super::{
 
 pub(crate) mod artwork;
 pub(crate) mod external;
+pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
 mod release_pages;

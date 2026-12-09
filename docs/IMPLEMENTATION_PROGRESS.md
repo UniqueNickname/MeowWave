@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- UI-01: MusicBrainz metadata candidates параллельно с локальным и аудио поиском; кандидат явно отделён от проверенного playable recording, release импортируется сервером по MBID и открывается в каталоге. Отмена устаревшего UI, partial failure, RU/EN. Полный внешний artist search и живые проверки ещё открыты.
+
 - LIB-02: прямые like/download для provisional внешнего результата без формы; durable intents на профиле, публикация source observation и отложенный like после появления canonical в sync; ручной download worker повторяет по стабильному descriptor. Windows; история provisional playback и проверка CI ещё открыты.
 
 - LIB-01: сохранение album group через локальный outbox `save_album`, серверный snapshot сохранённых альбомов, отдельный список в медиатеке, pending/conflict и явный повтор. Издания одной группы используют общий save state; личные лайки треков не создаются. CI ожидается.

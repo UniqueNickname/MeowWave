@@ -46,3 +46,25 @@ export function readSavedAlbum(groupId: string): Promise<SavedAlbumState> {
 export function setSavedAlbum(groupId: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
   return invoke('set_saved_album', { groupId, active, operationId })
 }
+
+export interface MetadataCandidate {
+  id: string
+  title: string
+  length?: number | null
+  disambiguation: string
+  'artist-credit': { name: string }[]
+  releases: { id: string; title: string; 'release-group'?: { 'primary-type'?: string | null } | null }[]
+}
+
+export interface MetadataSearchResult {
+  data: { recordings: MetadataCandidate[] } | null
+  stale: boolean
+}
+
+export function searchMetadata(query: string): Promise<MetadataSearchResult> {
+  return invoke('metadata_search', { query })
+}
+
+export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {
+  return invoke('metadata_import_release', { mbid })
+}
