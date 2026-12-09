@@ -45,15 +45,29 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
     });
     let beat = "/v1/storage/heartbeat";
     assert_eq!(
-        call_key(&router, Method::POST, beat, Some(credential), None, Some(&heartbeat))
-            .await
-            .0,
+        call_key(
+            &router,
+            Method::POST,
+            beat,
+            Some(credential),
+            None,
+            Some(&heartbeat)
+        )
+        .await
+        .0,
         StatusCode::OK
     );
     assert_eq!(
-        call_key(&router, Method::POST, beat, Some(&owner), None, Some(&heartbeat))
-            .await
-            .0,
+        call_key(
+            &router,
+            Method::POST,
+            beat,
+            Some(&owner),
+            None,
+            Some(&heartbeat)
+        )
+        .await
+        .0,
         StatusCode::UNAUTHORIZED
     );
     let (_, nodes) = call_key(
@@ -82,15 +96,29 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
     assert_eq!(nodes["items"][0]["online"], false);
     let path = format!("/v1/admin/storage/nodes/{node}");
     assert_eq!(
-        call_key(&router, Method::DELETE, &path, Some(&owner), Some(Uuid::new_v4()), None)
-            .await
-            .0,
+        call_key(
+            &router,
+            Method::DELETE,
+            &path,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            None
+        )
+        .await
+        .0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        call_key(&router, Method::POST, beat, Some(credential), None, Some(&heartbeat))
-            .await
-            .0,
+        call_key(
+            &router,
+            Method::POST,
+            beat,
+            Some(credential),
+            None,
+            Some(&heartbeat)
+        )
+        .await
+        .0,
         StatusCode::UNAUTHORIZED
     );
 }

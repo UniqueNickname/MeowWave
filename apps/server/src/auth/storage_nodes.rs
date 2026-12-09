@@ -321,7 +321,7 @@ pub(super) async fn revoke(
     let action = "storage_node_revoke";
     let body = serde_json::Value::Null;
     let digest = digest_of(action, &node, &body)?;
-    if let Some((status, value)) = replay_guard(
+    if let Some((status, _)) = replay_guard(
         &state,
         &mut tx,
         &actor,
@@ -335,7 +335,7 @@ pub(super) async fn revoke(
     .await?
     {
         tx.commit().await?;
-        return Ok(respond(status, value));
+        return Ok(respond(status, None));
     }
     sqlx::query("DELETE FROM storage_pairings WHERE node_id = ?")
         .bind(&node)

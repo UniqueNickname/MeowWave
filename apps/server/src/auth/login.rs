@@ -127,9 +127,15 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
         .route("/v1/admin/status", get(admin::status))
-        .route("/v1/admin/storage/pairings", post(storage_nodes::create_pairing))
+        .route(
+            "/v1/admin/storage/pairings",
+            post(storage_nodes::create_pairing),
+        )
         .route("/v1/admin/storage/nodes", get(storage_nodes::list))
-        .route("/v1/admin/storage/nodes/{node_id}", delete(storage_nodes::revoke))
+        .route(
+            "/v1/admin/storage/nodes/{node_id}",
+            delete(storage_nodes::revoke),
+        )
         .route("/v1/storage/pair", post(storage_nodes::pair))
         .route("/v1/storage/heartbeat", post(storage_nodes::heartbeat))
         .route(

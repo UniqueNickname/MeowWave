@@ -170,12 +170,14 @@ pub(super) async fn replay_guard(
     )
     .map_err(|_| AuthFailure::Unavailable)?;
     let Some(sealed) = receipt.sealed_response else {
-        return Err(if matches!(action, "create" | "reset" | "storage_pairing_create") {
-            AuthFailure::CredentialsIssued
-        } else {
-            // A deleted target's receipt retains its digest but no personal response.
-            AuthFailure::Conflict
-        });
+        return Err(
+            if matches!(action, "create" | "reset" | "storage_pairing_create") {
+                AuthFailure::CredentialsIssued
+            } else {
+                // A deleted target's receipt retains its digest but no personal response.
+                AuthFailure::Conflict
+            },
+        );
     };
     let context = format!("{actor}:{device}:{request_id}");
     let value = open(&state.admin_receipt_cipher, &sealed, context.as_bytes())?;

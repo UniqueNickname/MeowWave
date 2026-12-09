@@ -77,11 +77,10 @@ async fn storage_policy_is_owner_only_versioned_and_persistent_without_online_no
             .await
             .unwrap();
     assert_eq!(stored, (true, 2));
-    let audit_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit_log WHERE action = 'update_storage_policy'",
-    )
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let audit_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'update_storage_policy'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(audit_count, 1);
 }
