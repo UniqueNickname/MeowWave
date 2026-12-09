@@ -55,3 +55,7 @@ STORAGE-03/08 включают Termux/Windows, совместное размещ
 ### Первый серверный срез в проверке
 
 META-01: адаптер/кэш и HTTP search; META-02: conservative match library, без небезопасного auto merge; META-03: import издания по MBID с ordered credits, track metadata и recording sync; ART-01: server thumbnail cache. Полные задачи остаются открыты до интеграции resolver/релизов/изображений с клиентом, проверки миграций и CI. UI-01/LIB-01/LIB-02 продолжают автоматизацию; не объявлять первый блок полностью завершённым по факту появления модулей.
+
+### Повторная проверка первого блока
+
+META-00: серверные upgrade fixtures и клиентские Rust tests прошли на CI 48291176966; отдельный rustfmt failure устранён. META-02: автоматическая очередь кандидатов после публикации источника; результаты review не изменяют канон без identity. META-03: album credits, полный импорт и recording sync; offline release projection ещё LIB-01. ART-01: native client cache, ETag, placeholder; оригиналы только после Storage. Проверка CI нового кода ещё не завершена; не закрывать весь блок без проверки. UI-01/LIB-02 остаются отдельными задачами.

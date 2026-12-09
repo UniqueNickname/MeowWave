@@ -395,8 +395,11 @@ async fn authorize(catalog: &Catalog, peer: SocketAddr, headers: &HeaderMap) -> 
 }
 
 async fn serve_artwork(catalog: &Catalog, headers: &HeaderMap, id: &str, account: &str) -> Result<Response,AuthFailure> {
-    let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
     let (release_mbid, group_mbid) = source(catalog, id).await?;
+    if release_mbid.is_none() && group_mbid.is_none() {
+        return Ok(response(None, headers));
+    }
+    let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
     let (old, fresh) = cached(catalog, service, id).await?;
     if fresh {
         return Ok(response(old, headers));

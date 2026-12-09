@@ -13,3 +13,5 @@ ADR-26: физический хост выбирается конфигурац�
 ## Первый серверный срез (проверяется)
 
 GET /v1/catalog/releases/{release_id}/artwork: CAA release → release-group по типизированным MBID, 256px WebP, MIME decode, ограничение размеров и разрешённых HTTPS redirects, SHA-256, ETag, negative TTL. Файлы в MEOWWAVE_ARTWORK_DIR или рядом с ключом сервера (*.artwork), SQLite refs, квота 512 МиБ. При отсутствии обложки 204. Не сохраняет full-size на телефоне. Клиентский cache/placeholder и перенос оригиналов в Storage ещё не реализованы. Квота пока hard cap; GC и восстановление orphan cache — следующие срезы. Реальная сеть не проверена.
+
+Windows/Android Tauri: новый 0022 local_artwork_cache с ограничением 256 объектов × 256 КиБ, scoped profile, ETag и offline fallback до 30 дней; каталог запрашивает только фиксированные release/recording routes, изображения WebP передаются как data URL, CSP разрешает data только для img. Не передаём токены в WebView. Recording artwork выбирает подтверждённый релиз, не review-кандидат. Placeholder при отказе. Реальный M51 и внешний CAA ещё не тестировались; оригиналы ждут Storage.
