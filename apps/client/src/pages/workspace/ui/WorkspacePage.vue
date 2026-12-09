@@ -263,7 +263,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
-        :update-library="updateLibrary" :remove-playlist="removePlaylist" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        @sources="recording => player?.selectSource(recording)"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
@@ -294,6 +295,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :likes-pending="likesPending"
           :like-error="likeError"
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+          :source-playback="localPlayer"
+          @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"
@@ -323,6 +326,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @move="queue.move"
       @remove="queue.remove"
       @open-recording="openQueuedRecording"
+      @sources="recording => player?.selectSource(recording)"
     />
     <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Playlist, PlaylistItem } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, X } from '@lucide/vue'
+import type { CatalogTrack, Playlist, PlaylistItem } from '../../../shared/platform'
+import { ChevronDown, ChevronUp, Headphones, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
@@ -10,11 +10,12 @@ import { UiButton, UiField } from '../../../shared/ui'
 
 const props = defineProps<{
   playlistId: string
+  sourcePlayback: boolean
   libraryRevision: number
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -271,6 +272,9 @@ onUnmounted(() => { disposed = true })
           {{ t('playlistTrackUnavailable') }}
         </p>
         <div :class="$style.actions">
+          <UiButton v-if="sourcePlayback && item.recording" variant="ghost" :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="emit('sources', item.recording)">
+            <Headphones :size="18" aria-hidden="true" />
+          </UiButton>
           <UiButton
             variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || index === 0"
             :aria-label="t('playlistMoveUp', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"

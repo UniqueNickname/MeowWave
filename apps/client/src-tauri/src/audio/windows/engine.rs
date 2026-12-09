@@ -38,6 +38,7 @@ impl Engine {
                 audio,
                 title,
                 generation,
+                target,
             } if generation == self.generation => {
                 let path: Vec<u16> = audio.path.as_os_str().encode_wide().collect();
                 let mut track = Track::open(&path, self.volume)?;
@@ -45,6 +46,10 @@ impl Engine {
                 track._temporary_audio = Some(audio.directory);
                 track.control(Action::Play)?;
                 self.interrupt();
+                self.meter = target.map(|target| {
+                    let meter = Meter::new(target.recording);
+                    (target, meter)
+                });
                 self.track = Some(track);
             }
             Request::Open { .. } | Request::OpenExternal { .. } => return Ok(None),

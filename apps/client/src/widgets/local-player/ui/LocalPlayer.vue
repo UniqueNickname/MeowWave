@@ -6,7 +6,7 @@ import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LyricsPanel } from '../../../features/lyrics'
-import { controlAudio, getNativeRuntime, openAudioFile, openExternalAudio } from '../../../shared/platform'
+import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -17,6 +17,8 @@ const busy = ref(false)
 const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
+const sourceRecording = ref<CatalogTrack>()
+const sourceAuthorized = ref(false)
 const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
 const lyricsQuery = computed<LyricsQuery | undefined>(() => {
@@ -43,6 +45,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 function message(reason: unknown): keyof Messages {
   switch (reason) {
+    case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
     case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
     case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
     case 'EXTERNAL_PERMISSION_REQUIRED': return 'musicPermissionRequired'
@@ -112,6 +115,22 @@ function openExternalTrack(track: ExternalTrack, authorized: boolean) {
   return update(() => openExternalAudio(track, authorized), () => openedTrack())
 }
 
+function selectSource(recording: CatalogTrack) {
+  if (busy.value) return
+  sourceRecording.value = recording
+  sourceAuthorized.value = false
+}
+
+async function playSource() {
+  const recording = sourceRecording.value
+  if (!recording || !sourceAuthorized.value || busy.value) return
+  await update(() => openCatalogSource(recording.id, true), (next) => {
+    openedTrack(next.title && !next.error ? recording : undefined)
+    sourceRecording.value = undefined
+    sourceAuthorized.value = false
+  })
+}
+
 function openLocalFile() {
   return update(openAudioFile, () => openedTrack())
 }
@@ -120,7 +139,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openExternalTrack, busy })
+defineExpose({ openRecording, openExternalTrack, selectSource, busy })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -209,6 +228,19 @@ onUnmounted(() => {
       <p v-else-if="snapshot?.state === 'loading'" :class="$style.status" role="status">
         {{ t('audioLoading') }}
       </p>
+    </UiPanel>
+    <UiPanel v-if="sourceRecording" id="catalog-source-playback">
+      <strong>{{ sourceRecording.title }}</strong>
+      <label>
+        <input id="catalog-source-permission" v-model="sourceAuthorized" type="checkbox" :disabled="busy">
+        {{ t('musicPermissionRequired') }}
+      </label>
+      <UiButton id="play-catalog-source" :disabled="busy || !sourceAuthorized" @click="playSource">
+        {{ t('musicPlaySaved') }}
+      </UiButton>
+      <UiButton variant="ghost" :disabled="busy" @click="sourceRecording = undefined">
+        {{ t('playlistCancel') }}
+      </UiButton>
     </UiPanel>
     <UiPanel v-if="lyricsOpen && lyricsQuery">
       <LyricsPanel :query="lyricsQuery" :position="lyricsPosition" @seek="seekLyrics" @offset="lyricsOffset = $event" />

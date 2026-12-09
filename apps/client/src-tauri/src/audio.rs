@@ -16,6 +16,7 @@ pub(crate) enum AudioError {
     ExternalProviderUnavailable,
     ExternalAudioUnavailable,
     ExternalPermissionRequired,
+    ExternalSourceMissing,
     AudioFormatUnsupported,
     AudioPlaybackFailed,
     AudioProfileUnavailable,
@@ -109,5 +110,25 @@ pub(crate) async fn audio_open_external(
 #[cfg(not(windows))]
 #[tauri::command]
 pub(crate) async fn audio_open_external() -> Result<Option<AudioSnapshot>, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_catalog_source(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: uuid::Uuid,
+    authorized: bool,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    if !authorized {
+        return Err(AudioError::ExternalPermissionRequired);
+    }
+    windows::open_catalog_source(&service, &auth, recording_id).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_catalog_source() -> Result<Option<AudioSnapshot>, AudioError> {
     Err(AudioError::AudioUnavailable)
 }

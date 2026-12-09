@@ -27,6 +27,7 @@ fn main() {
             "resolve_playlist_rename",
             "publish_external_recording",
             "search_music",
+            "audio_open_catalog_source",
             "audio_open_external",
             "audio_open",
             "audio_control",

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
+import type { CatalogTrack } from '../../../shared/platform'
+import { ArrowDown, ArrowUp, FolderOpen, Headphones, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 defineProps<{ items: QueueItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean }>()
-defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [recordingId: string] }>()
+defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [recordingId: string]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -31,6 +32,9 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow :entry="{ kind: 'recording', recording: item.recording }" />
             <div :class="$style.actions">
+              <UiButton v-if="localAudio" variant="ghost" :disabled="audioBusy" :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)">
+                <Headphones :size="16" aria-hidden="true" />
+              </UiButton>
               <UiButton
                 v-if="localAudio" variant="ghost" :disabled="audioBusy"
                 :aria-label="t('audioOpenRecording', { title: item.recording.title })"

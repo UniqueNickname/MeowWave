@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView } from '../../../shared/platform'
-import { FolderPlus, Heart, ListPlus, Music2 } from '@lucide/vue'
+import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton } from '../../../shared/ui'
@@ -17,8 +17,9 @@ defineProps<{
   likesPending: boolean
   likeError?: keyof Messages
   canAddToPlaylist: boolean
+  sourcePlayback: boolean
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const filters = [
   { value: undefined, label: 'catalogAll' },
@@ -55,6 +56,12 @@ const filters = [
     <ul v-if="items.length">
       <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
         <CatalogRow :entry="item" />
+        <UiButton
+          v-if="sourcePlayback && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
+          :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)"
+        >
+          <Headphones :size="19" aria-hidden="true" />
+        </UiButton>
         <div v-if="item.kind === 'recording' && item.recording.like" :class="$style.like">
           <UiButton
             :class="$style.enqueue" variant="ghost" :disabled="likeSaving || item.recording.like.conflict"

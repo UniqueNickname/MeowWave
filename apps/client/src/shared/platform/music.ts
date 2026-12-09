@@ -30,3 +30,7 @@ export interface ExternalPublication {
 export function publishExternalRecording(input: ExternalPublication, operationId: string): Promise<CatalogTrack> {
   return invoke('publish_external_recording', { input, operationId })
 }
+
+export function openCatalogSource(recordingId: string, authorized: boolean): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_catalog_source', { recordingId, authorized })
+}

@@ -34,7 +34,11 @@ use super::{
     journal::{Journal, Meter, Target},
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
-use crate::auth::{local_audio::LocalAudioProfile, AuthClient};
+use crate::auth::{
+    catalog::external::{profile_scope, resolve_source, ProfileScope, SourceInput},
+    local_audio::LocalAudioProfile,
+    AuthClient,
+};
 
 const TICKS_PER_MS: u64 = 10_000;
 
@@ -48,6 +52,7 @@ enum Request {
         audio: crate::music::PreparedAudio,
         title: String,
         generation: u64,
+        target: Option<Target>,
     },
     Control(Action),
     Checkpoint,
@@ -232,12 +237,57 @@ pub(super) async fn open_external(
     external_id: String,
     title: String,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    use crate::music::MusicError;
-
     if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
     {
         return Err(AudioError::ExternalAudioUnavailable);
     }
+    let scope = profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    open_provider_audio(
+        service,
+        auth,
+        SourceInput {
+            provider,
+            external_key: external_id,
+        },
+        title,
+        scope,
+        None,
+    )
+    .await
+}
+
+pub(super) async fn open_catalog_source(
+    service: &AudioService,
+    auth: &AuthClient,
+    recording: Uuid,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    let resolved = resolve_source(auth, recording)
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+        .ok_or(AudioError::ExternalSourceMissing)?;
+    open_provider_audio(
+        service,
+        auth,
+        resolved.source,
+        resolved.title,
+        resolved.scope,
+        Some(resolved.recording),
+    )
+    .await
+}
+
+async fn open_provider_audio(
+    service: &AudioService,
+    auth: &AuthClient,
+    source: SourceInput,
+    title: String,
+    scope: ProfileScope,
+    recording: Option<Uuid>,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    use crate::music::MusicError;
+
     let _picker = service
         .picker
         .try_lock()
@@ -245,27 +295,36 @@ pub(super) async fn open_external(
     let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
         return Err(AudioError::AudioUnavailable);
     };
-    let profile = LocalAudioProfile::open(auth, None).await?;
-    let expected = profile.path.clone();
-    let device = profile.device;
-    drop(profile);
-
-    let audio = tauri::async_runtime::spawn_blocking(move || provider.prepare(&external_id))
+    if profile_scope(auth)
         .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?
-        .map_err(|error| match error {
-            MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-            _ => AudioError::ExternalAudioUnavailable,
-        })?;
-    let profile = LocalAudioProfile::open(auth, Some(&expected)).await?;
-    if profile.device != device {
+        .map_err(|_| AudioError::AudioProfileUnavailable)?
+        != scope
+    {
         return Err(AudioError::AudioProfileUnavailable);
     }
+    let audio =
+        tauri::async_runtime::spawn_blocking(move || source.provider.prepare(&source.external_key))
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?
+            .map_err(|error| match error {
+                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                _ => AudioError::ExternalAudioUnavailable,
+            })?;
+    let profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+    if profile.device != scope.device {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let target = recording.map(|recording| Target {
+        path: profile.path.clone(),
+        device: profile.device,
+        recording,
+    });
     service
         .request(Request::OpenExternal {
             audio,
             title,
             generation,
+            target,
         })
         .await
 }
