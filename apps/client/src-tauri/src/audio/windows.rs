@@ -347,7 +347,9 @@ pub(super) async fn open_catalog_source(
                 .await;
             if matches!(&result, Ok(None))
                 || result.as_ref().is_ok_and(|snapshot| {
-                    snapshot.as_ref().is_some_and(|snapshot| snapshot.error.is_none())
+                    snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.error.is_none())
                 })
             {
                 return result;

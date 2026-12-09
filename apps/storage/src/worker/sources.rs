@@ -242,7 +242,9 @@ impl Catalog {
         release_id: Option<String>,
     ) -> Result<Option<Entry>> {
         let mut endpoint = approved_url(&self.resolve_url).ok_or("invalid catalogue endpoint")?;
-        endpoint.query_pairs_mut().extend_pairs(query.iter().copied());
+        endpoint
+            .query_pairs_mut()
+            .extend_pairs(query.iter().copied());
         let client = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
