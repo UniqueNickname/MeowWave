@@ -4,6 +4,8 @@
 
 ## Текущее состояние
 
+- Первый блок (ветка feat/catalog-metadata-block, проверка): добавлены MusicBrainz search/lookup и SQLite cache, conservative resolver, импорт релиза из server-fetched MBID, album credits/track positions, CAA WebP thumbnail cache и authenticated routes. Новые миграции 0046…0048. UI integration, automatic enrichment на успешном получении, полная синхронизация релизов, редактор и client artwork cache не завершены. CI и реальные API ещё не подтверждены.
+
 - META-01 (в разработке): добавлен серверный адаптер MusicBrainz, типизированные DTO, bounded HTTPS и SQLite cache; требуются проверка сборки, lockfiles, API интеграция и fixture-тесты. Не считать срез закрытым до CI.
 
 - META-00: аудит фактической схемы/контрактов и правил MusicBrainz/CAA проведён; добавлены regression fixtures server 44→45 и client 20→21. См. [META_00_AUDIT.md](META_00_AUDIT.md). Результат CI и причина ошибки локальной БД пока не подтверждены; существующие базы не сбрасывать.

@@ -321,6 +321,33 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/releases/{release_id}/artwork":
+    "get":
+      "operationId": "getReleaseArtwork"
+      "summary": "Миниатюра обложки релиза (WebP)"
+      "parameters": [{"name":"release_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"If-None-Match","in":"header","required":false,"schema":{"type":"string"}}]
+      "responses":
+        "200":
+          "description": "Миниатюра"
+          "content":
+            "image/webp":
+              "schema": {"type":"string","format":"binary"}
+        "204":
+          "description": "Нет обложки"
+        "304":
+          "description": "Кэш актуален"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/metadata/recordings":
     "get":
       "operationId": "searchMusicBrainzRecordings"

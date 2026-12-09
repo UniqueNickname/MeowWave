@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 use crate::rate_limit::Limiter;
 
+mod artwork;
 mod embeddings;
 mod metadata_api;
 mod release_import;
@@ -73,6 +74,7 @@ struct Catalog {
     embedding_attempts: Mutex<Limiter<String>>,
     metadata_attempts: Mutex<Limiter<String>>,
     metadata: Option<crate::metadata::MusicBrainz>,
+    artwork: Option<artwork::ArtworkService>,
 }
 
 impl Catalog {
@@ -91,10 +93,18 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
-    let metadata = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok()
-        .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), &contact).ok());
+pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305, signing_key_path: &std::path::Path) -> Router {
+    let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
+    let metadata = contact.as_deref()
+        .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), contact).ok());
+    let artwork = contact.as_deref().and_then(|contact| {
+        let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
+        artwork::ArtworkService::new(directory, contact).ok()
+    });
     Router::new()
+        .route("/v1/catalog/releases/{release_id}/artwork", get(artwork::get_artwork))
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
         .route("/v1/catalog/metadata/releases/{mbid}/import", axum::routing::post(metadata_api::import_release))
         .route("/v1/catalog/search", get(search::search_catalog))
@@ -132,6 +142,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             embedding_attempts: Mutex::default(),
             metadata_attempts: Mutex::default(),
             metadata,
+            artwork,
         }))
 }
 

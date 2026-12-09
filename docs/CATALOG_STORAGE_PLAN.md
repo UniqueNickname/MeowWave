@@ -51,3 +51,7 @@ STORAGE-03/08 включают Termux/Windows, совместное размещ
 ## Общая definition of done
 
 В каждом срезе: зафиксировать изменение статуса в IMPLEMENTATION_PROGRESS, профильной спецификации и TRACEABILITY; тестировать backwards-compatible миграцию/контракт, Rust fmt/clippy/tests, TS/ESLint/stylelint/tests, file-length. Не считать fixture доказательством живого API или Windows playback. Перед завершением STORAGE-08 нужны реальные проверки на выбранном телефоне и ПК, без обязательной покупки домена. Отдельные проверки Android при реализации платформы. Не сбрасывать локальные БД ради миграции.
+
+### Первый серверный срез в проверке
+
+META-01: адаптер/кэш и HTTP search; META-02: conservative match library, без небезопасного auto merge; META-03: import издания по MBID с ordered credits, track metadata и recording sync; ART-01: server thumbnail cache. Полные задачи остаются открыты до интеграции resolver/релизов/изображений с клиентом, проверки миграций и CI. UI-01/LIB-01/LIB-02 продолжают автоматизацию; не объявлять первый блок полностью завершённым по факту появления модулей.
