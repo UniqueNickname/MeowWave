@@ -100,15 +100,7 @@ async fn owner_removal_blocks_reads_and_preserves_catalog_on_ack_replay() {
     let mut removal = json!({
         "node_id": node, "object_key": digest, "size_bytes": 3, "references": 1
     });
-    let (status, _) = call_key(
-        &router,
-        Method::POST,
-        path,
-        None,
-        Some(key),
-        Some(&removal),
-    )
-    .await;
+    let (status, _) = call_key(&router, Method::POST, path, None, Some(key), Some(&removal)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     removal["references"] = json!(2);
     let (status, _) = call_key(

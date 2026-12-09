@@ -18,10 +18,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::{
-    io::AsyncReadExt,
-    sync::OwnedSemaphorePermit,
-};
+use tokio::{io::AsyncReadExt, sync::OwnedSemaphorePermit};
 
 use super::{
     connection::{client, decode, server_origin, Credentials},

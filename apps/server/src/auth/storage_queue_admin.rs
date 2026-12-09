@@ -136,7 +136,9 @@ async fn queue(
     }
     Ok(respond(
         StatusCode::OK,
-        Some(json!({"counts": totals, "items": items, "batches": batches, "inventory": inventory, "deletion_candidates": deletion_candidates})),
+        Some(
+            json!({"counts": totals, "items": items, "batches": batches, "inventory": inventory, "deletion_candidates": deletion_candidates}),
+        ),
     ))
 }
 

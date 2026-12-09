@@ -16,8 +16,8 @@ use sqlx::{
 use uuid::Uuid;
 
 mod connection;
-mod delivery;
 mod deletion;
+mod delivery;
 mod inventory;
 mod worker;
 
