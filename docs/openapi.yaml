@@ -2639,6 +2639,68 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/complete":
+    "post":
+      "operationId": "completeStorageJob"
+      "summary": "Подтвердить готовый объект Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobCompletion"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageJobCompleted"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/describe":
+    "post":
+      "operationId": "describeStorageJob"
+      "summary": "Получить дескрипторы задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobLease"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageJobDescription"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/storage/queue":
     "get":
       "operationId": "getStorageQueue"
@@ -4552,6 +4614,12 @@
     "StorageClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]}},"required":["job"]}
     "StorageRenewResult": {"type":"object","additionalProperties":false,"properties":{"lease_until":{"type":"integer"}},"required":["lease_until"]}
     "StorageFailureResult": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["retry","failed"]},"next_attempt_at":{"type":"integer"}},"required":["status","next_attempt_at"]}
+    "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"}},"required":["id","provider","external_key"]}
+    "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["kind","recording_id","release_id","duration_ms","sources"]}
+    "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":"string"},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
+    "StorageCompletedArtwork": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["artwork"]},"mime_type":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["kind","mime_type","width","height"]}
+    "StorageJobCompletion": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"digest":{"type":"string"},"size_bytes":{"type":"integer"},"provenance":{"type":"string"},"media":{"oneOf":[{"$ref":"#/components/schemas/StorageCompletedAudio"},{"$ref":"#/components/schemas/StorageCompletedArtwork"}]}},"required":["lease","digest","size_bytes","provenance","media"]}
+    "StorageJobCompleted": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string"}},"required":["asset_id"]}
     "StorageQueueJob": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"kind":{"type":"string"},"status":{"type":"string"},"attempt":{"type":"integer"},"next_attempt_at":{"type":"integer"},"error_code":{"type":["string","null"]},"batch_id":{"type":["string","null"]}},"required":["id","recording_id","release_id","kind","status","attempt","next_attempt_at","error_code","batch_id"]}
     "StorageBatch": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"scope":{"type":"string"},"created_at":{"type":"integer"},"cancelled_at":{"type":["integer","null"]},"active_jobs":{"type":"integer"}},"required":["id","scope","created_at","cancelled_at","active_jobs"]}
     "StorageQueueCounts": {"type":"object","additionalProperties":false,"properties":{"queued":{"type":"integer"},"running":{"type":"integer"},"retry":{"type":"integer"},"failed":{"type":"integer"},"completed":{"type":"integer"},"cancelled":{"type":"integer"}},"required":["queued","running","retry","failed","completed","cancelled"]}

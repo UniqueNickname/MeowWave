@@ -1540,6 +1540,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/jobs/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить готовый объект Storage
+         * @description Требуются credential узла и generation; lease ограничен fence.
+         */
+        post: operations["completeStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/jobs/describe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Получить дескрипторы задачи Storage
+         * @description Требуются credential узла и generation; lease ограничен fence.
+         */
+        post: operations["describeStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/storage/queue": {
         parameters: {
             query?: never;
@@ -2727,6 +2767,45 @@ export interface components {
             /** @enum {string} */
             status: "retry" | "failed";
             next_attempt_at: number;
+        };
+        StorageSourceDescriptor: {
+            id: string;
+            provider: string;
+            external_key: string;
+        };
+        StorageJobDescription: {
+            kind: string;
+            recording_id: string | null;
+            release_id: string | null;
+            duration_ms: number | null;
+            sources: components["schemas"]["StorageSourceDescriptor"][];
+        };
+        StorageCompletedAudio: {
+            /** @enum {string} */
+            kind: "audio";
+            source_id: string;
+            container: string;
+            codec: string;
+            bitrate: number;
+            sample_rate: number;
+            duration_ms: number;
+        };
+        StorageCompletedArtwork: {
+            /** @enum {string} */
+            kind: "artwork";
+            mime_type: string;
+            width: number;
+            height: number;
+        };
+        StorageJobCompletion: {
+            lease: components["schemas"]["StorageJobLease"];
+            digest: string;
+            size_bytes: number;
+            provenance: string;
+            media: components["schemas"]["StorageCompletedAudio"] | components["schemas"]["StorageCompletedArtwork"];
+        };
+        StorageJobCompleted: {
+            asset_id: string;
         };
         StorageQueueJob: {
             id: string;
@@ -5724,6 +5803,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageFailureResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    completeStorageJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageJobCompletion"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageJobCompleted"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    describeStorageJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageJobLease"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageJobDescription"];
                 };
             };
             400: components["responses"]["Error400"];
