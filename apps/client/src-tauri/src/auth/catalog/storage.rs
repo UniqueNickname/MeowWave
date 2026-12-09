@@ -97,7 +97,12 @@ async fn transfer(
     if response.status() != StatusCode::OK
         || response.content_length() != Some(grant.size_bytes)
         || response.headers().get(header::ETAG)?.to_str().ok()? != etag
-        || response.headers().get(header::CONTENT_TYPE)?.to_str().ok()? != grant.mime_type
+        || response
+            .headers()
+            .get(header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?
+            != grant.mime_type
     {
         return None;
     }
@@ -174,10 +179,9 @@ pub(crate) async fn fetch(
         return Ok(None);
     };
     let path = audio.path.clone();
-    let duration = tauri::async_runtime::spawn_blocking(move || {
-        crate::downloads::inspect(&path, expected)
-    })
-    .await;
+    let duration =
+        tauri::async_runtime::spawn_blocking(move || crate::downloads::inspect(&path, expected))
+            .await;
     let Ok(Ok(duration_ms)) = duration else {
         return Ok(None);
     };

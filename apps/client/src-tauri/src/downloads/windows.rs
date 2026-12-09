@@ -207,10 +207,9 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
             return Ok(());
         }
     }
-    if let Some(shared) = crate::auth::catalog::storage::fetch(auth, recording, true, |bytes| {
-        job.progress(bytes)
-    })
-    .await?
+    if let Some(shared) =
+        crate::auth::catalog::storage::fetch(auth, recording, true, |bytes| job.progress(bytes))
+            .await?
     {
         if shared.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
@@ -221,7 +220,12 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         }
         job.advance(Phase::Committing)?;
         profile
-            .commit_managed(shared.recording, shared.title, &shared.audio.path, shared.duration_ms)
+            .commit_managed(
+                shared.recording,
+                shared.title,
+                &shared.audio.path,
+                shared.duration_ms,
+            )
             .await?;
         return Ok(());
     }
