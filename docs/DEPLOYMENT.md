@@ -22,3 +22,16 @@
 Server и Storage могут работать совместно на Samsung M51 или Windows-ПК либо раздельно (ADR-26). Центральный процесс хранит БД и миниатюры, Storage — файлы на выбранном диске. Проверить устойчивость Termux/фонового процесса, питание, охлаждение, перезапуск и доступность API; ПК может выключаться каждую ночь. Раздельные endpoints и стабильные IDs, TLS, без привязки к домену или туннелю; проверить прямую раздачу из внешней сети и условия транспортного провайдера. Storage autostart независимо от клиента, но пополнение только по сохранённой политике главного администратора. Резервное копирование БД и диска отдельно, reconcile после восстановления. [SHARED_STORAGE.md](SHARED_STORAGE.md).
 
 ADR-26, DEPLOY-01/02: проверить native Android ARM64/Termux или совместимый статический build, не предполагать совместимость обычного Linux ARM64. Перенос: остановить writer, проверить snapshot/ключи/deletion journal, скопировать storage registry и объекты с digest, сохранить server_id/node_id, сменить пути/endpoint, reconcile и rollback. Не запускать два одинаковых ID. Клиентский профиль сохраняется по ADR-22. Runtime модели только в Windows-клиенте, не в Android, Server или Storage.
+
+STORAGE-03 (продолжение): CI 48333365758 для 2853af6 прошёл. Нативные `pair` и `run` в `apps/storage`: pairing через скрытый ввод, credential в отдельном локальном файле `node-credential.json` (корень должен принадлежать выделенному пользователю; на Windows ACL наследуются), HTTPS/loopback HTTP, запрет redirects, ограничение тела/timeout, heartbeat 15 секунд и reconnect с backoff до 30 секунд. При 401/403 необходим повторный pairing. `run` пока только heartbeat, не HTTP-раздача и не worker; реальные Windows/Termux и новый CI ещё открыты.
+
+Пример для PowerShell (заранее создайте приватный корень, не размещайте в публичной папке):
+
+```powershell
+cargo run --locked -p meowwave-storage -- check D:/MeowWaveStorage 80000000000 5000000000
+# В owner API выдайте pairing для напечатанного node_id и endpoint Storage.
+cargo run --locked -p meowwave-storage -- pair D:/MeowWaveStorage 80000000000 5000000000 https://server.example
+cargo run --locked -p meowwave-storage -- run D:/MeowWaveStorage 80000000000 5000000000
+```
+
+Токен не передавать аргументом; процесс `run` держит эксклюзивную блокировку корня. Не публиковать credential и SQLite/WAL; переносить их в защищённом backup. На Windows ограничить ACL корня, на Unix создать корень с mode 0700. Endpoint для раздачи не равен адресу центрального Server; HTTP-раздача пока отсутствует.
