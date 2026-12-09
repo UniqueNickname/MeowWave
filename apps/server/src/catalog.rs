@@ -28,6 +28,7 @@ use crate::rate_limit::Limiter;
 mod artwork;
 mod embeddings;
 mod metadata_api;
+mod enrichment;
 mod proposals;
 mod release_import;
 mod releases;
@@ -108,6 +109,15 @@ pub(crate) fn router(
             .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
         artwork::ArtworkService::new(directory, contact).ok()
     });
+    let catalog = Arc::new(Catalog {
+        database,
+        cursor_cipher,
+        embedding_attempts: Mutex::default(),
+        metadata_attempts: Mutex::default(),
+        metadata,
+        artwork,
+    });
+    enrichment::start(&catalog);
     Router::new()
         .route(
             "/v1/catalog/releases/{release_id}/artwork",
@@ -147,14 +157,7 @@ pub(crate) fn router(
             get(releases::list_release_recordings),
         )
         .layer(DefaultBodyLimit::max(48 * 1024))
-        .with_state(Arc::new(Catalog {
-            database,
-            cursor_cipher,
-            embedding_attempts: Mutex::default(),
-            metadata_attempts: Mutex::default(),
-            metadata,
-            artwork,
-        }))
+        .with_state(catalog)
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]

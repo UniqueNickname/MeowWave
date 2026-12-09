@@ -47,7 +47,7 @@ fn markers(title: &str, version: &str) -> Vec<&'static str> {
         .collect()
 }
 
-fn title_key(title: &str) -> String {
+pub(crate) fn title_key(title: &str) -> String {
     let mut key = search_key(title);
     for suffix in [
         "(official video)",
@@ -64,7 +64,7 @@ fn title_key(title: &str) -> String {
     key
 }
 
-fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
+pub(crate) fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
     if evidence.artists.is_empty() || candidate.artist_credit.is_empty() {
         return None;
     }

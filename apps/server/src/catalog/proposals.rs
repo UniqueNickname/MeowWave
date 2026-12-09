@@ -164,6 +164,9 @@ pub(super) async fn propose_recording(
         .await?;
         (id, body)
     };
+    if proposal.source.is_some() {
+        super::enrichment::enqueue(&mut transaction, &id).await?;
+    }
     let payload = body.to_string();
     sqlx::query(
         "INSERT INTO recording_receipts (user_id, device_id, request_id, recording_id, digest, response)

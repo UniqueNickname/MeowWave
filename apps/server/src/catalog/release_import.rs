@@ -305,8 +305,8 @@ pub(super) async fn import(
     let key = id.to_string();
     let (release_date, precision) = date(value.date.as_deref());
     sqlx::query(
-        "INSERT INTO releases (id,group_id,title,release_date,date_precision,territory,revision)
-        VALUES (?,?,?,?,?,?,1)",
+        "INSERT INTO releases (id,group_id,title,release_date,date_precision,territory,cover_ref,revision)
+        VALUES (?,?,?,?,?,?,?,1)",
     )
     .bind(&key)
     .bind(group_id)
@@ -314,6 +314,7 @@ pub(super) async fn import(
     .bind(release_date)
     .bind(precision)
     .bind(&value.country)
+    .bind(format!("/v1/catalog/releases/{key}/artwork"))
     .execute(&mut *db)
     .await?;
     identify(db, Kind::Release, value.id, &key).await?;
