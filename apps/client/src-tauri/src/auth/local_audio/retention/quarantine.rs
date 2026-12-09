@@ -14,9 +14,7 @@ pub(in crate::auth::local_audio) fn restore_if_needed(path: &Path, asset: Uuid) 
         return;
     };
     let retired = directory.join(format!("{asset}.retired"));
-    if safe_directory(directory)
-        && matches!(path.try_exists(), Ok(false))
-        && regular_file(&retired)
+    if safe_directory(directory) && matches!(path.try_exists(), Ok(false)) && regular_file(&retired)
     {
         let _ = fs::rename(retired, path);
     }
@@ -29,7 +27,8 @@ pub(super) async fn recover(
     let entries = fs::read_dir(directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("retired") || !regular_file(&path) {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("retired") || !regular_file(&path)
+        {
             continue;
         }
         let Some(id) = path

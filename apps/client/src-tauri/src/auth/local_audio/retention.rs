@@ -80,15 +80,13 @@ async fn has_pending(database: &mut SqliteConnection) -> Result<bool, AudioError
 }
 
 fn regular_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| {
-        metadata.is_file() && metadata.file_attributes() & 0x400 == 0
-    })
+    fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.file_attributes() & 0x400 == 0)
 }
 
 fn safe_directory(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| {
-        metadata.is_dir() && metadata.file_attributes() & 0x400 == 0
-    })
+    fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.is_dir() && metadata.file_attributes() & 0x400 == 0)
 }
 
 fn path_key(path: &Path) -> String {
@@ -190,7 +188,8 @@ pub(crate) async fn sweep(auth: &AuthClient, loaded_path: Option<&[u16]>) -> Res
     let local_now = local_now()?;
     let loaded = loaded_path.map(windows_path);
     for ((recording, asset), entry) in rows.iter().zip(&evidence.items) {
-        let asset_id = Uuid::parse_str(asset).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let asset_id =
+            Uuid::parse_str(asset).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let mut transaction = profile
             .database
             .begin_with("BEGIN IMMEDIATE")
@@ -254,9 +253,9 @@ pub(crate) async fn sweep(auth: &AuthClient, loaded_path: Option<&[u16]>) -> Res
             .await
             .map_err(storage_error)?;
             let manual = manual_paths(&mut transaction).await?;
-            let held = loaded.as_ref().is_some_and(|other| {
-                canonical_key(other).is_none() || matches_path(&path, other)
-            });
+            let held = loaded
+                .as_ref()
+                .is_some_and(|other| canonical_key(other).is_none() || matches_path(&path, other));
             if !manually_linked && !held && !manual.iter().any(|other| matches_path(&path, other)) {
                 if let Some(tombstone) = quarantine::retire(&path, asset_id) {
                     let deleted = sqlx::query(
@@ -331,10 +330,7 @@ mod tests {
         assert_eq!(unprotected_since(Some(&old), "epoch/1/2", now, now), 1_000);
         assert_eq!(now - 1_000, RETENTION_MS);
         assert_eq!(unprotected_since(Some(&old), "epoch/2/2", now, now), now);
-        assert_eq!(
-            unprotected_since(Some(&old), "epoch/1/2", now, 100),
-            now
-        );
+        assert_eq!(unprotected_since(Some(&old), "epoch/1/2", now, 100), now);
         let later = now + MAX_GAP_MS;
         assert_eq!(
             unprotected_since(Some(&old), "epoch/1/2", later, later),
