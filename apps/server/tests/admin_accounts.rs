@@ -1014,3 +1014,6 @@ async fn admin_pages_are_sealed_per_administrator() {
         );
     }
 }
+
+#[path = "admin_accounts/deletion.rs"]
+mod deletion;

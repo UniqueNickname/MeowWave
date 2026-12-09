@@ -173,7 +173,8 @@ pub(super) async fn replay_guard(
         return Err(if matches!(action, "create" | "reset") {
             AuthFailure::CredentialsIssued
         } else {
-            AuthFailure::Unavailable
+            // A deleted target's receipt retains its digest but no personal response.
+            AuthFailure::Conflict
         });
     };
     let context = format!("{actor}:{device}:{request_id}");

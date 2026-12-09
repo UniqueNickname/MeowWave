@@ -28,9 +28,21 @@ fn provider(
 
 #[test]
 fn disabled_provider_never_fetches() {
-    let p = provider("test", true, true, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        false);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        false,
+    );
     assert!(!p.can_fetch());
     // Disabled provider returns a stable error, no network call.
     let query = LyricsQuery {
@@ -45,9 +57,21 @@ fn disabled_provider_never_fetches() {
 
 #[test]
 fn license_denied_blocks_display() {
-    let p = provider("test", true, true, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: false, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: false,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     let query = LyricsQuery {
         title: "Song".into(),
         artist: "Artist".into(),
@@ -60,22 +84,58 @@ fn license_denied_blocks_display() {
 
 #[test]
 fn offline_read_requires_license_cache_and_offline() {
-    let p = provider("test", true, true, true, true, CachePolicy::Permanent,
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Permanent,
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     assert!(p.can_read_offline());
     // Without cache permission, offline read is denied.
-    let denied = provider("test", true, true, true, true, CachePolicy::Permanent,
-        LicensePolicy { allow_display: true, allow_cache: false, allow_offline: true, allow_commercial: false },
-        true);
+    let denied = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Permanent,
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: false,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     assert!(!denied.can_read_offline());
 }
 
 #[test]
 fn permanent_cache_never_expires() {
-    let p = provider("test", true, true, true, true, CachePolicy::Permanent,
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Permanent,
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     // Permanent cache: expires_at absent → always valid.
     assert!(p.cache_is_valid(None, 0));
     assert!(p.cache_is_valid(None, u64::MAX));
@@ -83,9 +143,21 @@ fn permanent_cache_never_expires() {
 
 #[test]
 fn ttl_cache_expires_at_threshold() {
-    let p = provider("test", true, true, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     // TTL 60000ms: valid when now < expiry.
     assert!(p.cache_is_valid(Some(60_000), 59_999));
     assert!(!p.cache_is_valid(Some(60_000), 60_000));
@@ -96,28 +168,76 @@ fn ttl_cache_expires_at_threshold() {
 
 #[test]
 fn lrc_preferred_over_plain() {
-    let p = provider("test", true, true, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     // LRC supported → preferred format is LRC (ADR-13, docs/LYRICS.md).
     assert_eq!(p.preferred_format(), Some(LyricsFormat::Lrc));
     // Plain-only provider → preferred is Plain.
-    let plain_only = provider("test", true, false, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let plain_only = provider(
+        "test",
+        true,
+        false,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     assert_eq!(plain_only.preferred_format(), Some(LyricsFormat::Plain));
     // No format support → None.
-    let none = provider("test", false, false, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let none = provider(
+        "test",
+        false,
+        false,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     assert_eq!(none.preferred_format(), None);
 }
 
 #[test]
 fn external_id_search_takes_precedence() {
-    let p = provider("test", true, true, true, true, CachePolicy::Ttl(60_000),
-        LicensePolicy { allow_display: true, allow_cache: true, allow_offline: true, allow_commercial: false },
-        true);
+    let p = provider(
+        "test",
+        true,
+        true,
+        true,
+        true,
+        CachePolicy::Ttl(60_000),
+        LicensePolicy {
+            allow_display: true,
+            allow_cache: true,
+            allow_offline: true,
+            allow_commercial: false,
+        },
+        true,
+    );
     let query = LyricsQuery {
         title: "Song".into(),
         artist: "Artist".into(),

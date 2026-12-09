@@ -8,7 +8,9 @@ use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
 
-use super::{date_string, embedding_scoring, Candidate, Pool, ScoringSource, DAY_MS, TASTE_CONFIG_VERSION};
+use super::{
+    date_string, embedding_scoring, Candidate, Pool, ScoringSource, DAY_MS, TASTE_CONFIG_VERSION,
+};
 
 const SOURCE_LIMIT: usize = 200;
 const TOTAL_LIMIT: usize = 1_000;
@@ -77,11 +79,12 @@ pub(crate) async fn build_pool(
     .await?
     .into_iter()
     .collect();
-    let liked: Vec<String> =
-        sqlx::query_scalar("SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY entity_id LIMIT 200")
-            .bind(user)
-            .fetch_all(&mut *database)
-            .await?;
+    let liked: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY entity_id LIMIT 200",
+    )
+    .bind(user)
+    .fetch_all(&mut *database)
+    .await?;
     let qualified: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT recording_id FROM playback_attempts
          WHERE user_id = ? AND terminal IS NOT 'skip' AND qualified = 1 ORDER BY recording_id LIMIT 200",
@@ -255,7 +258,8 @@ pub(crate) async fn build_pool(
 
     // Only positive, owner-specific reference recordings. The bounded metadata
     // pool is selected before any candidate BLOB is fetched.
-    let mut references: Vec<String> = familiar.iter()
+    let mut references: Vec<String> = familiar
+        .iter()
         .filter(|id| negative.get(*id).copied().unwrap_or(0.0) <= 0.0)
         .cloned()
         .collect();

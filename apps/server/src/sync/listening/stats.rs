@@ -270,7 +270,7 @@ mod tests {
         ] {
             let event = serde_json::from_value(json!({
                 "event_id":Uuid::new_v4(),"attempt_id":Uuid::new_v4(),"recording_id":recording,"seq":1,
-                "kind":kind,"occurred_at":iso_time(wall_at).ok().expect("valid fixture timestamp"),"played_ms":played_ms,
+                "kind":kind,"occurred_at":iso_time(wall_at).expect("valid fixture timestamp"),"played_ms":played_ms,
                 "position_ms":played_ms,"ranges":[{"start_ms":0,"end_ms":played_ms}],
                 "duration_ms":duration_ms,"speed":1,"context":{"kind":"track"},"replay_of":replay
             })).unwrap();

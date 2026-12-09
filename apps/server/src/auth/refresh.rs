@@ -15,6 +15,7 @@ use super::{
     login::{local_peer, token_hash, valid_token, AuthFailure, AuthState, IssuedSession},
     now_ms,
     sealed_response::{open, seal},
+    session::deleted_credential_fingerprint,
     User,
 };
 
@@ -63,6 +64,15 @@ pub(super) async fn refresh(
     let request_id = input.request_id.to_string();
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let deleted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM deleted_account_credentials WHERE fingerprint = ?)",
+    )
+    .bind(deleted_credential_fingerprint(&hash, Some(&device_id)))
+    .fetch_one(&mut *transaction)
+    .await?;
+    if deleted {
+        return Err(AuthFailure::AccountDeleted);
+    }
     let current: Option<Current> = sqlx::query_as(
         "SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.role, u.status, u.version
          FROM sessions s JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id

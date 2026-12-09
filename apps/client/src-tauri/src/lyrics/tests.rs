@@ -17,7 +17,7 @@ fn text_cache_migration_is_idempotent_on_repeated_run() {
         // First run applies all migrations (0001…0019).
         sqlx::migrate!().run(&mut database).await.unwrap();
         let first_tables: usize = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='text_cache'"
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='text_cache'",
         )
         .fetch_one(&mut database)
         .await
@@ -37,7 +37,7 @@ fn text_cache_migration_is_idempotent_on_repeated_run() {
         .unwrap();
         sqlx::migrate!().run(&mut database).await.unwrap();
         let second_tables: usize = sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='text_cache'"
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='text_cache'",
         )
         .fetch_one(&mut database)
         .await

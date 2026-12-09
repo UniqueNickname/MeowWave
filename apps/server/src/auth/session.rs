@@ -6,6 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use sha2::{Digest, Sha256};
 use sqlx::SqliteExecutor;
 use uuid::Uuid;
 
@@ -20,6 +21,7 @@ pub(super) struct Session {
     pub(super) device_id: String,
     #[sqlx(flatten)]
     pub(super) user: User,
+    pub(super) deleted: bool,
 }
 
 pub(super) async fn current_user(
@@ -59,20 +61,51 @@ pub(super) async fn authenticate<'e>(
     now: i64,
 ) -> Result<Session, AuthFailure> {
     let token = bearer_token(headers).ok_or(AuthFailure::Expired)?;
-    sqlx::query_as(
-        "SELECT s.id AS session_id, s.device_id, u.id, u.username, u.role, u.status, u.version
+    let hash = token_hash(token);
+
+    let fingerprint = deleted_credential_fingerprint(&hash, None);
+
+    // Check deleted-account markers even for expired credentials. They can
+    // never authenticate; the remaining branch retains all revocation checks.
+    let session: Session = sqlx::query_as(
+        "SELECT s.id AS session_id, s.device_id, u.id, u.username, u.role, u.status, u.version,
+                0 AS deleted
          FROM sessions s
          JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
          JOIN users u ON u.id = s.user_id
-         WHERE s.access_hash = ? AND s.access_expires_at > ? AND s.expires_at > ?
-           AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'",
+         WHERE s.access_hash = ?1 AND s.access_expires_at > ?2 AND s.expires_at > ?2
+           AND s.revoked_at IS NULL AND d.revoked_at IS NULL AND u.status != 'blocked'
+         UNION ALL
+         SELECT '', '', '', '', '', '', 0, 1
+         FROM deleted_account_credentials WHERE fingerprint = ?3
+         ORDER BY deleted DESC LIMIT 1",
     )
-    .bind(token_hash(token))
+    .bind(hash)
     .bind(now)
-    .bind(now)
+    .bind(fingerprint)
     .fetch_optional(database)
     .await?
-    .ok_or(AuthFailure::Expired)
+    .ok_or(AuthFailure::Expired)?;
+    if session.deleted {
+        return Err(AuthFailure::AccountDeleted);
+    }
+    Ok(session)
+}
+
+// A domain-separated second digest is not a session authentication hash.
+// Refresh markers are additionally bound to the original device.
+pub(super) fn deleted_credential_fingerprint(hash: &[u8], device_id: Option<&str>) -> Vec<u8> {
+    let mut digest = Sha256::new();
+    digest.update(b"meowwave/deleted-credential/v1");
+    match device_id {
+        Some(device_id) => {
+            digest.update(b"/refresh/");
+            digest.update(device_id.as_bytes());
+        }
+        None => digest.update(b"/access/"),
+    }
+    digest.update(hash);
+    digest.finalize().to_vec()
 }
 
 pub(crate) struct ActiveAccount {

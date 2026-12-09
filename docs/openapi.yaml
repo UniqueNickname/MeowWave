@@ -1774,6 +1774,87 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "deleteAdminUser"
+      "summary": "Удалить аккаунт"
+      "description": "Требуется роль admin. Используй тот же Idempotency-Key, что в preview и validate. Повтор успешного удаления идемпотентен."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела ответа"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/delete-preview":
+    "post":
+      "operationId": "previewAdminUserDeletion"
+      "summary": "Предпросмотр удаления аккаунта"
+      "description": "Требуется роль admin. План действует 5 минут и привязан к администратору, устройству, версии цели и Idempotency-Key."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "План удаления"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/AdminUserDeletePreview"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/delete-validate":
+    "post":
+      "operationId": "validateAdminUserDeletion"
+      "summary": "Подтвердить план удаления аккаунта"
+      "description": "Требуется роль admin. Введи фразу из preview и используй тот же Idempotency-Key."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/AdminUserDeleteConfirmation"
+      "responses":
+        "204":
+          "description": "Успешно, без тела ответа"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/users/{user_id}/password-reset":
     "post":
       "operationId": "resetPassword"
@@ -2726,6 +2807,38 @@
         "version":
           "type": "integer"
       "required": ["version"]
+    "AdminUserDeletePreview":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "plan_id":
+          "type": "string"
+          "format": "uuid"
+        "user_id":
+          "type": "string"
+          "format": "uuid"
+        "version":
+          "type": "integer"
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "confirmation":
+          "type": "string"
+        "counts":
+          "type": "object"
+          "additionalProperties":
+            "type": "integer"
+            "minimum": 0
+        "validated":
+          "type": "boolean"
+      "required": ["plan_id","user_id","version","expires_at","confirmation","counts","validated"]
+    "AdminUserDeleteConfirmation":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "confirmation":
+          "type": "string"
+      "required": ["confirmation"]
     "InitialCredentials":
       "type": "object"
       "additionalProperties": false

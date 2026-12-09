@@ -57,9 +57,7 @@ pub(crate) fn current_line(
     position_ms: u64,
     user_offset_ms: i64,
 ) -> Option<&LyricsLine> {
-    let effective = position_ms
-        .checked_add_signed(user_offset_ms)
-        .unwrap_or(0);
+    let effective = position_ms.checked_add_signed(user_offset_ms).unwrap_or(0);
     // Last marker ≤ effective position; equal timestamps keep original order.
     text.lines
         .iter()
@@ -85,14 +83,8 @@ fn parse_offset_value(value: &str) -> Option<i64> {
     if let Some(ms) = parse_milliseconds(value) {
         return Some(ms);
     }
-    let sign = if value.starts_with('-') {
-        -1
-    } else {
-        1
-    };
-    let body = value
-        .trim_start_matches('-')
-        .trim_start_matches('+');
+    let sign = if value.starts_with('-') { -1 } else { 1 };
+    let body = value.trim_start_matches('-').trim_start_matches('+');
     parse_timestamp_ms(body).map(|ms| sign * ms as i64)
 }
 

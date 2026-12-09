@@ -28,7 +28,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    admin, admin_backups, admin_jobs,
+    admin, admin_backups, admin_delete, admin_jobs,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
@@ -131,7 +131,18 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             "/v1/admin/users",
             get(admin::list_users).post(admin::create_user),
         )
-        .route("/v1/admin/users/{user_id}", patch(admin::update_user))
+        .route(
+            "/v1/admin/users/{user_id}",
+            patch(admin::update_user).delete(admin_delete::commit),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/delete-preview",
+            post(admin_delete::preview),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/delete-validate",
+            post(admin_delete::validate),
+        )
         .route(
             "/v1/admin/users/{user_id}/password-reset",
             post(admin::reset_password),
@@ -242,8 +253,10 @@ pub(crate) enum AuthFailure {
     Credentials,
     Expired,
     Forbidden,
-    #[allow(dead_code)]
     AccountDeleted,
+    DeletePlanNotFound,
+    DeletePlanExpired,
+    DeletePlanNotValidated,
     DeviceNotFound,
     TrackNotFound,
     ArtistNotFound,
@@ -290,6 +303,15 @@ impl IntoResponse for AuthFailure {
             Self::Expired => (StatusCode::UNAUTHORIZED, "AUTH_SESSION_EXPIRED", None),
             Self::Forbidden => (StatusCode::FORBIDDEN, "AUTH_FORBIDDEN", None),
             Self::AccountDeleted => (StatusCode::UNAUTHORIZED, "ACCOUNT_DELETED", None),
+            Self::DeletePlanNotFound => {
+                (StatusCode::NOT_FOUND, "ACCOUNT_DELETE_PLAN_NOT_FOUND", None)
+            }
+            Self::DeletePlanExpired => (StatusCode::CONFLICT, "ACCOUNT_DELETE_PLAN_EXPIRED", None),
+            Self::DeletePlanNotValidated => (
+                StatusCode::CONFLICT,
+                "ACCOUNT_DELETE_PLAN_NOT_VALIDATED",
+                None,
+            ),
             Self::DeviceNotFound => (StatusCode::NOT_FOUND, "DEVICE_NOT_FOUND", None),
             Self::TrackNotFound => (StatusCode::NOT_FOUND, "TRACK_NOT_FOUND", None),
             Self::ArtistNotFound => (StatusCode::NOT_FOUND, "ARTIST_NOT_FOUND", None),

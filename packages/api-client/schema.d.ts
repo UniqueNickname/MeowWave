@@ -1022,7 +1022,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Удалить аккаунт
+         * @description Требуется роль admin. Используй тот же Idempotency-Key, что в preview и validate. Повтор успешного удаления идемпотентен.
+         */
+        delete: operations["deleteAdminUser"];
         options?: never;
         head?: never;
         /**
@@ -1030,6 +1034,46 @@ export interface paths {
          * @description Требуется роль admin.
          */
         patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Предпросмотр удаления аккаунта
+         * @description Требуется роль admin. План действует 5 минут и привязан к администратору, устройству, версии цели и Idempotency-Key.
+         */
+        post: operations["previewAdminUserDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/delete-validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить план удаления аккаунта
+         * @description Требуется роль admin. Введи фразу из preview и используй тот же Idempotency-Key.
+         */
+        post: operations["validateAdminUserDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/users/{user_id}/password-reset": {
@@ -1512,6 +1556,23 @@ export interface components {
             /** @enum {string} */
             role?: "user" | "admin";
             version: number;
+        };
+        AdminUserDeletePreview: {
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: uuid */
+            user_id: string;
+            version: number;
+            /** Format: date-time */
+            expires_at: string;
+            confirmation: string;
+            counts: {
+                [key: string]: number;
+            };
+            validated: boolean;
+        };
+        AdminUserDeleteConfirmation: {
+            confirmation: string;
         };
         InitialCredentials: {
             user: components["schemas"]["User"];
@@ -4049,6 +4110,35 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    deleteAdminUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно, без тела ответа */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     updateAdminUser: {
         parameters: {
             query?: never;
@@ -4074,6 +4164,70 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["User"];
                 };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminUserDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description План удаления */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDeletePreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    validateAdminUserDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserDeleteConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Успешно, без тела ответа */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];

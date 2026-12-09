@@ -61,9 +61,7 @@ impl LyricsProvider {
     pub fn cache_is_valid(&self, expires_at: Option<u64>, now: u64) -> bool {
         match self.cache_policy {
             CachePolicy::Permanent => true,
-            CachePolicy::Ttl(_) => {
-                expires_at.map(|expiry| now < expiry).unwrap_or(false)
-            }
+            CachePolicy::Ttl(_) => expires_at.map(|expiry| now < expiry).unwrap_or(false),
         }
     }
 

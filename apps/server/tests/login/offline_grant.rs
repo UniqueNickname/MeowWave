@@ -64,7 +64,6 @@ async fn issues_device_tokens_and_a_verifiable_grant_using_a_persistent_key() {
     database.close().await;
 }
 
-
 #[tokio::test]
 async fn revoked_device_returns_session_expired_error() {
     let directory = tempfile::tempdir().unwrap();

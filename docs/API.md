@@ -77,7 +77,9 @@
 | `GET /v1/admin/users` | admin | Пользователи | — → 200 `User` (страница) |
 | `POST /v1/admin/users` | admin | Создать аккаунт | `AdminUserInput` → 201 `InitialCredentials` |
 | `PATCH /v1/admin/users/{user_id}` | admin | Блокировка или смена роли | `AdminUserUpdate` → 200 `User` |
-| `DELETE /v1/admin/users/{user_id}` | admin | Удалить аккаунт со всеми персональными данными, отозвать сессии, устройства и токены; запись в журнал удалений ([ADR-17](DECISIONS.md)) | — → 204 |
+| `POST /v1/admin/users/{user_id}/delete-preview` | admin | План удаления на 5 минут; счётчики персональных строк | — → 200 `AdminUserDeletePreview` |
+| `POST /v1/admin/users/{user_id}/delete-validate` | admin | Подтвердить фразу из preview | `AdminUserDeleteConfirmation` → 204 |
+| `DELETE /v1/admin/users/{user_id}` | admin | Удалить аккаунт после validate, отозвать токены, сохранить журнал и аудит | — → 204 |
 | `POST /v1/admin/users/{user_id}/password-reset` | admin | Сброс и отзыв действующих сессий | — → 200 `InitialCredentials` |
 | `GET /v1/admin/users/{user_id}/devices` | admin | Устройства пользователя | — → 200 `Device` (страница) |
 | `DELETE /v1/admin/users/{user_id}/devices/{device_id}` | admin | Отозвать устройство пользователя | — → 204 |
@@ -104,3 +106,6 @@
 Лайк можно сохранить через PUT или отправить в `sync/push` с `kind=like`, `base_version=0` и `payload={"active":true}`. Подтверждение push содержит версию и состояние лайка в `current`. Последующий `GET /v1/sync/pull?include_likes=true` возвращает персональное изменение `kind=like` с состоянием `SavedEntity`. При старте или после истечения курсора `POST /v1/sync/snapshots?include_likes=true` возвращает курсор для этого режима pull. Страницы снимка содержат состояние и версию каждого лайка владельца на момент снимка, включая снятые. Snapshot ссылок плейлиста проверяет revision перед постраничным чтением.
 
 Сервер принимает только описанные JSON-структуры и не проксирует аудио. Импорт исходных файлов, загрузка, разрешение stream token и внешние lyrics запросы реализуются клиентом, если допущены используемые операции. API-события слушания передаются batch `listening_event` в sync, availability — `availability` там же. Серверный TLS и политика сессии описаны в [SECURITY.md](SECURITY.md) и [AUTH.md](AUTH.md).
+
+
+Для трёх шагов используй один UUID в `Idempotency-Key`. План привязан к администратору, устройству, цели и версии аккаунта. 404 `ACCOUNT_DELETE_PLAN_NOT_FOUND`, 409 `ACCOUNT_DELETE_PLAN_EXPIRED` / `ACCOUNT_DELETE_PLAN_NOT_VALIDATED`, 409 `SYNC_CONFLICT` при изменении версии, 409 `AUTH_LAST_ADMIN_PROTECTED`. Повтор commit с тем же ключом возвращает 204, новый запрос к уже удалённому аккаунту — 404 `USER_NOT_FOUND`.

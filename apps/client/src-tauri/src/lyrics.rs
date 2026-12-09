@@ -11,10 +11,10 @@
 #![allow(dead_code)]
 #![allow(clippy::enum_variant_names)]
 
+pub mod commands;
 mod lrc;
 mod lrclib;
 mod provider;
-pub mod commands;
 
 use serde::{Deserialize, Serialize};
 

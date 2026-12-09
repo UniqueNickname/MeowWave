@@ -18,13 +18,12 @@ pub(super) async fn enqueue(
     now: i64,
 ) -> Result<(), sqlx::Error> {
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
-    let recent: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM jobs WHERE kind = ? AND scheduled_at > ?",
-    )
-    .bind(EMBEDDING_JOB_KIND)
-    .bind(now.saturating_sub(60_000))
-    .fetch_one(&mut *tx)
-    .await?;
+    let recent: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = ? AND scheduled_at > ?")
+            .bind(EMBEDDING_JOB_KIND)
+            .bind(now.saturating_sub(60_000))
+            .fetch_one(&mut *tx)
+            .await?;
     let budget = config
         .embedding_enqueue_rate_per_minute
         .saturating_sub(recent as u64);
@@ -83,10 +82,7 @@ pub(super) async fn enqueue(
 
 // An external contributor can supply a vector after enqueue. Reconcile only
 // queued/retry jobs (or expired leases), never steal a living worker's lease.
-pub(super) async fn reconcile_cached(
-    database: &SqlitePool,
-    now: i64,
-) -> Result<(), sqlx::Error> {
+pub(super) async fn reconcile_cached(database: &SqlitePool, now: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE jobs SET status = 'succeeded', succeeded_at = ?1,
            error_code = NULL, lease_until = NULL
@@ -192,10 +188,15 @@ pub(super) async fn process(
     if start.elapsed().as_millis() > u128::from(config.embedding_cpu_time_ms) {
         return Err(sqlx::Error::Protocol("Analysis deadline exceeded".into()));
     }
-    let norm: f64 = bytes.as_chunks::<4>().0.iter().map(|b| {
-        let x = f64::from(f32::from_le_bytes(*b));
-        x * x
-    }).sum();
+    let norm: f64 = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| {
+            let x = f64::from(f32::from_le_bytes(*b));
+            x * x
+        })
+        .sum();
     if bytes.len() != dim as usize * 4 || !norm.is_finite() || (norm - 1.0).abs() > 1e-5 {
         return Err(sqlx::Error::Protocol("Invalid vector".into()));
     }
@@ -220,7 +221,10 @@ pub(super) async fn process(
         return Err(sqlx::Error::Protocol("Model or recording changed".into()));
     }
     use sha2::{Digest, Sha256};
-    let checksum: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let checksum: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     sqlx::query(
         "INSERT INTO embeddings (recording_id, model_id, version, dim, vector,
            checksum, provenance, created_at, trust, updated_by)

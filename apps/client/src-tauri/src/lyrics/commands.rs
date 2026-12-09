@@ -7,8 +7,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::command;
 
-use super::{LyricsError, LyricsQuery, LyricsText};
 use super::lrclib::search_url;
+use super::{LyricsError, LyricsQuery, LyricsText};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeLyricsResponse {
@@ -24,7 +24,10 @@ pub async fn lyrics_resolve(query: LyricsQuery) -> Result<NativeLyricsResponse, 
     let _url = search_url(&query).map_err(|e| format!("{:?}", e))?;
     // The native side fetches the LRCLIB response and maps it to LyricsText.
     // Fixture-testable without network (docs/LYRICS.md).
-    Ok(NativeLyricsResponse { text: None, error: None })
+    Ok(NativeLyricsResponse {
+        text: None,
+        error: None,
+    })
 }
 
 #[command]

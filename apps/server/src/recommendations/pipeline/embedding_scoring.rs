@@ -1,6 +1,6 @@
 // Bounded SQL reads and owner-specific, version-isolated reference vectors.
-use std::collections::HashMap;
 use sqlx::SqliteConnection;
+use std::collections::HashMap;
 
 use super::{Candidate, ScoringSource, EMBEDDING_BLOCK};
 use crate::auth::AuthFailure;
@@ -29,9 +29,17 @@ fn decode(blob: &[u8], dim: usize) -> Option<Vec<f32>> {
     if !(1..=2048).contains(&dim) || blob.len() != dim * 4 {
         return None;
     }
-    let mut vector: Vec<f32> = blob.as_chunks::<4>().0.iter()
-        .map(|b| f32::from_le_bytes(*b)).collect();
-    let norm = vector.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>().sqrt();
+    let mut vector: Vec<f32> = blob
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect();
+    let norm = vector
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt();
     if !norm.is_finite() || norm == 0.0 {
         return None;
     }
@@ -62,14 +70,17 @@ async fn load_block(
            AND m.status = 'allowed' AND m.dim = e.dim
            AND e.recording_id IN ({placeholders})"
     )))
-    .bind(model).bind(version).bind(dim as i64);
+    .bind(model)
+    .bind(version)
+    .bind(dim as i64);
     for id in ids {
         query = query.bind(id);
     }
     let rows = query.fetch_all(&mut *db).await?;
-    Ok(rows.into_iter().filter_map(|(id, blob)| {
-        decode(&blob, dim).map(|vector| (id, vector))
-    }).collect())
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, blob)| decode(&blob, dim).map(|vector| (id, vector)))
+        .collect())
 }
 
 pub(super) async fn apply(
@@ -85,7 +96,9 @@ pub(super) async fn apply(
     let models: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT id, version, dim FROM embedding_models
          WHERE status = 'allowed' ORDER BY id, version",
-    ).fetch_all(&mut *db).await?;
+    )
+    .fetch_all(&mut *db)
+    .await?;
     for (model, version, dim) in models {
         let dim = dim as usize;
         if !(1..=2048).contains(&dim) {
@@ -108,9 +121,11 @@ pub(super) async fn apply(
             continue;
         }
         for block in candidates.chunks_mut(EMBEDDING_BLOCK) {
-            let ids: Vec<String> = block.iter()
+            let ids: Vec<String> = block
+                .iter()
                 .filter(|c| c.embedding_cosine.is_none())
-                .map(|c| c.id.clone()).collect();
+                .map(|c| c.id.clone())
+                .collect();
             let mut vectors = load_block(db, &ids, &model, &version, dim).await?;
             for candidate in block {
                 let Some(vector) = vectors.remove(&candidate.id) else {
@@ -122,7 +137,8 @@ pub(super) async fn apply(
                 candidate.embedding_cosine = Some(value);
                 candidate.embedding_version = Some((model.clone(), version.clone()));
                 candidate.scoring_source = ScoringSource::Embedding {
-                    model_id: model.clone(), version: version.clone(),
+                    model_id: model.clone(),
+                    version: version.clone(),
                 };
                 candidate.embedding_vector = Some(vector);
             }
@@ -152,7 +168,8 @@ mod tests {
     #[tokio::test]
     async fn sql_loader_is_bounded_and_only_reads_requested_ids() {
         let mut db = <SqliteConnection as sqlx::Connection>::connect("sqlite::memory:")
-            .await.unwrap();
+            .await
+            .unwrap();
         sqlx::raw_sql(
             "CREATE TABLE embedding_models (id TEXT, version TEXT, dim INTEGER, status TEXT);
              CREATE TABLE embeddings (recording_id TEXT, model_id TEXT, version TEXT, dim INTEGER, vector BLOB);
@@ -170,7 +187,13 @@ mod tests {
             total += loaded.len();
         }
         assert_eq!(total, 251);
-        sqlx::query("UPDATE embedding_models SET status = 'disabled'").execute(&mut db).await.unwrap();
-        assert!(load_block(&mut db, &ids[..1], "m", "v", 1).await.unwrap().is_empty());
+        sqlx::query("UPDATE embedding_models SET status = 'disabled'")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert!(load_block(&mut db, &ids[..1], "m", "v", 1)
+            .await
+            .unwrap()
+            .is_empty());
     }
 }

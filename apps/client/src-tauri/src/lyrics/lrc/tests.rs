@@ -35,7 +35,8 @@ fn lrc_signed_offset_is_accepted() {
 
 #[test]
 fn lrc_garbage_lines_are_skipped() {
-    let source = "not a timestamp line\n[abc:zz]garbage marker\nplain text only\n[00:30.00]Valid line";
+    let source =
+        "not a timestamp line\n[abc:zz]garbage marker\nplain text only\n[00:30.00]Valid line";
     let text = parse_lrc(source).unwrap();
     // Only the valid marker line survives; garbage and plain-only lines are skipped.
     assert_eq!(text.lines.len(), 1);
@@ -70,9 +71,18 @@ fn current_line_picks_last_marker_at_or_below_position() {
     let text = LyricsText {
         format: LyricsFormat::Lrc,
         lines: vec![
-            LyricsLine { timestamp_ms: Some(30_000), text: "A".into() },
-            LyricsLine { timestamp_ms: Some(60_000), text: "B".into() },
-            LyricsLine { timestamp_ms: Some(90_000), text: "C".into() },
+            LyricsLine {
+                timestamp_ms: Some(30_000),
+                text: "A".into(),
+            },
+            LyricsLine {
+                timestamp_ms: Some(60_000),
+                text: "B".into(),
+            },
+            LyricsLine {
+                timestamp_ms: Some(90_000),
+                text: "C".into(),
+            },
         ],
         offset_ms: 0,
     };
@@ -92,8 +102,14 @@ fn current_line_applies_signed_user_offset() {
     let text = LyricsText {
         format: LyricsFormat::Lrc,
         lines: vec![
-            LyricsLine { timestamp_ms: Some(30_000), text: "A".into() },
-            LyricsLine { timestamp_ms: Some(60_000), text: "B".into() },
+            LyricsLine {
+                timestamp_ms: Some(30_000),
+                text: "A".into(),
+            },
+            LyricsLine {
+                timestamp_ms: Some(60_000),
+                text: "B".into(),
+            },
         ],
         offset_ms: 0,
     };
