@@ -126,7 +126,7 @@ impl LocalAudioProfile<'_> {
         let destination = directory.join(format!("{asset_id}.m4a"));
         let input_path = source.to_owned();
         let output_path = destination.clone();
-        let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
+        let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || -> Result<_, AudioError> {
             let (size, hash) = digest(&input_path)?;
             fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             let mut part = tempfile::Builder::new()

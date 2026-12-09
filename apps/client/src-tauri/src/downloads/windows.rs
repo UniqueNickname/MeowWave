@@ -1,0 +1,292 @@
+use std::{
+    path::Path,
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+use uuid::Uuid;
+
+use super::{DownloadItem, DownloadStatus, Phase};
+use crate::{
+    audio::AudioError,
+    auth::{
+        catalog::external::{profile_scope, resolve_source, ProfileScope},
+        local_audio::LocalAudioProfile,
+        AuthClient,
+    },
+    music::MusicError,
+};
+
+#[derive(Default)]
+pub(crate) struct DownloadService {
+    active: Mutex<Option<Arc<Job>>>,
+}
+
+struct Job {
+    scope: ProfileScope,
+    state: Mutex<DownloadStatus>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
+    mutex.lock().map_err(|_| AudioError::AudioUnavailable)
+}
+
+fn running(phase: Phase) -> bool {
+    matches!(
+        phase,
+        Phase::Resolving | Phase::Downloading | Phase::Verifying | Phase::Committing
+    )
+}
+
+impl Job {
+    fn advance(&self, phase: Phase) -> Result<(), AudioError> {
+        let mut state = lock(&self.state)?;
+        if state.phase == Phase::Canceled {
+            return Err(AudioError::DownloadCanceled);
+        }
+        state.phase = phase;
+        Ok(())
+    }
+
+    fn progress(&self, bytes: u64) -> bool {
+        lock(&self.state).is_ok_and(|mut state| {
+            if state.phase == Phase::Canceled {
+                return false;
+            }
+            state.bytes = bytes;
+            true
+        })
+    }
+
+    fn finish(&self, result: &Result<(), AudioError>) {
+        if let Ok(mut state) = lock(&self.state) {
+            if state.phase == Phase::Canceled {
+                return;
+            }
+            match result {
+                Ok(()) => state.phase = Phase::Ready,
+                Err(error) => {
+                    state.phase = Phase::Failed;
+                    state.error = Some(*error);
+                }
+            }
+        }
+    }
+}
+
+async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
+    profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)
+}
+
+impl DownloadService {
+    pub(super) async fn start(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+    ) -> Result<(), AudioError> {
+        let scope = scope(auth).await?;
+        let job = Arc::new(Job {
+            scope,
+            state: Mutex::new(DownloadStatus {
+                recording_id: recording,
+                phase: Phase::Resolving,
+                bytes: 0,
+                error: None,
+            }),
+        });
+        {
+            let mut active = lock(&self.active)?;
+            if let Some(previous) = &*active {
+                // A canceled worker still owns its lease until it has reaped yt-dlp.
+                if Arc::strong_count(previous) > 1 || running(lock(&previous.state)?.phase) {
+                    return Err(AudioError::DownloadBusy);
+                }
+            }
+            *active = Some(job.clone());
+        }
+        let result = run(auth, &job, recording).await;
+        job.finish(&result);
+        result
+    }
+
+    pub(super) async fn status(
+        &self,
+        auth: &AuthClient,
+    ) -> Result<Option<DownloadStatus>, AudioError> {
+        let scope = scope(auth).await?;
+        let active = lock(&self.active)?;
+        if let Some(job) = active.as_ref().filter(|job| job.scope == scope) {
+            return Ok(Some(lock(&job.state)?.clone()));
+        }
+        Ok(None)
+    }
+
+    pub(super) async fn cancel(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+    ) -> Result<bool, AudioError> {
+        let scope = scope(auth).await?;
+        let active = lock(&self.active)?;
+        let Some(job) = active.as_ref().filter(|job| job.scope == scope) else {
+            return Ok(false);
+        };
+        let mut state = lock(&job.state)?;
+        if state.recording_id != recording
+            || !matches!(
+                state.phase,
+                Phase::Resolving | Phase::Downloading | Phase::Verifying
+            )
+        {
+            return Ok(false);
+        }
+        state.phase = Phase::Canceled;
+        Ok(true)
+    }
+}
+
+async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), AudioError> {
+    {
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        if let Some((asset, _)) = profile.verified_managed(recording).await? {
+            if !job.progress(asset.size_bytes as u64) {
+                return Err(AudioError::DownloadCanceled);
+            }
+            job.advance(Phase::Committing)?;
+            return Ok(());
+        }
+    }
+    let resolved = resolve_source(auth, recording)
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+        .ok_or(AudioError::ExternalSourceMissing)?;
+    if resolved.scope != job.scope {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let expected = resolved
+        .duration_ms
+        .filter(|duration| *duration > 0 && *duration <= 1_200_000)
+        .ok_or(AudioError::DownloadIdentityMismatch)?;
+    let directory = {
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
+            if !job.progress(asset.size_bytes as u64) {
+                return Err(AudioError::DownloadCanceled);
+            }
+            job.advance(Phase::Committing)?;
+            return Ok(());
+        }
+        profile.managed_directory()?
+    };
+    std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    job.advance(Phase::Downloading)?;
+    let worker = job.clone();
+    let source = resolved.source;
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        source
+            .provider
+            .prepare_download(&source.external_key, &directory, |bytes| {
+                worker.progress(bytes)
+            })
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    job.advance(Phase::Verifying)?;
+    let prepared = prepared.map_err(|error| match error {
+        MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        _ => AudioError::ExternalAudioUnavailable,
+    })?;
+    let path = prepared.path.clone();
+    let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
+        .await
+        .map_err(|_| AudioError::AudioFormatUnsupported)??;
+    let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+    if profile.device != job.scope.device {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    job.advance(Phase::Committing)?;
+    profile
+        .commit_managed(resolved.recording, resolved.title, &prepared.path, duration)
+        .await?;
+    Ok(())
+}
+
+fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        core::HSTRING,
+        Media::Core::MediaSource,
+        Storage::StorageFile,
+        Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
+    };
+
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED) }
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) {
+            unsafe { RoUninitialize() };
+        }
+    }
+    let _apartment = Apartment;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from_wide(&wide))
+        .and_then(|pending| pending.join())
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let source =
+        MediaSource::CreateFromStorageFile(&file).map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let result = source
+        .OpenAsync()
+        .and_then(|pending| pending.join())
+        .and_then(|_| source.Duration())
+        .and_then(|duration| duration.Value())
+        .map_err(|_| AudioError::AudioFormatUnsupported);
+    let _ = source.Close();
+    let actual = result?.Duration / 10_000;
+    check_duration(actual, expected_ms)
+}
+
+fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
+    // Permit small container/encoder padding differences, never a different length.
+    if actual <= 0 || actual > 1_205_000 || (actual as u64).abs_diff(expected) > 5_000 {
+        return Err(AudioError::DownloadIdentityMismatch);
+    }
+    Ok(actual)
+}
+
+pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    Ok(profile
+        .managed_list()
+        .await?
+        .into_iter()
+        .map(|asset| DownloadItem {
+            recording_id: asset.recording_id,
+            title: asset.title,
+            size_bytes: asset.size_bytes,
+            duration_ms: asset.duration_ms,
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_duration_with_small_padding_tolerance() {
+        assert_eq!(check_duration(180_500, 180_000), Ok(180_500));
+        assert_eq!(
+            check_duration(200_000, 180_000),
+            Err(AudioError::DownloadIdentityMismatch)
+        );
+        assert!(check_duration(0, 180_000).is_err());
+    }
+}

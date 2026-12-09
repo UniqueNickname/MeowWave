@@ -3,6 +3,7 @@ use tauri::Manager;
 
 mod audio;
 mod auth;
+mod downloads;
 mod lyrics;
 mod music;
 
@@ -49,6 +50,7 @@ pub fn run() {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
+            app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
             app.manage(audio::AudioService::new()?);
             Ok(())
@@ -82,6 +84,10 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_rename,
             auth::catalog::external::publish_external_recording,
             music::search_music,
+            downloads::download_start,
+            downloads::download_status,
+            downloads::download_cancel,
+            downloads::download_list,
             audio::audio_open_catalog_source,
             audio::audio_open_external,
             audio::audio_open,
