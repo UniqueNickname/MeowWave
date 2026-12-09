@@ -106,7 +106,9 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
                 .into_iter()
                 .map(|entry| match entry {
                     CatalogEntry::Recording { recording, .. } => recording.title,
-                    CatalogEntry::Artist { .. } => panic!("expected recording"),
+                    CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => {
+                        panic!("expected recording")
+                    }
                 })
                 .collect::<Vec<_>>()
         };
@@ -266,4 +268,31 @@ fn keeps_search_terms_and_cursors_inside_their_query_parameters() {
             ("cursor".into(), "cursor&limit=250".into())
         ]
     );
+}
+
+#[test]
+fn accepts_mixed_search_results_with_releases() {
+    let id = Uuid::new_v4();
+    let page: CatalogPage<CatalogEntry> = serde_json::from_value(serde_json::json!({
+        "items": [
+            {"kind": "artist", "artist": {"id": id, "name": "Artist"}},
+            {"kind": "recording", "recording": {"id": id, "title": "Track", "artists": [], "version_kind": "original"}},
+            {"kind": "release", "release": {"id": id, "title": "Album", "artists": [], "type": "album"}}
+        ],
+        "has_more": false
+    }))
+    .unwrap();
+    assert_eq!(page.items.len(), 3);
+    assert!(
+        matches!(&page.items[2], CatalogEntry::Release { release } if release.title == "Album")
+    );
+    let view = CatalogView::Search {
+        query: "Album".into(),
+        filter: Some(CatalogFilter::Release),
+    };
+    let base = Url::parse("https://server.example.test/").unwrap();
+    assert!(page_url(&base, &view, None)
+        .unwrap()
+        .query_pairs()
+        .any(|(key, value)| key == "kind" && value == "release"));
 }

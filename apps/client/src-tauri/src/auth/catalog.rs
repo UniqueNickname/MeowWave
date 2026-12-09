@@ -52,6 +52,7 @@ pub(crate) enum CatalogView {
 pub(crate) enum CatalogFilter {
     Recording,
     Artist,
+    Release,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -72,6 +73,13 @@ pub(crate) struct Recording {
     like: Option<LikeStatus>,
 }
 
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Release {
+    id: Uuid,
+    title: String,
+    artists: Vec<Artist>,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 struct LikeStatus {
     active: bool,
@@ -89,6 +97,9 @@ pub(crate) enum CatalogEntry {
     },
     Artist {
         artist: Artist,
+    },
+    Release {
+        release: Release,
     },
 }
 
@@ -282,7 +293,7 @@ async fn attach_local_info(
         .iter()
         .filter_map(|entry| match entry {
             CatalogEntry::Recording { recording, .. } => Some(recording.id),
-            CatalogEntry::Artist { .. } => None,
+            CatalogEntry::Artist { .. } | CatalogEntry::Release { .. } => None,
         })
         .collect::<Vec<_>>();
     if ids.is_empty() {
@@ -356,6 +367,7 @@ fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url,
                 let kind = match filter {
                     CatalogFilter::Recording => "recording",
                     CatalogFilter::Artist => "artist",
+                    CatalogFilter::Release => "release",
                 };
                 url.query_pairs_mut().append_pair("kind", kind);
             }

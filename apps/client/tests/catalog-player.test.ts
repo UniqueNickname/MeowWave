@@ -98,6 +98,9 @@ describe('catalog and playback', () => {
       if (command !== 'catalog_page') return defaultInvoke(command, args)
       const { view, cursor } = args as { view: { kind: string; filter?: string }; cursor: string | null }
       if (view.kind === 'recent') return { items: [recording], next_cursor: null }
+      if (view.filter === 'release') {
+        return { items: [{ kind: 'release', release: { id: 'release-1', title: 'Moon Album', artists: recording.recording.artists } }], next_cursor: null }
+      }
       if (view.filter === 'artist') {
         return { items: [{ kind: 'artist', artist: recording.recording.artists[0] }], next_cursor: null }
       }
@@ -117,6 +120,9 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
+    mount.querySelector<HTMLButtonElement>('[data-catalog-filter=release]')!.click()
+    await vi.waitFor(() => expect(mount.textContent).toContain('Moon Album'))
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'release' }, cursor: null })
   })
 
   it('shows cached reports for other devices on a recording without putting them in the queue', async () => {

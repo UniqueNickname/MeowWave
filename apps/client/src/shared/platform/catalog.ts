@@ -7,12 +7,13 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
   like?: { active: boolean; pending: boolean; conflict: boolean }
 }
 
-export type CatalogFilter = 'recording' | 'artist'
+export type CatalogFilter = 'recording' | 'artist' | 'release'
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[] } }
 
 interface CatalogPage {
   items: CatalogEntry[]

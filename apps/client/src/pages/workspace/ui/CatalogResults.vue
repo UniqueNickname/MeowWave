@@ -24,6 +24,7 @@ const filters = [
   { value: undefined, label: 'catalogAll' },
   { value: 'recording', label: 'catalogRecordings' },
   { value: 'artist', label: 'catalogArtists' },
+  { value: 'release', label: 'catalogReleases' },
 ] as const
 </script>
 
@@ -52,7 +53,7 @@ const filters = [
       {{ t('likesPending') }}
     </p>
     <ul v-if="items.length">
-      <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : `artist-${item.artist.id}`">
+      <li v-for="item in items" :key="item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
         <CatalogRow :entry="item" />
         <div v-if="item.kind === 'recording' && item.recording.like" :class="$style.like">
           <UiButton

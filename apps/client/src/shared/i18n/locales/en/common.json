@@ -166,6 +166,8 @@
   "catalogRecordings": "Tracks",
   "catalogArtists": "Artists",
   "catalogArtist": "Artist",
+  "catalogRelease": "Release",
+  "catalogReleases": "Albums and releases",
   "catalogEmpty": "The shared catalog has no tracks yet.",
   "catalogNoMatches": "No matches found.",
   "catalogLoading": "Loading catalog…",

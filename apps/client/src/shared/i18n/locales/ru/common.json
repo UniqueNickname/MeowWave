@@ -166,6 +166,8 @@
   "catalogRecordings": "Треки",
   "catalogArtists": "Исполнители",
   "catalogArtist": "Исполнитель",
+  "catalogRelease": "Релиз",
+  "catalogReleases": "Альбомы и релизы",
   "catalogEmpty": "В общем каталоге пока нет треков.",
   "catalogNoMatches": "Ничего не найдено.",
   "catalogLoading": "Загружаем каталог…",

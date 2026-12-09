@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry } from '../../../shared/platform'
-import { Music2, UserRound } from '@lucide/vue'
+import { Disc3, Music2, UserRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ entry: CatalogEntry }>()
@@ -33,6 +33,7 @@ function duration(milliseconds: number) {
   <div :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
       <Music2 v-if="entry.kind === 'recording'" :size="18" />
+      <Disc3 v-else-if="entry.kind === 'release'" :size="18" />
       <UserRound v-else :size="18" />
     </span>
     <div v-if="entry.kind === 'recording'" :class="$style.details">
@@ -55,6 +56,10 @@ function duration(milliseconds: number) {
           </div>
         </dl>
       </details>
+    </div>
+    <div v-else-if="entry.kind === 'release'" :class="$style.details">
+      <strong>{{ entry.release.title }}</strong>
+      <span>{{ entry.release.artists.map(artist => artist.name).join(', ') }} · {{ t('catalogRelease') }}</span>
     </div>
     <div v-else :class="$style.details">
       <strong>{{ entry.artist.name }}</strong>
