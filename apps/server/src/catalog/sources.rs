@@ -129,7 +129,11 @@ pub(super) async fn list(
     items.truncate(usize::from(limit));
     let next_cursor = if has_more {
         let last = items.last().ok_or(AuthFailure::Unavailable)?;
-        Some(encode_cursor(&catalog, serde_json::json!(last.id), &context)?)
+        Some(encode_cursor(
+            &catalog,
+            serde_json::json!(last.id),
+            &context,
+        )?)
     } else {
         None
     };

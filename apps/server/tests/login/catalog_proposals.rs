@@ -199,7 +199,9 @@ async fn external_source_identity_survives_repeated_publication() {
     let mut invalid = proposal.clone();
     invalid["source"]["external_key"] = json!("https://example.test");
     assert_eq!(
-        propose(&router, Some(token), Uuid::new_v4(), &invalid).await.0,
+        propose(&router, Some(token), Uuid::new_v4(), &invalid)
+            .await
+            .0,
         StatusCode::BAD_REQUEST
     );
     let counts: (i64, i64, i64) = sqlx::query_as(
