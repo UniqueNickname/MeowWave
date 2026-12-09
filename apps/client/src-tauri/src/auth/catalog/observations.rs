@@ -4,7 +4,9 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 mod actions;
+mod playlists;
 pub(crate) use actions::request_external_action;
+pub(crate) use playlists::request;
 
 use super::{
     external::{hold_profile_scope, ProfileScope},
@@ -94,6 +96,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     }
     let mut db = open_database(&path).await?;
     let _ = actions::reconcile_likes(&mut db, session.device).await;
+    let _ = playlists::reconcile(&mut db, session.device).await;
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT operation_id, payload FROM provider_observations
          WHERE device_id = ? AND recording_id IS NULL AND next_attempt_at <= unixepoch()

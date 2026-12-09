@@ -187,3 +187,30 @@ pub(crate) async fn set_auto_download_policy(
         Err(AudioError::AudioUnavailable)
     }
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExternalPlaylistInput {
+    pub(crate) provider: MusicProvider,
+    pub(crate) external_id: String,
+    pub(crate) title: String,
+    pub(crate) duration_ms: Option<u64>,
+    pub(crate) playlist_id: Uuid,
+    pub(crate) operation_id: Uuid,
+}
+
+#[tauri::command]
+pub(crate) async fn request_external_playlist(
+    auth: State<'_, AuthClient>,
+    input: ExternalPlaylistInput,
+) -> Result<(), AuthError> {
+    #[cfg(windows)]
+    {
+        crate::auth::catalog::observations::request(&auth, input).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, input);
+        Err(AuthError::ServiceUnavailable)
+    }
+}

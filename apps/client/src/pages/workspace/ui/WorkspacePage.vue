@@ -305,7 +305,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-saving="likeSaving"
           :likes-pending="likesPending"
           :like-error="likeError"
-          :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+          :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false"
           :search-revision="searchRevision" :library-revision="libraryRevision"

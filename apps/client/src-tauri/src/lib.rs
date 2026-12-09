@@ -126,6 +126,7 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_rename,
             auth::catalog::external::publish_external_recording,
             downloads::request_external_action,
+            downloads::request_external_playlist,
             auth::catalog::external::lookup_music_sources,
             music::search_music,
             downloads::download_start,

@@ -21,6 +21,7 @@ const props = defineProps<{
   likesPending: boolean
   likeError?: keyof Messages
   canAddToPlaylist: boolean
+  playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
   searchRevision: number
@@ -169,6 +170,7 @@ const filters = [
       v-if="externalQuery"
       v-show="showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy"
+      :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"
       @play="track => $emit('playExternal', track)"

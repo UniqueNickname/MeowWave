@@ -7,8 +7,9 @@ import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 import { queueSearch } from '../model/searchQueue'
+import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
-const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean }>()
+const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
 const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
@@ -216,6 +217,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
           >
             <Download :size="18" aria-hidden="true" />
           </UiButton>
+          <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
           <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" :title="t('musicPublishTrack', { title: track.title })" @click="select(track)">
             <ListPlus :size="18" aria-hidden="true" />
           </UiButton>

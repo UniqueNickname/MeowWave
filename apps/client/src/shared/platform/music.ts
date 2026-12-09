@@ -54,3 +54,16 @@ export function requestExternalAction(track: ExternalTrack, action: 'like' | 'do
     action,
   })
 }
+
+export function requestExternalPlaylist(track: ExternalTrack, playlistId: string, operationId: string): Promise<void> {
+  return invoke('request_external_playlist', {
+    input: {
+      provider: track.provider,
+      external_id: track.external_id,
+      title: track.title,
+      duration_ms: track.duration_ms,
+      playlist_id: playlistId,
+      operation_id: operationId,
+    },
+  })
+}
