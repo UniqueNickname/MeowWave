@@ -163,15 +163,10 @@ async fn read_page(
         }
         result => result,
     };
-    if matches!(
-        result,
-        Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden)
-    ) {
-        session.revoke_offline(&state.data_root)?;
-    }
+    let result = session.handle_auth_result(&state.data_root, result);
     if matches!(view, CatalogView::Recent)
         && cursor.is_none()
-        && result.as_ref().is_err_and(|error| error.is_unavailable())
+        && result.as_ref().is_err_and(|error| error.permits_offline_fallback())
     {
         return cached_recordings(state, session, None, false).await;
     }

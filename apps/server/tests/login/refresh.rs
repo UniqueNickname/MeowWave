@@ -193,3 +193,40 @@ async fn refresh_rolls_back_on_storage_failure_and_rejects_late_retries() {
     );
     database.close().await;
 }
+
+#[tokio::test]
+async fn natural_refresh_expiry_is_distinct_from_confirmed_revocation() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, original) = login(&router, "127.0.0.1:1234", "Владелец", PASSWORD, device).await;
+    let token = original["refresh_token"].as_str().unwrap();
+    sqlx::query("UPDATE sessions SET expires_at = 0, access_expires_at = 0")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, error) = refresh(&router, token, device, Uuid::new_v4()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(error["code"], "AUTH_REAUTH_REQUIRED");
+    let (_, unknown) = refresh(&router, token, Uuid::new_v4(), Uuid::new_v4()).await;
+    assert_eq!(unknown["code"], "AUTH_SESSION_EXPIRED");
+
+    sqlx::query("UPDATE sessions SET revoked_at = 1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, error) = refresh(&router, token, device, Uuid::new_v4()).await;
+    assert_eq!(error["code"], "AUTH_SESSION_REVOKED");
+    sqlx::query("UPDATE devices SET revoked_at = 1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, error) = refresh(&router, token, device, Uuid::new_v4()).await;
+    assert_eq!(error["code"], "DEVICE_REVOKED");
+    sqlx::query("UPDATE users SET status = 'blocked'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, error) = refresh(&router, token, device, Uuid::new_v4()).await;
+    assert_eq!(error["code"], "ACCOUNT_BLOCKED");
+}

@@ -51,6 +51,8 @@ fn windows_offline_startup_restores_only_a_valid_grant_and_can_sign_out() {
         // local session.  The grant remains valid for an active account,
         // so offline access continues even without server connectivity.
         vault::save(root, &session(now - 60, now - 1)).unwrap();
+        assert!(vault::load(root).unwrap().is_none());
+        vault::allow_new_session(root).unwrap();
         let client = AuthClient::new(root.to_owned()).unwrap();
         assert_eq!(client.profile().await.unwrap().unwrap().id, account);
         assert!(vault::load(root).unwrap().is_some());
@@ -148,4 +150,33 @@ fn interrupted_vault_write_leaves_session_unreadable() {
         vault::load(root),
         Err(AuthError::SavedSessionUnreadable)
     ));
+}
+
+#[test]
+fn invalidation_marker_blocks_a_restored_old_vault() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let session = Session {
+        origin: server_url("https://server.example.test").unwrap(),
+        device: Uuid::new_v4(),
+        access: Zeroizing::new("x".repeat(43)),
+        refresh: Zeroizing::new("y".repeat(43)),
+        pending_refresh: None,
+        offline: None,
+        user: User {
+            id: Uuid::new_v4(),
+            username: "test".to_owned(),
+            role: Role::User,
+            status: Status::Active,
+            version: 1,
+        },
+    };
+    vault::save(root, &session).unwrap();
+    let old = std::fs::read(root.join("session-v1.dpapi")).unwrap();
+    vault::invalidate(root).unwrap();
+    std::fs::write(root.join("session-v1.dpapi"), old).unwrap();
+    assert!(vault::load(root).unwrap().is_none());
+    vault::save(root, &session).unwrap();
+    vault::allow_new_session(root).unwrap();
+    assert!(vault::load(root).unwrap().is_some());
 }

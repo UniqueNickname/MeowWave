@@ -113,7 +113,7 @@ impl<'a> Grant<'a> {
                 .claims
                 .exp
                 .checked_sub(self.claims.iat)
-                .is_some_and(|ttl| ttl <= MAX_LIFETIME)
+                .is_some_and(|ttl| (1..=MAX_LIFETIME).contains(&ttl))
             && VerifyingKey::from_bytes(pinned).is_ok_and(|key| {
                 key.verify_strict(self.message.as_bytes(), &self.signature)
                     .is_ok()

@@ -55,8 +55,8 @@ fn expired_grant_does_not_end_local_session() {
     // verify() checks structural TTL (exp - iat <= MAX_LIFETIME) and signature;
     // no time-window gate.  The grant remains valid.
     assert!(access.allows(account, device));
-    // A zero-expiry grant (inactive account) is rejected via checked_sub underflow.
-    let inactive = signed_grant(account, device, 100, 0, 1);
+    // A zero-expiry grant (inactive account) is rejected even when exp equals iat.
+    let inactive = signed_grant(account, device, 100, 100, 1);
     assert!(OfflineAccess::from_reply(None, Some(inactive), account, device).is_none());
 }
 

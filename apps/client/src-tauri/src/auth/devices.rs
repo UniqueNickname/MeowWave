@@ -45,13 +45,16 @@ pub(crate) async fn auth_devices(
     }
 
     let request = |access: &str| state.http.get(url.clone()).bearer_auth(access);
-    let page = match send_json(request(&session.access)).await {
+    let result = match send_json(request(&session.access)).await {
         Err(AuthError::AuthSessionExpired) => {
-            session.rotate(&state.http, &state.data_root).await?;
-            send_json(request(&session.access)).await?
+            match session.rotate(&state.http, &state.data_root).await {
+                Ok(()) => send_json(request(&session.access)).await,
+                Err(error) => Err(error),
+            }
         }
-        result => result?,
+        result => result,
     };
+    let page = session.handle_auth_result(&state.data_root, result)?;
     Ok(AccountDevices {
         current_device_id: session.device,
         page,
@@ -70,11 +73,14 @@ pub(crate) async fn auth_revoke_device(
     }
     let url = endpoint(&session.origin, &format!("v1/me/devices/{device_id}"))?;
     let request = |access: &str| state.http.delete(url.clone()).bearer_auth(access);
-    match send_empty(request(&session.access)).await {
+    let result = match send_empty(request(&session.access)).await {
         Err(AuthError::AuthSessionExpired) => {
-            session.rotate(&state.http, &state.data_root).await?;
-            send_empty(request(&session.access)).await
+            match session.rotate(&state.http, &state.data_root).await {
+                Ok(()) => send_empty(request(&session.access)).await,
+                Err(error) => Err(error),
+            }
         }
         result => result,
-    }
+    };
+    session.handle_auth_result(&state.data_root, result)
 }

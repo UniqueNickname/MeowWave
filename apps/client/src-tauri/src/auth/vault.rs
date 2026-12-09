@@ -67,13 +67,17 @@ pub(super) fn save(root: &Path, session: &Session) -> Result<(), AuthError> {
 }
 
 pub(super) fn invalidate(root: &Path) -> Result<(), AuthError> {
-    fs::create_dir_all(root).map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    let marker = File::create(root.join(INVALIDATED))
-        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    marker
-        .sync_all()
-        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    clear(root)
+    // Attempt both operations even if the first fails. A durable marker
+    // blocks recovery of an old vault when deletion is interrupted.
+    let marked = (|| {
+        fs::create_dir_all(root)?;
+        File::create(root.join(INVALIDATED))?.sync_all()
+    })();
+    let cleared = clear(root);
+    if marked.is_err() && cleared.is_err() {
+        return Err(AuthError::CredentialStorageUnavailable);
+    }
+    cleared
 }
 
 pub(super) fn allow_new_session(root: &Path) -> Result<(), AuthError> {

@@ -101,6 +101,35 @@ pub(super) async fn refresh(
         return Ok(issued.into_response());
     }
 
+    // Only the exact current refresh credential and its original device may
+    // distinguish natural expiry from revocation. None of these states may
+    // issue tokens. Unknown or reused credentials keep the generic 401.
+    let known: Option<String> = sqlx::query_scalar(
+        "SELECT CASE
+           WHEN u.status = 'blocked' THEN 'blocked'
+           WHEN d.revoked_at IS NOT NULL THEN 'device_revoked'
+           WHEN s.revoked_at IS NOT NULL OR u.status != 'active' THEN 'revoked'
+           WHEN s.expires_at <= ?3 THEN 'expired'
+           ELSE 'unknown' END
+         FROM sessions s JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
+         JOIN users u ON u.id = s.user_id
+         WHERE s.refresh_hash = ?1 AND s.device_id = ?2",
+    )
+    .bind(&hash)
+    .bind(&device_id)
+    .bind(now)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if let Some(reason) = known {
+        return Err(match reason.as_str() {
+            "blocked" => AuthFailure::AccountBlocked,
+            "device_revoked" => AuthFailure::DeviceRevoked,
+            "revoked" => AuthFailure::SessionRevoked,
+            "expired" => AuthFailure::ReauthRequired,
+            _ => AuthFailure::Expired,
+        });
+    }
+
     let receipt: Receipt = sqlx::query_as(
         "SELECT r.session_id, r.request_id, r.retry_until, r.sealed_response,
                 COALESCE(s.previous_refresh_hash = r.token_hash, 0) AS is_latest,

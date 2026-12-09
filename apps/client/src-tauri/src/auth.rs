@@ -16,9 +16,9 @@ pub(crate) mod collection_files;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod likes;
-pub(crate) mod lyrics_profile;
 #[cfg(windows)]
 pub(crate) mod local_audio;
+pub(crate) mod lyrics_profile;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod sync_snapshot;
@@ -57,6 +57,10 @@ pub(crate) enum AuthError {
     ValidationFailed,
     AuthInvalidCredentials,
     AuthSessionExpired,
+    AuthReauthRequired,
+    AccountBlocked,
+    DeviceRevoked,
+    AuthSessionRevoked,
     AuthForbidden,
     AuthUsernameTaken,
     AuthAlreadyConnected,
@@ -99,6 +103,21 @@ impl AuthError {
 
     fn is_unavailable(self) -> bool {
         matches!(self, Self::ServerUnreachable | Self::ServiceUnavailable)
+    }
+
+    fn ends_session(self) -> bool {
+        matches!(
+            self,
+            Self::AuthSessionExpired
+                | Self::AccountDeleted
+                | Self::AccountBlocked
+                | Self::DeviceRevoked
+                | Self::AuthSessionRevoked
+        )
+    }
+
+    fn permits_offline_fallback(self) -> bool {
+        self.is_unavailable() || self == Self::AuthReauthRequired
     }
 }
 
@@ -177,6 +196,7 @@ pub(crate) struct AuthClient {
     session: Mutex<Option<Session>>,
     snapshot: Mutex<()>,
     unreadable_session: AtomicBool,
+    network_reauth_required: AtomicBool,
 }
 
 impl AuthClient {
@@ -189,6 +209,7 @@ impl AuthClient {
             session: Mutex::new(saved.ok().flatten()),
             snapshot: Mutex::new(()),
             unreadable_session: AtomicBool::new(unreadable),
+            network_reauth_required: AtomicBool::new(false),
         })
     }
 
@@ -238,6 +259,7 @@ impl AuthClient {
         vault::allow_new_session(&self.data_root)?;
         let user = session.user.clone();
         *current = Some(session);
+        self.network_reauth_required.store(false, Ordering::Relaxed);
         Ok(user)
     }
 
@@ -251,29 +273,26 @@ impl AuthClient {
             };
         };
         match session.profile(&self.http, &self.data_root).await {
-            Ok(user) => Ok(Some(user)),
+            Ok(user) => {
+                self.network_reauth_required.store(false, Ordering::Relaxed);
+                Ok(Some(user))
+            }
+            Err(AuthError::AuthReauthRequired) if session.can_read_offline() => {
+                self.network_reauth_required.store(true, Ordering::Relaxed);
+                Ok(Some(session.user.clone()))
+            }
             Err(error) if error.is_unavailable() && session.can_read_offline() => {
                 Ok(Some(session.user.clone()))
             }
-            Err(AuthError::AuthSessionExpired) => {
-                vault::clear(&self.data_root)?;
-                *current = None;
-                Ok(None)
-            }
-            Err(AuthError::AuthForbidden) => {
-                session.revoke_offline(&self.data_root)?;
-                Err(AuthError::AuthForbidden)
-            }
-            // ADR-17: a deleted account ends access with a stable error.
-            // The full local-profile cleanup (DB, outbox, local_audio_links)
-            // belongs to MW-12; here we revoke the offline grant, clear the
-            // DPAPI session (best-effort), and return the access screen with
-            // the stable ACCOUNT_DELETED error.
-            Err(AuthError::AccountDeleted) => {
-                let result = vault::invalidate(&self.data_root);
+            Err(error) if error.ends_session() || error == AuthError::AuthReauthRequired => {
+                let result = session.invalidate_access(&self.data_root);
                 *current = None;
                 result?;
-                Err(AuthError::AccountDeleted)
+                if error == AuthError::AuthSessionExpired {
+                    Ok(None)
+                } else {
+                    Err(error)
+                }
             }
             Err(error) if error.is_unavailable() && session.offline.is_some() => {
                 vault::clear(&self.data_root)?;
@@ -290,13 +309,14 @@ impl AuthClient {
             return Ok(());
         };
         if let Err(error) = session.logout(&self.http, &self.data_root).await {
-            if error != AuthError::AuthSessionExpired && !error.is_unavailable() {
+            if !error.ends_session() && !error.permits_offline_fallback() {
                 return Err(error);
             }
         }
-        vault::clear(&self.data_root)?;
+        let result = session.invalidate_access(&self.data_root);
         *current = None;
-        Ok(())
+        self.network_reauth_required.store(false, Ordering::Relaxed);
+        result
     }
 }
 
@@ -311,9 +331,30 @@ impl Session {
 
     fn revoke_offline(&mut self, data_root: &Path) -> Result<(), AuthError> {
         if self.offline.as_mut().is_some_and(OfflineAccess::revoke) {
-            vault::save(data_root, self)?;
+            if let Err(error) = vault::save(data_root, self) {
+                vault::invalidate(data_root)?;
+                return Err(error);
+            }
         }
         Ok(())
+    }
+
+    fn invalidate_access(&mut self, data_root: &Path) -> Result<(), AuthError> {
+        if let Some(offline) = self.offline.as_mut() {
+            offline.revoke();
+        }
+        vault::invalidate(data_root)
+    }
+
+    fn handle_auth_result<T>(
+        &mut self,
+        data_root: &Path,
+        result: Result<T, AuthError>,
+    ) -> Result<T, AuthError> {
+        if result.as_ref().is_err_and(|error| error.ends_session()) {
+            self.invalidate_access(data_root)?;
+        }
+        result
     }
 
     async fn profile(&mut self, http: &Client, data_root: &Path) -> Result<User, AuthError> {
@@ -373,12 +414,18 @@ impl Session {
                     "device_id": self.device,
                     "request_id": request_id,
                 }));
-        let reply: SessionReply = send_json(request).await?;
+        let result = send_json(request).await;
+        let reply: SessionReply = self.handle_auth_result(data_root, result)?;
         if self.user.id != reply.user.id {
             return Err(AuthError::UnexpectedResponse);
         }
         let next = reply.into_session(self.origin.clone(), self.device, self.offline.as_ref())?;
-        vault::save(data_root, &next)?;
+        if let Err(error) = vault::save(data_root, &next) {
+            if !next.can_read_offline() {
+                self.invalidate_access(data_root)?;
+            }
+            return Err(error);
+        }
         *self = next;
         Ok(())
     }
@@ -417,9 +464,21 @@ pub(crate) async fn auth_connect(
     state.connect(input).await
 }
 
+#[derive(Serialize)]
+pub(crate) struct ProfileView {
+    #[serde(flatten)]
+    user: User,
+    network_reauth_required: bool,
+}
+
 #[tauri::command]
-pub(crate) async fn auth_profile(state: State<'_, AuthClient>) -> Result<Option<User>, AuthError> {
-    state.profile().await
+pub(crate) async fn auth_profile(
+    state: State<'_, AuthClient>,
+) -> Result<Option<ProfileView>, AuthError> {
+    Ok(state.profile().await?.map(|user| ProfileView {
+        user,
+        network_reauth_required: state.network_reauth_required.load(Ordering::Relaxed),
+    }))
 }
 
 #[tauri::command]
