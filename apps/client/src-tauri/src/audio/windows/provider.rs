@@ -108,4 +108,3 @@ pub(super) async fn open_provider_audio(
         })
         .await
 }
-

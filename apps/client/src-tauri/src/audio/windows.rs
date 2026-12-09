@@ -34,11 +34,7 @@ use super::{
     journal::{Journal, Meter, Target},
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
-use crate::auth::{
-    catalog::external::resolve_source,
-    local_audio::LocalAudioProfile,
-    AuthClient,
-};
+use crate::auth::{catalog::external::resolve_source, local_audio::LocalAudioProfile, AuthClient};
 
 const TICKS_PER_MS: u64 = 10_000;
 

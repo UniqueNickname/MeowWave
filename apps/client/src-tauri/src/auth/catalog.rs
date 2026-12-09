@@ -100,7 +100,7 @@ pub(crate) struct Release {
     kind: Option<String>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Clone, Serialize, sqlx::FromRow)]
 struct LikeStatus {
     active: bool,
     pending: bool,
@@ -123,7 +123,7 @@ pub(crate) enum CatalogEntry {
     },
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct DeviceReport {
     device_id: Uuid,
     state: FileState,
@@ -355,7 +355,7 @@ async fn attach_local_info(
         FROM cached_entities recording LEFT JOIN ranked ON ranked.id = recording.entity_id AND ranked.priority = 1
         WHERE recording.kind = 'recording' AND recording.entity_id IN (SELECT value FROM json_each(?))
           AND EXISTS(SELECT 1 FROM sync_state WHERE scope = 'library' AND include_likes = 1)");
-    let mut states: HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
+    let states: HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
         .bind(&ids)
         .fetch_all(&mut *database)
         .await?
@@ -387,8 +387,8 @@ async fn attach_local_info(
         } = entry
         {
             let id = recording.id.to_string();
-            recording.like = states.remove(&id);
-            *device_reports = reports.remove(&id).unwrap_or_default();
+            recording.like = states.get(&id).cloned();
+            *device_reports = reports.get(&id).cloned().unwrap_or_default();
         }
     }
     Ok(())
