@@ -1247,7 +1247,11 @@ dependencies = [
 name = "meowwave-storage"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ed25519-dalek",
  "fs2",
+ "futures-util",
  "reqwest",
  "rpassword",
  "serde",

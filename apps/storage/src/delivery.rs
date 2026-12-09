@@ -1,0 +1,326 @@
+use std::{
+    fs::File,
+    io::{self, Seek, SeekFrom},
+    net::SocketAddr,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use axum::{
+    body::Body,
+    extract::{Path, State},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    response::{IntoResponse, Response},
+    routing::get,
+    Router,
+};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde::Deserialize;
+use serde_json::json;
+use tokio::{
+    io::AsyncReadExt,
+    sync::{OwnedSemaphorePermit, Semaphore},
+};
+
+use super::{
+    connection::{client, decode, server_origin, Credentials},
+    hash_file, safe_metadata, valid_digest, Result, Storage,
+};
+
+const MAX_AUDIO: u64 = 40 * 1024 * 1024;
+const TTL_MS: i64 = 60_000;
+
+struct ReadState {
+    storage: Arc<Storage>,
+    credentials: Credentials,
+    http: reqwest::Client,
+    slots: Arc<Semaphore>,
+}
+
+#[derive(Deserialize)]
+struct Claims {
+    issuer: String,
+    scope: String,
+    node_id: String,
+    generation: i64,
+    object_key: String,
+    size_bytes: u64,
+    mime_type: String,
+    expires_at_ms: i64,
+}
+
+#[derive(Deserialize)]
+struct Authorized {
+    size_bytes: u64,
+    mime_type: String,
+}
+
+pub(super) fn public_key(value: &str) -> Option<VerifyingKey> {
+    let bytes: [u8; 32] = URL_SAFE_NO_PAD.decode(value).ok()?.try_into().ok()?;
+    VerifyingKey::from_bytes(&bytes).ok()
+}
+
+fn verify(ticket: &str, credentials: &Credentials, digest: &str) -> Option<Claims> {
+    if ticket.len() > 4096 || !valid_digest(digest) {
+        return None;
+    }
+    let (message, signature) = ticket.rsplit_once('.')?;
+    let payload = message.strip_prefix("mw-storage-v1.")?;
+    let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).ok()?).ok()?;
+    public_key(&credentials.read_public_key)?
+        .verify_strict(message.as_bytes(), &signature)
+        .ok()?;
+    let claims: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
+    (claims.issuer == credentials.read_public_key
+        && claims.scope == "audio:read"
+        && claims.node_id == credentials.node_id
+        && claims.generation == credentials.generation
+        && claims.object_key == digest
+        && (1..=MAX_AUDIO).contains(&claims.size_bytes)
+        && matches!(
+            claims.mime_type.as_str(),
+            "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"
+        )
+        && claims.expires_at_ms > now
+        && claims.expires_at_ms <= now + TTL_MS)
+        .then_some(claims)
+}
+
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let (scheme, ticket) = values.next()?.to_str().ok()?.split_once(' ')?;
+    (values.next().is_none() && scheme.eq_ignore_ascii_case("Bearer")).then_some(ticket)
+}
+
+fn range(value: &str, size: u64) -> Option<(u64, u64)> {
+    let (first, last) = value.strip_prefix("bytes=")?.split_once('-')?;
+    if size == 0 || last.contains(',') {
+        return None;
+    }
+    let parse = |value: &str| {
+        if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+            None
+        } else {
+            value.parse::<u64>().ok()
+        }
+    };
+    if first.is_empty() {
+        let suffix = parse(last)?;
+        return (suffix > 0).then_some((size.saturating_sub(suffix), size - 1));
+    }
+    let start = parse(first)?;
+    let end = if last.is_empty() {
+        size - 1
+    } else {
+        parse(last)?.min(size - 1)
+    };
+    (start <= end && start < size).then_some((start, end))
+}
+
+fn no_store(status: StatusCode) -> Response {
+    (status, [(header::CACHE_CONTROL, "no-store")]).into_response()
+}
+
+fn invalid_range(size: u64) -> Response {
+    (
+        StatusCode::RANGE_NOT_SATISFIABLE,
+        [
+            (header::CACHE_CONTROL, "no-store".to_owned()),
+            (header::CONTENT_RANGE, format!("bytes */{size}")),
+        ],
+    )
+        .into_response()
+}
+
+fn open_verified(path: &std::path::Path, digest: &str, size: u64) -> io::Result<File> {
+    let metadata = safe_metadata(path)?;
+    if !metadata.is_file() || metadata.len() != size {
+        return Err(io::Error::other("invalid object"));
+    }
+    let mut file = File::open(path)?;
+    if hash_file(&mut file)? != (digest.to_owned(), size) {
+        return Err(io::Error::other("invalid digest"));
+    }
+    Ok(file)
+}
+
+async fn read(
+    State(state): State<Arc<ReadState>>,
+    Path(digest): Path<String>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let Some(ticket) = bearer(&headers) else {
+        return no_store(StatusCode::UNAUTHORIZED);
+    };
+    let Some(claims) = verify(ticket, &state.credentials, &digest) else {
+        return no_store(StatusCode::FORBIDDEN);
+    };
+    let Ok(permit) = state.slots.clone().try_acquire_owned() else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let endpoint = match server_origin(&state.credentials.server) {
+        Ok(origin) => match origin.join("/v1/storage/read/authorize") {
+            Ok(url) => url,
+            Err(_) => return no_store(StatusCode::SERVICE_UNAVAILABLE),
+        },
+        Err(_) => return no_store(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    let response = state
+        .http
+        .post(endpoint)
+        .bearer_auth(&state.credentials.credential)
+        .json(&json!({
+            "generation": state.credentials.generation,
+            "object_key": digest,
+            "ticket": ticket,
+        }))
+        .send()
+        .await;
+    let Ok(response) = response else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    if !response.status().is_success() {
+        return no_store(StatusCode::FORBIDDEN);
+    }
+    let Ok(authorized) = decode::<Authorized>(response).await else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    if authorized.size_bytes != claims.size_bytes || authorized.mime_type != claims.mime_type {
+        return no_store(StatusCode::FORBIDDEN);
+    }
+    let stored: Option<i64> = match sqlx::query_scalar(
+        "SELECT size_bytes FROM staged_objects
+         WHERE kind = 'audio' AND digest = ? AND state = 'verified_bytes'",
+    )
+    .bind(&digest)
+    .fetch_optional(&state.storage.database)
+    .await
+    {
+        Ok(stored) => stored,
+        Err(_) => return no_store(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    let size = claims.size_bytes;
+    if stored != Some(size as i64) {
+        return no_store(StatusCode::NOT_FOUND);
+    }
+    let Ok(path) = state.storage.object_path("audio", &digest) else {
+        return no_store(StatusCode::NOT_FOUND);
+    };
+    let etag = format!("\"{digest}\"");
+    let matches_if_range = headers
+        .get(header::IF_RANGE)
+        .is_none_or(|value| value.to_str().ok() == Some(etag.as_str()));
+    let (start, end, partial) = if let Some(value) = headers.get(header::RANGE).filter(|_| matches_if_range) {
+        if headers.get_all(header::RANGE).iter().count() != 1 {
+            return invalid_range(size);
+        }
+        let Some((start, end)) = value.to_str().ok().and_then(|value| range(value, size)) else {
+            return invalid_range(size);
+        };
+        (start, end, true)
+    } else {
+        (0, size - 1, false)
+    };
+    let opened = tokio::task::spawn_blocking(move || {
+        let mut file = open_verified(&path, &digest, size)?;
+        file.seek(SeekFrom::Start(start))?;
+        Ok::<File, io::Error>(file)
+    })
+    .await;
+    let Ok(Ok(file)) = opened else {
+        return no_store(StatusCode::NOT_FOUND);
+    };
+    let length = end - start + 1;
+    let body = if method == Method::HEAD {
+        Body::empty()
+    } else {
+        stream_file(file, length, permit)
+    };
+    let mut response = Response::new(body);
+    *response.status_mut() = if partial {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
+    let output = response.headers_mut();
+    output.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    output.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    output.insert(header::ETAG, HeaderValue::from_str(&etag).expect("digest ETag"));
+    output.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&claims.mime_type).expect("validated MIME"),
+    );
+    output.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    if partial {
+        output.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")).expect("numeric range"),
+        );
+    }
+    response
+}
+
+fn stream_file(file: File, length: u64, permit: OwnedSemaphorePermit) -> Body {
+    let state = (tokio::fs::File::from_std(file), length, permit);
+    let stream = futures_util::stream::try_unfold(state, |(mut file, left, permit)| async move {
+        if left == 0 {
+            return Ok::<_, io::Error>(None);
+        }
+        let mut bytes = vec![0_u8; left.min(64 * 1024) as usize];
+        file.read_exact(&mut bytes).await?;
+        let remaining = left - bytes.len() as u64;
+        Ok(Some((bytes, (file, remaining, permit))))
+    });
+    Body::from_stream(stream)
+}
+
+impl Storage {
+    pub async fn serve(self, address: SocketAddr) -> Result<()> {
+        if !address.ip().is_loopback() {
+            return Err("Storage must listen on loopback behind a trusted HTTPS tunnel".into());
+        }
+        let credentials = self.read_credentials()?;
+        let storage = Arc::new(self);
+        let state = Arc::new(ReadState {
+            storage: storage.clone(),
+            credentials,
+            http: client()?,
+            slots: Arc::new(Semaphore::new(4)),
+        });
+        let app = Router::new()
+            .route("/v1/objects/audio/{digest}", get(read).head(read))
+            .with_state(state);
+        let listener = tokio::net::TcpListener::bind(address).await?;
+        println!("Storage listening on {}", listener.local_addr()?);
+        tokio::select! {
+            result = storage.run_heartbeat() => result,
+            result = axum::serve(listener, app) => Ok(result?),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn range_is_single_bounded_and_supports_suffixes() {
+        assert_eq!(range("bytes=0-2", 10), Some((0, 2)));
+        assert_eq!(range("bytes=5-", 10), Some((5, 9)));
+        assert_eq!(range("bytes=-3", 10), Some((7, 9)));
+        assert_eq!(range("bytes=0-100", 10), Some((0, 9)));
+        for value in [
+            "bytes=10-",
+            "bytes=-0",
+            "bytes=9-3",
+            "bytes=0-2,4-5",
+            "bytes=+1-2",
+            "items=1-2",
+        ] {
+            assert_eq!(range(value, 10), None);
+        }
+    }
+}

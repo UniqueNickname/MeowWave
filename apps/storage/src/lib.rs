@@ -16,6 +16,7 @@ use sqlx::{
 use uuid::Uuid;
 
 mod connection;
+mod delivery;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 

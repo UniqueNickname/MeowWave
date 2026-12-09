@@ -13,11 +13,12 @@ const MAX_CONTROL_BODY: usize = 8192;
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Serialize, Deserialize)]
-struct Credentials {
-    node_id: String,
-    server: String,
-    credential: String,
-    generation: i64,
+pub(super) struct Credentials {
+    pub(super) node_id: String,
+    pub(super) server: String,
+    pub(super) credential: String,
+    pub(super) generation: i64,
+    pub(super) read_public_key: String,
 }
 
 impl Drop for Credentials {
@@ -31,6 +32,7 @@ impl Drop for Credentials {
 struct Paired {
     credential: String,
     generation: i64,
+    read_public_key: String,
 }
 
 #[derive(Deserialize)]
@@ -48,7 +50,7 @@ fn valid_token(token: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-fn server_origin(value: &str) -> Result<Url> {
+pub(super) fn server_origin(value: &str) -> Result<Url> {
     let url = Url::parse(value).map_err(|_| "invalid Server origin")?;
     if url.host_str().is_none()
         || !url.username().is_empty()
@@ -58,22 +60,23 @@ fn server_origin(value: &str) -> Result<Url> {
         || url.fragment().is_some()
         || !(url.scheme() == "https"
             || (url.scheme() == "http"
-                && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))))
+                && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"))))
     {
         return Err("Server origin must be HTTPS or loopback HTTP".into());
     }
     Ok(url)
 }
 
-fn client() -> Result<Client> {
+pub(super) fn client() -> Result<Client> {
     Ok(Client::builder()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(3))
         .timeout(Duration::from_secs(8))
         .build()?)
 }
 
-async fn decode<T: DeserializeOwned>(mut response: Response) -> Result<T> {
+pub(super) async fn decode<T: DeserializeOwned>(mut response: Response) -> Result<T> {
     let mut body = Zeroizing::new(Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(|_| "Server read failed")? {
         if body.len().saturating_add(chunk.len()) > MAX_CONTROL_BODY {
@@ -105,8 +108,12 @@ impl Storage {
             server: server.to_string(),
             credential: paired.credential,
             generation: paired.generation,
+            read_public_key: paired.read_public_key,
         };
-        if !valid_token(&credentials.credential) || credentials.generation <= 0 {
+        if !valid_token(&credentials.credential)
+            || credentials.generation <= 0
+            || super::delivery::public_key(&credentials.read_public_key).is_none()
+        {
             return Err("invalid pairing response".into());
         }
         let path = self.root.join("node-credential.json");
@@ -121,7 +128,7 @@ impl Storage {
         Ok(())
     }
 
-    fn read_credentials(&self) -> Result<Credentials> {
+    pub(super) fn read_credentials(&self) -> Result<Credentials> {
         let path = self.root.join("node-credential.json");
         check_optional(&path)?;
         if fs::metadata(&path)?.len() > MAX_CONTROL_BODY as u64 {
@@ -132,6 +139,7 @@ impl Storage {
         if credentials.node_id != self.node_id()
             || credentials.generation <= 0
             || !valid_token(&credentials.credential)
+            || super::delivery::public_key(&credentials.read_public_key).is_none()
         {
             return Err("invalid node credentials".into());
         }
