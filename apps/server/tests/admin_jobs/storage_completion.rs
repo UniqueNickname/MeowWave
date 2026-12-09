@@ -187,9 +187,10 @@ async fn completion_replay_and_inventory_repair_are_fenced() {
         .await
         .unwrap();
     assert_eq!(missing, "missing");
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
-        .fetch_one(&database)
-        .await
-        .unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(count, 1);
 }

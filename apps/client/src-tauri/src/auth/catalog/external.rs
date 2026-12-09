@@ -117,10 +117,10 @@ pub(crate) struct ResolvedSource {
 }
 
 #[cfg(windows)]
-pub(crate) async fn resolve_source(
+pub(crate) async fn resolve_sources(
     state: &AuthClient,
     recording: Uuid,
-) -> Result<Option<ResolvedSource>, AuthError> {
+) -> Result<Vec<ResolvedSource>, AuthError> {
     let mut current = state.session.lock().await;
     let session = current
         .as_mut()
@@ -138,26 +138,31 @@ pub(crate) async fn resolve_source(
     let page: SourcePage = session
         .request_json(state, &path, 128 * 1024, |url| state.http.get(url))
         .await?;
-    Ok(page.items.into_iter().find_map(|source| {
-        let provider = MusicProvider::from_name(&source.provider)?;
-        if !provider.valid_id(&source.external_key)
-            || source.entitlement != "user_permission_required"
-            || source.availability == "unavailable"
-            || !matches!(source.capability.as_str(), "both" | "download")
-        {
-            return None;
-        }
-        Some(ResolvedSource {
-            recording: track.id,
-            title: track.title.clone(),
-            duration_ms: track.duration_ms,
-            source: SourceInput {
-                provider,
-                external_key: source.external_key,
-            },
-            scope: scope.clone(),
+    Ok(page
+        .items
+        .into_iter()
+        .filter_map(|source| {
+            let provider = MusicProvider::from_name(&source.provider)?;
+            if !provider.valid_id(&source.external_key)
+                || source.entitlement != "user_permission_required"
+                || source.availability == "unavailable"
+                || !matches!(source.capability.as_str(), "both" | "download")
+            {
+                return None;
+            }
+            Some(ResolvedSource {
+                recording: track.id,
+                title: track.title.clone(),
+                duration_ms: track.duration_ms,
+                source: SourceInput {
+                    provider,
+                    external_key: source.external_key,
+                },
+                scope: scope.clone(),
+            })
         })
-    }))
+        .take(8)
+        .collect())
 }
 
 #[derive(Deserialize, Serialize)]

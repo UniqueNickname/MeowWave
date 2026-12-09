@@ -9,7 +9,7 @@ use super::{DownloadItem, DownloadStatus, Phase};
 use crate::{
     audio::AudioError,
     auth::{
-        catalog::external::{profile_scope, resolve_source, ProfileScope},
+        catalog::external::{profile_scope, resolve_sources, ProfileScope},
         local_audio::LocalAudioProfile,
         AuthClient,
     },
@@ -230,62 +230,98 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         return Ok(());
     }
     job.advance(Phase::Resolving)?;
-    let resolved = resolve_source(auth, recording)
+    let sources = resolve_sources(auth, recording)
         .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?
-        .ok_or(AudioError::ExternalSourceMissing)?;
-    if resolved.scope != job.scope {
-        return Err(AudioError::AudioProfileUnavailable);
-    }
-    let expected = resolved
-        .duration_ms
-        .filter(|duration| *duration > 0 && *duration <= 1_200_000)
-        .ok_or(AudioError::DownloadIdentityMismatch)?;
-    let directory = {
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    let mut last_error = AudioError::ExternalSourceMissing;
+    for resolved in sources {
+        if resolved.scope != job.scope {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        let expected = resolved
+            .duration_ms
+            .filter(|duration| *duration > 0 && *duration <= 1_200_000)
+            .ok_or(AudioError::DownloadIdentityMismatch)?;
+        let directory = {
+            let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+            if profile.device != job.scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
+                if !job.progress(asset.size_bytes as u64) {
+                    return Err(AudioError::DownloadCanceled);
+                }
+                job.advance(Phase::Committing)?;
+                return Ok(());
+            }
+            profile.managed_directory()?
+        };
+        std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        job.advance(Phase::Downloading)?;
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        let worker = job.clone();
+        let source = resolved.source;
+        let provider = source.provider;
+        let external_key = source.external_key.clone();
+        let prepared = tauri::async_runtime::spawn_blocking(move || {
+            source
+                .provider
+                .prepare_download(&source.external_key, &directory, |bytes| {
+                    worker.progress(bytes)
+                })
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        job.advance(Phase::Verifying)?;
+        let prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                last_error = match error {
+                    MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                    _ => AudioError::ExternalAudioUnavailable,
+                };
+                continue;
+            }
+        };
+        let path = prepared.path.clone();
+        let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
+            .await
+            .map_err(|_| AudioError::AudioFormatUnsupported)?;
+        let duration = match duration {
+            Ok(duration) => duration,
+            Err(error) => {
+                last_error = error;
+                continue;
+            }
+        };
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
-            if !job.progress(asset.size_bytes as u64) {
-                return Err(AudioError::DownloadCanceled);
-            }
-            job.advance(Phase::Committing)?;
-            return Ok(());
-        }
-        profile.managed_directory()?
-    };
-    std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-    job.advance(Phase::Downloading)?;
-    let worker = job.clone();
-    let source = resolved.source;
-    let prepared = tauri::async_runtime::spawn_blocking(move || {
-        source
-            .provider
-            .prepare_download(&source.external_key, &directory, |bytes| {
-                worker.progress(bytes)
-            })
-    })
-    .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    job.advance(Phase::Verifying)?;
-    let prepared = prepared.map_err(|error| match error {
-        MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-        _ => AudioError::ExternalAudioUnavailable,
-    })?;
-    let path = prepared.path.clone();
-    let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
-        .await
-        .map_err(|_| AudioError::AudioFormatUnsupported)??;
-    let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-    if profile.device != job.scope.device {
-        return Err(AudioError::AudioProfileUnavailable);
+        job.advance(Phase::Committing)?;
+        profile
+            .commit_managed(
+                resolved.recording,
+                resolved.title.clone(),
+                &prepared.path,
+                duration,
+            )
+            .await?;
+        drop(profile);
+        let _ = crate::auth::catalog::observations::enqueue(
+            auth,
+            &job.scope,
+            provider,
+            &external_key,
+            &resolved.title,
+            u64::try_from(duration).ok(),
+        )
+        .await;
+        return Ok(());
     }
-    job.advance(Phase::Committing)?;
-    profile
-        .commit_managed(resolved.recording, resolved.title, &prepared.path, duration)
-        .await?;
-    Ok(())
+    Err(last_error)
 }
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
