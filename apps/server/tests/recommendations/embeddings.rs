@@ -52,7 +52,7 @@ pub(super) async fn seed_embedding(database: &SqlitePool, recording_id: &str, bl
     let digest = "0000000000000000000000000000000000000000000000000000000000000000";
     let checksum = "1111111111111111111111111111111111111111111111111111111111111111";
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{recording_id}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob}', '{checksum}', 'contributor', 1, 0, NULL);",
+        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{recording_id}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob}', '{checksum}', 'test-verified', 1, 1, NULL);",
         blob = hex_blob(blob),
         digest = digest,
         checksum = checksum,
@@ -144,7 +144,7 @@ async fn version_separation_no_mixed_versions() {
     let digest2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     let checksum1 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest1}', 'allowed', 'CC BY-NC', 1, 1), ('4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e91', 'clap', 'clap-v2', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest2}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{REC_FRESH_ONE}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob}', '{checksum1}', 'contributor', 1, 0, NULL);",
+        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest1}', 'allowed', 'CC BY-NC', 1, 1), ('4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e91', 'clap', 'clap-v2', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest2}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{REC_FRESH_ONE}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob}', '{checksum1}', 'test-verified', 1, 1, NULL);",
         blob = hex_blob(&vector_blob()),
         digest1 = digest1,
         digest2 = digest2,
@@ -192,7 +192,7 @@ async fn compatible_vectors_are_exposed_for_both_recordings() {
     let checksum1 = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
     let checksum2 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{REC_FRESH_ONE}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob1}', '{checksum1}', 'contributor', 1, 0, NULL), ('{REC_EXPLICIT}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob2}', '{checksum2}', 'contributor', 1, 0, NULL);",
+        "INSERT INTO embedding_models (id, name, version, dim, manifest, artifact_digest, status, license, created_at, updated_at) VALUES ('{MODEL_ID}', 'clap', '{MODEL_VERSION}', {MODEL_DIM}, json_object('sample_rate', 44100, 'channels', 1), '{digest}', 'allowed', 'CC BY-NC', 1, 1); INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust, updated_by) VALUES ('{REC_FRESH_ONE}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob1}', '{checksum1}', 'test-verified', 1, 1, NULL), ('{REC_EXPLICIT}', '{MODEL_ID}', '{MODEL_VERSION}', {MODEL_DIM}, x'{blob2}', '{checksum2}', 'test-verified', 1, 1, NULL);",
         blob1 = hex_blob(&vector_blob()),
         blob2 = hex_blob(&vector_blob_b()),
         digest = digest,
@@ -223,4 +223,33 @@ async fn compatible_vectors_are_exposed_for_both_recordings() {
         .filter(|item| item["scoring_source"]["kind"].as_str().unwrap() == "embedding")
         .count();
     assert_eq!(embedding_items, 2);
+}
+
+#[tokio::test]
+async fn unverified_embeddings_do_not_influence_recommendations() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    seed_embedding(&database, REC_FRESH_ONE, &vector_blob()).await;
+    sqlx::query("UPDATE embeddings SET trust = 0")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (status, batch) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{batch}");
+    let items = batch["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| item["recording_id"] == REC_FRESH_ONE));
+    assert!(items.iter().all(|item| item["scoring_source"]["kind"] == "tags"));
 }

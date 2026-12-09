@@ -61,13 +61,10 @@ pub(crate) fn current_line(
     let effective =
         i128::from(position_ms) + i128::from(user_offset_ms) - i128::from(text.offset_ms);
     // Last marker ≤ effective position; equal timestamps keep original order.
-    text.lines
-        .iter()
-        .rev()
-        .find(|line| {
-            line.timestamp_ms
-                .is_some_and(|ts| i128::from(ts) <= effective)
-        })
+    text.lines.iter().rev().find(|line| {
+        line.timestamp_ms
+            .is_some_and(|ts| i128::from(ts) <= effective)
+    })
 }
 
 fn parse_offset_tag(line: &str) -> Option<i64> {

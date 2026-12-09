@@ -108,16 +108,21 @@ describe('lyrics workspace', () => {
   it('computes current line from playback position', () => {
     const query = { title: 'song', artist: 'artist', external_id: 'lrclib123' }
     const position = { position_ms: 45_000, duration_ms: 60_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, { position_ms: 45_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
+    const workspace = useLyricsWorkspace(query, ref(position))
     workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }, { timestamp_ms: 60_000, text: 'chorus' }] }
     expect(workspace.currentLine.value?.text).toBe('verse')
     expect(workspace.format.value).toBe('lrc')
+    const playback = ref(position)
+    const reactiveWorkspace = useLyricsWorkspace(query, playback)
+    reactiveWorkspace.text.value = workspace.text.value
+    playback.value = { ...position, position_ms: 60_000 }
+    expect(reactiveWorkspace.currentLine.value?.text).toBe('chorus')
   })
 
   it('seek by line clamps to duration', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 0, duration_ms: 50_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, { position_ms: 0, duration_ms: 50_000, user_offset_ms: 0 } as any)
+    const workspace = useLyricsWorkspace(query, ref(position))
     // Seek by a line with timestamp 60_000 → clamped to 50_000.
     const line: LyricsLine = { timestamp_ms: 60_000, text: 'verse' }
     const target = workspace.seekByLine(line)
@@ -127,7 +132,7 @@ describe('lyrics workspace', () => {
   it('auto-scroll tracks the current line', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
+    const workspace = useLyricsWorkspace(query, ref(position))
     workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }] }
     expect(workspace.autoScrollTarget.value).toBe(30_000)
   })
@@ -135,7 +140,7 @@ describe('lyrics workspace', () => {
   it('pauses auto-scroll during manual scrolling', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
+    const workspace = useLyricsWorkspace(query, ref(position))
     // Pause auto-scroll with manual offset 10_000.
     workspace.pauseAutoScroll(10_000)
     expect(workspace.autoScrollPaused.value).toBe(true)
@@ -146,7 +151,7 @@ describe('lyrics workspace', () => {
   it('resumes auto-scroll when manual scroll settles', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 }
-    const workspace = useLyricsWorkspace(query, { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
+    const workspace = useLyricsWorkspace(query, ref(position))
     workspace.pauseAutoScroll(10_000)
     workspace.resumeAutoScroll()
     expect(workspace.autoScrollPaused.value).toBe(false)

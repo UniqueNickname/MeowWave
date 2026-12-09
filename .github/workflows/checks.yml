@@ -120,6 +120,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - working-directory: apps/client
+        run: npm ci
+      - working-directory: apps/client
+        run: npm run build
       - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} fmt --manifest-path src-tauri/Cargo.toml -- --check

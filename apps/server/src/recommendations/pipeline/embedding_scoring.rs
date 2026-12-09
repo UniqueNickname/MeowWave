@@ -195,6 +195,10 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+        sqlx::query("UPDATE embeddings SET trust = 1 WHERE recording_id = '1'")
+            .execute(&mut db)
+            .await
+            .unwrap();
         sqlx::query("UPDATE embedding_models SET status = 'disabled'")
             .execute(&mut db)
             .await

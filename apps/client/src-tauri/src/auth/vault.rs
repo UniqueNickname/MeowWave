@@ -70,7 +70,9 @@ pub(super) fn invalidate(root: &Path) -> Result<(), AuthError> {
     fs::create_dir_all(root).map_err(|_| AuthError::CredentialStorageUnavailable)?;
     let marker = File::create(root.join(INVALIDATED))
         .map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    marker.sync_all().map_err(|_| AuthError::CredentialStorageUnavailable)?;
+    marker
+        .sync_all()
+        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
     clear(root)
 }
 
