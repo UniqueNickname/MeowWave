@@ -268,7 +268,11 @@ mod tests {
             assert_eq!(std::fs::read(&stored).unwrap(), b"fixture");
             assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
             std::fs::write(&stored, b"damaged").unwrap();
-            assert!(reopened.verified_managed(recording).await.unwrap().is_none());
+            assert!(reopened
+                .verified_managed(recording)
+                .await
+                .unwrap()
+                .is_none());
             assert_eq!(std::fs::read(file).unwrap(), b"fixture");
         });
     }
