@@ -318,6 +318,38 @@ pub(super) async fn open_catalog_source(
                 .await;
         }
     }
+    {
+        let _picker = service
+            .picker
+            .try_lock()
+            .map_err(|_| AudioError::AudioUnavailable)?;
+        let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+            return Err(AudioError::AudioUnavailable);
+        };
+        if let Some(shared) =
+            crate::auth::catalog::storage::fetch(auth, recording, false, |_| true).await?
+        {
+            let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &shared.scope)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+            let result = service
+                .request(Request::OpenExternal {
+                    audio: shared.audio,
+                    title: shared.title,
+                    generation,
+                    target: Some(Target {
+                        path: shared.scope.path.clone(),
+                        device: shared.scope.device,
+                        recording: shared.recording,
+                        source: None,
+                    }),
+                })
+                .await;
+            if result.is_ok() {
+                return result;
+            }
+        }
+    }
     let resolved = resolve_source(auth, recording)
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?

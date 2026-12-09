@@ -207,6 +207,25 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
             return Ok(());
         }
     }
+    if let Some(shared) = crate::auth::catalog::storage::fetch(auth, recording, true, |bytes| {
+        job.progress(bytes)
+    })
+    .await?
+    {
+        if shared.scope != job.scope {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        job.advance(Phase::Committing)?;
+        profile
+            .commit_managed(shared.recording, shared.title, &shared.audio.path, shared.duration_ms)
+            .await?;
+        return Ok(());
+    }
+    job.advance(Phase::Resolving)?;
     let resolved = resolve_source(auth, recording)
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?
@@ -265,7 +284,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
     Ok(())
 }
 
-fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
+pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{
         core::HSTRING,

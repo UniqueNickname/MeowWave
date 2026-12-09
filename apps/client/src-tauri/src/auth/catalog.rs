@@ -19,6 +19,8 @@ pub(crate) mod observations;
 mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
+#[cfg(windows)]
+pub(crate) mod storage;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;

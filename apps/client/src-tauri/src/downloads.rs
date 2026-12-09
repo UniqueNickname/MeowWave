@@ -15,7 +15,7 @@ use crate::{
 mod windows;
 
 #[cfg(windows)]
-pub(crate) use windows::DownloadService;
+pub(crate) use windows::{inspect, DownloadService};
 
 #[cfg(not(windows))]
 #[derive(Default)]
