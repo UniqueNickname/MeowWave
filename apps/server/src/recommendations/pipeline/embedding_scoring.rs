@@ -67,7 +67,7 @@ async fn load_block(
         "SELECT e.recording_id, e.vector FROM embeddings e
          JOIN embedding_models m ON m.id = e.model_id AND m.version = e.version
          WHERE e.model_id = ? AND e.version = ? AND e.dim = ?
-           AND m.status = 'allowed' AND m.dim = e.dim
+           AND m.status = 'allowed' AND m.dim = e.dim AND e.trust = 1
            AND e.recording_id IN ({placeholders})"
     )))
     .bind(model)
@@ -172,10 +172,10 @@ mod tests {
             .unwrap();
         sqlx::raw_sql(
             "CREATE TABLE embedding_models (id TEXT, version TEXT, dim INTEGER, status TEXT);
-             CREATE TABLE embeddings (recording_id TEXT, model_id TEXT, version TEXT, dim INTEGER, vector BLOB);
+             CREATE TABLE embeddings (recording_id TEXT, model_id TEXT, version TEXT, dim INTEGER, vector BLOB, trust INTEGER);
              INSERT INTO embedding_models VALUES ('m', 'v', 1, 'allowed');
              WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 1000)
-             INSERT INTO embeddings SELECT CAST(i AS TEXT), 'm', 'v', 1, x'0000803f' FROM n;"
+             INSERT INTO embeddings SELECT CAST(i AS TEXT), 'm', 'v', 1, x'0000803f', 1 FROM n;"
         ).execute(&mut db).await.unwrap();
         let ids: Vec<String> = (1..=251).map(|i| i.to_string()).collect();
         assert!(load_block(&mut db, &ids, "m", "v", 1).await.is_err());
@@ -187,6 +187,14 @@ mod tests {
             total += loaded.len();
         }
         assert_eq!(total, 251);
+        sqlx::query("UPDATE embeddings SET trust = 0 WHERE recording_id = '1'")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert!(load_block(&mut db, &ids[..1], "m", "v", 1)
+            .await
+            .unwrap()
+            .is_empty());
         sqlx::query("UPDATE embedding_models SET status = 'disabled'")
             .execute(&mut db)
             .await

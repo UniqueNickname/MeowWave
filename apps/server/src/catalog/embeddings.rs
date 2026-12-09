@@ -118,16 +118,16 @@ pub(super) async fn put_embedding(
     .await?;
     let (canonical_id, revision) = canonical.ok_or(AuthFailure::TrackNotFound)?;
 
-    let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
-        "SELECT digest, response FROM embedding_receipts WHERE user_id = ? AND device_id = ? AND request_id = ?",
+    let receipt: Option<(Vec<u8>, String, String)> = sqlx::query_as(
+        "SELECT digest, response, recording_id FROM embedding_receipts WHERE user_id = ? AND device_id = ? AND request_id = ?",
     )
     .bind(&account.user_id)
     .bind(&account.device_id)
     .bind(&request_id)
     .fetch_optional(&mut *transaction)
     .await?;
-    if let Some((saved_digest, response)) = receipt {
-        if saved_digest != digest.as_slice() {
+    if let Some((saved_digest, response, saved_recording)) = receipt {
+        if saved_digest != digest.as_slice() || saved_recording != canonical_id {
             return Err(AuthFailure::Conflict);
         }
         let body = serde_json::from_str(&response).map_err(|_| AuthFailure::Unavailable)?;
