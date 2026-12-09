@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use reqwest::{redirect::Policy, Client, StatusCode};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tokio::{
     sync::{Mutex, Semaphore},
@@ -44,6 +44,15 @@ pub enum MetadataError {
 pub struct MetadataResult<T> {
     pub data: Option<T>,
     pub stale: bool,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscoveryScope {
+    All,
+    Recording,
+    Artist,
+    Release,
 }
 
 pub struct MusicBrainz {
@@ -89,6 +98,24 @@ impl MusicBrainz {
         offset: u16,
     ) -> Result<MetadataResult<RecordingPage>, MetadataError> {
         let query = recording_query(title, artist, offset)?;
+        self.get(
+            "recording",
+            &[
+                ("query", query),
+                ("limit", "25".into()),
+                ("offset", offset.to_string()),
+            ],
+        )
+        .await
+    }
+
+    pub async fn discover(
+        &self,
+        query: &str,
+        scope: DiscoveryScope,
+        offset: u16,
+    ) -> Result<MetadataResult<RecordingPage>, MetadataError> {
+        let query = discovery_query(query, scope, offset)?;
         self.get(
             "recording",
             &[
@@ -327,23 +354,39 @@ async fn read_json<T: DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(|_| MetadataError::InvalidResponse)
 }
 
+fn phrase(value: &str) -> Result<String, MetadataError> {
+    if value.trim().is_empty() || value.chars().count() > 200 || value.chars().any(char::is_control)
+    {
+        return Err(MetadataError::Invalid);
+    }
+    Ok(format!(
+        "\"{}\"",
+        value.trim().replace('\\', "\\\\").replace('"', "\\\"")
+    ))
+}
+
+fn discovery_query(
+    query: &str,
+    scope: DiscoveryScope,
+    offset: u16,
+) -> Result<String, MetadataError> {
+    if offset > 500 || !offset.is_multiple_of(25) {
+        return Err(MetadataError::Invalid);
+    }
+    let query = phrase(query)?;
+    Ok(match scope {
+        DiscoveryScope::All => format!("(recording:{query} OR artist:{query} OR release:{query})"),
+        DiscoveryScope::Recording => format!("recording:{query}"),
+        DiscoveryScope::Artist => format!("artist:{query}"),
+        DiscoveryScope::Release => format!("release:{query}"),
+    })
+}
+
 fn recording_query(
     title: &str,
     artist: Option<&str>,
     offset: u16,
 ) -> Result<String, MetadataError> {
-    fn phrase(value: &str) -> Result<String, MetadataError> {
-        if value.trim().is_empty()
-            || value.chars().count() > 200
-            || value.chars().any(char::is_control)
-        {
-            return Err(MetadataError::Invalid);
-        }
-        Ok(format!(
-            "\"{}\"",
-            value.trim().replace('\\', "\\\\").replace('"', "\\\"")
-        ))
-    }
     if offset > 500 || !offset.is_multiple_of(25) {
         return Err(MetadataError::Invalid);
     }

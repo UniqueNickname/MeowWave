@@ -70,3 +70,17 @@
 Прежние строки об inference на сервере описывают старую схему; целевое исполнение заменено ADR-27, новые тесты пока не реализованы.
 
 Первый серверный срез META-01…ART-01: `apps/server/src/metadata.rs`, `metadata/resolver.rs`, `catalog/release_import.rs`, `catalog/artwork.rs`; тесты fixtures и миграции 0046…0048. Статус реализации частичный; внешняя сеть и UI ещё не подтверждены.
+
+UI-01/LIB-01 (частично, AC-22/23): `CatalogResults`, `CatalogRow`, `auth/catalog/release_pages.rs` — навигация, пагинация, read-through cache; тест маршрутов. Полный AC-22/23 не закрыт; AC-28 не изменён.
+
+LIB-02 (частично, AC-02/04/22): `auth/catalog/observations.rs`, `catalog/proposals.rs`, migration 0024 — durable provider observations после успешного Windows open, проверка provenance; история временного воспроизведения и прямой like/download не закрыты.
+
+DL-SYNC-01 (частично, AC-28): `local_audio/auto_download.rs`, migration 0025, `downloads/windows.rs`, `useLibrarySync` — Windows queue/reconcile, retry, disk gates, canonical active likes, polling. Настройки UI добавлены; Android execution и cross-device acceptance не закрыты (T-10).
+
+LIB-01, AC-23: opt-in release snapshot/pull, migration 0026, `sync_snapshot/release_projection.rs`, `catalog/release_projection.rs` — валидация и offline чтение. Приёмка и сохранение альбома ещё открыты.
+
+LIB-01, AC-23: `saved_albums.rs`, `SavedAlbumButton.vue`, `collection::snapshot_albums`, существующий sync push/outbox — сохранение album group и список медиатеки; проверка CI и двух устройств ожидается.
+
+Блок 2: UI-01/AC-22 — `MetadataResults.vue`, `metadata::discover`, `CatalogResults.vue`; LIB-01/AC-23 — `release_projection.rs`, `saved_albums.rs`, placement поля Track; LIB-02/AC-02/04/22 — `observations/playlists.rs`, migration 0029, provisional journal; DL-SYNC-01/AC-28 — `auto_download/policy.rs`, per-device intents и fixture изоляции аккаунтов. OQ-01 закрыт ADR-29; Android execution и реальная приёмка T-10 открыты; новый CI не подтверждён.
+
+ADR-29 (OQ-01, AC-14/15/28): [MOBILE.md](MOBILE.md), [TECH_STACK.md](TECH_STACK.md), [ROADMAP.md](ROADMAP.md); minSdk 29, Galaxy A51, Tauri 2/System WebView, Media3/ExoPlayer, WorkManager/FGS, локальное app-specific storage, Android без inference. Фактическая приёмка T-10 и OQ-08 ещё не выполнена.

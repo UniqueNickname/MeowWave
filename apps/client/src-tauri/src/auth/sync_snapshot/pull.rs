@@ -36,8 +36,11 @@ impl Update {
         if change.version < 1
             || !matches!(
                 (change.scope.as_str(), change.kind.as_str()),
-                ("catalog", "recording" | "recording_redirect")
-                    | ("personal", "playlist" | "like" | "availability")
+                ("catalog", "recording" | "recording_redirect" | "release")
+                    | (
+                        "personal",
+                        "playlist" | "like" | "availability" | "save_album" | "follow_artist"
+                    )
             )
         {
             return Err(AuthError::UnexpectedResponse);
@@ -67,7 +70,12 @@ impl Update {
                     key,
                 )
             }
-            ("delete", _) if !matches!(change.kind.as_str(), "like" | "availability") => {
+            ("delete", _)
+                if !matches!(
+                    change.kind.as_str(),
+                    "like" | "availability" | "save_album" | "follow_artist"
+                ) =>
+            {
                 (None, 0, change.entity_id.to_string())
             }
             _ => return Err(AuthError::UnexpectedResponse),
@@ -145,7 +153,8 @@ pub(super) async fn sync(
                         .append_pair("cursor", &cursor)
                         .append_pair("limit", &PAGE_SIZE.to_string())
                         .append_pair("include_likes", "true")
-                        .append_pair("include_availability", "true");
+                        .append_pair("include_availability", "true")
+                        .append_pair("include_releases", "true");
                     state.http.get(url)
                 })
                 .await?
@@ -249,7 +258,7 @@ pub(super) async fn apply(
     }
     let checkpoint = sqlx::query(
         "UPDATE sync_state SET cursor = ?, written_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-         WHERE scope = 'library' AND include_likes = 1 AND include_availability = 1 AND cursor = ?",
+         WHERE scope = 'library' AND include_likes = 1 AND include_availability = 1 AND include_releases = 1 AND cursor = ?",
     )
     .bind(next_cursor)
     .bind(cursor)

@@ -54,6 +54,27 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
+                let observer = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let auth = observer.state::<auth::AuthClient>();
+                        let _ = auth::catalog::observations::flush_one(&auth).await;
+                    }
+                });
+                let downloader = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let auth = downloader.state::<auth::AuthClient>();
+                        let downloads = downloader.state::<downloads::DownloadService>();
+                        let _ = downloads.reconcile_likes(&auth).await;
+                    }
+                });
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
@@ -79,6 +100,10 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::catalog::metadata::metadata_search,
+            auth::catalog::metadata::metadata_import_release,
+            auth::catalog::saved_albums::saved_album_state,
+            auth::catalog::saved_albums::set_saved_album,
             auth::catalog::artwork::catalog_artwork,
             auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
@@ -100,9 +125,13 @@ pub fn run() {
             auth::playlists::outbox::playlist_rename_conflicts,
             auth::playlists::outbox::resolve_playlist_rename,
             auth::catalog::external::publish_external_recording,
+            downloads::request_external_action,
+            downloads::request_external_playlist,
             auth::catalog::external::lookup_music_sources,
             music::search_music,
             downloads::download_start,
+            downloads::auto_download_policy,
+            downloads::set_auto_download_policy,
             downloads::download_status,
             downloads::download_cancel,
             downloads::download_list,

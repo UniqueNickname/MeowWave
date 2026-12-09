@@ -3,6 +3,7 @@ import { requiresProfileRefresh, updateLibrarySnapshot } from '../../../shared/p
 
 const retryable = new Set(['SERVER_UNREACHABLE', 'SERVICE_UNAVAILABLE', 'RATE_LIMIT_EXCEEDED'])
 const maxBackoff = 60_000
+const pollInterval = 30_000
 const maxTimer = 2_147_483_647
 
 function failure(error: unknown) {
@@ -62,10 +63,14 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
       accessDenied = false
       reauthRequired = false
       onPublished()
+      schedule(pollInterval)
     }).catch((error: unknown) => {
       if (current === generation) {
         const { code, delay } = failure(error)
-        if (code === 'OUTBOX_CONFLICT') onPublished()
+        if (code === 'OUTBOX_CONFLICT') {
+          onPublished()
+          schedule(pollInterval)
+        }
         if (typeof code === 'string' && retryable.has(code)) {
           lastError = error
           retryAfter = Date.now() + delay
@@ -105,6 +110,7 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
     retryAfter = 0
     accessDenied = false
     reauthRequired = false
+    if (profile()) schedule(pollInterval)
   }, { flush: 'sync' })
 
   onMounted(() => {

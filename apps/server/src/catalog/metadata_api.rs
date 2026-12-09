@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::{release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
-    metadata::{MetadataError, MusicBrainz},
+    metadata::{DiscoveryScope, MetadataError, MusicBrainz},
 };
 
 #[derive(Deserialize)]
@@ -24,6 +24,7 @@ pub(super) struct SearchQuery {
     title: String,
     artist: Option<String>,
     offset: Option<u16>,
+    scope: Option<DiscoveryScope>,
 }
 
 async fn authorize<'a>(
@@ -60,14 +61,18 @@ pub(super) async fn search(
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let provider = authorize(&catalog, source, &headers).await?;
-    let result = provider
-        .search_recordings(
-            &query.title,
-            query.artist.as_deref(),
-            query.offset.unwrap_or(0),
-        )
-        .await
-        .map_err(failure)?;
+    let offset = query.offset.unwrap_or(0);
+    let result = if let Some(scope) = query.scope {
+        if query.artist.is_some() {
+            return Err(AuthFailure::Validation);
+        }
+        provider.discover(&query.title, scope, offset).await
+    } else {
+        provider
+            .search_recordings(&query.title, query.artist.as_deref(), offset)
+            .await
+    }
+    .map_err(failure)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 

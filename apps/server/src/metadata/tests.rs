@@ -142,3 +142,20 @@ async fn identical_concurrent_queries_share_one_request_and_503_uses_stale_cache
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     task.abort();
 }
+
+#[test]
+fn discovery_scopes_escape_terms_and_keep_artist_and_release_search_separate() {
+    assert_eq!(
+        discovery_query("A \"B\"", DiscoveryScope::Artist, 0).unwrap(),
+        "artist:\"A \\\"B\\\"\""
+    );
+    assert_eq!(
+        discovery_query("An album", DiscoveryScope::Release, 25).unwrap(),
+        "release:\"An album\""
+    );
+    assert_eq!(
+        discovery_query("Song", DiscoveryScope::All, 0).unwrap(),
+        "(recording:\"Song\" OR artist:\"Song\" OR release:\"Song\")"
+    );
+    assert!(discovery_query("title", DiscoveryScope::All, 501).is_err());
+}

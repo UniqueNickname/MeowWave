@@ -6,7 +6,8 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 
-const props = defineProps<{ entry: CatalogEntry }>()
+const props = defineProps<{ entry: CatalogEntry; navigable?: boolean }>()
+const emit = defineEmits<{ openArtist: [artist: { id: string; name: string }] }>()
 const artwork = ref<string | null>(null)
 watch(() => props.entry, (entry, _, onCleanup) => {
   artwork.value = null
@@ -52,12 +53,17 @@ function duration(milliseconds: number) {
     </span>
     <div v-if="entry.kind === 'recording'" :class="$style.details">
       <strong>
-        {{ entry.recording.title }}
+        <span v-if="entry.recording.disc && entry.recording.position" :class="$style.duration">{{ entry.recording.disc }}.{{ entry.recording.track_number ?? entry.recording.position }} · </span>{{ entry.recording.title }}
         <span v-if="Object.hasOwn(versions, entry.recording.version_kind)" :class="$style.version">
           {{ t(versions[entry.recording.version_kind]!) }}
         </span>
       </strong>
-      <span>{{ entry.recording.artists.map((artist) => artist.name).join(', ') }}</span>
+      <span v-if="navigable" :class="$style.artists">
+        <button v-for="artist in entry.recording.artists" :key="artist.id" type="button" @click="emit('openArtist', artist)">
+          {{ artist.name }}
+        </button>
+      </span>
+      <span v-else>{{ entry.recording.artists.map((artist) => artist.name).join(', ') }}</span>
       <details v-if="entry.device_reports?.length" :class="$style.reports">
         <summary>{{ t('deviceFileReports') }}</summary>
         <dl>
@@ -73,7 +79,11 @@ function duration(milliseconds: number) {
     </div>
     <div v-else-if="entry.kind === 'release'" :class="$style.details">
       <strong>{{ entry.release.title }}</strong>
-      <span>{{ entry.release.artists.map(artist => artist.name).join(', ') }} · {{ t('catalogRelease') }}</span>
+      <span v-if="navigable" :class="$style.artists">
+        <button v-for="artist in entry.release.artists" :key="artist.id" type="button" @click="emit('openArtist', artist)">{{ artist.name }}</button>
+      </span>
+      <span v-else>{{ entry.release.artists.map(artist => artist.name).join(', ') }}</span>
+      <span>{{ entry.release.release_date ? `${entry.release.release_date} · ` : '' }}{{ t('catalogRelease') }}</span>
     </div>
     <div v-else :class="$style.details">
       <strong>{{ entry.artist.name }}</strong>
@@ -129,6 +139,22 @@ function duration(milliseconds: number) {
 .details .version {
   margin-inline-start: var(--space-xs);
   font-weight: 400;
+}
+
+.artists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.artists button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  background: transparent;
+  cursor: pointer;
 }
 
 .duration {

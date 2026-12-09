@@ -4,6 +4,7 @@ import type { Theme } from '../../../shared/theme'
 import { useI18n } from 'vue-i18n'
 import { themeOptions } from '../../../shared/theme'
 import { UiPanel } from '../../../shared/ui'
+import AutoDownloadSettings from './AutoDownloadSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
 const theme = defineModel<Theme>({ required: true })
@@ -30,6 +31,7 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
         </select>
       </label>
     </UiPanel>
+    <AutoDownloadSettings />
     <UiPanel aria-labelledby="runtime-heading">
       <RuntimeStatus />
     </UiPanel>

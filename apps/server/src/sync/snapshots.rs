@@ -310,6 +310,15 @@ async fn collect(
         append("catalog", "recording_redirect", id, version, payload(&serde_json::json!({"recording_id":target}))?)?;
     }
     if query.include_releases {
+        for album in crate::collection::snapshot_albums(database, user, limit).await? {
+            append(
+                "personal",
+                "save_album",
+                album.entity_id.clone(),
+                album.version,
+                payload(&album)?,
+            )?;
+        }
         let releases: Vec<(String, i64)> =
             sqlx::query_as("SELECT id,revision FROM releases ORDER BY id LIMIT ?")
                 .bind(limit)

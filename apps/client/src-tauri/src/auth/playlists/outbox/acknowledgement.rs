@@ -29,7 +29,7 @@ pub(in crate::auth::playlists::outbox) async fn acknowledge(
                  WHERE entity_id = ? AND base_version = ? AND local_seq > ? AND state = 'pending'
                  AND (kind = ?5 OR (kind IN ('playlist_edit', 'playlist_item', 'playlist_delete')
                             AND ?5 IN ('playlist_edit', 'playlist_item')))
-                 AND (kind IN ('like', 'availability', 'playlist_edit', 'playlist_delete') OR json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))",
+                 AND (kind IN ('like', 'save_album', 'availability', 'playlist_edit', 'playlist_delete') OR json_extract(payload, '$.action') IN ('insert', 'move', 'remove'))",
     )
     .bind(revision)
     .bind(&op.id)
@@ -98,7 +98,7 @@ pub(in crate::auth) async fn prune_confirmed(
                        AND playlist.entity_id = outbox.entity_id AND playlist.version < outbox.confirmed_revision
                    )")
         .execute(&mut *database).await.map_err(cache::storage_error)?;
-    sqlx::query("DELETE FROM outbox WHERE kind IN ('like', 'availability', 'playlist_create', 'playlist_edit') AND state = 'acknowledged'
+    sqlx::query("DELETE FROM outbox WHERE kind IN ('like', 'save_album', 'availability', 'playlist_create', 'playlist_edit') AND state = 'acknowledged'
                  AND EXISTS (SELECT 1 FROM cached_entities
                    WHERE kind = CASE WHEN outbox.kind IN ('playlist_create', 'playlist_edit') THEN 'playlist' ELSE outbox.kind END
                    AND entity_id = outbox.confirmed_entity_id AND version >= outbox.confirmed_revision)")

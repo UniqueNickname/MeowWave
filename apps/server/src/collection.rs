@@ -110,6 +110,24 @@ pub(crate) struct SavedState {
     changed_at: Option<String>,
 }
 
+pub(crate) async fn snapshot_albums(
+    database: &mut SqliteConnection,
+    user: &str,
+    limit: i64,
+) -> Result<Vec<SavedState>, AuthFailure> {
+    sqlx::query_as::<_, SavedRow>(
+        "SELECT entity_id, active, version, changed_at FROM saved_albums
+         WHERE user_id = ? ORDER BY entity_id LIMIT ?",
+    )
+    .bind(user)
+    .bind(limit)
+    .fetch_all(database)
+    .await?
+    .into_iter()
+    .map(SavedState::try_from)
+    .collect()
+}
+
 impl TryFrom<SavedRow> for SavedState {
     type Error = AuthFailure;
 

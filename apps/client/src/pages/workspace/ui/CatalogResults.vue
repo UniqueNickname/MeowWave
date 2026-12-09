@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
 import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { ExternalSearchPanel } from '../../../features/discover-music'
 import { UiButton } from '../../../shared/ui'
+import MetadataResults from './MetadataResults.vue'
+import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
   view: CatalogView
@@ -19,11 +21,13 @@ const props = defineProps<{
   likesPending: boolean
   likeError?: keyof Messages
   canAddToPlaylist: boolean
+  playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
   searchRevision: number
+  libraryRevision?: number
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: [] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -32,6 +36,7 @@ const showExternal = computed(() => Boolean(externalQuery.value && props.view.ki
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
+  if (props.view.kind === 'release') return props.items
   const seen = new Set<string>()
   const entries: CatalogEntry[] = []
   for (const item of props.items) {
@@ -60,7 +65,7 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
+  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'catalogRecent')" :aria-busy="loading">
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
@@ -77,6 +82,11 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
+    <SavedAlbumButton
+      v-if="view.kind === 'release' && view.groupId"
+      :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
+      @changed="$emit('albumChanged')"
+    />
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
@@ -84,8 +94,14 @@ const filters = [
       {{ t('likesPending') }}
     </p>
     <ul v-if="mergedItems.length">
-      <li v-for="item in mergedItems" :key="item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
-        <CatalogRow :entry="item" />
+      <li v-for="(item, index) in mergedItems" :key="view.kind === 'release' ? index : item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
+        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })" />
+        <UiButton
+          v-if="item.kind === 'artist' || item.kind === 'release'" variant="ghost"
+          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title, groupId: item.release.type === 'album' ? item.release.group_id : undefined })"
+        >
+          {{ t(item.kind === 'artist' ? 'catalogArtist' : 'catalogRelease') }}
+        </UiButton>
         <small v-if="item.kind === 'recording' && matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
         <UiButton
           v-if="sourcePlayback && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
@@ -125,7 +141,7 @@ const filters = [
     </ul>
     <p v-else-if="!showExternal && !loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
-      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
+      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
     <p v-if="loading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
@@ -145,10 +161,16 @@ const filters = [
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
+    <MetadataResults
+      v-if="view.kind === 'search'"
+      :query="view.query" :revision="searchRevision" :filter="view.filter"
+      @open-catalog="$emit('openCatalog', $event)"
+    />
     <ExternalSearchPanel
       v-if="externalQuery"
       v-show="showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy"
+      :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"
       @play="track => $emit('playExternal', track)"

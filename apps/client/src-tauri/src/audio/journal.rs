@@ -5,11 +5,13 @@ use std::{
 };
 
 use serde::Serialize;
-use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PlaybackState;
+
+mod storage;
+use storage::save;
 
 const CHECKPOINT: Duration = Duration::from_secs(15);
 const POSITION_TOLERANCE_MS: u64 = 250;
@@ -19,6 +21,14 @@ pub(super) struct Target {
     pub(super) path: PathBuf,
     pub(super) device: Uuid,
     pub(super) recording: Uuid,
+    pub(super) source: Option<SourceRef>,
+}
+
+#[derive(Clone)]
+pub(super) struct SourceRef {
+    pub(super) provider: crate::music::MusicProvider,
+    pub(super) external_key: String,
+    pub(super) title: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -267,33 +277,6 @@ impl Journal {
     }
 }
 
-async fn save(target: &Target, event: &Event) -> Result<(), ()> {
-    let mut payload = serde_json::to_value(event).map_err(|_| ())?;
-    payload["occurred_at"] = event.wall_at.format(&Rfc3339).map_err(|_| ())?.into();
-    // The local audio profile has already migrated the database.
-    let mut database = SqliteConnection::connect_with(
-        &SqliteConnectOptions::new()
-            .filename(&target.path)
-            .busy_timeout(Duration::from_millis(100)),
-    )
-    .await
-    .map_err(|_| ())?;
-    sqlx::query(
-        "INSERT INTO playback_journal (event_id, attempt_id, device_id, seq, payload, wall_at)
-         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING",
-    )
-    .bind(event.event_id.to_string())
-    .bind(event.attempt_id.to_string())
-    .bind(target.device.to_string())
-    .bind(event.seq as i64)
-    .bind(payload.to_string())
-    .bind((event.wall_at.unix_timestamp_nanos() / 1_000_000) as i64)
-    .execute(&mut database)
-    .await
-    .map_err(|_| ())?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,6 +377,7 @@ mod tests {
             path: dir.path().join("profile.sqlite"),
             device,
             recording: Uuid::new_v4(),
+            source: None,
         };
         drop(open_database(&target.path).await.unwrap());
         let start = Instant::now();
@@ -445,6 +429,7 @@ mod tests {
             path: dir.path().join("profile.sqlite"),
             device: Uuid::new_v4(),
             recording: Uuid::new_v4(),
+            source: None,
         };
         let mut database = open_database(&target.path).await.unwrap();
         let start = Instant::now();

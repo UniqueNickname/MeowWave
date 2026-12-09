@@ -13,6 +13,12 @@ use super::{
 
 pub(crate) mod artwork;
 pub(crate) mod external;
+pub(crate) mod metadata;
+#[cfg(windows)]
+pub(crate) mod observations;
+mod release_pages;
+mod release_projection;
+pub(crate) mod saved_albums;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
@@ -44,6 +50,13 @@ macro_rules! ranked_likes {
 pub(crate) enum CatalogView {
     Recent,
     Liked,
+    SavedAlbums,
+    Artist {
+        id: Uuid,
+    },
+    Release {
+        id: Uuid,
+    },
     Search {
         query: String,
         filter: Option<CatalogFilter>,
@@ -72,6 +85,12 @@ pub(crate) struct Recording {
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u64>,
     version_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disc: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    track_number: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     like: Option<LikeStatus>,
 }
@@ -81,9 +100,15 @@ pub(crate) struct Release {
     id: Uuid,
     title: String,
     artists: Vec<Artist>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_id: Option<Uuid>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_date: Option<String>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Clone, Serialize, sqlx::FromRow)]
 struct LikeStatus {
     active: bool,
     pending: bool,
@@ -106,7 +131,7 @@ pub(crate) enum CatalogEntry {
     },
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct DeviceReport {
     device_id: Uuid,
     state: FileState,
@@ -151,6 +176,9 @@ async fn read_page(
     }
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    if matches!(view, CatalogView::SavedAlbums) {
+        return saved_albums::page(state, session, cursor).await;
+    }
     if matches!(view, CatalogView::Liked) {
         let cursor = cursor
             .map(|cursor| {
@@ -160,6 +188,9 @@ async fn read_page(
             })
             .transpose()?;
         return cached_recordings(state, session, cursor, true).await;
+    }
+    if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
+        return release_projection::read(state, session, &view, Some(local)).await;
     }
     let url = page_url(&session.origin, &view, cursor)?;
     if let Some(local) = cursor.and_then(|cursor| cursor.strip_prefix(LOCAL_PREFIX)) {
@@ -186,7 +217,23 @@ async fn read_page(
     {
         return cached_recordings(state, session, None, false).await;
     }
-    let mut page = result?;
+    let mut page = if matches!(
+        view,
+        CatalogView::Artist { .. } | CatalogView::Release { .. }
+    ) {
+        if cursor.is_none()
+            && result
+                .as_ref()
+                .is_err_and(|error| error.permits_offline_fallback())
+        {
+            if let Ok(page) = release_projection::read(state, session, &view, None).await {
+                return Ok(page);
+            }
+        }
+        release_pages::with_cache(state, session, &url, result).await?
+    } else {
+        result?
+    };
     if page
         .items
         .iter()
@@ -316,7 +363,7 @@ async fn attach_local_info(
         FROM cached_entities recording LEFT JOIN ranked ON ranked.id = recording.entity_id AND ranked.priority = 1
         WHERE recording.kind = 'recording' AND recording.entity_id IN (SELECT value FROM json_each(?))
           AND EXISTS(SELECT 1 FROM sync_state WHERE scope = 'library' AND include_likes = 1)");
-    let mut states: HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
+    let states: HashMap<_, _> = sqlx::query_as::<_, Row>(sql)
         .bind(&ids)
         .fetch_all(&mut *database)
         .await?
@@ -348,8 +395,8 @@ async fn attach_local_info(
         } = entry
         {
             let id = recording.id.to_string();
-            recording.like = states.remove(&id);
-            *device_reports = reports.remove(&id).unwrap_or_default();
+            recording.like = states.get(&id).cloned();
+            *device_reports = reports.get(&id).cloned().unwrap_or_default();
         }
     }
     Ok(())
@@ -358,7 +405,11 @@ async fn attach_local_info(
 fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url, AuthError> {
     let mut url = match view {
         CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
-        CatalogView::Liked => return Err(AuthError::ValidationFailed),
+        CatalogView::Liked | CatalogView::SavedAlbums => return Err(AuthError::ValidationFailed),
+        CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
+        CatalogView::Release { id } => {
+            endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?
+        }
         CatalogView::Search { query, filter } => {
             let query = query.trim();
             if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -393,7 +444,7 @@ async fn fetch_page(
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let request = http.get(url.clone()).bearer_auth(access);
     match view {
-        CatalogView::Recent => {
+        CatalogView::Recent | CatalogView::Release { .. } => {
             let page: CatalogPage<Recording> =
                 send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
             Ok(CatalogPage {
@@ -403,7 +454,21 @@ async fn fetch_page(
                 likes_pending: false,
             })
         }
-        CatalogView::Liked => Err(AuthError::ValidationFailed),
+        CatalogView::Artist { .. } => {
+            let page: CatalogPage<Release> =
+                send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
+            Ok(CatalogPage {
+                items: page
+                    .items
+                    .into_iter()
+                    .map(|release| CatalogEntry::Release { release })
+                    .collect(),
+                next_cursor: page.next_cursor,
+                cached: false,
+                likes_pending: false,
+            })
+        }
+        CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),
         CatalogView::Search { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
     }
 }

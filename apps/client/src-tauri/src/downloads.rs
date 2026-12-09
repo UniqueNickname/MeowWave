@@ -1,11 +1,15 @@
 //! One active, cancellable, profile-scoped Windows download.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
-use crate::{audio::AudioError, auth::AuthClient};
+use crate::{
+    audio::AudioError,
+    auth::{AuthClient, AuthError},
+    music::MusicProvider,
+};
 
 #[cfg(windows)]
 mod windows;
@@ -107,5 +111,106 @@ pub(crate) async fn download_list(
     {
         let _ = auth;
         Ok(Vec::new())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ExternalAction {
+    Like,
+    Download,
+}
+
+#[tauri::command]
+pub(crate) async fn request_external_action(
+    state: State<'_, AuthClient>,
+    provider: MusicProvider,
+    external_id: String,
+    title: String,
+    duration_ms: Option<u64>,
+    action: ExternalAction,
+) -> Result<(), AuthError> {
+    #[cfg(windows)]
+    {
+        crate::auth::catalog::observations::request_external_action(
+            &state,
+            provider,
+            external_id,
+            title,
+            duration_ms,
+            action,
+        )
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (state, provider, external_id, title, duration_ms, action);
+        Err(AuthError::ServiceUnavailable)
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[cfg_attr(windows, derive(sqlx::FromRow))]
+pub(crate) struct AutoDownloadPolicy {
+    pub(crate) enabled: bool,
+    pub(crate) max_managed_bytes: i64,
+    pub(crate) reserve_free_bytes: i64,
+}
+
+#[tauri::command]
+pub(crate) async fn auto_download_policy(
+    auth: State<'_, AuthClient>,
+) -> Result<AutoDownloadPolicy, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::read(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = auth;
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn set_auto_download_policy(
+    auth: State<'_, AuthClient>,
+    policy: AutoDownloadPolicy,
+) -> Result<AutoDownloadPolicy, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::write(&auth, policy).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, policy);
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExternalPlaylistInput {
+    pub(crate) provider: MusicProvider,
+    pub(crate) external_id: String,
+    pub(crate) title: String,
+    pub(crate) duration_ms: Option<u64>,
+    pub(crate) playlist_id: Uuid,
+    pub(crate) operation_id: Uuid,
+}
+
+#[tauri::command]
+pub(crate) async fn request_external_playlist(
+    auth: State<'_, AuthClient>,
+    input: ExternalPlaylistInput,
+) -> Result<(), AuthError> {
+    #[cfg(windows)]
+    {
+        crate::auth::catalog::observations::request(&auth, input).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, input);
+        Err(AuthError::ServiceUnavailable)
     }
 }

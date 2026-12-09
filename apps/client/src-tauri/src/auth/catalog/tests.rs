@@ -101,6 +101,17 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
             ])
         );
         assert!(projection[1].get("device_reports").is_none());
+        let mut repeated: Vec<CatalogEntry> = serde_json::from_value(serde_json::json!([
+            projection[0].clone(),
+            projection[0].clone()
+        ]))
+        .unwrap();
+        let device = state.session.lock().await.as_ref().unwrap().device;
+        attach_local_info(&mut database, device, &mut repeated)
+            .await
+            .unwrap();
+        let repeated = serde_json::to_value(repeated).unwrap();
+        assert_eq!(repeated[0]["device_reports"], repeated[1]["device_reports"]);
         let titles = |page: CatalogPage<CatalogEntry>| {
             page.items
                 .into_iter()
@@ -295,4 +306,27 @@ fn accepts_mixed_search_results_with_releases() {
         .unwrap()
         .query_pairs()
         .any(|(key, value)| key == "kind" && value == "release"));
+}
+
+#[test]
+fn opens_release_and_artist_pages_with_scoped_pagination() {
+    let base = Url::parse("https://server.example.test/library/").unwrap();
+    let id = Uuid::new_v4();
+    let artist = page_url(&base, &CatalogView::Artist { id }, Some("next&limit=250")).unwrap();
+    assert_eq!(
+        artist.path(),
+        format!("/library/v1/catalog/artists/{id}/releases")
+    );
+    assert_eq!(
+        artist.query_pairs().collect::<Vec<_>>(),
+        [
+            ("limit".into(), "10".into()),
+            ("cursor".into(), "next&limit=250".into())
+        ]
+    );
+    let release = page_url(&base, &CatalogView::Release { id }, None).unwrap();
+    assert_eq!(
+        release.path(),
+        format!("/library/v1/catalog/releases/{id}/recordings")
+    );
 }

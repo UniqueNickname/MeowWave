@@ -2,18 +2,19 @@ import type { components } from '@meowwave/api-client'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
-export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & {
+export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind' | 'disc' | 'position' | 'track_number'> & {
   artists: Artist[]
   like?: { active: boolean; pending: boolean; conflict: boolean }
 }
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
-export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter }
+export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string }
+export type CatalogView = { kind: 'recent' | 'liked' | 'saved_albums' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
-  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[] } }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string } }
 
 interface CatalogPage {
   items: CatalogEntry[]
@@ -23,10 +24,47 @@ interface CatalogPage {
 }
 
 export function readCatalogPage(view: CatalogView, cursor: string | null): Promise<CatalogPage> {
-  return invoke('catalog_page', { view, cursor })
+  const request = 'id' in view ? { kind: view.kind, id: view.id } : view
+  return invoke('catalog_page', { view: request, cursor })
 }
 
 export function readCatalogArtwork(kind: 'recording' | 'release', id: string): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
   return invoke('catalog_artwork', { kind, id })
+}
+
+export interface SavedAlbumState {
+  active: boolean
+  pending: boolean
+  conflict: boolean
+}
+
+export function readSavedAlbum(groupId: string): Promise<SavedAlbumState> {
+  return invoke('saved_album_state', { groupId })
+}
+
+export function setSavedAlbum(groupId: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
+  return invoke('set_saved_album', { groupId, active, operationId })
+}
+
+export interface MetadataCandidate {
+  id: string
+  title: string
+  length?: number | null
+  disambiguation: string
+  'artist-credit': { name: string; artist?: { id: string; name: string } }[]
+  releases: { id: string; title: string; 'release-group'?: { 'primary-type'?: string | null } | null }[]
+}
+
+export interface MetadataSearchResult {
+  data: { recordings: MetadataCandidate[] } | null
+  stale: boolean
+}
+
+export function searchMetadata(query: string, filter?: CatalogFilter): Promise<MetadataSearchResult> {
+  return invoke('metadata_search', { query, filter })
+}
+
+export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {
+  return invoke('metadata_import_release', { mbid })
 }

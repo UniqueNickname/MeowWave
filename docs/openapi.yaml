@@ -379,7 +379,7 @@
     "get":
       "operationId": "searchMusicBrainzRecordings"
       "summary": "Поиск кандидатов MusicBrainz без автоматической публикации"
-      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}}]
+      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","recording","artist","release"]}}]
       "responses":
         "200":
           "description": "Кандидаты, не доказательство идентичности аудио"
@@ -3074,6 +3074,12 @@
           "format": "date-time"
         "explicit":
           "type": "boolean"
+        "disc":
+          "type": "integer"
+        "position":
+          "type": "integer"
+        "track_number":
+          "type": "string"
       "required": ["id","title","artists","version_kind","added_at"]
     "Release":
       "type": "object"
@@ -3153,7 +3159,7 @@
             "type": "string"
             "minLength": 1
             "maxLength": 128
-          "minItems": 1
+          "minItems": 0
           "maxItems": 20
         "duration_ms":
           "type": "integer"
@@ -3174,7 +3180,7 @@
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "provenance":
           "type": "string"
-          "enum": ["manual","embedded_tags","neutral_export"]
+          "enum": ["manual","embedded_tags","neutral_export","provider_observation"]
         "source":
           "type": "object"
           "additionalProperties": false

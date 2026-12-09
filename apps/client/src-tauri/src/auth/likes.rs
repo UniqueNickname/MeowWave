@@ -30,17 +30,27 @@ pub(super) async fn enqueue(
     operation_id: Uuid,
     active: bool,
 ) -> Result<(), AuthError> {
-    let id = recording_id.to_string();
-    let key = operation_id.to_string();
-    let payload = serde_json::json!({"active": active}).to_string();
     let mut transaction = database
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(storage_error)?;
+    enqueue_in_transaction(&mut transaction, recording_id, operation_id, active).await?;
+    transaction.commit().await.map_err(storage_error)
+}
+
+pub(super) async fn enqueue_in_transaction(
+    database: &mut SqliteConnection,
+    recording_id: Uuid,
+    operation_id: Uuid,
+    active: bool,
+) -> Result<(), AuthError> {
+    let id = recording_id.to_string();
+    let key = operation_id.to_string();
+    let payload = serde_json::json!({"active": active}).to_string();
     let saved: Option<(String, String, String)> =
         sqlx::query_as("SELECT kind, entity_id, payload FROM outbox WHERE op_id = ?")
             .bind(&key)
-            .fetch_optional(&mut *transaction)
+            .fetch_optional(&mut *database)
             .await
             .map_err(storage_error)?;
     if let Some((kind, entity, previous)) = saved {
@@ -52,13 +62,12 @@ pub(super) async fn enqueue(
     }
     let conflict: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM outbox WHERE kind = 'like' AND entity_id = ? AND state = 'conflict')",
-    ).bind(&id).fetch_one(&mut *transaction).await.map_err(storage_error)?;
+    ).bind(&id).fetch_one(&mut *database).await.map_err(storage_error)?;
     if conflict {
         return Err(AuthError::OutboxConflict);
     }
-    let version = base_version(&mut transaction, &id).await?;
-    insert(&mut transaction, &id, &key, version, &payload).await?;
-    transaction.commit().await.map_err(storage_error)
+    let version = base_version(database, &id).await?;
+    insert(database, &id, &key, version, &payload).await
 }
 
 async fn base_version(database: &mut SqliteConnection, id: &str) -> Result<i64, AuthError> {

@@ -1768,6 +1768,9 @@ export interface components {
             /** Format: date-time */
             added_at: string;
             explicit?: boolean;
+            disc?: number;
+            position?: number;
+            track_number?: string;
         };
         Release: {
             /** Format: uuid */
@@ -1814,7 +1817,7 @@ export interface components {
                 isrc?: string;
             };
             /** @enum {string} */
-            provenance: "manual" | "embedded_tags" | "neutral_export";
+            provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
                 provider: "youtube" | "soundcloud";
@@ -2962,6 +2965,7 @@ export interface operations {
                 title: string;
                 artist?: string;
                 offset?: number;
+                scope?: "all" | "recording" | "artist" | "release";
             };
             header?: never;
             path?: never;

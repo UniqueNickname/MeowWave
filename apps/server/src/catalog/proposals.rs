@@ -44,6 +44,7 @@ enum Provenance {
     Manual,
     EmbeddedTags,
     NeutralExport,
+    ProviderObservation,
 }
 
 impl Provenance {
@@ -52,14 +53,23 @@ impl Provenance {
             Self::Manual => "manual",
             Self::EmbeddedTags => "embedded_tags",
             Self::NeutralExport => "neutral_export",
+            Self::ProviderObservation => "provider_observation",
         }
     }
 }
 
 impl MetadataProposal {
     fn is_valid(&self) -> bool {
+        let valid_credits = if matches!(self.provenance, Provenance::ProviderObservation) {
+            self.artists.is_empty()
+                && self.source.is_some()
+                && self.external_ids.is_none()
+                && self.version_kind == "unknown"
+        } else {
+            (1..=20).contains(&self.artists.len())
+        };
         valid_label(&self.title, 300)
-            && (1..=20).contains(&self.artists.len())
+            && valid_credits
             && self.artists.iter().all(|artist| valid_label(artist, 128))
             && self.duration_ms.is_none_or(|duration| duration > 0)
             && valid_label(&self.version_kind, 64)
@@ -264,4 +274,37 @@ fn created(body: Value) -> Response {
         Json(body),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_observation_never_invents_credits_or_identity() {
+        let body = json!({
+            "title": "Unidentified track",
+            "artists": [],
+            "version_kind": "unknown",
+            "provenance": "provider_observation",
+            "source": {"provider": "youtube", "external_key": "abcdefghijk"}
+        });
+        let valid = |value| {
+            serde_json::from_value::<MetadataProposal>(value)
+                .unwrap()
+                .is_valid()
+        };
+        assert!(valid(body.clone()));
+        for (field, value) in [
+            ("artists", json!(["Uploader"])),
+            ("version_kind", json!("original")),
+            ("source", Value::Null),
+            ("external_ids", json!({"mbid": Uuid::new_v4()})),
+            ("provenance", json!("manual")),
+        ] {
+            let mut invalid = body.clone();
+            invalid[field] = value;
+            assert!(!valid(invalid));
+        }
+    }
 }

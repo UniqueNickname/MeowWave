@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -50,6 +50,7 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
   void playlists.load(true)
+  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) show(view.value)
 })
 
 function refreshPlaylist(playlist: Playlist) {
@@ -72,11 +73,11 @@ function openPlaylist(playlist: Playlist) {
   emit('navigate', 'catalog')
 }
 
-async function openLikedTracks() {
+async function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   query.value = ''
-  show({ kind: 'liked' })
+  show({ kind })
   emit('navigate', 'catalog')
   await nextTick()
   workspaceHeading.value?.focus()
@@ -152,6 +153,12 @@ function filterResults(filter?: CatalogFilter) {
   if (view.value.kind === 'search' && filter !== view.value.filter) {
     show({ kind: 'search', query: view.value.query, ...(filter ? { filter } : {}) })
   }
+}
+
+function openCatalog(destination: CatalogDestination) {
+  pendingTrack.value = undefined
+  show(destination)
+  void nextTick(() => workspaceHeading.value?.focus())
 }
 
 function home() {
@@ -250,12 +257,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </header>
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks"
+      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'home') }}
         </h1>
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
@@ -298,14 +305,16 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-saving="likeSaving"
           :likes-pending="likesPending"
           :like-error="likeError"
-          :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+          :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false"
-          :search-revision="searchRevision"
+          :search-revision="searchRevision" :library-revision="libraryRevision"
+          @album-changed="updateLibrary().catch(() => {})"
           @play-external="track => player?.openExternalTrack(track)"
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
+          @open-catalog="openCatalog"
           @more="load"
           @enqueue="enqueue"
           @add-to-playlist="pickPlaylist"

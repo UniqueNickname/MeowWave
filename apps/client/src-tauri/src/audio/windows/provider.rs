@@ -1,0 +1,113 @@
+use super::*;
+use crate::audio::journal::SourceRef;
+use crate::auth::catalog::external::{
+    hold_profile_scope, profile_scope, ProfileScope, SourceInput,
+};
+
+pub(in crate::audio) async fn open_external(
+    service: &AudioService,
+    auth: &AuthClient,
+    provider: crate::music::MusicProvider,
+    external_id: String,
+    title: String,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
+    {
+        return Err(AudioError::ExternalAudioUnavailable);
+    }
+    let scope = profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let result = open_provider_audio(
+        service,
+        auth,
+        SourceInput {
+            provider,
+            external_key: external_id.clone(),
+        },
+        title.clone(),
+        scope.clone(),
+        None,
+    )
+    .await;
+    if let Some(snapshot) = result
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .filter(|snapshot| snapshot.error.is_none())
+    {
+        let _ = crate::auth::catalog::observations::enqueue(
+            auth,
+            &scope,
+            provider,
+            &external_id,
+            &title,
+            snapshot.duration_ms,
+        )
+        .await;
+    }
+    result
+}
+
+pub(super) async fn open_provider_audio(
+    service: &AudioService,
+    auth: &AuthClient,
+    source: SourceInput,
+    title: String,
+    scope: ProfileScope,
+    recording: Option<Uuid>,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    use crate::music::MusicError;
+
+    let _picker = service
+        .picker
+        .try_lock()
+        .map_err(|_| AudioError::AudioUnavailable)?;
+    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+        return Err(AudioError::AudioUnavailable);
+    };
+    if profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?
+        != scope
+    {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let observation = recording.is_none().then(|| SourceRef {
+        provider: source.provider,
+        external_key: source.external_key.clone(),
+        title: title.clone(),
+    });
+    let audio =
+        tauri::async_runtime::spawn_blocking(move || source.provider.prepare(&source.external_key))
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?
+            .map_err(|error| match error {
+                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                _ => AudioError::ExternalAudioUnavailable,
+            })?;
+    let _lease = hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    // Never wait for a metadata network request before opening audio.
+    // Unknown sources journal locally until their canonical ID is confirmed.
+    if recording.is_some() {
+        crate::auth::sync_snapshot::open_database(&scope.path)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    }
+    let target = Some(Target {
+        path: scope.path,
+        device: scope.device,
+        recording: recording.unwrap_or_else(Uuid::new_v4),
+        source: observation,
+    });
+    service
+        .request(Request::OpenExternal {
+            audio,
+            title,
+            generation,
+            target,
+        })
+        .await
+}

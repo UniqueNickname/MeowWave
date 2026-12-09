@@ -86,11 +86,53 @@ impl DownloadService {
     }
 
     pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
+        self.start_scoped(auth, recording, None, false).await
+    }
+
+    pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
+        use crate::auth::local_audio::auto_download;
+        if let Some(candidate) = auto_download::next_manual(auth).await? {
+            let result = self
+                .start_scoped(auth, candidate.recording, Some(&candidate.scope), false)
+                .await;
+            auto_download::finish_manual(auth, &candidate, &result).await?;
+            return result;
+        }
+        let Some(candidate) = auto_download::next(auth).await? else {
+            return Ok(());
+        };
+        let result = self
+            .start_scoped(auth, candidate.recording, Some(&candidate.scope), true)
+            .await;
+        auto_download::finish(auth, &candidate, &result).await?;
+        result
+    }
+
+    async fn start_scoped(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+        expected: Option<&ProfileScope>,
+        automatic: bool,
+    ) -> Result<(), AudioError> {
         let _lease = self
             .maintenance
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
         let scope = scope(auth).await?;
+        if expected.is_some_and(|expected| expected != &scope) {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        if automatic {
+            let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+            if profile.device != scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            // A transient budget or policy restriction is not a user cancellation.
+            if !profile.auto_download_allowed(recording).await? {
+                return Err(AudioError::AudioUnavailable);
+            }
+        }
         let job = Arc::new(Job {
             scope,
             state: Mutex::new(DownloadStatus {
