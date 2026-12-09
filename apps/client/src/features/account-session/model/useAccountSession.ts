@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
-import type {Account} from '../../../shared/platform';
+import type { Account } from '../../../shared/platform'
 import { onMounted, ref } from 'vue'
-import {  connectAccount, isNativeApp, logoutAccount, readAccount } from '../../../shared/platform'
+import { connectAccount, isNativeApp, logoutAccount, readAccount } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 
 const lastServer = 'meowwave.server-url'
@@ -48,7 +48,8 @@ export function useAccountSession() {
     try {
       account.value = await readAccount()
     } catch (error) {
-      profileFailed.value = error !== 'SAVED_SESSION_UNREADABLE'
+      if (error === 'ACCOUNT_DELETED' || error === 'AUTH_SESSION_EXPIRED') account.value = null
+      profileFailed.value = error !== 'SAVED_SESSION_UNREADABLE' && error !== 'ACCOUNT_DELETED' && error !== 'AUTH_SESSION_EXPIRED'
       showError(error)
     } finally {
       busy.value = false

@@ -37,6 +37,12 @@ mod vault {
     pub(super) fn clear(_: &Path) -> Result<(), AuthError> {
         Ok(())
     }
+    pub(super) fn invalidate(_: &Path) -> Result<(), AuthError> {
+        Ok(())
+    }
+    pub(super) fn allow_new_session(_: &Path) -> Result<(), AuthError> {
+        Ok(())
+    }
 }
 
 use api::{endpoint, send_empty, send_json, server_url, valid_token};
@@ -228,6 +234,7 @@ impl AuthClient {
             send_json(self.http.post(endpoint(&origin, route)?).json(&body)).await?;
         let session = tokens.into_session(origin, device, None)?;
         vault::save(&self.data_root, &session)?;
+        vault::allow_new_session(&self.data_root)?;
         let user = session.user.clone();
         *current = Some(session);
         Ok(user)
@@ -262,9 +269,9 @@ impl AuthClient {
             // DPAPI session (best-effort), and return the access screen with
             // the stable ACCOUNT_DELETED error.
             Err(AuthError::AccountDeleted) => {
-                let _ = session.revoke_offline(&self.data_root);
-                let _ = vault::clear(&self.data_root);
+                let result = vault::invalidate(&self.data_root);
                 *current = None;
+                result?;
                 Err(AuthError::AccountDeleted)
             }
             Err(error) if error.is_unavailable() && session.offline.is_some() => {

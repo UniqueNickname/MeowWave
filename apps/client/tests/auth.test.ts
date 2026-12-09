@@ -398,10 +398,14 @@ describe('account screen', () => {
     // MW-10: ACCOUNT_DELETED (401) maps to a stable i18n key on the access
     // screen.  The full local-profile cleanup belongs to MW-12.
     const fallback = vi.mocked(invoke).getMockImplementation()!
+    app.unmount()
+    const deleted = vi.fn().mockRejectedValue('ACCOUNT_DELETED')
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auth_profile') return Promise.reject('ACCOUNT_DELETED')
+      if (command === 'auth_profile') return deleted()
       return fallback(command, args)
     })
+    app = createApp(App).use(createAppI18n('en'))
+    app.mount(mount)
     await vi.waitFor(() =>
       expect(mount.querySelector('[role=alert]')?.textContent).toContain('deleted'),
     )

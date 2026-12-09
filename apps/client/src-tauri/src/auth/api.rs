@@ -117,12 +117,13 @@ impl Session {
         };
         if matches!(
             result,
-            Err(AuthError::AuthSessionExpired
-                | AuthError::AuthForbidden
-                | AuthError::AccountDeleted)
+            Err(AuthError::AuthSessionExpired | AuthError::AccountDeleted)
         ) {
-            // Best-effort grant revocation; the caller handles the error.
-            let _ = self.revoke_offline(&state.data_root);
+            // A rejected operation (403) is not an account revocation.
+            self.revoke_offline(&state.data_root)?;
+            if matches!(result, Err(AuthError::AccountDeleted)) {
+                super::vault::invalidate(&state.data_root)?;
+            }
         }
         result
     }
