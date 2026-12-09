@@ -52,7 +52,7 @@ export interface MetadataCandidate {
   title: string
   length?: number | null
   disambiguation: string
-  'artist-credit': { name: string }[]
+  'artist-credit': { name: string; artist?: { id: string; name: string } }[]
   releases: { id: string; title: string; 'release-group'?: { 'primary-type'?: string | null } | null }[]
 }
 
@@ -61,8 +61,8 @@ export interface MetadataSearchResult {
   stale: boolean
 }
 
-export function searchMetadata(query: string): Promise<MetadataSearchResult> {
-  return invoke('metadata_search', { query })
+export function searchMetadata(query: string, filter?: CatalogFilter): Promise<MetadataSearchResult> {
+  return invoke('metadata_search', { query, filter })
 }
 
 export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {

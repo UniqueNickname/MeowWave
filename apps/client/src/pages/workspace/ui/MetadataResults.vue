@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../../../shared/platform'
-import { Disc3, Music2 } from '@lucide/vue'
+import { Disc3, Music2, UserRound } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
@@ -19,6 +19,7 @@ const importFailed = ref(false)
 let generation = 0
 onScopeDispose(() => { generation++ })
 
+const artists = computed(() => [...new Map(items.value.flatMap(item => item['artist-credit']).filter(credit => credit.artist?.id).map(credit => [credit.artist!.id, credit.name])).entries()])
 const releases = computed(() => [...new Map(items.value.flatMap(item => item.releases).map(release => [release.id, release])).values()])
 async function search() {
   const request = ++generation
@@ -28,7 +29,7 @@ async function search() {
   stale.value = false
   importFailed.value = false
   try {
-    const result = await searchMetadata(props.query)
+    const result = await searchMetadata(props.query, props.filter)
     if (request !== generation) return
     items.value = [...new Map((result?.data?.recordings ?? []).map(item => [item.id, item])).values()]
     stale.value = result?.stale === true
@@ -60,7 +61,7 @@ function duration(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-watch([() => props.query, () => props.revision], () => { void search() }, { immediate: true, flush: 'sync' })
+watch([() => props.query, () => props.revision, () => props.filter], () => { void search() }, { immediate: true, flush: 'sync' })
 </script>
 
 <template>
@@ -75,7 +76,13 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
     <p v-if="stale" role="status">
       {{ t('metadataStale') }}
     </p>
-    <template v-if="filter !== 'release'">
+    <template v-if="!filter || filter === 'artist'">
+      <div v-for="[id, name] in artists" :key="id" :class="$style.row">
+        <UserRound :size="18" aria-hidden="true" />
+        <strong>{{ name }}</strong>
+      </div>
+    </template>
+    <template v-if="!filter || filter === 'recording'">
       <div v-for="item in items" :key="item.id" :class="$style.row">
         <Music2 :size="18" aria-hidden="true" />
         <div>

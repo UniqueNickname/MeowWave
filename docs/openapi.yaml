@@ -379,7 +379,7 @@
     "get":
       "operationId": "searchMusicBrainzRecordings"
       "summary": "Поиск кандидатов MusicBrainz без автоматической публикации"
-      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}}]
+      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","recording","artist","release"]}}]
       "responses":
         "200":
           "description": "Кандидаты, не доказательство идентичности аудио"

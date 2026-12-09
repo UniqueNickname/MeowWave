@@ -162,7 +162,7 @@ const filters = [
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
     <MetadataResults
-      v-if="view.kind === 'search' && view.filter !== 'artist'"
+      v-if="view.kind === 'search'"
       :query="view.query" :revision="searchRevision" :filter="view.filter"
       @open-catalog="$emit('openCatalog', $event)"
     />

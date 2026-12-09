@@ -2965,6 +2965,7 @@ export interface operations {
                 title: string;
                 artist?: string;
                 offset?: number;
+                scope?: "all" | "recording" | "artist" | "release";
             };
             header?: never;
             path?: never;
