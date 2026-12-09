@@ -1,5 +1,7 @@
 use super::*;
 
+/// Вектор дубликата публикуется под каноническим ID и не трогает ни revision
+/// записи, ни change log: эмбеддинг не является пользовательским изменением.
 #[tokio::test]
 async fn publishes_canonical_vector_without_touching_revision() {
     let directory = tempfile::tempdir().unwrap();
@@ -170,8 +172,3 @@ async fn verified_vector_survives_contributor_overwrite() {
         1
     );
 }
-
-/// Доступ и валидация: внешний пир, отсутствующий ключ, чужая запись, модель вне
-/// реестра, модель не в статусе `allowed`, чужой digest, несовпадение размерности,
-/// нулевая норма, неконечное значение и лишнее поле отклоняются; в реестре ни
-/// векторов, ни receipts.

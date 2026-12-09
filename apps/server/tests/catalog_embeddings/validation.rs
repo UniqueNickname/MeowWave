@@ -1,5 +1,9 @@
 use super::*;
 
+/// Доступ и валидация: внешний пир, отсутствующий ключ, чужая запись, модель вне
+/// реестра, модель не в статусе `allowed`, чужой digest, несовпадение размерности,
+/// нулевая норма, неконечное значение и лишнее поле отклоняются; в реестре ни
+/// векторов, ни receipts.
 #[tokio::test]
 async fn rejects_foreign_peers_unadmitted_models_and_invalid_vectors() {
     let directory = tempfile::tempdir().unwrap();

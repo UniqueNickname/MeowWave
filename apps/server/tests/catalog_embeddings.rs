@@ -295,9 +295,6 @@ async fn author_id(database: &SqlitePool, username: &str) -> String {
         .unwrap()
 }
 
-/// Вектор дубликата публикуется под каноническим ID и не трогает ни revision
-/// записи, ни change log: эмбеддинг не является пользовательским изменением.
-
 #[path = "catalog_embeddings/publication.rs"]
 mod publication;
 
