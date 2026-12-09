@@ -1,6 +1,6 @@
 # Документация MeowWave
 
-MeowWave — частный музыкальный сервис. Сервер хранит общий каталог, аккаунты и персональные подборки. Клиенты Windows и Android получают, сохраняют и воспроизводят аудио локально. Этот комплект — техническое задание для самостоятельной разработки.
+MeowWave — частный музыкальный сервис. Сервер хранит общий каталог, аккаунты и персональные подборки. Клиенты Windows и Android получают, сохраняют и воспроизводят аудио локально. По ADR-23/24 добавляется отдельное накопительное Storage на ПК; центральный сервер на телефоне хранит БД и миниатюры, не аудио. Этот комплект — техническое задание для самостоятельной разработки.
 
 Начните с [PRODUCT.md](PRODUCT.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md) и [ROADMAP.md](ROADMAP.md). Для реализации отдельной функции используйте [матрицу требований](TRACEABILITY.md) и [критерии приёмки](ACCEPTANCE_CRITERIA.md).
 
@@ -9,12 +9,12 @@ MeowWave — частный музыкальный сервис. Сервер х
 | Функциональность и требования | [FEATURES](FEATURES.md), [REQUIREMENTS](REQUIREMENTS.md), [USER_FLOWS](USER_FLOWS.md), [SOCIAL](SOCIAL.md) |
 | Архитектура | [TECH_STACK](TECH_STACK.md), [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md), [SERVER](SERVER.md), [DESKTOP](DESKTOP.md), [MOBILE](MOBILE.md), [SHARED_CLIENT](SHARED_CLIENT.md) |
 | Данные и API | [DATABASE_SERVER](DATABASE_SERVER.md), [DATABASE_CLIENT](DATABASE_CLIENT.md), [API](API.md), [openapi.yaml](openapi.yaml), [AUTH](AUTH.md), [SECURITY](SECURITY.md) |
-| Клиентские данные и аудио | [SYNC](SYNC.md), [OFFLINE_MODE](OFFLINE_MODE.md), [AUDIO_ENGINE](AUDIO_ENGINE.md), [DOWNLOADS](DOWNLOADS.md), [STORAGE](STORAGE.md) |
-| Каталог и источники | [METADATA](METADATA.md), [TRACK_IDENTIFICATION](TRACK_IDENTIFICATION.md), [MUSIC_PROVIDERS](MUSIC_PROVIDERS.md), [LYRICS](LYRICS.md), [IMPORT](IMPORT.md) |
+| Клиентские данные и аудио | [SYNC](SYNC.md), [OFFLINE_MODE](OFFLINE_MODE.md), [AUDIO_ENGINE](AUDIO_ENGINE.md), [DOWNLOADS](DOWNLOADS.md), [STORAGE](STORAGE.md), [SHARED_STORAGE](SHARED_STORAGE.md) |
+| Каталог и источники | [METADATA](METADATA.md), [ARTWORK](ARTWORK.md), [TRACK_IDENTIFICATION](TRACK_IDENTIFICATION.md), [MUSIC_PROVIDERS](MUSIC_PROVIDERS.md), [LYRICS](LYRICS.md), [IMPORT](IMPORT.md) |
 | Персонализация | [LISTENING_STATS](LISTENING_STATS.md), [TASTE_PROFILE](TASTE_PROFILE.md), [EMBEDDINGS](EMBEDDINGS.md), [RECOMMENDATIONS](RECOMMENDATIONS.md), [MY_WAVE](MY_WAVE.md), [DAILY_MIX](DAILY_MIX.md), [WEEKLY_RELEASES](WEEKLY_RELEASES.md), [RADIO](RADIO.md), [THEMATIC_PLAYLISTS](THEMATIC_PLAYLISTS.md) |
 | Интерфейс | [FRONTEND_ARCHITECTURE](FRONTEND_ARCHITECTURE.md), [UI_KIT](UI_KIT.md), [UI_GUIDELINES](UI_GUIDELINES.md), [UI_DESKTOP](UI_DESKTOP.md), [UI_MOBILE](UI_MOBILE.md) |
 | Эксплуатация | [SCHEDULER](SCHEDULER.md), [ADMIN](ADMIN.md), [DEPLOYMENT](DEPLOYMENT.md), [TESTING](TESTING.md) |
-| Управление разработкой | [DECISIONS](DECISIONS.md), [OPEN_QUESTIONS](OPEN_QUESTIONS.md), [AGENTS](AGENTS.md) |
+| Управление разработкой | [DECISIONS](DECISIONS.md), [CATALOG_STORAGE_PLAN](CATALOG_STORAGE_PLAN.md), [OPEN_QUESTIONS](OPEN_QUESTIONS.md), [AGENTS](AGENTS.md) |
 | Служебные результаты | [Итог и аудит](REPORT.md), [Наблюдения](research/OBSERVATIONS.md), [Проверка лицензий](research/LICENSES.md), [Источники исследования](research/PROVIDERS.md) |
 
 Требования со статусом REQUIRED обязательны. Формулы, схемы и численные параметры со статусом PROPOSED — исходное решение для реализации и измерения. Нерешённые вопросы имеют владельца по этапу дорожной карты. Служебные наблюдения не переопределяют спецификацию.
