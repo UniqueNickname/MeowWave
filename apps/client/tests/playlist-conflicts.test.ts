@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { mount, recording, signIn, user } from './support/authHarness'
+import { mount, recording, signIn } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('playlist conflict resolution', () => {
   it('retries a description edit at the displayed revision and discards a rename without a server copy', async () => {

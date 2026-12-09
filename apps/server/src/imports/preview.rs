@@ -298,7 +298,10 @@ pub(super) async fn read_preview(
     Ok(response(StatusCode::OK, preview))
 }
 
-pub(super) async fn expire(database: &mut SqliteConnection, preview_id: &str) -> Result<(), AuthFailure> {
+pub(super) async fn expire(
+    database: &mut SqliteConnection,
+    preview_id: &str,
+) -> Result<(), AuthFailure> {
     sqlx::query("UPDATE import_previews SET state = 'expired' WHERE id = ? AND state = 'open'")
         .bind(preview_id)
         .execute(database)

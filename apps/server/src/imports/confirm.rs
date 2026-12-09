@@ -1,5 +1,5 @@
-use super::*;
 use super::preview::{applied_snapshot, expire, preview_row};
+use super::*;
 
 pub(super) async fn confirm(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,

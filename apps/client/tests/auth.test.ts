@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, submit, unmountApp } from './support/authHarness'
+import { android, enter, mount, mountApp, unmountApp } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('account screen', () => {
   it('signs in through the native adapter, renders the account, and signs out', async () => {

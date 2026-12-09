@@ -326,4 +326,8 @@ async fn apply(
 }
 
 mod operations;
-use operations::{apply_availability_operation, apply_create_operation, apply_delete_operation, apply_like_operation, apply_listening_operation, apply_preferences_operation, apply_saved_operation, playlist_receipt};
+use operations::{
+    apply_availability_operation, apply_create_operation, apply_delete_operation,
+    apply_like_operation, apply_listening_operation, apply_preferences_operation,
+    apply_saved_operation, playlist_receipt,
+};

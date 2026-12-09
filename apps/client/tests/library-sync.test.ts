@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { mount, signIn } from './support/authHarness'
 
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
 describe('library sync', () => {
   it('resumes library updates and honors Retry-After across online events', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!

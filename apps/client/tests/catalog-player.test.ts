@@ -3,6 +3,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { android, enter, mount, mountApp, recording, signIn, submit, unmountApp, user } from './support/authHarness'
 
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
 describe('catalog and playback', () => {
   it('collapses the media library without moving Home, and restores the preference', async () => {
     await signIn()

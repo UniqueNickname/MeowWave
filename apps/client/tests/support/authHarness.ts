@@ -4,8 +4,6 @@ import { createApp } from 'vue'
 import App from '../../src/app/App.vue'
 import { createAppI18n } from '../../src/shared/i18n'
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
-
 export const mount = document.createElement('div')
 export const user = {
   id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb30',

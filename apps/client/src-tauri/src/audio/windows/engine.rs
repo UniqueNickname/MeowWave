@@ -230,7 +230,7 @@ impl Track {
         Ok(())
     }
 
-    pub(super) fn snapshot(&self, volume: f64) -> Result<AudioSnapshot, AudioError> {
+    fn snapshot(&self, volume: f64) -> Result<AudioSnapshot, AudioError> {
         let event = self.event.load(Ordering::Relaxed);
         let error = match event {
             event if event == TrackEvent::Unsupported as u8 => {

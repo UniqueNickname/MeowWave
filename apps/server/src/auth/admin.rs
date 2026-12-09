@@ -396,7 +396,7 @@ pub(super) async fn list_users(
 }
 
 mod accounts;
-pub(super) use accounts::{create_user, update_user, reset_password};
+pub(super) use accounts::{create_user, reset_password, update_user};
 
 mod devices;
 pub(super) use devices::{list_devices, revoke_device};

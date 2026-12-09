@@ -3,6 +3,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { enter, mount, recording, signIn, submit } from './support/authHarness'
 
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
 describe('offline playlists', () => {
   it('confirms offline playlist deletion and restores the card if sync reports a conflict', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
