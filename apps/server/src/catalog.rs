@@ -27,8 +27,8 @@ use crate::rate_limit::Limiter;
 
 mod artwork;
 mod embeddings;
-mod metadata_api;
 mod enrichment;
+mod metadata_api;
 mod proposals;
 mod release_import;
 mod releases;
@@ -119,7 +119,10 @@ pub(crate) fn router(
     });
     enrichment::start(&catalog);
     Router::new()
-        .route("/v1/catalog/recordings/{recording_id}/artwork", get(artwork::recording_artwork))
+        .route(
+            "/v1/catalog/recordings/{recording_id}/artwork",
+            get(artwork::recording_artwork),
+        )
         .route(
             "/v1/catalog/releases/{release_id}/artwork",
             get(artwork::get_artwork),

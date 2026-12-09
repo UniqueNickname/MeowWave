@@ -134,7 +134,10 @@ impl MusicBrainz {
         let result: MetadataResult<Release> = self
             .get(
                 &format!("release/{id}"),
-                &[("inc", "artist-credits+recordings+release-groups+media".into())],
+                &[(
+                    "inc",
+                    "artist-credits+recordings+release-groups+media".into(),
+                )],
             )
             .await?;
         check_identity(result, id, |release| release.id)
@@ -200,9 +203,18 @@ impl MusicBrainz {
         match result {
             Ok(data) => {
                 let empty = data.as_ref().is_some_and(|value| {
-                    serde_json::to_value(value).ok().and_then(|value| value.get("recordings").and_then(|recordings| recordings.as_array()).map(Vec::is_empty)) == Some(true)
+                    serde_json::to_value(value).ok().and_then(|value| {
+                        value
+                            .get("recordings")
+                            .and_then(|recordings| recordings.as_array())
+                            .map(Vec::is_empty)
+                    }) == Some(true)
                 });
-                let ttl = if data.is_none() || empty { NEGATIVE_TTL } else { POSITIVE_TTL };
+                let ttl = if data.is_none() || empty {
+                    NEGATIVE_TTL
+                } else {
+                    POSITIVE_TTL
+                };
                 self.store(&key, &data, ttl).await?;
                 Ok(MetadataResult { data, stale: false })
             }

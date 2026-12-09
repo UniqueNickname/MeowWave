@@ -49,17 +49,19 @@ async fn identify(
     mbid: Uuid,
     id: &str,
 ) -> Result<(), AuthFailure> {
-    sqlx::query("INSERT INTO catalog_external_ids
+    sqlx::query(
+        "INSERT INTO catalog_external_ids
         (provider, entity_kind, external_id, artist_id, recording_id, release_group_id, release_id)
-        VALUES ('musicbrainz', ?, ?, ?, ?, ?, ?)")
-        .bind(kind.name())
-        .bind(mbid.to_string())
-        .bind(matches!(kind, Kind::Artist).then_some(id))
-        .bind(matches!(kind, Kind::Recording).then_some(id))
-        .bind(matches!(kind, Kind::Group).then_some(id))
-        .bind(matches!(kind, Kind::Release).then_some(id))
-        .execute(db)
-        .await?;
+        VALUES ('musicbrainz', ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(kind.name())
+    .bind(mbid.to_string())
+    .bind(matches!(kind, Kind::Artist).then_some(id))
+    .bind(matches!(kind, Kind::Recording).then_some(id))
+    .bind(matches!(kind, Kind::Group).then_some(id))
+    .bind(matches!(kind, Kind::Release).then_some(id))
+    .execute(db)
+    .await?;
     Ok(())
 }
 

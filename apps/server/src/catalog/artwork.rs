@@ -379,22 +379,34 @@ pub(super) async fn recording_artwork(
          WHERE rt.recording_id IN (SELECT id FROM chain)
          ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
             rel.release_date IS NULL, rel.release_date, rel.id LIMIT 1",
-    ).bind(recording.to_string()).fetch_optional(&catalog.database).await?;
+    )
+    .bind(recording.to_string())
+    .fetch_optional(&catalog.database)
+    .await?;
     match release {
         Some(id) => serve_artwork(&catalog, &headers, &id, &account).await,
-        None => Ok(response(None,&headers)),
+        None => Ok(response(None, &headers)),
     }
 }
 
-async fn authorize(catalog: &Catalog, peer: SocketAddr, headers: &HeaderMap) -> Result<String,AuthFailure> {
+async fn authorize(
+    catalog: &Catalog,
+    peer: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<String, AuthFailure> {
     local_peer(peer)?;
     let mut tx = catalog.database.begin().await?;
-    let account = require_active(&mut *tx,headers).await?;
+    let account = require_active(&mut *tx, headers).await?;
     tx.commit().await?;
     Ok(account.user_id)
 }
 
-async fn serve_artwork(catalog: &Catalog, headers: &HeaderMap, id: &str, account: &str) -> Result<Response,AuthFailure> {
+async fn serve_artwork(
+    catalog: &Catalog,
+    headers: &HeaderMap,
+    id: &str,
+    account: &str,
+) -> Result<Response, AuthFailure> {
     let (release_mbid, group_mbid) = source(catalog, id).await?;
     if release_mbid.is_none() && group_mbid.is_none() {
         return Ok(response(None, headers));
@@ -404,8 +416,12 @@ async fn serve_artwork(catalog: &Catalog, headers: &HeaderMap, id: &str, account
     if fresh {
         return Ok(response(old, headers));
     }
-    catalog.metadata_attempts.lock().map_err(|_|AuthFailure::Unavailable)?
-        .consume(account.to_owned(),10,Duration::from_secs(60)).map_err(AuthFailure::RateLimited)?;
+    catalog
+        .metadata_attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .consume(account.to_owned(), 10, Duration::from_secs(60))
+        .map_err(AuthFailure::RateLimited)?;
     // One upstream image operation at a time; callers can keep a placeholder.
     let mut next = service
         .next
@@ -426,11 +442,7 @@ async fn serve_artwork(catalog: &Catalog, headers: &HeaderMap, id: &str, account
                 return Ok(response(Some(image), headers));
             }
             Ok(None) => {}
-            Err(error) => {
-                return old
-                    .map(|image| response(Some(image), headers))
-                    .ok_or(error)
-            }
+            Err(error) => return old.map(|image| response(Some(image), headers)).ok_or(error),
         }
     }
     store(catalog, service, id, None).await?;
