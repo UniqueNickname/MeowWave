@@ -35,7 +35,9 @@ pub(crate) async fn storage_admin_overview(
             state.http.get(url)
         })
         .await?;
-    Ok(Some(json!({"policy": policy, "nodes": nodes, "queue": queue})))
+    Ok(Some(
+        json!({"policy": policy, "nodes": nodes, "queue": queue}),
+    ))
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -83,7 +85,12 @@ async fn post(state: &AuthClient, path: &str, body: Value) -> Result<Value, Auth
 
 #[tauri::command]
 pub(crate) async fn storage_admin_batch(state: State<'_, AuthClient>) -> Result<Value, AuthError> {
-    post(&state, "v1/admin/storage/batches", json!({"scope": "all_intents"})).await
+    post(
+        &state,
+        "v1/admin/storage/batches",
+        json!({"scope": "all_intents"}),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -133,7 +140,10 @@ pub(crate) async fn storage_admin_revoke(
 ) -> Result<(), AuthError> {
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    let url = endpoint(&session.origin, &format!("v1/admin/storage/nodes/{node_id}"))?;
+    let url = endpoint(
+        &session.origin,
+        &format!("v1/admin/storage/nodes/{node_id}"),
+    )?;
     let key = Uuid::new_v4().to_string();
     let request = |access: &str| {
         state
