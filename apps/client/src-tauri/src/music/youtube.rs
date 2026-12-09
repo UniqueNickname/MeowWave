@@ -59,7 +59,10 @@ fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
             let seconds = entry.duration?;
             if !seconds.is_finite()
                 || !(1.0..=MAX_DURATION).contains(&seconds)
-                || matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming"))
+                || matches!(
+                    entry.live_status.as_deref(),
+                    Some("is_live" | "is_upcoming")
+                )
                 || !seen.insert(id.clone())
             {
                 return None;
@@ -77,9 +80,8 @@ fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
 }
 
 fn command() -> Command {
-    let mut command = Command::new(
-        std::env::var_os("MEOWWAVE_YTDLP_PATH").unwrap_or_else(|| "yt-dlp".into()),
-    );
+    let mut command =
+        Command::new(std::env::var_os("MEOWWAVE_YTDLP_PATH").unwrap_or_else(|| "yt-dlp".into()));
     command.args([
         "--ignore-config",
         "--no-plugin-dirs",

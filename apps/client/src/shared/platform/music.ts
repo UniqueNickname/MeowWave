@@ -1,5 +1,5 @@
-import { invoke } from '@tauri-apps/api/core'
 import type { AudioSnapshot } from './audio'
+import { invoke } from '@tauri-apps/api/core'
 
 export type MusicProvider = 'youtube'
 export interface ExternalTrack {

@@ -234,7 +234,8 @@ pub(super) async fn open_external(
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     use crate::music::MusicError;
 
-    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control) {
+    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
+    {
         return Err(AudioError::ExternalAudioUnavailable);
     }
     let _picker = service

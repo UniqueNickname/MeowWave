@@ -59,9 +59,15 @@ async function search() {
       <Search :size="18" aria-hidden="true" />
       {{ t('musicSearchYoutube') }}
     </UiButton>
-    <p v-if="loading" role="status">{{ t('catalogLoading') }}</p>
-    <p v-if="error" role="alert">{{ t(error) }}</p>
-    <p v-else-if="searched && !results.length" role="status">{{ t('catalogNoMatches') }}</p>
+    <p v-if="loading" role="status">
+      {{ t('catalogLoading') }}
+    </p>
+    <p v-if="error" role="alert">
+      {{ t(error) }}
+    </p>
+    <p v-else-if="searched && !results.length" role="status">
+      {{ t('catalogNoMatches') }}
+    </p>
     <template v-if="results.length">
       <label :class="$style.permission">
         <input id="external-audio-permission" v-model="authorized" type="checkbox">
