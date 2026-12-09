@@ -135,3 +135,6 @@ mod storage_policy;
 
 #[path = "admin_jobs/storage_nodes.rs"]
 mod storage_nodes;
+
+#[path = "admin_jobs/storage_queue.rs"]
+mod storage_queue;

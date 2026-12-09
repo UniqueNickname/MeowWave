@@ -1,0 +1,362 @@
+//! Server-owned queue. Claiming never implies permission to obtain a file;
+//! successful publication will require a validated asset and entitlement.
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{rejection::JsonRejection, ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+    routing::post,
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{Sqlite, Transaction};
+
+use super::{
+    admin::respond,
+    login::{local_peer, AuthFailure, AuthState},
+    now_ms,
+    storage_nodes::authenticate_node,
+};
+
+const LEASE_MS: i64 = 60_000;
+const HEARTBEAT_MS: i64 = 60_000;
+const MAX_ATTEMPTS: i64 = 6;
+
+pub(super) fn router() -> Router<Arc<AuthState>> {
+    Router::new()
+        .route("/v1/storage/jobs/claim", post(claim))
+        .route("/v1/storage/jobs/renew", post(renew))
+        .route("/v1/storage/jobs/fail", post(fail))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Resolve,
+    Audio,
+    Artwork,
+}
+
+impl Kind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Resolve => "resolve",
+            Self::Audio => "audio",
+            Self::Artwork => "artwork",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimInput {
+    generation: i64,
+    policy_revision: i64,
+    kind: Kind,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeaseInput {
+    generation: i64,
+    policy_revision: i64,
+    job_id: String,
+    fence: i64,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Job {
+    id: String,
+    recording_id: Option<String>,
+    release_id: Option<String>,
+    kind: String,
+    quality_profile: String,
+    attempt: i64,
+    fence: i64,
+    lease_until: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct Gate {
+    auto_fill_enabled: bool,
+    max_concurrent_jobs: i64,
+    revision: i64,
+}
+
+async fn gate(
+    tx: &mut Transaction<'_, Sqlite>,
+    node: &str,
+    policy_revision: i64,
+    now: i64,
+) -> Result<Gate, AuthFailure> {
+    let gate: Gate = sqlx::query_as(
+        "SELECT p.auto_fill_enabled, p.max_concurrent_jobs, p.revision
+         FROM storage_policy p CROSS JOIN storage_nodes n
+         WHERE p.singleton = 1 AND n.id = ? AND n.last_heartbeat > ?
+           AND n.disk_free_bytes > 0",
+    )
+    .bind(node)
+    .bind(now - HEARTBEAT_MS)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)?;
+    if gate.revision != policy_revision {
+        return Err(AuthFailure::SyncConflict);
+    }
+    Ok(gate)
+}
+
+async fn expire_leases(
+    tx: &mut Transaction<'_, Sqlite>,
+    now: i64,
+) -> Result<(), AuthFailure> {
+    // Recovery includes revoked nodes and replaced credentials, not just timeouts.
+    sqlx::query(
+        "UPDATE storage_jobs SET
+             status = CASE WHEN attempt >= ?1 THEN 'failed' ELSE 'retry' END,
+             next_attempt_at = ?2 + min(300000, 1000 * (1 << min(attempt, 8)))
+                               + abs(random() % 1000),
+             error_code = 'LEASE_EXPIRED',
+             node_id = NULL, lease_until = NULL, lease_generation = NULL
+         WHERE status = 'running' AND (
+             lease_until <= ?2 OR NOT EXISTS (
+                 SELECT 1 FROM storage_nodes n WHERE n.id = storage_jobs.node_id
+                 AND n.enabled = 1 AND n.revoked_at IS NULL
+                 AND n.generation = storage_jobs.lease_generation
+             )
+         )",
+    )
+    .bind(MAX_ATTEMPTS)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn claim(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<ClaimInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let node = authenticate_node(&mut tx, &headers, input.generation).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    expire_leases(&mut tx, now).await?;
+    let running: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM storage_jobs WHERE status = 'running'",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let job: Option<Job> = if running >= gate.max_concurrent_jobs {
+        None
+    } else {
+        sqlx::query_as(
+            "UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
+                 fence = fence + 1, node_id = ?1, lease_generation = ?2,
+                 lease_until = ?3, error_code = NULL
+             WHERE id = (
+                 SELECT j.id FROM storage_jobs j
+                 WHERE j.kind = ?4 AND j.status IN ('queued', 'retry')
+                   AND j.next_attempt_at <= ?5 AND j.attempt < ?6
+                   AND (?7 OR EXISTS (
+                       SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
+                       AND b.cancelled_at IS NULL
+                   ))
+                 ORDER BY j.priority DESC, j.created_at, j.id LIMIT 1
+             )
+             RETURNING id, recording_id, release_id, kind, quality_profile,
+                       attempt, fence, lease_until",
+        )
+        .bind(&node)
+        .bind(input.generation)
+        .bind(now + LEASE_MS)
+        .bind(input.kind.as_str())
+        .bind(now)
+        .bind(MAX_ATTEMPTS)
+        .bind(gate.auto_fill_enabled)
+        .fetch_optional(&mut *tx)
+        .await?
+    };
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(json!({"job": job}))))
+}
+
+fn valid_lease(job: &str, fence: i64) -> bool {
+    (1..=64).contains(&job.len())
+        && job.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && fence > 0
+}
+
+async fn renew(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<LeaseInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    if !valid_lease(&input.job_id, input.fence) {
+        return Err(AuthFailure::Validation);
+    }
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let node = authenticate_node(&mut tx, &headers, input.generation).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
+    let lease: i64 = sqlx::query_scalar(
+        "UPDATE storage_jobs SET lease_until = ?1
+         WHERE id = ?2 AND status = 'running' AND node_id = ?3
+           AND lease_generation = ?4 AND fence = ?5 AND lease_until > ?6
+           AND (?7 OR EXISTS (
+               SELECT 1 FROM storage_batches b WHERE b.id = storage_jobs.batch_id
+               AND b.cancelled_at IS NULL
+           ))
+         RETURNING lease_until",
+    )
+    .bind(now + LEASE_MS)
+    .bind(&input.job_id)
+    .bind(node)
+    .bind(input.generation)
+    .bind(input.fence)
+    .bind(now)
+    .bind(gate.auto_fill_enabled)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)?;
+    tx.commit().await?;
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"lease_until": lease})),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum FailureCode {
+    SourceUnavailable,
+    RightsUnverified,
+    InvalidMedia,
+    DiskFull,
+    Network,
+    Cancelled,
+    Internal,
+}
+
+impl FailureCode {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
+            Self::RightsUnverified => "RIGHTS_UNVERIFIED",
+            Self::InvalidMedia => "INVALID_MEDIA",
+            Self::DiskFull => "DISK_FULL",
+            Self::Network => "NETWORK",
+            Self::Cancelled => "CANCELLED",
+            Self::Internal => "INTERNAL",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FailInput {
+    generation: i64,
+    job_id: String,
+    fence: i64,
+    error_code: FailureCode,
+    retryable: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct Report {
+    node_id: String,
+    generation: i64,
+    error_code: String,
+    retryable: bool,
+    status: String,
+    next_attempt_at: i64,
+}
+
+async fn fail(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<FailInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    if !valid_lease(&input.job_id, input.fence) {
+        return Err(AuthFailure::Validation);
+    }
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let node = authenticate_node(&mut tx, &headers, input.generation).await?;
+    let code = input.error_code.as_str();
+    let prior: Option<Report> = sqlx::query_as(
+        "SELECT node_id, generation, error_code, retryable, status, next_attempt_at
+         FROM storage_job_reports WHERE job_id = ? AND fence = ?",
+    )
+    .bind(&input.job_id)
+    .bind(input.fence)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(prior) = prior {
+        if prior.node_id != node
+            || prior.generation != input.generation
+            || prior.error_code != code
+            || prior.retryable != input.retryable
+        {
+            return Err(AuthFailure::SyncConflict);
+        }
+        tx.commit().await?;
+        return Ok(respond(
+            StatusCode::OK,
+            Some(json!({"status": prior.status, "next_attempt_at": prior.next_attempt_at})),
+        ));
+    }
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let result: (String, i64) = sqlx::query_as(
+        "UPDATE storage_jobs SET
+             status = CASE WHEN ?1 AND attempt < ?2 THEN 'retry' ELSE 'failed' END,
+             next_attempt_at = ?3 + min(300000, 1000 * (1 << min(attempt, 8)))
+                               + abs(random() % 1000),
+             error_code = ?4, node_id = NULL, lease_until = NULL, lease_generation = NULL
+         WHERE id = ?5 AND status = 'running' AND node_id = ?6 AND lease_generation = ?7
+           AND fence = ?8 AND lease_until > ?3
+         RETURNING status, next_attempt_at",
+    )
+    .bind(input.retryable)
+    .bind(MAX_ATTEMPTS)
+    .bind(now)
+    .bind(code)
+    .bind(&input.job_id)
+    .bind(&node)
+    .bind(input.generation)
+    .bind(input.fence)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)?;
+    sqlx::query(
+        "INSERT INTO storage_job_reports
+         (job_id, fence, node_id, generation, error_code, retryable, status, next_attempt_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&input.job_id)
+    .bind(input.fence)
+    .bind(node)
+    .bind(input.generation)
+    .bind(code)
+    .bind(input.retryable)
+    .bind(&result.0)
+    .bind(result.1)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"status": result.0, "next_attempt_at": result.1})),
+    ))
+}

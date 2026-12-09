@@ -2546,6 +2546,99 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/claim":
+    "post":
+      "operationId": "claimStorageJob"
+      "summary": "Взять задачу Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobClaim"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageClaimResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/renew":
+    "post":
+      "operationId": "renewStorageJob"
+      "summary": "Продлить аренду задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobLease"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageRenewResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/fail":
+    "post":
+      "operationId": "failStorageJob"
+      "summary": "Сообщить об ошибке задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobFailure"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageFailureResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -4269,6 +4362,13 @@
     "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
     "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes"]}
     "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
+    "StorageJobClaim": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"kind":{"type":"string","enum":["resolve","audio","artwork"]}},"required":["generation","policy_revision","kind"]}
+    "StorageJobLease": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"}},"required":["generation","policy_revision","job_id","fence"]}
+    "StorageJobFailure": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"},"error_code":{"type":"string","enum":["SOURCE_UNAVAILABLE","RIGHTS_UNVERIFIED","INVALID_MEDIA","DISK_FULL","NETWORK","CANCELLED","INTERNAL"]},"retryable":{"type":"boolean"}},"required":["generation","job_id","fence","error_code","retryable"]}
+    "StorageLeasedJob": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"kind":{"type":"string"},"quality_profile":{"type":"string"},"attempt":{"type":"integer"},"fence":{"type":"integer"},"lease_until":{"type":"integer"}},"required":["id","recording_id","release_id","kind","quality_profile","attempt","fence","lease_until"]}
+    "StorageClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]}},"required":["job"]}
+    "StorageRenewResult": {"type":"object","additionalProperties":false,"properties":{"lease_until":{"type":"integer"}},"required":["lease_until"]}
+    "StorageFailureResult": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["retry","failed"]},"next_attempt_at":{"type":"integer"}},"required":["status","next_attempt_at"]}
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false
