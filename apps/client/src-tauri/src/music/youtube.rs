@@ -1,0 +1,258 @@
+use std::{
+    io::{Read, Seek, SeekFrom},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde::Deserialize;
+
+use super::{ExternalTrack, MusicError, MusicProvider};
+
+const RESULT_LIMIT: usize = 10;
+const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
+const MAX_DURATION: f64 = 1200.0;
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    entries: Vec<Option<Entry>>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    id: Option<String>,
+    title: Option<String>,
+    channel: Option<String>,
+    uploader: Option<String>,
+    duration: Option<f64>,
+    live_status: Option<String>,
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+fn clean_label(value: Option<String>, max: usize) -> Option<String> {
+    let value: String = value?
+        .trim()
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(max)
+        .collect();
+    (!value.trim().is_empty()).then_some(value)
+}
+
+fn parse_results(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
+    let response: SearchResponse =
+        serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(response
+        .entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.id.filter(|id| valid_id(id))?;
+            let title = clean_label(entry.title, 300)?;
+            let seconds = entry.duration?;
+            if !seconds.is_finite()
+                || !(1.0..=MAX_DURATION).contains(&seconds)
+                || matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming"))
+                || !seen.insert(id.clone())
+            {
+                return None;
+            }
+            Some(ExternalTrack {
+                provider: MusicProvider::Youtube,
+                external_id: id,
+                title,
+                channel: clean_label(entry.channel.or(entry.uploader), 128),
+                duration_ms: Some((seconds * 1000.0).round() as u64),
+            })
+        })
+        .take(RESULT_LIMIT)
+        .collect())
+}
+
+fn command() -> Command {
+    let mut command = Command::new(
+        std::env::var_os("MEOWWAVE_YTDLP_PATH").unwrap_or_else(|| "yt-dlp".into()),
+    );
+    command.args([
+        "--ignore-config",
+        "--no-plugin-dirs",
+        "--no-cache-dir",
+        "--no-progress",
+        "--no-warnings",
+        "--socket-timeout",
+        "10",
+        "--retries",
+        "1",
+        "--fragment-retries",
+        "1",
+        "--xff",
+        "never",
+    ]);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    command
+}
+
+// Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
+// reap the child on timeout, excess output, or I/O failure.
+fn run(
+    command: &mut Command,
+    timeout: Duration,
+    within_budget: impl Fn() -> bool,
+) -> Result<Vec<u8>, MusicError> {
+    let mut output = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
+    let writer = output.try_clone().map_err(|_| MusicError::ProviderFailed)?;
+    let mut child = command
+        .stdout(Stdio::from(writer))
+        .spawn()
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                MusicError::ProviderUnavailable
+            } else {
+                MusicError::ProviderFailed
+            }
+        })?;
+    let started = Instant::now();
+    loop {
+        let over_limit = output
+            .metadata()
+            .map_or(true, |metadata| metadata.len() > OUTPUT_LIMIT)
+            || !within_budget();
+        let failure = if over_limit {
+            Some(MusicError::ProviderFailed)
+        } else if started.elapsed() >= timeout {
+            Some(MusicError::ProviderTimeout)
+        } else {
+            None
+        };
+        if let Some(error) = failure {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err(MusicError::ProviderFailed),
+            Ok(None) => thread::sleep(Duration::from_millis(100)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MusicError::ProviderFailed);
+            }
+        }
+    }
+    if !within_budget() {
+        return Err(MusicError::ProviderFailed);
+    }
+    output
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let mut bytes = Vec::new();
+    output
+        .take(OUTPUT_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| MusicError::ProviderFailed)?;
+    if bytes.len() as u64 > OUTPUT_LIMIT {
+        return Err(MusicError::ProviderFailed);
+    }
+    Ok(bytes)
+}
+
+pub(super) fn search(query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
+    let mut command = command();
+    command.args([
+        "--flat-playlist",
+        "--skip-download",
+        "--dump-single-json",
+        "--playlist-end",
+        "10",
+        "--",
+        &format!("ytsearch{RESULT_LIMIT}:{query}"),
+    ]);
+    let bytes = run(&mut command, Duration::from_secs(30), || true)?;
+    parse_results(&bytes)
+}
+
+#[cfg(windows)]
+pub(super) fn prepare(id: &str) -> Result<super::PreparedAudio, MusicError> {
+    const FILE_LIMIT: u64 = 40 * 1024 * 1024;
+    if !valid_id(id) {
+        return Err(MusicError::InvalidQuery);
+    }
+    let directory = tempfile::Builder::new()
+        .prefix("meowwave-audio-")
+        .tempdir()
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let path = directory.path().join("audio.m4a");
+    let mut command = command();
+    command.args([
+        "--no-playlist",
+        "--format",
+        "bestaudio[ext=m4a][protocol=https]",
+        "--max-filesize",
+        "40M",
+        "--match-filters",
+        "duration <= 1200 & !is_live",
+        "--no-overwrites",
+        "--output",
+    ]);
+    command.arg(directory.path().join("audio.%(ext)s"));
+    command.args(["--", &format!("https://www.youtube.com/watch?v={id}")]);
+    run(&mut command, Duration::from_secs(120), || {
+        std::fs::read_dir(directory.path()).is_ok_and(|entries| {
+            entries
+                .map(|entry| entry.and_then(|entry| entry.metadata()).map(|m| m.len()))
+                .try_fold(0_u64, |sum, size| size.map(|size| sum.saturating_add(size)))
+                .is_ok_and(|size| size <= FILE_LIMIT)
+        })
+    })?;
+    let metadata = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
+    if !metadata.is_file() || !(1..=FILE_LIMIT).contains(&metadata.len()) {
+        return Err(MusicError::ProviderFailed);
+    }
+    Ok(super::PreparedAudio { path, directory })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_results_are_bounded_and_keep_provider_ids() {
+        let bytes = br#"{"entries":[
+            null,
+            {"id":"abcdefghijk","title":"A track","channel":"Artist","duration":180.5},
+            {"id":"abcdefghijk","title":"Duplicate","duration":180},
+            {"id":"bad/../../x","title":"Invalid","duration":180},
+            {"id":"ABCDEFGHIJK","title":"Live","duration":30,"live_status":"is_live"},
+            {"id":"0123456789A","title":"Too long","duration":1201},
+            {"id":"0123456789B","title":"Other","uploader":"Uploader","duration":60}
+        ]}"#;
+        let results = parse_results(bytes).unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].external_id, "abcdefghijk");
+        assert_eq!(results[0].duration_ms, Some(180_500));
+        assert_eq!(results[1].channel.as_deref(), Some("Uploader"));
+        assert!(!valid_id("--help"));
+        assert!(!valid_id("https://x.y"));
+    }
+
+    #[test]
+    fn malformed_provider_response_is_not_an_empty_success() {
+        assert!(matches!(
+            parse_results(b"not json"),
+            Err(MusicError::ProviderFailed)
+        ));
+    }
+}

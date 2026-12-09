@@ -125,6 +125,32 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'release' }, cursor: null })
   })
 
+  it('searches an external source and plays authorized audio through the native player', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'External track', channel: 'Artist', duration_ms: 120000 }
+    const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [], next_cursor: null }
+      if (command === 'search_music') return [track]
+      if (command === 'audio_open_external' || command === 'audio_control') return audio
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'external')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'external' })
+    const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play External track from YouTube"]')!
+    expect(play.disabled).toBe(true)
+    mount.querySelector<HTMLInputElement>('#external-audio-permission')!.click()
+    await nextTick()
+    play.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
+    expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title, authorized: true })
+  })
+
   it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const reports = [

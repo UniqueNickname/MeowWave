@@ -4,6 +4,7 @@ use tauri::Manager;
 mod audio;
 mod auth;
 mod lyrics;
+mod music;
 
 #[derive(Serialize)]
 struct RuntimeInfo {
@@ -47,6 +48,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             app.manage(lyrics::service::LyricsService::new()?);
+            app.manage(music::DiscoveryService::default());
             #[cfg(windows)]
             app.manage(audio::AudioService::new()?);
             Ok(())
@@ -78,6 +80,8 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_creation,
             auth::playlists::outbox::playlist_rename_conflicts,
             auth::playlists::outbox::resolve_playlist_rename,
+            music::search_music,
+            audio::audio_open_external,
             audio::audio_open,
             audio::audio_control,
             lyrics::commands::lyrics_resolve,

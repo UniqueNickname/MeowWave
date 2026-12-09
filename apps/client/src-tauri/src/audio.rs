@@ -13,6 +13,9 @@ pub(crate) use windows::AudioService;
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum AudioError {
     AudioUnavailable,
+    ExternalProviderUnavailable,
+    ExternalAudioUnavailable,
+    ExternalPermissionRequired,
     AudioFormatUnsupported,
     AudioPlaybackFailed,
     AudioProfileUnavailable,
@@ -84,5 +87,27 @@ pub(crate) async fn audio_control(
 #[tauri::command]
 pub(crate) async fn audio_control(action: Action) -> Result<AudioSnapshot, AudioError> {
     let _ = action;
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_external(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    provider: crate::music::MusicProvider,
+    external_id: String,
+    title: String,
+    authorized: bool,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    if !authorized {
+        return Err(AudioError::ExternalPermissionRequired);
+    }
+    windows::open_external(&service, &auth, provider, external_id, title).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_external() -> Result<Option<AudioSnapshot>, AudioError> {
     Err(AudioError::AudioUnavailable)
 }

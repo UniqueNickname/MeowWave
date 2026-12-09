@@ -1,6 +1,6 @@
 use std::{
     ffi::OsString,
-    os::windows::ffi::OsStringExt,
+    os::windows::ffi::{OsStrExt, OsStringExt},
     path::Path,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -43,6 +43,11 @@ enum Request {
         path: Vec<u16>,
         generation: u64,
         target: Option<Target>,
+    },
+    OpenExternal {
+        audio: crate::music::PreparedAudio,
+        title: String,
+        generation: u64,
     },
     Control(Action),
     Checkpoint,
@@ -216,6 +221,50 @@ pub(super) async fn open(
             path,
             generation,
             target: None,
+        })
+        .await
+}
+
+pub(super) async fn open_external(
+    service: &AudioService,
+    auth: &AuthClient,
+    provider: crate::music::MusicProvider,
+    external_id: String,
+    title: String,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    use crate::music::MusicError;
+
+    if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control) {
+        return Err(AudioError::ExternalAudioUnavailable);
+    }
+    let _picker = service
+        .picker
+        .try_lock()
+        .map_err(|_| AudioError::AudioUnavailable)?;
+    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+        return Err(AudioError::AudioUnavailable);
+    };
+    let profile = LocalAudioProfile::open(auth, None).await?;
+    let expected = profile.path.clone();
+    let device = profile.device;
+    drop(profile);
+
+    let audio = tauri::async_runtime::spawn_blocking(move || provider.prepare(&external_id))
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+        .map_err(|error| match error {
+            MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+            _ => AudioError::ExternalAudioUnavailable,
+        })?;
+    let profile = LocalAudioProfile::open(auth, Some(&expected)).await?;
+    if profile.device != device {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    service
+        .request(Request::OpenExternal {
+            audio,
+            title,
+            generation,
         })
         .await
 }

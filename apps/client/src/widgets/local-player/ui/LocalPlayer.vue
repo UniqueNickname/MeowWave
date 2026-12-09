@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioAction, AudioSnapshot, CatalogTrack } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, CatalogTrack, ExternalTrack } from '../../../shared/platform'
 import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LyricsPanel } from '../../../features/lyrics'
-import { controlAudio, getNativeRuntime, openAudioFile } from '../../../shared/platform'
+import { controlAudio, getNativeRuntime, openAudioFile, openExternalAudio } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -43,6 +43,9 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 function message(reason: unknown): keyof Messages {
   switch (reason) {
+    case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
+    case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
+    case 'EXTERNAL_PERMISSION_REQUIRED': return 'musicPermissionRequired'
     case 'FILE_MISSING': return 'audioFileUnavailable'
     case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
     case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
@@ -105,6 +108,10 @@ function openRecording(recording: CatalogTrack) {
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined))
 }
 
+function openExternalTrack(track: ExternalTrack, authorized: boolean) {
+  return update(() => openExternalAudio(track, authorized), () => openedTrack())
+}
+
 function openLocalFile() {
   return update(openAudioFile, () => openedTrack())
 }
@@ -113,7 +120,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, busy })
+defineExpose({ openRecording, openExternalTrack, busy })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

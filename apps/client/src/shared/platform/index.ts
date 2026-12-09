@@ -7,6 +7,7 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
+export { type ExternalTrack, type MusicProvider, searchMusic, openExternalAudio } from './music'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'

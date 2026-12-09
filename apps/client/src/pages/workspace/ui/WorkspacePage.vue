@@ -6,6 +6,7 @@ import type { WorkspaceSection } from '../model/section'
 import { House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ExternalSearchPanel } from '../../../features/discover-music'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
@@ -298,6 +299,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @enqueue="enqueue"
           @add-to-playlist="pickPlaylist"
           @toggle-like="toggleLike"
+        />
+        <ExternalSearchPanel
+          v-if="localPlayer && view.kind === 'search' && (!view.filter || view.filter === 'recording')"
+          :query="view.query" :audio-busy="player?.busy ?? false"
+          @play="(track, authorized) => player?.openExternalTrack(track, authorized)"
         />
       </template>
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">

@@ -25,6 +25,8 @@ fn main() {
             "resolve_playlist_creation",
             "playlist_rename_conflicts",
             "resolve_playlist_rename",
+            "search_music",
+            "audio_open_external",
             "audio_open",
             "audio_control",
         ]),

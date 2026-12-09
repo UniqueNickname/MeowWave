@@ -34,7 +34,20 @@ impl Engine {
                 });
                 self.track = Some(track);
             }
-            Request::Open { .. } => return Ok(None),
+            Request::OpenExternal {
+                audio,
+                title,
+                generation,
+            } if generation == self.generation => {
+                let path: Vec<u16> = audio.path.as_os_str().encode_wide().collect();
+                let mut track = Track::open(&path, self.volume)?;
+                track.title = title;
+                track._temporary_audio = Some(audio.directory);
+                track.control(Action::Play)?;
+                self.interrupt();
+                self.track = Some(track);
+            }
+            Request::Open { .. } | Request::OpenExternal { .. } => return Ok(None),
             Request::Checkpoint => {
                 if let Some((target, meter)) = &mut self.meter {
                     self.journal
@@ -130,6 +143,8 @@ struct Track {
     failed_token: i64,
     seeking: Arc<AtomicBool>,
     seek_token: i64,
+    // Dropped after the Windows player has been closed by Track::drop.
+    _temporary_audio: Option<tempfile::TempDir>,
 }
 
 impl Track {
@@ -188,6 +203,7 @@ impl Track {
             failed_token,
             seeking,
             seek_token,
+            _temporary_audio: None,
         };
         playback(track.player.SetSource(&source))?;
         Ok(track)
