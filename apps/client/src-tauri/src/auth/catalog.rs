@@ -13,6 +13,7 @@ use super::{
 
 pub(crate) mod artwork;
 pub(crate) mod external;
+mod release_pages;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
@@ -44,6 +45,8 @@ macro_rules! ranked_likes {
 pub(crate) enum CatalogView {
     Recent,
     Liked,
+    Artist { id: Uuid },
+    Release { id: Uuid },
     Search {
         query: String,
         filter: Option<CatalogFilter>,
@@ -186,7 +189,11 @@ async fn read_page(
     {
         return cached_recordings(state, session, None, false).await;
     }
-    let mut page = result?;
+    let mut page = if matches!(view, CatalogView::Artist { .. } | CatalogView::Release { .. }) {
+        release_pages::with_cache(state, session, &url, result).await?
+    } else {
+        result?
+    };
     if page
         .items
         .iter()
@@ -359,6 +366,10 @@ fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url,
     let mut url = match view {
         CatalogView::Recent => endpoint(base, "v1/catalog/recordings")?,
         CatalogView::Liked => return Err(AuthError::ValidationFailed),
+        CatalogView::Artist { id } => endpoint(base, &format!("v1/catalog/artists/{id}/releases"))?,
+        CatalogView::Release { id } => {
+            endpoint(base, &format!("v1/catalog/releases/{id}/recordings"))?
+        }
         CatalogView::Search { query, filter } => {
             let query = query.trim();
             if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -393,11 +404,25 @@ async fn fetch_page(
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let request = http.get(url.clone()).bearer_auth(access);
     match view {
-        CatalogView::Recent => {
+        CatalogView::Recent | CatalogView::Release { .. } => {
             let page: CatalogPage<Recording> =
                 send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
             Ok(CatalogPage {
                 items: page.items.into_iter().map(CatalogEntry::from).collect(),
+                next_cursor: page.next_cursor,
+                cached: false,
+                likes_pending: false,
+            })
+        }
+        CatalogView::Artist { .. } => {
+            let page: CatalogPage<Release> =
+                send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
+            Ok(CatalogPage {
+                items: page
+                    .items
+                    .into_iter()
+                    .map(|release| CatalogEntry::Release { release })
+                    .collect(),
                 next_cursor: page.next_cursor,
                 cached: false,
                 likes_pending: false,

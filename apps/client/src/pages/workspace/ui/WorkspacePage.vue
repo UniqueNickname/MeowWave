@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -154,6 +154,12 @@ function filterResults(filter?: CatalogFilter) {
   }
 }
 
+function openCatalog(destination: CatalogDestination) {
+  pendingTrack.value = undefined
+  show(destination)
+  void nextTick(() => workspaceHeading.value?.focus())
+}
+
 function home() {
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
@@ -255,7 +261,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
@@ -306,6 +312,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
+          @open-catalog="openCatalog"
           @more="load"
           @enqueue="enqueue"
           @add-to-playlist="pickPlaylist"

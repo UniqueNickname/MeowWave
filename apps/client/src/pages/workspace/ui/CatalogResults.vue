@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
 import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,7 +23,7 @@ const props = defineProps<{
   audioBusy: boolean
   searchRevision: number
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: [] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -32,6 +32,7 @@ const showExternal = computed(() => Boolean(externalQuery.value && props.view.ki
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
+  if (props.view.kind === 'release') return props.items
   const seen = new Set<string>()
   const entries: CatalogEntry[] = []
   for (const item of props.items) {
@@ -60,7 +61,7 @@ const filters = [
 </script>
 
 <template>
-  <section :class="$style.catalog" :aria-label="t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
+  <section :class="$style.catalog" :aria-label="'title' in view ? view.title : t(view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'catalogRecent')" :aria-busy="loading">
     <div v-if="view.kind === 'search'" :class="$style.filters" role="group" :aria-label="t('catalogFilter')">
       <UiButton
         v-for="filter in filters"
@@ -84,8 +85,14 @@ const filters = [
       {{ t('likesPending') }}
     </p>
     <ul v-if="mergedItems.length">
-      <li v-for="item in mergedItems" :key="item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
-        <CatalogRow :entry="item" />
+      <li v-for="(item, index) in mergedItems" :key="view.kind === 'release' ? index : item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
+        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })" />
+        <UiButton
+          v-if="item.kind === 'artist' || item.kind === 'release'" variant="ghost"
+          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title })"
+        >
+          {{ t(item.kind === 'artist' ? 'catalogArtist' : 'catalogRelease') }}
+        </UiButton>
         <small v-if="item.kind === 'recording' && matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
         <UiButton
           v-if="sourcePlayback && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"

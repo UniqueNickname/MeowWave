@@ -8,7 +8,8 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 }
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
-export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter }
+export type CatalogDestination = { kind: 'artist' | 'release'; id: string; title: string }
+export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
@@ -23,7 +24,8 @@ interface CatalogPage {
 }
 
 export function readCatalogPage(view: CatalogView, cursor: string | null): Promise<CatalogPage> {
-  return invoke('catalog_page', { view, cursor })
+  const request = 'id' in view ? { kind: view.kind, id: view.id } : view
+  return invoke('catalog_page', { view: request, cursor })
 }
 
 export function readCatalogArtwork(kind: 'recording' | 'release', id: string): Promise<string | null> {

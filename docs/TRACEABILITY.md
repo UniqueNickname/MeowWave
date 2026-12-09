@@ -70,3 +70,5 @@
 Прежние строки об inference на сервере описывают старую схему; целевое исполнение заменено ADR-27, новые тесты пока не реализованы.
 
 Первый серверный срез META-01…ART-01: `apps/server/src/metadata.rs`, `metadata/resolver.rs`, `catalog/release_import.rs`, `catalog/artwork.rs`; тесты fixtures и миграции 0046…0048. Статус реализации частичный; внешняя сеть и UI ещё не подтверждены.
+
+UI-01/LIB-01 (частично, AC-22/23): `CatalogResults`, `CatalogRow`, `auth/catalog/release_pages.rs` — навигация, пагинация, read-through cache; тест маршрутов. Полный AC-22/23 не закрыт; AC-28 не изменён.

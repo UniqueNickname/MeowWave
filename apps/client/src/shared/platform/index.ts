@@ -6,7 +6,7 @@ export {
   type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
-export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
+export { type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'

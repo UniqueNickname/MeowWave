@@ -296,3 +296,26 @@ fn accepts_mixed_search_results_with_releases() {
         .query_pairs()
         .any(|(key, value)| key == "kind" && value == "release"));
 }
+
+#[test]
+fn opens_release_and_artist_pages_with_scoped_pagination() {
+    let base = Url::parse("https://server.example.test/library/").unwrap();
+    let id = Uuid::new_v4();
+    let artist = page_url(&base, &CatalogView::Artist { id }, Some("next&limit=250")).unwrap();
+    assert_eq!(
+        artist.path(),
+        format!("/library/v1/catalog/artists/{id}/releases")
+    );
+    assert_eq!(
+        artist.query_pairs().collect::<Vec<_>>(),
+        [
+            ("limit".into(), "10".into()),
+            ("cursor".into(), "next&limit=250".into())
+        ]
+    );
+    let release = page_url(&base, &CatalogView::Release { id }, None).unwrap();
+    assert_eq!(
+        release.path(),
+        format!("/library/v1/catalog/releases/{id}/recordings")
+    );
+}
