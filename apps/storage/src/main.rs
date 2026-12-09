@@ -12,7 +12,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut storage = Storage::open(Path::new(root), budget.parse()?, reserve.parse()?).await?;
     match (command.as_str(), rest) {
         ("check", []) => {
-            println!("Storage node {}: local inventory checked", storage.node_id());
+            println!(
+                "Storage node {}: local inventory checked",
+                storage.node_id()
+            );
         }
         ("pair", [server]) => {
             let token = Zeroizing::new(rpassword::prompt_password("Pairing token: ")?);

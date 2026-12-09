@@ -145,6 +145,7 @@ impl Storage {
         let client = client()?;
         let mut delay = Duration::from_secs(1);
         let mut online = false;
+        let mut policy_revision = None;
         loop {
             let heartbeat = async {
                 let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
@@ -160,7 +161,10 @@ impl Storage {
                     .send()
                     .await
                     .map_err(|_| "Server heartbeat failed")?;
-                if matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+                if matches!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+                ) {
                     return Ok(None);
                 }
                 if !response.status().is_success() {
@@ -183,7 +187,11 @@ impl Storage {
                 }
             };
             let wait = match result {
-                Ok(Some(_policy)) => {
+                Ok(Some(policy)) => {
+                    if policy_revision != Some(policy.revision) {
+                        println!("Storage auto-fill policy: {}", policy.auto_fill_enabled);
+                        policy_revision = Some(policy.revision);
+                    }
                     if !online {
                         println!("Storage node connected");
                     }
