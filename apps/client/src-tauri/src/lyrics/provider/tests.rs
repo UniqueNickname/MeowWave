@@ -19,7 +19,6 @@ fn provider(
             supports_lrc,
             search_by_metadata: search_metadata,
             search_by_external_id: search_external,
-            version_kind: None,
         },
         cache_policy: cache,
         license,
