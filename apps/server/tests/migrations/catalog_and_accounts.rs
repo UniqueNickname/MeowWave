@@ -219,9 +219,10 @@ async fn soundcloud_migration_preserves_existing_catalog_and_likes() {
     database.close().await;
 
     let database = open_database(&path).await.unwrap();
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recording_sources WHERE recording_id = 'track'")
-        .fetch_one(&database)
-        .await
-        .unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM recording_sources WHERE recording_id = 'track'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(count, 2);
 }
