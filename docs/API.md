@@ -78,7 +78,7 @@
 | `POST /v1/admin/users` | admin | Создать аккаунт | `AdminUserInput` → 201 `InitialCredentials` |
 | `PATCH /v1/admin/users/{user_id}` | admin | Блокировка или смена роли | `AdminUserUpdate` → 200 `User` |
 | `POST /v1/admin/users/{user_id}/delete-preview` | admin | План удаления на 5 минут; счётчики персональных строк | — → 200 `AdminUserDeletePreview` |
-| `POST /v1/admin/users/{user_id}/delete-validate` | admin | Подтвердить фразу из preview | `AdminUserDeleteConfirmation` → 204 |
+| `POST /v1/admin/users/{user_id}/delete-validate` | admin | Подтвердить фразу из preview и текущий пароль администратора | `AdminUserDeleteConfirmation` → 204 |
 | `DELETE /v1/admin/users/{user_id}` | admin | Удалить аккаунт после validate, отозвать токены, сохранить журнал и аудит | — → 204 |
 | `POST /v1/admin/users/{user_id}/password-reset` | admin | Сброс и отзыв действующих сессий | — → 200 `InitialCredentials` |
 | `GET /v1/admin/users/{user_id}/devices` | admin | Устройства пользователя | — → 200 `Device` (страница) |

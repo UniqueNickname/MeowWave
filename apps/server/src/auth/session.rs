@@ -17,7 +17,7 @@ use super::{
 
 #[derive(sqlx::FromRow)]
 pub(super) struct Session {
-    session_id: String,
+    pub(super) session_id: String,
     pub(super) device_id: String,
     #[sqlx(flatten)]
     pub(super) user: User,

@@ -1,6 +1,10 @@
 //! Administrative account deletion: preview, explicit validation and commit.
 use std::{net::SocketAddr, sync::Arc};
 
+use argon2::{
+    password_hash::{phc::PasswordHash, PasswordVerifier},
+    Argon2,
+};
 use axum::{
     extract::{
         rejection::{JsonRejection, PathRejection},
@@ -14,12 +18,15 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{Sqlite, Transaction};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use super::{
-    admin::{audit, digest_of, replay_guard, require_admin, respond, save_receipt},
+    admin::{audit, digest_of, replay_guard, respond, save_receipt},
     idempotency_key,
     login::{iso_time, local_peer, AuthFailure, AuthState},
-    now_ms, User,
+    now_ms,
+    session::{authenticate, Session},
+    valid_password, User,
 };
 
 const PLAN_TTL_MS: i64 = 5 * 60 * 1000;
@@ -30,6 +37,8 @@ struct Plan {
     target_version: i64,
     expires_at: i64,
     validated_at: Option<i64>,
+    validated_actor_version: Option<i64>,
+    validated_session_id: Option<String>,
     counts: String,
 }
 
@@ -37,6 +46,25 @@ struct Plan {
 #[serde(deny_unknown_fields)]
 pub(super) struct Confirmation {
     confirmation: String,
+    password: String,
+}
+
+async fn admin_session(
+    transaction: &mut Transaction<'_, Sqlite>,
+    headers: &HeaderMap,
+) -> Result<Session, AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(&mut **transaction, headers, now).await?;
+    if session.user.role != "admin" || session.user.status != "active" {
+        return Err(AuthFailure::Forbidden);
+    }
+    Ok(session)
+}
+
+fn validated(plan: &Plan, session: &Session) -> bool {
+    plan.validated_at.is_some()
+        && plan.validated_actor_version == Some(session.user.version)
+        && plan.validated_session_id.as_deref() == Some(session.session_id.as_str())
 }
 
 async fn target(
@@ -77,7 +105,7 @@ async fn load_plan(
     request_id: &str,
 ) -> Result<Option<Plan>, AuthFailure> {
     Ok(sqlx::query_as(
-        "SELECT target_id, target_version, expires_at, validated_at, counts
+        "SELECT target_id, target_version, expires_at, validated_at, validated_actor_version, validated_session_id, counts
          FROM account_deletion_plans WHERE actor_id = ? AND device_id = ? AND request_id = ?",
     )
     .bind(actor)
@@ -140,7 +168,8 @@ pub(super) async fn preview(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let (actor, device) = require_admin(&mut *transaction, &headers).await?;
+    let session = admin_session(&mut transaction, &headers).await?;
+    let (actor, device) = (session.user.id.clone(), session.device_id.clone());
     let request_id = request_key(&headers)?;
     let Path(user_id) = path.map_err(|_| AuthFailure::Validation)?;
     let user_id = user_id.to_string();
@@ -176,7 +205,7 @@ pub(super) async fn preview(
                 "INSERT INTO account_deletion_plans
                  (actor_id, device_id, request_id, target_id, target_version, expires_at, counts)
                  VALUES (?, ?, ?, ?, ?, ?, ?)
-                 RETURNING target_id, target_version, expires_at, validated_at, counts",
+                 RETURNING target_id, target_version, expires_at, validated_at, validated_actor_version, validated_session_id, counts",
             )
             .bind(&actor)
             .bind(&device)
@@ -197,7 +226,7 @@ pub(super) async fn preview(
         "expires_at": iso_time(plan.expires_at)?,
         "confirmation": confirmation(&user_id),
         "counts": counts,
-        "validated": plan.validated_at.is_some(),
+        "validated": validated(&plan, &session),
     });
     transaction.commit().await?;
     Ok(respond(StatusCode::OK, Some(body)))
@@ -210,12 +239,14 @@ pub(super) async fn validate(
     path: Result<Path<Uuid>, PathRejection>,
     input: Result<Json<Confirmation>, JsonRejection>,
 ) -> Result<Response, AuthFailure> {
-    local_peer(source)?;
-    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let (actor, device) = require_admin(&mut *transaction, &headers).await?;
+    let source = local_peer(source)?;
+    let mut transaction = state.database.begin().await?;
+    let session = admin_session(&mut transaction, &headers).await?;
+    let (actor, device) = (session.user.id.clone(), session.device_id.clone());
     let request_id = request_key(&headers)?;
     let Path(user_id) = path.map_err(|_| AuthFailure::Validation)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let password = Zeroizing::new(input.password);
     let user_id = user_id.to_string();
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let user = target(&mut transaction, &user_id).await?;
@@ -223,14 +254,53 @@ pub(super) async fn validate(
         .await?
         .ok_or(AuthFailure::DeletePlanNotFound)?;
     check_plan(&plan, &user, now)?;
-    if input.confirmation != confirmation(&user_id) {
+    if input.confirmation != confirmation(&user_id) || !valid_password(&password) {
         return Err(AuthFailure::Validation);
     }
+    let (username_key, hash): (String, String) =
+        sqlx::query_as("SELECT username_key, password_hash FROM users WHERE id = ?")
+            .bind(&actor)
+            .fetch_one(&mut *transaction)
+            .await?;
+    transaction.commit().await?;
+
+    // Use the login throttling and Argon2 concurrency limit. Never hold a
+    // SQLite write lock while verifying a password.
+    state.record_attempt(source, &username_key)?;
+    let permit = state.reserve_password_check()?;
+    let verified = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        PasswordHash::new(&hash).is_ok_and(|hash| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &hash)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| AuthFailure::Unavailable)?;
+    if !verified {
+        return Err(AuthFailure::Credentials);
+    }
+
+    let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let current = admin_session(&mut transaction, &headers).await?;
+    if current.session_id != session.session_id || current.user.version != session.user.version {
+        return Err(AuthFailure::Expired);
+    }
+    let user = target(&mut transaction, &user_id).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let plan = load_plan(&mut transaction, &actor, &device, &request_id)
+        .await?
+        .ok_or(AuthFailure::DeletePlanNotFound)?;
+    check_plan(&plan, &user, now)?;
     sqlx::query(
-        "UPDATE account_deletion_plans SET validated_at = COALESCE(validated_at, ?)
+        "UPDATE account_deletion_plans
+         SET validated_at = ?, validated_actor_version = ?, validated_session_id = ?
          WHERE actor_id = ? AND device_id = ? AND request_id = ?",
     )
     .bind(now)
+    .bind(current.user.version)
+    .bind(&current.session_id)
     .bind(&actor)
     .bind(&device)
     .bind(&request_id)
@@ -248,7 +318,8 @@ pub(super) async fn commit(
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let (actor, device) = require_admin(&mut *transaction, &headers).await?;
+    let session = admin_session(&mut transaction, &headers).await?;
+    let (actor, device) = (session.user.id.clone(), session.device_id.clone());
     let request_id = request_key(&headers)?;
     let Path(user_id) = path.map_err(|_| AuthFailure::Validation)?;
     let user_id = user_id.to_string();
@@ -277,7 +348,7 @@ pub(super) async fn commit(
         .await?
         .ok_or(AuthFailure::DeletePlanNotFound)?;
     check_plan(&plan, &user, now)?;
-    if plan.validated_at.is_none() {
+    if !validated(&plan, &session) {
         return Err(AuthFailure::DeletePlanNotValidated);
     }
 

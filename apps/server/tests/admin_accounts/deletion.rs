@@ -18,7 +18,7 @@ async fn validate_plan(router: &Router, path: &str, token: &str, key: Uuid, phra
         &format!("{path}/delete-validate"),
         token,
         key,
-        Some(&json!({"confirmation": phrase})),
+        Some(&json!({"confirmation": phrase, "password": PASSWORD})),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{error}");
@@ -100,7 +100,7 @@ async fn admin_deletes_accounts_with_rollback_and_re_deletion() {
         (
             Method::POST,
             validate_path.as_str(),
-            Some(json!({"confirmation": format!("DELETE {guest_id}")})),
+            Some(json!({"confirmation": format!("DELETE {guest_id}"), "password": PASSWORD})),
         ),
         (Method::DELETE, path.as_str(), None),
     ] {
@@ -153,11 +153,28 @@ async fn admin_deletes_accounts_with_rollback_and_re_deletion() {
         &validate_path,
         owner_token,
         key,
-        Some(&json!({"confirmation": "wrong phrase"})),
+        Some(&json!({"confirmation": "wrong phrase", "password": PASSWORD})),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(error["code"], "VALIDATION_FAILED");
+    let (status, error) = deletion_request(
+        &router,
+        Method::POST,
+        &validate_path,
+        owner_token,
+        key,
+        Some(&json!({"confirmation": preview["confirmation"], "password": "incorrect password"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(error["code"], "AUTH_INVALID_CREDENTIALS");
+    assert_eq!(
+        deletion_request(&router, Method::DELETE, &path, owner_token, key, None)
+            .await
+            .1["code"],
+        "ACCOUNT_DELETE_PLAN_NOT_VALIDATED"
+    );
     validate_plan(&router, &path, owner_token, key, &preview["confirmation"]).await;
 
     // Force a failure late in the transaction, after journal insertion and
@@ -373,7 +390,7 @@ async fn account_delete_plan_is_scoped_and_expires() {
         &format!("{path}/delete-validate"),
         second_token,
         key,
-        Some(&json!({"confirmation": preview["confirmation"]})),
+        Some(&json!({"confirmation": preview["confirmation"], "password": PASSWORD})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -390,7 +407,7 @@ async fn account_delete_plan_is_scoped_and_expires() {
         &format!("{path}/delete-validate"),
         owner_token,
         key,
-        Some(&json!({"confirmation": preview["confirmation"]})),
+        Some(&json!({"confirmation": preview["confirmation"], "password": PASSWORD})),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -417,4 +434,35 @@ async fn account_delete_plan_is_scoped_and_expires() {
         deletion_request(&router, Method::DELETE, &path, owner_token, key, None).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["code"], "SYNC_CONFLICT");
+}
+
+#[tokio::test]
+async fn validation_does_not_survive_new_session_on_same_device() {
+    let directory = tempfile::tempdir().unwrap();
+    let (_, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let (_, guest) = create(&router, token, "Guest", "user").await;
+    let path = format!("/v1/admin/users/{}", guest["user"]["id"].as_str().unwrap());
+    let key = Uuid::new_v4();
+    let (status, preview) = deletion_request(
+        &router,
+        Method::POST,
+        &format!("{path}/delete-preview"),
+        token,
+        key,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_plan(&router, &path, token, key, &preview["confirmation"]).await;
+
+    let (status, next) = login(&router, "Владелец", PASSWORD, device).await;
+    assert_eq!(status, StatusCode::OK);
+    let token = next["access_token"].as_str().unwrap();
+    let (status, error) =
+        deletion_request(&router, Method::DELETE, &path, token, key, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "ACCOUNT_DELETE_PLAN_NOT_VALIDATED");
 }

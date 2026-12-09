@@ -1829,7 +1829,7 @@
     "post":
       "operationId": "validateAdminUserDeletion"
       "summary": "Подтвердить план удаления аккаунта"
-      "description": "Требуется роль admin. Введи фразу из preview и используй тот же Idempotency-Key."
+      "description": "Требуется роль admin. Введи фразу из preview и текущий пароль администратора. Используй тот же Idempotency-Key; подтверждение привязано к текущей сессии и версии администратора."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
       "requestBody":
@@ -2838,7 +2838,11 @@
       "properties":
         "confirmation":
           "type": "string"
-      "required": ["confirmation"]
+        "password":
+          "type": "string"
+          "format": "password"
+          "writeOnly": true
+      "required": ["confirmation", "password"]
     "InitialCredentials":
       "type": "object"
       "additionalProperties": false

@@ -60,7 +60,9 @@ jobs:
       - working-directory: packages/api-client
         run: npm ci
       - working-directory: packages/api-client
-        run: npm run check
+        run: npm run generate
+      - working-directory: packages/api-client
+        run: git diff --exit-code -- schema.d.ts
 
   client-lint:
     runs-on: windows-2025
