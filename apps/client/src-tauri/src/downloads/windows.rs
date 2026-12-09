@@ -19,6 +19,7 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct DownloadService {
     active: Mutex<Option<Arc<Job>>>,
+    maintenance: tokio::sync::Mutex<()>,
 }
 
 struct Job {
@@ -80,7 +81,15 @@ async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
 }
 
 impl DownloadService {
+    pub(crate) fn maintenance_guard(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        self.maintenance.try_lock().ok()
+    }
+
     pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
+        let _lease = self
+            .maintenance
+            .try_lock()
+            .map_err(|_| AudioError::DownloadBusy)?;
         let scope = scope(auth).await?;
         let job = Arc::new(Job {
             scope,

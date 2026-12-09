@@ -52,7 +52,23 @@ pub fn run() {
             app.manage(music::DiscoveryService::default());
             app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
-            app.manage(audio::AudioService::new()?);
+            {
+                app.manage(audio::AudioService::new()?);
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let audio = handle.state::<audio::AudioService>();
+                        let auth = handle.state::<auth::AuthClient>();
+                        let downloads = handle.state::<downloads::DownloadService>();
+                        if let Some(_lease) = downloads.maintenance_guard() {
+                            let _ = audio.maintain(&auth).await;
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

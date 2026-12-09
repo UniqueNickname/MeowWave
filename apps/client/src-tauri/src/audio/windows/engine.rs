@@ -134,6 +134,10 @@ impl Engine {
         }
     }
 
+    pub(super) fn loaded_path(&self) -> Option<Vec<u16>> {
+        self.track.as_ref().map(|track| track.path.clone())
+    }
+
     pub(super) fn snapshot(&self) -> Result<AudioSnapshot, AudioError> {
         match &self.track {
             Some(track) => track.snapshot(self.volume),
@@ -161,6 +165,7 @@ enum TrackEvent {
 
 struct Track {
     title: String,
+    path: Vec<u16>,
     player: MediaPlayer,
     event: Arc<AtomicU8>,
     ended_token: i64,
@@ -221,6 +226,7 @@ impl Track {
         ))?;
         let track = Self {
             title: file_name.to_string_lossy().into_owned(),
+            path: path.to_vec(),
             player,
             event,
             ended_token,

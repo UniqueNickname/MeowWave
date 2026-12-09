@@ -99,6 +99,7 @@ impl LocalAudioProfile<'_> {
         let id = Uuid::parse_str(&asset.asset_id)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let path = self.managed_directory()?.join(format!("{id}.m4a"));
+        super::retention::restore_if_needed(&path, id);
         let check_path = path.clone();
         let checked = tauri::async_runtime::spawn_blocking(move || digest(&check_path))
             .await

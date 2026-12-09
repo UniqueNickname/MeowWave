@@ -68,6 +68,7 @@ enum Request {
 enum Reply {
     Snapshot(Option<AudioSnapshot>),
     Generation(u64),
+    LoadedPath(Option<Vec<u16>>),
 }
 
 struct Job {
@@ -78,6 +79,7 @@ struct Job {
 enum JobRequest {
     Audio(Request),
     BeginPick,
+    LoadedPath,
 }
 
 pub(crate) struct AudioService {
@@ -124,6 +126,7 @@ impl AudioService {
                                 engine.handle(request).map(Reply::Snapshot)
                             }
                             JobRequest::BeginPick => Ok(Reply::Generation(engine.generation)),
+                            JobRequest::LoadedPath => Ok(Reply::LoadedPath(engine.loaded_path())),
                         };
                         engine.journal.flush().await;
                         let _ = reply.send(result);
@@ -151,7 +154,7 @@ impl AudioService {
     async fn request(&self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
         match self.call(JobRequest::Audio(request)).await? {
             Reply::Snapshot(snapshot) => Ok(snapshot),
-            Reply::Generation(_) => Err(AudioError::AudioUnavailable),
+            Reply::Generation(_) | Reply::LoadedPath(_) => Err(AudioError::AudioUnavailable),
         }
     }
 
@@ -457,4 +460,5 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 mod tests;
 
 mod engine;
+mod maintenance;
 use engine::Engine;
