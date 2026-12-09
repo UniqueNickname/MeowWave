@@ -128,9 +128,14 @@ pub(super) async fn create(
                 after: head,
             },
             release_context(
-                pull_context(&account.user_id, query.include_likes, query.include_availability),
+                pull_context(
+                    &account.user_id,
+                    query.include_likes,
+                    query.include_availability,
+                ),
                 query.include_releases,
-            ).as_bytes(),
+            )
+            .as_bytes(),
         )?,
         epoch,
         watermark: head,
@@ -305,11 +310,14 @@ async fn collect(
         append("catalog", "recording_redirect", id, version, payload(&serde_json::json!({"recording_id":target}))?)?;
     }
     if query.include_releases {
-        let releases: Vec<(String,i64)> = sqlx::query_as("SELECT id,revision FROM releases ORDER BY id LIMIT ?")
-            .bind(limit).fetch_all(&mut *database).await?;
-        for (id,version) in releases {
+        let releases: Vec<(String, i64)> =
+            sqlx::query_as("SELECT id,revision FROM releases ORDER BY id LIMIT ?")
+                .bind(limit)
+                .fetch_all(&mut *database)
+                .await?;
+        for (id, version) in releases {
             let body = crate::catalog::release_sync::payload(database, &id).await?;
-            append("catalog","release",id,version,body)?;
+            append("catalog", "release", id, version, body)?;
         }
     }
     let mut select = QueryBuilder::new(SELECT_PLAYLIST);
