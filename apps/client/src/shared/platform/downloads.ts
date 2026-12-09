@@ -36,3 +36,17 @@ export function readDownloads(): Promise<DownloadItem[]> {
 export function openManagedAudio(recordingId: string): Promise<AudioSnapshot | null> {
   return invoke('audio_open_managed', { recordingId })
 }
+
+export interface AutoDownloadPolicy {
+  enabled: boolean
+  max_managed_bytes: number
+  reserve_free_bytes: number
+}
+
+export function readAutoDownloadPolicy(): Promise<AutoDownloadPolicy> {
+  return invoke('auto_download_policy')
+}
+
+export function setAutoDownloadPolicy(policy: AutoDownloadPolicy): Promise<AutoDownloadPolicy> {
+  return invoke('set_auto_download_policy', { policy })
+}

@@ -148,3 +148,42 @@ pub(crate) async fn request_external_action(
         Err(AuthError::ServiceUnavailable)
     }
 }
+
+#[derive(Deserialize, Serialize)]
+#[cfg_attr(windows, derive(sqlx::FromRow))]
+pub(crate) struct AutoDownloadPolicy {
+    pub(crate) enabled: bool,
+    pub(crate) max_managed_bytes: i64,
+    pub(crate) reserve_free_bytes: i64,
+}
+
+#[tauri::command]
+pub(crate) async fn auto_download_policy(
+    auth: State<'_, AuthClient>,
+) -> Result<AutoDownloadPolicy, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::read(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = auth;
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn set_auto_download_policy(
+    auth: State<'_, AuthClient>,
+    policy: AutoDownloadPolicy,
+) -> Result<AutoDownloadPolicy, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::write(&auth, policy).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, policy);
+        Err(AudioError::AudioUnavailable)
+    }
+}

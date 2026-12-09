@@ -50,6 +50,7 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
   void playlists.load(true)
+  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) show(view.value)
 })
 
 function refreshPlaylist(playlist: Playlist) {

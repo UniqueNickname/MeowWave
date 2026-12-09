@@ -125,8 +125,12 @@ impl DownloadService {
         }
         if automatic {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
-            if profile.device != scope.device || !profile.auto_download_allowed(recording).await? {
-                return Err(AudioError::DownloadCanceled);
+            if profile.device != scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            // A transient budget or policy restriction is not a user cancellation.
+            if !profile.auto_download_allowed(recording).await? {
+                return Err(AudioError::AudioUnavailable);
             }
         }
         let job = Arc::new(Job {
