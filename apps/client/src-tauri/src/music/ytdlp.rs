@@ -38,10 +38,7 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
     (!value.trim().is_empty()).then_some(value)
 }
 
-fn parse_results(
-    provider: MusicProvider,
-    bytes: &[u8],
-) -> Result<Vec<ExternalTrack>, MusicError> {
+fn parse_results(provider: MusicProvider, bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
     let response: SearchResponse =
         serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
     let mut seen = std::collections::HashSet::new();

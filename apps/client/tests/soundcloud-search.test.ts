@@ -5,7 +5,7 @@ import { enter, mount, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-describe('SoundCloud native discovery', () => {
+describe('soundcloud native discovery', () => {
   it('keeps provider namespaces distinct and plays using the common native player', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const track = { provider: 'soundcloud', external_id: '12345678901', title: 'Cloud track', channel: 'Artist', duration_ms: 90000 }

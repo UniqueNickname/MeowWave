@@ -267,7 +267,9 @@ async fn external_source_identity_survives_repeated_publication() {
     assert_eq!(matches["items"][0]["recording"], cloud_track);
     cloud["source"]["external_key"] = json!("0123");
     assert_eq!(
-        propose(&router, Some(token), Uuid::new_v4(), &cloud).await.0,
+        propose(&router, Some(token), Uuid::new_v4(), &cloud)
+            .await
+            .0,
         StatusCode::BAD_REQUEST
     );
 }
