@@ -95,6 +95,8 @@ pub(super) async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result
          FROM candidates c JOIN cached_entities r ON r.kind='recording' AND r.entity_id=c.recording
          JOIN playlist_cards p ON p.entity_id=c.playlist
          WHERE json_extract(p.payload,'$.creation_status') IS NULL
+           AND NOT EXISTS (SELECT 1 FROM cached_entities d
+                           WHERE d.kind='recording_redirect' AND d.entity_id=c.recording)
          ORDER BY c.op LIMIT 1",
     )
     .bind(device.to_string())
@@ -121,4 +123,98 @@ pub(super) async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result
             .map_err(storage_error)?;
     }
     tx.commit().await.map_err(storage_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_playlist_replay_waits_for_canonical_and_survives_restart() {
+        tauri::async_runtime::block_on(async {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("profile.sqlite");
+            let mut db = open_database(&path).await.unwrap();
+            let [device, other, playlist, op, provisional, canonical] =
+                std::array::from_fn(|_| Uuid::new_v4());
+            sqlx::query("INSERT INTO cached_entities VALUES ('playlist',?,1,?)")
+                .bind(playlist.to_string())
+                .bind(json!({"id":playlist,"title":"Mix","revision":1,"item_count":0}).to_string())
+                .execute(&mut db)
+                .await
+                .unwrap();
+            insert(
+                &mut db,
+                device,
+                MusicProvider::Youtube,
+                "abcdefghijk",
+                "Track",
+                Some(1000),
+            )
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO external_playlist_intents
+                 (operation_id,device_id,provider,external_key,playlist_id)
+                 VALUES (?,?,'youtube','abcdefghijk',?)",
+            )
+            .bind(op.to_string())
+            .bind(device.to_string())
+            .bind(playlist.to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+            reconcile(&mut db, device).await.unwrap();
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
+                    .fetch_one(&mut db)
+                    .await
+                    .unwrap(),
+                0
+            );
+            sqlx::query("UPDATE provider_observations SET recording_id=?")
+                .bind(provisional.to_string())
+                .execute(&mut db)
+                .await
+                .unwrap();
+            for (kind, id, body) in [
+                (
+                    "recording_redirect",
+                    provisional,
+                    json!({"recording_id":canonical}),
+                ),
+                ("recording", canonical, json!({"id":canonical})),
+            ] {
+                sqlx::query("INSERT INTO cached_entities VALUES (?,?,1,?)")
+                    .bind(kind)
+                    .bind(id.to_string())
+                    .bind(body.to_string())
+                    .execute(&mut db)
+                    .await
+                    .unwrap();
+            }
+            db.close().await.unwrap();
+            let mut db = open_database(&path).await.unwrap();
+            reconcile(&mut db, other).await.unwrap();
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
+                    .fetch_one(&mut db)
+                    .await
+                    .unwrap(),
+                0
+            );
+            reconcile(&mut db, device).await.unwrap();
+            reconcile(&mut db, device).await.unwrap();
+            let rows: Vec<(String, String, String)> = sqlx::query_as(
+                "SELECT op_id, entity_id, json_extract(payload,'$.recording_id') FROM outbox",
+            )
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+            assert_eq!(
+                rows,
+                [(op.to_string(), playlist.to_string(), canonical.to_string())]
+            );
+        });
+    }
 }

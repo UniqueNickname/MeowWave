@@ -352,7 +352,7 @@ pub(super) async fn list_release_recordings(
             track.disc = Some(row.disc);
             track.position = Some(row.position);
             track.track_number = row.track_number;
-            Ok(track)
+            Ok::<_, AuthFailure>(track)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let next_cursor = if has_more {

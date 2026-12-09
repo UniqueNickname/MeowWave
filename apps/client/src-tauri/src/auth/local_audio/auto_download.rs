@@ -224,6 +224,16 @@ mod tests {
                     .await
                     .unwrap();
             assert_eq!(rows.len(), 2);
+            let foreign_path = root.path().join("foreign.sqlite");
+            let mut foreign = open_database(&foreign_path).await.unwrap();
+            reconcile(&mut foreign, Uuid::new_v4()).await.unwrap();
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM auto_download_intents")
+                    .fetch_one(&mut foreign)
+                    .await
+                    .unwrap(),
+                0
+            );
             assert!(rows.iter().all(|row| row.1 == canonical.to_string()));
             sqlx::query(
                 "UPDATE cached_entities SET payload = '{\"active\":false}' WHERE kind = 'like'",

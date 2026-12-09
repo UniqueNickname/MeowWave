@@ -61,3 +61,12 @@ META-01: адаптер/кэш и HTTP search; META-02: conservative match libra
 META-00: серверные upgrade fixtures и клиентские Rust tests прошли на CI 48291176966; отдельный rustfmt failure устранён. META-02: автоматическая очередь кандидатов после публикации источника; результаты review не изменяют канон без identity. META-03: album credits, полный импорт и recording sync; offline release projection ещё LIB-01. ART-01: native client cache, ETag, placeholder; оригиналы только после Storage. Проверка CI нового кода ещё не завершена; не закрывать весь блок без проверки. UI-01/LIB-02 остаются отдельными задачами.
 
 META-03: добавлена opt-in секция `include_releases` для snapshot/pull с ReleaseProjection и позициями треков, версионированным курсором, совместимостью старых клиентов; клиентское применение секции в LIB-01. ART-01: клиентский cache/placeholder реализованы, полноразмерное хранение после Storage. Не считать проверки успешными до CI.
+
+
+### Блок 2: клиентский каталог и синхронизация
+
+- UI-01: инкрементальные canonical/source candidates, отдельные MusicBrainz metadata candidates с фильтрами recording/artist/release, импорт релиза по MBID, точный source lookup без слияния по названию; клиентские миниатюры и placeholder. MusicBrainz artist/release search возвращает записи и связанные кредиты/релизы, а не полную внешнюю дискографию.
+- LIB-01: online/offline release projections, треклист с disc/position/number, локальная дискография, save_album на уровне release group через outbox и личную медиатеку.
+- LIB-02: source observation, durable like/download/playlist intents, provisional listening journal до canonical ID, повтор операций по стабильному ID, защита retention при ожидающих личных изменениях.
+- DL-SYNC-01: Windows durable per-device reconcile, сохранение готовых файлов без повторной загрузки, настройки enabled/budget/reserve; временная нехватка места не трактуется как отмена. Android runtime и сквозной AC-28 остаются за OQ-01 и этапом 5; claim/analysis — отдельный блок.
+- CI 48315390779 прошёл для ef37d34. Для последующих изменений требуется новый полный CI и реальная проверка MusicBrainz/Windows playback/двух устройств. Не считать эти проверки выполненными по fixture.

@@ -62,3 +62,33 @@ pub(crate) async fn write(
     tx.commit().await.map_err(storage_error)?;
     Ok(policy)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::sync_snapshot::open_database;
+
+    #[test]
+    fn policy_is_device_local_and_durable() {
+        tauri::async_runtime::block_on(async {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("profile.sqlite");
+            let mut db = open_database(&path).await.unwrap();
+            let [first, second] = [Uuid::new_v4(), Uuid::new_v4()];
+            assert!(read_row(&mut db, first).await.unwrap().enabled);
+            sqlx::query(
+                "UPDATE auto_download_policy SET enabled=0,max_managed_bytes=0 WHERE device_id=?",
+            )
+            .bind(first.to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+            db.close().await.unwrap();
+            let mut db = open_database(&path).await.unwrap();
+            let policy = read_row(&mut db, first).await.unwrap();
+            assert!(!policy.enabled);
+            assert_eq!(policy.max_managed_bytes, 0);
+            assert!(read_row(&mut db, second).await.unwrap().enabled);
+        });
+    }
+}

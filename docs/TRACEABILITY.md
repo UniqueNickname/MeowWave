@@ -80,3 +80,5 @@ DL-SYNC-01 (частично, AC-28): `local_audio/auto_download.rs`, migration 
 LIB-01, AC-23: opt-in release snapshot/pull, migration 0026, `sync_snapshot/release_projection.rs`, `catalog/release_projection.rs` — валидация и offline чтение. Приёмка и сохранение альбома ещё открыты.
 
 LIB-01, AC-23: `saved_albums.rs`, `SavedAlbumButton.vue`, `collection::snapshot_albums`, существующий sync push/outbox — сохранение album group и список медиатеки; проверка CI и двух устройств ожидается.
+
+Блок 2: UI-01/AC-22 — `MetadataResults.vue`, `metadata::discover`, `CatalogResults.vue`; LIB-01/AC-23 — `release_projection.rs`, `saved_albums.rs`, placement поля Track; LIB-02/AC-02/04/22 — `observations/playlists.rs`, migration 0029, provisional journal; DL-SYNC-01/AC-28 — `auto_download/policy.rs`, per-device intents и fixture изоляции аккаунтов. Android/OQ-01 и реальная приёмка открыты; новый CI не подтверждён.
