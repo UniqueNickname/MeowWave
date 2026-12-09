@@ -32,6 +32,7 @@ fn main() {
             "download_cancel",
             "download_list",
             "audio_open_catalog_source",
+            "audio_open_managed",
             "audio_open_external",
             "audio_open",
             "audio_control",

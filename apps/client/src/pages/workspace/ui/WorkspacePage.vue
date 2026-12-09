@@ -3,11 +3,12 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
 import type { WorkspaceSection } from '../model/section'
-import { House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
+import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { ExternalSearchPanel } from '../../../features/discover-music'
+import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -223,6 +224,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         >
           <ListMusic :size="19" aria-hidden="true" />
         </UiButton>
+        <UiButton v-if="localPlayer" id="open-downloads" variant="ghost" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
+          <Download :size="19" aria-hidden="true" /> {{ t('downloadsTitle') }}
+        </UiButton>
         <UiButton
           v-if="account.status === 'active'"
           id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
@@ -251,7 +255,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
@@ -309,8 +313,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @play="(track, authorized) => player?.openExternalTrack(track, authorized)"
           @saved="show(view)"
           @enqueue="enqueue"
+          @sources="recording => player?.selectSource(recording)"
         />
       </template>
+      <DownloadsPanel v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false" @play="item => player?.openManagedTrack(item)" />
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>

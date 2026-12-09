@@ -280,6 +280,38 @@ pub(super) async fn open_external(
     .await
 }
 
+pub(super) async fn open_managed(
+    service: &AudioService,
+    auth: &AuthClient,
+    recording: Uuid,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    let _picker = service
+        .picker
+        .try_lock()
+        .map_err(|_| AudioError::AudioUnavailable)?;
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    let (asset, path) = profile
+        .verified_managed(recording)
+        .await?
+        .ok_or(AudioError::FileMissing)?;
+    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+        return Err(AudioError::AudioUnavailable);
+    };
+    service
+        .request(Request::OpenManaged {
+            path: path.as_os_str().encode_wide().collect(),
+            title: asset.title,
+            generation,
+            target: Target {
+                path: profile.path.clone(),
+                device: profile.device,
+                recording,
+            },
+            autoplay: true,
+        })
+        .await
+}
+
 pub(super) async fn open_catalog_source(
     service: &AudioService,
     auth: &AuthClient,

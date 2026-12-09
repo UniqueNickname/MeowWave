@@ -33,6 +33,7 @@
     "allow-download-cancel",
     "allow-download-list",
     "allow-audio-open-catalog-source",
+    "allow-audio-open-managed",
     "allow-audio-open-external",
     "allow-audio-open",
     "allow-audio-control"

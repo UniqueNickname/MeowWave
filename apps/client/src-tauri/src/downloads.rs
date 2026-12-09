@@ -56,7 +56,9 @@ pub(crate) async fn download_start(
         return Err(AudioError::ExternalPermissionRequired);
     }
     #[cfg(windows)]
-    return service.start(&auth, recording_id).await;
+    {
+        service.start(&auth, recording_id).await
+    }
     #[cfg(not(windows))]
     {
         let _ = (service, auth, recording_id);
@@ -70,7 +72,9 @@ pub(crate) async fn download_status(
     auth: State<'_, AuthClient>,
 ) -> Result<Option<DownloadStatus>, AudioError> {
     #[cfg(windows)]
-    return service.status(&auth).await;
+    {
+        service.status(&auth).await
+    }
     #[cfg(not(windows))]
     {
         let _ = (service, auth);
@@ -85,7 +89,9 @@ pub(crate) async fn download_cancel(
     recording_id: Uuid,
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
-    return service.cancel(&auth, recording_id).await;
+    {
+        service.cancel(&auth, recording_id).await
+    }
     #[cfg(not(windows))]
     {
         let _ = (service, auth, recording_id);
@@ -98,7 +104,9 @@ pub(crate) async fn download_list(
     auth: State<'_, AuthClient>,
 ) -> Result<Vec<DownloadItem>, AudioError> {
     #[cfg(windows)]
-    return windows::list(&auth).await;
+    {
+        windows::list(&auth).await
+    }
     #[cfg(not(windows))]
     {
         let _ = auth;

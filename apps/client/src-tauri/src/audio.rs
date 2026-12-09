@@ -135,3 +135,19 @@ pub(crate) async fn audio_open_catalog_source(
 pub(crate) async fn audio_open_catalog_source() -> Result<Option<AudioSnapshot>, AudioError> {
     Err(AudioError::AudioUnavailable)
 }
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_managed(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: uuid::Uuid,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    windows::open_managed(&service, &auth, recording_id).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_managed() -> Result<Option<AudioSnapshot>, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}

@@ -35,6 +35,7 @@ function readSection(): WorkspaceSection {
     case '#/account': return 'account'
     case '#/settings': return 'settings'
     case '#/import': return 'import'
+    case '#/downloads': return 'downloads'
     default: return 'catalog'
   }
 }

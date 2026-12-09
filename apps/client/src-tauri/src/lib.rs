@@ -89,6 +89,7 @@ pub fn run() {
             downloads::download_cancel,
             downloads::download_list,
             audio::audio_open_catalog_source,
+            audio::audio_open_managed,
             audio::audio_open_external,
             audio::audio_open,
             audio::audio_control,

@@ -8,7 +8,7 @@ import { publishExternalRecording, searchMusic } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel } from '../../../shared/ui'
 
 const props = defineProps<{ query: string; audioBusy: boolean }>()
-const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; enqueue: [track: CatalogTrack] }>()
+const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; enqueue: [track: CatalogTrack]; sources: [track: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -139,9 +139,14 @@ async function search() {
             <Play :size="18" aria-hidden="true" />
             {{ t('audioPlay') }}
           </UiButton>
-          <UiButton v-if="saved[track.external_id]" variant="ghost" @click="emit('enqueue', saved[track.external_id]!)">
-            {{ t('queueAddTrack', { title: saved[track.external_id]!.title }) }}
-          </UiButton>
+          <template v-if="saved[track.external_id]">
+            <UiButton variant="ghost" @click="emit('enqueue', saved[track.external_id]!)">
+              {{ t('queueAddTrack', { title: saved[track.external_id]!.title }) }}
+            </UiButton>
+            <UiButton variant="ghost" :aria-label="t('musicSourcesFor', { title: saved[track.external_id]!.title })" @click="emit('sources', saved[track.external_id]!)">
+              {{ t('musicPlaySaved') }} / {{ t('downloadSave') }}
+            </UiButton>
+          </template>
           <UiButton v-else variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
             {{ t('musicPublish') }}
           </UiButton>
