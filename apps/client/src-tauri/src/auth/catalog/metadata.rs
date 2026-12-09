@@ -44,11 +44,8 @@ pub(crate) async fn metadata_search(
     let (origin, account, device, access) = credentials(&state).await?;
     let mut url = endpoint(&origin, "v1/catalog/metadata/recordings")?;
     url.query_pairs_mut().append_pair("title", query);
-    let result = send_json_bounded(
-        state.http.get(url).bearer_auth(access.as_str()),
-        512 * 1024,
-    )
-    .await?;
+    let result =
+        send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 512 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
     Ok(result)
 }
@@ -68,21 +65,15 @@ pub(crate) async fn metadata_import_release(
         &origin,
         &format!("v1/catalog/metadata/releases/{mbid}/import"),
     )?;
-    let imported: Imported = send_json_bounded(
-        state.http.post(url).bearer_auth(access.as_str()),
-        64 * 1024,
-    )
-    .await?;
+    let imported: Imported =
+        send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
     let url = endpoint(
         &origin,
         &format!("v1/catalog/releases/{}", imported.release_id),
     )?;
-    let release = send_json_bounded(
-        state.http.get(url).bearer_auth(access.as_str()),
-        64 * 1024,
-    )
-    .await?;
+    let release =
+        send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 64 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
     Ok(release)
 }

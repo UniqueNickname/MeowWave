@@ -386,8 +386,8 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 mod tests;
 
 mod engine;
+mod maintenance;
 mod provider;
 pub(super) use provider::open_external;
 use provider::open_provider_audio;
-mod maintenance;
 use engine::Engine;

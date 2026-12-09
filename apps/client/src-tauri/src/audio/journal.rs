@@ -5,8 +5,6 @@ use std::{
 };
 
 use serde::Serialize;
-#[cfg(test)]
-use sqlx::Connection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
