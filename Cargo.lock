@@ -1252,6 +1252,7 @@ dependencies = [
  "ed25519-dalek",
  "fs2",
  "futures-util",
+ "image",
  "reqwest",
  "rpassword",
  "serde",

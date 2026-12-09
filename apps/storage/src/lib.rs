@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 mod connection;
 mod delivery;
+mod worker;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -132,7 +133,7 @@ impl Storage {
             .write(true)
             .open(lock_path)?;
         fs2::FileExt::try_lock_exclusive(&lock)?;
-        for name in ["audio", "artwork", "temporary", "quarantine"] {
+        for name in ["audio", "artwork", "temporary", "quarantine", "incoming"] {
             ensure_directory(&root.join(name))?;
         }
         for name in ["storage.sqlite", "storage.sqlite-wal", "storage.sqlite-shm"] {
@@ -235,6 +236,16 @@ impl Storage {
     /// Stage an explicitly provided local file with a known digest. This does
     /// not validate codec, provenance or rights and never marks an asset ready.
     pub async fn stage(&mut self, kind: Kind, source: &Path, digest: &str) -> Result<()> {
+        self.stage_with_budget(kind, source, digest, self.budget).await
+    }
+
+    async fn stage_with_budget(
+        &self,
+        kind: Kind,
+        source: &Path,
+        digest: &str,
+        budget: u64,
+    ) -> Result<()> {
         let kind = kind.directory();
         let path = self.object_path(kind, digest)?;
         let metadata = safe_metadata(source)?;
@@ -256,7 +267,7 @@ impl Storage {
             .bind(digest)
             .fetch_one(&self.database)
             .await?;
-            if u64::try_from(used)?.saturating_add(size) > self.budget
+            if u64::try_from(used)?.saturating_add(size) > self.budget.min(budget)
                 || fs2::available_space(&self.root)? < size.saturating_add(self.reserve)
             {
                 return Err("storage disk budget or reserve exceeded".into());

@@ -153,6 +153,7 @@ impl Storage {
         let mut delay = Duration::from_secs(1);
         let mut online = false;
         let mut policy_revision = None;
+        let mut cursor = 0;
         loop {
             let heartbeat = async {
                 let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
@@ -204,6 +205,18 @@ impl Storage {
                     }
                     online = true;
                     delay = Duration::from_secs(1);
+                    // One bounded job per heartbeat; manual batches also work with auto-fill off.
+                    tokio::select! {
+                        result = self.work_once(&client, &credentials, &policy, &mut cursor) => {
+                            if result.is_err() {
+                                eprintln!("Storage worker temporarily unavailable");
+                            }
+                        }
+                        signal = tokio::signal::ctrl_c() => {
+                            signal?;
+                            return Ok(());
+                        }
+                    }
                     HEARTBEAT_INTERVAL
                 }
                 Ok(None) => return Err("Storage credential rejected; pair again".into()),
