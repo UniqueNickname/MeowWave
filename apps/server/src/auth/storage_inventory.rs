@@ -136,6 +136,13 @@ async fn reconcile(
              SET status = ?1, generation = ?2, verified_at = ?3
              WHERE node_id = ?4 AND object_key = ?5 AND size_bytes = ?6
                AND verified_at IS ?7
+               AND NOT EXISTS (SELECT 1 FROM storage_deletions d
+                   WHERE d.node_id = ?4 AND d.object_key = ?5 AND d.completed_at IS NULL)
+               AND (?1 <> 'ready' OR EXISTS (
+                   SELECT 1 FROM storage_audio_objects a WHERE a.node_id = ?4 AND a.object_key = ?5
+               ) OR EXISTS (
+                   SELECT 1 FROM storage_artwork_objects a WHERE a.node_id = ?4 AND a.object_key = ?5
+               ))
                AND (status <> ?1 OR generation <> ?2)",
         )
         .bind(&item.status)
@@ -160,6 +167,8 @@ async fn reconcile(
                  WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS artwork,
              o.verified_at
          FROM storage_objects o WHERE o.node_id = ?1 AND o.object_key > ?2
+           AND NOT EXISTS (SELECT 1 FROM storage_deletions d
+               WHERE d.node_id = o.node_id AND d.object_key = o.object_key AND d.completed_at IS NULL)
          ORDER BY o.object_key LIMIT 8",
     )
     .bind(node)

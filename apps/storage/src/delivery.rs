@@ -20,7 +20,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::{
     io::AsyncReadExt,
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::OwnedSemaphorePermit,
 };
 
 use super::{
@@ -36,7 +36,6 @@ struct ReadState {
     storage: Arc<Storage>,
     credentials: Credentials,
     http: reqwest::Client,
-    slots: Arc<Semaphore>,
 }
 
 #[derive(Deserialize)]
@@ -179,7 +178,7 @@ async fn read(
     let Some(claims) = verify(ticket, &state.credentials, &kind, &digest) else {
         return no_store(StatusCode::FORBIDDEN);
     };
-    let Ok(permit) = state.slots.clone().try_acquire_owned() else {
+    let Ok(permit) = state.storage.read_slots.clone().try_acquire_owned() else {
         return no_store(StatusCode::SERVICE_UNAVAILABLE);
     };
     let endpoint = match server_origin(&state.credentials.server) {
@@ -315,7 +314,6 @@ impl Storage {
             storage: storage.clone(),
             credentials,
             http: client()?,
-            slots: Arc::new(Semaphore::new(4)),
         });
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))

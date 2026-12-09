@@ -326,6 +326,16 @@ async fn complete(
         }
         return Ok(respond(StatusCode::OK, Some(json!({"asset_id": asset}))));
     }
+    let deleting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id = ?
+         AND completed_at IS NULL)",
+    )
+    .bind(&node)
+    .fetch_one(&mut *tx)
+    .await?;
+    if deleting {
+        return Err(AuthFailure::SyncConflict);
+    }
     let target = target(&mut tx, lease, &node, now).await?;
     let asset = save_asset(&mut tx, &input, &target).await?;
     let (kind, link_sql) = match input.media {

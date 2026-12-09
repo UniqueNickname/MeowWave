@@ -38,8 +38,8 @@ use super::{
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
-    storage_admin, storage_complete, storage_inventory, storage_nodes, storage_queue,
-    storage_queue_admin, storage_read, valid_password, User,
+    storage_admin, storage_complete, storage_delete, storage_inventory, storage_nodes,
+    storage_queue, storage_queue_admin, storage_read, valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
 
@@ -197,6 +197,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .merge(storage_read::router())
         .merge(storage_complete::router())
         .merge(storage_inventory::router())
+        .merge(storage_delete::router())
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,

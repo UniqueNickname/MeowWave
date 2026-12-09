@@ -149,7 +149,14 @@ async fn claim(
         sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'running'")
             .fetch_one(&mut *tx)
             .await?;
-    let job: Option<Job> = if running >= gate.max_concurrent_jobs {
+    let deleting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id = ?
+         AND completed_at IS NULL)",
+    )
+    .bind(&node)
+    .fetch_one(&mut *tx)
+    .await?;
+    let job: Option<Job> = if deleting || running >= gate.max_concurrent_jobs {
         None
     } else {
         sqlx::query_as(

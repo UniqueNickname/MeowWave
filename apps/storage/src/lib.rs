@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 mod connection;
 mod delivery;
+mod deletion;
 mod inventory;
 mod worker;
 
@@ -44,6 +45,7 @@ pub struct Storage {
     reserve: u64,
     node_id: String,
     _lock: File,
+    read_slots: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
 fn safe_metadata(path: &Path) -> io::Result<Metadata> {
@@ -180,6 +182,7 @@ impl Storage {
             reserve,
             node_id,
             _lock: lock,
+            read_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
         };
         storage.reconcile().await?;
         Ok(storage)
