@@ -29,6 +29,7 @@ use super::{
 };
 
 const MAX_AUDIO: u64 = 40 * 1024 * 1024;
+const MAX_ARTWORK: u64 = 8 * 1024 * 1024;
 const TTL_MS: i64 = 60_000;
 
 struct ReadState {
@@ -61,7 +62,7 @@ pub(super) fn public_key(value: &str) -> Option<VerifyingKey> {
     VerifyingKey::from_bytes(&bytes).ok()
 }
 
-fn verify(ticket: &str, credentials: &Credentials, digest: &str) -> Option<Claims> {
+fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> Option<Claims> {
     if ticket.len() > 4096 || !valid_digest(digest) {
         return None;
     }
@@ -79,16 +80,30 @@ fn verify(ticket: &str, credentials: &Credentials, digest: &str) -> Option<Claim
             .as_millis(),
     )
     .ok()?;
+    let valid_media = match kind {
+        "audio" => {
+            claims.scope == "audio:read"
+                && (1..=MAX_AUDIO).contains(&claims.size_bytes)
+                && matches!(
+                    claims.mime_type.as_str(),
+                    "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"
+                )
+        }
+        "artwork" => {
+            claims.scope == "artwork:read"
+                && (1..=MAX_ARTWORK).contains(&claims.size_bytes)
+                && matches!(
+                    claims.mime_type.as_str(),
+                    "image/jpeg" | "image/png" | "image/webp"
+                )
+        }
+        _ => false,
+    };
     (claims.issuer == credentials.read_public_key
-        && claims.scope == "audio:read"
+        && valid_media
         && claims.node_id == credentials.node_id
         && claims.generation == credentials.generation
         && claims.object_key == digest
-        && (1..=MAX_AUDIO).contains(&claims.size_bytes)
-        && matches!(
-            claims.mime_type.as_str(),
-            "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"
-        )
         && claims.expires_at_ms > now
         && claims.expires_at_ms <= now + TTL_MS)
         .then_some(claims)
@@ -154,14 +169,14 @@ fn open_verified(path: &std::path::Path, digest: &str, size: u64) -> io::Result<
 
 async fn read(
     State(state): State<Arc<ReadState>>,
-    Path(digest): Path<String>,
+    Path((kind, digest)): Path<(String, String)>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     let Some(ticket) = bearer(&headers) else {
         return no_store(StatusCode::UNAUTHORIZED);
     };
-    let Some(claims) = verify(ticket, &state.credentials, &digest) else {
+    let Some(claims) = verify(ticket, &state.credentials, &kind, &digest) else {
         return no_store(StatusCode::FORBIDDEN);
     };
     let Ok(permit) = state.slots.clone().try_acquire_owned() else {
@@ -199,8 +214,9 @@ async fn read(
     }
     let stored: Option<i64> = match sqlx::query_scalar(
         "SELECT size_bytes FROM staged_objects
-         WHERE kind = 'audio' AND digest = ? AND state = 'verified_bytes'",
+         WHERE kind = ? AND digest = ? AND state = 'verified_bytes'",
     )
+    .bind(&kind)
     .bind(&digest)
     .fetch_optional(&state.storage.database)
     .await
@@ -212,7 +228,7 @@ async fn read(
     if stored != Some(size as i64) {
         return no_store(StatusCode::NOT_FOUND);
     }
-    let Ok(path) = state.storage.object_path("audio", &digest) else {
+    let Ok(path) = state.storage.object_path(&kind, &digest) else {
         return no_store(StatusCode::NOT_FOUND);
     };
     let etag = format!("\"{digest}\"");
@@ -302,7 +318,7 @@ impl Storage {
             slots: Arc::new(Semaphore::new(4)),
         });
         let app = Router::new()
-            .route("/v1/objects/audio/{digest}", get(read).head(read))
+            .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind(address).await?;
         println!("Storage listening on {}", listener.local_addr()?);

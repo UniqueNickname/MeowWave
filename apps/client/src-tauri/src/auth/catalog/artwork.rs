@@ -12,6 +12,8 @@ use crate::auth::{
     sync_snapshot::{open_database, profile_path},
 };
 
+mod shared;
+
 const LIMIT: usize = 262_144;
 const TTL: i64 = 3_600_000;
 const MAX_STALE: i64 = 30 * 86_400_000;
@@ -64,7 +66,13 @@ pub(crate) async fn catalog_artwork(
     state: State<'_, AuthClient>,
     kind: Kind,
     id: Uuid,
+    full_size: Option<bool>,
 ) -> Result<Option<String>, AuthError> {
+    if full_size == Some(true) && matches!(&kind, Kind::Release) {
+        if let Some(image) = shared::get(&state, id).await? {
+            return Ok(Some(image));
+        }
+    }
     get(&state, kind, id).await
 }
 

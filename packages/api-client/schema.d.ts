@@ -1700,6 +1700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/artwork-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешение на прямое чтение обложки
+         * @description Активная пользовательская сессия; отсутствие доступной копии возвращает null.
+         */
+        post: operations["issueStorageArtworkTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/read/authorize": {
         parameters: {
             query?: never;
@@ -2913,6 +2933,10 @@ export interface components {
         StorageReadInput: {
             /** Format: uuid */
             recording_id: string;
+        };
+        StorageArtworkInput: {
+            /** Format: uuid */
+            release_id: string;
         };
         StorageReadGrant: {
             ticket: string;
@@ -6088,6 +6112,35 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageReadInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageReadResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueStorageArtworkTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageArtworkInput"];
             };
         };
         responses: {
