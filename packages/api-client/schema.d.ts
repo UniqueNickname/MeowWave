@@ -1540,6 +1540,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сверить инвентарь Storage
+         * @description Требуются credential узла и generation; сверка известных объектов.
+         */
+        post: operations["reconcileStorageInventory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/jobs/complete": {
         parameters: {
             query?: never;
@@ -2767,6 +2787,28 @@ export interface components {
             /** @enum {string} */
             status: "retry" | "failed";
             next_attempt_at: number;
+        };
+        StorageInventoryObservation: {
+            object_key: string;
+            size_bytes: number;
+            /** @enum {string} */
+            status: "ready" | "missing" | "corrupt";
+            observed_at: number | null;
+        };
+        StorageInventoryInput: {
+            generation: number;
+            after: string | null;
+            observations: components["schemas"]["StorageInventoryObservation"][];
+        };
+        StorageInventoryObject: {
+            object_key: string;
+            size_bytes: number;
+            audio: boolean;
+            artwork: boolean;
+            verified_at: number | null;
+        };
+        StorageInventoryResult: {
+            objects: components["schemas"]["StorageInventoryObject"][];
         };
         StorageSourceDescriptor: {
             id: string;
@@ -5803,6 +5845,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageFailureResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    reconcileStorageInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageInventoryInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageInventoryResult"];
                 };
             };
             400: components["responses"]["Error400"];

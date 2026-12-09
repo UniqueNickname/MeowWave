@@ -37,6 +37,7 @@ struct Observation {
     object_key: String,
     size_bytes: i64,
     status: String,
+    observed_at: Option<i64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -45,6 +46,7 @@ struct Object {
     size_bytes: i64,
     audio: bool,
     artwork: bool,
+    verified_at: Option<i64>,
 }
 
 fn valid_digest(value: &str) -> bool {
@@ -133,6 +135,7 @@ async fn reconcile(
             "UPDATE storage_objects
              SET status = ?1, generation = ?2, verified_at = ?3
              WHERE node_id = ?4 AND object_key = ?5 AND size_bytes = ?6
+               AND verified_at IS ?7
                AND (status <> ?1 OR generation <> ?2)",
         )
         .bind(&item.status)
@@ -141,6 +144,7 @@ async fn reconcile(
         .bind(&node)
         .bind(&item.object_key)
         .bind(item.size_bytes)
+        .bind(item.observed_at)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -153,7 +157,8 @@ async fn reconcile(
              EXISTS(SELECT 1 FROM storage_audio_objects a
                  WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS audio,
              EXISTS(SELECT 1 FROM storage_artwork_objects a
-                 WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS artwork
+                 WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS artwork,
+             o.verified_at
          FROM storage_objects o WHERE o.node_id = ?1 AND o.object_key > ?2
          ORDER BY o.object_key LIMIT 8",
     )

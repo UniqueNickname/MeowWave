@@ -144,3 +144,6 @@ mod storage_batches;
 
 #[path = "admin_jobs/storage_read.rs"]
 mod storage_read;
+
+#[path = "admin_jobs/storage_completion.rs"]
+mod storage_completion;

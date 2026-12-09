@@ -24,6 +24,7 @@ struct Object {
     size_bytes: i64,
     audio: bool,
     artwork: bool,
+    verified_at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -31,6 +32,7 @@ struct Observation {
     object_key: String,
     size_bytes: i64,
     status: &'static str,
+    observed_at: Option<i64>,
 }
 
 impl Inventory {
@@ -87,6 +89,7 @@ impl Inventory {
                 object_key: item.object_key,
                 size_bytes: item.size_bytes,
                 status,
+                observed_at: item.verified_at,
             });
         }
         self.after = after;

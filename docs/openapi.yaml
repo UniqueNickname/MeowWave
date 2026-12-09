@@ -2639,6 +2639,37 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/inventory":
+    "post":
+      "operationId": "reconcileStorageInventory"
+      "summary": "Сверить инвентарь Storage"
+      "description": "Требуются credential узла и generation; сверка известных объектов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageInventoryInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageInventoryResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/jobs/complete":
     "post":
       "operationId": "completeStorageJob"
@@ -4614,6 +4645,10 @@
     "StorageClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]}},"required":["job"]}
     "StorageRenewResult": {"type":"object","additionalProperties":false,"properties":{"lease_until":{"type":"integer"}},"required":["lease_until"]}
     "StorageFailureResult": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["retry","failed"]},"next_attempt_at":{"type":"integer"}},"required":["status","next_attempt_at"]}
+    "StorageInventoryObservation": {"type":"object","additionalProperties":false,"properties":{"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"status":{"type":"string","enum":["ready","missing","corrupt"]},"observed_at":{"type":["integer","null"]}},"required":["object_key","size_bytes","status","observed_at"]}
+    "StorageInventoryInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"after":{"type":["string","null"]},"observations":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventoryObservation"}}},"required":["generation","after","observations"]}
+    "StorageInventoryObject": {"type":"object","additionalProperties":false,"properties":{"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"},"verified_at":{"type":["integer","null"]}},"required":["object_key","size_bytes","audio","artwork","verified_at"]}
+    "StorageInventoryResult": {"type":"object","additionalProperties":false,"properties":{"objects":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventoryObject"}}},"required":["objects"]}
     "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"}},"required":["id","provider","external_key"]}
     "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["kind","recording_id","release_id","duration_ms","sources"]}
     "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":"string"},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
