@@ -2639,6 +2639,131 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/queue":
+    "get":
+      "operationId": "getStorageQueue"
+      "summary": "Состояние очереди Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueue"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/batches":
+    "post":
+      "operationId": "createStorageBatch"
+      "summary": "Запланировать недостающие объекты"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageBatchInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageBatchCreated"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/batches/cancel":
+    "post":
+      "operationId": "cancelStorageBatch"
+      "summary": "Отменить ручной batch"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageBatchCancel"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/jobs/retry":
+    "post":
+      "operationId": "retryStorageJob"
+      "summary": "Повторить задачу Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageRetryInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -4369,6 +4494,15 @@
     "StorageClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]}},"required":["job"]}
     "StorageRenewResult": {"type":"object","additionalProperties":false,"properties":{"lease_until":{"type":"integer"}},"required":["lease_until"]}
     "StorageFailureResult": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["retry","failed"]},"next_attempt_at":{"type":"integer"}},"required":["status","next_attempt_at"]}
+    "StorageQueueJob": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"kind":{"type":"string"},"status":{"type":"string"},"attempt":{"type":"integer"},"next_attempt_at":{"type":"integer"},"error_code":{"type":["string","null"]},"batch_id":{"type":["string","null"]}},"required":["id","recording_id","release_id","kind","status","attempt","next_attempt_at","error_code","batch_id"]}
+    "StorageBatch": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"scope":{"type":"string"},"created_at":{"type":"integer"},"cancelled_at":{"type":["integer","null"]},"active_jobs":{"type":"integer"}},"required":["id","scope","created_at","cancelled_at","active_jobs"]}
+    "StorageQueueCounts": {"type":"object","additionalProperties":false,"properties":{"queued":{"type":"integer"},"running":{"type":"integer"},"retry":{"type":"integer"},"failed":{"type":"integer"},"completed":{"type":"integer"},"cancelled":{"type":"integer"}},"required":["queued","running","retry","failed","completed","cancelled"]}
+    "StorageQueue": {"type":"object","additionalProperties":false,"properties":{"counts":{"$ref":"#/components/schemas/StorageQueueCounts"},"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageQueueJob"}},"batches":{"type":"array","items":{"$ref":"#/components/schemas/StorageBatch"}}},"required":["counts","items","batches"]}
+    "StorageBatchInput": {"type":"object","additionalProperties":false,"properties":{"scope":{"type":"string","enum":["all_intents"]}},"required":["scope"]}
+    "StorageBatchCreated": {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"},"scope":{"type":"string"},"active_jobs":{"type":"integer"}},"required":["batch_id","scope","active_jobs"]}
+    "StorageBatchCancel": {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"}},"required":["batch_id"]}
+    "StorageRetryInput": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"}},"required":["job_id"]}
+    "StorageQueueChanged": {"type":"object","additionalProperties":false,"properties":{"changed":{"type":"boolean"}},"required":["changed"]}
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false

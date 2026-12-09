@@ -1540,6 +1540,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/storage/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состояние очереди Storage
+         * @description Требуется главный администратор.
+         */
+        get: operations["getStorageQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запланировать недостающие объекты
+         * @description Требуется главный администратор.
+         */
+        post: operations["createStorageBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/batches/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отменить ручной batch
+         * @description Требуется главный администратор.
+         */
+        post: operations["cancelStorageBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/jobs/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Повторить задачу Storage
+         * @description Требуется главный администратор.
+         */
+        post: operations["retryStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/providers": {
         parameters: {
             query?: never;
@@ -2606,6 +2686,58 @@ export interface components {
             /** @enum {string} */
             status: "retry" | "failed";
             next_attempt_at: number;
+        };
+        StorageQueueJob: {
+            id: string;
+            recording_id: string | null;
+            release_id: string | null;
+            kind: string;
+            status: string;
+            attempt: number;
+            next_attempt_at: number;
+            error_code: string | null;
+            batch_id: string | null;
+        };
+        StorageBatch: {
+            /** Format: uuid */
+            id: string;
+            scope: string;
+            created_at: number;
+            cancelled_at: number | null;
+            active_jobs: number;
+        };
+        StorageQueueCounts: {
+            queued: number;
+            running: number;
+            retry: number;
+            failed: number;
+            completed: number;
+            cancelled: number;
+        };
+        StorageQueue: {
+            counts: components["schemas"]["StorageQueueCounts"];
+            items: components["schemas"]["StorageQueueJob"][];
+            batches: components["schemas"]["StorageBatch"][];
+        };
+        StorageBatchInput: {
+            /** @enum {string} */
+            scope: "all_intents";
+        };
+        StorageBatchCreated: {
+            /** Format: uuid */
+            batch_id: string;
+            scope: string;
+            active_jobs: number;
+        };
+        StorageBatchCancel: {
+            /** Format: uuid */
+            batch_id: string;
+        };
+        StorageRetryInput: {
+            job_id: string;
+        };
+        StorageQueueChanged: {
+            changed: boolean;
         };
         ProviderPolicy: {
             /** Format: uuid */
@@ -5532,6 +5664,130 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getStorageQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueue"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    createStorageBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageBatchInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageBatchCreated"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    cancelStorageBatch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageBatchCancel"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueueChanged"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    retryStorageJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageRetryInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueueChanged"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
