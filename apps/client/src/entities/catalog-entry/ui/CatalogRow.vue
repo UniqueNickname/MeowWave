@@ -2,8 +2,8 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogEntry } from '../../../shared/platform'
 import { Disc3, Music2, UserRound } from '@lucide/vue'
-import { useI18n } from 'vue-i18n'
 import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 
 const props = defineProps<{ entry: CatalogEntry }>()
@@ -45,7 +45,7 @@ function duration(milliseconds: number) {
 <template>
   <div :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
-      <img v-if="artwork" :src="artwork" alt="" :class="$style.cover" @error="artwork = null" />
+      <img v-if="artwork" :src="artwork" alt="" :class="$style.cover" @error="artwork = null">
       <Music2 v-else-if="entry.kind === 'recording'" :size="18" />
       <Disc3 v-else-if="entry.kind === 'release'" :size="18" />
       <UserRound v-else :size="18" />
