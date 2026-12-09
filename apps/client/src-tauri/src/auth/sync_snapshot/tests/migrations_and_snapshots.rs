@@ -152,3 +152,48 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
         assert_eq!(pending, "local operation");
     });
 }
+
+#[test]
+fn managed_audio_upgrade_keeps_files_links_and_pending_likes() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sync.sqlite");
+        let audio = directory.path().join("fixture.m4a");
+        std::fs::write(&audio, b"fixture bytes").unwrap();
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(20, &mut previous).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO local_audio_links VALUES ('track', x'4100');
+             INSERT INTO managed_audio VALUES ('track', 'asset', 'Track', 13, zeroblob(32), 1000, 0);
+             INSERT INTO cached_entities VALUES ('like', 'track', 1, '{}');
+             INSERT INTO outbox (op_id, kind, entity_id, base_version, payload)
+             VALUES ('pending', 'like', 'track', 1, '{}');",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+
+        for _ in 0..2 {
+            let mut database = open_database(&path).await.unwrap();
+            let saved: (String, String, i64, i64) = sqlx::query_as(
+                "SELECT asset_id, op_id, (SELECT count(*) FROM local_audio_links),
+                        (SELECT count(*) FROM cached_entities)
+                 FROM managed_audio JOIN outbox ON outbox.entity_id = managed_audio.recording_id
+                 WHERE recording_id = 'track' AND op_id = 'pending'",
+            )
+            .fetch_one(&mut database)
+            .await
+            .unwrap();
+            assert_eq!(saved, ("asset".into(), "pending".into(), 1, 1));
+            database.close().await.unwrap();
+            assert_eq!(std::fs::read(&audio).unwrap(), b"fixture bytes");
+        }
+    });
+}
