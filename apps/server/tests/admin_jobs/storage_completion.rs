@@ -194,3 +194,133 @@ async fn completion_replay_and_inventory_repair_are_fenced() {
             .unwrap();
     assert_eq!(count, 1);
 }
+
+#[tokio::test]
+async fn artwork_publication_requires_its_own_ticket_and_permission() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let release = Uuid::new_v4();
+    let digest = "b".repeat(64);
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (status, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let credential = paired["credential"].as_str().unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&json!({"generation": 1, "disk_total_bytes": 10000, "disk_free_bytes": 9000})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "INSERT INTO release_groups (id, title, sort_key, type, date_precision, created_at)
+         VALUES ('group', 'Fixture', 'fixture', 'album', 'unknown', 0)",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO releases (id, group_id, title, date_precision, revision)
+         VALUES (?, 'group', 'Fixture', 'unknown', 1)",
+    )
+    .bind(release.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO storage_release_intents VALUES (?, 0)")
+        .bind(release.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, claim) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/claim",
+        Some(credential),
+        None,
+        Some(&json!({"generation": 1, "policy_revision": 1, "kind": "artwork"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let payload = json!({
+        "lease": {"generation": 1, "policy_revision": 1,
+                  "job_id": claim["job"]["id"], "fence": claim["job"]["fence"]},
+        "digest": digest, "size_bytes": 3, "provenance": "synthetic fixture",
+        "media": {"kind": "artwork", "mime_type": "image/png", "width": 1, "height": 1}
+    });
+    let (status, published) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/complete",
+        Some(credential),
+        None,
+        Some(&payload),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let path = "/v1/storage/artwork-ticket";
+    let (status, reply) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(&owner),
+        None,
+        Some(&json!({"release_id": release})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reply["grant"]["mime_type"], "image/png");
+    let proof = json!({
+        "generation": 1, "object_key": digest, "ticket": reply["grant"]["ticket"]
+    });
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read/authorize",
+        Some(credential),
+        None,
+        Some(&proof),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query("DELETE FROM storage_asset_permissions WHERE asset_id = ?")
+        .bind(published["asset_id"].as_str().unwrap())
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/read/authorize",
+        Some(credential),
+        None,
+        Some(&proof),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

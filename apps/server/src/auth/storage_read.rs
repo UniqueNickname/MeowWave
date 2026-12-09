@@ -165,7 +165,12 @@ async fn issue_for(
     };
     let claims = Claims {
         issuer: state.grant.storage_public_key(),
-        scope: if artwork { "artwork:read" } else { "audio:read" }.to_owned(),
+        scope: if artwork {
+            "artwork:read"
+        } else {
+            "audio:read"
+        }
+        .to_owned(),
         asset_id: candidate.asset_id,
         node_id: candidate.node_id,
         generation: candidate.generation,

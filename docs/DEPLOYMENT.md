@@ -39,3 +39,64 @@ cargo run --locked -p meowwave-storage -- run D:/MeowWaveStorage 80000000000 500
 STORAGE-06 (direct HTTP): отдельная команда `serve` слушает loopback; локально проверяет подпись Ed25519, scope/issuer/audience/expiry, затем live authorization Server перед каждым GET/HEAD. Только известный digest и локальный verified_bytes с повторной SHA-256 проверкой; размер до 40 MiB, поток 64 KiB, до 4 одновременных read, Range/If-Range/ETag/206/416. При отказе Server fail-closed; HTTPS завершается доверенным туннелем. Старые pairing без read_public_key требуют повторного pairing. Фактическая публикация, client fallback и новый CI ещё открыты.
 
 Для прямой раздачи после нового pairing: `cargo run --locked -p meowwave-storage -- serve D:/MeowWaveStorage 80000000000 5000000000 127.0.0.1:8788`. HTTPS endpoint Storage направляется на этот loopback порт. Не логировать Authorization и тела контрольных запросов. `run` остаётся heartbeat-only диагностикой.
+
+## Запуск текущего Storage на Windows и Termux
+
+Для аудио worker необходим ffprobe в PATH пользователя, от которого запускается Storage; для изображений встроен декодер. Сервер не хранит аудиобайты. Подготовьте приватный существующий каталог (на Termux предпочтительно внутренний каталог приложения, не shared storage) и выполните сборку `cargo build --locked -p meowwave-storage --release` для целевой ОС. Обычный Linux ARM64 binary не гарантирует совместимость Termux.
+
+Команда `check` печатает стабильный node ID. Создайте pairing в owner UI, затем `pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN`; код вводится скрыто. Повторите pairing старых узлов без read_public_key. `serve ROOT BUDGET_BYTES RESERVE_BYTES 127.0.0.1:8788` запускает heartbeat, сверку, worker и прямую HTTP-раздачу. `run` выполняет heartbeat/сверку/worker без HTTP. Публичный HTTPS адрес Storage должен вести на его loopback endpoint через доверенный туннель, отдельный от API Server. Не публикуйте credential или sources.json и не логируйте Authorization.
+
+### Разрешённые источники
+
+Worker использует приватный файл ROOT/sources.json. Пример ниже — схема, НЕ действующая запись. Замените digest на SHA-256 своего файла, provider/external_key — на существующий стабильный дескриптор записи, permission — на документированное основание права хранения и раздачи. Для обложки указывается конкретный release_id. Наличие ID YouTube/SoundCloud не подтверждает право на раздачу; автоматическая загрузка без основания запрещена.
+
+```json
+{
+  "entries": [
+    {
+      "provider": "youtube",
+      "external_key": "abcdefghijk",
+      "file": "my-track.m4a",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "permission": "Собственная запись, разрешена раздача указанным пользователям"
+    },
+    {
+      "release_id": "00000000-0000-0000-0000-000000000001",
+      "file": "cover.png",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "permission": "Собственная обложка, разрешено распространение"
+    }
+  ]
+}
+```
+
+Вместо file допустим явно разрешённый HTTPS url без query/redirect/credentials. Локальные file берутся только из ROOT/incoming и должны быть простыми именами. Хеш в Windows: `(Get-FileHash -Algorithm SHA256 -LiteralPath "D:/MeowWaveStorage/incoming/my-track.m4a").Hash.ToLowerInvariant()`; Termux: `sha256sum FILE`. Файл манифеста перечитывается на каждом цикле. Без него задания остаются в очереди, с несовпадающим descriptor — RIGHTS_UNVERIFIED; после исправления повторите failed job или ручной batch. Максимальный размер аудио 40 MiB, изображения 8 MiB. Конкурентность текущего worker 1, даже если общий серверный лимит выше. Автопополнение off приостанавливает автоматические задачи, но не запрещает чтение или явный manual batch.
+
+### Автозапуск
+
+Windows PowerShell (под выделенным пользователем, после pairing, не запускайте одновременно ручной процесс):
+
+```powershell
+.\scripts\storage\install-windows.ps1 -Binary ".\target\release\meowwave-storage.exe" -Root "D:\MeowWaveStorage"
+Start-ScheduledTask -TaskName "MeowWave Storage"
+# Stop-ScheduledTask -TaskName "MeowWave Storage"
+# Unregister-ScheduledTask -TaskName "MeowWave Storage" -Confirm
+```
+
+Запуск при входе пользователя; Task Scheduler перезапускает до трёх раз с интервалом 1 минута. Это не системная служба до входа пользователя.
+
+Termux (установите Termux:Boot из совместимого источника и откройте один раз; используйте нативный бинарник и ffprobe):
+
+```sh
+bash scripts/storage/install-termux.sh "$HOME/bin/meowwave-storage" "$HOME/meowwave-storage"
+```
+
+Boot launcher не содержит секретов; wake-lock не гарантирует 24/7. Для отключения удалить только launcher `~/.termux/boot/meowwave-storage` и остановить собственный процесс. Проверить reboot и 48h soak отдельно.
+
+### Проверка и резервное копирование
+
+1. Сохранить server backup, ключи, storage root (включая registry, credential, manifest и объекты) в защищённое место после остановки writer. Не копировать активную SQLite без согласованного backup.
+2. Восстановить на новом хосте с тем же ID; при смене адреса повторно выполнить pairing. Не запускать два узла с одним ID.
+3. Проверить inventory ready/pending, вручную запланировать допустимый файл, проверить completion, скачать с двух разных клиентов.
+4. Остановить Storage во время чтения, убедиться, что клиент переходит на известные источники; перезапустить, проверить сохранение policy и очередь. Тестировать повреждённую копию только на отдельной тестовой базе.
+5. Проверить реальный внешний HTTPS endpoint, RAM/диск/скорость на телефоне и ПК. Пока это ручная приёмка, не выполненная в CI.

@@ -134,7 +134,10 @@ pub(super) async fn get(state: &AuthClient, id: Uuid) -> Result<Option<String>, 
         };
         let reply: Result<Reply, _> = session
             .request_json(state, "v1/storage/artwork-ticket", 8192, |url| {
-                state.http.post(url).json(&serde_json::json!({"release_id": id}))
+                state
+                    .http
+                    .post(url)
+                    .json(&serde_json::json!({"release_id": id}))
             })
             .await;
         (reply.ok().and_then(|reply| reply.grant), scope)
