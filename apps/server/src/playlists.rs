@@ -23,6 +23,7 @@ use crate::auth::{
 };
 mod items;
 mod likes;
+mod storage;
 pub(crate) use items::{apply_item, ItemOperation};
 pub(crate) use likes::{apply_like, snapshot_likes, LikeOutcome, LikeState, SetSaved};
 
@@ -39,6 +40,7 @@ struct Library {
 
 pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
     Router::new()
+        .route("/v1/me/storage/protection", get(storage::protection))
         .route("/v1/me/likes", get(likes::list))
         .route("/v1/me/likes/{recording_id}", put(likes::set))
         .route("/v1/me/playlists", get(list).post(create))

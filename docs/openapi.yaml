@@ -679,6 +679,47 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/storage/protection":
+    "get":
+      "operationId": "getStorageProtection"
+      "summary": "Основания хранения аудио"
+      "description": "Проверяет личные лайки, плейлисты и сохранённые альбомы. Неизвестная запись защищена. Ревизия изменяется при изменении оснований или каталожных связей; это консервативный маркер наблюдения, а не разрешение на удаление."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"recording_ids","in":"query","required":true,"schema":{"type":"string","maxLength":3700}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["revision","observed_at_ms","items"]
+                "properties":
+                  "revision":
+                    "type": "string"
+                  "observed_at_ms":
+                    "type": "integer"
+                  "items":
+                    "type": "array"
+                    "items":
+                      "type": "object"
+                      "required": ["recording_id","protected"]
+                      "properties":
+                        "recording_id":
+                          "type": "string"
+                          "format": "uuid"
+                        "protected":
+                          "type": "boolean"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/me/likes":
     "get":
       "operationId": "listLikes"
