@@ -70,7 +70,12 @@ impl Update {
                     key,
                 )
             }
-            ("delete", _) if !matches!(change.kind.as_str(), "like" | "availability" | "save_album" | "follow_artist") => {
+            ("delete", _)
+                if !matches!(
+                    change.kind.as_str(),
+                    "like" | "availability" | "save_album" | "follow_artist"
+                ) =>
+            {
                 (None, 0, change.entity_id.to_string())
             }
             _ => return Err(AuthError::UnexpectedResponse),

@@ -357,7 +357,12 @@ impl Cache {
                     ("catalog", "recording" | "recording_redirect" | "release")
                         | (
                             "personal",
-                            "playlist" | "playlist_item" | "like" | "availability" | "save_album" | "follow_artist"
+                            "playlist"
+                                | "playlist_item"
+                                | "like"
+                                | "availability"
+                                | "save_album"
+                                | "follow_artist"
                         )
                 )
             {

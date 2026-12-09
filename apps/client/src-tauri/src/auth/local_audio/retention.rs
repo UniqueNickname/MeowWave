@@ -72,7 +72,7 @@ fn local_now() -> Result<i64, AudioError> {
 
 async fn has_pending(database: &mut SqliteConnection) -> Result<bool, AudioError> {
     sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM outbox WHERE kind = 'like' OR kind GLOB 'playlist*')",
+        "SELECT EXISTS (SELECT 1 FROM outbox WHERE kind IN ('like', 'save_album') OR kind GLOB 'playlist*')",
     )
     .fetch_one(database)
     .await

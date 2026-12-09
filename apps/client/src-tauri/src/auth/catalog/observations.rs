@@ -28,7 +28,15 @@ pub(crate) async fn enqueue(
 ) -> Result<(), AuthError> {
     let _lease = hold_profile_scope(state, scope).await?;
     let mut db = open_database(&scope.path).await?;
-    insert(&mut db, scope.device, provider, external_key, title, duration_ms).await
+    insert(
+        &mut db,
+        scope.device,
+        provider,
+        external_key,
+        title,
+        duration_ms,
+    )
+    .await
 }
 
 async fn insert(

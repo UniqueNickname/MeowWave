@@ -1,19 +1,10 @@
-use serde::Deserialize;
 use sqlx::{Connection, SqliteConnection};
-use tauri::State;
 
 use super::*;
+use crate::downloads::ExternalAction;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum ExternalAction {
-    Like,
-    Download,
-}
-
-#[tauri::command]
 pub(crate) async fn request_external_action(
-    state: State<'_, AuthClient>,
+    state: &AuthClient,
     provider: MusicProvider,
     external_id: String,
     title: String,
@@ -25,10 +16,13 @@ pub(crate) async fn request_external_action(
     {
         return Err(AuthError::ValidationFailed);
     }
-    let scope = crate::auth::catalog::external::profile_scope(&state).await?;
-    let _lease = hold_profile_scope(&state, &scope).await?;
+    let scope = crate::auth::catalog::external::profile_scope(state).await?;
+    let _lease = hold_profile_scope(state, &scope).await?;
     let mut db = open_database(&scope.path).await?;
-    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+    let mut tx = db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(storage_error)?;
     insert(
         &mut tx,
         scope.device,
