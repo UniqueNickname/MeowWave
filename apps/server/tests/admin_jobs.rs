@@ -141,3 +141,6 @@ mod storage_queue;
 
 #[path = "admin_jobs/storage_batches.rs"]
 mod storage_batches;
+
+#[path = "admin_jobs/storage_read.rs"]
+mod storage_read;
