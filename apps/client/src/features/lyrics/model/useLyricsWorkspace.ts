@@ -8,7 +8,7 @@
  * cached text (ADR-13, docs/LYRICS.md).
  */
 
-import type { Ref } from 'vue'
+import type { MaybeRefOrGetter, Ref } from 'vue'
 import type {
   LyricsErrorCode,
   LyricsFormat,
@@ -17,8 +17,8 @@ import type {
   LyricsQuery,
   LyricsText,
 } from './types'
-import { computed, ref } from 'vue'
-import { readOfflineLyrics, resolveLyrics } from './api'
+import { computed, ref, toValue, watch } from 'vue'
+import { resolveLyrics } from './api'
 
 /**
  * Select the current line: the last marker ≤ effective position, adjusted by
@@ -58,35 +58,44 @@ export function clampSeek(position_ms: number, duration_ms?: number): number {
 }
 
 export function useLyricsWorkspace(
-  query: LyricsQuery,
+  query: MaybeRefOrGetter<LyricsQuery>,
   position: Ref<LyricsPositionSubscription>,
 ) {
   const text = ref<LyricsText | null>(null)
   const error = ref<LyricsErrorCode | null>(null)
+  const loading = ref(false)
+  const attempt = ref(0)
   const offlineCached = ref(false)
   const autoScrollPaused = ref(false)
   const manualScrollOffset = ref(0)
 
-  // Resolve the lyrics through the native adapter. Disabled providers and
-  // license denials produce stable error codes; no network call is made.
-  void resolveLyrics(query)
-    .then((response) => {
+  // A new track or retry invalidates any older in-flight response. Compare
+  // metadata rather than object identity: playback snapshots arrive often.
+  watch([() => JSON.stringify(toValue(query)), attempt], async (_, __, onCleanup) => {
+    let obsolete = false
+    onCleanup(() => { obsolete = true })
+    const requested = toValue(query)
+    text.value = null
+    error.value = null
+    offlineCached.value = false
+    resumeAutoScroll()
+    loading.value = true
+    try {
+      const response = await resolveLyrics(requested)
+      if (obsolete) return
       text.value = response.text
       error.value = response.error
-    })
-    .catch(() => {
-      error.value = 'LYRICS_PROVIDER_DISABLED'
-    })
+      offlineCached.value = response.cached === true
+    } catch {
+      if (!obsolete) error.value = 'LYRICS_UNAVAILABLE'
+    } finally {
+      if (!obsolete) loading.value = false
+    }
+  }, { immediate: true })
 
-  // Offline cache: read only permitted cached text (ADR-13, docs/LYRICS.md).
-  void readOfflineLyrics(query.external_id ?? query.title)
-    .then((cached) => {
-      offlineCached.value = cached !== null
-      if (cached && !text.value) text.value = cached
-    })
-    .catch(() => {
-      offlineCached.value = false
-    })
+  function retry() {
+    attempt.value++
+  }
 
   const currentLine = computed<LyricsLine | null>(() => {
     // The current line follows the playback position with the user offset.
@@ -104,7 +113,7 @@ export function useLyricsWorkspace(
   const seekSupported = computed(() => {
     // Seek is supported when the text has timestamps (LRC) and a known
     // duration is available (docs/LYRICS.md).
-    return text.value?.format === 'lrc' && position.value.duration_ms !== undefined
+    return text.value?.format === 'lrc' && position.value.duration_ms !== undefined && position.value.can_seek !== false
   })
 
   /**
@@ -152,6 +161,8 @@ export function useLyricsWorkspace(
   return {
     text,
     error,
+    loading,
+    retry,
     offlineCached,
     autoScrollPaused,
     currentLine,

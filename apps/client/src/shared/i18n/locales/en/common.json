@@ -241,5 +241,9 @@
   "lyricsErrorFormatUnsupported": "The lyrics format is not supported.",
   "lyricsErrorCacheExpired": "The lyrics cache has expired.",
   "lyricsErrorLicenseDenied": "Lyrics licensing does not permit display.",
-  "lyricsErrorProviderDisabled": "The lyrics provider is disabled."
+  "lyricsErrorProviderDisabled": "The lyrics provider is disabled.",
+  "lyricsLoading": "Loading lyrics…",
+  "lyricsRetry": "Retry lyrics",
+  "lyricsOffset": "Timing offset (ms)",
+  "lyricsResumeScroll": "Resume following lyrics"
 }

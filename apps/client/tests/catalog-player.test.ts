@@ -68,7 +68,12 @@ describe('catalog and playback', () => {
     const local = { title: 'Moonlit.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [recording], next_cursor: null }
-      if (command === 'audio_open') return local
+      if (command === 'audio_open' || command === 'audio_control') return local
+      if (command === 'lyrics_resolve') return {
+        text: { format: 'lrc', lines: [{ timestamp_ms: 2000, text: 'Fixture chorus' }], offset_ms: 100 },
+        error: null,
+        cached: true,
+      }
       return defaultInvoke(command, args)
     })
     await signIn()
@@ -80,6 +85,11 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>(open)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(local.title))
     expect(invoke).toHaveBeenCalledWith('audio_open', { recordingId: recording.recording.id })
+    mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel')?.textContent).toContain('Fixture chorus'))
+    expect(invoke).toHaveBeenCalledWith('lyrics_resolve', { recordingId: recording.recording.id, query: expect.objectContaining({ title: recording.recording.title }) })
+    mount.querySelector<HTMLButtonElement>('#lyrics-panel li button')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'seek', position_ms: 2100 } }))
   })
 
   it('shows recent recordings and filters and paginates server search results', async () => {

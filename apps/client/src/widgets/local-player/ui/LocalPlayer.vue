@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type {AudioAction, AudioSnapshot} from '../../../shared/platform';
+import type { AudioAction, AudioSnapshot, CatalogTrack } from '../../../shared/platform'
 import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {   controlAudio, getNativeRuntime, openAudioFile } from '../../../shared/platform'
+import { LyricsPanel } from '../../../features/lyrics'
+import { controlAudio, getNativeRuntime, openAudioFile } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -14,6 +16,26 @@ const snapshot = ref<AudioSnapshot>()
 const busy = ref(false)
 const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
+const activeRecording = ref<CatalogTrack>()
+const lyricsOpen = ref(false)
+const lyricsOffset = ref(0)
+const lyricsQuery = computed<LyricsQuery | undefined>(() => {
+  const recording = activeRecording.value
+  if (!recording || !snapshot.value?.title || !recording.artists.length) return undefined
+  return {
+    recording_id: recording.id,
+    title: recording.title,
+    artist: recording.artists.map(artist => artist.name).join(', '),
+    duration_ms: recording.duration_ms ?? snapshot.value.duration_ms ?? undefined,
+    version_kind: recording.version_kind,
+  }
+})
+const lyricsPosition = computed(() => ({
+  position_ms: snapshot.value?.position_ms ?? 0,
+  duration_ms: snapshot.value?.duration_ms ?? undefined,
+  user_offset_ms: lyricsOffset.value,
+  can_seek: !busy.value && snapshot.value?.can_seek === true,
+}))
 let generation = 0
 let polling = false
 let disposed = false
@@ -30,20 +52,26 @@ function message(reason: unknown): keyof Messages {
   }
 }
 
-async function update(run: () => Promise<AudioSnapshot | null>) {
+async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
   if (busy.value) return
   const request = ++generation
   busy.value = true
   error.value = undefined
   try {
     const next = await run()
-    if (request === generation && next) snapshot.value = next
+    if (request === generation && next) {
+      snapshot.value = next
+      opened?.(next)
+    }
   } catch (reason) {
     if (request === generation) error.value = message(reason)
     if (reason === 'AUDIO_LINK_STORAGE_UNAVAILABLE') {
       // The file may have opened before saving its association failed.
       const current = await controlAudio({ kind: 'snapshot' }).catch(() => undefined)
-      if (request === generation && current) snapshot.value = current
+      if (request === generation && current) {
+        snapshot.value = current
+        activeRecording.value = undefined
+      }
     }
   } finally {
     if (request === generation) busy.value = false
@@ -68,8 +96,21 @@ function apply(action: AudioAction) {
   return update(() => controlAudio(action))
 }
 
-function openRecording(recordingId: string) {
-  return update(() => openAudioFile(recordingId))
+function openedTrack(recording?: CatalogTrack) {
+  activeRecording.value = recording
+  lyricsOffset.value = 0
+}
+
+function openRecording(recording: CatalogTrack) {
+  return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined))
+}
+
+function openLocalFile() {
+  return update(openAudioFile, () => openedTrack())
+}
+
+function seekLyrics(position_ms: number) {
+  if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
 defineExpose({ openRecording, busy })
@@ -148,7 +189,10 @@ onUnmounted(() => {
             :aria-label="t('audioVolume')" @change="changeVolume"
           >
         </div>
-        <UiButton id="audio-open" variant="ghost" :disabled="busy" @click="update(openAudioFile)">
+        <UiButton v-if="lyricsQuery" id="toggle-lyrics" variant="ghost" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
+          {{ t('lyricsPanel') }}
+        </UiButton>
+        <UiButton id="audio-open" variant="ghost" :disabled="busy" @click="openLocalFile">
           <FolderOpen :size="18" aria-hidden="true" /> {{ t('audioOpen') }}
         </UiButton>
       </div>
@@ -158,6 +202,9 @@ onUnmounted(() => {
       <p v-else-if="snapshot?.state === 'loading'" :class="$style.status" role="status">
         {{ t('audioLoading') }}
       </p>
+    </UiPanel>
+    <UiPanel v-if="lyricsOpen && lyricsQuery">
+      <LyricsPanel :query="lyricsQuery" :position="lyricsPosition" @seek="seekLyrics" @offset="lyricsOffset = $event" />
     </UiPanel>
   </footer>
 </template>

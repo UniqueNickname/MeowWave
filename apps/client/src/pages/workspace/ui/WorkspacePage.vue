@@ -122,6 +122,11 @@ async function addToPlaylist() {
   }
 }
 
+function openQueuedRecording(recordingId: string) {
+  const recording = queueItems.value.find(item => item.recording.id === recordingId)?.recording
+  if (recording) void player.value?.openRecording(recording)
+}
+
 function enqueue(track: CatalogTrack) {
   queue.add(track)
   queueOpen.value = true
@@ -303,7 +308,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :audio-busy="player?.busy"
       @move="queue.move"
       @remove="queue.remove"
-      @open-recording="player?.openRecording($event)"
+      @open-recording="openQueuedRecording"
     />
     <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
   </div>

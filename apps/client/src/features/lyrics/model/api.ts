@@ -14,6 +14,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 export interface NativeLyricsResponse {
   text: LyricsText | null
   error: LyricsErrorCode | null
+  cached: boolean
 }
 
 /**
@@ -25,11 +26,12 @@ export interface NativeLyricsResponse {
 export async function resolveLyrics(query: LyricsQuery): Promise<NativeLyricsResponse> {
   if (!isTauri()) {
     // Browser preview: no native lyrics contract available.
-    return { text: null, error: 'LYRICS_PROVIDER_DISABLED' }
+    return { text: null, error: 'LYRICS_PROVIDER_DISABLED', cached: false }
   }
 
   try {
-    return await invoke<NativeLyricsResponse>('lyrics_resolve', { query })
+    const { recording_id: recordingId, ...metadata } = query
+    return await invoke<NativeLyricsResponse>('lyrics_resolve', { query: metadata, recordingId: recordingId ?? null })
   } catch {
     throw new Error('LYRICS_NATIVE_UNAVAILABLE')
   }

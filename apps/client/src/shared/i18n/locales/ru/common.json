@@ -241,5 +241,9 @@
   "lyricsErrorFormatUnsupported": "Формат текста не поддерживается.",
   "lyricsErrorCacheExpired": "Кеш текста истёк.",
   "lyricsErrorLicenseDenied": "Лицензия текста не разрешает отображение.",
-  "lyricsErrorProviderDisabled": "Провайдер текста отключён."
+  "lyricsErrorProviderDisabled": "Провайдер текста отключён.",
+  "lyricsLoading": "Загружаем текст…",
+  "lyricsRetry": "Повторить загрузку текста",
+  "lyricsOffset": "Смещение (мс)",
+  "lyricsResumeScroll": "Возобновить автопрокрутку"
 }

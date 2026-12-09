@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LyricsErrorCode, LyricsLine } from '../model/types'
-import { computed, nextTick, ref, toRef, watch } from 'vue'
+import type { LyricsErrorCode, LyricsLine, LyricsPositionSubscription, LyricsQuery } from '../model/types'
+import { computed, nextTick, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { UiButton } from '../../../shared/ui'
 import { useLyricsWorkspace } from '../model/useLyricsWorkspace'
 
-const props = defineProps<{
-  query: { title: string; artist: string; album?: string; duration_ms?: number; external_id?: string }
-  position: { position_ms: number; duration_ms?: number; user_offset_ms: number }
-}>()
-
-const emit = defineEmits<{ seek: [positionMs: number] }>()
+const props = defineProps<{ query: LyricsQuery; position: LyricsPositionSubscription }>()
+const emit = defineEmits<{ seek: [positionMs: number]; offset: [milliseconds: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, offlineCached, autoScrollPaused, currentLine, format, seekSupported, autoScrollTarget, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(props.query, toRef(props, 'position'))
+const { text, error, loading, retry, offlineCached, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(toRef(props, 'query'), toRef(props, 'position'))
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -25,65 +22,88 @@ const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
 const errorKey = computed(() => error.value ? errorKeys[error.value] : null)
 const lines = computed(() => text.value?.lines ?? [])
 const scrollRef = ref<HTMLDivElement>()
+let resumeTimer: ReturnType<typeof setTimeout> | undefined
 
-// Follow the selected row after Vue has rendered it.
-watch([autoScrollTarget, autoScrollPaused], async () => {
-  if (autoScrollPaused.value) return
+watch([currentLine, autoScrollPaused], async () => {
+  if (autoScrollPaused.value || format.value !== 'lrc') return
   await nextTick()
   if (autoScrollPaused.value) return
-  scrollRef.value?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' })
-})
-
-// Manual scrolling: pause auto-scroll when the user scrolls manually.
-function onManualScroll() {
   const container = scrollRef.value
-  if (!container) return
-  // Pause auto-scroll and hold the manual offset.
-  pauseAutoScroll(container.scrollTop)
-}
+  const current = container?.querySelector<HTMLElement>('[aria-current="true"]')
+  if (!container || !current) return
+  const bounds = container.getBoundingClientRect()
+  const row = current.getBoundingClientRect()
+  if (row.top < bounds.top || row.bottom > bounds.bottom) {
+    container.scrollTop += row.top - bounds.top - (container.clientHeight - row.height) / 2
+  }
+}, { flush: 'post' })
 
-// Resume auto-scroll when the manual scroll settles.
-function onScrollSettle() {
+function resume() {
+  clearTimeout(resumeTimer)
   resumeAutoScroll()
 }
 
-// Seek by click: position the playback at the clicked line's timestamp.
+function onManualScroll() {
+  pauseAutoScroll(scrollRef.value?.scrollTop ?? 0)
+  clearTimeout(resumeTimer)
+  resumeTimer = setTimeout(resume, 4000)
+}
+
 function seekLine(line: LyricsLine) {
+  if (!seekSupported.value || line.timestamp_ms == null) return
+  resume()
   emit('seek', seekByLine(line))
 }
+
+function changeOffset(event: Event) {
+  const value = (event.target as HTMLInputElement).valueAsNumber
+  if (Number.isFinite(value)) emit('offset', Math.max(-60_000, Math.min(60_000, Math.round(value))))
+}
+
+onUnmounted(() => clearTimeout(resumeTimer))
 </script>
 
 <template>
-  <section :class="$style.panel" :aria-label="t('lyricsPanel')">
-    <p>{{ t('lyricsDescription') }}</p>
-    <div v-if="errorKey" :class="$style.error" role="alert">
-      {{ t(errorKey) }}
+  <section id="lyrics-panel" :class="$style.panel" :aria-label="t('lyricsPanel')">
+    <p v-if="loading" role="status">
+      {{ t('lyricsLoading') }}
+    </p>
+    <div v-else-if="errorKey" :class="$style.error">
+      <p role="alert">
+        {{ t(errorKey) }}
+      </p>
+      <UiButton variant="ghost" @click="retry">
+        {{ t('lyricsRetry') }}
+      </UiButton>
     </div>
-    <div v-else-if="!text" :class="$style.empty" role="status">
+    <p v-else-if="!text" role="status">
       {{ t('lyricsEmpty') }}
-    </div>
-    <div v-else ref="scrollRef" :class="$style.scroll" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @scrollend="onScrollSettle">
-      <ul :class="$style.lines">
-        <li v-for="(line, index) in lines" :key="index" :class="$style.line" :aria-current="line === currentLine ? 'true' : undefined">
-          {{ line.text }}
-          <span v-if="line.timestamp_ms != null" :class="$style.timestamp">{{ line.timestamp_ms }}</span>
-        </li>
-      </ul>
-      <div v-if="currentLine" :class="$style.current">
-        {{ currentLine.text }}
+    </p>
+    <template v-else>
+      <div v-if="format === 'lrc'" :class="$style.toolbar">
+        <label>
+          {{ t('lyricsOffset') }}
+          <input type="number" min="-60000" max="60000" step="100" :value="position.user_offset_ms" @change="changeOffset">
+        </label>
+        <UiButton v-if="autoScrollPaused" variant="ghost" @click="resume">
+          {{ t('lyricsResumeScroll') }}
+        </UiButton>
       </div>
-    </div>
-    <div v-if="seekSupported" :class="$style.seek">
-      <button v-for="(line, index) in lines" :key="index" :class="$style['seek-button']" @click="seekLine(line)">
-        {{ t('lyricsSeekLine') }}
-      </button>
-    </div>
-    <div v-if="offlineCached" :class="$style.offline">
-      {{ t('lyricsOfflineCached') }}
-    </div>
-    <div v-if="format" :class="$style.format">
-      {{ t(format === 'lrc' ? 'lyricsFormatLrc' : 'lyricsFormatPlain') }}
-    </div>
+      <div ref="scrollRef" :class="$style.scroll" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown="onManualScroll" @keydown="onManualScroll">
+        <ul :class="$style.lines">
+          <li v-for="(line, index) in lines" :key="index" :class="[$style.line, { [$style.current]: format === 'lrc' && line === currentLine }]" :aria-current="format === 'lrc' && line === currentLine ? 'true' : undefined">
+            <UiButton v-if="seekSupported && line.timestamp_ms != null" variant="ghost" :class="$style['seek-button']" @click="seekLine(line)">
+              {{ line.text }}
+            </UiButton>
+            <span v-else>{{ line.text }}</span>
+          </li>
+        </ul>
+      </div>
+      <div :class="$style.toolbar">
+        <span>{{ t(format === 'lrc' ? 'lyricsFormatLrc' : 'lyricsFormatPlain') }}</span>
+        <span v-if="offlineCached">{{ t('lyricsOfflineCached') }}</span>
+      </div>
+    </template>
   </section>
 </template>
 
@@ -91,36 +111,39 @@ function seekLine(line: LyricsLine) {
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  color: var(--color-text-secondary);
 }
 
 .error {
   color: var(--color-error);
 }
 
-.empty {
-  color: var(--color-text-secondary);
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .scroll {
   overflow-y: auto;
-  max-inline-size: min(100%, 36rem);
-  max-block-size: 24rem;
+  max-block-size: min(24rem, 40vh);
 }
 
 .lines {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .line {
-  color: var(--color-text-primary);
-}
-
-.timestamp {
-  color: var(--color-text-muted);
-  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
 }
 
 .current {
@@ -128,25 +151,10 @@ function seekLine(line: LyricsLine) {
   font-weight: 600;
 }
 
-.seek {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
 .seek-button {
-  padding: var(--space-xs);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-}
-
-.offline {
-  color: var(--color-text-secondary);
-}
-
-.format {
-  color: var(--color-text-muted);
-  font-size: 0.78rem;
+  inline-size: 100%;
+  justify-content: flex-start;
+  color: inherit;
+  text-align: start;
 }
 </style>

@@ -1,7 +1,7 @@
 import type { LyricsLine, LyricsText } from '../src/features/lyrics'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { effectScope, ref } from 'vue'
 import { clampSeek, selectCurrentLine, useLyricsWorkspace } from '../src/features/lyrics'
 import { readOfflineLyrics, resolveLyrics } from '../src/features/lyrics/model/api'
 
@@ -9,6 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => f
 
 beforeEach(() => {
   vi.mocked(invoke).mockReset()
+  vi.mocked(isTauri).mockReturnValue(false)
 })
 
 describe('current line selection', () => {
@@ -158,4 +159,31 @@ describe('lyrics workspace', () => {
     // The auto-scroll target resumes tracking the current line.
     expect(workspace.autoScrollTarget.value).toBe(0)
   })
+})
+
+it('ignores a late response from a previous track and reloads only when metadata changes', async () => {
+  vi.mocked(isTauri).mockReturnValue(true)
+  let resolveFirst: (value: unknown) => void = () => {}
+  const first = new Promise(resolve => { resolveFirst = resolve })
+  const newer = { format: 'lrc', lines: [{ timestamp_ms: 1000, text: 'newer' }], offset_ms: 0 }
+  vi.mocked(invoke).mockImplementation(async (_, args) => {
+    const { recordingId } = args as { recordingId: string }
+    return recordingId === 'first' ? first : { text: newer, error: null, cached: true }
+  })
+  const query = ref({ recording_id: 'first', title: 'first', artist: 'artist' })
+  const position = ref({ position_ms: 0, duration_ms: 60_000, user_offset_ms: 0 })
+  const scope = effectScope()
+  try {
+    const workspace = scope.run(() => useLyricsWorkspace(query, position))!
+    query.value = { ...query.value, recording_id: 'second', title: 'second' }
+    await vi.waitFor(() => expect(workspace.text.value).toEqual(newer))
+    expect(workspace.offlineCached.value).toBe(true)
+    resolveFirst({ text: { ...newer, lines: [{ text: 'older' }] }, error: null, cached: false })
+    await Promise.resolve()
+    position.value.position_ms = 1000
+    await vi.waitFor(() => expect(workspace.currentLine.value?.text).toBe('newer'))
+    expect(invoke).toHaveBeenCalledTimes(2)
+  } finally {
+    scope.stop()
+  }
 })

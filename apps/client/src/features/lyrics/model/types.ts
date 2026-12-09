@@ -27,11 +27,13 @@ export type LyricsErrorCode =
   | 'LYRICS_PROVIDER_DISABLED'
 
 export interface LyricsQuery {
+  recording_id?: string
   title: string
   artist: string
   album?: string
   duration_ms?: number
   external_id?: string
+  version_kind?: string
 }
 
 /**
@@ -74,6 +76,7 @@ export interface LyricsPositionSubscription {
   position_ms: number
   duration_ms?: number
   user_offset_ms: number
+  can_seek?: boolean
 }
 
 /**
