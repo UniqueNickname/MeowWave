@@ -189,7 +189,11 @@ pub(super) async fn pair(
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
-        Some(json!({"credential": &*credential, "generation": generation})),
+        Some(json!({
+            "credential": &*credential,
+            "generation": generation,
+            "read_public_key": state.grant.storage_public_key(),
+        })),
     ))
 }
 

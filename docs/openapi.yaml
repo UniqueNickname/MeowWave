@@ -2764,6 +2764,64 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/read-ticket":
+    "post":
+      "operationId": "issueStorageReadTicket"
+      "summary": "Разрешение на прямое чтение аудио"
+      "description": "Активная пользовательская сессия; отсутствие доступной копии возвращает null."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageReadInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/read/authorize":
+    "post":
+      "operationId": "authorizeStorageRead"
+      "summary": "Проверить разрешение на чтение"
+      "description": "Credential узла; проверка подписи, scope, срока и текущих отзывов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageReadAuthorize"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadAuthorized"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -4483,7 +4541,7 @@
     "StoragePairingInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"}},"required":["node_id","endpoint"]}
     "StoragePairingCreated": {"type":"object","additionalProperties":false,"properties":{"token":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["token","expires_at_ms"]}
     "StoragePairInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"token":{"type":"string"}},"required":["node_id","token"]}
-    "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"}},"required":["credential","generation"]}
+    "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"},"read_public_key":{"type":"string"}},"required":["credential","generation","read_public_key"]}
     "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
     "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes"]}
     "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
@@ -4503,6 +4561,11 @@
     "StorageBatchCancel": {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"}},"required":["batch_id"]}
     "StorageRetryInput": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"}},"required":["job_id"]}
     "StorageQueueChanged": {"type":"object","additionalProperties":false,"properties":{"changed":{"type":"boolean"}},"required":["changed"]}
+    "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageReadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"object_key":{"type":"string"},"ticket":{"type":"string"}},"required":["generation","object_key","ticket"]}
+    "StorageReadAuthorized": {"type":"object","additionalProperties":false,"properties":{"size_bytes":{"type":"integer"},"mime_type":{"type":"string"}},"required":["size_bytes","mime_type"]}
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false

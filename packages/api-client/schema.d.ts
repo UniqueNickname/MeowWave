@@ -1620,6 +1620,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/read-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешение на прямое чтение аудио
+         * @description Активная пользовательская сессия; отсутствие доступной копии возвращает null.
+         */
+        post: operations["issueStorageReadTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/read/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Проверить разрешение на чтение
+         * @description Credential узла; проверка подписи, scope, срока и текущих отзывов.
+         */
+        post: operations["authorizeStorageRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/providers": {
         parameters: {
             query?: never;
@@ -2627,6 +2667,7 @@ export interface components {
         StoragePaired: {
             credential: string;
             generation: number;
+            read_public_key: string;
         };
         StorageHeartbeat: {
             generation: number;
@@ -2738,6 +2779,30 @@ export interface components {
         };
         StorageQueueChanged: {
             changed: boolean;
+        };
+        StorageReadInput: {
+            /** Format: uuid */
+            recording_id: string;
+        };
+        StorageReadGrant: {
+            ticket: string;
+            endpoint: string;
+            object_key: string;
+            size_bytes: number;
+            mime_type: string;
+            expires_at_ms: number;
+        };
+        StorageReadResult: {
+            grant: components["schemas"]["StorageReadGrant"] | null;
+        };
+        StorageReadAuthorize: {
+            generation: number;
+            object_key: string;
+            ticket: string;
+        };
+        StorageReadAuthorized: {
+            size_bytes: number;
+            mime_type: string;
         };
         ProviderPolicy: {
             /** Format: uuid */
@@ -5789,6 +5854,64 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueStorageReadTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageReadInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageReadResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    authorizeStorageRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageReadAuthorize"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageReadAuthorized"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };
