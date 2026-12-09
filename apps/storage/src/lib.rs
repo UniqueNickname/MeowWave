@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 mod connection;
 mod delivery;
+mod inventory;
 mod worker;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;

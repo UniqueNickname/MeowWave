@@ -25,6 +25,7 @@ mod sealed_response;
 mod session;
 mod storage_admin;
 mod storage_complete;
+mod storage_inventory;
 mod storage_nodes;
 mod storage_queue;
 mod storage_queue_admin;

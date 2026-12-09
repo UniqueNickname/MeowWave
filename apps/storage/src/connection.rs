@@ -154,6 +154,7 @@ impl Storage {
         let mut online = false;
         let mut policy_revision = None;
         let mut cursor = 0;
+        let mut inventory = super::inventory::Inventory::default();
         loop {
             let heartbeat = async {
                 let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
@@ -205,6 +206,9 @@ impl Storage {
                     }
                     online = true;
                     delay = Duration::from_secs(1);
+                    if inventory.step(self, &client, &credentials).await.is_err() {
+                        eprintln!("Storage inventory temporarily unavailable");
+                    }
                     // One bounded job per heartbeat; manual batches also work with auto-fill off.
                     tokio::select! {
                         result = self.work_once(&client, &credentials, &policy, &mut cursor) => {
