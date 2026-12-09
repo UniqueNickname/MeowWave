@@ -54,6 +54,13 @@ enum Request {
         generation: u64,
         target: Option<Target>,
     },
+    OpenManaged {
+        path: Vec<u16>,
+        title: String,
+        generation: u64,
+        target: Target,
+        autoplay: bool,
+    },
     Control(Action),
     Checkpoint,
 }
@@ -174,6 +181,21 @@ pub(super) async fn open(
     };
     let profile = if let Some(recording) = recording_id {
         let mut profile = LocalAudioProfile::open(auth, None).await?;
+        if let Some((asset, path)) = profile.verified_managed(recording).await? {
+            return service
+                .request(Request::OpenManaged {
+                    path: path.as_os_str().encode_wide().collect(),
+                    title: asset.title,
+                    generation,
+                    target: Target {
+                        path: profile.path.clone(),
+                        device: profile.device,
+                        recording,
+                    },
+                    autoplay: false,
+                })
+                .await;
+        }
         if let Some(path) = profile.linked(recording).await? {
             let target = Target {
                 path: profile.path.clone(),
@@ -263,6 +285,31 @@ pub(super) async fn open_catalog_source(
     auth: &AuthClient,
     recording: Uuid,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
+    {
+        let _picker = service
+            .picker
+            .try_lock()
+            .map_err(|_| AudioError::AudioUnavailable)?;
+        let mut profile = LocalAudioProfile::open(auth, None).await?;
+        if let Some((asset, path)) = profile.verified_managed(recording).await? {
+            let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+                return Err(AudioError::AudioUnavailable);
+            };
+            return service
+                .request(Request::OpenManaged {
+                    path: path.as_os_str().encode_wide().collect(),
+                    title: asset.title,
+                    generation,
+                    target: Target {
+                        path: profile.path.clone(),
+                        device: profile.device,
+                        recording,
+                    },
+                    autoplay: true,
+                })
+                .await;
+        }
+    }
     let resolved = resolve_source(auth, recording)
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?

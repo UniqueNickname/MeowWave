@@ -52,7 +52,26 @@ impl Engine {
                 });
                 self.track = Some(track);
             }
-            Request::Open { .. } | Request::OpenExternal { .. } => return Ok(None),
+            Request::OpenManaged {
+                path,
+                title,
+                generation,
+                target,
+                autoplay,
+            } if generation == self.generation => {
+                let mut track = Track::open(&path, self.volume)?;
+                track.title = title;
+                if autoplay {
+                    track.control(Action::Play)?;
+                }
+                self.interrupt();
+                let meter = Meter::new(target.recording);
+                self.meter = Some((target, meter));
+                self.track = Some(track);
+            }
+            Request::Open { .. } | Request::OpenExternal { .. } | Request::OpenManaged { .. } => {
+                return Ok(None)
+            }
             Request::Checkpoint => {
                 if let Some((target, meter)) = &mut self.meter {
                     self.journal

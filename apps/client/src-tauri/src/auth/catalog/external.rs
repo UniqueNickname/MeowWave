@@ -84,6 +84,7 @@ struct SourcePage {
 pub(crate) struct ResolvedSource {
     pub(crate) recording: Uuid,
     pub(crate) title: String,
+    pub(crate) duration_ms: Option<u64>,
     pub(crate) source: SourceInput,
     pub(crate) scope: ProfileScope,
 }
@@ -121,6 +122,7 @@ pub(crate) async fn resolve_source(
         Some(ResolvedSource {
             recording: track.id,
             title: track.title.clone(),
+            duration_ms: track.duration_ms,
             source: SourceInput {
                 provider: MusicProvider::Youtube,
                 external_key: source.external_key,

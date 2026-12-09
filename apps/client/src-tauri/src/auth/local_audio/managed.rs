@@ -1,0 +1,230 @@
+//! Managed assets never overwrite or remove user-selected local files.
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use sqlx::Connection;
+
+use super::{enqueue, AudioError, FileState, LocalAudioProfile};
+
+const LIMIT: u64 = 40 * 1024 * 1024;
+
+#[derive(sqlx::FromRow, Serialize)]
+pub(crate) struct ManagedAudio {
+    pub(crate) recording_id: String,
+    pub(crate) asset_id: String,
+    pub(crate) title: String,
+    pub(crate) size_bytes: i64,
+    #[serde(skip)]
+    pub(crate) sha256: Vec<u8>,
+    pub(crate) duration_ms: i64,
+    pub(crate) saved_at: i64,
+}
+
+pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioError> {
+    let metadata = fs::symlink_metadata(path).map_err(|_| AudioError::FileMissing)?;
+    if !metadata.is_file() || !(1..=LIMIT).contains(&metadata.len()) {
+        return Err(AudioError::AudioFormatUnsupported);
+    }
+    let mut input = File::open(path).map_err(|_| AudioError::FileMissing)?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    let mut size = 0_u64;
+    loop {
+        let read = input
+            .read(&mut buffer)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        if read == 0 {
+            break;
+        }
+        size += read as u64;
+        if size > LIMIT {
+            return Err(AudioError::AudioFormatUnsupported);
+        }
+        hash.update(&buffer[..read]);
+    }
+    if size != metadata.len() {
+        return Err(AudioError::AudioFormatUnsupported);
+    }
+    Ok((size as i64, hash.finalize().to_vec()))
+}
+
+impl LocalAudioProfile<'_> {
+    pub(crate) fn managed_directory(&self) -> Result<PathBuf, AudioError> {
+        Ok(self
+            .path
+            .parent()
+            .ok_or(AudioError::AudioLinkStorageUnavailable)?
+            .join("managed-audio"))
+    }
+
+    pub(crate) async fn managed(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<Option<ManagedAudio>, AudioError> {
+        sqlx::query_as(
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at
+             FROM managed_audio WHERE recording_id = ?",
+        )
+        .bind(recording.to_string())
+        .fetch_optional(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+
+    pub(crate) async fn managed_list(&mut self) -> Result<Vec<ManagedAudio>, AudioError> {
+        sqlx::query_as(
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at
+             FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT 500",
+        )
+        .fetch_all(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+
+    pub(crate) async fn verified_managed(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<Option<(ManagedAudio, PathBuf)>, AudioError> {
+        let Some(asset) = self.managed(recording).await? else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(&asset.asset_id)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let path = self.managed_directory()?.join(format!("{id}.m4a"));
+        let check_path = path.clone();
+        let checked = tauri::async_runtime::spawn_blocking(move || digest(&check_path))
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        if checked.is_ok_and(|(size, hash)| size == asset.size_bytes && hash == asset.sha256) {
+            return Ok(Some((asset, path)));
+        }
+        // A manually linked file may still be available.
+        if self.linked(recording).await?.is_none() {
+            self.observe(recording, false).await?;
+        }
+        Ok(None)
+    }
+
+    pub(crate) async fn commit_managed(
+        &mut self,
+        recording: Uuid,
+        title: String,
+        source: &std::path::Path,
+        duration_ms: i64,
+    ) -> Result<ManagedAudio, AudioError> {
+        let previous = self.managed(recording).await?;
+        let directory = self.managed_directory()?;
+        let asset_id = Uuid::new_v4();
+        let destination = directory.join(format!("{asset_id}.m4a"));
+        let input_path = source.to_owned();
+        let output_path = destination.clone();
+        let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
+            let (size, hash) = digest(&input_path)?;
+            fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            let mut part = tempfile::Builder::new()
+                .suffix(".part")
+                .tempfile_in(&directory)
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
+            let copied = std::io::copy(&mut Read::by_ref(&mut input).take(LIMIT + 1), &mut part)
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            if copied != size as u64 {
+                return Err(AudioError::AudioFormatUnsupported);
+            }
+            part.flush()
+                .and_then(|_| part.as_file().sync_all())
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            if digest(part.path())? != (size, hash.clone()) {
+                return Err(AudioError::AudioFormatUnsupported);
+            }
+            part.persist_noclobber(&output_path)
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            Ok((size, hash))
+        })
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
+        let saved_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
+            .as_secs() as i64;
+        let asset = ManagedAudio {
+            recording_id: recording.to_string(),
+            asset_id: asset_id.to_string(),
+            title,
+            size_bytes,
+            sha256,
+            duration_ms,
+            saved_at,
+        };
+        if let Err(error) = self.write_managed(&asset).await {
+            let _ = fs::remove_file(destination);
+            return Err(error);
+        }
+        if let Some(id) = previous.and_then(|old| Uuid::parse_str(&old.asset_id).ok()) {
+            let _ = fs::remove_file(self.managed_directory()?.join(format!("{id}.m4a")));
+        }
+        Ok(asset)
+    }
+
+    async fn write_managed(&mut self, asset: &ManagedAudio) -> Result<(), AudioError> {
+        let mut transaction = self
+            .database
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        sqlx::query(
+            "INSERT INTO managed_audio VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
+             title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
+             duration_ms=excluded.duration_ms, saved_at=excluded.saved_at",
+        )
+        .bind(&asset.recording_id)
+        .bind(&asset.asset_id)
+        .bind(&asset.title)
+        .bind(asset.size_bytes)
+        .bind(&asset.sha256)
+        .bind(asset.duration_ms)
+        .bind(asset.saved_at)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        enqueue(
+            &mut transaction,
+            self.device,
+            Uuid::parse_str(&asset.recording_id)
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+            FileState::Available,
+        )
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        transaction
+            .commit()
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_changed_and_empty_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("track.m4a");
+        fs::write(&path, b"first").unwrap();
+        let first = digest(&path).unwrap();
+        fs::write(&path, b"other").unwrap();
+        assert_ne!(digest(&path).unwrap(), first);
+        fs::write(&path, b"").unwrap();
+        assert!(digest(&path).is_err());
+    }
+}

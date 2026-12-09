@@ -54,7 +54,19 @@ impl MusicProvider {
     #[cfg(windows)]
     pub(crate) fn prepare(self, external_id: &str) -> Result<PreparedAudio, MusicError> {
         match self {
-            Self::Youtube => youtube::prepare(external_id),
+            Self::Youtube => youtube::prepare(external_id, None, |_| true),
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn prepare_download(
+        self,
+        external_id: &str,
+        directory: &std::path::Path,
+        progress: impl Fn(u64) -> bool,
+    ) -> Result<PreparedAudio, MusicError> {
+        match self {
+            Self::Youtube => youtube::prepare(external_id, Some(directory), progress),
         }
     }
 }

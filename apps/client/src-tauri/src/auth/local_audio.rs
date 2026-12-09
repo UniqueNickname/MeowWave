@@ -7,6 +7,8 @@ use super::{
 };
 use crate::audio::AudioError;
 
+pub(crate) mod managed;
+
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub(crate) path: PathBuf,

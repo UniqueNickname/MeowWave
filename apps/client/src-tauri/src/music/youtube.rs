@@ -187,15 +187,22 @@ pub(super) fn search(query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
 }
 
 #[cfg(windows)]
-pub(super) fn prepare(id: &str) -> Result<super::PreparedAudio, MusicError> {
+pub(super) fn prepare(
+    id: &str,
+    root: Option<&std::path::Path>,
+    progress: impl Fn(u64) -> bool,
+) -> Result<super::PreparedAudio, MusicError> {
     const FILE_LIMIT: u64 = 40 * 1024 * 1024;
     if !valid_id(id) {
         return Err(MusicError::InvalidQuery);
     }
-    let directory = tempfile::Builder::new()
-        .prefix("meowwave-audio-")
-        .tempdir()
-        .map_err(|_| MusicError::ProviderFailed)?;
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("meowwave-audio-");
+    let directory = match root {
+        Some(root) => builder.tempdir_in(root),
+        None => builder.tempdir(),
+    }
+    .map_err(|_| MusicError::ProviderFailed)?;
     let path = directory.path().join("audio.m4a");
     let mut command = command();
     command.args([
@@ -216,7 +223,7 @@ pub(super) fn prepare(id: &str) -> Result<super::PreparedAudio, MusicError> {
             entries
                 .map(|entry| entry.and_then(|entry| entry.metadata()).map(|m| m.len()))
                 .try_fold(0_u64, |sum, size| size.map(|size| sum.saturating_add(size)))
-                .is_ok_and(|size| size <= FILE_LIMIT)
+                .is_ok_and(|size| size <= FILE_LIMIT && progress(size))
         })
     })?;
     let metadata = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
