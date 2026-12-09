@@ -35,7 +35,9 @@ use super::{
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
 use crate::auth::{
-    catalog::external::{hold_profile_scope, profile_scope, resolve_source, ProfileScope, SourceInput},
+    catalog::external::{
+        hold_profile_scope, profile_scope, resolve_source, ProfileScope, SourceInput,
+    },
     local_audio::LocalAudioProfile,
     AuthClient,
 };
