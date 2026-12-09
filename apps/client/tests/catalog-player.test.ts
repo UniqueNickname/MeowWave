@@ -139,11 +139,10 @@ describe('catalog and playback', () => {
     await signIn()
     enter('#catalog-query', 'external')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'external' })
-    const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play External track from YouTube"]')!
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'external' })
+    expect(mount.querySelector('#search-youtube')).toBeNull()
+    const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play External track from YouTube Music"]')!
     expect(play.disabled).toBe(false)
     expect(mount.querySelector('#external-audio-permission')).toBeNull()
     play.click()
@@ -169,8 +168,6 @@ describe('catalog and playback', () => {
     await signIn()
     enter('#catalog-query', 'moon')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain(second.title))
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', {
       provider: 'youtube', externalKeys: [known.external_id, unknown.external_id, secondSource.external_id],
@@ -203,19 +200,16 @@ describe('catalog and playback', () => {
     await signIn()
     enter('#catalog-query', 'music')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#search-all-music')).not.toBeNull())
-    const search = mount.querySelector<HTMLButtonElement>('#search-all-music')!
-    search.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Play Music result from YouTube Music"]')).not.toBeNull())
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'music' })
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' })
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'music' })
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'music' }))
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Video result')
     unavailable = true
-    search.click()
+    submit('#catalog-search')
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Video result'))
-    expect(mount.querySelector('#external-search')?.textContent).toContain('Some sources were unavailable: YouTube Music')
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Some sources were unavailable: YouTube Music'))
   })
 
   it('publishes confirmed external metadata without treating the channel as an artist', async () => {
@@ -232,8 +226,6 @@ describe('catalog and playback', () => {
     await signIn()
     enter('#catalog-query', 'external')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Add External track to catalog"]')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Add External track to catalog"]')!.click()
     await nextTick()

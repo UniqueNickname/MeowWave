@@ -21,13 +21,15 @@ const props = defineProps<{
   canAddToPlaylist: boolean
   sourcePlayback: boolean
   audioBusy: boolean
+  searchRevision: number
 }>()
 defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
-const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search'
-  && (!props.view.filter || props.view.filter === 'recording') ? props.view.query : undefined)
-watch(externalQuery, () => { matched.value = [] }, { flush: 'sync' })
+const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
+const showExternal = computed(() => Boolean(externalQuery.value && props.view.kind === 'search'
+  && (!props.view.filter || props.view.filter === 'recording')))
+watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
   const seen = new Set<string>()
@@ -38,7 +40,7 @@ const mergedItems = computed(() => {
     seen.add(key)
     entries.push(item)
   }
-  if (externalQuery.value) {
+  if (showExternal.value) {
     for (const recording of matched.value) {
       const key = `track-${recording.id}`
       if (seen.has(key)) continue
@@ -121,9 +123,9 @@ const filters = [
         </UiButton>
       </li>
     </ul>
-    <p v-else-if="!loading && !error" :class="$style.empty" role="status">
+    <p v-else-if="!showExternal && !loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
-      {{ t(view.kind === 'search' ? (externalQuery ? 'musicNoCatalogMatches' : 'catalogNoMatches') : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
+      {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : 'catalogEmpty') }}
     </p>
     <p v-if="loading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
@@ -145,7 +147,9 @@ const filters = [
     </UiButton>
     <ExternalSearchPanel
       v-if="externalQuery"
-      :query="externalQuery" :audio-busy="audioBusy"
+      v-show="showExternal"
+      :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy"
+      :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"
       @play="track => $emit('playExternal', track)"
       @saved="$emit('published')"

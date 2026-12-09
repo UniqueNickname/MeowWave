@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
+import type { Account, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -25,6 +25,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
 const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
+const searchRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
@@ -140,10 +141,10 @@ function search() {
     openHome()
     return
   }
-  const filter = view.value.kind === 'search' ? view.value.filter : undefined
+  searchRevision.value++
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
-  show({ kind: 'search', query: term, ...(filter ? { filter } : {}) })
+  show({ kind: 'search', query: term })
   emit('navigate', 'catalog')
 }
 
@@ -300,6 +301,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false"
+          :search-revision="searchRevision"
           @play-external="track => player?.openExternalTrack(track)"
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
