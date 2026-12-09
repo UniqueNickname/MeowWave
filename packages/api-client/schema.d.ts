@@ -228,6 +228,57 @@ export interface paths {
         patch: operations["updatePreferences"];
         trace?: never;
     };
+    "/v1/catalog/releases/{release_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Миниатюра обложки релиза (WebP) */
+        get: operations["getReleaseArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/metadata/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск кандидатов MusicBrainz без автоматической публикации */
+        get: operations["searchMusicBrainzRecordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/metadata/releases/{mbid}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Импорт проверенного треклиста релиза */
+        post: operations["importMusicBrainzRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/search": {
         parameters: {
             query?: never;
@@ -1496,6 +1547,58 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        MusicBrainzAlias: {
+            name: string;
+            locale: string | null;
+        };
+        MusicBrainzArtist: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            disambiguation: string;
+            country: string | null;
+            aliases: components["schemas"]["MusicBrainzAlias"][];
+        };
+        MusicBrainzCredit: {
+            name: string;
+            artist: components["schemas"]["MusicBrainzArtist"];
+            joinphrase: string;
+        };
+        MusicBrainzReleaseGroup: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            "primary-type": string | null;
+            "first-release-date": string | null;
+            "artist-credit": components["schemas"]["MusicBrainzCredit"][];
+        };
+        MusicBrainzReleaseSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            date: string | null;
+            country: string | null;
+            "release-group": components["schemas"]["MusicBrainzReleaseGroup"] | null;
+        };
+        MusicBrainzRecording: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            length: number | null;
+            disambiguation: string;
+            "artist-credit": components["schemas"]["MusicBrainzCredit"][];
+            isrcs: string[];
+            releases: components["schemas"]["MusicBrainzReleaseSummary"][];
+        };
+        MusicBrainzRecordingPage: {
+            count: number;
+            offset: number;
+            recordings: components["schemas"]["MusicBrainzRecording"][];
+        };
+        MusicBrainzSearchResult: {
+            data: components["schemas"]["MusicBrainzRecordingPage"] | null;
+            stale: boolean;
+        };
         Error: {
             code: string;
             request_id: string;
@@ -2733,6 +2836,110 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getReleaseArtwork: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Миниатюра */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Нет обложки */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Кэш актуален */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    searchMusicBrainzRecordings: {
+        parameters: {
+            query: {
+                title: string;
+                artist?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кандидаты, не доказательство идентичности аудио */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicBrainzSearchResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    importMusicBrainzRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Канонический ID издания */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        release_id: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

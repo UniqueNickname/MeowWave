@@ -28,8 +28,8 @@ use crate::rate_limit::Limiter;
 mod artwork;
 mod embeddings;
 mod metadata_api;
-mod release_import;
 mod proposals;
+mod release_import;
 mod releases;
 mod search;
 mod sources;
@@ -93,9 +93,14 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305, signing_key_path: &std::path::Path) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor_cipher: XChaCha20Poly1305,
+    signing_key_path: &std::path::Path,
+) -> Router {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
-    let metadata = contact.as_deref()
+    let metadata = contact
+        .as_deref()
         .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), contact).ok());
     let artwork = contact.as_deref().and_then(|contact| {
         let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
@@ -104,9 +109,15 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305, sig
         artwork::ArtworkService::new(directory, contact).ok()
     });
     Router::new()
-        .route("/v1/catalog/releases/{release_id}/artwork", get(artwork::get_artwork))
+        .route(
+            "/v1/catalog/releases/{release_id}/artwork",
+            get(artwork::get_artwork),
+        )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
-        .route("/v1/catalog/metadata/releases/{mbid}/import", axum::routing::post(metadata_api::import_release))
+        .route(
+            "/v1/catalog/metadata/releases/{mbid}/import",
+            axum::routing::post(metadata_api::import_release),
+        )
         .route("/v1/catalog/search", get(search::search_catalog))
         .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(

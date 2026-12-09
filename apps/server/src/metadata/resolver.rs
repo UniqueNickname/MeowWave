@@ -20,17 +20,43 @@ pub enum Match {
     Unmatched,
 }
 
-const MARKERS: &[&str] = &["live", "acoustic", "remix", "cover", "instrumental", "nightcore", "sped up", "slowed", "edit", "demo", "remaster"];
+const MARKERS: &[&str] = &[
+    "live",
+    "acoustic",
+    "remix",
+    "cover",
+    "instrumental",
+    "nightcore",
+    "sped up",
+    "slowed",
+    "edit",
+    "demo",
+    "remaster",
+];
 
 fn markers(title: &str, version: &str) -> Vec<&'static str> {
     let text = search_key(&format!("{title} {version}"));
-    let words = format!(" {} ", text.replace(|c: char| !c.is_alphanumeric() && !c.is_whitespace(), " "));
-    MARKERS.iter().copied().filter(|marker| words.contains(&format!(" {marker} "))).collect()
+    let words = format!(
+        " {} ",
+        text.replace(|c: char| !c.is_alphanumeric() && !c.is_whitespace(), " ")
+    );
+    MARKERS
+        .iter()
+        .copied()
+        .filter(|marker| words.contains(&format!(" {marker} ")))
+        .collect()
 }
 
 fn title_key(title: &str) -> String {
     let mut key = search_key(title);
-    for suffix in ["(official video)", "(official audio)", "(lyrics)", "[official video]", "[official audio]", "[lyrics]"] {
+    for suffix in [
+        "(official video)",
+        "(official audio)",
+        "(lyrics)",
+        "[official video]",
+        "[official audio]",
+        "[lyrics]",
+    ] {
         if let Some(base) = key.strip_suffix(suffix) {
             key = base.trim().to_owned();
         }
@@ -42,7 +68,9 @@ fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
     if evidence.artists.is_empty() || candidate.artist_credit.is_empty() {
         return None;
     }
-    if markers(evidence.title, evidence.version.unwrap_or("")) != markers(&candidate.title, &candidate.disambiguation) {
+    if markers(evidence.title, evidence.version.unwrap_or(""))
+        != markers(&candidate.title, &candidate.disambiguation)
+    {
         return None;
     }
     let title = title_key(evidence.title);
@@ -50,37 +78,69 @@ fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
         return None;
     }
     // Ordered credits; do not equate unrelated artists on fuzzy names.
-    if evidence.artists.len() != candidate.artist_credit.len() ||
-        !evidence.artists.iter().zip(&candidate.artist_credit).all(|(given, credit)| {
-            let key = search_key(given);
-            !key.is_empty() && (key == search_key(&credit.name) || key == search_key(&credit.artist.name)
-                || credit.artist.aliases.iter().any(|alias| key == search_key(&alias.name)))
-        }) {
+    if evidence.artists.len() != candidate.artist_credit.len()
+        || !evidence
+            .artists
+            .iter()
+            .zip(&candidate.artist_credit)
+            .all(|(given, credit)| {
+                let key = search_key(given);
+                !key.is_empty()
+                    && (key == search_key(&credit.name)
+                        || key == search_key(&credit.artist.name)
+                        || credit
+                            .artist
+                            .aliases
+                            .iter()
+                            .any(|alias| key == search_key(&alias.name)))
+            })
+    {
         return None;
     }
     let duration = match (evidence.duration_ms, candidate.length) {
         (Some(a), Some(b)) if a > 0 && b > 0 => {
-            if a.abs_diff(b) > 3000u64.max(a.max(b).saturating_mul(3) / 100) { return None; }
+            if a.abs_diff(b) > 3000u64.max(a.max(b).saturating_mul(3) / 100) {
+                return None;
+            }
             Some(1.0)
         }
         _ => None,
     };
-    let identity = evidence.verified_mbid.map(|id| if id == candidate.id { 1.0 } else { 0.0 });
-    if identity == Some(0.0) { return None; }
+    let identity = evidence
+        .verified_mbid
+        .map(|id| if id == candidate.id { 1.0 } else { 0.0 });
+    if identity == Some(0.0) {
+        return None;
+    }
     let mut weighted = 0.60;
     let mut weights = 0.60;
-    if let Some(duration) = duration { weighted += 0.10 * duration; weights += 0.10; }
-    if let Some(identity) = identity { weighted += 0.30 * identity; weights += 0.30; }
+    if let Some(duration) = duration {
+        weighted += 0.10 * duration;
+        weights += 0.10;
+    }
+    if let Some(identity) = identity {
+        weighted += 0.30 * identity;
+        weights += 0.30;
+    }
     // Descriptive-only evidence is always capped below the automatic threshold.
     let value: f64 = weighted / weights;
-    Some(if identity.is_some() { value } else { value.min(0.90) })
+    Some(if identity.is_some() {
+        value
+    } else {
+        value.min(0.90)
+    })
 }
 
 pub fn resolve(evidence: &Evidence<'_>, candidates: &[Recording]) -> Match {
-    let mut ranked: Vec<_> = candidates.iter().filter_map(|candidate| score(evidence, candidate).map(|score| (candidate.id, score))).collect();
-    ranked.sort_by(|a,b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut ranked: Vec<_> = candidates
+        .iter()
+        .filter_map(|candidate| score(evidence, candidate).map(|score| (candidate.id, score)))
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     ranked.dedup_by_key(|entry| entry.0);
-    let Some(&(mbid, score)) = ranked.first() else { return Match::Unmatched; };
+    let Some(&(mbid, score)) = ranked.first() else {
+        return Match::Unmatched;
+    };
     let gap = ranked.get(1).map_or(1.0, |other| score - other.1);
     if evidence.verified_mbid == Some(mbid) && score >= 0.93 && gap >= 0.08 {
         Match::Verified { mbid, score }
@@ -99,7 +159,8 @@ mod tests {
         serde_json::from_value(serde_json::json!({
             "id": Uuid::new_v4(), "title": title, "length": length,
             "artist-credit": [{"name":"Artist","artist":{"id":Uuid::new_v4(),"name":"Artist"}}]
-        })).unwrap()
+        }))
+        .unwrap()
     }
 
     #[test]
@@ -108,11 +169,22 @@ mod tests {
         let live = candidate("Song (Live)", 180000);
         let wrong_length = candidate("Song", 200000);
         let artists = ["Artist".to_owned()];
-        let mut evidence = Evidence { title: "Song (Official Video)", artists: &artists,
-            duration_ms: Some(180000), version: Some("studio"), verified_mbid: None };
-        assert!(matches!(resolve(&evidence, &[studio.clone()]), Match::Review { .. }));
+        let mut evidence = Evidence {
+            title: "Song (Official Video)",
+            artists: &artists,
+            duration_ms: Some(180000),
+            version: Some("studio"),
+            verified_mbid: None,
+        };
+        assert!(matches!(
+            resolve(&evidence, &[studio.clone()]),
+            Match::Review { .. }
+        ));
         assert_eq!(resolve(&evidence, &[live, wrong_length]), Match::Unmatched);
         evidence.verified_mbid = Some(studio.id);
-        assert!(matches!(resolve(&evidence, &[studio]), Match::Verified { .. }));
+        assert!(matches!(
+            resolve(&evidence, &[studio]),
+            Match::Verified { .. }
+        ));
     }
 }

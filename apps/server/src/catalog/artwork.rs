@@ -1,15 +1,24 @@
-use std::{io::{Cursor, Read, Write}, net::SocketAddr, path::{Path as FsPath, PathBuf}, sync::Arc, time::Duration};
+use std::{
+    io::{Cursor, Read, Write},
+    net::SocketAddr,
+    path::{Path as FsPath, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
-use axum::{extract::{rejection::PathRejection, ConnectInfo, Path, State},
-    http::{header, HeaderMap, StatusCode}, response::{IntoResponse, Response}};
+use axum::{
+    extract::{rejection::PathRejection, ConnectInfo, Path, State},
+    http::{header, HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
 use image::{ImageFormat, ImageReader, Limits};
 use reqwest::{redirect::Policy, Client};
 use sha2::{Digest, Sha256};
 use tokio::{sync::Mutex, time::Instant};
 use uuid::Uuid;
 
-use crate::auth::{local_peer, now_ms, require_active, AuthFailure};
 use super::Catalog;
+use crate::auth::{local_peer, now_ms, require_active, AuthFailure};
 
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
 const MAX_THUMBNAIL: usize = 256 * 1024;
@@ -31,68 +40,109 @@ type Cached = (Option<String>, i64, i64);
 type Source = (Option<String>, Option<String>);
 
 fn trusted_redirect(url: &reqwest::Url) -> bool {
-    url.scheme() == "https" && url.port_or_known_default() == Some(443) &&
-        url.username().is_empty() && url.password().is_none() &&
-        url.host_str().is_some_and(|host| host == "coverartarchive.org" ||
-            host == "archive.org" || host.ends_with(".archive.org"))
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            host == "coverartarchive.org" || host == "archive.org" || host.ends_with(".archive.org")
+        })
 }
 
 impl ArtworkService {
     pub(super) fn new(root: PathBuf, contact: &str) -> Result<Self, AuthFailure> {
         let http = Client::builder()
-            .user_agent(format!("MeowWave/{} ({})", env!("CARGO_PKG_VERSION"), contact.trim()))
+            .user_agent(format!(
+                "MeowWave/{} ({})",
+                env!("CARGO_PKG_VERSION"),
+                contact.trim()
+            ))
             .https_only(true)
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(15))
             .redirect(Policy::custom(|attempt| {
                 if attempt.previous().len() < 5 && trusted_redirect(attempt.url()) {
                     attempt.follow()
-                } else { attempt.stop() }
+                } else {
+                    attempt.stop()
+                }
             }))
-            .build().map_err(|_| AuthFailure::Unavailable)?;
-        Ok(Self { root, http, next: Mutex::new(Instant::now()) })
+            .build()
+            .map_err(|_| AuthFailure::Unavailable)?;
+        Ok(Self {
+            root,
+            http,
+            next: Mutex::new(Instant::now()),
+        })
     }
 
-    async fn fetch(&self, kind: &'static str, mbid: Uuid, next: &mut Instant) -> Result<Option<Image>, AuthFailure> {
+    async fn fetch(
+        &self,
+        kind: &'static str,
+        mbid: Uuid,
+        next: &mut Instant,
+    ) -> Result<Option<Image>, AuthFailure> {
         if *next > Instant::now() + Duration::from_secs(2) {
             return Err(AuthFailure::RateLimited(60));
         }
         tokio::time::sleep_until(*next).await;
         *next = Instant::now() + Duration::from_secs(1);
-        let mut response = self.http.get(format!("https://coverartarchive.org/{kind}/{mbid}/front-250"))
-            .send().await.map_err(|_| AuthFailure::Unavailable)?;
+        let mut response = self
+            .http
+            .get(format!(
+                "https://coverartarchive.org/{kind}/{mbid}/front-250"
+            ))
+            .send()
+            .await
+            .map_err(|_| AuthFailure::Unavailable)?;
         match response.status() {
             StatusCode::NOT_FOUND => return Ok(None),
             StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
-                let seconds = response.headers().get(header::RETRY_AFTER)
-                    .and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok())
-                    .unwrap_or(60).clamp(1, 86_400);
+                let seconds = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(60)
+                    .clamp(1, 86_400);
                 *next = Instant::now() + Duration::from_secs(seconds);
                 return Err(AuthFailure::RateLimited(seconds));
             }
             StatusCode::OK => {}
             _ => return Err(AuthFailure::Unavailable),
         }
-        if response.content_length().is_some_and(|size| size > MAX_RESPONSE as u64) {
+        if response
+            .content_length()
+            .is_some_and(|size| size > MAX_RESPONSE as u64)
+        {
             return Err(AuthFailure::Unavailable);
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| AuthFailure::Unavailable)? {
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| AuthFailure::Unavailable)?
+        {
             if chunk.len() > MAX_RESPONSE.saturating_sub(bytes.len()) {
                 return Err(AuthFailure::Unavailable);
             }
             bytes.extend_from_slice(&chunk);
         }
         let image = tokio::task::spawn_blocking(move || thumbnail(bytes))
-            .await.map_err(|_| AuthFailure::Unavailable)??;
+            .await
+            .map_err(|_| AuthFailure::Unavailable)??;
         Ok(Some(image))
     }
 }
 
 fn thumbnail(bytes: Vec<u8>) -> Result<Image, AuthFailure> {
-    let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
         .map_err(|_| AuthFailure::Unavailable)?;
-    if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
+    if !matches!(
+        reader.format(),
+        Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)
+    ) {
         return Err(AuthFailure::Unavailable);
     }
     let mut limits = Limits::default();
@@ -102,52 +152,94 @@ fn thumbnail(bytes: Vec<u8>) -> Result<Image, AuthFailure> {
     reader.limits(limits);
     let decoded = reader.decode().map_err(|_| AuthFailure::Unavailable)?;
     let mut encoded = Cursor::new(Vec::new());
-    decoded.thumbnail(256,256).write_to(&mut encoded, ImageFormat::WebP)
+    decoded
+        .thumbnail(256, 256)
+        .write_to(&mut encoded, ImageFormat::WebP)
         .map_err(|_| AuthFailure::Unavailable)?;
     let bytes = encoded.into_inner();
-    if bytes.is_empty() || bytes.len() > MAX_THUMBNAIL { return Err(AuthFailure::Unavailable); }
-    Ok(Image { digest: format!("{:x}", Sha256::digest(&bytes)), bytes })
+    if bytes.is_empty() || bytes.len() > MAX_THUMBNAIL {
+        return Err(AuthFailure::Unavailable);
+    }
+    Ok(Image {
+        digest: format!("{:x}", Sha256::digest(&bytes)),
+        bytes,
+    })
 }
 
 fn valid_digest(digest: &str) -> bool {
-    digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn read_image(root: &FsPath, digest: &str) -> Option<Image> {
-    if !valid_digest(digest) { return None; }
+    if !valid_digest(digest) {
+        return None;
+    }
     let path = root.join(format!("{digest}.webp"));
     let metadata = std::fs::symlink_metadata(&path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_THUMBNAIL as u64 { return None; }
+    if !metadata.is_file() || metadata.len() > MAX_THUMBNAIL as u64 {
+        return None;
+    }
     let mut bytes = Vec::new();
-    std::fs::File::open(path).ok()?.take(MAX_THUMBNAIL as u64 + 1).read_to_end(&mut bytes).ok()?;
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_THUMBNAIL as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
     if bytes.len() > MAX_THUMBNAIL || format!("{:x}", Sha256::digest(&bytes)) != digest {
         return None;
     }
-    Some(Image { digest: digest.to_owned(), bytes })
+    Some(Image {
+        digest: digest.to_owned(),
+        bytes,
+    })
 }
 
 fn write_image(root: &FsPath, image: &Image) -> Result<(), AuthFailure> {
-    if read_image(root, &image.digest).is_some() { return Ok(()); }
+    if read_image(root, &image.digest).is_some() {
+        return Ok(());
+    }
     std::fs::create_dir_all(root).map_err(|_| AuthFailure::Unavailable)?;
     let mut file = tempfile::NamedTempFile::new_in(root).map_err(|_| AuthFailure::Unavailable)?;
-    file.write_all(&image.bytes).map_err(|_| AuthFailure::Unavailable)?;
-    file.as_file().sync_all().map_err(|_| AuthFailure::Unavailable)?;
-    file.persist(root.join(format!("{}.webp", image.digest))).map_err(|_| AuthFailure::Unavailable)?;
+    file.write_all(&image.bytes)
+        .map_err(|_| AuthFailure::Unavailable)?;
+    file.as_file()
+        .sync_all()
+        .map_err(|_| AuthFailure::Unavailable)?;
+    file.persist(root.join(format!("{}.webp", image.digest)))
+        .map_err(|_| AuthFailure::Unavailable)?;
     Ok(())
 }
 
-async fn cached(catalog: &Catalog, service: &ArtworkService, release: &str) -> Result<(Option<Image>, bool), AuthFailure> {
-    let row: Option<Cached> = sqlx::query_as("SELECT digest, observed_at, expires_at FROM artwork_cache WHERE release_id=?")
-        .bind(release).fetch_optional(&catalog.database).await?;
-    let Some((digest, observed, expires)) = row else { return Ok((None,false)); };
+async fn cached(
+    catalog: &Catalog,
+    service: &ArtworkService,
+    release: &str,
+) -> Result<(Option<Image>, bool), AuthFailure> {
+    let row: Option<Cached> = sqlx::query_as(
+        "SELECT digest, observed_at, expires_at FROM artwork_cache WHERE release_id=?",
+    )
+    .bind(release)
+    .fetch_optional(&catalog.database)
+    .await?;
+    let Some((digest, observed, expires)) = row else {
+        return Ok((None, false));
+    };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    if observed > now || observed < now.saturating_sub(30 * DAY) { return Ok((None,false)); }
-    let Some(digest) = digest else { return Ok((None, expires >= now)); };
+    if observed > now || observed < now.saturating_sub(30 * DAY) {
+        return Ok((None, false));
+    }
+    let Some(digest) = digest else {
+        return Ok((None, expires >= now));
+    };
     let root = service.root.clone();
     let image = tokio::task::spawn_blocking(move || read_image(&root, &digest))
-        .await.map_err(|_| AuthFailure::Unavailable)?;
+        .await
+        .map_err(|_| AuthFailure::Unavailable)?;
     let fresh = image.is_some() && expires >= now;
-    Ok((image,fresh))
+    Ok((image, fresh))
 }
 
 async fn source(catalog: &Catalog, id: &str) -> Result<Source, AuthFailure> {
@@ -158,22 +250,43 @@ async fn source(catalog: &Catalog, id: &str) -> Result<Source, AuthFailure> {
         .bind(id).fetch_optional(&catalog.database).await?.ok_or(AuthFailure::ReleaseNotFound)
 }
 
-async fn store(catalog: &Catalog, service: &ArtworkService, id: &str, image: Option<(&Image, &'static str, Uuid)>) -> Result<(), AuthFailure> {
+async fn store(
+    catalog: &Catalog,
+    service: &ArtworkService,
+    id: &str,
+    image: Option<(&Image, &'static str, Uuid)>,
+) -> Result<(), AuthFailure> {
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     if let Some((image, kind, mbid)) = image {
         let size = i64::try_from(image.bytes.len()).map_err(|_| AuthFailure::Unavailable)?;
-        let additional: i64 = sqlx::query_scalar("SELECT CASE WHEN EXISTS(SELECT 1 FROM artwork_blobs WHERE digest=?) THEN 0 ELSE ? END")
-            .bind(&image.digest).bind(size).fetch_one(&catalog.database).await?;
-        let total: i64 = sqlx::query_scalar("SELECT coalesce(sum(size_bytes),0) FROM artwork_blobs")
-            .fetch_one(&catalog.database).await?;
-        if total.saturating_add(additional) > QUOTA { return Err(AuthFailure::Unavailable); }
+        let additional: i64 = sqlx::query_scalar(
+            "SELECT CASE WHEN EXISTS(SELECT 1 FROM artwork_blobs WHERE digest=?) THEN 0 ELSE ? END",
+        )
+        .bind(&image.digest)
+        .bind(size)
+        .fetch_one(&catalog.database)
+        .await?;
+        let total: i64 =
+            sqlx::query_scalar("SELECT coalesce(sum(size_bytes),0) FROM artwork_blobs")
+                .fetch_one(&catalog.database)
+                .await?;
+        if total.saturating_add(additional) > QUOTA {
+            return Err(AuthFailure::Unavailable);
+        }
         let root = service.root.clone();
-        let copy = Image { digest: image.digest.clone(), bytes: image.bytes.clone() };
-        tokio::task::spawn_blocking(move || write_image(&root, &copy)).await
+        let copy = Image {
+            digest: image.digest.clone(),
+            bytes: image.bytes.clone(),
+        };
+        tokio::task::spawn_blocking(move || write_image(&root, &copy))
+            .await
             .map_err(|_| AuthFailure::Unavailable)??;
         let mut tx = catalog.database.begin().await?;
         sqlx::query("INSERT OR IGNORE INTO artwork_blobs VALUES (?,?)")
-            .bind(&image.digest).bind(size).execute(&mut *tx).await?;
+            .bind(&image.digest)
+            .bind(size)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("INSERT INTO artwork_cache VALUES (?,?,?,?,?,?)
             ON CONFLICT(release_id) DO UPDATE SET digest=excluded.digest,source_kind=excluded.source_kind,
             source_mbid=excluded.source_mbid,observed_at=excluded.observed_at,expires_at=excluded.expires_at")
@@ -185,59 +298,103 @@ async fn store(catalog: &Catalog, service: &ArtworkService, id: &str, image: Opt
             .bind(format!("/v1/catalog/releases/{id}/artwork")).bind(id).bind(id).execute(&mut *tx).await?;
         tx.commit().await?;
     } else {
-        sqlx::query("INSERT INTO artwork_cache VALUES (?,NULL,NULL,NULL,?,?)
+        sqlx::query(
+            "INSERT INTO artwork_cache VALUES (?,NULL,NULL,NULL,?,?)
             ON CONFLICT(release_id) DO UPDATE SET digest=NULL,source_kind=NULL,source_mbid=NULL,
-            observed_at=excluded.observed_at,expires_at=excluded.expires_at")
-            .bind(id).bind(now).bind(now.saturating_add(DAY)).execute(&catalog.database).await?;
+            observed_at=excluded.observed_at,expires_at=excluded.expires_at",
+        )
+        .bind(id)
+        .bind(now)
+        .bind(now.saturating_add(DAY))
+        .execute(&catalog.database)
+        .await?;
     }
     Ok(())
 }
 
 fn response(image: Option<Image>, headers: &HeaderMap) -> Response {
-    let Some(image) = image else { return StatusCode::NO_CONTENT.into_response(); };
-    let etag = format!("\"{}\"",image.digest);
-    if headers.get(header::IF_NONE_MATCH).and_then(|v|v.to_str().ok()) == Some(etag.as_str()) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG,etag), (header::CACHE_CONTROL,"private, max-age=3600".into())]).into_response();
+    let Some(image) = image else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    let etag = format!("\"{}\"", image.digest);
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        == Some(etag.as_str())
+    {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag),
+                (header::CACHE_CONTROL, "private, max-age=3600".into()),
+            ],
+        )
+            .into_response();
     }
-    ([(header::CONTENT_TYPE,"image/webp".to_owned()),(header::ETAG,etag),(header::CACHE_CONTROL,"private, max-age=3600".into())], image.bytes).into_response()
+    (
+        [
+            (header::CONTENT_TYPE, "image/webp".to_owned()),
+            (header::ETAG, etag),
+            (header::CACHE_CONTROL, "private, max-age=3600".into()),
+        ],
+        image.bytes,
+    )
+        .into_response()
 }
 
 pub(super) async fn get_artwork(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
     headers: HeaderMap,
-    path: Result<Path<Uuid>,PathRejection>,
-) -> Result<Response,AuthFailure> {
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
     local_peer(peer)?;
-    let Path(release) = path.map_err(|_|AuthFailure::Validation)?;
+    let Path(release) = path.map_err(|_| AuthFailure::Validation)?;
     let id = release.to_string();
     let mut tx = catalog.database.begin().await?;
-    let account = require_active(&mut *tx,&headers).await?;
+    let account = require_active(&mut *tx, &headers).await?;
     tx.commit().await?;
-    catalog.metadata_attempts.lock().map_err(|_|AuthFailure::Unavailable)?
-        .consume(account.user_id,10,Duration::from_secs(60)).map_err(AuthFailure::RateLimited)?;
+    catalog
+        .metadata_attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .consume(account.user_id, 10, Duration::from_secs(60))
+        .map_err(AuthFailure::RateLimited)?;
     let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let (release_mbid,group_mbid) = source(&catalog,&id).await?;
-    let (old,fresh) = cached(&catalog,service,&id).await?;
-    if fresh { return Ok(response(old,&headers)); }
+    let (release_mbid, group_mbid) = source(&catalog, &id).await?;
+    let (old, fresh) = cached(&catalog, service, &id).await?;
+    if fresh {
+        return Ok(response(old, &headers));
+    }
     // One upstream image operation at a time; callers can keep a placeholder.
-    let mut next = service.next.try_lock().map_err(|_|AuthFailure::RateLimited(1))?;
-    let (old_after_lock,fresh) = cached(&catalog,service,&id).await?;
-    if fresh { return Ok(response(old_after_lock,&headers)); }
+    let mut next = service
+        .next
+        .try_lock()
+        .map_err(|_| AuthFailure::RateLimited(1))?;
+    let (old_after_lock, fresh) = cached(&catalog, service, &id).await?;
+    if fresh {
+        return Ok(response(old_after_lock, &headers));
+    }
     let old = old_after_lock.or(old);
-    for (kind,mbid) in [("release",release_mbid),("release-group",group_mbid)] {
-        let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else { continue; };
-        match service.fetch(kind,mbid,&mut next).await {
+    for (kind, mbid) in [("release", release_mbid), ("release-group", group_mbid)] {
+        let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else {
+            continue;
+        };
+        match service.fetch(kind, mbid, &mut next).await {
             Ok(Some(image)) => {
-                store(&catalog,service,&id,Some((&image,kind,mbid))).await?;
-                return Ok(response(Some(image),&headers));
+                store(&catalog, service, &id, Some((&image, kind, mbid))).await?;
+                return Ok(response(Some(image), &headers));
             }
             Ok(None) => {}
-            Err(error) => return old.map(|image| response(Some(image),&headers)).ok_or(error),
+            Err(error) => {
+                return old
+                    .map(|image| response(Some(image), &headers))
+                    .ok_or(error)
+            }
         }
     }
-    store(&catalog,service,&id,None).await?;
-    Ok(response(None,&headers))
+    store(&catalog, service, &id, None).await?;
+    Ok(response(None, &headers))
 }
 
 #[cfg(test)]
@@ -246,24 +403,31 @@ mod tests {
 
     #[test]
     fn validates_image_and_deduplicates_by_digest() {
-        let source = image::DynamicImage::new_rgb8(500,500);
+        let source = image::DynamicImage::new_rgb8(500, 500);
         let mut bytes = Cursor::new(Vec::new());
-        source.write_to(&mut bytes,ImageFormat::Png).unwrap();
+        source.write_to(&mut bytes, ImageFormat::Png).unwrap();
         let image = thumbnail(bytes.into_inner()).unwrap();
-        assert_eq!(image::load_from_memory(&image.bytes).unwrap().width(),256);
+        assert_eq!(image::load_from_memory(&image.bytes).unwrap().width(), 256);
         assert!(thumbnail(b"<html>bad</html>".to_vec()).is_err());
         let dir = tempfile::tempdir().unwrap();
-        write_image(dir.path(),&image).unwrap();
-        write_image(dir.path(),&image).unwrap();
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(),1);
-        assert!(read_image(dir.path(),&image.digest).is_some());
-        assert!(read_image(dir.path(),"../bad").is_none());
+        write_image(dir.path(), &image).unwrap();
+        write_image(dir.path(), &image).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(read_image(dir.path(), &image.digest).is_some());
+        assert!(read_image(dir.path(), "../bad").is_none());
     }
 
     #[test]
     fn rejects_untrusted_redirects() {
-        assert!(trusted_redirect(&reqwest::Url::parse("https://ia123.us.archive.org/test").unwrap()));
-        for url in ["http://archive.org/a","https://archive.org.evil.invalid/a","https://127.0.0.1/a","https://user@archive.org/a"] {
+        assert!(trusted_redirect(
+            &reqwest::Url::parse("https://ia123.us.archive.org/test").unwrap()
+        ));
+        for url in [
+            "http://archive.org/a",
+            "https://archive.org.evil.invalid/a",
+            "https://127.0.0.1/a",
+            "https://user@archive.org/a",
+        ] {
             assert!(!trusted_redirect(&reqwest::Url::parse(url).unwrap()));
         }
     }
