@@ -4,7 +4,7 @@ import type {AccountDevice} from '../../../shared/platform';
 import { Laptop, Smartphone } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readAccountDevices, revokeAccountDevice, requiresProfileRefresh } from '../../../shared/platform'
+import { readAccountDevices, requiresProfileRefresh, revokeAccountDevice } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 const emit = defineEmits<{ expired: [] }>()

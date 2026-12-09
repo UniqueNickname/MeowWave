@@ -1067,7 +1067,7 @@ export interface paths {
         put?: never;
         /**
          * Подтвердить план удаления аккаунта
-         * @description Требуется роль admin. Введи фразу из preview и используй тот же Idempotency-Key.
+         * @description Требуется роль admin. Введи фразу из preview и текущий пароль администратора. Используй тот же Idempotency-Key; подтверждение привязано к текущей сессии и версии администратора.
          */
         post: operations["validateAdminUserDeletion"];
         delete?: never;
@@ -1573,6 +1573,8 @@ export interface components {
         };
         AdminUserDeleteConfirmation: {
             confirmation: string;
+            /** Format: password */
+            password: string;
         };
         InitialCredentials: {
             user: components["schemas"]["User"];

@@ -461,8 +461,7 @@ async fn validation_does_not_survive_new_session_on_same_device() {
     let (status, next) = login(&router, "Владелец", PASSWORD, device).await;
     assert_eq!(status, StatusCode::OK);
     let token = next["access_token"].as_str().unwrap();
-    let (status, error) =
-        deletion_request(&router, Method::DELETE, &path, token, key, None).await;
+    let (status, error) = deletion_request(&router, Method::DELETE, &path, token, key, None).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["code"], "ACCOUNT_DELETE_PLAN_NOT_VALIDATED");
 }

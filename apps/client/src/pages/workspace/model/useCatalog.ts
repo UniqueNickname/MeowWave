@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogTrack, CatalogView } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
-import { readCatalogPage, setLiked, requiresProfileRefresh } from '../../../shared/platform'
+import { readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
   const view = ref<CatalogView>({ kind: 'recent' })

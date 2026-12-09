@@ -3,8 +3,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 export { isTauri as isNativeApp }
 export { type AudioAction, type AudioSnapshot, controlAudio, openAudioFile } from './audio'
 export {
-  type Account, type AccountDevice, connectAccount, logoutAccount, readAccount,
-  readAccountDevices, revokeAccountDevice, isSessionInvalidated, requiresProfileRefresh,
+  type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
+  readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
 export { pickCollectionFile, type PickedCollectionFile } from './files'

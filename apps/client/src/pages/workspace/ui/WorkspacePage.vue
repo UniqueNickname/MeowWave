@@ -255,7 +255,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
-        <UiButton variant="ghost" @click="emit('navigate', 'account')">{{ t('authAccount') }}</UiButton>
+        <UiButton variant="ghost" @click="emit('navigate', 'account')">
+          {{ t('authAccount') }}
+        </UiButton>
       </p>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
