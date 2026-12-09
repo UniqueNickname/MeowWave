@@ -2411,6 +2411,141 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/pairings":
+    "post":
+      "operationId": "createStoragePairing"
+      "summary": "Создать pairing Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePairingInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePairingCreated"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/nodes":
+    "get":
+      "operationId": "listStorageNodes"
+      "summary": "Список узлов Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageNodeList"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/nodes/{node_id}":
+    "delete":
+      "operationId": "revokeStorageNode"
+      "summary": "Отозвать узел Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"node_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/pair":
+    "post":
+      "operationId": "pairStorageNode"
+      "summary": "Обмен одноразового pairing на credential"
+      "description": "Одноразовый токен привязан к node_id."
+      "security": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePairInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePaired"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/heartbeat":
+    "post":
+      "operationId": "storageHeartbeat"
+      "summary": "Heartbeat узла Storage"
+      "description": "Отдельная credential узла и текущая generation."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageHeartbeat"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -2764,6 +2899,10 @@
       "type": "http"
       "scheme": "bearer"
       "description": "Opaque токен устройства. Права admin проверяются сервером."
+    "storageNodeToken":
+      "type": "http"
+      "scheme": "bearer"
+      "description": "Отдельная credential узла Storage."
   "responses":
     "Error400":
       "description": "Некорректный запрос"
@@ -4123,6 +4262,13 @@
         "max_concurrent_jobs":
           "type": "integer"
       "required": ["auto_fill_enabled","revision","disk_budget_bytes","max_concurrent_jobs"]
+    "StoragePairingInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"}},"required":["node_id","endpoint"]}
+    "StoragePairingCreated": {"type":"object","additionalProperties":false,"properties":{"token":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["token","expires_at_ms"]}
+    "StoragePairInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"token":{"type":"string"}},"required":["node_id","token"]}
+    "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"}},"required":["credential","generation"]}
+    "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
+    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes"]}
+    "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false

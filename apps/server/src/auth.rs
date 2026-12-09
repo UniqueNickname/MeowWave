@@ -24,6 +24,7 @@ mod registration;
 mod sealed_response;
 mod session;
 mod storage_admin;
+mod storage_nodes;
 
 pub use login::auth_router;
 pub(crate) use login::{iso_time, local_peer, AuthFailure};

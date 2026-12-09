@@ -132,3 +132,6 @@ mod management;
 
 #[path = "admin_jobs/storage_policy.rs"]
 mod storage_policy;
+
+#[path = "admin_jobs/storage_nodes.rs"]
+mod storage_nodes;
