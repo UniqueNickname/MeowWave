@@ -1,0 +1,288 @@
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { android, enter, mount, mountApp, recording, signIn, submit, unmountApp, user } from './support/authHarness'
+
+describe('catalog and playback', () => {
+  it('collapses the media library without moving Home, and restores the preference', async () => {
+    await signIn()
+    const library = '#media-library'
+    const toggle = '#toggle-media-library'
+    expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
+    expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
+    expect(mount.querySelector(`${library} #library-playlists`)).not.toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+
+    mount.querySelector<HTMLButtonElement>(toggle)!.click()
+    await nextTick()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
+    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
+    expect(mount.querySelector('[data-library-layout]')?.getAttribute('data-library-layout')).toBe('compact')
+
+    unmountApp()
+    mountApp()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
+    mount.querySelector<HTMLButtonElement>(`${library} [aria-label="Liked albums"]`)!.click()
+    await nextTick()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
+    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+  })
+
+  it('opens a local file, controls native playback and keeps it across pages', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'audio_open') return nativeTrack
+      if (command === 'audio_control') {
+        const { action } = args as { action: { kind: string; position_ms?: number } }
+        if (action.kind === 'play') return { ...nativeTrack, state: 'playing' }
+        if (action.kind === 'seek') return { ...nativeTrack, state: 'playing', position_ms: action.position_ms }
+        return nativeTrack
+      }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#audio-open')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#audio-open')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav'))
+    mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
+    const slider = mount.querySelector<HTMLInputElement>('#audio-position')!
+    slider.value = '3000'
+    slider.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'seek', position_ms: 3000 } }))
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav')
+    expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
+  })
+
+  it('opens the local file for a queued recording by catalogue ID', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const local = { title: 'Moonlit.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open') return local
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    const add = '[aria-label="Add Moonlit Signal to queue"]'
+    await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(add)!.click()
+    const open = '#playback-panel [aria-label="Open local file for Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(open)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(open)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(local.title))
+    expect(invoke).toHaveBeenCalledWith('audio_open', { recordingId: recording.recording.id })
+  })
+
+  it('shows recent recordings and filters and paginates server search results', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { view, cursor } = args as { view: { kind: string; filter?: string }; cursor: string | null }
+      if (view.kind === 'recent') return { items: [recording], next_cursor: null }
+      if (view.filter === 'artist') {
+        return { items: [{ kind: 'artist', artist: recording.recording.artists[0] }], next_cursor: null }
+      }
+      return cursor
+        ? { items: [{ ...recording, recording: { ...recording.recording, id: 'another', title: 'Moon at Dawn' } }], next_cursor: null }
+        : { items: [recording], next_cursor: 'search-cursor' }
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    enter('#catalog-query', 'moon')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-more')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon' }, cursor: 'search-cursor' })
+    mount.querySelector<HTMLButtonElement>('[data-catalog-filter=artist]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
+  })
+
+  it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const reports = [
+      { device_id: android.id, state: 'available', updated_at: '2026-12-03T00:00:00Z' },
+      { device_id: 'bbc8bd7d-2cab-45a1-9aff-660da64ddd49', state: 'removed', updated_at: '2026-12-02T00:00:00Z' },
+    ]
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [{ ...recording, device_reports: reports }], next_cursor: null, cached: true }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main details summary')?.textContent).toContain('File reports from other devices'))
+    const details = mount.querySelector<HTMLDetailsElement>('main details')!
+    expect(details.open).toBe(false)
+    expect(details.textContent).toContain(android.id)
+    expect(details.textContent).toContain('File available')
+    expect(details.textContent).toContain('File removed')
+    expect(Array.from(details.querySelectorAll('time'), (time) => time.dateTime)).toEqual(reports.map((report) => report.updated_at))
+    mount.querySelector<HTMLButtonElement>('[aria-label="Add Moonlit Signal to queue"]')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playback-panel')?.textContent).toContain('Moonlit Signal')
+    expect(mount.querySelector('#playback-panel details')).toBeNull()
+    expect(JSON.stringify(localStorage)).not.toContain('device_reports')
+  })
+
+  it('queues an offline like and removes it from the liked list when unliked', async () => {
+    const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => { connectivity.mockRestore() })
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let liked = false
+    let edited = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') {
+        const view = (args as { view: { kind: string } }).view
+        const item = { ...recording, recording: { ...recording.recording, like: { active: liked, pending: liked, conflict: false } } }
+        return { items: view.kind === 'liked' && !liked ? [] : [item], next_cursor: null, cached: true, likes_pending: view.kind === 'liked' && edited }
+      }
+      if (command === 'set_liked') {
+        liked = (args as { active: boolean }).active
+        edited = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const heart = '[aria-label="Like Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(heart)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(heart)!.click()
+    await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
+    expect(mount.querySelector('main')?.textContent).toContain('Waiting to sync')
+    expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: true }))
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await nextTick()
+    await vi.waitFor(() => expect(mount.querySelector(heart)?.getAttribute('aria-pressed')).toBe('true'))
+    mount.querySelector<HTMLButtonElement>(heart)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
+    expect(mount.querySelector('main')?.textContent).toContain('Like changes are waiting to sync.')
+    expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: recording.recording.id, active: false }))
+    expect(invoke).not.toHaveBeenCalledWith('sync_snapshot', expect.anything())
+  })
+
+  it('opens liked tracks from the compact and expanded library', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const readLikes = vi.fn()
+      .mockRejectedValueOnce('SERVER_UNREACHABLE')
+      .mockResolvedValueOnce({ items: [recording], next_cursor: null, cached: true })
+      .mockResolvedValueOnce({ items: [], next_cursor: null, cached: true })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page' && (args as { view: { kind: string } }).view.kind === 'liked') return readLikes()
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
+    expect(mount.querySelector('main h1')?.textContent?.trim()).toBe('Liked tracks')
+    expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.')
+    expect(readLikes).toHaveBeenCalledTimes(2)
+    expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
+
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No liked tracks yet.'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+  })
+
+  it('labels cached recordings and restarts paging when the local copy changes', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const latest = { ...recording, recording: { ...recording.recording, id: 'latest', title: 'Moon at Dawn' } }
+    let updated = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { cursor } = args as { cursor: string | null }
+      if (cursor) {
+        updated = true
+        // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
+        return Promise.reject('SYNC_CONFLICT')
+      }
+      return updated
+        ? { items: [latest], next_cursor: null, cached: true }
+        : { items: [recording], next_cursor: 'catalog-cache:old', cached: true }
+    })
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.'))
+    expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal')
+    mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+  })
+
+  it('ignores a late response from a superseded search', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    let finishFirst!: (result: unknown) => void
+    const first = new Promise((resolve) => { finishFirst = resolve })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== 'catalog_page') return defaultInvoke(command, args)
+      const { view } = args as { view: { query?: string } }
+      return view.query === 'first' ? first : { items: [], next_cursor: null }
+    })
+    await signIn()
+    enter('#catalog-query', 'first')
+    submit('#catalog-search')
+    enter('#catalog-query', 'second')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('No matches'))
+    finishFirst({ items: [recording], next_cursor: null })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+  })
+
+  it('keeps an ordered queue across navigation and reopen, separate from recently played', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    const another = { ...recording, recording: { ...recording.recording, id: 'another', title: 'Moon at Dawn' } }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording, another], next_cursor: null }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    const first = '[aria-label="Add Moonlit Signal to queue"]'
+    const second = '[aria-label="Add Moon at Dawn to queue"]'
+    await vi.waitFor(() => expect(mount.querySelector(first)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(first)!.click()
+    mount.querySelector<HTMLButtonElement>(second)!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('[aria-label="Move Moon at Dawn up"]')!.click()
+    await nextTick()
+    const queue = '#playback-panel ul'
+    expect(mount.querySelector(queue)?.firstElementChild?.textContent).toContain('Moon at Dawn')
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(2)
+    mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
+    await nextTick()
+    expect(mount.querySelector('#playback-panel')?.textContent).toContain('Nothing played recently')
+    expect(mount.querySelector(queue)).toBeNull()
+
+    unmountApp()
+    history.replaceState(null, '', location.pathname)
+    mountApp()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(queue)?.firstElementChild?.textContent).toContain('Moon at Dawn')
+    mount.querySelector<HTMLButtonElement>('[aria-label="Remove Moonlit Signal from queue"]')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(1)
+
+    unmountApp()
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, id: 'another-user', username: 'Another listener' }
+      return defaultInvoke(command, args)
+    })
+    mountApp()
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    await signIn()
+    expect(mount.querySelector(queue)).toBeNull()
+  })
+})
