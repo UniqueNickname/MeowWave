@@ -74,3 +74,5 @@
 UI-01/LIB-01 (частично, AC-22/23): `CatalogResults`, `CatalogRow`, `auth/catalog/release_pages.rs` — навигация, пагинация, read-through cache; тест маршрутов. Полный AC-22/23 не закрыт; AC-28 не изменён.
 
 LIB-02 (частично, AC-02/04/22): `auth/catalog/observations.rs`, `catalog/proposals.rs`, migration 0024 — durable provider observations после успешного Windows open, проверка provenance; история временного воспроизведения и прямой like/download не закрыты.
+
+DL-SYNC-01 (частично, AC-28): `local_audio/auto_download.rs`, migration 0025, `downloads/windows.rs`, `useLibrarySync` — Windows queue/reconcile, retry, disk gates, canonical active likes, polling. Android/UI настройки и cross-device acceptance не закрыты.

@@ -64,6 +64,17 @@ pub fn run() {
                         let _ = auth::catalog::observations::flush_one(&auth).await;
                     }
                 });
+                let downloader = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let auth = downloader.state::<auth::AuthClient>();
+                        let downloads = downloader.state::<downloads::DownloadService>();
+                        let _ = downloads.reconcile_likes(&auth).await;
+                    }
+                });
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));

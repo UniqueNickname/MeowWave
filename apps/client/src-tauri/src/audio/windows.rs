@@ -283,18 +283,21 @@ pub(super) async fn open_external(
         None,
     )
     .await;
-    if let Ok(Some(snapshot)) = &result {
-        if snapshot.error.is_none() {
-            let _ = crate::auth::catalog::observations::enqueue(
-                auth,
-                &scope,
-                provider,
-                &external_id,
-                &title,
-                snapshot.duration_ms,
-            )
-            .await;
-        }
+    if let Some(snapshot) = result
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .filter(|snapshot| snapshot.error.is_none())
+    {
+        let _ = crate::auth::catalog::observations::enqueue(
+            auth,
+            &scope,
+            provider,
+            &external_id,
+            &title,
+            snapshot.duration_ms,
+        )
+        .await;
     }
     result
 }

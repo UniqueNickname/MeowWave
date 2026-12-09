@@ -1,0 +1,227 @@
+//! Durable profile/device-local reconciliation of active likes and managed audio.
+use std::{os::windows::ffi::OsStrExt, path::Path};
+
+use sqlx::{Connection, SqliteConnection};
+use uuid::Uuid;
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+use super::{AudioError, AuthClient, LocalAudioProfile};
+use crate::auth::catalog::external::ProfileScope;
+
+const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
+
+pub(crate) struct Candidate {
+    pub(crate) scope: ProfileScope,
+    pub(crate) recording: Uuid,
+}
+
+fn storage_error(_: sqlx::Error) -> AudioError {
+    AudioError::AudioLinkStorageUnavailable
+}
+
+fn free_bytes(path: &Path) -> Option<u64> {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0;
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(free)
+}
+
+async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result<(), AudioError> {
+    let device = device.to_string();
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+    sqlx::query("INSERT OR IGNORE INTO auto_download_policy (device_id) VALUES (?)")
+        .bind(&device)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?;
+    sqlx::query(
+        "DELETE FROM auto_download_intents WHERE device_id = ?
+         AND recording_id NOT IN (SELECT recording_id FROM auto_download_likes)",
+    )
+    .bind(&device)
+    .execute(&mut *tx)
+    .await
+    .map_err(storage_error)?;
+    sqlx::query(
+        "INSERT OR IGNORE INTO auto_download_intents (device_id, recording_id)
+         SELECT ?, recording_id FROM auto_download_likes",
+    )
+    .bind(&device)
+    .execute(&mut *tx)
+    .await
+    .map_err(storage_error)?;
+    tx.commit().await.map_err(storage_error)
+}
+
+impl LocalAudioProfile<'_> {
+    pub(crate) async fn auto_download_allowed(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<bool, AudioError> {
+        let policy: Option<(i64, i64, i64)> = sqlx::query_as(
+            "SELECT max_managed_bytes, reserve_free_bytes,
+                    (SELECT coalesce(sum(size_bytes), 0) FROM managed_audio)
+             FROM auto_download_policy WHERE device_id = ? AND enabled = 1
+             AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?)",
+        )
+        .bind(self.device.to_string())
+        .bind(recording.to_string())
+        .fetch_optional(&mut self.database)
+        .await
+        .map_err(storage_error)?;
+        let Some((budget, reserve, used)) = policy else {
+            return Ok(false);
+        };
+        Ok(used.saturating_add(MAX_ASSET_BYTES) <= budget
+            && self.path.parent().and_then(free_bytes).is_some_and(|free| {
+                free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64
+            }))
+    }
+}
+
+pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    reconcile(&mut profile.database, profile.device).await?;
+    let id: Option<String> = sqlx::query_scalar(
+        "SELECT i.recording_id FROM auto_download_intents i
+         JOIN auto_download_policy p ON p.device_id = i.device_id
+         WHERE i.device_id = ? AND p.enabled = 1 AND i.suppressed = 0
+         AND i.next_attempt_at <= unixepoch()
+         ORDER BY i.next_attempt_at, i.recording_id LIMIT 1",
+    )
+    .bind(profile.device.to_string())
+    .fetch_optional(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let recording = Uuid::parse_str(&id).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let ready = profile.verified_managed(recording).await?.is_some();
+    if ready || !profile.auto_download_allowed(recording).await? {
+        let delay = if ready { 86400 } else { 300 };
+        postpone(&mut profile, recording, delay, false).await?;
+        return Ok(None);
+    }
+    Ok(Some(Candidate {
+        scope: ProfileScope {
+            path: profile.path.clone(),
+            device: profile.device,
+        },
+        recording,
+    }))
+}
+
+async fn postpone(
+    profile: &mut LocalAudioProfile<'_>,
+    recording: Uuid,
+    delay: i64,
+    suppressed: bool,
+) -> Result<(), AudioError> {
+    sqlx::query(
+        "UPDATE auto_download_intents SET next_attempt_at = unixepoch() + ?, suppressed = ?
+         WHERE device_id = ? AND recording_id = ?",
+    )
+    .bind(delay)
+    .bind(suppressed)
+    .bind(profile.device.to_string())
+    .bind(recording.to_string())
+    .execute(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
+}
+
+pub(crate) async fn finish(
+    auth: &AuthClient,
+    candidate: &Candidate,
+    result: &Result<(), AudioError>,
+) -> Result<(), AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, Some(&candidate.scope.path)).await?;
+    if profile.device != candidate.scope.device {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let delay = match result {
+        Ok(()) => 86400,
+        Err(AudioError::DownloadBusy) => 15,
+        Err(_) => 300,
+    };
+    postpone(
+        &mut profile,
+        candidate.recording,
+        delay,
+        matches!(result, Err(AudioError::DownloadCanceled)),
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::sync_snapshot::open_database;
+
+    #[test]
+    fn intents_are_durable_idempotent_and_follow_redirects() {
+        tauri::async_runtime::block_on(async {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("library.sqlite");
+            let mut db = open_database(&path).await.unwrap();
+            let (device, other, old, canonical) = (
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+            );
+            sqlx::query(
+                "INSERT INTO sync_state (scope,cursor,written_at,include_likes)
+                 VALUES ('library','test',0,1)",
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+            for (kind, id, payload) in [
+                ("recording", canonical, serde_json::json!({})),
+                ("recording_redirect", old, serde_json::json!({"recording_id":canonical})),
+                ("like", old, serde_json::json!({"active":true})),
+            ] {
+                sqlx::query("INSERT INTO cached_entities VALUES (?,?,1,?)")
+                    .bind(kind)
+                    .bind(id.to_string())
+                    .bind(payload.to_string())
+                    .execute(&mut db)
+                    .await
+                    .unwrap();
+            }
+            reconcile(&mut db, device).await.unwrap();
+            db.close().await.unwrap();
+            let mut db = open_database(&path).await.unwrap();
+            reconcile(&mut db, device).await.unwrap();
+            reconcile(&mut db, other).await.unwrap();
+            let rows: Vec<(String, String)> = sqlx::query_as(
+                "SELECT device_id, recording_id FROM auto_download_intents",
+            )
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+            assert_eq!(rows.len(), 2);
+            assert!(rows.iter().all(|row| row.1 == canonical.to_string()));
+            sqlx::query("UPDATE cached_entities SET payload = '{\"active\":false}' WHERE kind = 'like'")
+                .execute(&mut db)
+                .await
+                .unwrap();
+            reconcile(&mut db, device).await.unwrap();
+            let remaining: Vec<String> = sqlx::query_scalar("SELECT device_id FROM auto_download_intents")
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+            assert_eq!(remaining, [other.to_string()]);
+        });
+    }
+}

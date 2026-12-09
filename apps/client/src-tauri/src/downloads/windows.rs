@@ -86,11 +86,41 @@ impl DownloadService {
     }
 
     pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
+        self.start_scoped(auth, recording, None).await
+    }
+
+    pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
+        use crate::auth::local_audio::auto_download;
+        let Some(candidate) = auto_download::next(auth).await? else {
+            return Ok(());
+        };
+        let result = self
+            .start_scoped(auth, candidate.recording, Some(&candidate.scope))
+            .await;
+        auto_download::finish(auth, &candidate, &result).await?;
+        result
+    }
+
+    async fn start_scoped(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+        expected: Option<&ProfileScope>,
+    ) -> Result<(), AudioError> {
         let _lease = self
             .maintenance
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
         let scope = scope(auth).await?;
+        if expected.is_some_and(|expected| expected != &scope) {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        if expected.is_some() {
+            let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+            if profile.device != scope.device || !profile.auto_download_allowed(recording).await? {
+                return Err(AudioError::DownloadCanceled);
+            }
+        }
         let job = Arc::new(Job {
             scope,
             state: Mutex::new(DownloadStatus {
