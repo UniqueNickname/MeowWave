@@ -19,7 +19,7 @@ fn provider(
             supports_lrc,
             search_by_metadata: search_metadata,
             search_by_external_id: search_external,
-        version_kind: None,
+            version_kind: None,
         },
         cache_policy: cache,
         license,
@@ -54,7 +54,10 @@ fn disabled_provider_never_fetches() {
         external_id: None,
         version_kind: None,
     };
-    assert_eq!(p.check_query(&query), Err(LyricsError::LyricsProviderDisabled));
+    assert_eq!(
+        p.check_query(&query),
+        Err(LyricsError::LyricsProviderDisabled)
+    );
 }
 
 #[test]

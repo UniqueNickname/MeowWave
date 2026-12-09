@@ -4,7 +4,8 @@ use url::Url;
 
 use super::lrc::parse_lrc;
 use super::provider::{
-    CachePolicy, LicensePolicy, LyricsProvider, ProviderCapabilities, ProviderPolicy, ResolvedLyrics,
+    CachePolicy, LicensePolicy, LyricsProvider, ProviderCapabilities, ProviderPolicy,
+    ResolvedLyrics,
 };
 use super::{LyricsError, LyricsFormat, LyricsLine, LyricsQuery, LyricsText};
 
@@ -55,7 +56,11 @@ struct Track {
 }
 
 fn normalized(value: &str) -> String {
-    value.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 fn validate_query(query: &LyricsQuery) -> Result<(), LyricsError> {
@@ -179,9 +184,9 @@ fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
     {
         return None;
     }
-    let distance = query
-        .duration_ms
-        .map_or(0, |duration| duration.abs_diff((track.duration * 1000.0).round() as u64));
+    let distance = query.duration_ms.map_or(0, |duration| {
+        duration.abs_diff((track.duration * 1000.0).round() as u64)
+    });
     (distance <= 2_000).then_some(distance)
 }
 

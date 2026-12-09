@@ -35,7 +35,9 @@ fn cache_respects_recording_metadata_and_both_license_policies() {
             .await
             .unwrap();
         assert_eq!(
-            read(&mut db, recording, &policy, Some(&query)).await.unwrap(),
+            read(&mut db, recording, &policy, Some(&query))
+                .await
+                .unwrap(),
             Some(resolved.text.clone())
         );
         let mut other = query.clone();
@@ -49,19 +51,31 @@ fn cache_respects_recording_metadata_and_both_license_policies() {
             .unwrap()
             .is_none());
         policy.enabled = false;
-        assert!(read(&mut db, recording, &policy, None).await.unwrap().is_some());
+        assert!(read(&mut db, recording, &policy, None)
+            .await
+            .unwrap()
+            .is_some());
         policy.license.allow_offline = false;
-        assert!(read(&mut db, recording, &policy, None).await.unwrap().is_none());
+        assert!(read(&mut db, recording, &policy, None)
+            .await
+            .unwrap()
+            .is_none());
         policy.license.allow_offline = true;
         sqlx::query("UPDATE text_cache SET expires_at = 0")
             .execute(&mut db)
             .await
             .unwrap();
-        assert!(read(&mut db, recording, &policy, None).await.unwrap().is_none());
+        assert!(read(&mut db, recording, &policy, None)
+            .await
+            .unwrap()
+            .is_none());
         sqlx::query("UPDATE text_cache SET expires_at = NULL, payload = json_set(payload, '$.rights.allow_cache', json('false'))")
             .execute(&mut db)
             .await
             .unwrap();
-        assert!(read(&mut db, recording, &policy, None).await.unwrap().is_none());
+        assert!(read(&mut db, recording, &policy, None)
+            .await
+            .unwrap()
+            .is_none());
     });
 }

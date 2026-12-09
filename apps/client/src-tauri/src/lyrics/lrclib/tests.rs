@@ -48,7 +48,10 @@ fn external_id_requires_same_id_and_metadata_and_falls_back_to_plain() {
     assert_eq!(result.text.format, LyricsFormat::Plain);
     assert_eq!(result.text.lines[0].text, "First line");
     assert!(adapter
-        .decode(&query, fixture(4, "Song", 180.0, None).to_string().as_bytes())
+        .decode(
+            &query,
+            fixture(4, "Song", 180.0, None).to_string().as_bytes()
+        )
         .is_err());
 }
 
@@ -59,7 +62,9 @@ fn ambiguous_tracks_and_invalid_requests_are_not_accepted() {
         fixture(1, "Song", 180.0, Some("[00:01.00]A")),
         fixture(2, "Song", 180.0, Some("[00:01.00]B"))
     ]);
-    assert!(adapter.decode(&query(), body.to_string().as_bytes()).is_err());
+    assert!(adapter
+        .decode(&query(), body.to_string().as_bytes())
+        .is_err());
     assert!(adapter.decode(&query(), b"[]").is_err());
     assert!(adapter.decode(&query(), b"bad json").is_err());
     let mut wrong = query();
@@ -81,7 +86,7 @@ fn disabled_gate_precedes_request_construction() {
     assert_eq!(url.host_str(), Some("lrclib.net"));
     assert_eq!(url.path(), "/api/search");
     assert_eq!(
-        url.query_pairs().collect::<Vec<_>>(),
+        url.query_pairs().into_owned().collect::<Vec<_>>(),
         vec![
             ("track_name".into(), "Song".into()),
             ("artist_name".into(), "Artist".into()),

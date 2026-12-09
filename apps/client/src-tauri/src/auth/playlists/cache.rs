@@ -21,7 +21,9 @@ pub(super) fn is_local(cursor: Option<&str>) -> bool {
 }
 
 pub(super) fn can_fallback<T>(result: &Result<T, AuthError>) -> bool {
-    result.as_ref().is_err_and(|error| error.permits_offline_fallback())
+    result
+        .as_ref()
+        .is_err_and(|error| error.permits_offline_fallback())
 }
 
 pub(super) async fn list(

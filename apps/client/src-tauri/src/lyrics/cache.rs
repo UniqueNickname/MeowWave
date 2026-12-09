@@ -50,7 +50,10 @@ pub(crate) async fn read(
         return Ok(None);
     };
     let now = now_ms()?;
-    let expires_at = expires_at.and_then(|expiry| u64::try_from(expiry).ok());
+    let expires_at = expires_at
+        .map(u64::try_from)
+        .transpose()
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
     if expires_at.is_some_and(|expiry| expiry <= now) || !policy.cache_is_valid(expires_at, now) {
         return Ok(None);
     }

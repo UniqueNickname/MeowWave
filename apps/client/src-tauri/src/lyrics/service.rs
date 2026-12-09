@@ -97,7 +97,10 @@ impl LyricsService {
             .send()
             .await
             .map_err(|_| LyricsError::LyricsUnavailable)?;
-        if matches!(response.status(), StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE) {
+        if matches!(
+            response.status(),
+            StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
+        ) {
             let seconds = response
                 .headers()
                 .get(reqwest::header::RETRY_AFTER)

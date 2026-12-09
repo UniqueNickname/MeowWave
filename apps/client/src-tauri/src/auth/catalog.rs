@@ -166,7 +166,9 @@ async fn read_page(
     let result = session.handle_auth_result(&state.data_root, result);
     if matches!(view, CatalogView::Recent)
         && cursor.is_none()
-        && result.as_ref().is_err_and(|error| error.permits_offline_fallback())
+        && result
+            .as_ref()
+            .is_err_and(|error| error.permits_offline_fallback())
     {
         return cached_recordings(state, session, None, false).await;
     }

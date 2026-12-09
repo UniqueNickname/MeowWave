@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
 
-use super::{cache, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsQuery, LyricsText};
+use super::{
+    cache, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsQuery, LyricsText,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NativeLyricsResponse {
@@ -20,8 +22,8 @@ pub async fn lyrics_resolve(
     service: State<'_, LyricsService>,
     recording_id: Option<Uuid>,
     query: LyricsQuery,
-) -> NativeLyricsResponse {
-    match resolve(&auth, &service, recording_id, &query).await {
+) -> Result<NativeLyricsResponse, LyricsError> {
+    Ok(match resolve(&auth, &service, recording_id, &query).await {
         Ok((text, cached)) => NativeLyricsResponse {
             text: Some(text),
             error: None,
@@ -32,7 +34,7 @@ pub async fn lyrics_resolve(
             error: Some(error),
             cached: false,
         },
-    }
+    })
 }
 
 async fn resolve(
