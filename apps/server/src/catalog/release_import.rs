@@ -28,14 +28,6 @@ impl Kind {
             Self::Release => "release",
         }
     }
-    fn column(self) -> &'static str {
-        match self {
-            Self::Artist => "artist_id",
-            Self::Recording => "recording_id",
-            Self::Group => "release_group_id",
-            Self::Release => "release_id",
-        }
-    }
 }
 
 async fn existing(
@@ -43,8 +35,8 @@ async fn existing(
     kind: Kind,
     mbid: Uuid,
 ) -> Result<Option<String>, AuthFailure> {
-    let sql = format!("SELECT {} FROM catalog_external_ids WHERE provider='musicbrainz' AND entity_kind=? AND external_id=?", kind.column());
-    Ok(sqlx::query_scalar(&sql)
+    Ok(sqlx::query_scalar("SELECT coalesce(artist_id, recording_id, release_group_id, release_id)
+         FROM catalog_external_ids WHERE provider='musicbrainz' AND entity_kind=? AND external_id=?")
         .bind(kind.name())
         .bind(mbid.to_string())
         .fetch_optional(db)
@@ -57,11 +49,15 @@ async fn identify(
     mbid: Uuid,
     id: &str,
 ) -> Result<(), AuthFailure> {
-    let sql = format!("INSERT INTO catalog_external_ids (provider, entity_kind, external_id, {}) VALUES ('musicbrainz', ?, ?, ?)", kind.column());
-    sqlx::query(&sql)
+    sqlx::query("INSERT INTO catalog_external_ids
+        (provider, entity_kind, external_id, artist_id, recording_id, release_group_id, release_id)
+        VALUES ('musicbrainz', ?, ?, ?, ?, ?, ?)")
         .bind(kind.name())
         .bind(mbid.to_string())
-        .bind(id)
+        .bind(matches!(kind, Kind::Artist).then_some(id))
+        .bind(matches!(kind, Kind::Recording).then_some(id))
+        .bind(matches!(kind, Kind::Group).then_some(id))
+        .bind(matches!(kind, Kind::Release).then_some(id))
         .execute(db)
         .await?;
     Ok(())

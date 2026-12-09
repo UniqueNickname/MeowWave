@@ -214,12 +214,16 @@ pub(super) async fn list_artist_releases(
     let context = format!("artist-releases/{artist_id}/{}", account.user_id);
     let mut select = QueryBuilder::new(SELECT_RELEASE);
     select.push(
-        " WHERE EXISTS (
-             SELECT 1 FROM release_tracks rt
+        " WHERE (EXISTS (
+             SELECT 1 FROM release_credits rc
+             WHERE rc.release_id = r.id AND rc.artist_id = ",
+    );
+    select.push_bind(artist_id.to_string()).push(
+        ") OR EXISTS (SELECT 1 FROM release_tracks rt
              JOIN recording_credits c ON c.recording_id = rt.recording_id
              WHERE rt.release_id = r.id AND c.artist_id = ",
     );
-    select.push_bind(artist_id.to_string()).push(")");
+    select.push_bind(artist_id.to_string()).push("))");
     if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {
         let after: Uuid = serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
         select.push(

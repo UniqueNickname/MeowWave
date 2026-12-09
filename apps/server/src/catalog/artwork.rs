@@ -161,9 +161,19 @@ fn thumbnail(bytes: Vec<u8>) -> Result<Image, AuthFailure> {
         return Err(AuthFailure::Unavailable);
     }
     Ok(Image {
-        digest: format!("{:x}", Sha256::digest(&bytes)),
+        digest: digest_hex(&bytes),
         bytes,
     })
+}
+
+fn digest_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8] = b"0123456789abcdef";
+    let mut result = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        result.push(char::from(HEX[usize::from(byte >> 4)]));
+        result.push(char::from(HEX[usize::from(byte & 15)]));
+    }
+    result
 }
 
 fn valid_digest(digest: &str) -> bool {
@@ -188,7 +198,7 @@ fn read_image(root: &FsPath, digest: &str) -> Option<Image> {
         .take(MAX_THUMBNAIL as u64 + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() > MAX_THUMBNAIL || format!("{:x}", Sha256::digest(&bytes)) != digest {
+    if bytes.len() > MAX_THUMBNAIL || digest_hex(&bytes) != digest {
         return None;
     }
     Some(Image {

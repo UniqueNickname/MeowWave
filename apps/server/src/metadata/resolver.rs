@@ -177,7 +177,7 @@ mod tests {
             verified_mbid: None,
         };
         assert!(matches!(
-            resolve(&evidence, &[studio.clone()]),
+            resolve(&evidence, std::slice::from_ref(&studio)),
             Match::Review { .. }
         ));
         assert_eq!(resolve(&evidence, &[live, wrong_length]), Match::Unmatched);
