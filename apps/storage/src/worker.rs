@@ -1,4 +1,4 @@
-//! Only the private operator-approved source manifest grants acquisition.
+//! Acquisition requires a private manifest or an explicitly trusted rights-bearing catalogue.
 mod media;
 mod sources;
 
@@ -12,7 +12,7 @@ use super::{
     connection::{decode, server_origin, Credentials, Policy},
     Kind, Result, Storage,
 };
-use sources::Manifest;
+use sources::{Catalog, Manifest};
 
 #[derive(Deserialize)]
 struct Claim {
@@ -77,10 +77,9 @@ impl Storage {
         policy: &Policy,
         cursor: &mut usize,
     ) -> Result<()> {
-        let Some(manifest) = Manifest::load(&self.root)? else {
-            return Ok(());
-        };
-        if manifest.entries.is_empty() {
+        let manifest = Manifest::load(&self.root)?.unwrap_or_default();
+        let catalog = Catalog::load(&self.root)?;
+        if manifest.entries.is_empty() && catalog.is_none() {
             return Ok(());
         }
         let kinds = ["resolve", "audio", "artwork"];
@@ -108,7 +107,21 @@ impl Storage {
                 fence: job.fence,
             };
             let target: Target = post(client, credentials, "describe", &lease).await?;
-            let Some((entry, source_id)) = manifest.select(&target) else {
+            let approved = if let Some((entry, source_id)) = manifest.select(&target) {
+                Some((entry.clone(), source_id))
+            } else if let Some(catalog) = &catalog {
+                match catalog.resolve(&target).await {
+                    Ok(approved) => approved,
+                    Err(_) => {
+                        report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", true)
+                            .await?;
+                        return Ok(());
+                    }
+                }
+            } else {
+                None
+            };
+            let Some((entry, source_id)) = approved else {
                 report_failure(client, credentials, &lease, "RIGHTS_UNVERIFIED", false).await?;
                 return Ok(());
             };

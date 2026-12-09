@@ -10,17 +10,17 @@ use serde::Deserialize;
 use tempfile::NamedTempFile;
 
 use super::{
-    super::{hash_file, safe_metadata, valid_digest, Result},
+    super::{connection::decode, hash_file, safe_metadata, valid_digest, Result},
     Target,
 };
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Manifest {
     pub(super) entries: Vec<Entry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Entry {
     provider: Option<String>,
@@ -171,12 +171,168 @@ impl Manifest {
     }
 }
 
+// Optional, explicitly trusted rights-bearing catalogue. It resolves a
+// stable descriptor without requiring a per-file manifest on the node.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Catalog {
+    resolve_url: String,
+    providers: Vec<String>,
+    artwork: bool,
+    authority: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Resolution {
+    url: String,
+    sha256: String,
+    permission: String,
+}
+
+fn stable_source(provider: &str, key: &str) -> bool {
+    match provider {
+        "youtube" => {
+            key.len() == 11
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        }
+        "soundcloud" => {
+            (1..=20).contains(&key.len())
+                && !key.starts_with('0')
+                && key.bytes().all(|b| b.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+
+impl Catalog {
+    pub(super) fn load(root: &Path) -> Result<Option<Self>> {
+        let path = root.join("source-catalog.json");
+        let metadata = match safe_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if !metadata.is_file() || metadata.len() > 8192 {
+            return Err("invalid source catalogue configuration".into());
+        }
+        let catalog: Self = serde_json::from_slice(&fs::read(path)?)?;
+        if approved_url(&catalog.resolve_url).is_none()
+            || catalog.providers.len() > 2
+            || !catalog
+                .providers
+                .iter()
+                .all(|provider| matches!(provider.as_str(), "youtube" | "soundcloud"))
+            || !(1..=128).contains(&catalog.authority.len())
+            || catalog.authority.trim().is_empty()
+            || catalog.authority.chars().any(char::is_control)
+        {
+            return Err("invalid source catalogue configuration".into());
+        }
+        Ok(Some(catalog))
+    }
+
+    async fn lookup(
+        &self,
+        query: &[(&str, &str)],
+        provider: Option<String>,
+        external_key: Option<String>,
+        release_id: Option<String>,
+    ) -> Result<Option<Entry>> {
+        let endpoint = approved_url(&self.resolve_url).ok_or("invalid catalogue endpoint")?;
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(3))
+            .build()?;
+        let response = client
+            .get(endpoint.clone())
+            .query(query)
+            .send()
+            .await
+            .map_err(|_| "source catalogue unavailable")?;
+        if matches!(response.status().as_u16(), 204 | 404) {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err("source catalogue unavailable".into());
+        }
+        let resolved: Resolution = decode(response).await?;
+        let media = approved_url(&resolved.url).ok_or("invalid media origin")?;
+        if media.origin() != endpoint.origin() || resolved.permission.trim().is_empty() {
+            return Err("unapproved media origin or missing entitlement".into());
+        }
+        let entry = Entry {
+            provider,
+            external_key,
+            release_id,
+            file: None,
+            url: Some(resolved.url),
+            sha256: resolved.sha256,
+            permission: format!("{}: {}", self.authority, resolved.permission),
+        };
+        if !entry.valid() {
+            return Err("invalid source catalogue response".into());
+        }
+        Ok(Some(entry))
+    }
+
+    pub(super) async fn resolve(&self, target: &Target) -> Result<Option<(Entry, String)>> {
+        if target.kind == "artwork" {
+            let Some(release) = target.release_id.as_deref().filter(|_| self.artwork) else {
+                return Ok(None);
+            };
+            return Ok(self
+                .lookup(
+                    &[("release_id", release)],
+                    None,
+                    None,
+                    Some(release.to_owned()),
+                )
+                .await?
+                .map(|entry| (entry, String::new())));
+        }
+        for source in target
+            .sources
+            .iter()
+            .filter(|source| {
+                self.providers.contains(&source.provider)
+                    && stable_source(&source.provider, &source.external_key)
+            })
+            .take(3)
+        {
+            if let Some(entry) = self
+                .lookup(
+                    &[
+                        ("provider", &source.provider),
+                        ("external_key", &source.external_key),
+                    ],
+                    Some(source.provider.clone()),
+                    Some(source.external_key.clone()),
+                    None,
+                )
+                .await?
+            {
+                return Ok(Some((entry, source.id.clone())));
+            }
+        }
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn paths_and_urls_are_restricted() {
+        assert!(stable_source("youtube", "abcdefghijk"));
+        assert!(stable_source("soundcloud", "123456789"));
+        assert!(!stable_source("youtube", "../bad/key"));
+        assert!(!stable_source("soundcloud", "01"));
         assert!(single_filename("track.m4a"));
         for value in ["../track", "a/b", "a\\b", "C:track", ".", ""] {
             assert!(!single_filename(value));

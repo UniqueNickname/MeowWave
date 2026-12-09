@@ -9,7 +9,7 @@ import { LyricsPanel } from '../../../features/lyrics'
 import { cancelDownload, controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, readDownloadStatus, startDownload } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
-const emit = defineEmits<{ available: [value: boolean] }>()
+const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
 const snapshot = ref<AudioSnapshot>()
@@ -45,6 +45,12 @@ let generation = 0
 let polling = false
 let disposed = false
 let timer: ReturnType<typeof setInterval> | undefined
+
+function exhaustedSources(reason: unknown) {
+  return reason === 'EXTERNAL_SOURCE_MISSING' || reason === 'EXTERNAL_PROVIDER_UNAVAILABLE'
+    || reason === 'EXTERNAL_AUDIO_UNAVAILABLE' || reason === 'DOWNLOAD_IDENTITY_MISMATCH'
+    || reason === 'AUDIO_FORMAT_UNSUPPORTED'
+}
 
 function message(reason: unknown): keyof Messages {
   switch (reason) {
@@ -126,7 +132,14 @@ function selectSource(recording: CatalogTrack) {
 async function playSource() {
   const recording = sourceRecording.value
   if (!recording || busy.value) return
-  await update(() => openCatalogSource(recording.id), (next) => {
+  await update(async () => {
+    try {
+      return await openCatalogSource(recording.id)
+    } catch (reason) {
+      if (!disposed && exhaustedSources(reason)) emit('alternatives', recording)
+      throw reason
+    }
+  }, (next) => {
     openedTrack(next.title && !next.error ? recording : undefined)
     sourceRecording.value = undefined
   })
@@ -159,6 +172,7 @@ async function downloadSource() {
     }
   } catch (reason) {
     if (!disposed) {
+      if (exhaustedSources(reason)) emit('alternatives', recording)
       downloadError.value = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
