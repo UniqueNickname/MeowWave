@@ -13,6 +13,14 @@ pub(crate) enum MusicProvider {
     Youtube,
 }
 
+/// Discovery surfaces are separate from the stable audio-source namespace.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MusicSearchProvider {
+    Youtube,
+    YoutubeMusic,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum MusicError {
@@ -44,13 +52,13 @@ pub(crate) struct PreparedAudio {
     pub(crate) directory: tempfile::TempDir,
 }
 
-impl MusicProvider {
+impl MusicSearchProvider {
     fn search(self, query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
-        match self {
-            Self::Youtube => youtube::search(query),
-        }
+        youtube::search(self, query)
     }
+}
 
+impl MusicProvider {
     #[cfg(windows)]
     pub(crate) fn prepare(self, external_id: &str) -> Result<PreparedAudio, MusicError> {
         match self {
@@ -75,7 +83,7 @@ impl MusicProvider {
 pub(crate) async fn search_music(
     discovery: State<'_, DiscoveryService>,
     auth: State<'_, AuthClient>,
-    provider: MusicProvider,
+    provider: MusicSearchProvider,
     query: String,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();

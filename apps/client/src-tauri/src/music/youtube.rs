@@ -7,7 +7,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{ExternalTrack, MusicError, MusicProvider};
+use super::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
 
 const RESULT_LIMIT: usize = 10;
 const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
@@ -171,7 +171,24 @@ fn run(
     Ok(bytes)
 }
 
-pub(super) fn search(query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
+fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
+    match provider {
+        MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
+        MusicSearchProvider::YoutubeMusic => {
+            let mut url = reqwest::Url::parse("https://music.youtube.com/search")
+                .map_err(|_| MusicError::ProviderFailed)?;
+            url.query_pairs_mut().append_pair("q", query);
+            url.set_fragment(Some("songs"));
+            Ok(url.to_string())
+        }
+    }
+}
+
+pub(super) fn search(
+    provider: MusicSearchProvider,
+    query: &str,
+) -> Result<Vec<ExternalTrack>, MusicError> {
+    let target = search_target(provider, query)?;
     let mut command = command();
     command.args([
         "--flat-playlist",
@@ -180,7 +197,7 @@ pub(super) fn search(query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
         "--playlist-end",
         "10",
         "--",
-        &format!("ytsearch{RESULT_LIMIT}:{query}"),
+        &target,
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), || true)?;
     parse_results(&bytes)
@@ -236,6 +253,22 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_search_is_song_filtered_and_query_cannot_change_the_url() {
+        let query = "песня & #songs?x=1";
+        let target = search_target(MusicSearchProvider::YoutubeMusic, query).unwrap();
+        let url = reqwest::Url::parse(&target).unwrap();
+        assert_eq!(url.host_str(), Some("music.youtube.com"));
+        assert_eq!(url.path(), "/search");
+        assert_eq!(url.fragment(), Some("songs"));
+        assert_eq!(url.query_pairs().count(), 1);
+        assert_eq!(url.query_pairs().next().unwrap().1, query);
+        assert_eq!(
+            search_target(MusicSearchProvider::Youtube, query).unwrap(),
+            format!("ytsearch10:{query}")
+        );
+    }
 
     #[test]
     fn search_results_are_bounded_and_keep_provider_ids() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, ExternalPublication, ExternalTrack } from '../../../shared/platform'
+import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { Play, Search } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,6 +23,10 @@ const artist = ref('')
 const version = ref('unknown')
 const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
+const origins = ref<Record<string, MusicSearchProvider>>({})
+const failedSources = ref<MusicSearchProvider[]>([])
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music' }
+const originLabel = (track: ExternalTrack) => providerLabels[origins.value[track.external_id] ?? 'youtube']
 const visibleResults = computed(() => results.value.filter(track => !saved.value[track.external_id]))
 const matchedCount = computed(() => results.value.length - visibleResults.value.length)
 
@@ -79,14 +83,17 @@ watch(() => props.query, () => {
   selected.value = undefined
   saved.value = {}
   lookupFailed.value = false
+  origins.value = {}
+  failedSources.value = []
   publishMatches()
   publicationError.value = false
   error.value = undefined
 })
 onScopeDispose(() => { generation++ })
 
-async function search() {
+async function search(mode: MusicSearchProvider | 'all') {
   const request = ++generation
+  const query = props.query
   loading.value = true
   error.value = undefined
   results.value = []
@@ -95,14 +102,36 @@ async function search() {
   selected.value = undefined
   saved.value = {}
   lookupFailed.value = false
+  origins.value = {}
+  failedSources.value = []
   publishMatches()
+  // The native discovery service permits only one process at a time.
+  // Prefer music results when both surfaces return the very same video ID.
+  const providers: MusicSearchProvider[] = mode === 'all' ? ['youtube_music', 'youtube'] : [mode]
+  const unique = new Map<string, ExternalTrack>()
+  let successes = 0
+  let lastError: unknown
   try {
-    const tracks = await searchMusic('youtube', props.query)
-    if (request !== generation) return
-    const unique = [...new Map(tracks.map(track => [track.external_id, track])).values()]
-    if (unique.length) {
+    for (const provider of providers) {
       try {
-        const matches = await lookupMusicSources('youtube', unique.map(track => track.external_id))
+        const tracks = await searchMusic(provider, query)
+        if (request !== generation) return
+        successes++
+        for (const track of tracks) {
+          if (unique.has(track.external_id)) continue
+          unique.set(track.external_id, track)
+          origins.value[track.external_id] = provider
+        }
+      } catch (reason) {
+        if (request !== generation) return
+        lastError = reason
+        failedSources.value.push(provider)
+      }
+    }
+    if (!successes) throw lastError
+    if (unique.size) {
+      try {
+        const matches = await lookupMusicSources('youtube', [...unique.keys()])
         if (request !== generation) return
         saved.value = Object.fromEntries(matches.map(match => [match.external_key, match.recording]))
         publishMatches()
@@ -111,7 +140,7 @@ async function search() {
         lookupFailed.value = true
       }
     }
-    results.value = unique
+    results.value = [...unique.values()]
     searched.value = true
   } catch (reason) {
     if (request === generation) {
@@ -128,10 +157,19 @@ async function search() {
 <template>
   <UiPanel id="external-search" :class="$style.panel" :aria-busy="loading">
     <h2>{{ t('musicExternalSearch') }}</h2>
-    <UiButton id="search-youtube" :disabled="loading || publishing" @click="search">
-      <Search :size="18" aria-hidden="true" />
-      {{ t('musicSearchYoutube') }}
-    </UiButton>
+    <div :class="$style['search-actions']">
+      <UiButton id="search-youtube-music" :disabled="loading || publishing" @click="search('youtube_music')">
+        <Search :size="18" aria-hidden="true" />
+        {{ t('musicSearchYoutubeMusic') }}
+      </UiButton>
+      <UiButton id="search-youtube" :disabled="loading || publishing" @click="search('youtube')">
+        <Search :size="18" aria-hidden="true" />
+        {{ t('musicSearchYoutube') }}
+      </UiButton>
+      <UiButton id="search-all-music" :disabled="loading || publishing" @click="search('all')">
+        {{ t('musicSearchAll') }}
+      </UiButton>
+    </div>
     <p v-if="loading" role="status">
       {{ t('catalogLoading') }}
     </p>
@@ -140,6 +178,9 @@ async function search() {
     </p>
     <p v-else-if="searched && !results.length" role="status">
       {{ t('catalogNoMatches') }}
+    </p>
+    <p v-if="searched && failedSources.length" role="status">
+      {{ t('musicPartialSearch', { providers: failedSources.map(provider => providerLabels[provider]).join(', ') }) }}
     </p>
     <p v-if="lookupFailed" role="status">
       {{ t('musicMatchUnavailable') }}
@@ -157,12 +198,12 @@ async function search() {
         <li v-for="track in visibleResults" :key="track.external_id">
           <div :class="$style.track">
             <strong>{{ track.title }}</strong>
-            <span>{{ track.channel ?? 'YouTube' }}</span>
+            <span>{{ track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track) }}</span>
           </div>
           <UiButton
             variant="ghost"
             :disabled="!authorized || audioBusy"
-            :aria-label="t('musicPlayExternal', { title: track.title })"
+            :aria-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
             @click="emit('play', track, authorized)"
           >
             <Play :size="18" aria-hidden="true" />
@@ -204,6 +245,12 @@ async function search() {
   display: grid;
   gap: var(--space-sm);
   margin-block-start: var(--space-md);
+}
+
+.search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
 }
 
 .form {

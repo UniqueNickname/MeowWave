@@ -3,6 +3,7 @@ import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
 export type MusicProvider = 'youtube'
+export type MusicSearchProvider = 'youtube' | 'youtube_music'
 export interface ExternalTrack {
   provider: MusicProvider
   external_id: string
@@ -11,7 +12,7 @@ export interface ExternalTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicProvider, query: string): Promise<ExternalTrack[]> {
+export function searchMusic(provider: MusicSearchProvider, query: string): Promise<ExternalTrack[]> {
   return invoke('search_music', { provider, query })
 }
 

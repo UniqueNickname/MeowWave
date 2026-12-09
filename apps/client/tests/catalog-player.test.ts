@@ -184,6 +184,39 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).not.toContain(second.title))
   })
 
+  it('searches both YouTube surfaces using the same source identity and preserves partial results', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'Music result', channel: 'Artist', duration_ms: 120000 }
+    let unavailable = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [], next_cursor: null }
+      if (command === 'search_music') {
+        if ((args as { provider: string }).provider === 'youtube_music') {
+          if (unavailable) throw 'PROVIDER_TIMEOUT'
+          return [track]
+        }
+        return [{ ...track, title: 'Video result' }]
+      }
+      if (command === 'lookup_music_sources') return []
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'music')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#search-all-music')).not.toBeNull())
+    const search = mount.querySelector<HTMLButtonElement>('#search-all-music')!
+    search.click()
+    await vi.waitFor(() => expect(mount.querySelector('[aria-label="Play Music result from YouTube Music"]')).not.toBeNull())
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'music' })
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' })
+    expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
+    expect(mount.querySelector('#external-search')?.textContent).not.toContain('Video result')
+    unavailable = true
+    search.click()
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Video result'))
+    expect(mount.querySelector('#external-search')?.textContent).toContain('Some sources were unavailable: YouTube Music')
+  })
+
   it('publishes confirmed external metadata without treating the channel as an artist', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'External track', channel: 'Uploader', duration_ms: 120000 }
