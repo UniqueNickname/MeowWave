@@ -29,7 +29,6 @@
     "allow-publish-external-recording",
     "allow-lookup-music-sources",
     "allow-search-music",
-    "allow-search-soundcloud",
     "allow-download-start",
     "allow-download-status",
     "allow-download-cancel",

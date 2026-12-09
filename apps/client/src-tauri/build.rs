@@ -28,7 +28,6 @@ fn main() {
             "publish_external_recording",
             "lookup_music_sources",
             "search_music",
-            "search_soundcloud",
             "download_start",
             "download_status",
             "download_cancel",

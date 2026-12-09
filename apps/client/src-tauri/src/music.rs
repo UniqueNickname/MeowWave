@@ -5,7 +5,6 @@ use tokio::sync::Mutex;
 
 use crate::auth::{catalog::external::profile_scope, AuthClient};
 
-pub(crate) mod soundcloud;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -47,7 +46,6 @@ pub(crate) struct ExternalTrack {
 #[derive(Default)]
 pub(crate) struct DiscoveryService {
     search: Mutex<()>,
-    soundcloud_next: Mutex<Option<std::time::Instant>>,
 }
 
 #[cfg(windows)]

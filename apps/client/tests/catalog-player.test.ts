@@ -190,6 +190,7 @@ describe('catalog and playback', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') {
+        if ((args as { provider: string }).provider === 'soundcloud') return []
         if ((args as { provider: string }).provider === 'youtube_music') {
           if (unavailable) throw new Error('PROVIDER_TIMEOUT')
           return [track]
@@ -208,6 +209,7 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Play Music result from YouTube Music"]')).not.toBeNull())
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'music' })
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'music' })
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'music' })
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Video result')
     unavailable = true

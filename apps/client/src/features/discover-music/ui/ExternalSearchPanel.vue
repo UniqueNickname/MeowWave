@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
+import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
 import { Play, Search } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, searchMusic } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel } from '../../../shared/ui'
-import SoundCloudSearch from './SoundCloudSearch.vue'
 
 const props = defineProps<{ query: string; audioBusy: boolean }>()
 const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
@@ -25,9 +24,10 @@ const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
 const failedSources = ref<MusicSearchProvider[]>([])
-const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music' }
-const originLabel = (track: ExternalTrack) => providerLabels[origins.value[track.external_id] ?? 'youtube']
-const visibleResults = computed(() => results.value.filter(track => !saved.value[track.external_id]))
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud' }
+const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
+const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
+const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const matchedCount = computed(() => results.value.length - visibleResults.value.length)
 
 function publishMatches() {
@@ -63,7 +63,7 @@ async function publish() {
   try {
     const recording = await publishExternalRecording(input, retry.id)
     if (request !== generation) return
-    saved.value[track.external_id] = recording
+    saved.value[sourceKey(track)] = recording
     selected.value = undefined
     publishMatches()
     emit('saved')
@@ -105,7 +105,7 @@ async function search(mode: MusicSearchProvider | 'all') {
   publishMatches()
   // The native discovery service permits only one process at a time.
   // Prefer music results when both surfaces return the very same video ID.
-  const providers: MusicSearchProvider[] = mode === 'all' ? ['youtube_music', 'youtube'] : [mode]
+  const providers: MusicSearchProvider[] = mode === 'all' ? ['youtube_music', 'youtube', 'soundcloud'] : [mode]
   const unique = new Map<string, ExternalTrack>()
   let successes = 0
   let lastError: unknown
@@ -116,9 +116,10 @@ async function search(mode: MusicSearchProvider | 'all') {
         if (request !== generation) return
         successes++
         for (const track of tracks) {
-          if (unique.has(track.external_id)) continue
-          unique.set(track.external_id, track)
-          origins.value[track.external_id] = provider
+          const key = sourceKey(track)
+          if (unique.has(key)) continue
+          unique.set(key, track)
+          origins.value[key] = provider
         }
       } catch (reason) {
         if (request !== generation) return
@@ -127,17 +128,23 @@ async function search(mode: MusicSearchProvider | 'all') {
       }
     }
     if (!successes) throw lastError
-    if (unique.size) {
+    const groups = new Map<MusicProvider, string[]>()
+    for (const track of unique.values()) {
+      const ids = groups.get(track.provider) ?? []
+      ids.push(track.external_id)
+      groups.set(track.provider, ids)
+    }
+    for (const [provider, ids] of groups) {
       try {
-        const matches = await lookupMusicSources('youtube', [...unique.keys()])
+        const matches = await lookupMusicSources(provider, ids)
         if (request !== generation) return
-        saved.value = Object.fromEntries(matches.map(match => [match.external_key, match.recording]))
-        publishMatches()
+        for (const match of matches) saved.value[`${provider}:${match.external_key}`] = match.recording
       } catch {
         if (request !== generation) return
         lookupFailed.value = true
       }
     }
+    publishMatches()
     results.value = [...unique.values()]
     searched.value = true
   } catch (reason) {
@@ -164,6 +171,10 @@ async function search(mode: MusicSearchProvider | 'all') {
         <Search :size="18" aria-hidden="true" />
         {{ t('musicSearchYoutube') }}
       </UiButton>
+      <UiButton id="search-soundcloud" :disabled="loading || publishing" @click="search('soundcloud')">
+        <Search :size="18" aria-hidden="true" />
+        {{ t('musicSearchSoundCloud') }}
+      </UiButton>
       <UiButton id="search-all-music" :disabled="loading || publishing" @click="search('all')">
         {{ t('musicSearchAll') }}
       </UiButton>
@@ -189,7 +200,7 @@ async function search(mode: MusicSearchProvider | 'all') {
     <template v-if="visibleResults.length">
       <p>{{ t('musicTemporaryNotice') }}</p>
       <ul :class="$style.results">
-        <li v-for="track in visibleResults" :key="track.external_id">
+        <li v-for="track in visibleResults" :key="sourceKey(track)">
           <div :class="$style.track">
             <strong>{{ track.title }}</strong>
             <span>{{ track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track) }}</span>
@@ -241,7 +252,6 @@ async function search(mode: MusicSearchProvider | 'all') {
         </p>
       </form>
     </template>
-    <SoundCloudSearch :query="query" :disabled="loading || publishing" />
   </UiPanel>
 </template>
 
