@@ -64,3 +64,7 @@
 | Управление главным администратором | [ADMIN](ADMIN.md) | STORAGE-02,05 | AC-17,25 |
 
 Подробные критерии задач: [CATALOG_STORAGE_PLAN.md](CATALOG_STORAGE_PLAN.md).
+
+| ADR-26…28: переносимость, автозагрузки и клиентский анализ | [SHARED_STORAGE](SHARED_STORAGE.md), [DOWNLOADS](DOWNLOADS.md), [EMBEDDINGS](EMBEDDINGS.md) | DEPLOY-01/02, DL-SYNC-01, ANALYSIS-01…04 | AC-27…29 |
+
+Прежние строки об inference на сервере описывают старую схему; целевое исполнение заменено ADR-27, новые тесты пока не реализованы.
