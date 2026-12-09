@@ -8,7 +8,7 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 }
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
-export type CatalogDestination = { kind: 'artist' | 'release'; id: string; title: string }
+export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string }
 export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
