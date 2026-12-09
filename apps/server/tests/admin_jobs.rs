@@ -147,3 +147,6 @@ mod storage_read;
 
 #[path = "admin_jobs/storage_completion.rs"]
 mod storage_completion;
+
+#[path = "admin_jobs/storage_delete.rs"]
+mod storage_delete;

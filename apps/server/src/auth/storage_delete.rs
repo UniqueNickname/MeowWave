@@ -89,6 +89,8 @@ async fn request(
         "UPDATE storage_objects AS o SET status = 'pending', verified_at = NULL
          WHERE o.node_id = ?1 AND o.object_key = ?2 AND o.size_bytes = ?3
            AND o.status IN ('ready', 'corrupt')
+           AND EXISTS (SELECT 1 FROM storage_nodes n WHERE n.id = o.node_id
+                       AND n.enabled = 1 AND n.revoked_at IS NULL)
            AND (SELECT count(*) FROM storage_audio_objects x
                 WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
              + (SELECT count(*) FROM storage_artwork_objects x
