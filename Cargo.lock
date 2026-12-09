@@ -1244,6 +1244,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "meowwave-storage"
+version = "0.1.0"
+dependencies = [
+ "fs2",
+ "sha2",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
