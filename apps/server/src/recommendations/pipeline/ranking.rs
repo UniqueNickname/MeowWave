@@ -36,6 +36,10 @@ pub(crate) fn diversify(
         )
         .then_with(|| a.id.cmp(&b.id))
     });
+    let mut similarities: Vec<f64> = candidates
+        .iter()
+        .map(|candidate| pool.seed_similarity(seed, candidate).max(0.0))
+        .collect();
     let mut selected: Vec<Candidate> = Vec::with_capacity(limit.min(candidates.len()));
     let mut artists: HashMap<String, usize> = HashMap::new();
     let mut releases: HashMap<String, usize> = HashMap::new();
@@ -48,9 +52,6 @@ pub(crate) fn diversify(
         while selected.len() < limit {
             let mut best: Option<(usize, f64)> = None;
             for (index, candidate) in candidates.iter().enumerate() {
-                if selected.iter().any(|taken| taken.id == candidate.id) {
-                    continue;
-                }
                 if candidate
                     .lead_artist
                     .as_ref()
@@ -66,11 +67,7 @@ pub(crate) fn diversify(
                 if works.get(&candidate.work_id).copied().unwrap_or(0) >= work_cap {
                     continue;
                 }
-                let similarity = selected
-                    .iter()
-                    .map(|taken| Pool::similarity(candidate, taken))
-                    .fold(0.0_f64, f64::max)
-                    .max(pool.seed_similarity(seed, candidate));
+                let similarity = similarities[index];
                 let adjusted =
                     scores.get(&candidate.id).copied().unwrap_or(0.0) - 0.18 * similarity;
                 if best.is_none_or(|(_, current)| adjusted > current) {
@@ -81,6 +78,10 @@ pub(crate) fn diversify(
                 break;
             };
             let candidate = candidates.remove(pick);
+            similarities.remove(pick);
+            for (remaining, similarity) in candidates.iter().zip(&mut similarities) {
+                *similarity = similarity.max(Pool::similarity(remaining, &candidate));
+            }
             if let Some(artist) = &candidate.lead_artist {
                 *artists.entry(artist.clone()).or_insert(0) += 1;
             }

@@ -80,20 +80,21 @@ pub(crate) async fn build_pool(
     .into_iter()
     .collect();
     let liked: Vec<String> = sqlx::query_scalar(
-        "SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY entity_id LIMIT 200",
+        "SELECT entity_id FROM likes WHERE user_id = ? AND active = 1 ORDER BY changed_at DESC, entity_id LIMIT 200",
     )
     .bind(user)
     .fetch_all(&mut *database)
     .await?;
     let qualified: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT recording_id FROM playback_attempts
-         WHERE user_id = ? AND terminal IS NOT 'skip' AND qualified = 1 ORDER BY recording_id LIMIT 200",
+        "SELECT recording_id FROM playback_attempts
+         WHERE user_id = ? AND terminal IS NOT 'skip' AND qualified = 1
+         GROUP BY recording_id ORDER BY max(started_at) DESC, recording_id LIMIT 200",
     )
     .bind(user)
     .fetch_all(&mut *database)
     .await?;
     let saved: Vec<String> = sqlx::query_scalar(
-        "SELECT t.recording_id FROM saved_albums s
+        "SELECT DISTINCT t.recording_id FROM saved_albums s
          JOIN releases rel ON rel.group_id = s.entity_id
          JOIN release_tracks t ON t.release_id = rel.id
          WHERE s.user_id = ? AND s.active = 1 ORDER BY t.recording_id LIMIT 200",
@@ -109,12 +110,7 @@ pub(crate) async fn build_pool(
     .await?
     .into_iter()
     .collect();
-    let familiar: HashSet<String> = liked
-        .into_iter()
-        .chain(qualified)
-        .chain(saved)
-        .take(SOURCE_LIMIT)
-        .collect();
+    let familiar = balanced_sources([liked, qualified, saved], SOURCE_LIMIT);
 
     let available: HashSet<String> = match device {
         Some(device) => {
@@ -274,4 +270,44 @@ pub(crate) async fn build_pool(
         negative,
         last_attempt,
     })
+}
+
+fn balanced_sources(sources: [Vec<String>; 3], limit: usize) -> HashSet<String> {
+    let mut sources = sources.map(Vec::into_iter);
+    let mut result = HashSet::new();
+    while result.len() < limit {
+        let mut progressed = false;
+        for source in &mut sources {
+            for id in source.by_ref() {
+                if result.insert(id) {
+                    progressed = true;
+                    break;
+                }
+            }
+            if result.len() == limit {
+                return result;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn balances_sources_without_spending_budget_on_duplicates() {
+        let liked = (0..200).map(|id| format!("liked-{id}")).collect();
+        let qualified = vec!["liked-0".into(), "played".into()];
+        let saved = vec!["liked-0".into(), "album".into()];
+        let result = balanced_sources([liked, qualified, saved], 5);
+        assert_eq!(result.len(), 5);
+        assert!(result.contains("played"));
+        assert!(result.contains("album"));
+        assert!(result.contains("liked-2"));
+    }
 }

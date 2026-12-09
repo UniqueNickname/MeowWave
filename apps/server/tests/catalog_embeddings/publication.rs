@@ -74,6 +74,10 @@ async fn replay_returns_stored_response_and_changed_body_conflicts() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(replay, body);
 
+    let (status, error) = put(&app, COMET, &token, Some(key), &first).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "IDEMPOTENCY_MISMATCH");
+
     let changed = embedding_body(MODEL_ID, MODEL_VERSION, MODEL_DIGEST, &[1.0, 0.0, 0.0, 0.0]);
     let (status, error) = put(&app, AURORA, &token, Some(key), &changed).await;
     assert_eq!(status, StatusCode::CONFLICT);
