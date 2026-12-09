@@ -11,6 +11,8 @@ use super::{
     sync_snapshot::open_offline_database, AuthClient, AuthError, Session,
 };
 
+pub(crate) mod external;
+
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
 const LOCAL_PREFIX: &str = "catalog-cache:";

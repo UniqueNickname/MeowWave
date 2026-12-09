@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio::sync::Mutex;
 
-use crate::auth::{local_audio::LocalAudioProfile, AuthClient};
+use crate::auth::{catalog::external::profile_scope, AuthClient};
 
 mod youtube;
 
@@ -74,19 +74,17 @@ pub(crate) async fn search_music(
         .search
         .try_lock()
         .map_err(|_| MusicError::DiscoveryBusy)?;
-    let profile = LocalAudioProfile::open(&auth, None)
+    let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
-    let path = profile.path.clone();
-    let device = profile.device;
-    drop(profile);
     let tracks = tauri::async_runtime::spawn_blocking(move || provider.search(&query))
         .await
         .map_err(|_| MusicError::ProviderFailed)??;
-    let profile = LocalAudioProfile::open(&auth, Some(&path))
+    if profile_scope(&auth)
         .await
-        .map_err(|_| MusicError::AuthRequired)?;
-    if profile.device != device {
+        .map_err(|_| MusicError::AuthRequired)?
+        != scope
+    {
         return Err(MusicError::AuthRequired);
     }
     Ok(tracks)

@@ -80,6 +80,7 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_creation,
             auth::playlists::outbox::playlist_rename_conflicts,
             auth::playlists::outbox::resolve_playlist_rename,
+            auth::catalog::external::publish_external_recording,
             music::search_music,
             audio::audio_open_external,
             audio::audio_open,

@@ -304,6 +304,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           v-if="localPlayer && view.kind === 'search' && (!view.filter || view.filter === 'recording')"
           :query="view.query" :audio-busy="player?.busy ?? false"
           @play="(track, authorized) => player?.openExternalTrack(track, authorized)"
+          @saved="show(view)"
+          @enqueue="enqueue"
         />
       </template>
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">

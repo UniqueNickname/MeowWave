@@ -1,4 +1,5 @@
 import type { AudioSnapshot } from './audio'
+import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
 export type MusicProvider = 'youtube'
@@ -16,4 +17,16 @@ export function searchMusic(provider: MusicProvider, query: string): Promise<Ext
 
 export function openExternalAudio(track: ExternalTrack, authorized: boolean): Promise<AudioSnapshot | null> {
   return invoke('audio_open_external', { provider: track.provider, externalId: track.external_id, title: track.title, authorized })
+}
+
+export interface ExternalPublication {
+  title: string
+  artists: string[]
+  duration_ms?: number
+  version_kind: string
+  source: { provider: MusicProvider; external_key: string }
+}
+
+export function publishExternalRecording(input: ExternalPublication, operationId: string): Promise<CatalogTrack> {
+  return invoke('publish_external_recording', { input, operationId })
 }

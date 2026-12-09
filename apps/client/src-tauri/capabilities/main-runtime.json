@@ -26,6 +26,7 @@
     "allow-resolve-playlist-creation",
     "allow-playlist-rename-conflicts",
     "allow-resolve-playlist-rename",
+    "allow-publish-external-recording",
     "allow-search-music",
     "allow-audio-open-external",
     "allow-audio-open",

@@ -151,6 +151,34 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title, authorized: true })
   })
 
+  it('publishes confirmed external metadata without treating the channel as an artist', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = { provider: 'youtube', external_id: 'abcdefghijk', title: 'External track', channel: 'Uploader', duration_ms: 120000 }
+    const canonical = { ...recording.recording, title: 'External track' }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [], next_cursor: null }
+      if (command === 'search_music') return [track]
+      if (command === 'publish_external_recording') return canonical
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'external')
+    submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#search-youtube')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#search-youtube')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('[aria-label="Add External track to catalog"]')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('[aria-label="Add External track to catalog"]')!.click()
+    await nextTick()
+    expect(mount.querySelector<HTMLInputElement>('#external-artist')?.value).toBe('')
+    enter('#external-artist', 'Artist')
+    submit('#publish-external-recording')
+    await vi.waitFor(() => expect(mount.querySelector('#publish-external-recording')).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('publish_external_recording', {
+      operationId: expect.any(String),
+      input: { title: track.title, artists: ['Artist'], duration_ms: track.duration_ms, version_kind: 'unknown', source: { provider: 'youtube', external_key: track.external_id } },
+    })
+  })
+
   it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const reports = [
