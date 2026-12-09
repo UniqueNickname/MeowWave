@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{collections::HashSet, net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::{
@@ -17,7 +17,7 @@ use crate::auth::{local_peer, require_active, AuthFailure};
 
 use super::{
     releases::{decode_cursor, encode_cursor, page_limit, PageQuery},
-    resolve_track, Catalog,
+    resolve_track, Catalog, Track,
 };
 
 #[derive(Deserialize, Serialize)]
@@ -144,6 +144,73 @@ pub(super) async fn list(
             has_more,
             next_cursor,
         }),
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LookupQuery {
+    provider: String,
+    external_keys: String,
+}
+
+#[derive(Serialize)]
+struct SourceMatch {
+    external_key: String,
+    recording: Track,
+}
+
+#[derive(Serialize)]
+struct Matches {
+    items: Vec<SourceMatch>,
+}
+
+pub(super) async fn lookup(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    query: Result<Query<LookupQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    if query.external_keys.len() > 599 {
+        return Err(AuthFailure::Validation);
+    }
+    let keys = query.external_keys.split(',').collect::<Vec<_>>();
+    if !(1..=50).contains(&keys.len())
+        || keys.iter().collect::<HashSet<_>>().len() != keys.len()
+    {
+        return Err(AuthFailure::Validation);
+    }
+    let sources = keys
+        .into_iter()
+        .map(|key| SourceInput {
+            provider: query.provider.clone(),
+            external_key: key.to_owned(),
+        })
+        .collect::<Vec<_>>();
+    if sources.iter().any(|source| !source.is_valid()) {
+        return Err(AuthFailure::Validation);
+    }
+    let mut transaction = catalog.database.begin().await?;
+    require_active(&mut *transaction, &headers).await?;
+    let mut items = Vec::new();
+    for source in sources {
+        let Some(id) = source.find(&mut transaction).await? else {
+            continue;
+        };
+        if let Some(recording) = resolve_track(&mut transaction, &id).await? {
+            items.push(SourceMatch {
+                external_key: source.external_key,
+                recording,
+            });
+        }
+    }
+    transaction.commit().await?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(Matches { items }),
     )
         .into_response())
 }

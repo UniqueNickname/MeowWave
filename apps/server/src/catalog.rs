@@ -90,6 +90,7 @@ impl Catalog {
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
     Router::new()
         .route("/v1/catalog/search", get(search::search_catalog))
+        .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(
             "/v1/catalog/recordings",
             get(list_recordings).post(proposals::propose_recording),

@@ -26,6 +26,7 @@ fn main() {
             "playlist_rename_conflicts",
             "resolve_playlist_rename",
             "publish_external_recording",
+            "lookup_music_sources",
             "search_music",
             "download_start",
             "download_status",

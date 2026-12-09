@@ -448,6 +448,42 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/sources/lookup":
+    "get":
+      "operationId": "lookupMusicSources"
+      "summary": "Поиск канонических записей по источникам"
+      "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":599}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["items"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "type": "object"
+                      "required": ["external_key","recording"]
+                      "properties":
+                        "external_key":
+                          "type": "string"
+                        "recording":
+                          "$ref": "#/components/schemas/Track"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/recordings/{recording_id}/sources":
     "get":
       "operationId": "getSources"

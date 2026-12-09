@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
-use super::{super::sync_snapshot::profile_path, AuthClient, AuthError, Recording};
+use super::{
+    super::sync_snapshot::{open_offline_database, profile_path},
+    attach_local_info, AuthClient, AuthError, CatalogEntry, Recording,
+};
 use crate::music::MusicProvider;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -130,4 +133,71 @@ pub(crate) async fn resolve_source(
             scope: scope.clone(),
         })
     }))
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct SourceMatch {
+    external_key: String,
+    recording: Recording,
+}
+
+#[derive(Deserialize)]
+struct Matches {
+    items: Vec<SourceMatch>,
+}
+
+#[tauri::command]
+pub(crate) async fn lookup_music_sources(
+    state: State<'_, AuthClient>,
+    provider: MusicProvider,
+    external_keys: Vec<String>,
+) -> Result<Vec<SourceMatch>, AuthError> {
+    if !(1..=50).contains(&external_keys.len())
+        || external_keys.iter().any(|key| {
+            key.len() != 11
+                || !key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        })
+    {
+        return Err(AuthError::ValidationFailed);
+    }
+    let provider = match provider {
+        MusicProvider::Youtube => "youtube",
+    };
+    let keys = external_keys.join(",");
+    let mut current = state.session.lock().await;
+    let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
+    let matches: Matches = session
+        .request_json(&state, "v1/catalog/sources/lookup", 512 * 1024, |mut url| {
+            url.query_pairs_mut()
+                .append_pair("provider", provider)
+                .append_pair("external_keys", &keys);
+            state.http.get(url)
+        })
+        .await?;
+    if matches.items.len() > external_keys.len()
+        || matches
+            .items
+            .iter()
+            .any(|item| !external_keys.contains(&item.external_key))
+    {
+        return Err(AuthError::UnexpectedResponse);
+    }
+    let mut database = open_offline_database(&state, session).await.ok();
+    let mut items = Vec::with_capacity(matches.items.len());
+    for item in matches.items {
+        let mut entries = [CatalogEntry::from(item.recording)];
+        if let Some(database) = &mut database {
+            let _ = attach_local_info(database, session.device, &mut entries).await;
+        }
+        let [entry] = entries;
+        if let CatalogEntry::Recording { recording, .. } = entry {
+            items.push(SourceMatch {
+                external_key: item.external_key,
+                recording,
+            });
+        }
+    }
+    Ok(items)
 }

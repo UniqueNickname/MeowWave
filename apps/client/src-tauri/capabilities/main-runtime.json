@@ -27,6 +27,7 @@
     "allow-playlist-rename-conflicts",
     "allow-resolve-playlist-rename",
     "allow-publish-external-recording",
+    "allow-lookup-music-sources",
     "allow-search-music",
     "allow-download-start",
     "allow-download-status",
