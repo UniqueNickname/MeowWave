@@ -14,8 +14,8 @@
     ],
     "security": {
       "capabilities": ["main-runtime"],
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'",
-      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src https://w.soundcloud.com; base-uri 'none'",
+      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src https://w.soundcloud.com; base-uri 'none'"
     }
   },
   "bundle": {

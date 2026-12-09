@@ -6,6 +6,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, searchMusic } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel } from '../../../shared/ui'
+import SoundCloudSearch from './SoundCloudSearch.vue'
 
 const props = defineProps<{ query: string; audioBusy: boolean }>()
 const emit = defineEmits<{ play: [track: ExternalTrack, authorized: boolean]; saved: []; matches: [recordings: CatalogTrack[]] }>()
@@ -247,6 +248,7 @@ async function search(mode: MusicSearchProvider | 'all') {
         </p>
       </form>
     </template>
+    <SoundCloudSearch :query="query" :disabled="loading || publishing" />
   </UiPanel>
 </template>
 

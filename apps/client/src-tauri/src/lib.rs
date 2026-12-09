@@ -101,6 +101,7 @@ pub fn run() {
             auth::catalog::external::publish_external_recording,
             auth::catalog::external::lookup_music_sources,
             music::search_music,
+            music::soundcloud::search_soundcloud,
             downloads::download_start,
             downloads::download_status,
             downloads::download_cancel,
