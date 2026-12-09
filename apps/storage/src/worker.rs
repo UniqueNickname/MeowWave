@@ -145,6 +145,8 @@ impl Storage {
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
+            let size = file.as_file().metadata()?.len();
+            self.quarantine_corrupt(kind, &entry.sha256, size).await?;
             if self
                 .stage_with_budget(kind, &path, &entry.sha256, policy.disk_budget_bytes)
                 .await
@@ -156,7 +158,7 @@ impl Storage {
             let payload = json!({
                 "lease": lease,
                 "digest": entry.sha256,
-                "size_bytes": file.as_file().metadata()?.len(),
+                "size_bytes": size,
                 "provenance": entry.permission,
                 "media": media,
             });

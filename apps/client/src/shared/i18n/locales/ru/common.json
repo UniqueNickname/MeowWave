@@ -348,5 +348,8 @@
   "storageAudio": "Аудио",
   "storageArtwork": "Обложка",
   "storageAttempts": "Попыток: {count}",
-  "storageRetryJob": "Повторить задачу"
+  "storageRetryJob": "Повторить задачу",
+  "storageInventory": "Инвентарь хранилища",
+  "storageInventoryReady": "Готово: {count} объектов ({size} ГБ)",
+  "storageInventoryProblems": "Ожидают сверки: {pending}; отсутствуют: {missing}; повреждены: {corrupt}"
 }

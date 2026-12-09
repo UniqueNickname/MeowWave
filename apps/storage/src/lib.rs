@@ -290,6 +290,29 @@ impl Storage {
         self.record(kind, digest, bytes, "verified_bytes").await
     }
 
+    // Only the worker, after independently checking the replacement bytes,
+    // may quarantine a corrupt managed regular file. Never overwrite it.
+    async fn quarantine_corrupt(&self, kind: Kind, digest: &str, size: u64) -> Result<()> {
+        let path = self.object_path(kind.directory(), digest)?;
+        if Self::inspect_object(&path, digest, size)? != "corrupt" {
+            return Ok(());
+        }
+        if !safe_metadata(&path)?.is_file() {
+            return Err("corrupt object is not a regular file".into());
+        }
+        let quarantine = self.root.join("quarantine");
+        ensure_directory(&quarantine)?;
+        let destination = quarantine.join(format!("{}-{digest}.blob", Uuid::new_v4()));
+        fs::rename(&path, destination)?;
+        #[cfg(unix)]
+        {
+            File::open(&quarantine)?.sync_all()?;
+            File::open(path.parent().ok_or("invalid object path")?)?.sync_all()?;
+        }
+        self.record(kind.directory(), digest, i64::try_from(size)?, "missing")
+            .await
+    }
+
     async fn record(&self, kind: &str, digest: &str, size: i64, state: &str) -> Result<()> {
         sqlx::query(
             "INSERT INTO staged_objects VALUES (?, ?, ?, ?)

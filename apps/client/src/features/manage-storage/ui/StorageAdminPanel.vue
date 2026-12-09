@@ -217,6 +217,19 @@ onUnmounted(() => {
         </div>
       </section>
       <section :class="$style.group">
+        <h4>{{ t('storageInventory') }}</h4>
+        <p v-if="!overview.queue.inventory?.length" :class="$style.muted">
+          {{ t('storageNoNodes') }}
+        </p>
+        <ul :class="$style.items">
+          <li v-for="item in overview.queue.inventory" :key="item.node_id">
+            <strong>{{ item.node_id }}</strong>
+            <span>{{ t('storageInventoryReady', { count: item.ready, size: size(item.ready_bytes) }) }}</span>
+            <span>{{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}</span>
+          </li>
+        </ul>
+      </section>
+      <section :class="$style.group">
         <h4>{{ t('storageQueue') }}</h4>
         <div :class="$style.counts">
           <span v-for="item in counts" :key="item.label">{{ t(item.label) }}: {{ item.count }}</span>

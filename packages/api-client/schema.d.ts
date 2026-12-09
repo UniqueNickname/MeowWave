@@ -2876,10 +2876,19 @@ export interface components {
             completed: number;
             cancelled: number;
         };
+        StorageInventorySummary: {
+            node_id: string;
+            ready: number;
+            pending: number;
+            missing: number;
+            corrupt: number;
+            ready_bytes: number;
+        };
         StorageQueue: {
             counts: components["schemas"]["StorageQueueCounts"];
             items: components["schemas"]["StorageQueueJob"][];
             batches: components["schemas"]["StorageBatch"][];
+            inventory: components["schemas"]["StorageInventorySummary"][];
         };
         StorageBatchInput: {
             /** @enum {string} */

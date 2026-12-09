@@ -51,6 +51,16 @@ struct BatchRow {
     active_jobs: i64,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct InventoryRow {
+    node_id: String,
+    ready: i64,
+    pending: i64,
+    missing: i64,
+    corrupt: i64,
+    ready_bytes: i64,
+}
+
 async fn queue(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<AuthState>>,
@@ -81,6 +91,19 @@ async fn queue(
     )
     .fetch_all(&mut *tx)
     .await?;
+    let inventory: Vec<InventoryRow> = sqlx::query_as(
+        "SELECT n.id AS node_id,
+                count(CASE WHEN o.status = 'ready' AND o.generation = n.generation THEN 1 END) AS ready,
+                count(CASE WHEN o.status = 'pending' OR o.generation <> n.generation THEN 1 END) AS pending,
+                count(CASE WHEN o.status = 'missing' AND o.generation = n.generation THEN 1 END) AS missing,
+                count(CASE WHEN o.status = 'corrupt' AND o.generation = n.generation THEN 1 END) AS corrupt,
+                coalesce(sum(CASE WHEN o.status = 'ready' AND o.generation = n.generation
+                    THEN o.size_bytes ELSE 0 END), 0) AS ready_bytes
+         FROM storage_nodes n LEFT JOIN storage_objects o ON o.node_id = n.id
+         GROUP BY n.id ORDER BY n.id LIMIT 100",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let mut totals = json!({
         "queued": 0, "running": 0, "retry": 0, "failed": 0,
@@ -91,7 +114,7 @@ async fn queue(
     }
     Ok(respond(
         StatusCode::OK,
-        Some(json!({"counts": totals, "items": items, "batches": batches})),
+        Some(json!({"counts": totals, "items": items, "batches": batches, "inventory": inventory})),
     ))
 }
 
