@@ -64,6 +64,8 @@ struct PullQuery {
     include_availability: bool,
     #[serde(default)]
     include_preferences: bool,
+    #[serde(default)]
+    include_releases: bool,
 }
 
 impl PageQuery {
@@ -149,6 +151,7 @@ async fn pull(
     } else {
         context
     };
+    let context = release_context(context, query.include_releases);
     let (epoch, retained_through, head) = watermark(&mut transaction).await?;
     let after = if let Some(cursor) = query.cursor {
         let cursor: Cursor = sync.decode(&cursor, context.as_bytes())?;
@@ -165,6 +168,7 @@ async fn pull(
     let mut items: Vec<Change> = sqlx::query_as(
         "SELECT seq, scope, kind, entity_key AS entity_id, version, operation AS action, payload
          FROM change_log WHERE audience_id IS NULL AND scope = 'catalog' AND seq > ?1
+           AND (?7 OR kind <> 'release')
          UNION ALL
          SELECT seq, scope, kind, entity_key, version, operation, payload
          FROM change_log WHERE audience_id = ?2 AND scope = 'personal' AND seq > ?1
@@ -178,6 +182,7 @@ async fn pull(
     .bind(query.include_likes)
     .bind(query.include_availability)
     .bind(query.include_preferences)
+    .bind(query.include_releases)
     .fetch_all(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -208,6 +213,14 @@ fn pull_context(user: &str, include_likes: bool, include_availability: bool) -> 
         (false, true) => Cow::Owned(format!("availability/pull/{user}")),
         (true, false) => Cow::Owned(format!("likes/{user}")),
         (false, false) => Cow::Borrowed(user),
+    }
+}
+
+fn release_context(context: Cow<'_, str>, include_releases: bool) -> Cow<'_, str> {
+    if include_releases {
+        Cow::Owned(format!("releases/{context}"))
+    } else {
+        context
     }
 }
 

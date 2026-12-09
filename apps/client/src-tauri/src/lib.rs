@@ -3,7 +3,9 @@ use tauri::Manager;
 
 mod audio;
 mod auth;
+mod downloads;
 mod lyrics;
+mod music;
 
 #[derive(Serialize)]
 struct RuntimeInfo {
@@ -47,8 +49,26 @@ pub fn run() {
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             app.manage(lyrics::service::LyricsService::new()?);
+            app.manage(music::DiscoveryService::default());
+            app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
-            app.manage(audio::AudioService::new()?);
+            {
+                app.manage(audio::AudioService::new()?);
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
+                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        interval.tick().await;
+                        let audio = handle.state::<audio::AudioService>();
+                        let auth = handle.state::<auth::AuthClient>();
+                        let downloads = handle.state::<downloads::DownloadService>();
+                        if let Some(_lease) = downloads.maintenance_guard() {
+                            let _ = audio.maintain(&auth).await;
+                        };
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -59,6 +79,7 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::catalog::artwork::catalog_artwork,
             auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
             auth::likes::like_conflicts,
@@ -78,6 +99,16 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_creation,
             auth::playlists::outbox::playlist_rename_conflicts,
             auth::playlists::outbox::resolve_playlist_rename,
+            auth::catalog::external::publish_external_recording,
+            auth::catalog::external::lookup_music_sources,
+            music::search_music,
+            downloads::download_start,
+            downloads::download_status,
+            downloads::download_cancel,
+            downloads::download_list,
+            audio::audio_open_catalog_source,
+            audio::audio_open_managed,
+            audio::audio_open_external,
             audio::audio_open,
             audio::audio_control,
             lyrics::commands::lyrics_resolve,

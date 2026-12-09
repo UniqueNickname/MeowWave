@@ -26,6 +26,16 @@
     "allow-resolve-playlist-creation",
     "allow-playlist-rename-conflicts",
     "allow-resolve-playlist-rename",
+    "allow-publish-external-recording",
+    "allow-lookup-music-sources",
+    "allow-search-music",
+    "allow-download-start",
+    "allow-download-status",
+    "allow-download-cancel",
+    "allow-download-list",
+    "allow-audio-open-catalog-source",
+    "allow-audio-open-managed",
+    "allow-audio-open-external",
     "allow-audio-open",
     "allow-audio-control"
   ]

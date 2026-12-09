@@ -7,6 +7,9 @@ use super::{
 };
 use crate::audio::AudioError;
 
+pub(crate) mod managed;
+pub(crate) mod retention;
+
 pub(crate) struct LocalAudioProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub(crate) path: PathBuf,
@@ -252,7 +255,42 @@ mod tests {
                 Some(path.clone())
             );
             drop(expired_profile);
+            assert_eq!(std::fs::read(&file).unwrap(), b"fixture");
+
+            let mut profile = LocalAudioProfile::open(&restarted, None).await.unwrap();
+            let managed = profile
+                .commit_managed(recording, "Managed fixture".into(), &file, 1000)
+                .await
+                .unwrap();
+            assert_eq!(managed.size_bytes, 7);
+            drop(profile);
+            let mut reopened = LocalAudioProfile::open(&restarted, None).await.unwrap();
+            let (_, stored) = reopened.verified_managed(recording).await.unwrap().unwrap();
+            assert_eq!(std::fs::read(&stored).unwrap(), b"fixture");
+            assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
+            std::fs::write(&stored, b"damaged").unwrap();
+            assert!(reopened
+                .verified_managed(recording)
+                .await
+                .unwrap()
+                .is_none());
             assert_eq!(std::fs::read(file).unwrap(), b"fixture");
+            drop(reopened);
+
+            // A broken profile database must not prevent temporary playback
+            // or allow audio from a different account to be opened.
+            use crate::auth::catalog::external::{hold_profile_scope, profile_scope};
+            let scope = profile_scope(&restarted).await.unwrap();
+            std::fs::write(&scope.path, b"not a SQLite database").unwrap();
+            assert!(matches!(
+                LocalAudioProfile::open(&restarted, None).await,
+                Err(AudioError::AudioLinkStorageUnavailable)
+            ));
+            let lease = hold_profile_scope(&restarted, &scope).await.unwrap();
+            assert!(restarted.session.try_lock().is_err());
+            drop(lease);
+            *restarted.session.lock().await = Some(session(Uuid::new_v4(), now, now + 60));
+            assert!(hold_profile_scope(&restarted, &scope).await.is_err());
         });
     }
 }

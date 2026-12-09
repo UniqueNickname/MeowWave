@@ -22,7 +22,10 @@ static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
 
 pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
     let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
-    std::fs::create_dir_all(parent).map_err(|_| AuthError::SyncStorageUnavailable)?;
+    std::fs::create_dir_all(parent).map_err(|error| {
+        eprintln!("meowwave: profile directory creation failed: {error}");
+        AuthError::SyncStorageUnavailable
+    })?;
     let mut database = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()
             .filename(path)
@@ -30,12 +33,18 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
             .busy_timeout(Duration::from_secs(5)),
     )
     .await
-    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    .map_err(|error| {
+        eprintln!("meowwave: profile database connection failed: {error}");
+        AuthError::SyncStorageUnavailable
+    })?;
     // Use the concrete connection to keep the Tauri command future Send.
     MIGRATIONS
         .run_direct(None, &mut database, false)
         .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        .map_err(|error| {
+            eprintln!("meowwave: profile database migration failed: {error}");
+            AuthError::SyncStorageUnavailable
+        })?;
     Ok(database)
 }
 

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
+import type { Account, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
-import { House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
+import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
+import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -24,6 +25,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const searchField = ref<InstanceType<typeof UiField>>()
 const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
+const searchRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(true)
 const queueTab = ref<'queue' | 'recent'>('queue')
@@ -139,10 +141,10 @@ function search() {
     openHome()
     return
   }
-  const filter = view.value.kind === 'search' ? view.value.filter : undefined
+  searchRevision.value++
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
-  show({ kind: 'search', query: term, ...(filter ? { filter } : {}) })
+  show({ kind: 'search', query: term })
   emit('navigate', 'catalog')
 }
 
@@ -222,6 +224,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         >
           <ListMusic :size="19" aria-hidden="true" />
         </UiButton>
+        <UiButton v-if="localPlayer" id="open-downloads" variant="ghost" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
+          <Download :size="19" aria-hidden="true" /> {{ t('downloadsTitle') }}
+        </UiButton>
         <UiButton
           v-if="account.status === 'active'"
           id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
@@ -250,7 +255,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
@@ -262,7 +267,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
-        :update-library="updateLibrary" :remove-playlist="removePlaylist" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        @sources="recording => player?.selectSource(recording)"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
@@ -293,6 +299,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :likes-pending="likesPending"
           :like-error="likeError"
           :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+          :source-playback="localPlayer"
+          :audio-busy="player?.busy ?? false"
+          :search-revision="searchRevision"
+          @play-external="track => player?.openExternalTrack(track)"
+          @published="show(view)"
+          @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
           @more="load"
           @enqueue="enqueue"
@@ -300,6 +312,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @toggle-like="toggleLike"
         />
       </template>
+      <DownloadsPanel v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false" @play="item => player?.openManagedTrack(item)" />
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>
@@ -315,6 +328,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @move="queue.move"
       @remove="queue.remove"
       @open-recording="openQueuedRecording"
+      @sources="recording => player?.selectSource(recording)"
     />
     <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
   </div>

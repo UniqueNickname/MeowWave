@@ -1,0 +1,314 @@
+<script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
+import { ListPlus, Music2, Play } from '@lucide/vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { lookupMusicSources, publishExternalRecording } from '../../../shared/platform'
+import { UiButton, UiField } from '../../../shared/ui'
+import { queueSearch } from '../model/searchQueue'
+
+const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean }>()
+const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const results = ref<ExternalTrack[]>([])
+const loading = ref(false)
+const searched = ref(false)
+const error = ref<keyof Messages>()
+const publishing = ref(false)
+const publicationError = ref(false)
+const selected = ref<ExternalTrack>()
+const title = ref('')
+const artist = ref('')
+const version = ref('unknown')
+const saved = ref<Record<string, CatalogTrack>>({})
+const lookupFailed = ref(false)
+const origins = ref<Record<string, MusicSearchProvider>>({})
+const failedSources = ref<MusicSearchProvider[]>([])
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud' }
+const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
+const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
+const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
+const currentProvider = ref<MusicSearchProvider>()
+const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud']
+
+function duration(milliseconds: number) {
+  const seconds = Math.floor(milliseconds / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function publishMatches() {
+  emit('matches', [...new Map(Object.values(saved.value).map(recording => [recording.id, recording])).values()])
+}
+let retry: { body: string; id: string } | undefined
+let generation = 0
+
+function select(track: ExternalTrack) {
+  selected.value = track
+  title.value = track.title
+  artist.value = ''
+  version.value = 'unknown'
+  publicationError.value = false
+  retry = undefined
+}
+
+async function publish() {
+  const track = selected.value
+  if (!track || !title.value.trim() || !artist.value.trim() || publishing.value) return
+  const request = generation
+  const input: ExternalPublication = {
+    title: title.value.trim(),
+    artists: [artist.value.trim()],
+    ...(track.duration_ms ? { duration_ms: track.duration_ms } : {}),
+    version_kind: version.value,
+    source: { provider: track.provider, external_key: track.external_id },
+  }
+  const body = JSON.stringify(input)
+  if (retry?.body !== body) retry = { body, id: crypto.randomUUID() }
+  publishing.value = true
+  publicationError.value = false
+  try {
+    const recording = await publishExternalRecording(input, retry.id)
+    if (request !== generation) return
+    saved.value[sourceKey(track)] = recording
+    selected.value = undefined
+    publishMatches()
+    emit('saved')
+  } catch {
+    if (request === generation) publicationError.value = true
+  } finally {
+    publishing.value = false
+  }
+}
+
+onScopeDispose(() => { generation++ })
+
+async function search() {
+  const request = ++generation
+  const query = props.query.trim()
+  const isCurrent = () => request === generation
+  loading.value = true
+  error.value = undefined
+  results.value = []
+  searched.value = false
+  selected.value = undefined
+  saved.value = {}
+  lookupFailed.value = false
+  origins.value = {}
+  failedSources.value = []
+  publicationError.value = false
+  publishMatches()
+  const seen = new Set<string>()
+  let successes = 0
+  let lastError: unknown
+  try {
+    for (const provider of providers) {
+      if (!isCurrent()) return
+      currentProvider.value = provider
+      let tracks: ExternalTrack[] | undefined
+      try {
+        tracks = await queueSearch(provider, query, isCurrent)
+      } catch (reason) {
+        if (!isCurrent()) return
+        lastError = reason
+        failedSources.value.push(provider)
+        continue
+      }
+      if (!isCurrent() || !tracks) return
+      successes++
+      const fresh = tracks.filter(track => {
+        const key = sourceKey(track)
+        if (seen.has(key)) return false
+        seen.add(key)
+        origins.value[key] = provider
+        return true
+      })
+      const groups = new Map<MusicProvider, string[]>()
+      for (const track of fresh) {
+        const ids = groups.get(track.provider) ?? []
+        ids.push(track.external_id)
+        groups.set(track.provider, ids)
+      }
+      // Match identities before displaying a batch so known recordings do not
+      // briefly appear twice. Publish each completed batch, not only the last one.
+      for (const [source, ids] of groups) {
+        try {
+          const matches = await lookupMusicSources(source, ids)
+          if (!isCurrent()) return
+          for (const match of matches) saved.value[`${source}:${match.external_key}`] = match.recording
+        } catch {
+          if (!isCurrent()) return
+          lookupFailed.value = true
+        }
+      }
+      publishMatches()
+      results.value.push(...fresh)
+    }
+    if (!successes) throw lastError
+    searched.value = true
+  } catch (reason) {
+    if (isCurrent()) {
+      error.value = reason === 'PROVIDER_UNAVAILABLE' ? 'musicProviderMissing'
+        : reason === 'PROVIDER_TIMEOUT' ? 'musicProviderTimeout'
+          : reason === 'DISCOVERY_BUSY' ? 'musicProviderBusy' : 'musicSearchFailed'
+    }
+  } finally {
+    if (isCurrent()) {
+      loading.value = false
+      currentProvider.value = undefined
+    }
+  }
+}
+
+watch([() => props.query, () => props.revision], () => { void search() }, { immediate: true, flush: 'sync' })
+
+</script>
+
+<template>
+  <section id="external-search" :class="$style.panel" :aria-busy="loading">
+    <template v-if="visibleResults.length">
+      <ul :class="$style.results">
+        <li v-for="track in visibleResults" :key="sourceKey(track)">
+          <span :class="$style.artwork" aria-hidden="true">
+            <Music2 :size="18" />
+          </span>
+          <div :class="$style.track">
+            <strong>{{ track.title }}</strong>
+            <span>{{ track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track) }}</span>
+          </div>
+          <span v-if="track.duration_ms" :class="$style.duration">{{ duration(track.duration_ms) }}</span>
+          <span v-else />
+          <UiButton
+            variant="ghost"
+            :disabled="audioBusy"
+            :aria-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
+            :title="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
+            @click="emit('play', track)"
+          >
+            <Play :size="18" aria-hidden="true" />
+          </UiButton>
+          <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" :title="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+            <ListPlus :size="18" aria-hidden="true" />
+          </UiButton>
+        </li>
+      </ul>
+      <form v-if="selected" id="publish-external-recording" :class="$style.form" @submit.prevent="publish">
+        <p>{{ t('musicMetadataNotice') }}</p>
+        <UiField id="external-title" v-model="title" :label="t('musicTrackTitle')" :max-length="300" :disabled="publishing" required />
+        <UiField id="external-artist" v-model="artist" :label="t('catalogArtist')" :max-length="128" :disabled="publishing" required />
+        <label for="external-version">{{ t('musicVersion') }}</label>
+        <select id="external-version" v-model="version" :disabled="publishing">
+          <option value="unknown">
+            {{ t('musicVersionUnknown') }}
+          </option>
+          <option value="original">
+            {{ t('musicVersionOriginal') }}
+          </option>
+          <option value="live">
+            {{ t('catalogVersionLive') }}
+          </option>
+          <option value="remix">
+            {{ t('catalogVersionRemix') }}
+          </option>
+          <option value="acoustic">
+            {{ t('catalogVersionAcoustic') }}
+          </option>
+        </select>
+        <UiButton type="submit" :disabled="publishing || !title.trim() || !artist.trim()">
+          {{ t('musicPublish') }}
+        </UiButton>
+        <UiButton :disabled="publishing" variant="ghost" @click="selected = undefined">
+          {{ t('playlistCancel') }}
+        </UiButton>
+        <p v-if="publicationError" role="alert">
+          {{ t('musicPublishFailed') }}
+        </p>
+      </form>
+    </template>
+    <p v-if="loading && currentProvider" :class="$style.feedback" role="status">
+      {{ t('musicSearchingProvider', { provider: providerLabels[currentProvider] }) }}
+    </p>
+    <p v-if="error" :class="$style.feedback" role="alert">
+      {{ t(error) }}
+    </p>
+    <p v-else-if="searched && failedSources.length" :class="$style.feedback" role="status">
+      {{ t('musicPartialSearch', { providers: failedSources.map(provider => providerLabels[provider]).join(', ') }) }}
+    </p>
+    <p v-if="lookupFailed" :class="$style.feedback" role="status">
+      {{ t('musicMatchUnavailable') }}
+    </p>
+    <p v-if="searched && !failedSources.length && !results.length && catalogEmpty && !catalogLoading && !catalogFailed" :class="$style.empty" role="status">
+      <Music2 :size="28" aria-hidden="true" />
+      {{ t('catalogNoMatches') }}
+    </p>
+  </section>
+</template>
+
+<style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
+.panel {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.feedback {
+  margin: var(--space-sm);
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm);
+  border-block-start: 1px solid var(--color-panel-border);
+}
+
+.artwork {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--radius-control);
+  color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.duration {
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.track span, .duration {
+  @include type.text-style(secondary);
+
+  color: var(--color-text-secondary);
+}
+</style>

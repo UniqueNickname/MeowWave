@@ -34,7 +34,44 @@ impl Engine {
                 });
                 self.track = Some(track);
             }
-            Request::Open { .. } => return Ok(None),
+            Request::OpenExternal {
+                audio,
+                title,
+                generation,
+                target,
+            } if generation == self.generation => {
+                let path: Vec<u16> = audio.path.as_os_str().encode_wide().collect();
+                let mut track = Track::open(&path, self.volume)?;
+                track.title = title;
+                track._temporary_audio = Some(audio.directory);
+                track.control(Action::Play)?;
+                self.interrupt();
+                self.meter = target.map(|target| {
+                    let meter = Meter::new(target.recording);
+                    (target, meter)
+                });
+                self.track = Some(track);
+            }
+            Request::OpenManaged {
+                path,
+                title,
+                generation,
+                target,
+                autoplay,
+            } if generation == self.generation => {
+                let mut track = Track::open(&path, self.volume)?;
+                track.title = title;
+                if autoplay {
+                    track.control(Action::Play)?;
+                }
+                self.interrupt();
+                let meter = Meter::new(target.recording);
+                self.meter = Some((target, meter));
+                self.track = Some(track);
+            }
+            Request::Open { .. } | Request::OpenExternal { .. } | Request::OpenManaged { .. } => {
+                return Ok(None)
+            }
             Request::Checkpoint => {
                 if let Some((target, meter)) = &mut self.meter {
                     self.journal
@@ -97,6 +134,10 @@ impl Engine {
         }
     }
 
+    pub(super) fn loaded_path(&self) -> Option<Vec<u16>> {
+        self.track.as_ref().map(|track| track.path.clone())
+    }
+
     pub(super) fn snapshot(&self) -> Result<AudioSnapshot, AudioError> {
         match &self.track {
             Some(track) => track.snapshot(self.volume),
@@ -124,12 +165,15 @@ enum TrackEvent {
 
 struct Track {
     title: String,
+    path: Vec<u16>,
     player: MediaPlayer,
     event: Arc<AtomicU8>,
     ended_token: i64,
     failed_token: i64,
     seeking: Arc<AtomicBool>,
     seek_token: i64,
+    // Dropped after the Windows player has been closed by Track::drop.
+    _temporary_audio: Option<tempfile::TempDir>,
 }
 
 impl Track {
@@ -182,12 +226,14 @@ impl Track {
         ))?;
         let track = Self {
             title: file_name.to_string_lossy().into_owned(),
+            path: path.to_vec(),
             player,
             event,
             ended_token,
             failed_token,
             seeking,
             seek_token,
+            _temporary_audio: None,
         };
         playback(track.player.SetSource(&source))?;
         Ok(track)

@@ -1,0 +1,97 @@
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+
+use axum::{
+    extract::{
+        rejection::{PathRejection, QueryRejection},
+        ConnectInfo, Path, Query, State,
+    },
+    http::{header, HeaderMap},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde::Deserialize;
+use uuid::Uuid;
+
+use super::{release_import, Catalog};
+use crate::{
+    auth::{local_peer, require_active, AuthFailure},
+    metadata::{MetadataError, MusicBrainz},
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SearchQuery {
+    title: String,
+    artist: Option<String>,
+    offset: Option<u16>,
+}
+
+async fn authorize<'a>(
+    catalog: &'a Catalog,
+    source: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<&'a MusicBrainz, AuthFailure> {
+    local_peer(source)?;
+    let mut tx = catalog.database.begin().await?;
+    let account = require_active(&mut *tx, headers).await?;
+    tx.commit().await?;
+    catalog
+        .metadata_attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .consume(account.user_id, 10, Duration::from_secs(60))
+        .map_err(AuthFailure::RateLimited)?;
+    catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)
+}
+
+fn failure(error: MetadataError) -> AuthFailure {
+    match error {
+        MetadataError::Invalid => AuthFailure::Validation,
+        MetadataError::Busy | MetadataError::RateLimited => AuthFailure::RateLimited(60),
+        _ => AuthFailure::Unavailable,
+    }
+}
+
+pub(super) async fn search(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    query: Result<Query<SearchQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    let provider = authorize(&catalog, source, &headers).await?;
+    let result = provider
+        .search_recordings(
+            &query.title,
+            query.artist.as_deref(),
+            query.offset.unwrap_or(0),
+        )
+        .await
+        .map_err(failure)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
+}
+
+pub(super) async fn import_release(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(mbid) = path.map_err(|_| AuthFailure::Validation)?;
+    let provider = authorize(&catalog, source, &headers).await?;
+    // Only server-fetched metadata, never a client-supplied track list.
+    let result = provider.release(mbid).await.map_err(failure)?;
+    if result.stale {
+        return Err(AuthFailure::Unavailable);
+    }
+    let release = result.data.ok_or(AuthFailure::ReleaseNotFound)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    let id = release_import::import(&mut tx, &release).await?;
+    tx.commit().await?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"release_id": id})),
+    )
+        .into_response())
+}

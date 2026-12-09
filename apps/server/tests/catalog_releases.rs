@@ -147,3 +147,6 @@ mod details_and_paging;
 
 #[path = "catalog_releases/search.rs"]
 mod search;
+
+#[path = "catalog_releases/sync.rs"]
+mod release_sync;

@@ -33,6 +33,7 @@ meowwave-server = { path = "../../server" }
 tokio = { version = "1", features = ["macros", "net", "rt"] }
 
 [target.'cfg(windows)'.dependencies]
+sha2 = "0.11"
 tauri-plugin-single-instance = "2"
 time = { version = "0.3", features = ["formatting"] }
 tokio = { version = "1", features = ["time"] }

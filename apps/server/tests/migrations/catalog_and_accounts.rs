@@ -169,3 +169,60 @@ async fn failed_migration_does_not_leave_partially_applied_accounts_schema() {
         .unwrap();
     legacy.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn soundcloud_migration_preserves_existing_catalog_and_likes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("meowwave.sqlite");
+    let mut previous = SqliteConnection::connect_with(&sqlite_options(&path))
+        .await
+        .unwrap();
+    sqlx::migrate!().run_to(44, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at)
+         VALUES ('owner', 'Owner', 'owner', 'test-hash', 'admin', 'active', 1, 0, 0);
+         INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+         VALUES ('track', 'Track', 'track', 'studio', 0, 1);
+         INSERT INTO recording_sources VALUES ('source', 'track', 'youtube', 'abcdefghijk');
+         INSERT INTO release_groups (id, title, sort_key, type, date_precision, created_at)
+         VALUES ('group', 'Album', 'album', 'album', 'unknown', 0);
+         INSERT INTO releases (id, group_id, title, date_precision, revision)
+         VALUES ('edition', 'group', 'Album', 'unknown', 1);
+         INSERT INTO release_tracks VALUES ('edition', 1, 1, 'track');
+         INSERT INTO likes VALUES ('owner', 'track', 1, 1, 0);",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
+    previous.close().await.unwrap();
+
+    let database = open_database(&path).await.unwrap();
+    let key: String = sqlx::query_scalar(
+        "SELECT external_key FROM recording_sources
+         JOIN release_tracks USING (recording_id)
+         JOIN likes ON likes.entity_id = recording_sources.recording_id
+         WHERE recording_sources.id = 'source' AND likes.active = 1",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(key, "abcdefghijk");
+    sqlx::query("INSERT INTO recording_sources VALUES ('second', 'track', 'soundcloud', '123456')")
+        .execute(&database)
+        .await
+        .unwrap();
+    assert!(sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&database)
+        .await
+        .unwrap()
+        .is_empty());
+    database.close().await;
+
+    let database = open_database(&path).await.unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM recording_sources WHERE recording_id = 'track'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(count, 2);
+}

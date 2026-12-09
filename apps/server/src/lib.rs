@@ -17,6 +17,7 @@ mod collection;
 pub mod config;
 mod database;
 mod imports;
+pub mod metadata;
 mod playlists;
 mod rate_limit;
 mod recommendations;

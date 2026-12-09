@@ -32,13 +32,18 @@ pub(super) const SELECT_RELEASE: &str = "
                    ))
                ) ORDER BY a.first_position)
                FROM (
+                   SELECT artist.id, artist.name, artist.country, min(c.position) AS first_position
+                   FROM release_credits c JOIN artists artist ON artist.id = c.artist_id
+                   WHERE c.release_id = r.id
+                   GROUP BY artist.id, artist.name, artist.country
+                   UNION ALL
                    SELECT artist.id, artist.name, artist.country,
-                          min(rt.disc * 1000000 + rt.position * 1000 + c.position)
-                              AS first_position
+                          min(rt.disc * 1000000 + rt.position * 1000 + c.position) AS first_position
                    FROM release_tracks rt
                    JOIN recording_credits c ON c.recording_id = rt.recording_id
                    JOIN artists artist ON artist.id = c.artist_id
                    WHERE rt.release_id = r.id
+                   AND NOT EXISTS (SELECT 1 FROM release_credits rc WHERE rc.release_id = r.id)
                    GROUP BY artist.id, artist.name, artist.country
                ) a
            ) AS artists
@@ -48,11 +53,11 @@ pub(super) const SELECT_RELEASE: &str = "
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PageQuery {
-    cursor: Option<String>,
+    pub(super) cursor: Option<String>,
     limit: Option<u16>,
 }
 
-fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
+pub(super) fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
     let limit = query.limit.unwrap_or(50);
     if !(1..=250).contains(&limit) {
         return Err(AuthFailure::Validation);
@@ -60,7 +65,7 @@ fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
     Ok(limit)
 }
 
-fn decode_cursor(
+pub(super) fn decode_cursor(
     catalog: &Catalog,
     cursor: Option<String>,
     context: &str,
@@ -79,7 +84,7 @@ fn decode_cursor(
         .map_err(|_| AuthFailure::Validation)
 }
 
-fn encode_cursor(
+pub(super) fn encode_cursor(
     catalog: &Catalog,
     value: serde_json::Value,
     context: &str,
@@ -209,12 +214,16 @@ pub(super) async fn list_artist_releases(
     let context = format!("artist-releases/{artist_id}/{}", account.user_id);
     let mut select = QueryBuilder::new(SELECT_RELEASE);
     select.push(
-        " WHERE EXISTS (
-             SELECT 1 FROM release_tracks rt
+        " WHERE (EXISTS (
+             SELECT 1 FROM release_credits rc
+             WHERE rc.release_id = r.id AND rc.artist_id = ",
+    );
+    select.push_bind(artist_id.to_string()).push(
+        ") OR EXISTS (SELECT 1 FROM release_tracks rt
              JOIN recording_credits c ON c.recording_id = rt.recording_id
              WHERE rt.release_id = r.id AND c.artist_id = ",
     );
-    select.push_bind(artist_id.to_string()).push(")");
+    select.push_bind(artist_id.to_string()).push("))");
     if let Some(decoded) = decode_cursor(&catalog, query.cursor, &context)? {
         let after: Uuid = serde_json::from_value(decoded).map_err(|_| AuthFailure::Validation)?;
         select.push(

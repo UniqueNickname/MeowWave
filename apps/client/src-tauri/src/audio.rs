@@ -13,6 +13,12 @@ pub(crate) use windows::AudioService;
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum AudioError {
     AudioUnavailable,
+    ExternalProviderUnavailable,
+    ExternalAudioUnavailable,
+    ExternalSourceMissing,
+    DownloadBusy,
+    DownloadCanceled,
+    DownloadIdentityMismatch,
     AudioFormatUnsupported,
     AudioPlaybackFailed,
     AudioProfileUnavailable,
@@ -84,5 +90,55 @@ pub(crate) async fn audio_control(
 #[tauri::command]
 pub(crate) async fn audio_control(action: Action) -> Result<AudioSnapshot, AudioError> {
     let _ = action;
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_external(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    provider: crate::music::MusicProvider,
+    external_id: String,
+    title: String,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    windows::open_external(&service, &auth, provider, external_id, title).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_external() -> Result<Option<AudioSnapshot>, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_catalog_source(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: uuid::Uuid,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    windows::open_catalog_source(&service, &auth, recording_id).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_catalog_source() -> Result<Option<AudioSnapshot>, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn audio_open_managed(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: uuid::Uuid,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    windows::open_managed(&service, &auth, recording_id).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_open_managed() -> Result<Option<AudioSnapshot>, AudioError> {
     Err(AudioError::AudioUnavailable)
 }

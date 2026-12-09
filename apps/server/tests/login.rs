@@ -35,6 +35,8 @@ mod refresh;
 mod sessions;
 #[path = "login/snapshots.rs"]
 mod snapshots;
+#[path = "login/storage_protection.rs"]
+mod storage_protection;
 #[path = "login/support.rs"]
 mod support;
 #[path = "login/sync_pull.rs"]

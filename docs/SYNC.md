@@ -90,3 +90,7 @@ sequenceDiagram
   S-->>C: Страница и next_cursor
   C->>C: Коммит проекции и курсора
 ```
+
+## ADR-28: reconcile загрузок по лайкам
+
+Лайк — персональная синхронизируемая сущность; каждое устройство после local mutation/pull/snapshot/startup выводит собственные durable download intents и сверяет ready файлы. Повтор push/pull и redirect не создаёт дублей. Availability per-device, ни аудио, ни локальные пути не передаются через sync. Windows после ready проверяет общий claim; Android не запускает анализ. [DOWNLOADS.md](DOWNLOADS.md).

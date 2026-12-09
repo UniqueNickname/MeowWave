@@ -56,3 +56,7 @@ erDiagram
   CACHED_ENTITIES ||--o{ QUEUE_ITEMS : resolves
   PLAYBACK_JOURNAL ||--o| OUTBOX : stages
 ```
+
+## План расширения (ADR-23…25)
+
+Локальные audio_assets и managed-audio остаются независимыми от общего реестра Storage. Кэшировать карточки релизов, ссылки на обложки и миниатюры, provenance источников и pending операции регистрации успешного получения. Не хранить долговечные read tickets и секреты узла в WebView. При удалении аккаунта локальный профиль удаляется по ADR-17, общий каталог и общие файлы остаются согласно отдельной политике Storage. [SHARED_STORAGE.md](SHARED_STORAGE.md).

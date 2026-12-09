@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioAction, AudioSnapshot, CatalogTrack } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus, ExternalTrack } from '../../../shared/platform'
 import { FolderOpen, Music2, Pause, Play, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LyricsPanel } from '../../../features/lyrics'
-import { controlAudio, getNativeRuntime, openAudioFile } from '../../../shared/platform'
+import { cancelDownload, controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, readDownloadStatus, startDownload } from '../../../shared/platform'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -17,6 +17,11 @@ const busy = ref(false)
 const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
+const sourceRecording = ref<CatalogTrack>()
+const downloading = ref(false)
+const downloadError = ref<keyof Messages>()
+const downloadStatus = ref<DownloadStatus | null>(null)
+let downloadTimer: ReturnType<typeof setInterval> | undefined
 const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
 const lyricsQuery = computed<LyricsQuery | undefined>(() => {
@@ -43,6 +48,9 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 function message(reason: unknown): keyof Messages {
   switch (reason) {
+    case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
+    case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
+    case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
     case 'FILE_MISSING': return 'audioFileUnavailable'
     case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
     case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
@@ -105,6 +113,74 @@ function openRecording(recording: CatalogTrack) {
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined))
 }
 
+function openExternalTrack(track: ExternalTrack) {
+  return update(() => openExternalAudio(track), () => openedTrack())
+}
+
+function selectSource(recording: CatalogTrack) {
+  if (busy.value || downloading.value) return
+  sourceRecording.value = recording
+  downloadError.value = undefined
+}
+
+async function playSource() {
+  const recording = sourceRecording.value
+  if (!recording || busy.value) return
+  await update(() => openCatalogSource(recording.id), (next) => {
+    openedTrack(next.title && !next.error ? recording : undefined)
+    sourceRecording.value = undefined
+  })
+}
+
+function openManagedTrack(item: DownloadItem) {
+  return update(() => openManagedAudio(item.recording_id), () => openedTrack())
+}
+
+async function pollDownload() {
+  try {
+    const next = await readDownloadStatus()
+    if (!disposed) downloadStatus.value = next
+  } catch {
+    // The start command reports the final error; polling is informational.
+  }
+}
+
+async function downloadSource() {
+  const recording = sourceRecording.value
+  if (!recording || downloading.value) return
+  downloading.value = true
+  downloadError.value = undefined
+  downloadStatus.value = null
+  downloadTimer = setInterval(pollDownload, 500)
+  try {
+    await startDownload(recording.id)
+    if (!disposed) {
+      await pollDownload()
+    }
+  } catch (reason) {
+    if (!disposed) {
+      downloadError.value = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
+        : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
+          : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
+            : message(reason)
+    }
+  } finally {
+    clearInterval(downloadTimer)
+    if (!disposed) downloading.value = false
+  }
+}
+
+async function cancelSourceDownload() {
+  const recording = sourceRecording.value
+  if (!recording) return
+  try {
+    await cancelDownload(recording.id)
+    await pollDownload()
+  } catch {
+    if (!disposed) downloadError.value = 'downloadCancelFailed'
+  }
+}
+
 function openLocalFile() {
   return update(openAudioFile, () => openedTrack())
 }
@@ -113,7 +189,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, busy })
+defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, busy })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -150,6 +226,7 @@ onUnmounted(() => {
   disposed = true
   generation++
   clearInterval(timer)
+  clearInterval(downloadTimer)
   emit('available', false)
   if (supported.value) void controlAudio({ kind: 'stop' }).catch(() => undefined)
 })
@@ -201,6 +278,30 @@ onUnmounted(() => {
       </p>
       <p v-else-if="snapshot?.state === 'loading'" :class="$style.status" role="status">
         {{ t('audioLoading') }}
+      </p>
+    </UiPanel>
+    <UiPanel v-if="sourceRecording" id="catalog-source-playback">
+      <strong>{{ sourceRecording.title }}</strong>
+      <UiButton id="play-catalog-source" :disabled="busy || downloading" @click="playSource">
+        {{ t('musicPlaySaved') }}
+      </UiButton>
+      <UiButton id="download-catalog-source" :disabled="downloading" @click="downloadSource">
+        {{ t('downloadSave') }}
+      </UiButton>
+      <UiButton v-if="downloading" id="cancel-source-download" variant="ghost" @click="cancelSourceDownload">
+        {{ t('downloadCancel') }}
+      </UiButton>
+      <UiButton variant="ghost" :disabled="busy || downloading" @click="sourceRecording = undefined">
+        {{ t('playlistCancel') }}
+      </UiButton>
+      <p v-if="downloadError" role="alert">
+        {{ t(downloadError) }}
+      </p>
+      <p v-else-if="downloadStatus?.recording_id === sourceRecording.id" role="status">
+        {{ t(`download_${downloadStatus.phase}`) }} · {{ t('downloadBytes', { size: (downloadStatus.bytes / (1024 * 1024)).toFixed(1) }) }}
+      </p>
+      <p v-else-if="downloading" role="status">
+        {{ t('download_resolving') }}
       </p>
     </UiPanel>
     <UiPanel v-if="lyricsOpen && lyricsQuery">
