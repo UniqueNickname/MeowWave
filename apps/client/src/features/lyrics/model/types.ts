@@ -9,7 +9,7 @@
 export type LyricsFormat = 'plain' | 'lrc'
 
 export interface LyricsLine {
-  timestamp_ms?: number
+  timestamp_ms?: number | null
   text: string
 }
 

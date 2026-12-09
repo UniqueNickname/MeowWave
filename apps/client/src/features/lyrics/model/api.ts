@@ -8,8 +8,8 @@
  * cached text (ADR-13, docs/LYRICS.md).
  */
 
-import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { LyricsErrorCode, LyricsQuery, LyricsText } from './types'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export interface NativeLyricsResponse {
   text: LyricsText | null

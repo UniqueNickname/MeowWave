@@ -1,12 +1,12 @@
+export { readOfflineLyrics, resolveLyrics } from './model/api'
 export type {
   LyricsErrorCode,
   LyricsFormat,
   LyricsLine,
-  LyricsText,
-  LyricsQuery,
-  LyricsProvider,
   LyricsPositionSubscription,
+  LyricsProvider,
+  LyricsQuery,
+  LyricsText,
 } from './model/types'
-export { useLyricsWorkspace, selectCurrentLine, clampSeek } from './model/useLyricsWorkspace'
-export { resolveLyrics, readOfflineLyrics } from './model/api'
+export { clampSeek, selectCurrentLine, useLyricsWorkspace } from './model/useLyricsWorkspace'
 export { default as LyricsPanel } from './ui/LyricsPanel.vue'

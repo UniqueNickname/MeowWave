@@ -8,7 +8,7 @@
  * cached text (ADR-13, docs/LYRICS.md).
  */
 
-import { computed, ref, watch, type Ref } from 'vue'
+import type { Ref } from 'vue'
 import type {
   LyricsErrorCode,
   LyricsFormat,
@@ -17,7 +17,8 @@ import type {
   LyricsQuery,
   LyricsText,
 } from './types'
-import { resolveLyrics, readOfflineLyrics } from './api'
+import { computed, ref } from 'vue'
+import { readOfflineLyrics, resolveLyrics } from './api'
 
 /**
  * Select the current line: the last marker ≤ effective position, adjusted by
@@ -31,7 +32,7 @@ export function selectCurrentLine(
   user_offset_ms: number,
 ): LyricsLine | null {
   if (!text) return null
-  const effective = position_ms + user_offset_ms
+  const effective = position_ms + user_offset_ms - text.offset_ms
   if (text.format === 'plain') {
     // Plain text has no timestamps; the current line is the first line.
     return text.lines[0] ?? null
@@ -39,7 +40,7 @@ export function selectCurrentLine(
   // Last marker ≤ effective position; equal timestamps keep original order.
   let candidate: LyricsLine | null = null
   for (const line of text.lines) {
-    if (line.timestamp_ms !== undefined && line.timestamp_ms <= effective) {
+    if (line.timestamp_ms != null && line.timestamp_ms <= effective) {
       candidate = line
     }
   }
@@ -52,7 +53,7 @@ export function selectCurrentLine(
  * position; when duration is unknown, the position is returned as-is.
  */
 export function clampSeek(position_ms: number, duration_ms?: number): number {
-  if (duration_ms === undefined) return position_ms
+  if (duration_ms === undefined) return Math.max(0, position_ms)
   return Math.max(0, Math.min(position_ms, duration_ms))
 }
 
@@ -113,8 +114,8 @@ export function useLyricsWorkspace(
    */
   function seekByLine(line: LyricsLine): number {
     const timestamp = line.timestamp_ms
-    if (timestamp === undefined) return position.value.position_ms
-    return clampSeek(timestamp, position.value.duration_ms)
+    if (timestamp == null) return position.value.position_ms
+    return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - position.value.user_offset_ms, position.value.duration_ms)
   }
 
   /**
@@ -147,14 +148,6 @@ export function useLyricsWorkspace(
     autoScrollPaused.value = false
     manualScrollOffset.value = 0
   }
-
-  // Subscription to playback position: when the position changes, the auto-
-  // scroll target follows the current line unless manual scrolling has
-  // paused it.
-  watch(() => position.value.position_ms, () => {
-    // The watch only tracks the position; the auto-scroll target is computed
-    // from the current line and the pause flag.
-  })
 
   return {
     text,

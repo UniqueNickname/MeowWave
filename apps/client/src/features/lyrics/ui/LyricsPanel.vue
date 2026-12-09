@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LyricsErrorCode, LyricsFormat, LyricsLine } from '../../../features/lyrics'
-import { computed, ref, watch } from 'vue'
+import type { LyricsErrorCode, LyricsLine } from '../model/types'
+import { computed, nextTick, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useLyricsWorkspace } from '../../../features/lyrics'
+import { useLyricsWorkspace } from '../model/useLyricsWorkspace'
 
 const props = defineProps<{
   query: { title: string; artist: string; album?: string; duration_ms?: number; external_id?: string }
   position: { position_ms: number; duration_ms?: number; user_offset_ms: number }
 }>()
 
+const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, offlineCached, autoScrollPaused, currentLine, format, seekSupported, autoScrollTarget, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(props.query, ref(props.position))
+const { text, error, offlineCached, autoScrollPaused, currentLine, format, seekSupported, autoScrollTarget, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(props.query, toRef(props, 'position'))
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -25,13 +26,12 @@ const errorKey = computed(() => error.value ? errorKeys[error.value] : null)
 const lines = computed(() => text.value?.lines ?? [])
 const scrollRef = ref<HTMLDivElement>()
 
-// Auto-scroll: track the current line unless manual scrolling has paused it.
-watch(() => autoScrollTarget.value, (target) => {
+// Follow the selected row after Vue has rendered it.
+watch([autoScrollTarget, autoScrollPaused], async () => {
   if (autoScrollPaused.value) return
-  // Scroll the panel to the current line's position.
-  const container = scrollRef.value
-  if (!container) return
-  // The scroll target tracks the current line's timestamp.
+  await nextTick()
+  if (autoScrollPaused.value) return
+  scrollRef.value?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' })
 })
 
 // Manual scrolling: pause auto-scroll when the user scrolls manually.
@@ -49,8 +49,7 @@ function onScrollSettle() {
 
 // Seek by click: position the playback at the clicked line's timestamp.
 function seekLine(line: LyricsLine) {
-  const target = seekByLine(line)
-  // The playback is positioned at the clicked line's timestamp.
+  emit('seek', seekByLine(line))
 }
 </script>
 
@@ -63,11 +62,11 @@ function seekLine(line: LyricsLine) {
     <div v-else-if="!text" :class="$style.empty" role="status">
       {{ t('lyricsEmpty') }}
     </div>
-    <div v-else :class="$style.scroll" ref="scrollRef" @scroll="onManualScroll" @scrollend="onScrollSettle">
+    <div v-else ref="scrollRef" :class="$style.scroll" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @scrollend="onScrollSettle">
       <ul :class="$style.lines">
-        <li v-for="line in lines" :key="line.text" :class="$style.line">
+        <li v-for="(line, index) in lines" :key="index" :class="$style.line" :aria-current="line === currentLine ? 'true' : undefined">
           {{ line.text }}
-          <span v-if="line.timestamp_ms !== undefined" :class="$style.timestamp">{{ line.timestamp_ms }}</span>
+          <span v-if="line.timestamp_ms != null" :class="$style.timestamp">{{ line.timestamp_ms }}</span>
         </li>
       </ul>
       <div v-if="currentLine" :class="$style.current">
@@ -75,7 +74,7 @@ function seekLine(line: LyricsLine) {
       </div>
     </div>
     <div v-if="seekSupported" :class="$style.seek">
-      <button v-for="line in lines" :key="line.text" :class="$style['seek-button']" @click="seekLine(line)">
+      <button v-for="(line, index) in lines" :key="index" :class="$style['seek-button']" @click="seekLine(line)">
         {{ t('lyricsSeekLine') }}
       </button>
     </div>

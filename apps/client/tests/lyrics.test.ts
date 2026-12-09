@@ -1,8 +1,9 @@
 import type { LyricsLine, LyricsText } from '../src/features/lyrics'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { clampSeek, selectCurrentLine, useLyricsWorkspace } from '../src/features/lyrics'
-import { resolveLyrics, readOfflineLyrics } from '../src/features/lyrics/model/api'
+import { readOfflineLyrics, resolveLyrics } from '../src/features/lyrics/model/api'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
@@ -83,9 +84,9 @@ describe('seek clamping', () => {
     expect(clampSeek(-10_000, 50_000)).toBe(0)
   })
 
-  it('returns position as-is when duration is unknown', () => {
+  it('clamps negative positions even when duration is unknown', () => {
     expect(clampSeek(60_000)).toBe(60_000)
-    expect(clampSeek(-10_000)).toBe(-10_000)
+    expect(clampSeek(-10_000)).toBe(0)
   })
 })
 
@@ -108,11 +109,9 @@ describe('lyrics workspace', () => {
     const query = { title: 'song', artist: 'artist', external_id: 'lrclib123' }
     const position = { position_ms: 45_000, duration_ms: 60_000, user_offset_ms: 0 }
     const workspace = useLyricsWorkspace(query, { position_ms: 45_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
-    // The composable resolves lyrics and computes the current line.
-    // Position 45_000 → current line tracks the last marker ≤ 45_000.
-    expect(workspace.currentLine.value).toBeNull()
-    // The format is computed from the text.
-    expect(workspace.format.value).toBeNull()
+    workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }, { timestamp_ms: 60_000, text: 'chorus' }] }
+    expect(workspace.currentLine.value?.text).toBe('verse')
+    expect(workspace.format.value).toBe('lrc')
   })
 
   it('seek by line clamps to duration', () => {
@@ -129,9 +128,8 @@ describe('lyrics workspace', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 }
     const workspace = useLyricsWorkspace(query, { position_ms: 30_000, duration_ms: 60_000, user_offset_ms: 0 } as any)
-    // The auto-scroll target tracks the current line's timestamp.
-    // Without text, the target is 0.
-    expect(workspace.autoScrollTarget.value).toBe(0)
+    workspace.text.value = { format: 'lrc', offset_ms: 0, lines: [{ timestamp_ms: 30_000, text: 'verse' }] }
+    expect(workspace.autoScrollTarget.value).toBe(30_000)
   })
 
   it('pauses auto-scroll during manual scrolling', () => {
