@@ -80,11 +80,7 @@ async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
 }
 
 impl DownloadService {
-    pub(super) async fn start(
-        &self,
-        auth: &AuthClient,
-        recording: Uuid,
-    ) -> Result<(), AudioError> {
+    pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
         let scope = scope(auth).await?;
         let job = Arc::new(Job {
             scope,
@@ -240,8 +236,8 @@ fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from_wide(&wide))
         .and_then(|pending| pending.join())
         .map_err(|_| AudioError::AudioFormatUnsupported)?;
-    let source =
-        MediaSource::CreateFromStorageFile(&file).map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let source = MediaSource::CreateFromStorageFile(&file)
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
     let result = source
         .OpenAsync()
         .and_then(|pending| pending.join())

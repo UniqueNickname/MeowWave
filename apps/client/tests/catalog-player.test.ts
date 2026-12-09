@@ -203,6 +203,42 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(canonical.title))
   })
 
+  it('saves authorized audio and plays a managed download without resolving a source', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const canonical = recording.recording
+    const saved = { recording_id: canonical.id, title: canonical.title, size_bytes: 1048576, duration_ms: 120000 }
+    let ready = false
+    const audio = { title: canonical.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'download_start') {
+        ready = true
+        return undefined
+      }
+      if (command === 'download_status') return ready ? { recording_id: canonical.id, phase: 'ready', bytes: saved.size_bytes, error: null } : null
+      if (command === 'download_list') return ready ? [saved] : []
+      if (command === 'audio_open_managed' || command === 'audio_control') return audio
+      return fallback(command, args)
+    })
+    await signIn()
+    const selector = 'main [aria-label="Sources for Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(selector)!.click()
+    await nextTick()
+    const download = mount.querySelector<HTMLButtonElement>('#download-catalog-source')!
+    expect(download.disabled).toBe(true)
+    mount.querySelector<HTMLInputElement>('#catalog-source-permission')!.click()
+    await nextTick()
+    download.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: canonical.id, authorized: true }))
+    mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+    const playSelector = '[aria-label="Play Moonlit Signal offline"]'
+    await vi.waitFor(() => expect(mount.querySelector(playSelector)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(playSelector)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: canonical.id }))
+    expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
+  })
+
   it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const reports = [
