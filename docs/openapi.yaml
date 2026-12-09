@@ -3153,7 +3153,7 @@
             "type": "string"
             "minLength": 1
             "maxLength": 128
-          "minItems": 1
+          "minItems": 0
           "maxItems": 20
         "duration_ms":
           "type": "integer"
@@ -3174,7 +3174,7 @@
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
         "provenance":
           "type": "string"
-          "enum": ["manual","embedded_tags","neutral_export"]
+          "enum": ["manual","embedded_tags","neutral_export","provider_observation"]
         "source":
           "type": "object"
           "additionalProperties": false

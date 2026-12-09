@@ -1814,7 +1814,7 @@ export interface components {
                 isrc?: string;
             };
             /** @enum {string} */
-            provenance: "manual" | "embedded_tags" | "neutral_export";
+            provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
                 provider: "youtube" | "soundcloud";

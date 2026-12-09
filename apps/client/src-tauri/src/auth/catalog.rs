@@ -13,6 +13,8 @@ use super::{
 
 pub(crate) mod artwork;
 pub(crate) mod external;
+#[cfg(windows)]
+pub(crate) mod observations;
 mod release_pages;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;

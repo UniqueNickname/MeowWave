@@ -271,18 +271,32 @@ pub(super) async fn open_external(
     let scope = profile_scope(auth)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    open_provider_audio(
+    let result = open_provider_audio(
         service,
         auth,
         SourceInput {
             provider,
-            external_key: external_id,
+            external_key: external_id.clone(),
         },
-        title,
-        scope,
+        title.clone(),
+        scope.clone(),
         None,
     )
-    .await
+    .await;
+    if let Ok(Some(snapshot)) = &result {
+        if snapshot.error.is_none() {
+            let _ = crate::auth::catalog::observations::enqueue(
+                auth,
+                &scope,
+                provider,
+                &external_id,
+                &title,
+                snapshot.duration_ms,
+            )
+            .await;
+        }
+    }
+    result
 }
 
 pub(super) async fn open_managed(
