@@ -179,6 +179,30 @@ describe('catalog and playback', () => {
     })
   })
 
+  it('plays a saved source by recording ID only after permission confirmation', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const canonical = recording.recording
+    const audio = { title: canonical.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open_catalog_source' || command === 'audio_control') return audio
+      return fallback(command, args)
+    })
+    await signIn()
+    const selector = 'main [aria-label="Sources for Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(selector)!.click()
+    await nextTick()
+    const play = mount.querySelector<HTMLButtonElement>('#play-catalog-source')!
+    expect(play.disabled).toBe(true)
+    expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
+    mount.querySelector<HTMLInputElement>('#catalog-source-permission')!.click()
+    await nextTick()
+    play.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id, authorized: true }))
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(canonical.title))
+  })
+
   it('shows cached reports for other devices on a recording without putting them in the queue', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const reports = [
