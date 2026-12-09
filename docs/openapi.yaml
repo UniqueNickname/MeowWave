@@ -452,7 +452,7 @@
     "get":
       "operationId": "getSources"
       "summary": "Разрешённые дескрипторы источников"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Каноническая запись и её объединённые ID. Дескриптор не подтверждает права или доступность аудио; клиент проверяет их отдельно. Курсор привязан к аккаунту и записи."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
@@ -2991,6 +2991,17 @@
         "provenance":
           "type": "string"
           "enum": ["manual","embedded_tags","neutral_export"]
+        "source":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "provider":
+              "type": "string"
+              "enum": ["youtube"]
+            "external_key":
+              "type": "string"
+              "pattern": "^[A-Za-z0-9_-]{11}$"
+          "required": ["provider","external_key"]
       "required": ["title","artists","version_kind","provenance"]
     "Preferences":
       "type": "object"

@@ -301,7 +301,7 @@ export interface paths {
         };
         /**
          * Разрешённые дескрипторы источников
-         * @description Доступ в пределах описанного сценария.
+         * @description Каноническая запись и её объединённые ID. Дескриптор не подтверждает права или доступность аудио; клиент проверяет их отдельно. Курсор привязан к аккаунту и записи.
          */
         get: operations["getSources"];
         put?: never;
@@ -1644,6 +1644,11 @@ export interface components {
             };
             /** @enum {string} */
             provenance: "manual" | "embedded_tags" | "neutral_export";
+            source?: {
+                /** @enum {string} */
+                provider: "youtube";
+                external_key: string;
+            };
         };
         Preferences: {
             version: number;

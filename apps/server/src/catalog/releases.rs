@@ -48,11 +48,11 @@ pub(super) const SELECT_RELEASE: &str = "
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PageQuery {
-    cursor: Option<String>,
+    pub(super) cursor: Option<String>,
     limit: Option<u16>,
 }
 
-fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
+pub(super) fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
     let limit = query.limit.unwrap_or(50);
     if !(1..=250).contains(&limit) {
         return Err(AuthFailure::Validation);
@@ -60,7 +60,7 @@ fn page_limit(query: &PageQuery) -> Result<u16, AuthFailure> {
     Ok(limit)
 }
 
-fn decode_cursor(
+pub(super) fn decode_cursor(
     catalog: &Catalog,
     cursor: Option<String>,
     context: &str,
@@ -79,7 +79,7 @@ fn decode_cursor(
         .map_err(|_| AuthFailure::Validation)
 }
 
-fn encode_cursor(
+pub(super) fn encode_cursor(
     catalog: &Catalog,
     value: serde_json::Value,
     context: &str,

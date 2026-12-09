@@ -142,3 +142,72 @@ async fn rejects_inactive_and_invalid_proposals_and_rolls_back_partial_writes() 
         StatusCode::CREATED
     );
 }
+
+#[tokio::test]
+async fn external_source_identity_survives_repeated_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, owner) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = owner["access_token"].as_str().unwrap();
+    let proposal = json!({
+        "title": "External track",
+        "artists": ["Artist"],
+        "version_kind": "unknown",
+        "provenance": "manual",
+        "source": {"provider": "youtube", "external_key": "abcdefghijk"}
+    });
+    let (status, first) = propose(&router, Some(token), Uuid::new_v4(), &proposal).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, another_device) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let other_token = another_device["access_token"].as_str().unwrap();
+    let mut changed = proposal.clone();
+    changed["title"] = json!("Another title");
+    let (status, second) = propose(&router, Some(other_token), Uuid::new_v4(), &changed).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(first, second);
+    let path = format!(
+        "/v1/catalog/recordings/{}/sources",
+        first["id"].as_str().unwrap()
+    );
+    let (status, sources) = protected(&router, Method::GET, &path, Some(other_token)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sources["items"][0]["external_key"], "abcdefghijk");
+    assert_eq!(
+        sources["items"][0]["entitlement"],
+        "user_permission_required"
+    );
+    assert_eq!(sources["items"][0]["availability"], "unknown");
+    assert_eq!(sources["has_more"], false);
+    assert_eq!(
+        protected(&router, Method::GET, &path, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let mut invalid = proposal.clone();
+    invalid["source"]["external_key"] = json!("https://example.test");
+    assert_eq!(
+        propose(&router, Some(token), Uuid::new_v4(), &invalid).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM recordings), (SELECT count(*) FROM recording_sources),
+                (SELECT count(*) FROM change_log WHERE kind = 'recording')",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 1, 1));
+}

@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
 
-use super::{search_key, Catalog, RecordingRow, Track, SELECT_TRACK};
+use super::{
+    resolve_track, search_key, sources::SourceInput, Catalog, RecordingRow, Track, SELECT_TRACK,
+};
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +27,8 @@ pub(super) struct MetadataProposal {
     version_kind: String,
     external_ids: Option<ExternalIds>,
     provenance: Provenance,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<SourceInput>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -59,6 +63,7 @@ impl MetadataProposal {
             && self.artists.iter().all(|artist| valid_label(artist, 128))
             && self.duration_ms.is_none_or(|duration| duration > 0)
             && valid_label(&self.version_kind, 64)
+            && self.source.as_ref().is_none_or(SourceInput::is_valid)
             && self
                 .external_ids
                 .as_ref()
@@ -119,26 +124,47 @@ pub(super) async fn propose_recording(
         return Ok(created(body));
     }
 
-    let id = Uuid::new_v4().to_string();
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    insert_recording(&mut transaction, &id, &proposal, now).await?;
-    let mut select = QueryBuilder::new(SELECT_TRACK);
-    select.push(" WHERE r.id = ").push_bind(&id);
-    let row = select
-        .build_query_as::<RecordingRow>()
-        .fetch_one(&mut *transaction)
+    let existing = match &proposal.source {
+        Some(source) => source.find(&mut transaction).await?,
+        None => None,
+    };
+    let (id, body) = if let Some(id) = existing {
+        // The same provider item is a stable identity, not a title-based match.
+        // Never overwrite the first published metadata on a later proposal.
+        let track = resolve_track(&mut transaction, &id)
+            .await?
+            .ok_or(AuthFailure::Unavailable)?;
+        (
+            track.id.to_string(),
+            serde_json::to_value(track).map_err(|_| AuthFailure::Unavailable)?,
+        )
+    } else {
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+        insert_recording(&mut transaction, &id, &proposal, now).await?;
+        if let Some(source) = &proposal.source {
+            source.insert(&mut transaction, &id).await?;
+        }
+        let mut select = QueryBuilder::new(SELECT_TRACK);
+        select.push(" WHERE r.id = ").push_bind(&id);
+        let row = select
+            .build_query_as::<RecordingRow>()
+            .fetch_one(&mut *transaction)
+            .await?;
+        let body =
+            serde_json::to_value(Track::try_from(row)?).map_err(|_| AuthFailure::Unavailable)?;
+        sqlx::query(
+            "INSERT INTO change_log (scope, kind, entity_key, version, payload, operation, created_at)
+             VALUES ('catalog', 'recording', ?, 1, ?, 'upsert', ?)",
+        )
+        .bind(&id)
+        .bind(body.to_string())
+        .bind(now)
+        .execute(&mut *transaction)
         .await?;
-    let body = serde_json::to_value(Track::try_from(row)?).map_err(|_| AuthFailure::Unavailable)?;
+        (id, body)
+    };
     let payload = body.to_string();
-    sqlx::query(
-        "INSERT INTO change_log (scope, kind, entity_key, version, payload, operation, created_at)
-         VALUES ('catalog', 'recording', ?, 1, ?, 'upsert', ?)",
-    )
-    .bind(&id)
-    .bind(&payload)
-    .bind(now)
-    .execute(&mut *transaction)
-    .await?;
     sqlx::query(
         "INSERT INTO recording_receipts (user_id, device_id, request_id, recording_id, digest, response)
          VALUES (?, ?, ?, ?, ?, ?)",

@@ -29,6 +29,7 @@ mod embeddings;
 mod proposals;
 mod releases;
 mod search;
+mod sources;
 
 macro_rules! track_select {
     ($prefix:literal) => {
@@ -94,6 +95,10 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(list_recordings).post(proposals::propose_recording),
         )
         .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .route(
+            "/v1/catalog/recordings/{recording_id}/sources",
+            get(sources::list),
+        )
         .route(
             "/v1/catalog/recordings/{recording_id}/embedding",
             put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
