@@ -48,8 +48,8 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
             .await
             .unwrap();
         sqlx::query(
-            "INSERT INTO sync_state (scope,cursor,written_at,include_likes,include_availability)
-                     VALUES ('library','before',0,1,1)",
+            "INSERT INTO sync_state (scope,cursor,written_at,include_likes,include_availability,include_releases)
+                     VALUES ('library','before',0,1,1,1)",
         )
         .execute(&mut cache.database)
         .await
@@ -119,6 +119,9 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
                 assert!(line.starts_with(method), "{line}");
+                if method.starts_with("GET /v1/sync/pull") {
+                    assert!(line.contains("include_releases=true"), "{line}");
+                }
                 let mut length = 0;
                 loop {
                     line.clear();
