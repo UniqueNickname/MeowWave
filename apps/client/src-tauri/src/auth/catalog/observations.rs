@@ -11,8 +11,7 @@ pub(crate) use playlists::request;
 use super::{
     endpoint,
     external::{hold_profile_scope, ProfileScope},
-    send_json_bounded,
-    AuthClient, AuthError, Recording,
+    send_json_bounded, AuthClient, AuthError, Recording,
 };
 use crate::{
     auth::sync_snapshot::{open_database, profile_path},
@@ -171,9 +170,9 @@ async fn complete(
     .bind(recording.to_string())
     .bind(operation)
     .bind(recording.to_string())
-        .execute(&mut *tx)
-        .await
-        .map_err(storage_error)?;
+    .execute(&mut *tx)
+    .await
+    .map_err(storage_error)?;
     if result.rows_affected() != 1 {
         return Err(AuthError::SyncConflict);
     }
@@ -202,4 +201,82 @@ async fn complete(
     .await
     .map_err(storage_error)?;
     tx.commit().await.map_err(storage_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_events_promote_once_and_keep_other_devices_pending() {
+        tauri::async_runtime::block_on(async {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("profile.sqlite");
+            let mut db = open_database(&path).await.unwrap();
+            let [device, other, provisional, canonical, event, attempt] =
+                std::array::from_fn(|_| Uuid::new_v4());
+            for owner in [device, other] {
+                insert(
+                    &mut db,
+                    owner,
+                    MusicProvider::Youtube,
+                    "abcdefghijk",
+                    "Track",
+                    Some(1000),
+                )
+                .await
+                .unwrap();
+                let event_id = if owner == device { event } else { Uuid::new_v4() };
+                let attempt_id = if owner == device { attempt } else { Uuid::new_v4() };
+                sqlx::query(
+                    "INSERT INTO pending_source_events
+                     (event_id,attempt_id,device_id,provider,external_key,seq,payload,wall_at)
+                     VALUES (?,?,?,'youtube','abcdefghijk',1,?,0)",
+                )
+                .bind(event_id.to_string())
+                .bind(attempt_id.to_string())
+                .bind(owner.to_string())
+                .bind(json!({"recording_id":provisional}).to_string())
+                .execute(&mut db)
+                .await
+                .unwrap();
+            }
+            let op: String = sqlx::query_scalar(
+                "SELECT operation_id FROM provider_observations WHERE device_id=?",
+            )
+            .bind(device.to_string())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+            db.close().await.unwrap();
+            let mut db = open_database(&path).await.unwrap();
+            complete(&mut db, &op, canonical).await.unwrap();
+            complete(&mut db, &op, canonical).await.unwrap();
+            let rows: Vec<(String, String)> = sqlx::query_as(
+                "SELECT event_id,json_extract(payload,'$.recording_id') FROM playback_journal",
+            )
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+            assert_eq!(rows, [(event.to_string(), canonical.to_string())]);
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox")
+                    .fetch_one(&mut db)
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                sqlx::query_scalar::<_, String>("SELECT device_id FROM pending_source_events")
+                    .fetch_one(&mut db)
+                    .await
+                    .unwrap(),
+                other.to_string()
+            );
+            assert_eq!(
+                complete(&mut db, &op, Uuid::new_v4()).await,
+                Err(AuthError::SyncConflict)
+            );
+        });
+    }
 }
