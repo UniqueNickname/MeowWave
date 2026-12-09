@@ -76,3 +76,5 @@ UI-01/LIB-01 (частично, AC-22/23): `CatalogResults`, `CatalogRow`, `auth
 LIB-02 (частично, AC-02/04/22): `auth/catalog/observations.rs`, `catalog/proposals.rs`, migration 0024 — durable provider observations после успешного Windows open, проверка provenance; история временного воспроизведения и прямой like/download не закрыты.
 
 DL-SYNC-01 (частично, AC-28): `local_audio/auto_download.rs`, migration 0025, `downloads/windows.rs`, `useLibrarySync` — Windows queue/reconcile, retry, disk gates, canonical active likes, polling. Android/UI настройки и cross-device acceptance не закрыты.
+
+LIB-01, AC-23: opt-in release snapshot/pull, migration 0026, `sync_snapshot/release_projection.rs`, `catalog/release_projection.rs` — валидация и offline чтение. Приёмка и сохранение альбома ещё открыты.

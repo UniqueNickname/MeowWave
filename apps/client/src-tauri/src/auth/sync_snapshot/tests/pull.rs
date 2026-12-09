@@ -45,7 +45,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
         cache.publish("old-cursor").await.unwrap();
         let [first_device, second_device] = [Uuid::from_u128(1), Uuid::from_u128(2)];
         let snapshot_request =
-            "POST /v1/sync/snapshots?include_likes=true&include_availability=true";
+            "POST /v1/sync/snapshots?include_likes=true&include_availability=true&include_releases=true";
         let report = |seq, device, version, status| {
             json!({
                 "seq":seq,"scope":"personal","kind":"availability","entity_id":recording,
@@ -198,6 +198,7 @@ fn update_pulls_playlist_positions_and_recovers_an_expired_cursor() {
                 if path.starts_with("GET /v1/sync/pull") {
                     assert!(request.contains("include_likes=true"), "{request}");
                     assert!(request.contains("include_availability=true"), "{request}");
+                    assert!(request.contains("include_releases=true"), "{request}");
                 }
                 for line in lines {
                     if line.unwrap().is_empty() {

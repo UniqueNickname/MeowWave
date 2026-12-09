@@ -16,6 +16,7 @@ pub(crate) mod external;
 #[cfg(windows)]
 pub(crate) mod observations;
 mod release_pages;
+mod release_projection;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
@@ -170,6 +171,9 @@ async fn read_page(
             .transpose()?;
         return cached_recordings(state, session, cursor, true).await;
     }
+    if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
+        return release_projection::read(state, session, &view, Some(local)).await;
+    }
     let url = page_url(&session.origin, &view, cursor)?;
     if let Some(local) = cursor.and_then(|cursor| cursor.strip_prefix(LOCAL_PREFIX)) {
         if !matches!(view, CatalogView::Recent) {
@@ -199,6 +203,15 @@ async fn read_page(
         view,
         CatalogView::Artist { .. } | CatalogView::Release { .. }
     ) {
+        if cursor.is_none()
+            && result
+                .as_ref()
+                .is_err_and(|error| error.permits_offline_fallback())
+        {
+            if let Ok(page) = release_projection::read(state, session, &view, None).await {
+                return Ok(page);
+            }
+        }
         release_pages::with_cache(state, session, &url, result).await?
     } else {
         result?
