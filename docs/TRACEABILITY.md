@@ -84,3 +84,7 @@ LIB-01, AC-23: `saved_albums.rs`, `SavedAlbumButton.vue`, `collection::snapshot_
 Блок 2: UI-01/AC-22 — `MetadataResults.vue`, `metadata::discover`, `CatalogResults.vue`; LIB-01/AC-23 — `release_projection.rs`, `saved_albums.rs`, placement поля Track; LIB-02/AC-02/04/22 — `observations/playlists.rs`, migration 0029, provisional journal; DL-SYNC-01/AC-28 — `auto_download/policy.rs`, per-device intents и fixture изоляции аккаунтов. OQ-01 закрыт ADR-29; Android execution и реальная приёмка T-10 открыты; новый CI не подтверждён.
 
 ADR-29 (OQ-01, AC-14/15/28): [MOBILE.md](MOBILE.md), [TECH_STACK.md](TECH_STACK.md), [ROADMAP.md](ROADMAP.md); minSdk 29, Galaxy A51, Tauri 2/System WebView, Media3/ExoPlayer, WorkManager/FGS, локальное app-specific storage, Android без inference. Фактическая приёмка T-10 и OQ-08 ещё не выполнена.
+
+### Блок 3: начальный срез STORAGE-02 (частично)
+
+Миграция `0051_shared_storage.sql`: отдельные таблицы политики, pairing, узлов, assets, физических объектов, связей, batches и очереди. Auto-fill выключен по умолчанию, heartbeat не меняет физический inventory, активные jobs дедуплицируются. Тест `shared_storage.rs` проверяет upgrade с версии 50, ограничения и повторное открытие. API, авторизация, worker, reconciliation и UI ещё не реализованы; CI не подтверждён. AC-25/26 открыты.
