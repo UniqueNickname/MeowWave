@@ -26,6 +26,20 @@
 | META-05 | META-04 | Админский редактор метаданных и релизов, ручное исправление/lock, merge/split с журналом. | Конкурентная правка, preview, rollback, subsequent enrichment не заменяет lock. |
 | SEARCH-NEXT | META-02, STORAGE-06, META-04 | Оставшиеся Hitmoz/Hitmos FM, Soulseek (опционально download-only) как адаптеры существующей модели. Проверить доступность и условия конкретных API. | Провайдеры не плодят каноны, совместимые форматы, отказ не мешает поиску; никаких cookies/DRM bypass, непроверенные адаптеры не включать. |
 
+## Дополнительные задачи ADR-26…28
+
+| ID | Зависимости | Реализация | Приёмка |
+|---|---|---|---|
+| DEPLOY-01 | META-00 | Совместимая ARM64 Termux сборка, Windows, supervisor/boot, RAM/диск/thermal/сеть. | Реальный M51, reboot и 48 ч soak. |
+| DEPLOY-02 | STORAGE-08, DEPLOY-01 | Перенос Server/Storage, IDs/keys/snapshot/inventory/objects, reconcile/rollback, стабильный client profile. | AC-29. |
+| DL-SYNC-01 | LIB-02 | Durable reconcile активных лайков при local/pull/snapshot/startup, per-device ограничения и ready dedup. | AC-28. |
+| ANALYSIS-01 | META-00 | Проверка модели/runtime/лицензии Windows CPU/GPU, единый manifest; Android без весов/runtime. | Измерения, APK inspection. |
+| ANALYSIS-02 | META-02, ANALYSIS-01 | Claim/renew/complete, device lease/fence, global recording/model/version, trust policy, отключить серверный inference. | AC-27, race/expiry/revocation, bad vector. |
+| ANALYSIS-03 | ANALYSIS-02, DL-SYNC-01 | Windows worker post-ready, startup scan готовых файлов, file lease, pause/cancel/resource budget, upload. | AC-27/28, no online inference. |
+| ANALYSIS-04 | ANALYSIS-03 | UI прогресса/лимитов, retry, сквозной лайк Android → загрузка ПК → общий вектор → рекомендации. | Реальный ПК, второй пользователь переиспользует вектор. |
+
+STORAGE-03/08 включают Termux/Windows, совместное размещение и переносимость; прежние ссылки на ПК — пример, не обязательный хост. DEPLOY-01 и ANALYSIS-01 могут идти параллельно с META-01.
+
 ## Открытые технические решения
 
 Не блокируют META-00/01: конкретная версия lofty/Chromaprint, размеры и квота миниатюр, точное размещение Termux и ограничения фоновой работы телефона, транспорт доступа к ПК (не закреплять Cloudflare Quick Tunnel как единственный), начальный формат и лимиты общего файла, наличие progressive playback в WinRT/Android. Проверить действующие условия передачи аудио/обложек; допуск личного получения не означает право общей раздачи. PROPOSED: auto-fill по умолчанию выключен; ручной batch действует отдельно; максимум параллельных jobs и лимит диска настраиваемые. Автоматическая замена AAC на lossless — отдельное решение после fingerprint и проверки качества; не реализовывать без согласования. Мультиузловая репликация, P2P, публичный доступ и Telegram вне текущего плана.
