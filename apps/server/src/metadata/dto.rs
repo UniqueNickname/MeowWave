@@ -100,5 +100,7 @@ pub struct ReleaseTrack {
     pub number: String,
     pub title: String,
     pub length: Option<u64>,
+    #[serde(rename = "artist-credit", default)]
+    pub artist_credit: Vec<ArtistCredit>,
     pub recording: Recording,
 }

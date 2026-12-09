@@ -60,12 +60,12 @@ fn score(evidence: &Evidence<'_>, candidate: &Recording) -> Option<f64> {
     }
     let duration = match (evidence.duration_ms, candidate.length) {
         (Some(a), Some(b)) if a > 0 && b > 0 => {
-            if a.abs_diff(b) > 3000u64.max(a.max(b) * 3 / 100) { return None; }
+            if a.abs_diff(b) > 3000u64.max(a.max(b).saturating_mul(3) / 100) { return None; }
             Some(1.0)
         }
         _ => None,
     };
-    let identity = evidence.verified_mbid.map(|id| f64::from(id == candidate.id));
+    let identity = evidence.verified_mbid.map(|id| if id == candidate.id { 1.0 } else { 0.0 });
     if identity == Some(0.0) { return None; }
     let mut weighted = 0.60;
     let mut weights = 0.60;

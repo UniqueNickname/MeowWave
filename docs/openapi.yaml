@@ -321,6 +321,50 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/metadata/recordings":
+    "get":
+      "operationId": "searchMusicBrainzRecordings"
+      "summary": "Поиск кандидатов MusicBrainz без автоматической публикации"
+      "parameters": [{"name":"title","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"artist","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500,"multipleOf":25}}]
+      "responses":
+        "200":
+          "description": "Кандидаты, не доказательство идентичности аудио"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/MusicBrainzSearchResult"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/metadata/releases/{mbid}/import":
+    "post":
+      "operationId": "importMusicBrainzRelease"
+      "summary": "Импорт проверенного треклиста релиза"
+      "parameters": [{"name":"mbid","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Канонический ID издания"
+          "content":
+            "application/json":
+              "schema": {"type":"object","required":["release_id"],"properties":{"release_id":{"type":"string","format":"uuid"}}}
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/search":
     "get":
       "operationId": "searchCatalog"
@@ -2674,6 +2718,14 @@
           "schema":
             "$ref": "#/components/schemas/Error"
   "schemas":
+    "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
+    "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
+    "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}
+    "MusicBrainzReleaseGroup": {"type":"object","required":["id","title","primary-type","first-release-date","artist-credit"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"primary-type":{"anyOf":[{"type":"string"},{"type":"null"}]},"first-release-date":{"anyOf":[{"type":"string"},{"type":"null"}]},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}}}}
+    "MusicBrainzReleaseSummary": {"type":"object","required":["id","title","date","country","release-group"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"release-group":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzReleaseGroup"},{"type":"null"}]}}}
+    "MusicBrainzRecording": {"type":"object","required":["id","title","length","disambiguation","artist-credit","isrcs","releases"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"length":{"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},"disambiguation":{"type":"string"},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}},"isrcs":{"type":"array","items":{"type":"string"}},"releases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzReleaseSummary"}}}}
+    "MusicBrainzRecordingPage": {"type":"object","required":["count","offset","recordings"],"properties":{"count":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"recordings":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzRecording"}}}}
+    "MusicBrainzSearchResult": {"type":"object","required":["data","stale"],"properties":{"data":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzRecordingPage"},{"type":"null"}]},"stale":{"type":"boolean"}}}
     "Error":
       "type": "object"
       "additionalProperties": false

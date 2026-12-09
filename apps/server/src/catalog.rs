@@ -26,6 +26,8 @@ use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthF
 use crate::rate_limit::Limiter;
 
 mod embeddings;
+mod metadata_api;
+mod release_import;
 mod proposals;
 mod releases;
 mod search;
@@ -69,6 +71,8 @@ struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
+    metadata_attempts: Mutex<Limiter<String>>,
+    metadata: Option<crate::metadata::MusicBrainz>,
 }
 
 impl Catalog {
@@ -88,7 +92,11 @@ impl Catalog {
 }
 
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
+    let metadata = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok()
+        .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), &contact).ok());
     Router::new()
+        .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
+        .route("/v1/catalog/metadata/releases/{mbid}/import", axum::routing::post(metadata_api::import_release))
         .route("/v1/catalog/search", get(search::search_catalog))
         .route("/v1/catalog/sources/lookup", get(sources::lookup))
         .route(
@@ -122,6 +130,8 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             database,
             cursor_cipher,
             embedding_attempts: Mutex::default(),
+            metadata_attempts: Mutex::default(),
+            metadata,
         }))
 }
 
