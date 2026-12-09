@@ -163,3 +163,24 @@ pub(crate) async fn storage_admin_revoke(
     };
     session.handle_auth_result(&state.data_root, result)
 }
+
+#[tauri::command]
+pub(crate) async fn storage_admin_delete_object(
+    state: State<'_, AuthClient>,
+    node_id: Uuid,
+    object_key: String,
+    size_bytes: i64,
+    references: i64,
+) -> Result<Value, AuthError> {
+    post(
+        &state,
+        "v1/admin/storage/objects/delete",
+        json!({
+            "node_id": node_id,
+            "object_key": object_key,
+            "size_bytes": size_bytes,
+            "references": references,
+        }),
+    )
+    .await
+}

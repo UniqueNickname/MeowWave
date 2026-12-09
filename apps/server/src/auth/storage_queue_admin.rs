@@ -61,6 +61,15 @@ struct InventoryRow {
     ready_bytes: i64,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct DeleteCandidate {
+    node_id: String,
+    object_key: String,
+    size_bytes: i64,
+    references: i64,
+    status: String,
+}
+
 async fn queue(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<AuthState>>,
@@ -104,6 +113,19 @@ async fn queue(
     )
     .fetch_all(&mut *tx)
     .await?;
+    let deletion_candidates: Vec<DeleteCandidate> = sqlx::query_as(
+        "SELECT o.node_id, o.object_key, o.size_bytes, o.status,
+                (SELECT count(*) FROM storage_audio_objects a
+                    WHERE a.node_id = o.node_id AND a.object_key = o.object_key)
+                + (SELECT count(*) FROM storage_artwork_objects a
+                    WHERE a.node_id = o.node_id AND a.object_key = o.object_key) AS \"references\"
+         FROM storage_objects o JOIN storage_nodes n ON n.id = o.node_id
+         WHERE n.enabled = 1 AND n.revoked_at IS NULL
+           AND o.status IN ('ready', 'corrupt')
+         ORDER BY o.size_bytes DESC, o.node_id, o.object_key LIMIT 50",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let mut totals = json!({
         "queued": 0, "running": 0, "retry": 0, "failed": 0,
@@ -114,7 +136,7 @@ async fn queue(
     }
     Ok(respond(
         StatusCode::OK,
-        Some(json!({"counts": totals, "items": items, "batches": batches, "inventory": inventory})),
+        Some(json!({"counts": totals, "items": items, "batches": batches, "inventory": inventory, "deletion_candidates": deletion_candidates})),
     ))
 }
 

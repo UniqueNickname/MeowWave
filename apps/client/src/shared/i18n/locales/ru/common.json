@@ -351,5 +351,13 @@
   "storageRetryJob": "Повторить задачу",
   "storageInventory": "Инвентарь хранилища",
   "storageInventoryReady": "Готово: {count} объектов ({size} ГБ)",
-  "storageInventoryProblems": "Ожидают сверки: {pending}; отсутствуют: {missing}; повреждены: {corrupt}"
+  "storageInventoryProblems": "Ожидают сверки: {pending}; отсутствуют: {missing}; повреждены: {corrupt}",
+  "storageDeleteHeading": "Удаление общей копии",
+  "storageDeleteHelp": "До 50 крупнейших зарегистрированных объектов. Каталог и личные файлы не удаляются.",
+  "storageDeleteDetails": "Связей: {count}; размер: {size} МБ",
+  "storageDeleteChoose": "Выбрать для удаления",
+  "storageDeleteWarning": "Общая копия для {count} связей будет удалена при доступности узла. Активные задания блокируют удаление. Ручной пакет может восстановить копию.",
+  "storageDeleteConfirm": "Введите полный SHA-256",
+  "storageDeleteSubmit": "Запланировать удаление",
+  "storageDeleteCancel": "Отменить выбор"
 }

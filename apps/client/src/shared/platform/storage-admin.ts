@@ -37,3 +37,14 @@ export function createStoragePairing(nodeId: string, storageEndpoint: string): P
 export function revokeStorageNode(nodeId: string): Promise<void> {
   return invoke('storage_admin_revoke', { nodeId })
 }
+
+export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']
+
+export function deleteStorageObject(item: StorageDeleteCandidate): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_delete_object', {
+    nodeId: item.node_id,
+    objectKey: item.object_key,
+    sizeBytes: item.size_bytes,
+    references: item.references,
+  })
+}

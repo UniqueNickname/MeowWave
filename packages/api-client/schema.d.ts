@@ -1560,6 +1560,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить удаление и получить следующее
+         * @description Требуются credential узла и generation; сверка известных объектов.
+         */
+        post: operations["pollStorageDeletions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/jobs/complete": {
         parameters: {
             query?: never;
@@ -1674,6 +1694,26 @@ export interface paths {
          * @description Требуется главный администратор.
          */
         post: operations["retryStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/objects/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запланировать удаление общей копии
+         * @description Требуется главный администратор.
+         */
+        post: operations["deleteStorageObject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2909,6 +2949,7 @@ export interface components {
             items: components["schemas"]["StorageQueueJob"][];
             batches: components["schemas"]["StorageBatch"][];
             inventory: components["schemas"]["StorageInventorySummary"][];
+            deletion_candidates?: components["schemas"]["StorageDeleteCandidate"][];
         };
         StorageBatchInput: {
             /** @enum {string} */
@@ -2929,6 +2970,37 @@ export interface components {
         };
         StorageQueueChanged: {
             changed: boolean;
+        };
+        StorageDeleteInput: {
+            /** Format: uuid */
+            node_id: string;
+            object_key: string;
+            size_bytes: number;
+            references: number;
+        };
+        StorageDeleteCandidate: {
+            /** Format: uuid */
+            node_id: string;
+            object_key: string;
+            size_bytes: number;
+            references: number;
+            status: string;
+        };
+        StorageDeletionPoll: {
+            generation: number;
+            /** Format: uuid */
+            completed_id: string | null;
+        };
+        StorageDeletion: {
+            /** Format: uuid */
+            id: string;
+            object_key: string;
+            size_bytes: number;
+            audio: boolean;
+            artwork: boolean;
+        };
+        StorageDeletionResult: {
+            removal: components["schemas"]["StorageDeletion"] | null;
         };
         StorageReadInput: {
             /** Format: uuid */
@@ -5918,6 +5990,36 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    pollStorageDeletions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageDeletionPoll"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDeletionResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     completeStorageJob: {
         parameters: {
             query?: never;
@@ -6081,6 +6183,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StorageRetryInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueueChanged"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    deleteStorageObject: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageDeleteInput"];
             };
         };
         responses: {

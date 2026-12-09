@@ -106,6 +106,7 @@ pub fn run() {
             auth::storage_admin::storage_admin_retry,
             auth::storage_admin::storage_admin_pairing,
             auth::storage_admin::storage_admin_revoke,
+            auth::storage_admin::storage_admin_delete_object,
             auth::catalog::catalog_page,
             auth::catalog::metadata::metadata_search,
             auth::catalog::metadata::metadata_import_release,

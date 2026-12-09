@@ -351,5 +351,13 @@
   "storageRetryJob": "Retry job",
   "storageInventory": "Storage inventory",
   "storageInventoryReady": "Ready: {count} objects ({size} GB)",
-  "storageInventoryProblems": "Pending: {pending}; missing: {missing}; corrupt: {corrupt}"
+  "storageInventoryProblems": "Pending: {pending}; missing: {missing}; corrupt: {corrupt}",
+  "storageDeleteHeading": "Remove shared copy",
+  "storageDeleteHelp": "Up to 50 largest registered objects. Removal never deletes catalogue entries or personal files.",
+  "storageDeleteDetails": "References: {count}; size: {size} MB",
+  "storageDeleteChoose": "Choose for removal",
+  "storageDeleteWarning": "This removes the shared copy for {count} asset references when the node is online. Active jobs prevent removal. A manual batch may restore it.",
+  "storageDeleteConfirm": "Enter the full SHA-256 digest",
+  "storageDeleteSubmit": "Schedule removal",
+  "storageDeleteCancel": "Cancel removal"
 }

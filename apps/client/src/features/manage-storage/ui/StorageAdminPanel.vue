@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  cancelStorageBatch, createStorageBatch, createStoragePairing, readStorageOverview,
+  cancelStorageBatch, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
@@ -20,6 +20,8 @@ const concurrency = ref('')
 const nodeId = ref('')
 const endpoint = ref('')
 const pairing = ref<StoragePairing>()
+const selectedRemoval = ref<StorageDeleteCandidate>()
+const removalConfirmation = ref('')
 let disposed = false
 let pairingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -60,6 +62,7 @@ async function load() {
     return
   }
   overview.value = next
+  clearRemoval()
   applyPolicy(next.policy)
 }
 
@@ -123,6 +126,25 @@ function pair() {
     pairing.value = result
     pairingTimer = setTimeout(clearPairing, Math.max(0, result.expires_at_ms - Date.now()))
   }, false)
+}
+
+function clearRemoval() {
+  selectedRemoval.value = undefined
+  removalConfirmation.value = ''
+}
+
+function chooseRemoval(item: StorageDeleteCandidate) {
+  selectedRemoval.value = item
+  removalConfirmation.value = ''
+}
+
+function confirmRemoval() {
+  const item = selectedRemoval.value
+  if (!item || removalConfirmation.value !== item.object_key) return
+  return action(async () => {
+    await deleteStorageObject(item)
+    clearRemoval()
+  })
 }
 
 function size(bytes: number | null) {
@@ -228,6 +250,31 @@ onUnmounted(() => {
             <span>{{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}</span>
           </li>
         </ul>
+      </section>
+      <section v-if="overview.queue.deletion_candidates?.length" :class="$style.group">
+        <h4>{{ t('storageDeleteHeading') }}</h4>
+        <p :class="$style.muted">{{ t('storageDeleteHelp') }}</p>
+        <ul :class="$style.items">
+          <li v-for="item in overview.queue.deletion_candidates" :key="item.node_id + item.object_key">
+            <code>{{ item.object_key }}</code>
+            <span>{{ item.node_id }}</span>
+            <span>{{ t('storageDeleteDetails', { count: item.references, size: numberFormat.format(item.size_bytes / 1e6) }) }}</span>
+            <UiButton variant="ghost" :disabled="busy" @click="chooseRemoval(item)">
+              {{ t('storageDeleteChoose') }}
+            </UiButton>
+          </li>
+        </ul>
+        <form v-if="selectedRemoval" :class="$style.group" @submit.prevent="confirmRemoval">
+          <code>{{ selectedRemoval.object_key }}</code>
+          <p>{{ t('storageDeleteWarning', { count: selectedRemoval.references }) }}</p>
+          <UiField id="storage-delete-confirm" v-model="removalConfirmation" :label="t('storageDeleteConfirm')" :max-length="64" :disabled="busy" />
+          <UiButton type="submit" :disabled="busy || removalConfirmation !== selectedRemoval.object_key">
+            {{ t('storageDeleteSubmit') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="busy" @click="clearRemoval">
+            {{ t('storageDeleteCancel') }}
+          </UiButton>
+        </form>
       </section>
       <section :class="$style.group">
         <h4>{{ t('storageQueue') }}</h4>
