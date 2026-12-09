@@ -202,6 +202,18 @@ async fn adjust_day(
     .bind(key.user).bind(&day).bind(key.recording)
     .bind(delta.listened_ms).bind(delta.qualified).bind(delta.skips).bind(delta.full).bind(delta.repeats)
     .execute(&mut *database).await?;
+    // Затронутые сутки помечаются грязными: их заново пересчитывает задача
+    // listening_aggregate, поэтому расхождение инкрементальной правки не
+    // остаётся в агрегате навсегда (docs/SCHEDULER.md).
+    sqlx::query(
+        "INSERT INTO listening_dirty_days (user_id, day, marked_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (user_id, day) DO NOTHING",
+    )
+    .bind(key.user)
+    .bind(&day)
+    .bind(crate::auth::now_ms().unwrap_or_default())
+    .execute(&mut *database)
+    .await?;
     sqlx::query(
         "DELETE FROM listening_daily WHERE user_id = ? AND day = ? AND dimension = 'recording' AND bucket = ?
          AND listened_ms = 0 AND qualified = 0 AND skips = 0 AND full = 0 AND repeats = 0",

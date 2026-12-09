@@ -67,7 +67,7 @@ impl MetadataProposal {
     }
 }
 
-fn valid_label(value: &str, max_chars: usize) -> bool {
+pub(super) fn valid_label(value: &str, max_chars: usize) -> bool {
     !value.trim().is_empty()
         && value.chars().count() <= max_chars
         && !value.chars().any(char::is_control)

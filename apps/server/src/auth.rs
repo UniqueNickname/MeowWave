@@ -8,12 +8,17 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod admin;
+mod admin_backups;
+mod admin_delete;
+mod admin_delete_data;
+mod admin_jobs;
 mod devices;
 mod invites;
 mod login;
 mod offline_grant;
+mod password;
 pub(crate) mod preferences;
-mod rate_limit;
 mod refresh;
 mod registration;
 mod sealed_response;

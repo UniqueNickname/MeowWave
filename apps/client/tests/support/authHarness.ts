@@ -1,0 +1,94 @@
+import { invoke } from '@tauri-apps/api/core'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { createApp } from 'vue'
+import App from '../../src/app/App.vue'
+import { createAppI18n } from '../../src/shared/i18n'
+
+export const mount = document.createElement('div')
+export const user = {
+  id: 'b6f128db-af80-46c9-b3c1-8c72dd31bb30',
+  username: 'Listener',
+  role: 'user',
+  status: 'active',
+  version: 1,
+}
+export const windows = {
+  id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
+  name: 'MeowWave for Windows',
+  platform: 'windows',
+  last_seen_at: '2026-12-04T00:00:00Z',
+}
+export const android = {
+  id: '09ae7563-af80-46c9-b3c1-8c72dd31bb30',
+  name: 'MeowWave for Android',
+  platform: 'android',
+  last_seen_at: '2026-12-03T00:00:00Z',
+}
+export const recording = {
+  kind: 'recording',
+  recording: {
+    id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
+    title: 'Moonlit Signal',
+    artists: [{ id: '09ae7563-af80-46c9-b3c1-8c72dd31bb30', name: 'Meadow Lines' }],
+    duration_ms: 123000,
+    version_kind: 'live',
+  },
+}
+let app: ReturnType<typeof createApp>
+
+beforeEach(async () => {
+  history.replaceState(null, '', location.pathname)
+  localStorage.clear()
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
+    if (command === 'auth_connect') return user
+    if (command === 'catalog_page') return { items: [], next_cursor: null }
+    if (command === 'playlist_page') return { items: [], next_cursor: null }
+    if (command === 'playlist_removal_conflicts') return []
+    if (command === 'playlist_creation_conflicts') return []
+    if (command === 'playlist_rename_conflicts') return []
+    if (command === 'like_conflicts') return []
+    if (command === 'auth_devices') {
+      return args && 'cursor' in args && args.cursor
+        ? { items: [android], current_device_id: windows.id, next_cursor: null }
+        : { items: [windows], current_device_id: windows.id, next_cursor: 'opaque-cursor' }
+    }
+    return null
+  })
+  app = createApp(App).use(createAppI18n('en'))
+  document.body.append(mount)
+  app.mount(mount)
+  await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+})
+
+afterEach(() => {
+  app.unmount()
+  mount.remove()
+})
+
+export function enter(id: string, value: string) {
+  const control = mount.querySelector<HTMLInputElement>(id)!
+  control.value = value
+  control.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+export function submit(selector: string) {
+  mount.querySelector(selector)!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+}
+
+export async function signIn() {
+  enter('#auth-username', 'Listener')
+  enter('#auth-password', 'synthetic local password')
+  submit('form')
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-query')).not.toBeNull())
+}
+
+export function unmountApp() {
+  app.unmount()
+}
+
+export function mountApp() {
+  app = createApp(App).use(createAppI18n('en'))
+  app.mount(mount)
+}

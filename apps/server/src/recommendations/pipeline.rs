@@ -1,0 +1,103 @@
+// Сборка кандидатов, признаки и ранжирование рекомендательного конвейера.
+// Используются только собственные данные сервера: профиль вкуса, лайки, попытки
+// прослушивания, сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
+// формуле [RECOMMENDATIONS.md] допускаются при допущенной модели; при отсутствии
+// совместимого вектора или допущенной модели — теговй скор сохраняется без
+// изменений (фолбэк на теги, OQ-03). Результаты разных версий моделей не
+// смешиваются (версии скорятся раздельно, docs/EMBEDDINGS.md). Блочная cosine
+// близость: векторы читаются порциями, память не растёт линейно с таблицей.
+
+//! Module map: candidate collection, feature scoring, ranking/diversity,
+//! thematic templates, date conversion and history queries are separate.
+//! Keep the existing pipeline API here; open the relevant submodule for edits.
+
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+mod candidates;
+mod dates;
+mod embedding_scoring;
+mod history;
+mod ranking;
+mod scoring;
+mod templates;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) use candidates::build_pool;
+pub(crate) use dates::{date_string, days_from_date, decade_of};
+pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
+pub(crate) use ranking::{diversify, seed_hash, soft_candidates};
+pub(crate) use templates::{matches, templates};
+
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v2";
+pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
+pub(crate) const DAY_MS: i64 = 86_400_000;
+pub(crate) const DAILY_TARGET: usize = 50;
+pub(crate) const DAILY_MINIMUM: usize = 12;
+pub(crate) const WEEKLY_TARGET: usize = 10;
+pub(crate) const TEMPLATE_LIMIT: usize = 6;
+
+const EMBEDDING_BLOCK: usize = 250; // ≤250 для подсчёта cosine [RECOMMENDATIONS.md]
+
+// Источник скоринга: теги (фолбэк при отсутствии вектора) или эмбеддинг
+// (косинусная близость при допущенной модели и совместимом векторе).
+// Версии скорятся раздельно — результаты разных версий не смешиваются.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ScoringSource {
+    Tags,
+    Embedding { model_id: String, version: String },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Candidate {
+    pub(crate) id: String,
+    pub(crate) work_id: String,
+    pub(crate) artists: Vec<String>,
+    pub(crate) lead_artist: Option<String>,
+    pub(crate) release_id: Option<String>,
+    pub(crate) first_date: Option<String>,
+    pub(crate) familiar: bool,
+    pub(crate) embedding_cosine: Option<f64>,
+    pub(crate) embedding_version: Option<(String, String)>,
+    pub(crate) scoring_source: ScoringSource,
+    // Вектор (float32 LE, dim элементов) для pairwise cosine в diversity
+    // correction. Хранится для ≤1000 кандидатов — память bounded, не растёт
+    // линейно с таблицей эмбеддингов. Версии скорятся раздельно: не смешиваем.
+    pub(crate) embedding_vector: Option<Vec<f32>>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Boost {
+    pub(crate) artist: Option<f64>,
+    pub(crate) novelty: Option<f64>,
+    pub(crate) affinity_floor: f64,
+}
+
+pub(crate) struct Pool {
+    pub(crate) candidates: Vec<Candidate>,
+    pub(crate) profile_version: Option<i64>,
+    followed: HashSet<String>,
+    affinity: HashMap<String, f64>,
+    negative: HashMap<String, f64>,
+    last_attempt: HashMap<String, i64>,
+}
+
+pub(crate) struct Template {
+    pub(crate) id: String,
+    pub(crate) version: String,
+    pub(crate) title_key: String,
+    pub(crate) predicate: Predicate,
+    pub(crate) size: usize,
+    pub(crate) min_candidates: usize,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Predicate {
+    pub(crate) decade: Option<i64>,
+}
+
+pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {
+    right.total_cmp(left)
+}

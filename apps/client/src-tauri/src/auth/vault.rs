@@ -17,9 +17,15 @@ use zeroize::{Zeroize, Zeroizing};
 use super::{server_url, valid_token, AuthError, Session};
 
 const FILE: &str = "session-v1.dpapi";
+const INVALIDATED: &str = "session-v1.invalidated";
 const LIMIT: usize = 16 * 1024;
 
 pub(super) fn load(root: &Path) -> Result<Option<Session>, AuthError> {
+    match fs::metadata(root.join(INVALIDATED)) {
+        Ok(_) => return Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(_) => return Err(AuthError::SavedSessionUnreadable),
+    }
     let file = match File::open(root.join(FILE)) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
@@ -58,6 +64,28 @@ pub(super) fn save(root: &Path, session: &Session) -> Result<(), AuthError> {
     file.persist(root.join(FILE))
         .map_err(|_| AuthError::CredentialStorageUnavailable)?;
     Ok(())
+}
+
+pub(super) fn invalidate(root: &Path) -> Result<(), AuthError> {
+    // Attempt both operations even if the first fails. A durable marker
+    // blocks recovery of an old vault when deletion is interrupted.
+    let marked = (|| {
+        fs::create_dir_all(root)?;
+        File::create(root.join(INVALIDATED))?.sync_all()
+    })();
+    let cleared = clear(root);
+    if marked.is_err() && cleared.is_err() {
+        return Err(AuthError::CredentialStorageUnavailable);
+    }
+    cleared
+}
+
+pub(super) fn allow_new_session(root: &Path) -> Result<(), AuthError> {
+    match fs::remove_file(root.join(INVALIDATED)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(AuthError::CredentialStorageUnavailable),
+    }
 }
 
 pub(super) fn clear(root: &Path) -> Result<(), AuthError> {

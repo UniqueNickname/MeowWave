@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Смена пароля
-         * @description Доступ в пределах описанного сценария.
+         * @description Требуется действующая сессия устройства и верный текущий пароль. Политика 12–128 символов проверяется до хеширования, новый пароль сохраняется Argon2id. Статус обязательной смены пароля допускает этот маршрут и снимается успешной сменой; действующие сессии сохраняются.
          */
         post: operations["changePassword"];
         delete?: never;
@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * Поиск в каталоге и разрешённых метаданных
-         * @description Локальный поиск по записям и исполнителям. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. До подключения каталога релизов фильтр release возвращает пустую страницу. Внешние провайдеры пока недоступны.
+         * @description Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Внешние провайдеры пока недоступны.
          */
         get: operations["searchCatalog"];
         put?: never;
@@ -628,6 +628,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать снимок сопоставления импорта
+         * @description Принимает строки, разобранные и нормализованные клиентом; сервер не читает файлы. Каждая строка получает состояние: exact, probable, unmatched, duplicate или unavailable, для probable — до пяти кандидатов из каталога. Снимок подтвердим в течение семи дней; идентичный по содержимому снимок помечает уже импортированные строки и возвращает previously_applied.
+         */
+        post: operations["createImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/imports/preview/{preview_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Прочитать снимок сопоставления
+         * @description Доступно владельцу. Для чужого или отсутствующего снимка возвращается IMPORT_PREVIEW_NOT_FOUND. Просроченный открытый снимок переходит в состояние expired.
+         */
+        get: operations["getImportPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/imports/preview/{preview_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить импорт и создать плейлист
+         * @description Создаёт упорядоченный плейлист из подтверждённых строк: однозначные совпадения, явные resolutions и пропущенные строки из skip. Дубликаты снимка и неразрешённые вероятные строки не импортируются и возвращаются в unresolved. Повтор запроса с тем же Idempotency-Key возвращает сохранённый результат; другой запрос с этим ключом возвращает IDEMPOTENCY_MISMATCH. Уже применённый снимок возвращает IMPORT_ALREADY_APPLIED, просроченный — IMPORT_PREVIEW_EXPIRED.
+         */
+        post: operations["confirmImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/availability": {
         parameters: {
             query?: never;
@@ -717,7 +777,7 @@ export interface paths {
         };
         /**
          * Недавние сущности воспроизведения
-         * @description Доступ в пределах описанного сценария.
+         * @description Попытки со всех устройств аккаунта группируются по сущности контекста запуска. Запуски записей определяются по самой записи, прочие контексты — по идентификатору из контекста; контексты без идентификатора не возвращаются. Порядок — по убыванию времени последней прослушанной попытки.
          */
         get: operations["getRecent"];
         put?: never;
@@ -962,7 +1022,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Удалить аккаунт
+         * @description Требуется роль admin. Используй тот же Idempotency-Key, что в preview и validate. Повтор успешного удаления идемпотентен.
+         */
+        delete: operations["deleteAdminUser"];
         options?: never;
         head?: never;
         /**
@@ -970,6 +1034,46 @@ export interface paths {
          * @description Требуется роль admin.
          */
         patch: operations["updateAdminUser"];
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Предпросмотр удаления аккаунта
+         * @description Требуется роль admin. План действует 5 минут и привязан к администратору, устройству, версии цели и Idempotency-Key.
+         */
+        post: operations["previewAdminUserDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/delete-validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Подтвердить план удаления аккаунта
+         * @description Требуется роль admin. Введи фразу из preview и текущий пароль администратора. Используй тот же Idempotency-Key; подтверждение привязано к текущей сессии и версии администратора.
+         */
+        post: operations["validateAdminUserDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/admin/users/{user_id}/password-reset": {
@@ -1453,6 +1557,25 @@ export interface components {
             role?: "user" | "admin";
             version: number;
         };
+        AdminUserDeletePreview: {
+            /** Format: uuid */
+            plan_id: string;
+            /** Format: uuid */
+            user_id: string;
+            version: number;
+            /** Format: date-time */
+            expires_at: string;
+            confirmation: string;
+            counts: {
+                [key: string]: number;
+            };
+            validated: boolean;
+        };
+        AdminUserDeleteConfirmation: {
+            confirmation: string;
+            /** Format: password */
+            password: string;
+        };
         InitialCredentials: {
             user: components["schemas"]["User"];
             temporary_password: string;
@@ -1525,15 +1648,11 @@ export interface components {
         Preferences: {
             version: number;
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy: components["schemas"]["Privacy"];
         };
         PreferencePatch: {
             version: number;
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy?: components["schemas"]["Privacy"];
         };
         SavedEntity: {
@@ -1561,6 +1680,88 @@ export interface components {
             id: string;
             title: string;
             description?: string;
+        };
+        ImportPreviewInput: {
+            /** @enum {string} */
+            source: "spotify" | "yandex" | "json" | "csv" | "txt" | "m3u" | "m3u8" | "local_files" | "manual";
+            items: components["schemas"]["ImportItemInput"][];
+        };
+        ImportItemInput: {
+            line_id: string;
+            title?: string;
+            artists?: string[];
+            duration_ms?: number;
+            provider_ref?: string;
+            /** Format: uuid */
+            recording_id?: string;
+        };
+        ImportPreview: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            checksum: string;
+            /** @enum {string} */
+            state: "open" | "applied" | "expired";
+            counts: components["schemas"]["ImportCounts"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            applied_at?: string;
+            /** Format: uuid */
+            playlist_id?: string;
+            items: components["schemas"]["ImportPreviewItem"][];
+        };
+        ImportPreviewItem: {
+            position: number;
+            line_id: string;
+            /** @enum {string} */
+            state: "exact" | "probable" | "unmatched" | "duplicate" | "unavailable";
+            payload: components["schemas"]["ImportItemInput"];
+            recording?: components["schemas"]["Track"];
+            candidates?: components["schemas"]["Track"][];
+            duplicate_of?: number;
+            already_imported: boolean;
+        };
+        ImportCounts: {
+            exact: number;
+            probable: number;
+            unmatched: number;
+            duplicate: number;
+            unavailable: number;
+            already_imported: number;
+        };
+        ImportPreviouslyApplied: {
+            /** Format: uuid */
+            preview_id: string;
+            /** Format: uuid */
+            playlist_id: string;
+            /** Format: date-time */
+            applied_at: string;
+        };
+        ImportConfirmInput: {
+            playlist: components["schemas"]["PlaylistInput"];
+            resolutions?: {
+                line_id: string;
+                /** Format: uuid */
+                recording_id: string;
+            }[];
+            skip?: string[];
+        };
+        ImportConfirmResult: {
+            /** Format: uuid */
+            preview_id: string;
+            playlist: components["schemas"]["Playlist"];
+            counts: components["schemas"]["ImportCounts"];
+            imported: {
+                line_id: string;
+                /** Format: uuid */
+                recording_id: string;
+                position: number;
+            }[];
+            skipped: string[];
+            unresolved: string[];
         };
         PlaylistEdit: {
             title?: string;
@@ -1713,6 +1914,13 @@ export interface components {
             /** Format: uuid */
             release_id?: string;
             provider_source_ids: string[];
+            scoring_source: {
+                /** @enum {string} */
+                kind: "tags" | "embedding";
+                /** Format: uuid */
+                model_id?: string;
+                version?: string;
+            };
         };
         Station: {
             /** Format: uuid */
@@ -1721,6 +1929,8 @@ export interface components {
             seed_kind: "recording" | "artist";
             /** Format: uuid */
             seed_id: string;
+            /** @enum {string} */
+            source: "user" | "daily";
             /** Format: date-time */
             updated_at: string;
         };
@@ -2036,8 +2246,6 @@ export interface components {
         };
         SyncPreferencePatch: {
             timezone?: string;
-            /** @enum {string} */
-            explicit_policy?: "allow" | "hide";
             privacy?: components["schemas"]["Privacy"];
         };
         Privacy: {
@@ -3274,6 +3482,101 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    createImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        preview: components["schemas"]["ImportPreview"];
+                        previously_applied?: components["schemas"]["ImportPreviouslyApplied"] | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    confirmImportPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                preview_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportConfirmResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     listAvailability: {
         parameters: {
             query?: {
@@ -3809,6 +4112,35 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    deleteAdminUser: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно, без тела ответа */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     updateAdminUser: {
         parameters: {
             query?: never;
@@ -3834,6 +4166,70 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["User"];
                 };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewAdminUserDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description План удаления */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDeletePreview"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    validateAdminUserDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserDeleteConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Успешно, без тела ответа */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];

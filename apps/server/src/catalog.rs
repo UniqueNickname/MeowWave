@@ -1,4 +1,8 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
     extract::{
@@ -7,7 +11,7 @@ use axum::{
     },
     http::{header, HeaderMap},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -19,12 +23,19 @@ use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
+use crate::rate_limit::Limiter;
 
+mod embeddings;
 mod proposals;
+mod releases;
 mod search;
 
-pub(crate) const SELECT_TRACK: &str = "
-    SELECT r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
+macro_rules! track_select {
+    ($prefix:literal) => {
+        concat!(
+            "SELECT ",
+            $prefix,
+            "r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
@@ -39,11 +50,40 @@ pub(crate) const SELECT_TRACK: &str = "
                JOIN artists a ON a.id = c.artist_id
                WHERE c.recording_id = r.id
            ) AS artists
-    FROM recordings r";
+    FROM recordings r"
+        )
+    };
+}
+
+pub(crate) const SELECT_TRACK: &str = track_select!("");
+pub(crate) const SELECT_PLACED_TRACK: &str = track_select!("rt.disc, rt.position, ");
+
+/// Тело PUT .../embedding — до 2048 float; стандартный лимит каталога (48 KiB) слишком мал.
+const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
+/// Batch rate limit публикации векторов на пользователя (docs/EMBEDDINGS.md).
+const EMBEDDING_WRITES_PER_WINDOW: u8 = 30;
+const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 
 struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
+    embedding_attempts: Mutex<Limiter<String>>,
+}
+
+impl Catalog {
+    /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только
+    /// для записи, которой ещё нет в квитанции.
+    fn charge_embedding(&self, user_id: &str) -> Result<(), AuthFailure> {
+        self.embedding_attempts
+            .lock()
+            .map_err(|_| AuthFailure::Unavailable)?
+            .consume(
+                user_id.to_owned(),
+                EMBEDDING_WRITES_PER_WINDOW,
+                EMBEDDING_WINDOW,
+            )
+            .map_err(AuthFailure::RateLimited)
+    }
 }
 
 pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
@@ -54,10 +94,28 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(list_recordings).post(proposals::propose_recording),
         )
         .route("/v1/catalog/recordings/{recording_id}", get(get_recording))
+        .route(
+            "/v1/catalog/recordings/{recording_id}/embedding",
+            put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
+        )
+        .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
+        .route(
+            "/v1/catalog/artists/{artist_id}/releases",
+            get(releases::list_artist_releases),
+        )
+        .route(
+            "/v1/catalog/releases/{release_id}",
+            get(releases::get_release),
+        )
+        .route(
+            "/v1/catalog/releases/{release_id}/recordings",
+            get(releases::list_release_recordings),
+        )
         .layer(DefaultBodyLimit::max(48 * 1024))
         .with_state(Arc::new(Catalog {
             database,
             cursor_cipher,
+            embedding_attempts: Mutex::default(),
         }))
 }
 
@@ -233,7 +291,7 @@ async fn list_recordings(
         .into_response())
 }
 
-fn search_key(value: &str) -> String {
+pub(crate) fn search_key(value: &str) -> String {
     let normalizer = ComposingNormalizer::new_nfkc();
     let normalized = normalizer.normalize(value);
     let folded = CaseMapper::new().fold_string(&normalized);

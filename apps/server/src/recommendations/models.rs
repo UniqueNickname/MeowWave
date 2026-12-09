@@ -1,0 +1,86 @@
+use serde::Deserialize;
+use serde::Serialize;
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CollectionKind {
+    DailyMix,
+    WeeklyReleases,
+    Thematic,
+}
+
+impl CollectionKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::DailyMix => "daily_mix",
+            Self::WeeklyReleases => "weekly_releases",
+            Self::Thematic => "thematic",
+        }
+    }
+}
+
+impl std::str::FromStr for CollectionKind {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "daily_mix" => Ok(Self::DailyMix),
+            "weekly_releases" => Ok(Self::WeeklyReleases),
+            "thematic" => Ok(Self::Thematic),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CollectionPage {
+    pub(crate) cursor: Option<String>,
+    pub(crate) limit: Option<u16>,
+    pub(crate) kind: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PageQuery {
+    pub(crate) cursor: Option<String>,
+    pub(crate) limit: Option<u16>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum StreamKind {
+    Wave,
+    Radio,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SeedKind {
+    Recording,
+    Artist,
+}
+
+impl SeedKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Recording => "recording",
+            Self::Artist => "artist",
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StreamCreate {
+    pub(crate) kind: StreamKind,
+    pub(crate) seed_kind: Option<SeedKind>,
+    pub(crate) seed_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct StreamNext {
+    pub(crate) expected_revision: i64,
+    pub(crate) count: u16,
+}

@@ -162,7 +162,7 @@
     "post":
       "operationId": "changePassword"
       "summary": "Смена пароля"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Требуется действующая сессия устройства и верный текущий пароль. Политика 12–128 символов проверяется до хеширования, новый пароль сохраняется Argon2id. Статус обязательной смены пароля допускает этот маршрут и снимается успешной сменой; действующие сессии сохраняются."
       "security": [{"deviceToken":[]}]
       "requestBody":
         "required": true
@@ -325,7 +325,7 @@
     "get":
       "operationId": "searchCatalog"
       "summary": "Поиск в каталоге и разрешённых метаданных"
-      "description": "Локальный поиск по записям и исполнителям. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. До подключения каталога релизов фильтр release возвращает пустую страницу. Внешние провайдеры пока недоступны."
+      "description": "Локальный поиск по записям, исполнителям и изданиям релизов. Поддерживает до 24 поисковых слов. Совпадения по каноническому названию или имени идут перед совпадениями по алиасу. Издания релизов сопоставляются с названием группы, кредитами входящих записей и алиасами. Внешние провайдеры пока недоступны."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"q","in":"query","required":true,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"kind","in":"query","required":false,"schema":{"type":"string","enum":["recording","artist","release"]}},{"name":"external","in":"query","required":false,"schema":{"type":"boolean"}}]
       "responses":
@@ -1106,6 +1106,103 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/imports/preview":
+    "post":
+      "operationId": "createImportPreview"
+      "summary": "Создать снимок сопоставления импорта"
+      "description": "Принимает строки, разобранные и нормализованные клиентом; сервер не читает файлы. Каждая строка получает состояние: exact, probable, unmatched, duplicate или unavailable, для probable — до пяти кандидатов из каталога. Снимок подтвердим в течение семи дней; идентичный по содержимому снимок помечает уже импортированные строки и возвращает previously_applied."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ImportPreviewInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["preview"]
+                "properties":
+                  "preview":
+                    "$ref": "#/components/schemas/ImportPreview"
+                  "previously_applied":
+                    "oneOf":
+                      - "$ref": "#/components/schemas/ImportPreviouslyApplied"
+                      - "type": "null"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/imports/preview/{preview_id}":
+    "get":
+      "operationId": "getImportPreview"
+      "summary": "Прочитать снимок сопоставления"
+      "description": "Доступно владельцу. Для чужого или отсутствующего снимка возвращается IMPORT_PREVIEW_NOT_FOUND. Просроченный открытый снимок переходит в состояние expired."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ImportPreview"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/imports/preview/{preview_id}/confirm":
+    "post":
+      "operationId": "confirmImportPreview"
+      "summary": "Подтвердить импорт и создать плейлист"
+      "description": "Создаёт упорядоченный плейлист из подтверждённых строк: однозначные совпадения, явные resolutions и пропущенные строки из skip. Дубликаты снимка и неразрешённые вероятные строки не импортируются и возвращаются в unresolved. Повтор запроса с тем же Idempotency-Key возвращает сохранённый результат; другой запрос с этим ключом возвращает IDEMPOTENCY_MISMATCH. Уже применённый снимок возвращает IMPORT_ALREADY_APPLIED, просроченный — IMPORT_PREVIEW_EXPIRED."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"preview_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/ImportConfirmInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ImportConfirmResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/me/availability":
     "get":
       "operationId": "listAvailability"
@@ -1239,7 +1336,7 @@
     "get":
       "operationId": "getRecent"
       "summary": "Недавние сущности воспроизведения"
-      "description": "Доступ в пределах описанного сценария."
+      "description": "Попытки со всех устройств аккаунта группируются по сущности контекста запуска. Запуски записей определяются по самой записи, прочие контексты — по идентификатору из контекста; контексты без идентификатора не возвращаются. Порядок — по убыванию времени последней прослушанной попытки."
       "security": [{"deviceToken":[]}]
       "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
       "responses":
@@ -1663,6 +1760,87 @@
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/User"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "deleteAdminUser"
+      "summary": "Удалить аккаунт"
+      "description": "Требуется роль admin. Используй тот же Idempotency-Key, что в preview и validate. Повтор успешного удаления идемпотентен."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела ответа"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/delete-preview":
+    "post":
+      "operationId": "previewAdminUserDeletion"
+      "summary": "Предпросмотр удаления аккаунта"
+      "description": "Требуется роль admin. План действует 5 минут и привязан к администратору, устройству, версии цели и Idempotency-Key."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "План удаления"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/AdminUserDeletePreview"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/users/{user_id}/delete-validate":
+    "post":
+      "operationId": "validateAdminUserDeletion"
+      "summary": "Подтвердить план удаления аккаунта"
+      "description": "Требуется роль admin. Введи фразу из preview и текущий пароль администратора. Используй тот же Idempotency-Key; подтверждение привязано к текущей сессии и версии администратора."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"user_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/AdminUserDeleteConfirmation"
+      "responses":
+        "204":
+          "description": "Успешно, без тела ответа"
         "400":
           "$ref": "#/components/responses/Error400"
         "401":
@@ -2629,6 +2807,42 @@
         "version":
           "type": "integer"
       "required": ["version"]
+    "AdminUserDeletePreview":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "plan_id":
+          "type": "string"
+          "format": "uuid"
+        "user_id":
+          "type": "string"
+          "format": "uuid"
+        "version":
+          "type": "integer"
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "confirmation":
+          "type": "string"
+        "counts":
+          "type": "object"
+          "additionalProperties":
+            "type": "integer"
+            "minimum": 0
+        "validated":
+          "type": "boolean"
+      "required": ["plan_id","user_id","version","expires_at","confirmation","counts","validated"]
+    "AdminUserDeleteConfirmation":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "confirmation":
+          "type": "string"
+        "password":
+          "type": "string"
+          "format": "password"
+          "writeOnly": true
+      "required": ["confirmation", "password"]
     "InitialCredentials":
       "type": "object"
       "additionalProperties": false
@@ -2786,9 +3000,6 @@
           "type": "integer"
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
       "required": ["version","privacy"]
@@ -2800,9 +3011,6 @@
           "type": "integer"
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
       "required": ["version"]
@@ -2862,6 +3070,198 @@
           "type": "string"
           "maxLength": 2000
       "required": ["id","title"]
+    "ImportPreviewInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "source":
+          "type": "string"
+          "enum": ["spotify","yandex","json","csv","txt","m3u","m3u8","local_files","manual"]
+        "items":
+          "type": "array"
+          "minItems": 1
+          "maxItems": 1000
+          "items":
+            "$ref": "#/components/schemas/ImportItemInput"
+      "required": ["source","items"]
+    "ImportItemInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "line_id":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 128
+        "title":
+          "type": "string"
+          "maxLength": 300
+        "artists":
+          "type": "array"
+          "maxItems": 20
+          "items":
+            "type": "string"
+            "maxLength": 128
+        "duration_ms":
+          "type": "integer"
+          "minimum": 1
+        "provider_ref":
+          "type": "string"
+          "maxLength": 512
+        "recording_id":
+          "type": "string"
+          "format": "uuid"
+      "required": ["line_id"]
+    "ImportPreview":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "source":
+          "type": "string"
+        "checksum":
+          "type": "string"
+        "state":
+          "type": "string"
+          "enum": ["open","applied","expired"]
+        "counts":
+          "$ref": "#/components/schemas/ImportCounts"
+        "created_at":
+          "type": "string"
+          "format": "date-time"
+        "expires_at":
+          "type": "string"
+          "format": "date-time"
+        "applied_at":
+          "type": "string"
+          "format": "date-time"
+        "playlist_id":
+          "type": "string"
+          "format": "uuid"
+        "items":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ImportPreviewItem"
+      "required": ["id","source","checksum","state","counts","created_at","expires_at","items"]
+    "ImportPreviewItem":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "position":
+          "type": "integer"
+          "minimum": 0
+        "line_id":
+          "type": "string"
+        "state":
+          "type": "string"
+          "enum": ["exact","probable","unmatched","duplicate","unavailable"]
+        "payload":
+          "$ref": "#/components/schemas/ImportItemInput"
+        "recording":
+          "$ref": "#/components/schemas/Track"
+        "candidates":
+          "type": "array"
+          "maxItems": 5
+          "items":
+            "$ref": "#/components/schemas/Track"
+        "duplicate_of":
+          "type": "integer"
+          "minimum": 0
+        "already_imported":
+          "type": "boolean"
+      "required": ["position","line_id","state","payload","already_imported"]
+    "ImportCounts":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "exact":
+          "type": "integer"
+        "probable":
+          "type": "integer"
+        "unmatched":
+          "type": "integer"
+        "duplicate":
+          "type": "integer"
+        "unavailable":
+          "type": "integer"
+        "already_imported":
+          "type": "integer"
+      "required": ["exact","probable","unmatched","duplicate","unavailable","already_imported"]
+    "ImportPreviouslyApplied":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "preview_id":
+          "type": "string"
+          "format": "uuid"
+        "playlist_id":
+          "type": "string"
+          "format": "uuid"
+        "applied_at":
+          "type": "string"
+          "format": "date-time"
+      "required": ["preview_id","playlist_id","applied_at"]
+    "ImportConfirmInput":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "playlist":
+          "$ref": "#/components/schemas/PlaylistInput"
+        "resolutions":
+          "type": "array"
+          "maxItems": 1000
+          "items":
+            "type": "object"
+            "additionalProperties": false
+            "properties":
+              "line_id":
+                "type": "string"
+              "recording_id":
+                "type": "string"
+                "format": "uuid"
+            "required": ["line_id","recording_id"]
+        "skip":
+          "type": "array"
+          "maxItems": 1000
+          "items":
+            "type": "string"
+      "required": ["playlist"]
+    "ImportConfirmResult":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "preview_id":
+          "type": "string"
+          "format": "uuid"
+        "playlist":
+          "$ref": "#/components/schemas/Playlist"
+        "counts":
+          "$ref": "#/components/schemas/ImportCounts"
+        "imported":
+          "type": "array"
+          "items":
+            "type": "object"
+            "additionalProperties": false
+            "properties":
+              "line_id":
+                "type": "string"
+              "recording_id":
+                "type": "string"
+                "format": "uuid"
+              "position":
+                "type": "integer"
+                "minimum": 0
+            "required": ["line_id","recording_id","position"]
+        "skipped":
+          "type": "array"
+          "items":
+            "type": "string"
+        "unresolved":
+          "type": "array"
+          "items":
+            "type": "string"
+      "required": ["preview_id","playlist","counts","imported","skipped","unresolved"]
     "PlaylistEdit":
       "type": "object"
       "additionalProperties": false
@@ -3175,7 +3575,20 @@
           "items":
             "type": "string"
             "format": "uuid"
-      "required": ["position","provider_source_ids"]
+        "scoring_source":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "kind":
+              "type": "string"
+              "enum": ["tags","embedding"]
+            "model_id":
+              "type": "string"
+              "format": "uuid"
+            "version":
+              "type": "string"
+          "required": ["kind"]
+      "required": ["position","provider_source_ids","scoring_source"]
     "Station":
       "type": "object"
       "additionalProperties": false
@@ -3189,10 +3602,13 @@
         "seed_id":
           "type": "string"
           "format": "uuid"
+        "source":
+          "type": "string"
+          "enum": ["user","daily"]
         "updated_at":
           "type": "string"
           "format": "date-time"
-      "required": ["id","seed_kind","seed_id","updated_at"]
+      "required": ["id","seed_kind","seed_id","source","updated_at"]
     "StreamCreate":
       "type": "object"
       "additionalProperties": false
@@ -3351,10 +3767,15 @@
       "properties":
         "model_id":
           "type": "string"
+          "minLength": 1
+          "maxLength": 128
         "model_version":
           "type": "string"
+          "minLength": 1
+          "maxLength": 64
         "artifact_digest":
           "type": "string"
+          "pattern": "^[a-f0-9]{64}$"
         "vector":
           "type": "array"
           "items":
@@ -3363,6 +3784,8 @@
           "minItems": 1
         "provenance":
           "type": "string"
+          "minLength": 1
+          "maxLength": 512
       "required": ["model_id","model_version","artifact_digest","vector","provenance"]
     "FingerprintInput":
       "type": "object"
@@ -3604,9 +4027,6 @@
       "properties":
         "timezone":
           "type": "string"
-        "explicit_policy":
-          "type": "string"
-          "enum": ["allow","hide"]
         "privacy":
           "$ref": "#/components/schemas/Privacy"
     "Privacy":

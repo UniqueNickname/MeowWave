@@ -9,6 +9,7 @@ fn main() {
             "auth_devices",
             "auth_revoke_device",
             "catalog_page",
+            "collection_file_pick",
             "playlist_page",
             "playlist_create",
             "playlist_rename",

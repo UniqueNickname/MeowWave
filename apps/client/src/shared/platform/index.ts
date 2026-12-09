@@ -3,10 +3,11 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 export { isTauri as isNativeApp }
 export { type AudioAction, type AudioSnapshot, controlAudio, openAudioFile } from './audio'
 export {
-  type Account, type AccountDevice, connectAccount, logoutAccount, readAccount,
-  readAccountDevices, revokeAccountDevice,
+  type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
+  readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, readCatalogPage } from './catalog'
+export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'

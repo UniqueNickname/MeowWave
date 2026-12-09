@@ -10,6 +10,7 @@
     "allow-auth-devices",
     "allow-auth-revoke-device",
     "allow-catalog-page",
+    "allow-collection-file-pick",
     "allow-playlist-page",
     "allow-playlist-create",
     "allow-playlist-rename",

@@ -15,6 +15,7 @@ use super::{
     login::{local_peer, token_hash, valid_token, AuthFailure, AuthState, IssuedSession},
     now_ms,
     sealed_response::{open, seal},
+    session::deleted_credential_fingerprint,
     User,
 };
 
@@ -63,6 +64,15 @@ pub(super) async fn refresh(
     let request_id = input.request_id.to_string();
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let deleted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM deleted_account_credentials WHERE fingerprint = ?)",
+    )
+    .bind(deleted_credential_fingerprint(&hash, Some(&device_id)))
+    .fetch_one(&mut *transaction)
+    .await?;
+    if deleted {
+        return Err(AuthFailure::AccountDeleted);
+    }
     let current: Option<Current> = sqlx::query_as(
         "SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.role, u.status, u.version
          FROM sessions s JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
@@ -89,6 +99,35 @@ pub(super) async fn refresh(
         .await?;
         transaction.commit().await?;
         return Ok(issued.into_response());
+    }
+
+    // Only the exact current refresh credential and its original device may
+    // distinguish natural expiry from revocation. None of these states may
+    // issue tokens. Unknown or reused credentials keep the generic 401.
+    let known: Option<String> = sqlx::query_scalar(
+        "SELECT CASE
+           WHEN u.status = 'blocked' THEN 'blocked'
+           WHEN d.revoked_at IS NOT NULL THEN 'device_revoked'
+           WHEN s.revoked_at IS NOT NULL OR u.status != 'active' THEN 'revoked'
+           WHEN s.expires_at <= ?3 THEN 'expired'
+           ELSE 'unknown' END
+         FROM sessions s JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
+         JOIN users u ON u.id = s.user_id
+         WHERE s.refresh_hash = ?1 AND s.device_id = ?2",
+    )
+    .bind(&hash)
+    .bind(&device_id)
+    .bind(now)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    if let Some(reason) = known {
+        return Err(match reason.as_str() {
+            "blocked" => AuthFailure::AccountBlocked,
+            "device_revoked" => AuthFailure::DeviceRevoked,
+            "revoked" => AuthFailure::SessionRevoked,
+            "expired" => AuthFailure::ReauthRequired,
+            _ => AuthFailure::Expired,
+        });
     }
 
     let receipt: Receipt = sqlx::query_as(

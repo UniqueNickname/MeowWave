@@ -13,10 +13,18 @@ use uuid::Uuid;
 
 pub mod auth;
 mod catalog;
+mod collection;
+pub mod config;
 mod database;
+mod imports;
 mod playlists;
+mod rate_limit;
+mod recommendations;
+pub mod restore;
+mod scheduler;
 mod sync;
 pub use database::{open_database, sqlite_options};
+pub use scheduler::run_snapshot_jobs;
 pub use sync::run_taste_refresh;
 
 pub fn health_router(database: SqlitePool) -> Router {

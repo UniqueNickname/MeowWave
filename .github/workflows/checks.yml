@@ -2,8 +2,13 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/roadmap-continuation]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -12,12 +17,22 @@ env:
   RUST_VERSION: '1.100.1'
 
 jobs:
+  file-length:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-file-length.py
+
   server:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,7 +43,7 @@ jobs:
       - run: cargo +${{ env.RUST_VERSION }} clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +${{ env.RUST_VERSION }} run --locked --bin sqlite-probe -- target/ci.sqlite
 
-  client:
+  api-contract:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -38,23 +53,124 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '24'
-          package-manager-cache: false
-      - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
       - working-directory: packages/api-client
         run: npm ci
       - working-directory: packages/api-client
-        run: npm run check
+        run: npm run generate
+      - working-directory: packages/api-client
+        run: git diff --exit-code -- schema.d.ts
+
+  client-lint:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
       - working-directory: apps/client
         run: npm ci
       - working-directory: apps/client
-        run: npm run lint
+        run: npm run lint:code
+      - if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run lint:styles
+
+  client-types:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - working-directory: apps/client
+        run: npm ci
+      - working-directory: apps/client
+        run: npm run typecheck
+
+  client-tests:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - working-directory: apps/client
+        run: npm ci
       - working-directory: apps/client
         run: npm test
+
+  client-rust:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - working-directory: apps/client
+        run: npm ci
+      - working-directory: apps/client
+        run: npm run build
+      - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
       - working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: cargo +${{ env.RUST_VERSION }} test --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
+      - if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
+
+  client-tauri-build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - run: rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt,clippy
+      - working-directory: apps/client
+        run: npm ci
       - working-directory: apps/client
         env:
           RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
         run: npm run tauri -- build --debug --no-bundle -- --locked
-      - working-directory: apps/client
-        run: cargo +${{ env.RUST_VERSION }} test --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
+

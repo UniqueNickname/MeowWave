@@ -4,7 +4,7 @@ import type {AccountDevice} from '../../../shared/platform';
 import { Laptop, Smartphone } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {  readAccountDevices, revokeAccountDevice } from '../../../shared/platform'
+import { readAccountDevices, requiresProfileRefresh, revokeAccountDevice } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 const emit = defineEmits<{ expired: [] }>()
@@ -32,7 +32,7 @@ async function loadDevices() {
     cursor.value = page.next_cursor
     currentId.value = page.current_device_id
   } catch (error) {
-    if (error === 'AUTH_SESSION_EXPIRED') emit('expired')
+    if (requiresProfileRefresh(error)) emit('expired')
     else loadFailed.value = true
   } finally {
     loading.value = false
@@ -47,7 +47,7 @@ async function revokeDevice(id: string) {
     await revokeAccountDevice(id)
     revoked.value.add(id)
   } catch (error) {
-    if (error === 'AUTH_SESSION_EXPIRED') emit('expired')
+    if (requiresProfileRefresh(error)) emit('expired')
     else revokeError.value = error === 'DEVICE_NOT_FOUND' ? 'deviceNotFound' : 'deviceRevokeFailed'
   } finally {
     revoking.value = undefined

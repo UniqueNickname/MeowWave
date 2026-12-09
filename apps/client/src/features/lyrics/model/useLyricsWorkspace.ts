@@ -1,0 +1,178 @@
+/**
+ * Lyrics workspace composable (docs/LYRICS.md, ADR-13).
+ *
+ * Subscribes to the playback position, selects the current line, auto-scrolls
+ * to it, seeks by click within the known duration, and pauses auto-scroll
+ * during manual scrolling with a return when the manual scroll settles.
+ * Plain/LRC/empty/error states are handled; offline reads only permitted
+ * cached text (ADR-13, docs/LYRICS.md).
+ */
+
+import type { MaybeRefOrGetter, Ref } from 'vue'
+import type {
+  LyricsErrorCode,
+  LyricsFormat,
+  LyricsLine,
+  LyricsPositionSubscription,
+  LyricsQuery,
+  LyricsText,
+} from './types'
+import { computed, ref, toValue, watch } from 'vue'
+import { resolveLyrics } from './api'
+
+/**
+ * Select the current line: the last marker ≤ effective position, adjusted by
+ * the signed user offset (docs/LYRICS.md). A positive offset pushes the
+ * effective position forward; a negative offset pulls it back. For plain
+ * text there are no timestamps, so the current line is the first line.
+ */
+export function selectCurrentLine(
+  text: LyricsText | null,
+  position_ms: number,
+  user_offset_ms: number,
+): LyricsLine | null {
+  if (!text) return null
+  const effective = position_ms + user_offset_ms - text.offset_ms
+  if (text.format === 'plain') {
+    // Plain text has no timestamps; the current line is the first line.
+    return text.lines[0] ?? null
+  }
+  // Last marker ≤ effective position; equal timestamps keep original order.
+  let candidate: LyricsLine | null = null
+  for (const line of text.lines) {
+    if (line.timestamp_ms != null && line.timestamp_ms <= effective) {
+      candidate = line
+    }
+  }
+  return candidate
+}
+
+/**
+ * Clamp a seek position to the known duration (docs/LYRICS.md: seek by line
+ * positions the playback and is clipped by duration). Returns the clamped
+ * position; when duration is unknown, the position is returned as-is.
+ */
+export function clampSeek(position_ms: number, duration_ms?: number): number {
+  if (duration_ms === undefined) return Math.max(0, position_ms)
+  return Math.max(0, Math.min(position_ms, duration_ms))
+}
+
+export function useLyricsWorkspace(
+  query: MaybeRefOrGetter<LyricsQuery>,
+  position: Ref<LyricsPositionSubscription>,
+) {
+  const text = ref<LyricsText | null>(null)
+  const error = ref<LyricsErrorCode | null>(null)
+  const loading = ref(false)
+  const attempt = ref(0)
+  const offlineCached = ref(false)
+  const autoScrollPaused = ref(false)
+  const manualScrollOffset = ref(0)
+
+  // A new track or retry invalidates any older in-flight response. Compare
+  // metadata rather than object identity: playback snapshots arrive often.
+  watch([() => JSON.stringify(toValue(query)), attempt], async (_, __, onCleanup) => {
+    let obsolete = false
+    onCleanup(() => { obsolete = true })
+    const requested = toValue(query)
+    text.value = null
+    error.value = null
+    offlineCached.value = false
+    resumeAutoScroll()
+    loading.value = true
+    try {
+      const response = await resolveLyrics(requested)
+      if (obsolete) return
+      text.value = response.text
+      error.value = response.error
+      offlineCached.value = response.cached === true
+    } catch {
+      if (!obsolete) error.value = 'LYRICS_UNAVAILABLE'
+    } finally {
+      if (!obsolete) loading.value = false
+    }
+  }, { immediate: true })
+
+  function retry() {
+    attempt.value++
+  }
+
+  const currentLine = computed<LyricsLine | null>(() => {
+    // The current line follows the playback position with the user offset.
+    // Manual scrolling pauses auto-scroll but does not change the selected
+    // line; the line is still computed from the playback position.
+    return selectCurrentLine(
+      text.value,
+      position.value.position_ms,
+      position.value.user_offset_ms,
+    )
+  })
+
+  const format = computed<LyricsFormat | null>(() => text.value?.format ?? null)
+
+  const seekSupported = computed(() => {
+    // Seek is supported when the text has timestamps (LRC) and a known
+    // duration is available (docs/LYRICS.md).
+    return text.value?.format === 'lrc' && position.value.duration_ms !== undefined && position.value.can_seek !== false
+  })
+
+  /**
+   * Seek by click: position the playback at the clicked line's timestamp,
+   * clamped to the known duration (docs/LYRICS.md). Returns the clamped
+   * position. Plain text has no timestamps, so seek is not supported.
+   */
+  function seekByLine(line: LyricsLine): number {
+    const timestamp = line.timestamp_ms
+    if (timestamp == null) return position.value.position_ms
+    return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - position.value.user_offset_ms, position.value.duration_ms)
+  }
+
+  /**
+   * Auto-scroll: the scroll target tracks the current line. When manual
+   * scrolling is active, the target is held (auto-scroll paused); when the
+   * manual scroll settles, the target resumes tracking the current line
+   * (docs/LYRICS.md: ручная прокрутка временно останавливает автоскролл).
+   */
+  const autoScrollTarget = computed<number>(() => {
+    if (autoScrollPaused.value) return manualScrollOffset.value
+    const line = currentLine.value
+    return line?.timestamp_ms ?? 0
+  })
+
+  /**
+   * Pause auto-scroll: hold the scroll target at the current manual offset
+   * (docs/LYRICS.md). The current line is still computed from the playback
+   * position, but the scroll target stops tracking it.
+   */
+  function pauseAutoScroll(offset: number) {
+    manualScrollOffset.value = offset
+    autoScrollPaused.value = true
+  }
+
+  /**
+   * Resume auto-scroll: the scroll target resumes tracking the current line
+   * (docs/LYRICS.md: при возврате автоскролл resumes).
+   */
+  function resumeAutoScroll() {
+    autoScrollPaused.value = false
+    manualScrollOffset.value = 0
+  }
+
+  return {
+    text,
+    error,
+    loading,
+    retry,
+    offlineCached,
+    autoScrollPaused,
+    currentLine,
+    format,
+    seekSupported,
+    autoScrollTarget,
+    seekByLine,
+    pauseAutoScroll,
+    resumeAutoScroll,
+  }
+}
+
+export type LyricsWorkspace = ReturnType<typeof useLyricsWorkspace>

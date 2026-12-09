@@ -39,6 +39,7 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
         .route("/v1/me/availability", get(availability::list))
         .route("/v1/me/listening/history", get(listening::list_history))
         .route("/v1/me/listening/stats", get(listening::list_stats))
+        .route("/v1/me/listening/recent", get(listening::list_recent))
         .route("/v1/me/taste/profile", get(taste::get_profile))
         .route("/v1/sync/snapshots", post(snapshots::create))
         .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))

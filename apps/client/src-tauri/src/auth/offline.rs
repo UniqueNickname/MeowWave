@@ -1,5 +1,3 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
@@ -41,20 +39,15 @@ impl OfflineAccess {
         self.grant.take().is_some()
     }
 
-    pub(super) fn allows_now(&self, account: Uuid, device: Uuid) -> bool {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .is_ok_and(|now| self.allows(account, device, now.as_secs()))
-    }
-
-    fn allows(&self, account: Uuid, device: Uuid, now: u64) -> bool {
+    /// ADR-16: `exp` is a technical expiration of the grant token, not the
+    /// term of offline access.  An active account's grant remains valid
+    /// indefinitely regardless of `exp` elapsed time; only the pinned-key
+    /// signature, account, device, and structural TTL check gate access.
+    pub(super) fn allows(&self, account: Uuid, device: Uuid) -> bool {
         self.grant
             .as_deref()
             .and_then(|grant| Grant::parse(grant))
-            .is_some_and(|grant| {
-                (grant.claims.iat..grant.claims.exp).contains(&now)
-                    && grant.verify(&self.key, account, device)
-            })
+            .is_some_and(|grant| grant.verify(&self.key, account, device))
     }
 }
 
@@ -120,7 +113,7 @@ impl<'a> Grant<'a> {
                 .claims
                 .exp
                 .checked_sub(self.claims.iat)
-                .is_some_and(|ttl| ttl <= MAX_LIFETIME)
+                .is_some_and(|ttl| (1..=MAX_LIFETIME).contains(&ttl))
             && VerifyingKey::from_bytes(pinned).is_ok_and(|key| {
                 key.verify_strict(self.message.as_bytes(), &self.signature)
                     .is_ok()

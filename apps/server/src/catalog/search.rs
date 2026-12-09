@@ -17,7 +17,10 @@ use uuid::Uuid;
 
 use crate::auth::{local_peer, open_sealed, require_active, seal, AuthFailure};
 
-use super::{search_key, Artist, Catalog, RecordingRow, Track, SELECT_TRACK};
+use super::{
+    releases::{Release, ReleaseRow, SELECT_RELEASE},
+    search_key, Artist, Catalog, RecordingRow, Track, SELECT_TRACK,
+};
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,6 +62,7 @@ struct Hit {
 enum SearchItem {
     Artist { artist: Artist },
     Recording { recording: Track },
+    Release { release: Release },
 }
 
 #[derive(Serialize)]
@@ -189,6 +193,11 @@ async fn load_items(
         .filter(|hit| hit.kind == "artist")
         .map(|hit| hit.entity_id.as_str())
         .collect();
+    let release_ids: Vec<&str> = hits
+        .iter()
+        .filter(|hit| hit.kind == "release")
+        .map(|hit| hit.entity_id.as_str())
+        .collect();
     let mut recordings = HashMap::new();
     if !recording_ids.is_empty() {
         let mut select = QueryBuilder::new(SELECT_TRACK);
@@ -214,7 +223,7 @@ async fn load_items(
              FROM artists a WHERE a.id IN (SELECT value FROM json_each(?))",
         )
         .bind(serde_json::json!(artist_ids).to_string())
-        .fetch_all(database)
+        .fetch_all(&mut *database)
         .await?;
         for (id, name, country, aliases) in rows {
             artists.insert(
@@ -229,18 +238,41 @@ async fn load_items(
             );
         }
     }
+    let mut releases = HashMap::new();
+    if !release_ids.is_empty() {
+        let mut select = QueryBuilder::new(SELECT_RELEASE);
+        select
+            .push(" WHERE r.id IN (SELECT value FROM json_each(")
+            .push_bind(serde_json::json!(release_ids).to_string())
+            .push("))");
+        for row in select
+            .build_query_as::<ReleaseRow>()
+            .fetch_all(&mut *database)
+            .await?
+        {
+            let release = Release::try_from(row)?;
+            releases.insert(release.id.to_string(), release);
+        }
+    }
     hits.iter()
-        .map(|hit| {
-            if hit.kind == "recording" {
+        .map(|hit| match hit.kind.as_str() {
+            "recording" => {
                 let recording = recordings
                     .remove(&hit.entity_id)
                     .ok_or(AuthFailure::Unavailable)?;
                 Ok(SearchItem::Recording { recording })
-            } else {
+            }
+            "artist" => {
                 let artist = artists
                     .remove(&hit.entity_id)
                     .ok_or(AuthFailure::Unavailable)?;
                 Ok(SearchItem::Artist { artist })
+            }
+            _ => {
+                let release = releases
+                    .remove(&hit.entity_id)
+                    .ok_or(AuthFailure::Unavailable)?;
+                Ok(SearchItem::Release { release })
             }
         })
         .collect()

@@ -3,6 +3,7 @@ use tauri::Manager;
 
 mod audio;
 mod auth;
+mod lyrics;
 
 #[derive(Serialize)]
 struct RuntimeInfo {
@@ -45,6 +46,7 @@ pub fn run() {
     builder
         .setup(|app| {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
+            app.manage(lyrics::service::LyricsService::new()?);
             #[cfg(windows)]
             app.manage(audio::AudioService::new()?);
             Ok(())
@@ -57,6 +59,7 @@ pub fn run() {
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
             auth::catalog::catalog_page,
+            auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
             auth::likes::like_conflicts,
             auth::likes::resolve_like,
@@ -77,6 +80,8 @@ pub fn run() {
             auth::playlists::outbox::resolve_playlist_rename,
             audio::audio_open,
             audio::audio_control,
+            lyrics::commands::lyrics_resolve,
+            lyrics::commands::lyrics_offline_cache,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");

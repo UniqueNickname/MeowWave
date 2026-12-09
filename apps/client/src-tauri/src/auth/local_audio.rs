@@ -49,8 +49,10 @@ impl<'a> LocalAudioProfile<'a> {
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         Ok(bytes.map(|bytes| {
             bytes
-                .chunks_exact(2)
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
                 .collect()
         }))
     }
@@ -207,7 +209,10 @@ mod tests {
             let mut reopened = LocalAudioProfile::open(&restarted, Some(&previous_path))
                 .await
                 .unwrap();
-            assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
+            assert_eq!(
+                reopened.linked(recording).await.unwrap(),
+                Some(path.clone())
+            );
             assert_eq!(reopened.linked(Uuid::new_v4()).await.unwrap(), None);
             let reports: Vec<(String, i64, String)> = sqlx::query_as(
                 "SELECT entity_id, base_version, payload FROM outbox WHERE kind = 'availability' ORDER BY local_seq",
@@ -237,11 +242,16 @@ mod tests {
             let mut other = LocalAudioProfile::open(&restarted, None).await.unwrap();
             assert_eq!(other.linked(recording).await.unwrap(), None);
             drop(other);
+            // ADR-16: an expired grant does not end the local session.
+            // The grant remains valid regardless of `exp` elapsed time.
             *restarted.session.lock().await = Some(session(owner, now - 60, now - 1));
-            assert!(matches!(
-                LocalAudioProfile::open(&restarted, None).await,
-                Err(AudioError::AudioProfileUnavailable)
-            ));
+            // The expired grant still allows access; the profile opens.
+            let mut expired_profile = LocalAudioProfile::open(&restarted, None).await.unwrap();
+            assert_eq!(
+                expired_profile.linked(recording).await.unwrap(),
+                Some(path.clone())
+            );
+            drop(expired_profile);
             assert_eq!(std::fs::read(file).unwrap(), b"fixture");
         });
     }

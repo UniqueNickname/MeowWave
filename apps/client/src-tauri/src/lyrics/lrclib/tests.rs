@@ -1,0 +1,96 @@
+use super::*;
+use serde_json::{json, Value};
+
+fn query() -> LyricsQuery {
+    LyricsQuery {
+        title: "Song".into(),
+        artist: "Artist".into(),
+        album: Some("Album".into()),
+        duration_ms: Some(180_000),
+        external_id: None,
+        version_kind: Some("original".into()),
+    }
+}
+
+fn fixture(id: u64, title: &str, duration: f64, synced: Option<&str>) -> Value {
+    json!({
+        "id": id, "trackName": title, "artistName": "Artist", "albumName": "Album",
+        "duration": duration, "instrumental": false, "plainLyrics": "First line",
+        "syncedLyrics": synced
+    })
+}
+
+#[test]
+fn search_decodes_array_and_rejects_wrong_metadata() {
+    let adapter = LrclibAdapter::new(true);
+    let response = json!([
+        fixture(1, "Song (live)", 180.0, Some("[00:01.00]Wrong")),
+        fixture(2, "Song", 190.0, Some("[00:01.00]Wrong length")),
+        fixture(3, "Song", 180.0, Some("[00:01.500]Correct"))
+    ]);
+    let result = adapter
+        .decode(&query(), response.to_string().as_bytes())
+        .unwrap();
+    assert_eq!(result.text.format, LyricsFormat::Lrc);
+    assert_eq!(result.text.lines[0].timestamp_ms, Some(1500));
+    assert_eq!(result.text.lines[0].text, "Correct");
+}
+
+#[test]
+fn external_id_requires_same_id_and_metadata_and_falls_back_to_plain() {
+    let adapter = LrclibAdapter::new(true);
+    let mut query = query();
+    query.external_id = Some("3".into());
+    let url = adapter.request_url(&query).unwrap();
+    assert_eq!(url.as_str(), "https://lrclib.net/api/get/3");
+    let body = fixture(3, "Song", 180.0, Some("not a marker")).to_string();
+    let result = adapter.decode(&query, body.as_bytes()).unwrap();
+    assert_eq!(result.text.format, LyricsFormat::Plain);
+    assert_eq!(result.text.lines[0].text, "First line");
+    assert!(adapter
+        .decode(
+            &query,
+            fixture(4, "Song", 180.0, None).to_string().as_bytes()
+        )
+        .is_err());
+}
+
+#[test]
+fn ambiguous_tracks_and_invalid_requests_are_not_accepted() {
+    let adapter = LrclibAdapter::new(true);
+    let body = json!([
+        fixture(1, "Song", 180.0, Some("[00:01.00]A")),
+        fixture(2, "Song", 180.0, Some("[00:01.00]B"))
+    ]);
+    assert!(adapter
+        .decode(&query(), body.to_string().as_bytes())
+        .is_err());
+    assert!(adapter.decode(&query(), b"[]").is_err());
+    assert!(adapter.decode(&query(), b"bad json").is_err());
+    let mut wrong = query();
+    wrong.version_kind = Some("live".into());
+    assert!(adapter.request_url(&wrong).is_err());
+    wrong.external_id = Some("../other".into());
+    assert!(adapter.request_url(&wrong).is_err());
+}
+
+#[test]
+fn disabled_gate_precedes_request_construction() {
+    let adapter = LrclibAdapter::new(false);
+    assert_eq!(
+        adapter.request_url(&query()),
+        Err(LyricsError::LyricsProviderDisabled)
+    );
+    let enabled = LrclibAdapter::new(true);
+    let url = enabled.request_url(&query()).unwrap();
+    assert_eq!(url.host_str(), Some("lrclib.net"));
+    assert_eq!(url.path(), "/api/search");
+    assert_eq!(
+        url.query_pairs().into_owned().collect::<Vec<_>>(),
+        vec![
+            ("track_name".into(), "Song".into()),
+            ("artist_name".into(), "Artist".into()),
+            ("album_name".into(), "Album".into())
+        ]
+    );
+}

@@ -3,12 +3,12 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type {Account, CatalogFilter, CatalogTrack, Playlist} from '../../../shared/platform';
 import type { WorkspaceSection } from '../model/section'
-import { House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
+import { House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { usePlaylists } from '../../../features/manage-playlists'
-import {    insertPlaylistTrack,  readPlaylistItems } from '../../../shared/platform'
+import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -115,11 +115,16 @@ async function addToPlaylist() {
       }
     } else {
       addError.value = 'playlistAddError'
-      if (reason === 'AUTH_SESSION_EXPIRED') void session.loadProfile()
+      if (requiresProfileRefresh(reason)) void session.loadProfile()
     }
   } finally {
     adding.value = false
   }
+}
+
+function openQueuedRecording(recordingId: string) {
+  const recording = queueItems.value.find(item => item.recording.id === recordingId)?.recording
+  if (recording) void player.value?.openRecording(recording)
 }
 
 function enqueue(track: CatalogTrack) {
@@ -218,6 +223,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           <ListMusic :size="19" aria-hidden="true" />
         </UiButton>
         <UiButton
+          v-if="account.status === 'active'"
+          id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
+          @click="$emit('navigate', 'import')"
+        >
+          <Upload :size="19" aria-hidden="true" /> {{ t('importCollection') }}
+        </UiButton>
+        <UiButton
           id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
           @click="$emit('navigate', 'settings')"
         >
@@ -238,9 +250,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">
         <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
+          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
+      <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
+        {{ t('authReauthRequired') }}
+        <UiButton variant="ghost" @click="emit('navigate', 'account')">
+          {{ t('authAccount') }}
+        </UiButton>
+      </p>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
@@ -296,7 +314,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :audio-busy="player?.busy"
       @move="queue.move"
       @remove="queue.remove"
-      @open-recording="player?.openRecording($event)"
+      @open-recording="openQueuedRecording"
     />
     <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
   </div>
@@ -397,6 +415,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   margin: 0;
 
   @include type.text-heading(workspace-title);
+}
+
+.reauth-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-inline: var(--space-md);
 }
 
 .page-content {

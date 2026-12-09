@@ -115,13 +115,7 @@ impl Session {
             }
             result => result,
         };
-        if matches!(
-            result,
-            Err(AuthError::AuthSessionExpired | AuthError::AuthForbidden)
-        ) {
-            self.revoke_offline(&state.data_root)?;
-        }
-        result
+        self.handle_auth_result(&state.data_root, result)
     }
 }
 
@@ -162,6 +156,11 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
             AuthError::AuthInvalidCredentials
         }
         (StatusCode::UNAUTHORIZED, Some("AUTH_SESSION_EXPIRED")) => AuthError::AuthSessionExpired,
+        (StatusCode::UNAUTHORIZED, Some("AUTH_REAUTH_REQUIRED")) => AuthError::AuthReauthRequired,
+        (StatusCode::UNAUTHORIZED, Some("ACCOUNT_BLOCKED")) => AuthError::AccountBlocked,
+        (StatusCode::UNAUTHORIZED, Some("DEVICE_REVOKED")) => AuthError::DeviceRevoked,
+        (StatusCode::UNAUTHORIZED, Some("AUTH_SESSION_REVOKED")) => AuthError::AuthSessionRevoked,
+        (StatusCode::UNAUTHORIZED, Some("ACCOUNT_DELETED")) => AuthError::AccountDeleted,
         (StatusCode::FORBIDDEN, _) => AuthError::AuthForbidden,
         (StatusCode::NOT_FOUND, Some("DEVICE_NOT_FOUND")) => AuthError::DeviceNotFound,
         (StatusCode::NOT_FOUND, Some("PLAYLIST_NOT_FOUND")) => AuthError::PlaylistNotFound,
