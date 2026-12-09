@@ -101,12 +101,14 @@ pub(super) async fn reconcile_likes(
             true,
         )
         .await?;
-        sqlx::query("UPDATE provider_observations SET like_op=NULL WHERE device_id=? AND like_op=?")
-            .bind(device.to_string())
-            .bind(operation)
-            .execute(&mut *tx)
-            .await
-            .map_err(storage_error)?;
+        sqlx::query(
+            "UPDATE provider_observations SET like_op=NULL WHERE device_id=? AND like_op=?",
+        )
+        .bind(device.to_string())
+        .bind(operation)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?;
     }
     tx.commit().await.map_err(storage_error)
 }

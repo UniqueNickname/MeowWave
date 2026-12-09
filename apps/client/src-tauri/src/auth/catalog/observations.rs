@@ -226,8 +226,16 @@ mod tests {
                 )
                 .await
                 .unwrap();
-                let event_id = if owner == device { event } else { Uuid::new_v4() };
-                let attempt_id = if owner == device { attempt } else { Uuid::new_v4() };
+                let event_id = if owner == device {
+                    event
+                } else {
+                    Uuid::new_v4()
+                };
+                let attempt_id = if owner == device {
+                    attempt
+                } else {
+                    Uuid::new_v4()
+                };
                 sqlx::query(
                     "INSERT INTO pending_source_events
                      (event_id,attempt_id,device_id,provider,external_key,seq,payload,wall_at)
