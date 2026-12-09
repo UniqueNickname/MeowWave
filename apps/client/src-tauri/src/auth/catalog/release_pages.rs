@@ -44,9 +44,8 @@ pub(super) async fn with_cache(
                     .fetch_optional(&mut db)
                     .await
                     .map_err(|_| AuthError::SyncStorageUnavailable)?;
-            let mut page: CatalogPage<CatalogEntry> =
-                serde_json::from_str(&payload.ok_or(error)?)
-                    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+            let mut page: CatalogPage<CatalogEntry> = serde_json::from_str(&payload.ok_or(error)?)
+                .map_err(|_| AuthError::SyncStorageUnavailable)?;
             page.cached = true;
             Ok(page)
         }

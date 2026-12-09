@@ -35,7 +35,10 @@ fn free_bytes(path: &Path) -> Option<u64> {
 
 async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result<(), AudioError> {
     let device = device.to_string();
-    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+    let mut tx = db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(storage_error)?;
     sqlx::query("INSERT OR IGNORE INTO auto_download_policy (device_id) VALUES (?)")
         .bind(&device)
         .execute(&mut *tx)
@@ -80,9 +83,11 @@ impl LocalAudioProfile<'_> {
             return Ok(false);
         };
         Ok(used.saturating_add(MAX_ASSET_BYTES) <= budget
-            && self.path.parent().and_then(free_bytes).is_some_and(|free| {
-                free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64
-            }))
+            && self
+                .path
+                .parent()
+                .and_then(free_bytes)
+                .is_some_and(|free| free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64))
     }
 }
 
@@ -188,7 +193,11 @@ mod tests {
             .unwrap();
             for (kind, id, payload) in [
                 ("recording", canonical, serde_json::json!({})),
-                ("recording_redirect", old, serde_json::json!({"recording_id":canonical})),
+                (
+                    "recording_redirect",
+                    old,
+                    serde_json::json!({"recording_id":canonical}),
+                ),
                 ("like", old, serde_json::json!({"active":true})),
             ] {
                 sqlx::query("INSERT INTO cached_entities VALUES (?,?,1,?)")
@@ -204,23 +213,25 @@ mod tests {
             let mut db = open_database(&path).await.unwrap();
             reconcile(&mut db, device).await.unwrap();
             reconcile(&mut db, other).await.unwrap();
-            let rows: Vec<(String, String)> = sqlx::query_as(
-                "SELECT device_id, recording_id FROM auto_download_intents",
-            )
-            .fetch_all(&mut db)
-            .await
-            .unwrap();
+            let rows: Vec<(String, String)> =
+                sqlx::query_as("SELECT device_id, recording_id FROM auto_download_intents")
+                    .fetch_all(&mut db)
+                    .await
+                    .unwrap();
             assert_eq!(rows.len(), 2);
             assert!(rows.iter().all(|row| row.1 == canonical.to_string()));
-            sqlx::query("UPDATE cached_entities SET payload = '{\"active\":false}' WHERE kind = 'like'")
-                .execute(&mut db)
-                .await
-                .unwrap();
+            sqlx::query(
+                "UPDATE cached_entities SET payload = '{\"active\":false}' WHERE kind = 'like'",
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
             reconcile(&mut db, device).await.unwrap();
-            let remaining: Vec<String> = sqlx::query_scalar("SELECT device_id FROM auto_download_intents")
-                .fetch_all(&mut db)
-                .await
-                .unwrap();
+            let remaining: Vec<String> =
+                sqlx::query_scalar("SELECT device_id FROM auto_download_intents")
+                    .fetch_all(&mut db)
+                    .await
+                    .unwrap();
             assert_eq!(remaining, [other.to_string()]);
         });
     }

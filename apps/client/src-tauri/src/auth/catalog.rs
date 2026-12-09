@@ -47,8 +47,12 @@ macro_rules! ranked_likes {
 pub(crate) enum CatalogView {
     Recent,
     Liked,
-    Artist { id: Uuid },
-    Release { id: Uuid },
+    Artist {
+        id: Uuid,
+    },
+    Release {
+        id: Uuid,
+    },
     Search {
         query: String,
         filter: Option<CatalogFilter>,
@@ -191,7 +195,10 @@ async fn read_page(
     {
         return cached_recordings(state, session, None, false).await;
     }
-    let mut page = if matches!(view, CatalogView::Artist { .. } | CatalogView::Release { .. }) {
+    let mut page = if matches!(
+        view,
+        CatalogView::Artist { .. } | CatalogView::Release { .. }
+    ) {
         release_pages::with_cache(state, session, &url, result).await?
     } else {
         result?
