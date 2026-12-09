@@ -250,6 +250,10 @@ async fn unverified_embeddings_do_not_influence_recommendations() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{batch}");
     let items = batch["items"].as_array().unwrap();
-    assert!(items.iter().any(|item| item["recording_id"] == REC_FRESH_ONE));
-    assert!(items.iter().all(|item| item["scoring_source"]["kind"] == "tags"));
+    assert!(items
+        .iter()
+        .any(|item| item["recording_id"] == REC_FRESH_ONE));
+    assert!(items
+        .iter()
+        .all(|item| item["scoring_source"]["kind"] == "tags"));
 }
