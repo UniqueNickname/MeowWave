@@ -62,7 +62,10 @@ macro_rules! track_select {
 }
 
 pub(crate) const SELECT_TRACK: &str = track_select!("");
-pub(crate) const SELECT_PLACED_TRACK: &str = track_select!("rt.disc, rt.position, ");
+pub(crate) const SELECT_PLACED_TRACK: &str = track_select!(
+    "rt.disc, rt.position, (SELECT m.number FROM release_track_metadata m
+      WHERE (m.release_id,m.disc,m.position)=(rt.release_id,rt.disc,rt.position)) AS track_number, "
+);
 
 /// Тело PUT .../embedding — до 2048 float; стандартный лимит каталога (48 KiB) слишком мал.
 const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
@@ -241,6 +244,12 @@ pub(crate) struct Track {
     added_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     explicit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disc: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    track_number: Option<String>,
 }
 
 impl TryFrom<RecordingRow> for Track {
@@ -255,6 +264,9 @@ impl TryFrom<RecordingRow> for Track {
             version_kind: row.version_kind,
             added_at: iso_time(row.added_at)?,
             explicit: row.explicit,
+            disc: None,
+            position: None,
+            track_number: None,
         })
     }
 }

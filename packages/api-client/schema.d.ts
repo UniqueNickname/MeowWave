@@ -1768,6 +1768,9 @@ export interface components {
             /** Format: date-time */
             added_at: string;
             explicit?: boolean;
+            disc?: number;
+            position?: number;
+            track_number?: string;
         };
         Release: {
             /** Format: uuid */

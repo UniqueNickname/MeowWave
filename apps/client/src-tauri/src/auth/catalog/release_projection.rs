@@ -57,17 +57,18 @@ pub(super) async fn read(
          )
          ORDER BY json_extract(payload, '$.release.title'), entity_id LIMIT ?2 OFFSET ?3"
     } else {
-        "WITH RECURSIVE placements(disc, position, id) AS (
+        "WITH RECURSIVE placements(disc, position, id, number) AS (
            SELECT json_extract(t.value,'$.disc'), json_extract(t.value,'$.position'),
-                  json_extract(t.value,'$.recording_id')
+                  json_extract(t.value,'$.recording_id'), json_extract(t.value,'$.number')
            FROM cached_entities r, json_each(r.payload, '$.tracks') t
            WHERE r.kind='release' AND r.entity_id=?1
            UNION
-           SELECT p.disc,p.position,json_extract(c.payload,'$.recording_id')
+           SELECT p.disc,p.position,json_extract(c.payload,'$.recording_id'),p.number
            FROM placements p JOIN cached_entities c
              ON c.kind='recording_redirect' AND c.entity_id=p.id
          )
-         SELECT c.payload FROM placements p JOIN cached_entities c
+         SELECT json_set(c.payload,'$.disc',p.disc,'$.position',p.position,'$.track_number',p.number)
+         FROM placements p JOIN cached_entities c
            ON c.kind='recording' AND c.entity_id=p.id
          ORDER BY p.disc,p.position LIMIT ?2 OFFSET ?3"
     };

@@ -149,6 +149,8 @@ async fn artist_releases_and_release_recordings_walk_keyset_pages() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids(&page["items"]), [RECORDING_ONE]);
+    assert_eq!(page["items"][0]["disc"], 1);
+    assert_eq!(page["items"][0]["position"], 1);
     let cursor = page["next_cursor"].as_str().unwrap();
     let (status, page) = protected(
         &router,

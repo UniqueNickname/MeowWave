@@ -2,7 +2,7 @@ import type { components } from '@meowwave/api-client'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
-export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind'> & {
+export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind' | 'disc' | 'position' | 'track_number'> & {
   artists: Artist[]
   like?: { active: boolean; pending: boolean; conflict: boolean }
 }
@@ -14,7 +14,7 @@ type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
-  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string } }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string } }
 
 interface CatalogPage {
   items: CatalogEntry[]

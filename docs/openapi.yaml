@@ -3074,6 +3074,12 @@
           "format": "date-time"
         "explicit":
           "type": "boolean"
+        "disc":
+          "type": "integer"
+        "position":
+          "type": "integer"
+        "track_number":
+          "type": "string"
       "required": ["id","title","artists","version_kind","added_at"]
     "Release":
       "type": "object"

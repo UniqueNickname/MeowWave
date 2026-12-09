@@ -85,6 +85,12 @@ pub(crate) struct Recording {
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u64>,
     version_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disc: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    track_number: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     like: Option<LikeStatus>,
 }
@@ -98,6 +104,8 @@ pub(crate) struct Release {
     group_id: Option<Uuid>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release_date: Option<String>,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow)]

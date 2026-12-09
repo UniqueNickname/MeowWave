@@ -148,6 +148,7 @@ struct ReleasePage {
 struct PlacementRow {
     disc: i64,
     position: i64,
+    track_number: Option<String>,
     #[sqlx(flatten)]
     recording: RecordingRow,
 }
@@ -346,7 +347,13 @@ pub(super) async fn list_release_recordings(
         .ok_or(AuthFailure::Unavailable);
     let items = rows
         .into_iter()
-        .map(|row| Track::try_from(row.recording))
+        .map(|row| {
+            let mut track = Track::try_from(row.recording)?;
+            track.disc = Some(row.disc);
+            track.position = Some(row.position);
+            track.track_number = row.track_number;
+            Ok(track)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let next_cursor = if has_more {
         Some(encode_cursor(&catalog, tail?, &context)?)
