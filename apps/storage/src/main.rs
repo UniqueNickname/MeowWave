@@ -20,7 +20,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         };
         storage.stage(kind, Path::new(source), digest).await?;
     }
-    println!("Storage node {}: local inventory checked", storage.node_id());
+    println!(
+        "Storage node {}: local inventory checked",
+        storage.node_id()
+    );
     storage.close().await;
     Ok(())
 }

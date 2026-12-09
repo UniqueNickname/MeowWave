@@ -41,12 +41,12 @@ async fn upgrades_storage_registry_without_losing_catalog() {
     .await
     .is_err());
 
-    assert!(sqlx::query(
-        "UPDATE storage_jobs SET status = 'running' WHERE id = 'intent'",
-    )
-    .execute(&database)
-    .await
-    .is_err());
+    assert!(
+        sqlx::query("UPDATE storage_jobs SET status = 'running' WHERE id = 'intent'",)
+            .execute(&database)
+            .await
+            .is_err()
+    );
 
     sqlx::query(
         "INSERT INTO storage_nodes (id, credential_hash, endpoint, generation, last_heartbeat)
@@ -71,11 +71,10 @@ async fn upgrades_storage_registry_without_losing_catalog() {
     database.close().await;
 
     let database = open_database(&path).await.unwrap();
-    let object: (String, i64) =
-        sqlx::query_as("SELECT status, generation FROM storage_objects")
-            .fetch_one(&database)
-            .await
-            .unwrap();
+    let object: (String, i64) = sqlx::query_as("SELECT status, generation FROM storage_objects")
+        .fetch_one(&database)
+        .await
+        .unwrap();
     assert_eq!(object, ("ready".to_owned(), 1));
     let title: String = sqlx::query_scalar("SELECT title FROM recordings WHERE id = 'track'")
         .fetch_one(&database)

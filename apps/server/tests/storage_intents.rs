@@ -30,10 +30,11 @@ async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publicati
     .unwrap();
     previous.close().await.unwrap();
     let database = open_database(&path).await.unwrap();
-    let initial: Vec<String> = sqlx::query_scalar("SELECT recording_id FROM storage_recording_intents")
-        .fetch_all(&database)
-        .await
-        .unwrap();
+    let initial: Vec<String> =
+        sqlx::query_scalar("SELECT recording_id FROM storage_recording_intents")
+            .fetch_all(&database)
+            .await
+            .unwrap();
     assert_eq!(initial, ["liked"]);
 
     sqlx::raw_sql(
