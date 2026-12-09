@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { Account } from '../../../shared/platform'
 import { onMounted, ref } from 'vue'
-import { connectAccount, isNativeApp, logoutAccount, readAccount } from '../../../shared/platform'
+import { connectAccount, isNativeApp, isSessionInvalidated, logoutAccount, readAccount } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 
 const lastServer = 'meowwave.server-url'
@@ -9,6 +9,10 @@ const errors: Record<string, keyof Messages> = {
   INVALID_SERVER_URL: 'authInvalidUrl',
   VALIDATION_FAILED: 'authValidation',
   AUTH_SESSION_EXPIRED: 'authExpired',
+  AUTH_REAUTH_REQUIRED: 'authReauthRequired',
+  ACCOUNT_BLOCKED: 'authAccountBlocked',
+  DEVICE_REVOKED: 'authDeviceRevoked',
+  AUTH_SESSION_REVOKED: 'authSessionRevoked',
   AUTH_FORBIDDEN: 'authForbidden',
   ACCOUNT_DELETED: 'authAccountDeleted',
   AUTH_USERNAME_TAKEN: 'authUsernameTaken',
@@ -48,8 +52,8 @@ export function useAccountSession() {
     try {
       account.value = await readAccount()
     } catch (error) {
-      if (error === 'ACCOUNT_DELETED' || error === 'AUTH_SESSION_EXPIRED') account.value = null
-      profileFailed.value = error !== 'SAVED_SESSION_UNREADABLE' && error !== 'ACCOUNT_DELETED' && error !== 'AUTH_SESSION_EXPIRED'
+      if (isSessionInvalidated(error) || error === 'SAVED_SESSION_UNREADABLE') account.value = null
+      profileFailed.value = !isSessionInvalidated(error) && error !== 'SAVED_SESSION_UNREADABLE'
       showError(error)
     } finally {
       busy.value = false
@@ -84,6 +88,7 @@ export function useAccountSession() {
       await logoutAccount()
       account.value = null
     } catch (error) {
+      if (isSessionInvalidated(error)) account.value = null
       showError(error)
     } finally {
       busy.value = false

@@ -272,6 +272,10 @@ impl AuthClient {
                 Ok(None)
             };
         };
+        if session.refresh.is_empty() {
+            *current = None;
+            return Err(AuthError::AuthSessionExpired);
+        }
         match session.profile(&self.http, &self.data_root).await {
             Ok(user) => {
                 self.network_reauth_required.store(false, Ordering::Relaxed);
@@ -343,6 +347,8 @@ impl Session {
         if let Some(offline) = self.offline.as_mut() {
             offline.revoke();
         }
+        self.access.clear();
+        self.refresh.clear();
         vault::invalidate(data_root)
     }
 

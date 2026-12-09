@@ -8,7 +8,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
 import { usePlaylists } from '../../../features/manage-playlists'
-import {    insertPlaylistTrack,  readPlaylistItems } from '../../../shared/platform'
+import { insertPlaylistTrack,  readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -115,7 +115,7 @@ async function addToPlaylist() {
       }
     } else {
       addError.value = 'playlistAddError'
-      if (reason === 'AUTH_SESSION_EXPIRED') void session.loadProfile()
+      if (requiresProfileRefresh(reason)) void session.loadProfile()
     }
   } finally {
     adding.value = false
@@ -253,6 +253,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : 'home') }}
         </h1>
       </header>
+      <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
+        {{ t('authReauthRequired') }}
+        <UiButton variant="ghost" @click="emit('navigate', 'account')">{{ t('authAccount') }}</UiButton>
+      </p>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
@@ -409,6 +413,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   margin: 0;
 
   @include type.text-heading(workspace-title);
+}
+
+.reauth-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-inline: var(--space-md);
 }
 
 .page-content {

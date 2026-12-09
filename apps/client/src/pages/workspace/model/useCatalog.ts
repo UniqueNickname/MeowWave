@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogTrack, CatalogView } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
-import { readCatalogPage, setLiked } from '../../../shared/platform'
+import { readCatalogPage, setLiked, requiresProfileRefresh } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
   const view = ref<CatalogView>({ kind: 'recent' })
@@ -51,7 +51,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (request !== generation) return
       if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {
         show(view.value)
-      } else if (reason === 'AUTH_SESSION_EXPIRED') {
+      } else if (requiresProfileRefresh(reason)) {
         error.value = 'authExpired'
         onExpired()
       } else {
@@ -100,7 +100,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       }
     } catch (reason) {
       if (request !== generation) return
-      if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
+      if (requiresProfileRefresh(reason)) onExpired()
       if (reason === 'OUTBOX_CONFLICT') track.like.conflict = true
       likeError.value = reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'
       return

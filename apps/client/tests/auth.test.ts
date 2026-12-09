@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, unmountApp } from './support/authHarness'
+import { android, enter, mount, mountApp, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -40,6 +40,19 @@ describe('account screen', () => {
     )
     expect(mount.querySelector('#auth-username')).not.toBeNull()
     expect(mount.querySelector('form')).not.toBeNull()
+  })
+
+  it('retains offline access when network reauthentication is required', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    unmountApp()
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_profile') return { ...user, network_reauth_required: true }
+      return fallback(command, args)
+    })
+    mountApp()
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-query')).not.toBeNull())
+    expect(mount.querySelector('[role=status]')?.textContent).toContain('offline')
+    expect(mount.querySelector('#auth-username')).toBeNull()
   })
 
   it('shows a localized error and clears the password on a failed registration', async () => {

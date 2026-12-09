@@ -1,5 +1,5 @@
 import { onMounted, onScopeDispose, watch } from 'vue'
-import { updateLibrarySnapshot } from '../../../shared/platform'
+import { requiresProfileRefresh, updateLibrarySnapshot } from '../../../shared/platform'
 
 const retryable = new Set(['SERVER_UNREACHABLE', 'SERVICE_UNAVAILABLE', 'RATE_LIMIT_EXCEEDED'])
 const maxBackoff = 60_000
@@ -27,6 +27,7 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
   let retryAfter = 0
   let lastError: unknown
   let accessDenied = false
+  let reauthRequired = false
 
   function cancelTimer() {
     clearTimeout(timer)
@@ -59,6 +60,7 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
       attempts = 0
       retryAfter = 0
       accessDenied = false
+      reauthRequired = false
       onPublished()
     }).catch((error: unknown) => {
       if (current === generation) {
@@ -72,8 +74,9 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
           schedule(Math.max(backoff, delay))
         } else {
           attempts = 0
-          accessDenied = code === 'AUTH_SESSION_EXPIRED' || code === 'AUTH_FORBIDDEN'
-          if (code === 'AUTH_SESSION_EXPIRED') onExpired()
+          reauthRequired = code === 'AUTH_REAUTH_REQUIRED'
+          accessDenied = requiresProfileRefresh(code) || code === 'AUTH_FORBIDDEN'
+          if (requiresProfileRefresh(code)) onExpired()
         }
       }
       throw error
@@ -85,7 +88,9 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
   }
 
   function wake() {
-    if (profile() && navigator.onLine && !accessDenied) void update().catch(() => {})
+    if (!profile() || !navigator.onLine) return
+    if (reauthRequired) onExpired()
+    else if (!accessDenied) void update().catch(() => {})
   }
 
   function onVisibilityChange() {
@@ -99,6 +104,7 @@ export function useLibrarySync(profile: () => string | null, onExpired: () => vo
     attempts = 0
     retryAfter = 0
     accessDenied = false
+    reauthRequired = false
   }, { flush: 'sync' })
 
   onMounted(() => {

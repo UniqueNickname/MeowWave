@@ -1,6 +1,6 @@
 import type {Playlist} from '../../../shared/platform';
 import { onScopeDispose, ref, watch } from 'vue'
-import { createPlaylist, deletePlaylist, readPlaylists } from '../../../shared/platform'
+import { createPlaylist, deletePlaylist, readPlaylists, requiresProfileRefresh } from '../../../shared/platform'
 
 export function usePlaylists(enabled: () => boolean, onExpired: () => void, updateLibrary: () => Promise<void>) {
   const items = ref<Playlist[]>([])
@@ -37,7 +37,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
         cursor.value = null
       }
       loadFailed.value = true
-      if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
+      if (requiresProfileRefresh(reason)) onExpired()
     } finally {
       if (request === generation && reading === listRequest) loading.value = false
     }
@@ -71,7 +71,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     } catch (reason) {
       if (request !== generation) return false
       createFailed.value = true
-      if (reason === 'AUTH_SESSION_EXPIRED') onExpired()
+      if (requiresProfileRefresh(reason)) onExpired()
       return false
     } finally {
       if (request === generation) creating.value = false

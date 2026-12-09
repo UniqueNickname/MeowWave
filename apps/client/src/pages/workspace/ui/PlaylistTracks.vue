@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem } from '../../../shared/platform'
+import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
 
 const props = defineProps<{
@@ -72,7 +72,7 @@ async function load(reset = false, minItems = 0) {
   } catch (reason) {
     if (disposed) return
     error.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistLoadError'
-    if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+    if (requiresProfileRefresh(reason)) emit('expired')
   } finally {
     loading.value = false
   }
@@ -116,7 +116,7 @@ async function rename() {
   } catch (reason) {
     if (disposed) return
     editError.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistRenameError'
-    if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+    if (requiresProfileRefresh(reason)) emit('expired')
   } finally {
     editing.value = false
   }
@@ -159,7 +159,7 @@ async function removePlaylist() {
       await load(true, items.value.length)
     } else {
       editError.value = 'playlistDeleteError'
-      if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+      if (requiresProfileRefresh(reason)) emit('expired')
     }
   } finally {
     editing.value = false
@@ -206,7 +206,7 @@ async function edit(itemId: string, anchor?: string | null) {
       await load(true, items.value.length)
     } else {
       editError.value = removing ? 'playlistRemoveError' : 'playlistMoveError'
-      if (reason === 'AUTH_SESSION_EXPIRED') emit('expired')
+      if (requiresProfileRefresh(reason)) emit('expired')
     }
   } finally {
     editing.value = false
