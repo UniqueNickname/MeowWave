@@ -73,7 +73,7 @@ struct Job {
 }
 
 enum JobRequest {
-    Audio(Request),
+    Audio(Box<Request>),
     BeginPick,
     LoadedPath,
 }
@@ -119,7 +119,7 @@ impl AudioService {
                         engine.sample();
                         let result = match request {
                             JobRequest::Audio(request) => {
-                                engine.handle(request).map(Reply::Snapshot)
+                                engine.handle(*request).map(Reply::Snapshot)
                             }
                             JobRequest::BeginPick => Ok(Reply::Generation(engine.generation)),
                             JobRequest::LoadedPath => Ok(Reply::LoadedPath(engine.loaded_path())),
@@ -148,7 +148,7 @@ impl AudioService {
     }
 
     async fn request(&self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
-        match self.call(JobRequest::Audio(request)).await? {
+        match self.call(JobRequest::Audio(Box::new(request))).await? {
             Reply::Snapshot(snapshot) => Ok(snapshot),
             Reply::Generation(_) | Reply::LoadedPath(_) => Err(AudioError::AudioUnavailable),
         }
