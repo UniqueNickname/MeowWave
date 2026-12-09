@@ -38,8 +38,8 @@ use super::{
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
-    storage_admin, storage_complete, storage_inventory, storage_nodes, storage_queue, storage_queue_admin,
-    storage_read, valid_password, User,
+    storage_admin, storage_complete, storage_inventory, storage_nodes, storage_queue,
+    storage_queue_admin, storage_read, valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
 
