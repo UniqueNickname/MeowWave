@@ -194,14 +194,16 @@ async fn poll(
         .await?
         .ok_or(AuthFailure::SyncConflict)?;
         if row.1.is_none() {
-            for table in ["storage_audio_objects", "storage_artwork_objects"] {
-                let query = format!("DELETE FROM {table} WHERE node_id = ? AND object_key = ?");
-                sqlx::query(&query)
-                    .bind(&node)
-                    .bind(&row.0)
-                    .execute(&mut *tx)
-                    .await?;
-            }
+            sqlx::query("DELETE FROM storage_audio_objects WHERE node_id = ? AND object_key = ?")
+                .bind(&node)
+                .bind(&row.0)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM storage_artwork_objects WHERE node_id = ? AND object_key = ?")
+                .bind(&node)
+                .bind(&row.0)
+                .execute(&mut *tx)
+                .await?;
             sqlx::query(
                 "UPDATE storage_objects SET status = 'missing', verified_at = ?, generation = ?
                  WHERE node_id = ? AND object_key = ?",

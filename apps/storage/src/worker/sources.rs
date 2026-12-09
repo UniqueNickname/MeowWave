@@ -241,7 +241,8 @@ impl Catalog {
         external_key: Option<String>,
         release_id: Option<String>,
     ) -> Result<Option<Entry>> {
-        let endpoint = approved_url(&self.resolve_url).ok_or("invalid catalogue endpoint")?;
+        let mut endpoint = approved_url(&self.resolve_url).ok_or("invalid catalogue endpoint")?;
+        endpoint.query_pairs_mut().extend_pairs(query.iter().copied());
         let client = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
@@ -250,7 +251,6 @@ impl Catalog {
             .build()?;
         let response = client
             .get(endpoint.clone())
-            .query(query)
             .send()
             .await
             .map_err(|_| "source catalogue unavailable")?;
