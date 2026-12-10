@@ -6,7 +6,7 @@ import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
-import { UiButton, UiField, UiIconButton, UiTrackRow } from '../../../shared/ui'
+import { UiButton, UiField, UiIconButton, UiSelect, UiTrackRow } from '../../../shared/ui'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
@@ -26,6 +26,13 @@ const selected = ref<ExternalTrack>()
 const title = ref('')
 const artist = ref('')
 const version = ref('unknown')
+const versions = computed(() => [
+  { value: 'unknown', label: t('musicVersionUnknown') },
+  { value: 'original', label: t('musicVersionOriginal') },
+  { value: 'live', label: t('catalogVersionLive') },
+  { value: 'remix', label: t('catalogVersionRemix') },
+  { value: 'acoustic', label: t('catalogVersionAcoustic') },
+])
 const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
@@ -307,23 +314,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
         <UiField id="external-title" v-model="title" :label="t('musicTrackTitle')" :max-length="300" :disabled="publishing" required />
         <UiField id="external-artist" v-model="artist" :label="t('catalogArtist')" :max-length="128" :disabled="publishing" required />
         <label for="external-version">{{ t('musicVersion') }}</label>
-        <select id="external-version" v-model="version" :disabled="publishing">
-          <option value="unknown">
-            {{ t('musicVersionUnknown') }}
-          </option>
-          <option value="original">
-            {{ t('musicVersionOriginal') }}
-          </option>
-          <option value="live">
-            {{ t('catalogVersionLive') }}
-          </option>
-          <option value="remix">
-            {{ t('catalogVersionRemix') }}
-          </option>
-          <option value="acoustic">
-            {{ t('catalogVersionAcoustic') }}
-          </option>
-        </select>
+        <UiSelect id="external-version" v-model="version" :label="t('musicVersion')" :options="versions" :disabled="publishing" />
         <UiButton type="submit" :disabled="publishing || !title.trim() || !artist.trim()">
           {{ t('musicPublish') }}
         </UiButton>

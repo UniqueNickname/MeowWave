@@ -19,10 +19,10 @@ function position() {
   const gap = 4
   const below = Math.max(0, window.innerHeight - anchor.bottom - gap * 2)
   const above = Math.max(0, anchor.top - gap * 2)
-  const desired = Math.min(320, popup.value?.scrollHeight || 320)
+  const desired = Math.min(320, (popup.value?.scrollHeight || 318) + 2)
   const flip = below < desired && above > below
   const height = Math.min(desired, flip ? above : below)
-  const width = Math.min(anchor.width, window.innerWidth - gap * 2)
+  const width = Math.max(0, Math.min(anchor.width, window.innerWidth - gap * 2))
   style.value = {
     top: `${flip ? anchor.top - gap - height : anchor.bottom + gap}px`,
     left: `${Math.max(gap, Math.min(anchor.left, window.innerWidth - width - gap))}px`,
@@ -110,7 +110,7 @@ function keyboard(event: KeyboardEvent) {
 }
 
 watch(() => props.disabled, disabled => { if (disabled) close() })
-onBeforeUnmount(detach)
+onBeforeUnmount(close)
 </script>
 
 <template>
@@ -129,7 +129,7 @@ onBeforeUnmount(detach)
         <div
           v-for="(option, index) in options" :id="`${listId}-${index}`" :key="option.value" role="option"
           :aria-selected="option.value === model" :aria-disabled="option.disabled || undefined"
-          :data-active="active === index" :class="$style.option"
+          :data-value="option.value" :data-active="active === index" :class="$style.option"
           @mousedown.prevent @click="choose(index)"
         >
           <span>{{ option.label }}</span>
@@ -215,6 +215,10 @@ onBeforeUnmount(detach)
 
 .option:hover, .option[data-active='true'] {
   background: var(--color-hover);
+}
+
+.option[data-active='true'] {
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 
 .option[aria-disabled='true'] {

@@ -2,13 +2,15 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ExternalTrack } from '../../../shared/platform'
 import { FolderPlus } from '@lucide/vue'
-import { ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiSelect } from '../../../shared/ui'
 
 const props = defineProps<{ track: ExternalTrack; playlists: { id: string; title: string }[] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const selectId = useId()
+const options = computed(() => props.playlists.map(item => ({ value: item.id, label: item.title })))
 const choosing = ref(false)
 const playlist = ref('')
 const busy = ref(false)
@@ -44,9 +46,7 @@ async function add() {
       <FolderPlus :size="18" aria-hidden="true" />
     </UiButton>
     <form v-if="choosing" :class="$style.form" @submit.prevent="add">
-      <select v-model="playlist" :aria-label="t('playlistAddTrack', { title: track.title })" :disabled="busy">
-        <option v-for="item in playlists" :key="item.id" :value="item.id">{{ item.title }}</option>
-      </select>
+      <UiSelect :id="selectId" v-model="playlist" :label="t('playlistAddTrack', { title: track.title })" :options="options" :disabled="busy" />
       <UiButton type="submit" :disabled="busy || !playlist">{{ t('playlistAdd') }}</UiButton>
     </form>
     <small v-if="status" role="status">{{ t(status) }}</small>
@@ -59,13 +59,7 @@ async function add() {
   gap: var(--space-xs);
 }
 
-.form select {
-  max-inline-size: 12rem;
-  min-block-size: var(--control-size);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-  font: inherit;
+.form {
+  max-inline-size: 15rem;
 }
 </style>

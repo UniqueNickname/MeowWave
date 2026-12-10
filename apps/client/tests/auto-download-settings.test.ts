@@ -1,0 +1,45 @@
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { enter, mount, signIn, submit } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+describe('local download settings', () => {
+  it('shows accounted bytes, saves only policy, and preserves unchanged byte limits', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let policy = { enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return { ...policy, used_bytes: 1250000000, storage_directory: 'D:/Music/managed-audio' }
+      if (command === 'set_auto_download_policy') {
+        policy = (args as { policy: typeof policy }).policy
+        return policy
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-enabled')).not.toBeNull())
+    const button = mount.querySelector<HTMLButtonElement>('#save-auto-download')!
+    const toggle = mount.querySelector<HTMLButtonElement>('#auto-download-enabled')!
+    expect(button.textContent?.trim()).toBe('Save settings')
+    expect(button.disabled).toBe(true)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(mount.textContent).toContain('1.25 of 5.37 GB')
+    expect(mount.textContent).toContain('D:/Music/managed-audio')
+    toggle.click()
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    submit('#auto-download-heading ~ form')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
+      policy: { enabled: false, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
+    }))
+    await vi.waitFor(() => expect(button.disabled).toBe(true))
+    enter('#auto-download-budget', '10')
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    submit('#auto-download-heading ~ form')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
+      policy: { enabled: false, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
+    }))
+  })
+})
