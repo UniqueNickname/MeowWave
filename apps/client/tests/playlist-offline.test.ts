@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { enter, mount, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -153,6 +153,7 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()
@@ -187,6 +188,7 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()

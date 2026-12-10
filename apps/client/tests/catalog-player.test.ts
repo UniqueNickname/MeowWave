@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, recording, signIn, submit, unmountApp, user } from './support/authHarness'
+import { android, enter, mount, mountApp, openTrackMenu, recording, signIn, submit, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -77,6 +77,7 @@ describe('catalog and playback', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to queue"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()
@@ -172,7 +173,7 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', {
       provider: 'youtube', externalKeys: [known.external_id, unknown.external_id, secondSource.external_id],
     })
-    expect(mount.querySelectorAll('main [aria-label="Add Moonlit Signal to queue"]')).toHaveLength(1)
+    expect(mount.querySelectorAll('main [aria-label="More actions for Moonlit Signal"]')).toHaveLength(1)
     expect(mount.querySelector('#external-search')?.textContent).not.toContain(known.title)
     expect(mount.querySelector('#external-search [aria-label="Add Moonlit Signal to catalog"]')).not.toBeNull()
     enter('#catalog-query', 'different')
@@ -249,6 +250,7 @@ describe('catalog and playback', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const selector = 'main [aria-label="Sources for Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(selector)!.click()
@@ -280,6 +282,7 @@ describe('catalog and playback', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const selector = 'main [aria-label="Sources for Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(selector)!.click()
@@ -315,6 +318,7 @@ describe('catalog and playback', () => {
     expect(details.textContent).toContain('File available')
     expect(details.textContent).toContain('File removed')
     expect(Array.from(details.querySelectorAll('time'), (time) => time.dateTime)).toEqual(reports.map((report) => report.updated_at))
+    await openTrackMenu('Moonlit Signal')
     mount.querySelector<HTMLButtonElement>('[aria-label="Add Moonlit Signal to queue"]')!.click()
     await nextTick()
     expect(mount.querySelector('#playback-panel')?.textContent).toContain('Moonlit Signal')
@@ -437,10 +441,12 @@ describe('catalog and playback', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
+    await openTrackMenu('Moonlit Signal')
     const first = '[aria-label="Add Moonlit Signal to queue"]'
     const second = '[aria-label="Add Moon at Dawn to queue"]'
     await vi.waitFor(() => expect(mount.querySelector(first)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(first)!.click()
+    await openTrackMenu('Moon at Dawn')
     mount.querySelector<HTMLButtonElement>(second)!.click()
     await nextTick()
     mount.querySelector<HTMLButtonElement>('[aria-label="Move Moon at Dawn up"]')!.click()

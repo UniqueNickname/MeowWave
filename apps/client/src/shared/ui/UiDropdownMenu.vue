@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import { Ellipsis } from '@lucide/vue'
+import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
+
+interface Action {
+  id: string
+  label: string
+  disabled?: boolean
+}
+
+defineProps<{ label: string; actions: Action[] }>()
+const emit = defineEmits<{ select: [id: string] }>()
+const id = useId()
+const trigger = ref<HTMLButtonElement>()
+const menu = ref<HTMLElement>()
+const open = ref(false)
+const top = ref(0)
+const left = ref(0)
+
+function enabledItems() {
+  return [...(menu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+}
+
+function position() {
+  if (!trigger.value || !menu.value) return
+  const anchor = trigger.value.getBoundingClientRect()
+  const width = menu.value.offsetWidth
+  const height = menu.value.offsetHeight
+  const below = anchor.bottom + 4
+  const above = anchor.top - height - 4
+  top.value = Math.max(4, Math.min(below + height > window.innerHeight && above >= 4 ? above : below, window.innerHeight - height - 4))
+  left.value = Math.max(4, Math.min(anchor.right - width, window.innerWidth - width - 4))
+}
+
+function outside(event: PointerEvent) {
+  const target = event.target
+  if (target instanceof Node && !trigger.value?.contains(target) && !menu.value?.contains(target)) close(false)
+}
+
+function detach() {
+  document.removeEventListener('pointerdown', outside)
+  window.removeEventListener('resize', position)
+  document.removeEventListener('scroll', position, true)
+}
+
+function close(restore = true) {
+  open.value = false
+  detach()
+  if (restore) trigger.value?.focus()
+}
+
+async function show() {
+  if (open.value) {
+    close()
+    return
+  }
+  open.value = true
+  await nextTick()
+  if (!open.value) return
+  position()
+  document.addEventListener('pointerdown', outside)
+  window.addEventListener('resize', position)
+  document.addEventListener('scroll', position, true)
+  enabledItems()[0]?.focus()
+}
+
+function keyboard(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    close()
+    return
+  }
+  if (event.key === 'Tab') {
+    close(false)
+    return
+  }
+  const items = enabledItems()
+  if (!items.length) return
+  const index = items.indexOf(document.activeElement as HTMLButtonElement)
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+  } else if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault()
+    items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
+  }
+}
+
+function select(action: Action) {
+  if (action.disabled) return
+  close()
+  emit('select', action.id)
+}
+
+onBeforeUnmount(detach)
+</script>
+
+<template>
+  <div :class="$style.dropdown">
+    <button
+      ref="trigger" type="button" :class="$style.trigger"
+      :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
+      @click="show" @keydown.down.prevent="show"
+    >
+      <Ellipsis :size="20" aria-hidden="true" />
+    </button>
+    <div
+      v-if="open" :id="id" ref="menu" :class="$style.menu" role="menu" :aria-label="label"
+      :style="{ top: `${top}px`, left: `${left}px` }" @keydown="keyboard"
+    >
+      <button
+        v-for="action in actions" :key="action.id" type="button" role="menuitem"
+        :disabled="action.disabled" :aria-label="action.label" @click="select(action)"
+      >
+        {{ action.label }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<style module lang="scss">
+.dropdown {
+  display: inline-flex;
+  flex: none;
+}
+
+.trigger {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-size-compact, 2.25rem);
+  block-size: var(--control-size-compact, 2.25rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.trigger:hover, .trigger[aria-expanded='true'] {
+  background: var(--color-hover);
+  color: var(--color-accent);
+}
+
+.menu {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  min-inline-size: min(12rem, calc(100vw - 0.5rem));
+  max-inline-size: min(24rem, calc(100vw - 0.5rem));
+  max-block-size: calc(100dvh - 0.5rem);
+  overflow: auto;
+  padding: var(--space-xs);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-elevated);
+  box-shadow: var(--panel-shadow);
+}
+
+.menu button {
+  min-block-size: 2.5rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu button:hover:enabled, .menu button:focus-visible {
+  background: var(--color-hover);
+}
+
+.menu button:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .trigger {
+    inline-size: var(--control-size);
+    block-size: var(--control-size);
+  }
+}
+</style>

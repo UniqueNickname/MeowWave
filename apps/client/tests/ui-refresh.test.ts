@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { mount, recording, signIn } from './support/authHarness'
+import { mount, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -68,6 +68,7 @@ describe('refreshed workspace', () => {
     })
     await signIn()
     for (const title of [recording.recording.title, second.recording.title]) {
+      await openTrackMenu(title)
       const add = `main [aria-label="Add ${title} to queue"]`
       await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
       mount.querySelector<HTMLButtonElement>(add)!.click()

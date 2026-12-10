@@ -234,7 +234,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
           >
             <template #actions>
               <UiIconButton
-                :label="t('trackLike', { title: track.title })"
+                compact :label="t('trackLike', { title: track.title })"
                 :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
                 :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
                 :class="$style.like" @click="requestAction(track, 'like')"
@@ -242,14 +242,14 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                 <Heart :size="18" aria-hidden="true" />
               </UiIconButton>
               <UiIconButton
-                :label="t('downloadSave')"
+                compact :label="t('downloadSave')"
                 :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
                 @click="requestAction(track, 'download')"
               >
                 <Download :size="18" aria-hidden="true" />
               </UiIconButton>
               <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
-              <UiIconButton :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
             </template>

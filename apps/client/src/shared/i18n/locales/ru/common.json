@@ -71,6 +71,7 @@
   "deviceReportTimeUnknown": "Время отчёта неизвестно",
   "audioPlay": "Воспроизвести",
   "trackPlay": "Воспроизвести «{title}»",
+  "trackActions": "Действия для «{title}»",
   "trackDownload": "Скачать «{title}»",
   "audioPause": "Пауза",
   "audioPrevious": "Предыдущий трек",

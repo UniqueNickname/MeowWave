@@ -5,12 +5,13 @@ withDefaults(defineProps<{
   disabled?: boolean
   busy?: boolean
   variant?: 'ghost' | 'primary'
+  compact?: boolean
 }>(), { pressed: undefined, variant: 'ghost' })
 </script>
 
 <template>
   <button
-    type="button" :class="[$style.button, $style[variant]]"
+    type="button" :class="[$style.button, $style[variant], { [$style.compact]: compact }]"
     :aria-label="label" :title="label" :aria-pressed="pressed"
     :aria-busy="busy || undefined" :disabled="disabled || busy"
   >
@@ -51,5 +52,16 @@ withDefaults(defineProps<{
 
 .button.primary:hover:enabled {
   filter: brightness(1.06);
+}
+.button.compact {
+  inline-size: var(--control-size-compact, 2.25rem);
+  block-size: var(--control-size-compact, 2.25rem);
+}
+
+@media (pointer: coarse) {
+  .button.compact {
+    inline-size: var(--control-size);
+    block-size: var(--control-size);
+  }
 }
 </style>
