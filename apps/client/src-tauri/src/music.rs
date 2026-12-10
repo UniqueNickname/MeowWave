@@ -171,15 +171,43 @@ pub(crate) async fn search_music(
     auth: State<'_, AuthClient>,
     provider: MusicSearchProvider,
     query: String,
+    background: Option<bool>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
         return Err(MusicError::InvalidQuery);
     }
-    let _search = discovery
-        .search
-        .try_lock()
-        .map_err(|_| MusicError::DiscoveryBusy)?;
+    let background = background.unwrap_or(false);
+    if background
+        && !matches!(
+            provider,
+            MusicSearchProvider::Hitmoz | MusicSearchProvider::HitmosFm
+        )
+    {
+        return Err(MusicError::InvalidQuery);
+    }
+    // A speculative direct HTTP request must not occupy the foreground search
+    // mutex. Keep the existing provider rate limit and bounded direct lane.
+    let _direct = if background {
+        Some(
+            discovery
+                .direct_probes
+                .try_acquire()
+                .map_err(|_| MusicError::DiscoveryBusy)?,
+        )
+    } else {
+        None
+    };
+    let _search = if background {
+        None
+    } else {
+        Some(
+            discovery
+                .search
+                .try_lock()
+                .map_err(|_| MusicError::DiscoveryBusy)?,
+        )
+    };
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;

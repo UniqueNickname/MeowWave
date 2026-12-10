@@ -19,6 +19,7 @@ pub(crate) mod likes;
 #[cfg(windows)]
 pub(crate) mod local_audio;
 pub(crate) mod lyrics_profile;
+pub(crate) mod local_profile;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod storage_admin;

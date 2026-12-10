@@ -9,6 +9,7 @@ import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTra
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
+import { useDiscoveryPrefetch } from '../model/useDiscoveryPrefetch'
 
 const props = defineProps<{
   result: DiscoveryResult
@@ -25,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const busy = ref<string>()
+const discoveryRoot = ref<HTMLElement>()
 const states = ref<Record<string, 'queued' | 'error'>>({})
 const liked = ref<Set<string>>(new Set())
 let generation = 0
@@ -42,6 +44,13 @@ const tracks = computed(() => {
   if (props.destination?.scope === 'release') return props.result.tracks
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
+
+useDiscoveryPrefetch(
+  () => discoveryRoot.value,
+  () => tracks.value,
+  () => props.sourcePlayback && !props.audioBusy && !busy.value && !props.loading && !props.hideTracks,
+  () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
+)
 
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
@@ -76,7 +85,7 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
 </script>
 
 <template>
-  <section id="catalog-discovery" :class="$style.section" :aria-busy="loading">
+  <section id="catalog-discovery" ref="discoveryRoot" :class="$style.section" :aria-busy="loading">
     <UiMediaSlider
       v-if="!destination && (!filter || filter === 'artist') && result.artists.length"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
@@ -99,7 +108,7 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
     <template v-if="tracks.length">
       <h2>{{ t('catalogRecordings') }}</h2>
       <UiTrackRow
-        v-for="(track, index) in tracks" :key="`${track.id}:${index}`"
+        v-for="(track, index) in tracks" :key="`${track.id}:${index}`" :data-discovery-track="track.id"
         :title="track.title" :subtitle="[track.artist.name, track.album?.title].filter(Boolean).join(' · ')"
         :artwork="track.album?.artwork" :duration="duration(track.duration_ms)"
         :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"

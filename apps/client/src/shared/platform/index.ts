@@ -11,7 +11,7 @@ export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type Discov
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
-export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, publishExternalRecording, requestExternalAction, searchMusic } from './music'
+export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, prefetchMusic, publishExternalRecording, requestExternalAction, searchMusic } from './music'
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
 export { cancelStorageBatch, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'

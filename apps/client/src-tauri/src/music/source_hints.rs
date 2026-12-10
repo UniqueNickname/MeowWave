@@ -3,7 +3,7 @@ use serde::Deserialize;
 use sqlx::SqliteConnection;
 use tauri::State;
 
-use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
+use crate::auth::{local_profile::LocalProfile, AuthClient};
 
 use super::{ExternalTrack, MusicError};
 
@@ -121,7 +121,7 @@ pub(crate) async fn discovery_source_hint(
     candidate: CandidateKey,
 ) -> Result<Option<ExternalTrack>, MusicError> {
     let key = candidate.key()?;
-    let mut profile = LyricsProfile::open(&auth, None)
+    let mut profile = LocalProfile::open(&auth, None)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
     read(&mut profile.database, &key, now_ms()?).await
@@ -141,7 +141,7 @@ pub(crate) async fn remember_discovery_source(
     {
         return Err(MusicError::InvalidQuery);
     }
-    let mut profile = LyricsProfile::open(&auth, None)
+    let mut profile = LocalProfile::open(&auth, None)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
     store(&mut profile.database, &key, &track, now_ms()?).await

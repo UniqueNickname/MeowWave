@@ -16,6 +16,10 @@ export function searchMusic(provider: MusicSearchProvider, query: string): Promi
   return invoke('search_music', { provider, query })
 }
 
+export function prefetchMusic(provider: 'hitmoz' | 'hitmos_fm', query: string): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, background: true })
+}
+
 export function checkMusicSource(track: ExternalTrack): Promise<boolean> {
   return invoke('check_music_source', { provider: track.provider, externalId: track.external_id })
 }
