@@ -9,7 +9,11 @@ pub(super) fn retire(directory: &Path, path: &Path, asset: Uuid) -> Option<PathB
     Some(target)
 }
 
-pub(in crate::auth::local_audio) fn restore_if_needed(directory: &Path, path: &Path, asset: Uuid) {
+pub(in crate::auth::local_audio) fn restore_if_needed(
+    directory: &Path,
+    path: &Path,
+    asset: Uuid,
+) {
     let Some(parent) = path.parent() else {
         return;
     };
@@ -64,6 +68,22 @@ pub(super) async fn recover(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_assets_restore_from_the_profile_root() {
+        let directory = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let relative = "Artist/Album/1-01 - Track.mp3";
+        let path = asset_path(directory.path(), id, "mp3", Some(relative)).unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"audio").unwrap();
+        let retired = retire(directory.path(), &path, id).unwrap();
+        assert_eq!(retired, directory.path().join(format!("{id}.retired")));
+        assert!(!path.exists());
+        restore_if_needed(directory.path(), &path, id);
+        assert_eq!(fs::read(path).unwrap(), b"audio");
+        assert!(!retired.exists());
+    }
 
     #[test]
     fn an_uncommitted_retirement_can_be_restored() {

@@ -303,10 +303,9 @@ pub(crate) async fn sweep(
     Ok(())
 }
 
-async fn batch(
-    database: &mut SqliteConnection,
-    after: &str,
-) -> Result<Vec<(String, String, String, Option<String>)>, AudioError> {
+type ManagedRow = (String, String, String, Option<String>);
+
+async fn batch(database: &mut SqliteConnection, after: &str) -> Result<Vec<ManagedRow>, AudioError> {
     sqlx::query_as(
         "SELECT recording_id, asset_id, extension, relative_path FROM managed_audio
          WHERE recording_id > ? ORDER BY recording_id LIMIT 100",

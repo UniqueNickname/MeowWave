@@ -141,7 +141,12 @@ impl LocalAudioProfile<'_> {
         let id = Uuid::parse_str(&asset.asset_id)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let directory = self.managed_directory()?;
-        let path = asset_path(&directory, id, &asset.extension, asset.relative_path.as_deref())?;
+        let path = asset_path(
+            &directory,
+            id,
+            &asset.extension,
+            asset.relative_path.as_deref(),
+        )?;
         super::retention::restore_if_needed(&directory, &path, id);
         let check_path = path.clone();
         let checked = tauri::async_runtime::spawn_blocking(move || digest(&check_path))
@@ -190,7 +195,9 @@ impl LocalAudioProfile<'_> {
         let output_path = destination.clone();
         let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
             let (size, hash) = digest(&input_path)?;
-            let parent = output_path.parent().ok_or(AudioError::AudioLinkStorageUnavailable)?;
+            let parent = output_path
+                .parent()
+                .ok_or(AudioError::AudioLinkStorageUnavailable)?;
             layout::ensure_directory(parent)?;
             let mut part = tempfile::Builder::new()
                 .suffix(".part")
@@ -233,24 +240,27 @@ impl LocalAudioProfile<'_> {
             let _ = fs::remove_file(destination);
             return Err(error);
         }
-        // A replaced row may refer to a damaged or user-modified file. Do not
-        // unlink it merely because it used to be managed.
-        if let Some(old) = previous {
-            if let Ok(id) = Uuid::parse_str(&old.asset_id) {
-                if let Ok(path) = asset_path(
-                    &self.managed_directory()?,
-                    id,
-                    &old.extension,
-                    old.relative_path.as_deref(),
-                ) {
-                    if self.linked(recording).await?.is_none()
-                        && digest(&path).is_ok_and(|(size, hash)| {
-                            size == old.size_bytes && hash == old.sha256
-                        })
-                    {
-                        let _ = fs::remove_file(path);
-                    }
-                }
+        // A replaced row may refer to a damaged or user-modified file.
+        // Fail closed on any manual links; cleanup must not fail the new commit.
+        let previous_path = previous.and_then(|old| {
+            let id = Uuid::parse_str(&old.asset_id).ok()?;
+            let path = asset_path(
+                &directory,
+                id,
+                &old.extension,
+                old.relative_path.as_deref(),
+            )
+            .ok()?;
+            let (size, hash) = digest(&path).ok()?;
+            (size == old.size_bytes && hash == old.sha256).then_some(path)
+        });
+        if let Some(path) = previous_path {
+            let linked: Result<bool, _> =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM local_audio_links)")
+                    .fetch_one(&mut self.database)
+                    .await;
+            if matches!(linked, Ok(false)) {
+                let _ = fs::remove_file(path);
             }
         }
         if layout::write_cover(&destination, metadata.cover.as_deref()).is_err() {

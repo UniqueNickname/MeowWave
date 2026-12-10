@@ -64,7 +64,13 @@ fn tags(path: &Path) -> Option<Metadata> {
         .ok()?
         .join()
         .ok()?;
-    let properties = file.Properties().ok()?.GetMusicPropertiesAsync().ok()?.join().ok()?;
+    let properties = file
+        .Properties()
+        .ok()?
+        .GetMusicPropertiesAsync()
+        .ok()?
+        .join()
+        .ok()?;
     let artist = properties
         .AlbumArtist()
         .ok()
