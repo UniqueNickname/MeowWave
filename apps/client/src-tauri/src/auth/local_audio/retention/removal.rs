@@ -12,8 +12,8 @@ pub(crate) async fn remove_managed(
         .verified_managed(recording)
         .await?
         .ok_or(AudioError::FileMissing)?;
-    let id = Uuid::parse_str(&asset.asset_id)
-        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let id =
+        Uuid::parse_str(&asset.asset_id).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     if loaded_path
         .map(windows_path)
         .is_some_and(|other| canonical_key(&other).is_none() || matches_path(&path, &other))
@@ -40,14 +40,12 @@ pub(crate) async fn remove_managed(
     let retired =
         quarantine::retire(&directory, &path, id).ok_or(AudioError::AudioLinkStorageUnavailable)?;
     let result = async {
-        let deleted = sqlx::query(
-            "DELETE FROM managed_audio WHERE recording_id=? AND asset_id=?",
-        )
-        .bind(recording.to_string())
-        .bind(&asset.asset_id)
-        .execute(&mut *transaction)
-        .await
-        .map_err(storage_error)?;
+        let deleted = sqlx::query("DELETE FROM managed_audio WHERE recording_id=? AND asset_id=?")
+            .bind(recording.to_string())
+            .bind(&asset.asset_id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
         if deleted.rows_affected() != 1 {
             return Err(AudioError::AudioLinkStorageUnavailable);
         }
