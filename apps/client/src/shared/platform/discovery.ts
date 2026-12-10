@@ -1,3 +1,4 @@
+import type { ExternalTrack } from './music'
 import type { components, operations } from '@meowwave/api-client'
 import { invoke } from '@tauri-apps/api/core'
 
@@ -9,4 +10,16 @@ export type DiscoveryRequest = NonNullable<operations['discoverExternalCatalog']
 
 export function discoverCatalog(request: DiscoveryRequest): Promise<DiscoveryResult> {
   return invoke('catalog_discovery', { request })
+}
+
+function candidateKey(track: DiscoveryTrack) {
+  return { id: track.id, artist: track.artist.name, title: track.title, duration_ms: track.duration_ms }
+}
+
+export function readDiscoverySource(track: DiscoveryTrack): Promise<ExternalTrack | null> {
+  return invoke('discovery_source_hint', { candidate: candidateKey(track) })
+}
+
+export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalTrack): Promise<void> {
+  return invoke('remember_discovery_source', { candidate: candidateKey(track), track: source })
 }

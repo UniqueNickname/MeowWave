@@ -139,6 +139,8 @@ pub fn run() {
             auth::catalog::external::lookup_music_sources,
             music::search_music,
             music::check_music_source,
+            music::source_hints::discovery_source_hint,
+            music::source_hints::remember_discovery_source,
             downloads::download_start,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,

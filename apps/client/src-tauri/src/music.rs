@@ -7,6 +7,7 @@ use crate::auth::{catalog::external::profile_scope, AuthClient};
 
 mod discovery_cache;
 mod hitmos;
+pub(crate) mod source_hints;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -40,7 +41,7 @@ pub(crate) enum MusicError {
     AuthRequired,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct ExternalTrack {
     provider: MusicProvider,
     external_id: String,

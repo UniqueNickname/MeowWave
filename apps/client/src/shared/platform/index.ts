@@ -7,7 +7,7 @@ export {
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
 export { type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type MetadataCandidate, readCatalogPage, readSavedAlbum, type SavedAlbumState, searchMetadata, setSavedAlbum } from './catalog'
-export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack } from './discovery'
+export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
