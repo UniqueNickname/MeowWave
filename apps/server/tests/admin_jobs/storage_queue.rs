@@ -1,0 +1,217 @@
+use super::*;
+
+#[tokio::test]
+async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (_, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    let credential = paired["credential"].as_str().unwrap();
+    let heartbeat = json!({
+        "generation": 1, "disk_total_bytes": 10000, "disk_free_bytes": 9000
+    });
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&heartbeat),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+         VALUES ('track', 'Track', 'track', 'studio', 0, 1);
+         INSERT INTO storage_recording_intents VALUES ('track', 0);",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let path = "/v1/storage/jobs/claim";
+    let mut input = json!({"generation": 1, "policy_revision": 1, "kind": "resolve"});
+    let (status, body) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["job"].is_null());
+
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1, revision = 2")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    input["policy_revision"] = json!(2);
+    let (status, first) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = first["job"]["id"].as_str().unwrap();
+    assert_eq!(first["job"]["fence"], 1);
+    let (_, second) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert!(second["job"].is_null());
+    let mut lease = json!({"job_id": id, "generation": 1, "policy_revision": 2, "fence": 1});
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query("UPDATE storage_jobs SET lease_until = 0 WHERE id = ?")
+        .bind(id)
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, body) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert!(body["job"].is_null());
+    sqlx::query("UPDATE storage_jobs SET next_attempt_at = 0 WHERE id = ?")
+        .bind(id)
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, body) = call_key(
+        &router,
+        Method::POST,
+        path,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(body["job"]["fence"], 2);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    lease["fence"] = json!(2);
+
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 0, revision = 3")
+        .execute(&database)
+        .await
+        .unwrap();
+    lease["policy_revision"] = json!(3);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/jobs/renew",
+        Some(credential),
+        None,
+        Some(&lease),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let mut report = json!({
+        "job_id": id, "generation": 1, "fence": 1, "error_code": "NETWORK", "retryable": true
+    });
+    let report_path = "/v1/storage/jobs/fail";
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    report["fence"] = json!(2);
+    let (status, result) = call_key(
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["status"], "retry");
+    let (status, replay) = call_key(
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result, replay);
+    report["retryable"] = json!(false);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        report_path,
+        Some(credential),
+        None,
+        Some(&report),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}

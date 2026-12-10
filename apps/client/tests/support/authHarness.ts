@@ -45,6 +45,7 @@ beforeEach(async () => {
     if (command === 'auth_connect') return user
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'search_music' || command === 'lookup_music_sources') return []
+    if (command === 'check_music_source') return true
     if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'playlist_removal_conflicts') return []
     if (command === 'playlist_creation_conflicts') return []

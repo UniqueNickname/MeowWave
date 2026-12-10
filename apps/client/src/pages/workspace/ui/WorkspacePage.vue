@@ -149,6 +149,12 @@ function search() {
   emit('navigate', 'catalog')
 }
 
+function searchAlternatives(recording: CatalogTrack) {
+  const version = ['live', 'remix', 'acoustic'].includes(recording.version_kind) ? recording.version_kind : ''
+  query.value = Array.from([...recording.artists.map(artist => artist.name), recording.title, version].filter(Boolean).join(' ')).slice(0, 200).join('')
+  search()
+}
+
 function filterResults(filter?: CatalogFilter) {
   if (view.value.kind === 'search' && filter !== view.value.filter) {
     show({ kind: 'search', query: view.value.query, ...(filter ? { filter } : {}) })
@@ -339,7 +345,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-recording="openQueuedRecording"
       @sources="recording => player?.selectSource(recording)"
     />
-    <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" />
+    <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" @alternatives="searchAlternatives" />
   </div>
 </template>
 

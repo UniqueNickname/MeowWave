@@ -38,7 +38,8 @@ use super::{
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
-    valid_password, User,
+    storage_admin, storage_complete, storage_delete, storage_inventory, storage_nodes,
+    storage_queue, storage_queue_admin, storage_read, valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
 
@@ -128,6 +129,21 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .route("/v1/admin/invites", post(create_invite))
         .route("/v1/admin/status", get(admin::status))
         .route(
+            "/v1/admin/storage/pairings",
+            post(storage_nodes::create_pairing),
+        )
+        .route("/v1/admin/storage/nodes", get(storage_nodes::list))
+        .route(
+            "/v1/admin/storage/nodes/{node_id}",
+            delete(storage_nodes::revoke),
+        )
+        .route("/v1/storage/pair", post(storage_nodes::pair))
+        .route("/v1/storage/heartbeat", post(storage_nodes::heartbeat))
+        .route(
+            "/v1/admin/storage/policy",
+            get(storage_admin::get_policy).put(storage_admin::update_policy),
+        )
+        .route(
             "/v1/admin/users",
             get(admin::list_users).post(admin::create_user),
         )
@@ -176,6 +192,12 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             "/v1/admin/restore-plans/{plan_id}/commit",
             post(admin_backups::commit_restore),
         )
+        .merge(storage_queue::router())
+        .merge(storage_queue_admin::router())
+        .merge(storage_read::router())
+        .merge(storage_complete::router())
+        .merge(storage_inventory::router())
+        .merge(storage_delete::router())
         .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,

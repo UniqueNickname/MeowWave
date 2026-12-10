@@ -268,6 +268,10 @@ mod tests {
             let mut reopened = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let (_, stored) = reopened.verified_managed(recording).await.unwrap().unwrap();
             assert_eq!(std::fs::read(&stored).unwrap(), b"fixture");
+            assert_eq!(
+                stored.extension().and_then(|value| value.to_str()),
+                Some("wav")
+            );
             assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
             std::fs::write(&stored, b"damaged").unwrap();
             assert!(reopened

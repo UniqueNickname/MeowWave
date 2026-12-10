@@ -34,7 +34,7 @@ use super::{
     journal::{Journal, Meter, Target},
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
-use crate::auth::{catalog::external::resolve_source, local_audio::LocalAudioProfile, AuthClient};
+use crate::auth::{catalog::external::resolve_sources, local_audio::LocalAudioProfile, AuthClient};
 
 const TICKS_PER_MS: u64 = 10_000;
 
@@ -318,19 +318,91 @@ pub(super) async fn open_catalog_source(
                 .await;
         }
     }
-    let resolved = resolve_source(auth, recording)
+    {
+        let _picker = service
+            .picker
+            .try_lock()
+            .map_err(|_| AudioError::AudioUnavailable)?;
+        let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
+            return Err(AudioError::AudioUnavailable);
+        };
+        if let Some(shared) =
+            crate::auth::catalog::storage::fetch(auth, recording, |_| true).await?
+        {
+            let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &shared.scope)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+            let result = service
+                .request(Request::OpenExternal {
+                    audio: shared.audio,
+                    title: shared.title,
+                    generation,
+                    target: Some(Target {
+                        path: shared.scope.path.clone(),
+                        device: shared.scope.device,
+                        recording: shared.recording,
+                        source: None,
+                    }),
+                })
+                .await;
+            if matches!(&result, Ok(None))
+                || result.as_ref().is_ok_and(|snapshot| {
+                    snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.error.is_none())
+                })
+            {
+                return result;
+            }
+        }
+    }
+    let sources = resolve_sources(auth, recording)
         .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?
-        .ok_or(AudioError::ExternalSourceMissing)?;
-    open_provider_audio(
-        service,
-        auth,
-        resolved.source,
-        resolved.title,
-        resolved.scope,
-        Some(resolved.recording),
-    )
-    .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    let mut last_error = AudioError::ExternalSourceMissing;
+    for resolved in sources {
+        let provider = resolved.source.provider;
+        let key = resolved.source.external_key.clone();
+        let title = resolved.title.clone();
+        let scope = resolved.scope.clone();
+        let result = open_provider_audio(
+            service,
+            auth,
+            resolved.source,
+            resolved.title,
+            resolved.scope,
+            Some(resolved.recording),
+        )
+        .await;
+        match result {
+            Ok(Some(snapshot)) if snapshot.error.is_none() => {
+                let _ = crate::auth::catalog::observations::enqueue(
+                    auth,
+                    &scope,
+                    provider,
+                    &key,
+                    &title,
+                    snapshot.duration_ms,
+                )
+                .await;
+                return Ok(Some(snapshot));
+            }
+            Ok(Some(snapshot)) => {
+                last_error = snapshot
+                    .error
+                    .unwrap_or(AudioError::ExternalAudioUnavailable);
+            }
+            Ok(None) => return Ok(None),
+            Err(
+                error @ (AudioError::ExternalAudioUnavailable
+                | AudioError::ExternalProviderUnavailable
+                | AudioError::AudioFormatUnsupported
+                | AudioError::AudioPlaybackFailed),
+            ) => last_error = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error)
 }
 
 async fn select_file(window: WebviewWindow) -> Result<Option<Vec<u16>>, AudioError> {

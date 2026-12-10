@@ -78,14 +78,16 @@ pub(super) async fn open_provider_audio(
         external_key: source.external_key.clone(),
         title: title.clone(),
     });
-    let audio =
-        tauri::async_runtime::spawn_blocking(move || source.provider.prepare(&source.external_key))
-            .await
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?
-            .map_err(|error| match error {
-                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-                _ => AudioError::ExternalAudioUnavailable,
-            })?;
+    let title_hint = title.clone();
+    let audio = tauri::async_runtime::spawn_blocking(move || {
+        source.provider.prepare(&source.external_key, &title_hint)
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?
+    .map_err(|error| match error {
+        MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        _ => AudioError::ExternalAudioUnavailable,
+    })?;
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;

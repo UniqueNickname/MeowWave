@@ -129,3 +129,24 @@ mod enqueue;
 
 #[path = "admin_jobs/management.rs"]
 mod management;
+
+#[path = "admin_jobs/storage_policy.rs"]
+mod storage_policy;
+
+#[path = "admin_jobs/storage_nodes.rs"]
+mod storage_nodes;
+
+#[path = "admin_jobs/storage_queue.rs"]
+mod storage_queue;
+
+#[path = "admin_jobs/storage_batches.rs"]
+mod storage_batches;
+
+#[path = "admin_jobs/storage_read.rs"]
+mod storage_read;
+
+#[path = "admin_jobs/storage_completion.rs"]
+mod storage_completion;
+
+#[path = "admin_jobs/storage_delete.rs"]
+mod storage_delete;

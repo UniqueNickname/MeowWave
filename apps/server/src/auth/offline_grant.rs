@@ -70,6 +70,31 @@ impl OfflineGrant {
         }
     }
 
+    pub(super) fn storage_public_key(&self) -> String {
+        URL_SAFE_NO_PAD.encode(self.0.verifying_key().as_bytes())
+    }
+
+    pub(super) fn sign_storage(&self, payload: &[u8]) -> String {
+        let message = format!("mw-storage-v1.{}", URL_SAFE_NO_PAD.encode(payload));
+        let signature = self.0.sign(message.as_bytes());
+        format!("{message}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+    }
+
+    pub(super) fn verify_storage(&self, token: &str) -> Option<Vec<u8>> {
+        if token.len() > 4096 {
+            return None;
+        }
+        let (message, signature) = token.rsplit_once('.')?;
+        let payload = message.strip_prefix("mw-storage-v1.")?;
+        let signature =
+            ed25519_dalek::Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).ok()?).ok()?;
+        self.0
+            .verifying_key()
+            .verify_strict(message.as_bytes(), &signature)
+            .ok()?;
+        URL_SAFE_NO_PAD.decode(payload).ok()
+    }
+
     pub(super) fn issue(&self, user: &str, device_id: Uuid, now_ms: i64, active: bool) -> String {
         let header = json!({
             "alg": "Ed25519",

@@ -1,0 +1,39 @@
+use std::{env, error::Error, path::Path};
+
+use meowwave_storage::{Kind, Storage};
+use zeroize::Zeroizing;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let [command, root, budget, reserve, rest @ ..] = args.as_slice() else {
+        return Err("Usage: meowwave-storage check|run ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
+    };
+    let mut storage = Storage::open(Path::new(root), budget.parse()?, reserve.parse()?).await?;
+    match (command.as_str(), rest) {
+        ("check", []) => {
+            println!(
+                "Storage node {}: local inventory checked",
+                storage.node_id()
+            );
+        }
+        ("pair", [server]) => {
+            let token = Zeroizing::new(rpassword::prompt_password("Pairing token: ")?);
+            storage.pair(server, &token).await?;
+            println!("Storage node paired");
+        }
+        ("run", []) => storage.run_heartbeat().await?,
+        ("serve", [address]) => return storage.serve(address.parse()?).await,
+        ("stage", [kind, source, digest]) => {
+            let kind = match kind.as_str() {
+                "audio" => Kind::Audio,
+                "artwork" => Kind::Artwork,
+                _ => return Err("invalid object kind".into()),
+            };
+            storage.stage(kind, Path::new(source), digest).await?;
+        }
+        _ => return Err("invalid storage command".into()),
+    }
+    storage.close().await;
+    Ok(())
+}

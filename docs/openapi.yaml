@@ -552,7 +552,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmoz","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -2357,6 +2357,658 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/policy":
+    "get":
+      "operationId": "getStoragePolicy"
+      "summary": "Чтение политики Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "put":
+      "operationId": "updateStoragePolicy"
+      "summary": "Изменение политики Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePolicy"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/pairings":
+    "post":
+      "operationId": "createStoragePairing"
+      "summary": "Создать pairing Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePairingInput"
+      "responses":
+        "201":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePairingCreated"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/nodes":
+    "get":
+      "operationId": "listStorageNodes"
+      "summary": "Список узлов Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageNodeList"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/nodes/{node_id}":
+    "delete":
+      "operationId": "revokeStorageNode"
+      "summary": "Отозвать узел Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"node_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/pair":
+    "post":
+      "operationId": "pairStorageNode"
+      "summary": "Обмен одноразового pairing на credential"
+      "description": "Одноразовый токен привязан к node_id."
+      "security": []
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StoragePairInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePaired"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/heartbeat":
+    "post":
+      "operationId": "storageHeartbeat"
+      "summary": "Heartbeat узла Storage"
+      "description": "Отдельная credential узла и текущая generation."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageHeartbeat"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StoragePolicy"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/claim":
+    "post":
+      "operationId": "claimStorageJob"
+      "summary": "Взять задачу Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobClaim"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageClaimResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/renew":
+    "post":
+      "operationId": "renewStorageJob"
+      "summary": "Продлить аренду задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobLease"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageRenewResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/fail":
+    "post":
+      "operationId": "failStorageJob"
+      "summary": "Сообщить об ошибке задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobFailure"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageFailureResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/inventory":
+    "post":
+      "operationId": "reconcileStorageInventory"
+      "summary": "Сверить инвентарь Storage"
+      "description": "Требуются credential узла и generation; сверка известных объектов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageInventoryInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageInventoryResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/deletions":
+    "post":
+      "operationId": "pollStorageDeletions"
+      "summary": "Подтвердить удаление и получить следующее"
+      "description": "Требуются credential узла и generation; сверка известных объектов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageDeletionPoll"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageDeletionResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/complete":
+    "post":
+      "operationId": "completeStorageJob"
+      "summary": "Подтвердить готовый объект Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobCompletion"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageJobCompleted"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/describe":
+    "post":
+      "operationId": "describeStorageJob"
+      "summary": "Получить дескрипторы задачи Storage"
+      "description": "Требуются credential узла и generation; lease ограничен fence."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageJobLease"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageJobDescription"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/queue":
+    "get":
+      "operationId": "getStorageQueue"
+      "summary": "Состояние очереди Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueue"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/batches":
+    "post":
+      "operationId": "createStorageBatch"
+      "summary": "Запланировать недостающие объекты"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageBatchInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageBatchCreated"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/batches/cancel":
+    "post":
+      "operationId": "cancelStorageBatch"
+      "summary": "Отменить ручной batch"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageBatchCancel"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/jobs/retry":
+    "post":
+      "operationId": "retryStorageJob"
+      "summary": "Повторить задачу Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageRetryInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/objects/delete":
+    "post":
+      "operationId": "deleteStorageObject"
+      "summary": "Запланировать удаление общей копии"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageDeleteInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/read-ticket":
+    "post":
+      "operationId": "issueStorageReadTicket"
+      "summary": "Разрешение на прямое чтение аудио"
+      "description": "Активная пользовательская сессия; отсутствие доступной копии возвращает null."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageReadInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/artwork-ticket":
+    "post":
+      "operationId": "issueStorageArtworkTicket"
+      "summary": "Разрешение на прямое чтение обложки"
+      "description": "Активная пользовательская сессия; отсутствие доступной копии возвращает null."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageArtworkInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/read/authorize":
+    "post":
+      "operationId": "authorizeStorageRead"
+      "summary": "Проверить разрешение на чтение"
+      "description": "Credential узла; проверка подписи, scope, срока и текущих отзывов."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageReadAuthorize"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadAuthorized"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/providers":
     "get":
       "operationId": "getProviders"
@@ -2710,6 +3362,10 @@
       "type": "http"
       "scheme": "bearer"
       "description": "Opaque токен устройства. Права admin проверяются сервером."
+    "storageNodeToken":
+      "type": "http"
+      "scheme": "bearer"
+      "description": "Отдельная credential узла Storage."
   "responses":
     "Error400":
       "description": "Некорректный запрос"
@@ -3187,7 +3843,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud"]
+              "enum": ["youtube","soundcloud","hitmoz","hitmos_fm"]
             "external_key":
               "type": "string"
               "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"
@@ -4056,6 +4712,64 @@
         "version":
           "type": "integer"
       "required": ["timezone","daily_local_time","backup_local_time","version"]
+    "StoragePolicy":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "auto_fill_enabled":
+          "type": "boolean"
+        "revision":
+          "type": "integer"
+        "disk_budget_bytes":
+          "type": "integer"
+        "max_concurrent_jobs":
+          "type": "integer"
+      "required": ["auto_fill_enabled","revision","disk_budget_bytes","max_concurrent_jobs"]
+    "StoragePairingInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"}},"required":["node_id","endpoint"]}
+    "StoragePairingCreated": {"type":"object","additionalProperties":false,"properties":{"token":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["token","expires_at_ms"]}
+    "StoragePairInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"token":{"type":"string"}},"required":["node_id","token"]}
+    "StoragePaired": {"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string"},"generation":{"type":"integer"},"read_public_key":{"type":"string"}},"required":["credential","generation","read_public_key"]}
+    "StorageHeartbeat": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"disk_total_bytes":{"type":"integer"},"disk_free_bytes":{"type":"integer"}},"required":["generation","disk_total_bytes","disk_free_bytes"]}
+    "StorageNode": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"generation":{"type":"integer"},"online":{"type":"boolean"},"enabled":{"type":"boolean"},"disk_total_bytes":{"type":["integer","null"]},"disk_free_bytes":{"type":["integer","null"]}},"required":["id","endpoint","generation","online","enabled","disk_total_bytes","disk_free_bytes"]}
+    "StorageNodeList": {"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageNode"}}},"required":["items"]}
+    "StorageJobClaim": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"kind":{"type":"string","enum":["resolve","audio","artwork"]}},"required":["generation","policy_revision","kind"]}
+    "StorageJobLease": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"policy_revision":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"}},"required":["generation","policy_revision","job_id","fence"]}
+    "StorageJobFailure": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"job_id":{"type":"string"},"fence":{"type":"integer"},"error_code":{"type":"string","enum":["SOURCE_UNAVAILABLE","RIGHTS_UNVERIFIED","INVALID_MEDIA","DISK_FULL","NETWORK","CANCELLED","INTERNAL"]},"retryable":{"type":"boolean"}},"required":["generation","job_id","fence","error_code","retryable"]}
+    "StorageLeasedJob": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"kind":{"type":"string"},"quality_profile":{"type":"string"},"attempt":{"type":"integer"},"fence":{"type":"integer"},"lease_until":{"type":"integer"}},"required":["id","recording_id","release_id","kind","quality_profile","attempt","fence","lease_until"]}
+    "StorageClaimResult": {"type":"object","additionalProperties":false,"properties":{"job":{"oneOf":[{"$ref":"#/components/schemas/StorageLeasedJob"},{"type":"null"}]}},"required":["job"]}
+    "StorageRenewResult": {"type":"object","additionalProperties":false,"properties":{"lease_until":{"type":"integer"}},"required":["lease_until"]}
+    "StorageFailureResult": {"type":"object","additionalProperties":false,"properties":{"status":{"type":"string","enum":["retry","failed"]},"next_attempt_at":{"type":"integer"}},"required":["status","next_attempt_at"]}
+    "StorageInventoryObservation": {"type":"object","additionalProperties":false,"properties":{"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"status":{"type":"string","enum":["ready","missing","corrupt"]},"observed_at":{"type":["integer","null"]}},"required":["object_key","size_bytes","status","observed_at"]}
+    "StorageInventoryInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"after":{"type":["string","null"]},"observations":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventoryObservation"}}},"required":["generation","after","observations"]}
+    "StorageInventoryObject": {"type":"object","additionalProperties":false,"properties":{"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"},"verified_at":{"type":["integer","null"]}},"required":["object_key","size_bytes","audio","artwork","verified_at"]}
+    "StorageInventoryResult": {"type":"object","additionalProperties":false,"properties":{"objects":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventoryObject"}}},"required":["objects"]}
+    "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"}},"required":["id","provider","external_key"]}
+    "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["kind","recording_id","release_id","duration_ms","sources"]}
+    "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":"string"},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
+    "StorageCompletedArtwork": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["artwork"]},"mime_type":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["kind","mime_type","width","height"]}
+    "StorageJobCompletion": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"digest":{"type":"string"},"size_bytes":{"type":"integer"},"provenance":{"type":"string"},"media":{"oneOf":[{"$ref":"#/components/schemas/StorageCompletedAudio"},{"$ref":"#/components/schemas/StorageCompletedArtwork"}]}},"required":["lease","digest","size_bytes","provenance","media"]}
+    "StorageJobCompleted": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string"}},"required":["asset_id"]}
+    "StorageQueueJob": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"kind":{"type":"string"},"status":{"type":"string"},"attempt":{"type":"integer"},"next_attempt_at":{"type":"integer"},"error_code":{"type":["string","null"]},"batch_id":{"type":["string","null"]}},"required":["id","recording_id","release_id","kind","status","attempt","next_attempt_at","error_code","batch_id"]}
+    "StorageBatch": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"scope":{"type":"string"},"created_at":{"type":"integer"},"cancelled_at":{"type":["integer","null"]},"active_jobs":{"type":"integer"}},"required":["id","scope","created_at","cancelled_at","active_jobs"]}
+    "StorageQueueCounts": {"type":"object","additionalProperties":false,"properties":{"queued":{"type":"integer"},"running":{"type":"integer"},"retry":{"type":"integer"},"failed":{"type":"integer"},"completed":{"type":"integer"},"cancelled":{"type":"integer"}},"required":["queued","running","retry","failed","completed","cancelled"]}
+    "StorageInventorySummary": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string"},"ready":{"type":"integer"},"pending":{"type":"integer"},"missing":{"type":"integer"},"corrupt":{"type":"integer"},"ready_bytes":{"type":"integer"}},"required":["node_id","ready","pending","missing","corrupt","ready_bytes"]}
+    "StorageQueue": {"type":"object","additionalProperties":false,"properties":{"counts":{"$ref":"#/components/schemas/StorageQueueCounts"},"items":{"type":"array","items":{"$ref":"#/components/schemas/StorageQueueJob"}},"batches":{"type":"array","items":{"$ref":"#/components/schemas/StorageBatch"}},"inventory":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventorySummary"}},"deletion_candidates":{"type":"array","items":{"$ref":"#/components/schemas/StorageDeleteCandidate"}}},"required":["counts","items","batches","inventory"]}
+    "StorageBatchInput": {"type":"object","additionalProperties":false,"properties":{"scope":{"type":"string","enum":["all_intents"]}},"required":["scope"]}
+    "StorageBatchCreated": {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"},"scope":{"type":"string"},"active_jobs":{"type":"integer"}},"required":["batch_id","scope","active_jobs"]}
+    "StorageBatchCancel": {"type":"object","additionalProperties":false,"properties":{"batch_id":{"type":"string","format":"uuid"}},"required":["batch_id"]}
+    "StorageRetryInput": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"}},"required":["job_id"]}
+    "StorageQueueChanged": {"type":"object","additionalProperties":false,"properties":{"changed":{"type":"boolean"}},"required":["changed"]}
+    "StorageDeleteInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"references":{"type":"integer"}},"required":["node_id","object_key","size_bytes","references"]}
+    "StorageDeleteCandidate": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"references":{"type":"integer"},"status":{"type":"string"}},"required":["node_id","object_key","size_bytes","references","status"]}
+    "StorageDeletionPoll": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"completed_id":{"type":["string","null"],"format":"uuid"}},"required":["generation","completed_id"]}
+    "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
+    "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
+    "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
+    "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
+    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageReadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"object_key":{"type":"string"},"ticket":{"type":"string"}},"required":["generation","object_key","ticket"]}
+    "StorageReadAuthorized": {"type":"object","additionalProperties":false,"properties":{"size_bytes":{"type":"integer"},"mime_type":{"type":"string"}},"required":["size_bytes","mime_type"]}
     "ProviderPolicy":
       "type": "object"
       "additionalProperties": false

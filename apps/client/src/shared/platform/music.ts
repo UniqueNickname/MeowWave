@@ -2,7 +2,7 @@ import type { AudioSnapshot } from './audio'
 import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
-export type MusicProvider = 'youtube' | 'soundcloud'
+export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmoz' | 'hitmos_fm'
 export type MusicSearchProvider = MusicProvider | 'youtube_music'
 export interface ExternalTrack {
   provider: MusicProvider
@@ -14,6 +14,10 @@ export interface ExternalTrack {
 
 export function searchMusic(provider: MusicSearchProvider, query: string): Promise<ExternalTrack[]> {
   return invoke('search_music', { provider, query })
+}
+
+export function checkMusicSource(track: ExternalTrack): Promise<boolean> {
+  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id })
 }
 
 export interface SourceMatch {

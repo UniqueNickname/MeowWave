@@ -1,0 +1,382 @@
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{
+        rejection::{JsonRejection, PathRejection},
+        ConnectInfo, Path, State,
+    },
+    http::{header, HeaderMap, StatusCode},
+    response::Response,
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{Sqlite, Transaction};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use super::{
+    admin::{audit, digest_of, replay_guard, respond, save_receipt},
+    idempotency_key,
+    login::{fresh_token, local_peer, token_hash, valid_token, AuthFailure, AuthState},
+    now_ms,
+    storage_admin::require_owner,
+};
+
+const PAIRING_TTL_MS: i64 = 300_000;
+const HEARTBEAT_TTL_MS: i64 = 60_000;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PairingInput {
+    node_id: Uuid,
+    endpoint: String,
+}
+
+fn trusted_endpoint(endpoint: &str) -> Option<String> {
+    if endpoint.len() > 2048 {
+        return None;
+    }
+    let url = reqwest::Url::parse(endpoint).ok()?;
+    let host = url.host_str()?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
+        return None;
+    }
+    match url.scheme() {
+        "https" => Some(url.to_string()),
+        "http" if matches!(host, "localhost" | "127.0.0.1" | "[::1]") => Some(url.to_string()),
+        _ => None,
+    }
+}
+
+pub(super) async fn create_pairing(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<PairingInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let request_id = idempotency_key(&headers)
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let endpoint = trusted_endpoint(&input.endpoint).ok_or(AuthFailure::Validation)?;
+    let node = input.node_id.to_string();
+    let body = json!({"node_id": node, "endpoint": endpoint});
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let (actor, device) = require_owner(&mut tx, &headers).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let action = "storage_pairing_create";
+    let digest = digest_of(action, &node, &body)?;
+    if let Some((status, value)) = replay_guard(
+        &state,
+        &mut tx,
+        &actor,
+        &device,
+        &request_id,
+        action,
+        &node,
+        &body,
+        now,
+    )
+    .await?
+    {
+        tx.commit().await?;
+        return Ok(respond(status, value));
+    }
+    let token = fresh_token()?;
+    sqlx::query("DELETE FROM storage_pairings WHERE expires_at <= ? OR node_id = ?")
+        .bind(now)
+        .bind(&node)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO storage_pairings (token_hash, expires_at, node_id, endpoint)
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(token_hash(&token))
+    .bind(now + PAIRING_TTL_MS)
+    .bind(&node)
+    .bind(&endpoint)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        "storage_pairing_create",
+        "storage_node",
+        &node,
+        &request_id,
+        now,
+    )
+    .await?;
+    let response = json!({
+        "token": &*token,
+        "expires_at_ms": now + PAIRING_TTL_MS,
+    });
+    save_receipt(
+        &state,
+        &mut tx,
+        &actor,
+        &device,
+        &request_id,
+        action,
+        &node,
+        &digest,
+        &response,
+        StatusCode::CREATED,
+        now,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::CREATED, Some(response)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PairInput {
+    node_id: Uuid,
+    token: String,
+}
+
+pub(super) async fn pair(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    input: Result<Json<PairInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let token = Zeroizing::new(input.token);
+    if !valid_token(&token) {
+        return Err(AuthFailure::Credentials);
+    }
+    let node = input.node_id.to_string();
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let endpoint: String = sqlx::query_scalar(
+        "UPDATE storage_pairings SET used_at = ?
+         WHERE token_hash = ? AND node_id = ? AND expires_at > ?
+           AND used_at IS NULL AND endpoint IS NOT NULL
+         RETURNING endpoint",
+    )
+    .bind(now)
+    .bind(token_hash(&token))
+    .bind(&node)
+    .bind(now)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AuthFailure::Credentials)?;
+    let credential = fresh_token()?;
+    let generation: i64 = sqlx::query_scalar(
+        "INSERT INTO storage_nodes (id, credential_hash, endpoint, generation)
+         VALUES (?, ?, ?, 1)
+         ON CONFLICT(id) DO UPDATE SET credential_hash = excluded.credential_hash,
+             endpoint = excluded.endpoint, generation = storage_nodes.generation + 1,
+             last_heartbeat = NULL, enabled = 1, revoked_at = NULL,
+             disk_total_bytes = NULL, disk_free_bytes = NULL
+         RETURNING generation",
+    )
+    .bind(&node)
+    .bind(token_hash(&credential))
+    .bind(endpoint)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+            "credential": &*credential,
+            "generation": generation,
+            "read_public_key": state.grant.storage_public_key(),
+        })),
+    ))
+}
+
+pub(super) async fn authenticate_node(
+    tx: &mut Transaction<'_, Sqlite>,
+    headers: &HeaderMap,
+    generation: i64,
+) -> Result<String, AuthFailure> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let (scheme, token) = values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(' '))
+        .ok_or(AuthFailure::Expired)?;
+    if values.next().is_some() || !scheme.eq_ignore_ascii_case("Bearer") || !valid_token(token) {
+        return Err(AuthFailure::Expired);
+    }
+    sqlx::query_scalar(
+        "SELECT id FROM storage_nodes WHERE credential_hash = ? AND generation = ?
+         AND enabled = 1 AND revoked_at IS NULL",
+    )
+    .bind(token_hash(token))
+    .bind(generation)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AuthFailure::Expired)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Heartbeat {
+    generation: i64,
+    disk_total_bytes: i64,
+    disk_free_bytes: i64,
+}
+
+pub(super) async fn heartbeat(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<Heartbeat>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    if input.generation <= 0
+        || input.disk_total_bytes < 0
+        || !(0..=input.disk_total_bytes).contains(&input.disk_free_bytes)
+    {
+        return Err(AuthFailure::Validation);
+    }
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let node = authenticate_node(&mut tx, &headers, input.generation).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    sqlx::query(
+        "UPDATE storage_nodes SET last_heartbeat = ?, disk_total_bytes = ?, disk_free_bytes = ?
+         WHERE id = ?",
+    )
+    .bind(now)
+    .bind(input.disk_total_bytes)
+    .bind(input.disk_free_bytes)
+    .bind(node)
+    .execute(&mut *tx)
+    .await?;
+    let policy: (bool, i64, i64, i64) = sqlx::query_as(
+        "SELECT auto_fill_enabled, revision, disk_budget_bytes, max_concurrent_jobs
+         FROM storage_policy WHERE singleton = 1",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+            "auto_fill_enabled": policy.0,
+            "revision": policy.1,
+            "disk_budget_bytes": policy.2,
+            "max_concurrent_jobs": policy.3,
+        })),
+    ))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Node {
+    id: String,
+    endpoint: String,
+    generation: i64,
+    online: bool,
+    enabled: bool,
+    disk_total_bytes: Option<i64>,
+    disk_free_bytes: Option<i64>,
+}
+
+pub(super) async fn list(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let mut tx = state.database.begin().await?;
+    require_owner(&mut tx, &headers).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let nodes: Vec<Node> = sqlx::query_as(
+        "SELECT id, endpoint, generation, enabled, disk_total_bytes, disk_free_bytes,
+            coalesce(enabled = 1 AND revoked_at IS NULL AND last_heartbeat > ?, 0) AS online
+         FROM storage_nodes ORDER BY id LIMIT 250",
+    )
+    .bind(now - HEARTBEAT_TTL_MS)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(json!({"items": nodes}))))
+}
+
+pub(super) async fn revoke(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let request_id = idempotency_key(&headers)
+        .ok_or(AuthFailure::Validation)?
+        .to_string();
+    let Path(node) = path.map_err(|_| AuthFailure::Validation)?;
+    let node = node.to_string();
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let (actor, device) = require_owner(&mut tx, &headers).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let action = "storage_node_revoke";
+    let body = serde_json::Value::Null;
+    let digest = digest_of(action, &node, &body)?;
+    if let Some((status, _)) = replay_guard(
+        &state,
+        &mut tx,
+        &actor,
+        &device,
+        &request_id,
+        action,
+        &node,
+        &body,
+        now,
+    )
+    .await?
+    {
+        tx.commit().await?;
+        return Ok(respond(status, None));
+    }
+    sqlx::query("DELETE FROM storage_pairings WHERE node_id = ?")
+        .bind(&node)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE storage_nodes SET enabled = 0, revoked_at = coalesce(revoked_at, ?)
+         WHERE id = ?",
+    )
+    .bind(now)
+    .bind(&node)
+    .execute(&mut *tx)
+    .await?;
+    audit(
+        &mut tx,
+        &actor,
+        action,
+        "storage_node",
+        &node,
+        &request_id,
+        now,
+    )
+    .await?;
+    save_receipt(
+        &state,
+        &mut tx,
+        &actor,
+        &device,
+        &request_id,
+        action,
+        &node,
+        &digest,
+        &body,
+        StatusCode::NO_CONTENT,
+        now,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::NO_CONTENT, None))
+}

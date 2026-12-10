@@ -1,0 +1,405 @@
+//! Successful publication is transactional and bound to the current lease.
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{
+    extract::{rejection::JsonRejection, ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+    routing::post,
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use sqlx::{Sqlite, Transaction};
+use uuid::Uuid;
+
+use super::{
+    admin::respond,
+    login::{local_peer, AuthFailure, AuthState},
+    now_ms,
+    storage_nodes::authenticate_node,
+};
+
+pub(super) fn router() -> Router<Arc<AuthState>> {
+    Router::new()
+        .route("/v1/storage/jobs/describe", post(describe))
+        .route("/v1/storage/jobs/complete", post(complete))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Lease {
+    generation: i64,
+    policy_revision: i64,
+    job_id: String,
+    fence: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct Target {
+    recording_id: Option<String>,
+    release_id: Option<String>,
+    kind: String,
+    duration_ms: Option<i64>,
+}
+
+async fn target(
+    tx: &mut Transaction<'_, Sqlite>,
+    lease: &Lease,
+    node: &str,
+    now: i64,
+) -> Result<Target, AuthFailure> {
+    sqlx::query_as(
+        "SELECT j.recording_id, j.release_id, j.kind, r.duration_ms
+         FROM storage_jobs j
+         LEFT JOIN recordings r ON r.id = j.recording_id
+         JOIN storage_nodes n ON n.id = j.node_id
+         CROSS JOIN storage_policy p
+         WHERE j.id = ?1 AND j.fence = ?2 AND j.node_id = ?3
+           AND j.lease_generation = ?4 AND j.lease_until > ?5
+           AND j.status = 'running' AND p.revision = ?6
+           AND n.last_heartbeat > ?7
+           AND (p.auto_fill_enabled = 1 OR EXISTS (
+               SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
+               AND b.cancelled_at IS NULL
+           )) AND (r.id IS NULL OR r.merged_to IS NULL)",
+    )
+    .bind(&lease.job_id)
+    .bind(lease.fence)
+    .bind(node)
+    .bind(lease.generation)
+    .bind(now)
+    .bind(lease.policy_revision)
+    .bind(now - 60_000)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AuthFailure::SyncConflict)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Source {
+    id: String,
+    provider: String,
+    external_key: String,
+}
+
+async fn describe(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<Lease>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let Json(lease) = input.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = state.database.begin().await?;
+    let node = authenticate_node(&mut tx, &headers, lease.generation).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let target = target(&mut tx, &lease, &node, now).await?;
+    let sources: Vec<Source> = sqlx::query_as(
+        "SELECT id, provider, external_key FROM recording_sources
+         WHERE recording_id = ? ORDER BY id LIMIT 32",
+    )
+    .bind(&target.recording_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+            "kind": target.kind,
+            "recording_id": target.recording_id,
+            "release_id": target.release_id,
+            "duration_ms": target.duration_ms,
+            "sources": sources,
+        })),
+    ))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+enum Media {
+    Audio {
+        source_id: String,
+        container: String,
+        codec: String,
+        bitrate: i64,
+        sample_rate: i64,
+        duration_ms: i64,
+    },
+    Artwork {
+        mime_type: String,
+        width: i64,
+        height: i64,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Complete {
+    lease: Lease,
+    digest: String,
+    size_bytes: i64,
+    provenance: String,
+    media: Media,
+}
+
+impl Complete {
+    fn valid(&self) -> bool {
+        self.digest.len() == 64
+            && self
+                .digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && (1..=40 * 1024 * 1024).contains(&self.size_bytes)
+            && (1..=512).contains(&self.provenance.len())
+            && !self.provenance.chars().any(char::is_control)
+            && match &self.media {
+                Media::Audio {
+                    container,
+                    codec,
+                    bitrate,
+                    sample_rate,
+                    duration_ms,
+                    ..
+                } => {
+                    matches!(
+                        (container.as_str(), codec.as_str()),
+                        ("m4a", "aac") | ("flac", "flac") | ("mp3", "mp3") | ("wav", "pcm_s16le")
+                    ) && (1..=20_000_000).contains(bitrate)
+                        && (8_000..=384_000).contains(sample_rate)
+                        && (1..=1_205_000).contains(duration_ms)
+                }
+                Media::Artwork {
+                    mime_type,
+                    width,
+                    height,
+                } => {
+                    matches!(
+                        mime_type.as_str(),
+                        "image/jpeg" | "image/png" | "image/webp"
+                    ) && (1..=4096).contains(width)
+                        && (1..=4096).contains(height)
+                        && self.size_bytes <= 8 * 1024 * 1024
+                }
+            }
+    }
+}
+
+async fn save_asset(
+    tx: &mut Transaction<'_, Sqlite>,
+    input: &Complete,
+    target: &Target,
+) -> Result<String, AuthFailure> {
+    let id = Uuid::new_v4().to_string();
+    match &input.media {
+        Media::Audio {
+            source_id,
+            container,
+            codec,
+            bitrate,
+            sample_rate,
+            duration_ms,
+        } => {
+            let recording = target
+                .recording_id
+                .as_ref()
+                .ok_or(AuthFailure::Validation)?;
+            if !matches!(target.kind.as_str(), "resolve" | "audio")
+                || !target
+                    .duration_ms
+                    .is_some_and(|expected| expected.abs_diff(*duration_ms) <= 5000)
+            {
+                return Err(AuthFailure::Validation);
+            }
+            let source_exists: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM recording_sources WHERE id = ? AND recording_id = ?)",
+            )
+            .bind(source_id)
+            .bind(recording)
+            .fetch_one(&mut **tx)
+            .await?;
+            if !source_exists {
+                return Err(AuthFailure::Validation);
+            }
+            let id: String = sqlx::query_scalar(
+                "INSERT INTO audio_assets
+                 (id, recording_id, originating_source_id, sha256, size_bytes, container,
+                  codec, bitrate, sample_rate, duration_ms, verification_state)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified')
+                 ON CONFLICT(recording_id, sha256) DO UPDATE SET verification_state = 'verified'
+                 WHERE audio_assets.size_bytes = excluded.size_bytes
+                   AND audio_assets.container = excluded.container AND audio_assets.codec = excluded.codec
+                   AND audio_assets.duration_ms = excluded.duration_ms
+                 RETURNING id",
+            )
+            .bind(id)
+            .bind(recording)
+            .bind(source_id)
+            .bind(&input.digest)
+            .bind(input.size_bytes)
+            .bind(container)
+            .bind(codec)
+            .bind(bitrate)
+            .bind(sample_rate)
+            .bind(duration_ms)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(AuthFailure::SyncConflict)?;
+            Ok(id)
+        }
+        Media::Artwork {
+            mime_type,
+            width,
+            height,
+        } => {
+            let release = target.release_id.as_ref().ok_or(AuthFailure::Validation)?;
+            if target.kind != "artwork" {
+                return Err(AuthFailure::Validation);
+            }
+            let existing: Option<String> = sqlx::query_scalar(
+                "SELECT id FROM artwork_assets WHERE release_id = ? AND sha256 = ?
+                 AND variant = 'original' AND size_bytes = ? AND mime_type = ?
+                 AND width = ? AND height = ? LIMIT 1",
+            )
+            .bind(release)
+            .bind(&input.digest)
+            .bind(input.size_bytes)
+            .bind(mime_type)
+            .bind(width)
+            .bind(height)
+            .fetch_optional(&mut **tx)
+            .await?;
+            if let Some(existing) = existing {
+                return Ok(existing);
+            }
+            sqlx::query(
+                "INSERT INTO artwork_assets
+                 (id, release_id, provenance, sha256, size_bytes, mime_type, width, height, variant, revision)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'original',
+                 (SELECT coalesce(max(revision), 0) + 1 FROM artwork_assets WHERE release_id = ?))",
+            )
+            .bind(&id)
+            .bind(release)
+            .bind(&input.provenance)
+            .bind(&input.digest)
+            .bind(input.size_bytes)
+            .bind(mime_type)
+            .bind(width)
+            .bind(height)
+            .bind(release)
+            .execute(&mut **tx)
+            .await?;
+            Ok(id)
+        }
+    }
+}
+
+async fn complete(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<Complete>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(peer)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    if !input.valid() {
+        return Err(AuthFailure::Validation);
+    }
+    let lease = &input.lease;
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
+    let node = authenticate_node(&mut tx, &headers, lease.generation).await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let payload = serde_json::to_vec(&input).map_err(|_| AuthFailure::Validation)?;
+    let hash = Sha256::digest(payload).to_vec();
+    let previous: Option<(String, i64, Vec<u8>, String)> = sqlx::query_as(
+        "SELECT node_id, generation, payload_hash, asset_id FROM storage_job_completions
+         WHERE job_id = ? AND fence = ?",
+    )
+    .bind(&lease.job_id)
+    .bind(lease.fence)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some((previous_node, generation, previous_hash, asset)) = previous {
+        if previous_node != node || generation != lease.generation || previous_hash != hash {
+            return Err(AuthFailure::SyncConflict);
+        }
+        return Ok(respond(StatusCode::OK, Some(json!({"asset_id": asset}))));
+    }
+    let deleting: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM storage_deletions WHERE node_id = ?
+         AND completed_at IS NULL)",
+    )
+    .bind(&node)
+    .fetch_one(&mut *tx)
+    .await?;
+    if deleting {
+        return Err(AuthFailure::SyncConflict);
+    }
+    let target = target(&mut tx, lease, &node, now).await?;
+    let asset = save_asset(&mut tx, &input, &target).await?;
+    let (kind, link_sql) = match input.media {
+        Media::Audio { .. } => (
+            "audio",
+            "INSERT INTO storage_audio_objects VALUES (?, ?, ?)
+             ON CONFLICT(asset_id, node_id) DO UPDATE SET object_key = excluded.object_key",
+        ),
+        Media::Artwork { .. } => (
+            "artwork",
+            "INSERT INTO storage_artwork_objects VALUES (?, ?, ?)
+             ON CONFLICT(asset_id, node_id) DO UPDATE SET object_key = excluded.object_key",
+        ),
+    };
+    let changed = sqlx::query(
+        "INSERT INTO storage_objects (node_id, object_key, size_bytes, generation, status, verified_at)
+         VALUES (?, ?, ?, ?, 'ready', ?)
+         ON CONFLICT(node_id, object_key) DO UPDATE SET generation = excluded.generation,
+             status = 'ready', verified_at = excluded.verified_at
+         WHERE storage_objects.size_bytes = excluded.size_bytes",
+    )
+    .bind(&node)
+    .bind(&input.digest)
+    .bind(input.size_bytes)
+    .bind(lease.generation)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if changed != 1 {
+        return Err(AuthFailure::SyncConflict);
+    }
+    sqlx::query(link_sql)
+        .bind(&asset)
+        .bind(&node)
+        .bind(&input.digest)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO storage_asset_permissions VALUES (?, ?, ?, ?)
+         ON CONFLICT(asset_id) DO NOTHING",
+    )
+    .bind(&asset)
+    .bind(kind)
+    .bind(&input.provenance)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO storage_job_completions VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(&lease.job_id)
+        .bind(lease.fence)
+        .bind(node)
+        .bind(lease.generation)
+        .bind(hash)
+        .bind(&asset)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE storage_jobs SET status = 'completed', node_id = NULL,
+         lease_until = NULL, lease_generation = NULL, error_code = NULL WHERE id = ?",
+    )
+    .bind(&lease.job_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(respond(StatusCode::OK, Some(json!({"asset_id": asset}))))
+}

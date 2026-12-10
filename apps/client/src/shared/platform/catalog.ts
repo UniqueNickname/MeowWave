@@ -28,9 +28,9 @@ export function readCatalogPage(view: CatalogView, cursor: string | null): Promi
   return invoke('catalog_page', { view: request, cursor })
 }
 
-export function readCatalogArtwork(kind: 'recording' | 'release', id: string): Promise<string | null> {
+export function readCatalogArtwork(kind: 'recording' | 'release', id: string, fullSize = false): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
-  return invoke('catalog_artwork', { kind, id })
+  return invoke('catalog_artwork', { kind, id, fullSize })
 }
 
 export interface SavedAlbumState {

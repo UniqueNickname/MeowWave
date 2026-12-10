@@ -23,6 +23,14 @@ mod refresh;
 mod registration;
 mod sealed_response;
 mod session;
+mod storage_admin;
+mod storage_complete;
+mod storage_delete;
+mod storage_inventory;
+mod storage_nodes;
+mod storage_queue;
+mod storage_queue_admin;
+mod storage_read;
 
 pub use login::auth_router;
 pub(crate) use login::{iso_time, local_peer, AuthFailure};

@@ -1,0 +1,218 @@
+//! Native-only direct Storage download. A failed transfer is discarded whole;
+//! it never resumes against another asset or exposes a ticket to the webview.
+use std::{io::Write, time::Duration};
+
+use reqwest::{header, Client, StatusCode, Url};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use super::{
+    super::{api::server_url, sync_snapshot::profile_path, AuthClient},
+    external::{profile_scope, ProfileScope},
+    Recording,
+};
+use crate::{audio::AudioError, music::PreparedAudio};
+
+const LIMIT: u64 = 40 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct Reply {
+    grant: Option<Grant>,
+}
+
+#[derive(Deserialize)]
+struct Grant {
+    ticket: String,
+    endpoint: String,
+    object_key: String,
+    size_bytes: u64,
+    mime_type: String,
+}
+
+pub(crate) struct SharedAudio {
+    pub(crate) audio: PreparedAudio,
+    pub(crate) recording: Uuid,
+    pub(crate) title: String,
+    pub(crate) duration_ms: i64,
+    pub(crate) scope: ProfileScope,
+}
+
+fn digest_bytes(value: &str) -> Option<Vec<u8>> {
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return None;
+    }
+    (0..64)
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).ok())
+        .collect()
+}
+
+fn object_url(endpoint: &str, digest: &str) -> Option<Url> {
+    digest_bytes(digest)?;
+    let endpoint = server_url(endpoint).ok()?;
+    if endpoint.path() != "/" {
+        return None;
+    }
+    endpoint.join(&format!("v1/objects/audio/{digest}")).ok()
+}
+
+async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<PreparedAudio> {
+    let extension = match grant.mime_type.as_str() {
+        "audio/mp4" => "m4a",
+        "audio/flac" => "flac",
+        "audio/mpeg" => "mp3",
+        "audio/wav" => "wav",
+        _ => return None,
+    };
+    let ticket = Zeroizing::new(grant.ticket);
+    if ticket.len() > 4096 || !(1..=LIMIT).contains(&grant.size_bytes) {
+        return None;
+    }
+    let url = object_url(&grant.endpoint, &grant.object_key)?;
+    let expected = digest_bytes(&grant.object_key)?;
+    let etag = format!("\"{}\"", grant.object_key);
+    let http = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(20))
+        .build()
+        .ok()?;
+    let mut response = http
+        .get(url)
+        .bearer_auth(ticket.as_str())
+        .send()
+        .await
+        .ok()?;
+    if response.status() != StatusCode::OK
+        || response.content_length() != Some(grant.size_bytes)
+        || response.headers().get(header::ETAG)?.to_str().ok()? != etag
+        || response
+            .headers()
+            .get(header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?
+            != grant.mime_type
+    {
+        return None;
+    }
+    let directory = tempfile::Builder::new()
+        .prefix("meowwave-shared-")
+        .tempdir()
+        .ok()?;
+    let path = directory.path().join(format!("audio.{extension}"));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .ok()?;
+    let mut hash = Sha256::new();
+    let mut size = 0_u64;
+    while let Some(chunk) = response.chunk().await.ok()? {
+        size = size.checked_add(chunk.len() as u64)?;
+        if size > grant.size_bytes || !progress(size) {
+            return None;
+        }
+        hash.update(&chunk);
+        file.write_all(&chunk).ok()?;
+    }
+    if size != grant.size_bytes || hash.finalize().as_slice() != expected.as_slice() {
+        return None;
+    }
+    file.flush().ok()?;
+    drop(file);
+    Some(PreparedAudio { path, directory })
+}
+
+pub(crate) async fn fetch(
+    state: &AuthClient,
+    recording: Uuid,
+    progress: impl Fn(u64) -> bool,
+) -> Result<Option<SharedAudio>, AudioError> {
+    let (grant, track, scope) = {
+        let mut current = state.session.lock().await;
+        let session = current
+            .as_mut()
+            .filter(|session| session.can_read_offline())
+            .ok_or(AudioError::AudioProfileUnavailable)?;
+        let scope = ProfileScope {
+            path: profile_path(&state.data_root, &session.origin, session.user.id),
+            device: session.device,
+        };
+        let reply: Result<Reply, _> = session
+            .request_json(state, "v1/storage/read-ticket", 8192, |url| {
+                state.http.post(url).json(&serde_json::json!({
+                    "recording_id": recording,
+                }))
+            })
+            .await;
+        let Some(grant) = reply.ok().and_then(|reply| reply.grant) else {
+            return Ok(None);
+        };
+        let path = format!("v1/catalog/recordings/{recording}");
+        let track: Result<Recording, _> = session
+            .request_json(state, &path, 64 * 1024, |url| state.http.get(url))
+            .await;
+        let Ok(track) = track else {
+            return Ok(None);
+        };
+        (grant, track, scope)
+    };
+    let Some(expected) = track
+        .duration_ms
+        .filter(|duration| (1..=1_200_000).contains(duration))
+    else {
+        return Ok(None);
+    };
+    let Some(audio) = transfer(grant, &progress).await else {
+        return Ok(None);
+    };
+    let path = audio.path.clone();
+    let duration =
+        tauri::async_runtime::spawn_blocking(move || crate::downloads::inspect(&path, expected))
+            .await;
+    let Ok(Ok(duration_ms)) = duration else {
+        return Ok(None);
+    };
+    if profile_scope(state)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?
+        != scope
+    {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    Ok(Some(SharedAudio {
+        audio,
+        recording: track.id,
+        title: track.title,
+        duration_ms,
+        scope,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn object_url_is_digest_only_and_rejects_untrusted_transport() {
+        let digest = "a".repeat(64);
+        assert_eq!(
+            object_url("https://storage.example", &digest)
+                .unwrap()
+                .as_str(),
+            format!("https://storage.example/v1/objects/audio/{digest}")
+        );
+        assert!(object_url("http://127.0.0.1:8788", &digest).is_some());
+        assert!(object_url("http://storage.example", &digest).is_none());
+        assert!(object_url("https://storage.example/other", &digest).is_none());
+        assert!(object_url("https://user:secret@storage.example", &digest).is_none());
+        assert!(object_url("https://storage.example", "../secret").is_none());
+    }
+}

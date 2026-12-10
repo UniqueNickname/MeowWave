@@ -6,7 +6,8 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
-import { queueSearch } from '../model/searchQueue'
+import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
+import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
@@ -27,12 +28,12 @@ const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
 const failedSources = ref<MusicSearchProvider[]>([])
-const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud' }
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud', hitmoz: 'Hitmoz', hitmos_fm: 'Hitmos.fm' }
 const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
-const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud']
+const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm']
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
@@ -114,6 +115,7 @@ async function search() {
   publicationError.value = false
   publishMatches()
   const seen = new Set<string>()
+  let exactOnly = explicitRecordingQuery(query)
   let successes = 0
   let lastError: unknown
   try {
@@ -138,8 +140,21 @@ async function search() {
         origins.value[key] = provider
         return true
       })
+      const exact = fresh.filter(track => exactRecordingQuery(query, track))
+      if (exact.length && !exactOnly) {
+        exactOnly = true
+        results.value = results.value.filter(track => exactRecordingQuery(query, track))
+        saved.value = Object.fromEntries(results.value.flatMap(track => {
+          const key = sourceKey(track)
+          const recording = saved.value[key]
+          return recording ? [[key, recording]] : []
+        }))
+        publishMatches()
+      }
+      const candidates = exactOnly ? exact : fresh
+      const matchedSources: Record<string, CatalogTrack> = {}
       const groups = new Map<MusicProvider, string[]>()
-      for (const track of fresh) {
+      for (const track of candidates) {
         const ids = groups.get(track.provider) ?? []
         ids.push(track.external_id)
         groups.set(track.provider, ids)
@@ -150,14 +165,40 @@ async function search() {
         try {
           const matches = await lookupMusicSources(source, ids)
           if (!isCurrent()) return
-          for (const match of matches) saved.value[`${source}:${match.external_key}`] = match.recording
+          for (const match of matches) matchedSources[`${source}:${match.external_key}`] = match.recording
         } catch {
           if (!isCurrent()) return
           lookupFailed.value = true
         }
       }
-      publishMatches()
-      results.value.push(...fresh)
+      // For a known exact query, never probe unrelated songs as substitutes.
+      for (const track of candidates) {
+        if (!isCurrent()) return
+        const key = sourceKey(track)
+        const matched = matchedSources[key]
+        const duplicate = results.value.find(previous => {
+          const known = saved.value[sourceKey(previous)]
+          // Never conflate two separately identified canonical recordings.
+          if (matched && known) return matched.id === known.id
+          return sameRecording(previous, track)
+        })
+        if (duplicate) continue
+        let available = false
+        try {
+          available = await queueSourceCheck(track, isCurrent) === true
+        } catch {
+          // A failed probe is not a playable result. Continue with the next source.
+        }
+        if (!isCurrent()) return
+        if (!available) continue
+        if (matched) saved.value[key] = matched
+        results.value.push(track)
+        publishMatches()
+        if (exactRecordingQuery(query, track)) {
+          searched.value = true
+          return
+        }
+      }
     }
     if (!successes) throw lastError
     searched.value = true

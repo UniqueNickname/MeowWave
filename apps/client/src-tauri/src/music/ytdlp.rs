@@ -176,6 +176,9 @@ fn run(
 
 fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
     match provider {
+        MusicSearchProvider::Hitmoz | MusicSearchProvider::HitmosFm => {
+            Err(MusicError::ProviderUnavailable)
+        }
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::YoutubeMusic => {
@@ -207,6 +210,62 @@ pub(super) fn search(
     parse_results(provider.source(), &bytes)
 }
 
+fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
+    if !provider.valid_id(id) {
+        return Err(MusicError::InvalidQuery);
+    }
+    Ok(match provider {
+        MusicProvider::Hitmoz | MusicProvider::HitmosFm => {
+            return Err(MusicError::ProviderUnavailable);
+        }
+        MusicProvider::Youtube => (
+            format!("https://www.youtube.com/watch?v={id}"),
+            "bestaudio[ext=m4a][protocol=https]",
+        ),
+        MusicProvider::Soundcloud => (
+            format!("https://api.soundcloud.com/tracks/{id}"),
+            concat!(
+                "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
+                "/bestaudio[ext=mp3][url^=https][format_id!*=preview]"
+            ),
+        ),
+    })
+}
+
+// A flat search result only proves that a listing exists. Check the same
+// selected format used by prepare, including actual format accessibility.
+pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
+    let (target, format) = audio_target(provider, id)?;
+    let mut command = command();
+    command.args([
+        "--no-playlist",
+        "--simulate",
+        "--check-formats",
+        "--format",
+        format,
+        "--max-filesize",
+        "40M",
+        "--match-filters",
+        "duration <= 1200 & !is_live",
+        "--print",
+        "%(id)s",
+        "--",
+        &target,
+    ]);
+    let bytes = run(&mut command, Duration::from_secs(18), || true)?;
+    let actual = std::str::from_utf8(&bytes)
+        .map_err(|_| MusicError::ProviderFailed)?
+        .trim();
+    if actual == id
+        || (provider == MusicProvider::Soundcloud
+            && actual.strip_prefix("soundcloud:tracks:") == Some(id))
+    {
+        Ok(())
+    } else {
+        Err(MusicError::ProviderFailed)
+    }
+}
+
 #[cfg(windows)]
 pub(super) fn prepare(
     provider: MusicProvider,
@@ -225,18 +284,8 @@ pub(super) fn prepare(
         None => builder.tempdir(),
     }
     .map_err(|_| MusicError::ProviderFailed)?;
-    let path = directory.path().join("audio.m4a");
     let mut command = command();
-    let (target, format) = match provider {
-        MusicProvider::Youtube => (
-            format!("https://www.youtube.com/watch?v={id}"),
-            "bestaudio[ext=m4a][protocol=https]",
-        ),
-        MusicProvider::Soundcloud => (
-            format!("https://api.soundcloud.com/tracks/{id}"),
-            "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
-        ),
-    };
+    let (target, format) = audio_target(provider, id)?;
     command.args([
         "--no-playlist",
         "--abort-on-unavailable-fragments",
@@ -259,16 +308,51 @@ pub(super) fn prepare(
                 .is_ok_and(|size| size <= FILE_LIMIT && progress(size))
         })
     })?;
-    let metadata = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
-    if !metadata.is_file() || !(1..=FILE_LIMIT).contains(&metadata.len()) {
-        return Err(MusicError::ProviderFailed);
-    }
+    let path = downloaded_path(directory.path(), FILE_LIMIT)?;
     Ok(super::PreparedAudio { path, directory })
+}
+
+#[cfg(windows)]
+fn downloaded_path(
+    directory: &std::path::Path,
+    limit: u64,
+) -> Result<std::path::PathBuf, MusicError> {
+    let mut found = None;
+    for extension in ["m4a", "mp3"] {
+        let path = directory.join(format!("audio.{extension}"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => {
+                if found.is_some() || !metadata.is_file() || !(1..=limit).contains(&metadata.len())
+                {
+                    return Err(MusicError::ProviderFailed);
+                }
+                found = Some(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(MusicError::ProviderFailed),
+        }
+    }
+    found.ok_or(MusicError::ProviderFailed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn accepts_one_complete_supported_audio_file_only() {
+        let directory = tempfile::tempdir().unwrap();
+        let mp3 = directory.path().join("audio.mp3");
+        std::fs::write(&mp3, b"fixture").unwrap();
+        assert_eq!(downloaded_path(directory.path(), 8).unwrap(), mp3);
+        assert!(downloaded_path(directory.path(), 3).is_err());
+        let m4a = directory.path().join("audio.m4a");
+        std::fs::write(&m4a, b"fixture").unwrap();
+        assert!(downloaded_path(directory.path(), 8).is_err());
+        std::fs::remove_file(mp3).unwrap();
+        assert_eq!(downloaded_path(directory.path(), 8).unwrap(), m4a);
+    }
 
     #[test]
     fn music_search_is_song_filtered_and_query_cannot_change_the_url() {
