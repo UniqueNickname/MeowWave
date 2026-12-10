@@ -117,3 +117,7 @@ Boot launcher не содержит секретов; wake-lock не гаран�
 ```
 
 Запрос GET передаёт только provider + external_key либо release_id; ответ 200 JSON содержит url (HTTPS, тот же origin, без query/credentials/redirect), sha256 и permission (основание разрешения на общее хранение/раздачу). 204/404 означают отсутствие разрешённой копии. Worker проверяет digest и фактический media независимо от ответа. 5xx/timeout — retry. Конфигурация только в приватном root, не в публичном API/клиенте. Без разрешённого каталога или индивидуального источника произвольный ID не скачивается на общий Storage. Этот механизм требует реального доверенного каталога владельца; не является автоматически действующей интеграцией YouTube/SoundCloud.
+
+### Короткие команды Windows
+
+`meowwave.cmd storage-build` собирает release; `storage-check` создаёт приватный root при необходимости и печатает ID и endpoint; `storage-pair` читает код интерактивно; `storage` запускает `serve` (heartbeat, worker, HTTP). Настройки `MEOWWAVE_STORAGE_ROOT`, `MEOWWAVE_STORAGE_BUDGET_BYTES`, `MEOWWAVE_STORAGE_RESERVE_BYTES`, `MEOWWAVE_STORAGE_SERVER_ORIGIN`, `MEOWWAVE_STORAGE_LISTEN`, `MEOWWAVE_STORAGE_ENDPOINT` описаны в корневом `.env.example`. Они предназначены для Windows launcher, не меняют CLI Storage и не заменяют owner policy. Endpoint в настройках владельца должен совпадать с доступным клиентам адресом; переменная ENDPOINT лишь печатается при check. Pairing token и credential не передаются через env. Автозапуск по-прежнему настраивается отдельно через `scripts/storage/install-windows.ps1`.

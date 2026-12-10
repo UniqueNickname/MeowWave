@@ -8,8 +8,13 @@ if /i "%~1"=="server" goto server
 if /i "%~1"=="client" goto client
 if /i "%~1"=="bootstrap" goto bootstrap
 if /i "%~1"=="package" goto package
+if /i "%~1"=="storage-build" goto storage_build
+if /i "%~1"=="storage-check" goto storage_check
+if /i "%~1"=="storage-pair" goto storage_pair
+if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
 popd
 exit /b 2
 
@@ -44,10 +49,41 @@ if not exist "apps\client\dist\index.html" (
 cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
 goto finish
 
+:storage_build
+cargo build --locked -p meowwave-storage --release
+goto finish
+
+:storage_check
+call :storage_config || goto failed
+cargo run --locked --release -p meowwave-storage -- check "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" || goto failed
+echo Storage endpoint for pairing:
+set MEOWWAVE_STORAGE_ENDPOINT
+goto finish
+
+:storage_pair
+call :storage_config || goto failed
+cargo run --locked --release -p meowwave-storage -- pair "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" "%MEOWWAVE_STORAGE_SERVER_ORIGIN%"
+goto finish
+
+:storage_serve
+call :storage_config || goto failed
+cargo run --locked --release -p meowwave-storage -- serve "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" "%MEOWWAVE_STORAGE_LISTEN%"
+goto finish
+
+:storage_config
+if not defined MEOWWAVE_STORAGE_ROOT set "MEOWWAVE_STORAGE_ROOT=%LOCALAPPDATA%\MeowWaveStorage"
+if not defined MEOWWAVE_STORAGE_BUDGET_BYTES set "MEOWWAVE_STORAGE_BUDGET_BYTES=80000000000"
+if not defined MEOWWAVE_STORAGE_RESERVE_BYTES set "MEOWWAVE_STORAGE_RESERVE_BYTES=5000000000"
+if not defined MEOWWAVE_STORAGE_SERVER_ORIGIN set "MEOWWAVE_STORAGE_SERVER_ORIGIN=http://127.0.0.1:8787"
+if not defined MEOWWAVE_STORAGE_LISTEN set "MEOWWAVE_STORAGE_LISTEN=127.0.0.1:8788"
+if not defined MEOWWAVE_STORAGE_ENDPOINT set "MEOWWAVE_STORAGE_ENDPOINT=http://%MEOWWAVE_STORAGE_LISTEN%"
+if not exist "%MEOWWAVE_STORAGE_ROOT%\" mkdir "%MEOWWAVE_STORAGE_ROOT%" || exit /b 1
+exit /b 0
+
 :load_env
 if not exist ".env" exit /b 0
 for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    for %%K in (MEOWWAVE_DB_PATH MEOWWAVE_BIND MEOWWAVE_DEEZER_ENABLED MEOWWAVE_MUSICBRAINZ_CONTACT MEOWWAVE_ARTWORK_DIR MEOWWAVE_EMBEDDING_CPU_TIME_MS MEOWWAVE_EMBEDDING_MEMORY_BYTES MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE MEOWWAVE_YTDLP_PATH MEOWWAVE_LRCLIB_ENABLED MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE) do (
+    for %%K in (MEOWWAVE_DB_PATH MEOWWAVE_BIND MEOWWAVE_DEEZER_ENABLED MEOWWAVE_MUSICBRAINZ_CONTACT MEOWWAVE_ARTWORK_DIR MEOWWAVE_EMBEDDING_CPU_TIME_MS MEOWWAVE_EMBEDDING_MEMORY_BYTES MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE MEOWWAVE_YTDLP_PATH MEOWWAVE_LRCLIB_ENABLED MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE MEOWWAVE_STORAGE_ROOT MEOWWAVE_STORAGE_BUDGET_BYTES MEOWWAVE_STORAGE_RESERVE_BYTES MEOWWAVE_STORAGE_SERVER_ORIGIN MEOWWAVE_STORAGE_LISTEN MEOWWAVE_STORAGE_ENDPOINT) do (
         if "%%A"=="%%K" if not defined %%K if not "%%B"=="" set "%%K=%%B"
     )
 )
