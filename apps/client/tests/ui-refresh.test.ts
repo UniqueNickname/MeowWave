@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { mount, openTrackMenu, recording, signIn } from './support/authHarness'
+import { enter, mount, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -114,5 +114,28 @@ describe('refreshed workspace', () => {
     mount.querySelector<HTMLButtonElement>('#player-like')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#player-like')?.getAttribute('aria-pressed')).toBe('false'))
     expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: track.id, active: false }))
+  })
+  it('shows saved albums in the library and filters and opens them directly', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const release = { kind: 'release', release: { id: 'album-1', title: 'Moon Album', artists: recording.recording.artists, type: 'album', group_id: 'group-1' } }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') {
+        const view = (args as { view: { kind: string } }).view
+        return { items: view.kind === 'saved_albums' ? [release] : [recording], next_cursor: null }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const album = '#media-library [title="Moon Album"]'
+    await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
+    enter('#library-search', 'no match')
+    await vi.waitFor(() => expect(mount.querySelector(album)).toBeNull())
+    enter('#library-search', 'Meadow')
+    await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>(album)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe('Moon Album'))
+    expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'release', id: release.release.id }, cursor: null })
   })
 })

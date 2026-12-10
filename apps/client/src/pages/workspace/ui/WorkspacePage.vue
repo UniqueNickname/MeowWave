@@ -171,6 +171,7 @@ function openCatalog(destination: CatalogDestination) {
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   show(destination)
+  emit('navigate', 'catalog')
   void nextTick(() => workspaceHeading.value?.focus())
 }
 
@@ -235,7 +236,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision"
+      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined"
+      :selected-album-id="section === 'catalog' && !selectedPlaylist && view.kind === 'release' ? view.id : undefined"
+      @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
       <header :class="$style['workspace-heading']">

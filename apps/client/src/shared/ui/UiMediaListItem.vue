@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { Disc3 } from '@lucide/vue'
+import { ref, watch } from 'vue'
+
+const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean }>()
+defineEmits<{ open: [] }>()
+const failed = ref(false)
+watch(() => props.artwork, () => { failed.value = false })
+</script>
+
+<template>
+  <button
+    type="button" :class="[$style.item, { [$style.active]: active }]"
+    :aria-current="active ? 'true' : undefined" :title="title" @click="$emit('open')"
+  >
+    <span :class="$style.artwork" aria-hidden="true">
+      <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
+      <slot v-else name="fallback">
+        <Disc3 :size="18" />
+      </slot>
+    </span>
+    <span :class="$style.info">
+      <strong>{{ title }}</strong>
+      <span v-if="subtitle">{{ subtitle }}</span>
+    </span>
+  </button>
+</template>
+
+<style module lang="scss">
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--library-ink, var(--color-text-primary));
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--library-field, var(--color-hover));
+}
+
+.item.active {
+  background: var(--library-selected, var(--color-selected));
+}
+
+.artwork {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.5rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--library-field, var(--color-field));
+}
+
+.artwork img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.info {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.info strong, .info span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.info strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.info span {
+  color: var(--library-muted, var(--color-text-secondary));
+  font-size: 0.75rem;
+}
+</style>
