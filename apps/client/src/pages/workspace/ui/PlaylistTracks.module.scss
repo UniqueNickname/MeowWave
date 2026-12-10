@@ -31,6 +31,7 @@
 :where(.tracks) p {
   color: var(--color-text-secondary);
 }
+
 .dialog {
   inline-size: min(28rem, calc(100% - 2rem));
   padding: var(--space-lg);

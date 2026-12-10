@@ -32,7 +32,7 @@ const props = defineProps<{
   downloadBusy?: boolean
 }>()
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
@@ -84,14 +84,21 @@ function download(track: DiscoveryTrack) {
 }
 
 const collectionBusy = ref(false)
-const albumDownloaded = computed(() => props.result.next_offset === null && tracks.value.length > 0 && tracks.value.every(track => downloaded(track)))
+const albumDownloaded = computed(() => !props.result.partial && props.result.next_offset === null && tracks.value.length > 0 && tracks.value.every(track => downloaded(track)))
 
 watch([() => props.destination, () => props.result], () => {
   if (props.destination?.scope === 'artist') {
-    emit('collectionSubtitle', props.result.partial ? '' : t('collectionReleases', { count: props.result.albums.length }))
+    const primary = props.result.artists.find(artist => artist.id === props.destination?.id)
+    const parts: string[] = []
+    if (primary?.fan_count != null) {
+      parts.push(t('collectionFans', { count: new Intl.NumberFormat(locale.value).format(primary.fan_count) }))
+    }
+    if (primary?.release_count != null) parts.push(t('collectionReleases', { count: primary.release_count }))
+    else if (!props.result.partial && props.result.albums.length < 50) parts.push(t('collectionReleases', { count: props.result.albums.length }))
+    emit('collectionSubtitle', parts.join(' · '))
   } else if (props.destination?.scope === 'release') {
     const album = props.result.albums.find(album => album.id === props.destination?.id) ?? props.result.tracks[0]?.album
-    const parts = [album?.artist?.name ?? props.result.tracks[0]?.artist.name]
+    const parts = [album?.artist?.name ?? props.result.tracks[0]?.artist.name, album?.release_date?.slice(0, 4)]
     if (props.result.next_offset === null && !props.result.partial) {
       const ms = props.result.tracks.reduce((sum, track) => sum + track.duration_ms, 0)
       parts.push(t('playlistItemCount', { count: props.result.tracks.length }), t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
@@ -117,14 +124,17 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
       list.push(...page.tracks)
       next = page.next_offset
     }
-    const unique = [...new Map(list.map(track => [track.id, track])).values()]
     if (action === 'download') {
-      for (const track of unique) {
+      if (props.result.partial) {
+        notify.error(t('discoveryPartial'))
+        return
+      }
+      for (const track of new Map(list.map(track => [track.id, track])).values()) {
         if (attempt !== generation) return
         if (!downloaded(track) && !pending(track)) await act(track, 'download')
       }
-    } else if (unique.length) {
-      emit('playContext', unique.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
+    } else if (list.length) {
+      emit('playContext', list.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
     }
   } catch {
     if (attempt === generation) notify.error(t('catalogUnavailable'))

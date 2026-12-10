@@ -5,14 +5,20 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
     let data = serde_json::json!({
         "id": 2505779471_u64, "title": "Прощание", "duration": 236,
         "explicit_lyrics": false, "preview": "https://example.invalid/audio.mp3",
-        "artist": {"id": 73922432, "name": "Три дня дождя", "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250.jpg"},
-        "album": {"id": 502275921, "title": "melancholia", "cover_medium": "https://evil.invalid/image.jpg"}
+        "artist": {"id": 73922432, "name": "Три дня дождя", "nb_fan": 1234, "nb_album": 19, "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250.jpg"},
+        "album": {"id": 502275921, "title": "melancholia", "release_date": "2023-10-20", "cover_medium": "https://evil.invalid/image.jpg"}
     });
     let candidate = track(&data, None).unwrap();
     assert_eq!(candidate.id, "2505779471");
     assert_eq!(candidate.duration_ms, 236000);
     assert_eq!(candidate.explicit, Some(false));
     assert!(candidate.artist.artwork.is_some());
+    assert_eq!(candidate.artist.fan_count, Some(1234));
+    assert_eq!(candidate.artist.release_count, Some(19));
+    assert_eq!(
+        candidate.album.as_ref().unwrap().release_date.as_deref(),
+        Some("2023-10-20")
+    );
     assert!(candidate.album.as_ref().unwrap().artwork.is_none());
     let json = serde_json::to_string(&candidate).unwrap();
     assert!(!json.contains("preview"));

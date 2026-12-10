@@ -214,6 +214,7 @@
   "collectionShuffle": "Shuffle play",
   "collectionDuration": "{hours} h {minutes} min",
   "collectionReleases": "Releases: {count}",
+  "collectionFans": "{count} fans",
   "playlistCover": "Change cover",
   "playlistCoverSaved": "Playlist cover saved on this device",
   "playlistCoverFailed": "Could not save the playlist cover.",

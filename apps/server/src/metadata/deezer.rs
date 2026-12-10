@@ -27,6 +27,10 @@ pub struct DiscoveryArtist {
     pub id: String,
     pub name: String,
     pub artwork: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fan_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_count: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -35,6 +39,8 @@ pub struct DiscoveryAlbum {
     pub title: String,
     pub artist: Option<DiscoveryArtist>,
     pub artwork: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

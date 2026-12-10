@@ -44,12 +44,14 @@ pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
         artwork: artwork(
             value,
             &[
-                "picture_medium",
                 "picture_big",
                 "picture_xl",
+                "picture_medium",
                 "picture_small",
             ],
         ),
+        fan_count: value.get("nb_fan").and_then(Value::as_u64),
+        release_count: value.get("nb_album").and_then(Value::as_u64),
     })
 }
 
@@ -65,6 +67,17 @@ pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option
             value,
             &["cover_medium", "cover_big", "cover_xl", "cover_small"],
         ),
+        release_date: text(value, "release_date", 10).filter(|date| {
+            let bytes = date.as_bytes();
+            bytes.len() == 10
+                && bytes.iter().enumerate().all(|(index, byte)| {
+                    if index == 4 || index == 7 {
+                        *byte == b'-'
+                    } else {
+                        byte.is_ascii_digit()
+                    }
+                })
+        }),
     })
 }
 
