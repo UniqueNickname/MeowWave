@@ -67,8 +67,8 @@ export function useDiscoveryPrefetch(
     const request = generation
     await nextTick()
     if (request !== generation || typeof IntersectionObserver === 'undefined' || !root()) return
-    const instance = new IntersectionObserver((entries) => {
-      if (observer !== instance) return
+    const instance = new IntersectionObserver((entries, source) => {
+      if (observer !== source) return
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.discoveryTrack
         if (!id) continue
