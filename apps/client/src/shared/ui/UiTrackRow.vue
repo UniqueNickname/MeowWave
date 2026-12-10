@@ -97,12 +97,18 @@ button.artwork {
   block-size: 100%;
   padding: 0.75rem;
   background: rgb(0 0 0 / 55%);
-  color: white;
+  color: #fff;
   opacity: 0;
 }
 
-.artwork:hover .play, .artwork:focus-visible .play {
+.row:hover .play, .artwork:focus-visible .play {
   opacity: 1;
+}
+
+@media (hover: none) {
+  .play {
+    opacity: 1;
+  }
 }
 
 .details {

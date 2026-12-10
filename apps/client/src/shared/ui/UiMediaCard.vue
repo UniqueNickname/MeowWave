@@ -115,7 +115,7 @@ button.content:disabled {
 
 .play {
   position: absolute;
-  inset-block-start: 0;
+  inset-block-start: var(--space-sm);
   inset-inline-end: var(--space-sm);
   display: grid;
   place-items: center;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
-import { ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 
 withDefaults(defineProps<{
   title: string
@@ -9,10 +9,30 @@ withDefaults(defineProps<{
   size?: 'album' | 'artist'
 }>(), { size: 'album' })
 const viewport = ref<HTMLElement>()
+const canPrevious = ref(false)
+const canNext = ref(false)
+let observer: ResizeObserver | undefined
+
+function measure() {
+  const element = viewport.value
+  if (!element) return
+  canPrevious.value = element.scrollLeft > 1
+  canNext.value = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+}
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && viewport.value) {
+    observer = new ResizeObserver(measure)
+    observer.observe(viewport.value)
+  }
+  void nextTick(measure)
+})
+onUpdated(measure)
+onBeforeUnmount(() => observer?.disconnect())
 
 function scroll(direction: number) {
   const element = viewport.value
-  if (element) element.scrollBy({ left: direction * element.clientWidth * 0.85, behavior: 'smooth' })
+  if (element) element.scrollBy({ left: direction * element.clientWidth * 0.85, behavior: typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 </script>
 
@@ -22,15 +42,15 @@ function scroll(direction: number) {
       <h2>{{ title }}</h2>
       <div :class="$style.controls">
         <slot name="header-actions" />
-        <button type="button" :aria-label="previousLabel" :title="previousLabel" @click="scroll(-1)">
+        <button type="button" :aria-label="previousLabel" :title="previousLabel" :disabled="!canPrevious" @click="scroll(-1)">
           <ChevronLeft :size="20" aria-hidden="true" />
         </button>
-        <button type="button" :aria-label="nextLabel" :title="nextLabel" @click="scroll(1)">
+        <button type="button" :aria-label="nextLabel" :title="nextLabel" :disabled="!canNext" @click="scroll(1)">
           <ChevronRight :size="20" aria-hidden="true" />
         </button>
       </div>
     </header>
-    <div ref="viewport" :class="[$style.viewport, $style[size]]" tabindex="0" role="group" :aria-label="title">
+    <div ref="viewport" :class="[$style.viewport, $style[size]]" tabindex="0" role="group" :aria-label="title" @scroll.passive="measure">
       <slot />
     </div>
   </section>
@@ -72,9 +92,14 @@ function scroll(direction: number) {
   cursor: pointer;
 }
 
-.controls button:hover {
+.controls button:hover:enabled {
   background: var(--color-hover);
   color: var(--color-text-primary);
+}
+
+.controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .viewport {
