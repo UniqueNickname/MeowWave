@@ -90,6 +90,15 @@ defineExpose({ focus: () => input.value?.focus() })
   border-color: var(--color-focus);
 }
 
+.control :is(input, textarea):focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.reveal:focus-visible {
+  outline-offset: -3px;
+}
+
 .icon {
   display: grid;
   color: var(--color-text-secondary);

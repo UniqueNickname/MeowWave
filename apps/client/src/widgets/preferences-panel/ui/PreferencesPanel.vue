@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Theme } from '../../../shared/theme'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { themeOptions } from '../../../shared/theme'
-import { UiPanel } from '../../../shared/ui'
+import { UiPanel, UiSelect } from '../../../shared/ui'
 import AutoDownloadSettings from './AutoDownloadSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
 const theme = defineModel<Theme>({ required: true })
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const languageOptions: { value: AppLocale; label: string }[] = [{ value: 'en', label: 'English' }, { value: 'ru', label: 'Русский' }]
+const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value => ({ value, label: t(themeOptions[value]) })))
 </script>
 
 <template>
@@ -17,19 +20,14 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
       <h2 id="appearance-heading">
         {{ t('appearance') }}
       </h2>
-      <label :class="$style.setting" for="locale">
-        {{ t('language') }}
-        <select id="locale" v-model="locale">
-          <option value="en" lang="en">English</option>
-          <option value="ru" lang="ru">Русский</option>
-        </select>
-      </label>
-      <label :class="$style.setting" for="theme">
-        {{ t('theme') }}
-        <select id="theme" v-model="theme">
-          <option v-for="(label, value) in themeOptions" :key="value" :value="value">{{ t(label) }}</option>
-        </select>
-      </label>
+      <div :class="$style.setting">
+        <label for="locale">{{ t('language') }}</label>
+        <UiSelect id="locale" v-model="locale" :label="t('language')" :options="languageOptions" />
+      </div>
+      <div :class="$style.setting">
+        <label for="theme">{{ t('theme') }}</label>
+        <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
+      </div>
     </UiPanel>
     <AutoDownloadSettings />
     <UiPanel aria-labelledby="runtime-heading">
@@ -64,14 +62,4 @@ const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
   margin-block-start: var(--space-md);
 }
 
-:where(.preferences) select {
-  min-block-size: var(--control-size);
-  inline-size: 100%;
-  padding-inline: var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-  font: inherit;
-}
 </style>
