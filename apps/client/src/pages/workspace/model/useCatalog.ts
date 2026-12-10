@@ -13,6 +13,19 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const likeSaving = ref(false)
   const likesPending = ref(false)
   const likeError = ref<keyof Messages>()
+  const knownLikes = ref<Record<string, NonNullable<CatalogTrack['like']>>>({})
+
+  function likeState(track: CatalogTrack) {
+    return knownLikes.value[track.id] ?? track.like
+  }
+
+  function rememberLike(track: CatalogTrack, state: NonNullable<CatalogTrack['like']>) {
+    knownLikes.value[track.id] = state
+    track.like = state
+    for (const entry of items.value) {
+      if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
+    }
+  }
   let generation = 0
   let likeAttempt = 0
   let disposed = false
@@ -43,6 +56,9 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         return readCatalogPage(currentView, null)
       })
       if (request !== generation) return
+      for (const entry of page.items) {
+        if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+      }
       items.value.push(...page.items)
       cursor.value = page.next_cursor
       cached.value = page.cached === true
@@ -77,11 +93,12 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   }
 
   async function toggleLike(track: CatalogTrack) {
-    if (!track.like || track.like.conflict || likeSaving.value) return
+    const state = likeState(track)
+    if (!state || state.conflict || likeSaving.value) return
     const request = generation
     const attempt = ++likeAttempt
     let refresh = request
-    const active = !track.like.active
+    const active = !state.active
     if (retryLike?.id !== track.id || retryLike.active !== active) {
       retryLike = { id: track.id, active, key: crypto.randomUUID() }
     }
@@ -90,18 +107,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     try {
       await setLiked(track.id, retryLike.key, active)
       retryLike = undefined
-      if (request === generation) {
-        if (view.value.kind === 'liked') {
-          show(view.value)
-          refresh = generation
-        } else {
-          track.like = { active, pending: true, conflict: false }
-        }
+      if (disposed) return
+      rememberLike(track, { active, pending: true, conflict: false })
+      if (view.value.kind === 'liked') {
+        show(view.value)
+        refresh = generation
       }
     } catch (reason) {
-      if (request !== generation) return
+      if (disposed) return
       if (requiresProfileRefresh(reason)) onExpired()
-      if (reason === 'OUTBOX_CONFLICT') track.like.conflict = true
+      if (reason === 'OUTBOX_CONFLICT') rememberLike(track, { ...state, conflict: true })
       likeError.value = reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'
       return
     } finally {
@@ -116,5 +131,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
-  return { view, items, cursor, cached, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike }
+  return { view, items, cursor, cached, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike }
 }

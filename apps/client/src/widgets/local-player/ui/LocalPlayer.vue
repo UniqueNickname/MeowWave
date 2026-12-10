@@ -3,7 +3,7 @@ import type { QueueItem } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus, ExternalTrack } from '../../../shared/platform'
-import { Download, FolderOpen, ListMusic, Music2, Volume2 } from '@lucide/vue'
+import { Download, FolderOpen, Heart, ListMusic, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackSequence } from '../../../entities/playback-queue'
@@ -13,8 +13,8 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import PlayerTransport from './PlayerTransport.vue'
 
-const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[] }>()
-const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: [] }>()
+const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
+const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
 const sequence = usePlaybackSequence(() => props.queueItems)
 const { shuffle, repeat, nextItem, previousItem } = sequence
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -25,6 +25,7 @@ const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
 const activeArtist = ref('')
+const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const artwork = ref<string | null>(null)
 watch(() => activeRecording.value?.id, (id, _, onCleanup) => {
   artwork.value = null
@@ -311,6 +312,13 @@ onUnmounted(() => {
           <strong :title="snapshot?.title ?? t('audioPlayer')">{{ snapshot?.title ?? t('audioPlayer') }}</strong>
           <span v-if="activeArtist" :title="activeArtist">{{ activeArtist }}</span>
         </div>
+        <UiIconButton
+          v-if="activeRecording && currentLike" id="player-like" compact :label="t('trackLike', { title: activeRecording.title })"
+          :pressed="currentLike.active" :disabled="likeSaving || currentLike.conflict" :class="$style.like"
+          @click="$emit('toggleLike', activeRecording)"
+        >
+          <Heart :size="19" aria-hidden="true" />
+        </UiIconButton>
       </template>
       <template #transport>
         <PlayerTransport
@@ -350,9 +358,9 @@ onUnmounted(() => {
           >
         </div>
       </template>
-      <template v-if="error || snapshot?.error || snapshot?.state === 'loading'" #feedback>
-        <p v-if="error || snapshot?.error" :class="$style.error" role="alert">
-          {{ t(error ?? message(snapshot?.error)) }}
+      <template v-if="error || snapshot?.error || likeError || snapshot?.state === 'loading'" #feedback>
+        <p v-if="error || snapshot?.error || likeError" :class="$style.error" role="alert">
+          {{ t(error ?? likeError ?? message(snapshot?.error)) }}
         </p>
         <p v-else :class="$style.status" role="status">{{ t('audioLoading') }}</p>
       </template>
@@ -424,6 +432,10 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.like[aria-pressed='true'] svg {
+  fill: currentcolor;
 }
 
 .track span, .time {

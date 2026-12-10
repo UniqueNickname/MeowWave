@@ -29,7 +29,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -329,6 +329,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </div>
     <LocalPlayer
       v-if="account.status === 'active'" ref="player" :queue-open="queueOpen" :queue-items="queueItems"
+      :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" @toggle-like="toggleLike"
       @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event" @alternatives="searchAlternatives"
     />
   </div>

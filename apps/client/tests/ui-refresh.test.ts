@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mount, openTrackMenu, recording, signIn } from './support/authHarness'
 
@@ -80,5 +80,39 @@ describe('refreshed workspace', () => {
     ended = true
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }), { timeout: 2000 })
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title))
+  })
+  it('shares the current recording like between the player and catalog across navigation', async () => {
+    const connectivity = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => { connectivity.mockRestore() })
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = recording.recording
+    let liked = false
+    const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: track.duration_ms, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return {
+        items: [{ ...recording, recording: { ...track, like: { active: liked, pending: false, conflict: false } } }],
+        next_cursor: null,
+      }
+      if (command === 'audio_open_catalog_source' || command === 'audio_control') return audio
+      if (command === 'set_liked') {
+        liked = (args as { active: boolean }).active
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const play = 'main [aria-label="Play Moonlit Signal"]'
+    const catalogLike = 'main [aria-label="Like Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#player-like')!.click()
+    await vi.waitFor(() => expect(mount.querySelector(catalogLike)?.getAttribute('aria-pressed')).toBe('true'))
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await nextTick()
+    expect(mount.querySelector('#player-like')?.getAttribute('aria-pressed')).toBe('true')
+    mount.querySelector<HTMLButtonElement>('#player-like')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#player-like')?.getAttribute('aria-pressed')).toBe('false'))
+    expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: track.id, active: false }))
   })
 })
