@@ -6,13 +6,13 @@ import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
-import { UiButton, UiField, UiIconButton, UiSelect, UiTrackRow } from '../../../shared/ui'
+import { UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
-const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
+const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
 const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
@@ -268,10 +268,10 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 <template>
   <section id="external-search" :class="$style.panel" :aria-busy="loading">
     <template v-if="visibleResults.length">
-      <ul :class="$style.results">
+      <UiTrackList actions-width="11rem">
         <li v-for="(track, index) in visibleResults" :key="sourceKey(track)">
           <UiTrackRow
-            :title="track.title" :subtitle="track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track)"
+            :title="track.title" :position="index + 1" :active="activeTrackKey === `external:${sourceKey(track)}`" :playing="playing" :subtitle="track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track)"
             :duration="track.duration_ms ? duration(track.duration_ms) : undefined"
             :disabled="audioBusy"
             :play-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
@@ -308,7 +308,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
             </template>
           </UiTrackRow>
         </li>
-      </ul>
+      </UiTrackList>
       <form v-if="selected" id="publish-external-recording" :class="$style.form" @submit.prevent="publish">
         <p>{{ t('musicMetadataNotice') }}</p>
         <UiField id="external-title" v-model="title" :label="t('musicTrackTitle')" :max-length="300" :disabled="publishing" required />
@@ -371,12 +371,6 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 .form {
   display: grid;
   gap: var(--space-sm);
-}
-
-.results {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .like[aria-pressed='true'] svg {

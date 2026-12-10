@@ -1,62 +1,68 @@
 <script setup lang="ts">
-import { Music2, Play } from '@lucide/vue'
-import { ref, watch } from 'vue'
+import type { AppLocale, Messages } from '../i18n'
+import { Music2, Pause, Play } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   title: string
   subtitle?: string
   artwork?: string | null
+  album?: string
   duration?: string
+  position?: number
   playLabel?: string
   disabled?: boolean
   active?: boolean
+  playing?: boolean
 }>()
 defineEmits<{ play: [] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const failed = ref(false)
+const isPlaying = computed(() => props.active && props.playing)
+const label = computed(() => isPlaying.value ? t('trackPause', { title: props.title }) : props.playLabel)
 watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <div :class="[$style.row, { [$style.active]: active }]" :aria-current="active ? 'true' : undefined">
+  <div :class="[$style.row, { [$style.active]: active, [$style.playing]: isPlaying }]" :aria-current="active ? 'true' : undefined">
     <component
-      :is="playLabel ? 'button' : 'span'"
-      :type="playLabel ? 'button' : undefined"
-      :disabled="playLabel ? disabled : undefined"
-      :aria-label="playLabel"
-      :title="playLabel"
-      :class="$style.artwork"
-      @click="playLabel && $emit('play')"
+      :is="playLabel ? 'button' : 'span'" :type="playLabel ? 'button' : undefined"
+      :disabled="playLabel ? disabled : undefined" :aria-label="label" :title="label"
+      :class="$style.position" @click="playLabel && $emit('play')"
     >
-      <slot name="artwork">
-        <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
-        <Music2 v-else :size="18" aria-hidden="true" />
-      </slot>
-      <Play v-if="playLabel" :class="$style.play" :size="18" aria-hidden="true" />
+      <span :class="$style.number">{{ position ?? '—' }}</span>
+      <Pause v-if="playLabel && isPlaying" :class="$style.control" :size="16" aria-hidden="true" />
+      <Play v-else-if="playLabel" :class="$style.control" :size="16" aria-hidden="true" />
     </component>
-    <div :class="$style.details">
-      <strong :title="title"><slot name="title">{{ title }}</slot></strong>
-      <div :class="$style.subtitle">
-        <slot name="subtitle">{{ subtitle }}</slot>
+    <div :class="$style.track">
+      <span :class="$style.artwork">
+        <slot name="artwork">
+          <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
+          <Music2 v-else :size="18" aria-hidden="true" />
+        </slot>
+      </span>
+      <div :class="$style.details">
+        <strong :title="title"><slot name="title">{{ title }}</slot></strong>
+        <div :class="$style.subtitle"><slot name="subtitle">{{ subtitle }}</slot></div>
+        <slot name="details" />
       </div>
-      <slot name="details" />
     </div>
-    <span v-if="duration" :class="$style.duration">{{ duration }}</span>
-    <div v-if="$slots.actions" :class="$style.actions">
-      <slot name="actions" />
-    </div>
-    <div v-if="$slots.feedback" :class="$style.feedback">
-      <slot name="feedback" />
-    </div>
+    <span :class="$style.album" :title="album">{{ album || '—' }}</span>
+    <span :class="$style.duration">{{ duration || '—' }}</span>
+    <div v-if="$slots.actions" :class="$style.actions"><slot name="actions" /></div>
+    <div v-if="$slots.feedback" :class="$style.feedback"><slot name="feedback" /></div>
   </div>
 </template>
 
 <style module lang="scss">
 .row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem);
   align-items: center;
   gap: var(--space-sm);
   min-inline-size: 0;
+  min-block-size: 3.5rem;
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-control);
 }
@@ -69,27 +75,68 @@ watch(() => props.artwork, () => { failed.value = false })
   background: var(--color-selected);
 }
 
-.row.active strong {
-  color: var(--color-accent);
+.position {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+button.position {
+  cursor: pointer;
+}
+
+.control, .number {
+  grid-area: 1 / 1;
+}
+
+.control {
+  opacity: 0;
+  color: var(--color-text-primary);
+  fill: currentcolor;
+}
+
+.row:hover button.position .control, .row:focus-within button.position .control, .row.playing .control {
+  opacity: 1;
+}
+
+.row:hover button.position .number, .row:focus-within button.position .number, .row.playing button.position .number {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  button.position .control {
+    opacity: 1;
+  }
+
+  button.position .number {
+    opacity: 0;
+  }
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-inline-size: 0;
 }
 
 .artwork {
-  position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
   overflow: hidden;
-  padding: 0;
-  border: 0;
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-muted);
-}
-
-button.artwork {
-  cursor: pointer;
 }
 
 .artwork img {
@@ -98,34 +145,13 @@ button.artwork {
   object-fit: cover;
 }
 
-.play {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  padding: 0.75rem;
-  background: var(--color-media-overlay, rgb(0 0 0 / 55%));
-  color: var(--color-media-overlay-ink, #fff);
-  opacity: 0;
-}
-
-.row:hover .play, .artwork:focus-visible .play {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .play {
-    opacity: 1;
-  }
-}
-
 .details {
   display: grid;
-  flex: 1 1 6rem;
+  flex: 1;
   min-inline-size: 0;
 }
 
-.details strong, .subtitle {
+.details strong, .subtitle, .album {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -135,22 +161,46 @@ button.artwork {
   font-size: 0.875rem;
 }
 
-.subtitle, .duration, .feedback {
+.subtitle, .album, .duration, .feedback {
   color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
 
 .duration {
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
 .actions {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-xs);
+  min-inline-size: 0;
 }
 
 .feedback {
-  flex-basis: 100%;
+  grid-column: 2 / -1;
+}
+
+@container track-list (width <= 40rem) {
+  .row {
+    grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-actions, 8rem);
+  }
+
+  .album {
+    display: none;
+  }
+}
+
+@container track-list (width <= 30rem) {
+  .row {
+    grid-template-columns: 2rem minmax(0, 1fr) 3rem;
+  }
+
+  .actions {
+    grid-column: 2 / -1;
+  }
 }
 </style>

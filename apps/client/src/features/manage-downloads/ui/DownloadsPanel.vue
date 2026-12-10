@@ -6,10 +6,10 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
-import { notify, UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
+import { notify, UiButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import TrackDownloadButton from './TrackDownloadButton.vue'
 
-defineProps<{ audioBusy: boolean; downloadBusy?: boolean }>()
+defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
@@ -98,10 +98,11 @@ onUnmounted(() => {
     <p v-else-if="!items.length && !pending.length && !status">
       {{ t('downloadEmpty') }}
     </p>
-    <ul v-else-if="items.length" :class="$style.items">
-      <li v-for="item in items" :key="item.recording_id">
+    <UiTrackList v-else-if="items.length">
+      <li v-for="(item, index) in items" :key="item.recording_id">
         <UiTrackRow
-          :title="item.title" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"
+          :title="item.title" :position="index + 1" :active="activeRecordingId === item.recording_id" :playing="playing"
+          :duration="`${Math.floor(item.duration_ms / 60000)}:${String(Math.floor(item.duration_ms / 1000) % 60).padStart(2, '0')}`" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"
           :play-label="t('downloadPlayTrack', { title: item.title })" :disabled="audioBusy"
           @play="emit('play', item)"
         >
@@ -110,7 +111,7 @@ onUnmounted(() => {
           </template>
         </UiTrackRow>
       </li>
-    </ul>
+    </UiTrackList>
   </UiPanel>
 </template>
 

@@ -254,7 +254,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
-        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
         :like-state="likeState" :like-saving="likeSaving"
         @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
@@ -294,9 +294,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-error="likeError"
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
-          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
           :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
-          :search-revision="searchRevision" :library-revision="libraryRevision"
+          :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey"
           @album-changed="updateLibrary().catch(() => {})"
           @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
@@ -310,7 +310,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </template>
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
-        :download-busy="player?.downloading ?? false" @play="item => player?.openManagedTrack(item)"
+        :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing" @play="item => player?.openManagedTrack(item)"
         @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       />
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
@@ -324,8 +324,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :items="queueItems" :context-items="player?.contextItems ?? []"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
-      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId"
-      @close="queueOpen = false" @move="queue.move" @play-context="item => player?.playContextItem(item)"
+      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
+      @close="queueOpen = false" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
     />

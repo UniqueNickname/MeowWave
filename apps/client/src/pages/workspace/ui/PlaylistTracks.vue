@@ -6,7 +6,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
-import { UiButton, UiField, UiTrackRow } from '../../../shared/ui'
+import { UiButton, UiField, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
@@ -17,6 +17,7 @@ const props = defineProps<{
   downloadedIds?: ReadonlySet<string>
   pendingIds?: ReadonlySet<string>
   activeRecordingId?: string
+  playing?: boolean
   likeSaving: boolean
   likeState: (track: CatalogTrack) => CatalogTrack['like']
   libraryRevision: number
@@ -278,11 +279,11 @@ onUnmounted(() => { disposed = true })
     <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
-    <ol v-if="items.length">
+    <UiTrackList v-if="items.length" ordered actions-width="16rem">
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
-          :active="activeRecordingId === item.recording.id" :disabled="audioBusy"
+          :position="index + 1" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
           :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
           @play="play(index)"
         >
@@ -298,7 +299,7 @@ onUnmounted(() => { disposed = true })
             />
           </template>
         </CatalogRow>
-        <UiTrackRow v-else :title="t('playlistTrackUnavailable')">
+        <UiTrackRow v-else :position="index + 1" :title="t('playlistTrackUnavailable')">
           <template #actions>
             <PlaylistTrackActions
               :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"
@@ -311,7 +312,7 @@ onUnmounted(() => { disposed = true })
           </template>
         </UiTrackRow>
       </li>
-    </ol>
+    </UiTrackList>
     <p v-else-if="!loading && !error">
       {{ t('playlistEmpty') }}
     </p>
@@ -362,10 +363,6 @@ onUnmounted(() => { disposed = true })
 
 :where(.tracks) li {
   min-inline-size: 0;
-}
-
-:where(.tracks) li + li {
-  border-block-start: 1px solid var(--color-panel-border);
 }
 
 :where(.tracks) p {

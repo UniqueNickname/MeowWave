@@ -2,11 +2,11 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack } from '../../../shared/platform'
-import { Download, Heart, Play } from '@lucide/vue'
+import { Download, Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { requestExternalAction } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
@@ -23,6 +23,8 @@ const props = defineProps<{
   sourcePlayback: boolean
   loading: boolean
   hideTracks?: boolean
+  activeTrackKey?: string
+  playing?: boolean
 }>()
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; playContext: [tracks: PlaybackTrack[], index: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -113,30 +115,30 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
     </UiMediaSlider>
     <template v-if="tracks.length">
       <h2>{{ t('catalogRecordings') }}</h2>
-      <UiTrackRow
-        v-for="(track, index) in tracks" :key="`${track.id}:${index}`" :data-discovery-track="track.id"
-        :title="track.title" :subtitle="[track.artist.name, track.album?.title].filter(Boolean).join(' · ')"
-        :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
-        :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
-        @play="play(index)"
-      >
-        <template v-if="sourcePlayback" #actions>
-          <UiIconButton compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
-            <Heart :size="18" aria-hidden="true" />
-          </UiIconButton>
-          <UiIconButton compact :label="t('trackPlay', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="play(index)">
-            <Play :size="18" aria-hidden="true" />
-          </UiIconButton>
-          <UiIconButton compact :label="t('trackDownload', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'download')">
-            <Download :size="18" aria-hidden="true" />
-          </UiIconButton>
-        </template>
-        <template v-if="busy === track.id || states[track.id]" #feedback>
-          <span v-if="busy === track.id" role="status">{{ t('discoveryResolvingAudio') }}</span>
-          <span v-else-if="states[track.id] === 'queued'" role="status">{{ t('externalActionQueued') }}</span>
-          <span v-else role="alert">{{ t('discoveryNoAudio') }}</span>
-        </template>
-      </UiTrackRow>
+      <UiTrackList>
+        <li v-for="(track, index) in tracks" :key="`${track.id}:${index}`">
+          <UiTrackRow :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+            :title="track.title" :subtitle="track.artist.name" :album="track.album?.title"
+            :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
+            :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
+            @play="play(index)"
+          >
+            <template v-if="sourcePlayback" #actions>
+              <UiIconButton compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
+                <Heart :size="18" aria-hidden="true" />
+              </UiIconButton>
+              <UiIconButton compact :label="t('trackDownload', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'download')">
+                <Download :size="18" aria-hidden="true" />
+              </UiIconButton>
+            </template>
+            <template v-if="busy === track.id || states[track.id]" #feedback>
+              <span v-if="busy === track.id" role="status">{{ t('discoveryResolvingAudio') }}</span>
+              <span v-else-if="states[track.id] === 'queued'" role="status">{{ t('externalActionQueued') }}</span>
+              <span v-else role="alert">{{ t('discoveryNoAudio') }}</span>
+            </template>
+          </UiTrackRow>
+        </li>
+      </UiTrackList>
     </template>
     <UiButton v-if="!hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}

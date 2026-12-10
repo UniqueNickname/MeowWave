@@ -6,7 +6,7 @@ import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../
 import { Heart, ListMusic, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePlaybackContext } from '../../../entities/playback-queue'
+import { playbackTrackKey, usePlaybackContext } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
@@ -30,7 +30,9 @@ const busy = ref(false)
 const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
-const activeRecordingId = computed(() => activeRecording.value?.id)
+const activeTrackKey = ref<string>()
+const playing = computed(() => snapshot.value?.state === 'playing')
+const activeRecordingId = computed(() => activeTrackKey.value?.startsWith('catalog:') ? activeTrackKey.value.slice(8) : undefined)
 const activeArtist = ref('')
 const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
@@ -113,6 +115,7 @@ function apply(action: AudioAction) {
 function openedTrack(recording?: CatalogTrack, queueId?: string) {
   sequence.select(queueId)
   activeRecording.value = recording
+  activeTrackKey.value = recording ? playbackTrackKey({ kind: 'catalog', recording }) : undefined
   if (!recording) setExternalArtwork()
   activeArtist.value = recording?.artists.map(artist => artist.name).join(', ') ?? ''
   lyricsOffset.value = 0
@@ -132,6 +135,7 @@ async function playContextItem(item: ContextItem) {
     // Change the visible selection before any asynchronous work. Stop the
     // native engine before resolving or opening another audio source.
     openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
+    activeTrackKey.value = playbackTrackKey(entry)
     if (entry.kind === 'discovery') {
       activeArtist.value = entry.track.artist.name
       setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
@@ -157,14 +161,30 @@ async function playContextItem(item: ContextItem) {
   return success
 }
 
+function toggleCurrent() {
+  const state = snapshot.value?.state
+  if (state !== 'playing' && state !== 'paused') return false
+  void apply({ kind: state === 'playing' ? 'pause' : 'play' })
+  return true
+}
+
+function toggleContextItem(item: ContextItem) {
+  if (busy.value) return
+  if (activeQueueId.value === item.id && toggleCurrent()) return
+  return playContextItem(item)
+}
+
 function playContext(tracks: PlaybackTrack[], index: number) {
   if (busy.value) return
+  const track = tracks[index]
+  if (track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
   const item = playback.begin(tracks, index)
   if (item) return playContextItem(item)
 }
 
 function playQueueItem(id: string) {
   if (busy.value) return
+  if (activeQueueId.value === id && toggleCurrent()) return
   playback.leave(id)
   const item = playback.items.value.find(item => item.id === id)
   if (item) return playContextItem(item)
@@ -243,15 +263,19 @@ async function confirmRemove() {
 
 function openManagedTrack(item: DownloadItem) {
   if (busy.value) return
+  if (activeRecordingId.value === item.recording_id && toggleCurrent()) return
   playback.leave()
-  return update(() => openManagedAudio(item.recording_id), () => openedTrack())
+  return update(() => openManagedAudio(item.recording_id), next => {
+    openedTrack()
+    if (next.title && !next.error) activeTrackKey.value = `catalog:${item.recording_id}`
+  })
 }
 
 function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, pendingIds, activeRecordingId, activeQueueId, contextItems })
+defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

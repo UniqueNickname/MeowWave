@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
-import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -27,6 +27,8 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   activeRecordingId?: string
+  activeTrackKey?: string
+  playing?: boolean
   downloadBusy?: boolean
   downloadedIds?: ReadonlySet<string>
   pendingIds?: ReadonlySet<string>
@@ -146,17 +148,12 @@ const filters = [
     <h2 v-if="(view.kind === 'search' && (trackEntries.length || showExternal)) || (['artist', 'release'].includes(view.kind) && trackEntries.length)">
       {{ t('catalogRecordings') }}
     </h2>
-    <ul v-if="trackEntries.length">
+    <UiTrackList v-if="trackEntries.length">
       <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
-          :entry="item" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          :entry="item" :position="index + 1" :album="view.kind === 'release' ? view.title : undefined" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
           @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
-            <TrackDownloadButton
-              v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-              :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
-              @download="$emit('download', item.recording)"
-            />
             <UiIconButton
               compact v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict"
               :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active"
@@ -164,6 +161,11 @@ const filters = [
             >
               <Heart :size="19" aria-hidden="true" />
             </UiIconButton>
+            <TrackDownloadButton
+              v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
+              :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
+              @download="$emit('download', item.recording)"
+            />
             <UiDropdownMenu
               :label="t('trackActions', { title: item.recording.title })" :actions="actionsFor(item.recording)"
               @select="id => selectTrackAction(id, item.recording)"
@@ -177,11 +179,11 @@ const filters = [
           </template>
         </CatalogRow>
       </li>
-    </ul>
+    </UiTrackList>
     <DiscoveryResults
       v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)"
-      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch"
+      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')"
       @play-context="(tracks, index) => $emit('playContext', tracks, index)"
     />
@@ -228,7 +230,7 @@ const filters = [
     <ExternalSearchPanel
       v-if="externalQuery && shouldSearchExternal"
       v-show="showExternal"
-      :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy"
+      :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy" :active-track-key="activeTrackKey" :playing="playing"
       :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"

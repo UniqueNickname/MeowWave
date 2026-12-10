@@ -8,6 +8,12 @@ export type PlaybackTrack =
   | { kind: 'discovery'; track: DiscoveryTrack; artwork?: string }
   | { kind: 'external'; track: ExternalTrack }
 
+export function playbackTrackKey(track: PlaybackTrack): string {
+  if (track.kind === 'catalog') return `catalog:${track.recording.id}`
+  if (track.kind === 'discovery') return `discovery:${track.track.id}`
+  return `external:${track.track.provider}:${track.track.external_id}`
+}
+
 export interface ContextItem {
   id: string
   track: PlaybackTrack
