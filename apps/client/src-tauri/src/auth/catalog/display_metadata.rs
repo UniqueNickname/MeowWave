@@ -15,6 +15,8 @@ pub(crate) struct DisplayMetadata {
     pub(crate) artist: String,
     pub(crate) album: Option<String>,
     pub(crate) artwork_url: Option<String>,
+    #[serde(skip_serializing)]
+    pub(crate) cover_data: Option<String>,
 }
 
 fn valid_text(value: &str, max: usize) -> bool {
@@ -30,6 +32,9 @@ impl DisplayMetadata {
         self.artwork_url = self
             .artwork_url
             .filter(|url| super::artwork::discovery::trusted(url).is_some());
+        self.cover_data = self.cover_data.filter(|image| {
+            self.artwork_url.is_some() && super::artwork::discovery::valid_data_url(image)
+        });
         Some(self)
     }
 }
@@ -48,9 +53,12 @@ pub(crate) async fn save(
         .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
     sqlx::query(
         "UPDATE provider_observations SET display_cover=CASE
+            WHEN ? IS NOT NULL THEN ?
             WHEN json_extract(display_metadata,'$.artwork_url') IS ? THEN display_cover ELSE NULL END,
          display_metadata=? WHERE device_id=? AND provider=? AND external_key=?",
     )
+    .bind(&metadata.cover_data)
+    .bind(&metadata.cover_data)
     .bind(&metadata.artwork_url)
     .bind(payload)
     .bind(device.to_string())
@@ -144,12 +152,34 @@ pub(crate) async fn recover_search(
                 artist: artist.to_owned(),
                 album: track["album"]["title"].as_str().map(str::to_owned),
                 artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
+                cover_data: None,
             },
         )
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
     }
     Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) async fn recovery_query(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT substr(json_extract(h.candidate_key,'$[1]') || ' ' ||
+                       json_extract(h.candidate_key,'$[2]'),1,200)
+         FROM provider_observations o JOIN discovery_source_hints h
+         ON json_extract(h.payload,'$.provider')=o.provider
+         AND json_extract(h.payload,'$.external_id')=o.external_key
+         WHERE o.device_id=? AND o.recording_id=? AND json_valid(h.candidate_key)
+         ORDER BY h.observed_at DESC LIMIT 1",
+    )
+    .bind(device.to_string())
+    .bind(recording)
+    .fetch_optional(db)
+    .await
 }
 
 pub(crate) async fn artwork(
@@ -202,4 +232,68 @@ pub(crate) async fn artwork(
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
     }
     Ok(cover)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use crate::auth::catalog::observations;
+
+    #[tokio::test]
+    async fn presentation_metadata_is_local_and_bound_to_the_resolved_source() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("profile.sqlite");
+        let mut db = open_database(&path).await.unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4().to_string();
+        for key in ["123", "456"] {
+            observations::insert(
+                &mut db,
+                device,
+                MusicProvider::Hitmoz,
+                key,
+                "Song",
+                Some(180_000),
+            )
+            .await
+            .unwrap();
+        }
+        save(
+            &mut db,
+            device,
+            MusicProvider::Hitmoz,
+            "123",
+            DisplayMetadata {
+                title: "Song".into(),
+                artist: "Artist".into(),
+                album: Some("Album".into()),
+                artwork_url: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
+                cover_data: Some("data:image/jpeg;base64,/9j/".into()),
+            },
+        )
+        .await
+        .unwrap();
+        sqlx::query("UPDATE provider_observations SET recording_id=? WHERE external_key='123'")
+            .bind(&recording)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        drop(db);
+        let mut db = open_database(&path).await.unwrap();
+        let metadata = read(&mut db, device, &recording).await.unwrap().unwrap();
+        assert_eq!(metadata.album.as_deref(), Some("Album"));
+        assert_eq!(metadata.artist, "Artist");
+        assert!(read(&mut db, Uuid::new_v4(), &recording)
+            .await
+            .unwrap()
+            .is_none());
+        let (published, cover): (String, String) = sqlx::query_as(
+            "SELECT payload,display_cover FROM provider_observations WHERE external_key='123'",
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert!(!published.contains("Album"));
+        assert_eq!(cover, "data:image/jpeg;base64,/9j/");
+    }
 }

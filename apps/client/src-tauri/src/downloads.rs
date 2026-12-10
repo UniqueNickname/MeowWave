@@ -50,6 +50,7 @@ pub(crate) struct DownloadItem {
     artist: Option<String>,
     album: Option<String>,
     artwork_key: Option<String>,
+    recovery_query: Option<String>,
 }
 
 #[tauri::command]

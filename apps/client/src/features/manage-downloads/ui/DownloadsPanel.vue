@@ -5,6 +5,7 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
+import { discoverCatalog } from '../../../shared/platform/discovery'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiTrackList } from '../../../shared/ui'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -19,9 +20,28 @@ const pending = computed(() => queue.value.filter(item => !item.recording_id || 
 const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
 const error = ref(false)
 const reported = new Set<string>()
+const recovered = new Set<string>()
+let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
+
+// Older downloads may have only the exact source hint. Recover their display
+// data without opening audio, and never retry the same item on every poll.
+async function recoverMetadata() {
+  if (recovering || disposed) return
+  const item = items.value.find(item => item.recovery_query && !recovered.has(item.recording_id))
+  if (!item?.recovery_query) return
+  recovered.add(item.recording_id)
+  recovering = true
+  try {
+    await discoverCatalog({ q: item.recovery_query, scope: 'recording' })
+  } catch {
+    // Optional metadata can be recovered when the search is available again.
+  } finally {
+    recovering = false
+  }
+}
 
 async function refresh() {
   if (refreshing) return
@@ -43,6 +63,7 @@ async function refresh() {
       reported.clear()
       for (const key of current) reported.add(key)
       error.value = false
+      void recoverMetadata()
     }
   } catch {
     if (!disposed) error.value = true

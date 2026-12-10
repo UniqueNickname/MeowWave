@@ -58,6 +58,7 @@ export interface ExternalDisplayMetadata {
   artist: string
   album: string | null
   artwork_url: string | null
+  cover_data?: string | null
 }
 
 export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download', metadata?: ExternalDisplayMetadata): Promise<void> {

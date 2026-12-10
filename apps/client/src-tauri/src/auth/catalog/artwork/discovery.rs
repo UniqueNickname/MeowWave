@@ -117,6 +117,20 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+pub(crate) fn valid_data_url(value: &str) -> bool {
+    if value.len() > 700_000 {
+        return false;
+    }
+    let Some((prefix, encoded)) = value.split_once(";base64,") else {
+        return false;
+    };
+    let Ok(bytes) = STANDARD.decode(encoded) else {
+        return false;
+    };
+    bytes.len() <= LIMIT
+        && image_type(&bytes).is_some_and(|mime| prefix.strip_prefix("data:") == Some(mime))
+}
+
 #[tauri::command]
 pub(crate) async fn discovery_artwork(
     state: State<'_, AuthClient>,

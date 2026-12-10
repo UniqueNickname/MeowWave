@@ -34,9 +34,15 @@ pub(crate) async fn request_external_action(
     )
     .await?;
     if let Some(metadata) = metadata {
-        super::super::display_metadata::save(&mut tx, scope.device, provider, &external_id, metadata)
-            .await
-            .map_err(storage_error)?;
+        super::super::display_metadata::save(
+            &mut tx,
+            scope.device,
+            provider,
+            &external_id,
+            metadata,
+        )
+        .await
+        .map_err(storage_error)?;
     }
     match action {
         ExternalAction::Like => {

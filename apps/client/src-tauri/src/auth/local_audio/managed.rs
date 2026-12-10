@@ -21,6 +21,14 @@ use crate::auth::{
 
 const LIMIT: u64 = 40 * 1024 * 1024;
 
+pub(crate) struct DownloadDisplay {
+    pub(crate) title: Option<String>,
+    pub(crate) artist: Option<String>,
+    pub(crate) album: Option<String>,
+    pub(crate) artwork_key: Option<String>,
+    pub(crate) recovery_query: Option<String>,
+}
+
 #[derive(sqlx::FromRow, Serialize)]
 pub(crate) struct ManagedAudio {
     pub(crate) recording_id: String,
@@ -156,7 +164,7 @@ impl LocalAudioProfile<'_> {
     pub(crate) async fn download_display(
         &mut self,
         recording: &str,
-    ) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
+    ) -> DownloadDisplay {
         use crate::auth::catalog::display_metadata;
         let hint = display_metadata::read(&mut self.database, self.device, recording)
             .await
@@ -189,7 +197,21 @@ impl LocalAudioProfile<'_> {
         let artwork_key = hint
             .and_then(|value| value.artwork_url)
             .or_else(|| placement.map(|(id, _)| id));
-        (title, artist, album, artwork_key)
+        let recovery_query = if album.is_none() || artwork_key.is_none() {
+            display_metadata::recovery_query(&mut self.database, self.device, recording)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+        DownloadDisplay {
+            title,
+            artist,
+            album,
+            artwork_key,
+            recovery_query,
+        }
     }
 
     pub(crate) async fn verified_managed(

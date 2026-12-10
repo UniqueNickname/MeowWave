@@ -57,6 +57,37 @@ describe('metadata-first discovery', () => {
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmoz', 'hitmos_fm'])
   })
 
+  it('queues a download with the matched discovery metadata and cover', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'discovery_artwork') return thumbnail
+      if (command === 'search_music') return [{ provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: 180000 }]
+      if (command === 'check_music_source') return true
+      if (command === 'request_external_action') return null
+      return fallback(command, args)
+    })
+    await search()
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery img')?.getAttribute('src')).toBe(thumbnail))
+    const button = '#catalog-discovery [aria-label="Download Example Song"]'
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(button)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(button)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', {
+      provider: 'hitmoz',
+      externalId: '101',
+      title: track.title,
+      durationMs: track.duration_ms,
+      action: 'download',
+      metadata: {
+        title: track.title,
+        artist: artist.name,
+        album: album.title,
+        artwork_url: cover,
+        cover_data: thumbnail,
+      },
+    }))
+  })
+
   it('navigates to external artist and album pages without using their IDs as canonical UUIDs', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

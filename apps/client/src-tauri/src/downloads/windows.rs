@@ -409,15 +409,16 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
     let assets = profile.managed_list().await?;
     let mut items = Vec::with_capacity(assets.len());
     for asset in assets {
-        let (title, artist, album, artwork_key) = profile.download_display(&asset.recording_id).await;
+        let display = profile.download_display(&asset.recording_id).await;
         items.push(DownloadItem {
             recording_id: asset.recording_id,
-            title: title.unwrap_or(asset.title),
+            title: display.title.unwrap_or(asset.title),
             size_bytes: asset.size_bytes,
             duration_ms: asset.duration_ms,
-            artist,
-            album,
-            artwork_key,
+            artist: display.artist,
+            album: display.album,
+            artwork_key: display.artwork_key,
+            recovery_query: display.recovery_query,
         });
     }
     Ok(items)

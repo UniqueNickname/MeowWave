@@ -30,12 +30,10 @@ pub(crate) async fn profile_scope(state: &AuthClient) -> Result<ProfileScope, Au
 
 // A temporary audio file has no catalogue association. Keep its profile
 // stable during native open without touching the profile's SQLite database.
-#[cfg(windows)]
 pub(crate) struct ProfileLease<'a> {
     _session: tokio::sync::MutexGuard<'a, Option<super::super::Session>>,
 }
 
-#[cfg(windows)]
 pub(crate) async fn hold_profile_scope<'a>(
     state: &'a AuthClient,
     expected: &ProfileScope,

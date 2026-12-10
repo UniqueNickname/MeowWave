@@ -18,6 +18,7 @@ export interface DownloadItem {
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
+  recovery_query?: string | null
 }
 
 export function startDownload(recordingId: string): Promise<void> {

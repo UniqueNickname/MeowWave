@@ -79,11 +79,13 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
     const success = await resolveDiscoveryTrack(track, async candidate => {
       if (!current()) return false
       if (await queueSourceCheck(candidate, current) !== true || !current()) return false
+      const cover = artwork(track.album?.artwork)
       await requestExternalAction(candidate, action, {
         title: track.title,
         artist: track.artist.name,
         album: track.album?.title ?? null,
         artwork_url: track.album?.artwork ?? null,
+        cover_data: cover?.startsWith('data:image/') ? cover : null,
       })
       return true
     }, current)
