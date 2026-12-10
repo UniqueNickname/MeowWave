@@ -79,6 +79,7 @@ struct Catalog {
     embedding_attempts: Mutex<Limiter<String>>,
     metadata_attempts: Mutex<Limiter<String>>,
     metadata: Option<crate::metadata::MusicBrainz>,
+    discovery: Option<crate::metadata::deezer::Deezer>,
     artwork: Option<artwork::ArtworkService>,
 }
 
@@ -116,12 +117,20 @@ pub(crate) fn router(
             .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
         artwork::ArtworkService::new(directory, contact).ok()
     });
+    let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED").is_ok_and(|value| {
+        matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off")
+    }) {
+        None
+    } else {
+        crate::metadata::deezer::Deezer::new().ok()
+    };
     let catalog = Arc::new(Catalog {
         database,
         cursor_cipher,
         embedding_attempts: Mutex::default(),
         metadata_attempts: Mutex::default(),
         metadata,
+        discovery,
         artwork,
     });
     enrichment::start(&catalog);
@@ -135,6 +144,7 @@ pub(crate) fn router(
             get(artwork::get_artwork),
         )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
+        .route("/v1/catalog/discovery", get(metadata_api::discover))
         .route(
             "/v1/catalog/metadata/releases/{mbid}/import",
             axum::routing::post(metadata_api::import_release),

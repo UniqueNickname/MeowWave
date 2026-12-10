@@ -1,0 +1,373 @@
+//! Public catalog metadata only; numeric provider IDs never become canonical UUIDs.
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
+
+use reqwest::{redirect::Policy, Client, StatusCode, Url};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::{
+    sync::{Mutex, Semaphore},
+    time::{sleep_until, Instant},
+};
+
+use super::{read_json, MetadataError};
+
+mod mapping;
+use mapping::{album, artist, track};
+
+const BASE: &str = "https://api.deezer.com";
+const MAX_CACHE: usize = 128;
+const MAX_OFFSET: u32 = 500;
+const TRACK_PAGE: u32 = 25;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiscoveryArtist {
+    pub id: String,
+    pub name: String,
+    pub artwork: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiscoveryAlbum {
+    pub id: String,
+    pub title: String,
+    pub artist: Option<DiscoveryArtist>,
+    pub artwork: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiscoveryTrack {
+    pub id: String,
+    pub title: String,
+    pub artist: DiscoveryArtist,
+    pub album: Option<DiscoveryAlbum>,
+    pub duration_ms: u64,
+    pub explicit: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct DiscoveryResult {
+    pub artists: Vec<DiscoveryArtist>,
+    pub albums: Vec<DiscoveryAlbum>,
+    pub tracks: Vec<DiscoveryTrack>,
+    pub partial: bool,
+    pub next_offset: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    #[default]
+    All,
+    Artist,
+    Release,
+    Recording,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryQuery {
+    pub q: Option<String>,
+    #[serde(default)]
+    pub scope: Scope,
+    pub id: Option<String>,
+    #[serde(default)]
+    pub offset: u32,
+}
+
+impl DiscoveryQuery {
+    fn validate(&self) -> Result<(), MetadataError> {
+        if self.offset > MAX_OFFSET {
+            return Err(MetadataError::Invalid);
+        }
+        match (&self.q, &self.id, self.scope) {
+            (Some(q), None, _) if super::phrase(q).is_ok() => Ok(()),
+            (None, Some(id), Scope::Artist | Scope::Release)
+                if self.offset == 0 && mapping::valid_id(id) =>
+            {
+                Ok(())
+            }
+            _ => Err(MetadataError::Invalid),
+        }
+    }
+}
+
+struct Cached {
+    expires: Instant,
+    result: DiscoveryResult,
+}
+
+pub struct Deezer {
+    http: Client,
+    base: String,
+    cache: Mutex<HashMap<String, Cached>>,
+    admission: Semaphore,
+    next_request: Mutex<Instant>,
+}
+
+impl Deezer {
+    pub fn new() -> Result<Self, MetadataError> {
+        let http = Client::builder()
+            .user_agent(concat!("MeowWave/", env!("CARGO_PKG_VERSION")))
+            .redirect(Policy::none())
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(3))
+            .timeout(Duration::from_secs(6))
+            .build()
+            .map_err(|_| MetadataError::Unavailable)?;
+        Ok(Self {
+            http,
+            base: BASE.into(),
+            cache: Mutex::default(),
+            admission: Semaphore::new(6),
+            next_request: Mutex::new(Instant::now()),
+        })
+    }
+
+    pub async fn discover(
+        &self,
+        query: DiscoveryQuery,
+    ) -> Result<DiscoveryResult, MetadataError> {
+        query.validate()?;
+        let key = serde_json::to_string(&query).map_err(|_| MetadataError::Invalid)?;
+        {
+            let mut cache = self.cache.lock().await;
+            cache.retain(|_, entry| entry.expires > Instant::now());
+            if let Some(entry) = cache.get(&key) {
+                return Ok(entry.result.clone());
+            }
+        }
+        let result = if let Some(id) = query.id.as_deref() {
+            match query.scope {
+                Scope::Artist => self.artist_page(id).await?,
+                Scope::Release => self.album_page(id).await?,
+                _ => return Err(MetadataError::Invalid),
+            }
+        } else {
+            self.search(&query).await?
+        };
+        // Do not cache failures or raw provider payloads (including preview URLs).
+        if !result.partial {
+            let mut cache = self.cache.lock().await;
+            if cache.len() >= MAX_CACHE {
+                if let Some(oldest) = cache
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.expires)
+                    .map(|(key, _)| key.clone())
+                {
+                    cache.remove(&oldest);
+                }
+            }
+            let empty = result.tracks.is_empty()
+                && result.artists.is_empty()
+                && result.albums.is_empty();
+            cache.insert(
+                key,
+                Cached {
+                    expires: Instant::now() + Duration::from_secs(if empty { 30 } else { 300 }),
+                    result: result.clone(),
+                },
+            );
+        }
+        Ok(result)
+    }
+
+    async fn get(
+        &self,
+        path: &str,
+        query: Option<&str>,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Value, MetadataError> {
+        let _permit = self
+            .admission
+            .try_acquire()
+            .map_err(|_| MetadataError::Busy)?;
+        {
+            let mut next = self.next_request.lock().await;
+            if *next > Instant::now() + Duration::from_secs(2) {
+                return Err(MetadataError::RateLimited);
+            }
+            sleep_until(*next).await;
+            *next = Instant::now() + Duration::from_millis(300);
+        }
+        let url = Url::parse(&format!("{}{path}", self.base))
+            .map_err(|_| MetadataError::Invalid)?;
+        let mut request = self
+            .http
+            .get(url)
+            .query(&[("index", offset), ("limit", limit)]);
+        if let Some(query) = query {
+            request = request.query(&[("q", query)]);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|_| MetadataError::Unavailable)?;
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            self.cooldown().await;
+            return Err(MetadataError::RateLimited);
+        }
+        if !response.status().is_success() {
+            return Err(MetadataError::Unavailable);
+        }
+        let data: Value = read_json(response).await?;
+        if let Some(error) = data.get("error") {
+            if matches!(error.get("code").and_then(Value::as_u64), Some(4 | 700)) {
+                self.cooldown().await;
+                return Err(MetadataError::RateLimited);
+            }
+            return Err(MetadataError::Unavailable);
+        }
+        Ok(data)
+    }
+
+    async fn cooldown(&self) {
+        let mut next = self.next_request.lock().await;
+        *next = Instant::now() + Duration::from_secs(5);
+    }
+
+    async fn search(&self, query: &DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {
+        let q = query.q.as_deref().ok_or(MetadataError::Invalid)?.trim();
+        let artists = query.offset == 0 && matches!(query.scope, Scope::All | Scope::Artist);
+        let albums = query.offset == 0 && matches!(query.scope, Scope::All | Scope::Release);
+        let tracks = matches!(query.scope, Scope::All | Scope::Recording);
+        let (a, b, c) = tokio::join!(
+            self.optional_search(artists, "/search/artist", q, 0, 12),
+            self.optional_search(albums, "/search/album", q, 0, 12),
+            self.optional_search(tracks, "/search/track", q, query.offset, TRACK_PAGE),
+        );
+        let mut result = DiscoveryResult::default();
+        let mut successes = 0;
+        if let Some(data) = consume(a, &mut result.partial, &mut successes) {
+            result.artists = unique(rows(&data)?.iter().filter_map(artist), |a| &a.id);
+        }
+        if let Some(data) = consume(b, &mut result.partial, &mut successes) {
+            result.albums = unique(rows(&data)?.iter().filter_map(|v| album(v, None)), |a| &a.id);
+        }
+        if let Some(data) = consume(c, &mut result.partial, &mut successes) {
+            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| &t.id);
+            let next = query.offset + TRACK_PAGE;
+            if next <= MAX_OFFSET && data.get("next").and_then(Value::as_str).is_some() {
+                result.next_offset = Some(next);
+            }
+        }
+        if successes == 0 {
+            return Err(MetadataError::Unavailable);
+        }
+        Ok(result)
+    }
+
+    async fn optional_search(
+        &self,
+        enabled: bool,
+        path: &str,
+        query: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Option<Result<Value, MetadataError>> {
+        if enabled {
+            Some(self.get(path, Some(query), offset, limit).await)
+        } else {
+            None
+        }
+    }
+
+    async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
+        let (a, b, c) = tokio::join!(
+            self.get(&format!("/artist/{id}"), None, 0, 1),
+            self.get(&format!("/artist/{id}/albums"), None, 0, 50),
+            self.get(&format!("/artist/{id}/top"), None, 0, 25),
+        );
+        let primary = artist(&a?).ok_or(MetadataError::InvalidResponse)?;
+        if primary.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let mut result = DiscoveryResult::default();
+        let mut successes = 0;
+        if let Some(data) = consume(Some(b), &mut result.partial, &mut successes) {
+            result.albums = unique(
+                rows(&data)?.iter().filter_map(|v| album(v, Some(&primary))),
+                |a| &a.id,
+            );
+        }
+        if let Some(data) = consume(Some(c), &mut result.partial, &mut successes) {
+            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| &t.id);
+        }
+        result.artists.push(primary);
+        Ok(result)
+    }
+
+    async fn album_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
+        let (a, b) = tokio::join!(
+            self.get(&format!("/album/{id}"), None, 0, 1),
+            self.get(&format!("/album/{id}/tracks"), None, 0, 100),
+        );
+        let primary = album(&a?, None).ok_or(MetadataError::InvalidResponse)?;
+        if primary.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let data = b?;
+        let mut tracks = rows(&data)?
+            .iter()
+            .filter_map(|v| track(v, Some(&primary)))
+            .collect::<Vec<_>>();
+        let mut partial = data.get("next").and_then(Value::as_str).is_some();
+        // Keep the track order, including repeated positions. Bound long collections.
+        if partial {
+            for offset in [100, 200, 300, 400, 500] {
+                match self.get(&format!("/album/{id}/tracks"), None, offset, 100).await {
+                    Ok(page) => {
+                        tracks.extend(rows(&page)?.iter().filter_map(|v| track(v, Some(&primary))));
+                        partial = page.get("next").and_then(Value::as_str).is_some();
+                        if !partial {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        Ok(DiscoveryResult {
+            albums: vec![primary],
+            tracks,
+            partial,
+            ..Default::default()
+        })
+    }
+}
+
+fn rows(value: &Value) -> Result<&Vec<Value>, MetadataError> {
+    value
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or(MetadataError::InvalidResponse)
+}
+
+fn consume(
+    value: Option<Result<Value, MetadataError>>,
+    partial: &mut bool,
+    successes: &mut usize,
+) -> Option<Value> {
+    match value {
+        Some(Ok(value)) => {
+            *successes += 1;
+            Some(value)
+        }
+        Some(Err(_)) => {
+            *partial = true;
+            None
+        }
+        None => None,
+    }
+}
+
+fn unique<T>(items: impl Iterator<Item = T>, key: impl Fn(&T) -> &String) -> Vec<T> {
+    let mut seen = HashSet::new();
+    items.filter(|item| seen.insert(key(item).clone())).collect()
+}
+
+#[cfg(test)]
+mod tests;

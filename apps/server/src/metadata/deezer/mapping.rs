@@ -1,0 +1,83 @@
+use reqwest::Url;
+use serde_json::Value;
+
+use super::{DiscoveryAlbum, DiscoveryArtist, DiscoveryTrack};
+
+pub(super) fn valid_id(id: &str) -> bool {
+    (1..=20).contains(&id.len()) && !id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn id(value: &Value) -> Option<String> {
+    let id = value.get("id")?.as_u64()?.to_string();
+    valid_id(&id).then_some(id)
+}
+
+fn text(value: &Value, key: &str, max: usize) -> Option<String> {
+    let text = value.get(key)?.as_str()?.trim();
+    if text.is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
+        return None;
+    }
+    Some(text.to_owned())
+}
+
+fn artwork(value: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|key| {
+        let raw = text(value, key, 1024)?;
+        let url = Url::parse(&raw).ok()?;
+        (url.scheme() == "https"
+            && url.host_str() == Some("cdn-images.dzcdn.net")
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none()
+            && url.path().starts_with("/images/")
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && !url.path().contains("00000000000000000000000000000000"))
+        .then_some(raw)
+    })
+}
+
+pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
+    Some(DiscoveryArtist {
+        id: id(value)?,
+        name: text(value, "name", 128)?,
+        artwork: artwork(value, &["picture_medium", "picture_big"]),
+    })
+}
+
+pub(super) fn album(
+    value: &Value,
+    fallback: Option<&DiscoveryArtist>,
+) -> Option<DiscoveryAlbum> {
+    Some(DiscoveryAlbum {
+        id: id(value)?,
+        title: text(value, "title", 300)?,
+        artist: value.get("artist").and_then(artist).or_else(|| fallback.cloned()),
+        artwork: artwork(value, &["cover_medium", "cover_big"]),
+    })
+}
+
+pub(super) fn track(
+    value: &Value,
+    fallback: Option<&DiscoveryAlbum>,
+) -> Option<DiscoveryTrack> {
+    let artist = value
+        .get("artist")
+        .and_then(artist)
+        .or_else(|| fallback.and_then(|album| album.artist.clone()))?;
+    let duration = value.get("duration")?.as_u64()?;
+    if !(1..=1200).contains(&duration) {
+        return None;
+    }
+    Some(DiscoveryTrack {
+        id: id(value)?,
+        title: text(value, "title", 300)?,
+        artist,
+        album: value
+            .get("album")
+            .and_then(|v| album(v, None))
+            .or_else(|| fallback.cloned()),
+        duration_ms: duration * 1000,
+        explicit: value.get("explicit_lyrics").and_then(Value::as_bool),
+    })
+}
