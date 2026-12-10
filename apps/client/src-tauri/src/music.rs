@@ -5,6 +5,7 @@ use tokio::sync::Mutex;
 
 use crate::auth::{catalog::external::profile_scope, AuthClient};
 
+mod hitmos;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -12,6 +13,8 @@ mod ytdlp;
 pub(crate) enum MusicProvider {
     Youtube,
     Soundcloud,
+    Hitmoz,
+    HitmosFm,
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
@@ -21,6 +24,8 @@ pub(crate) enum MusicSearchProvider {
     Youtube,
     YoutubeMusic,
     Soundcloud,
+    Hitmoz,
+    HitmosFm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -56,13 +61,18 @@ pub(crate) struct PreparedAudio {
 
 impl MusicSearchProvider {
     fn search(self, query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
-        ytdlp::search(self, query)
+        match self {
+            Self::Hitmoz | Self::HitmosFm => hitmos::search(self.source(), query),
+            _ => ytdlp::search(self, query),
+        }
     }
 
     fn source(self) -> MusicProvider {
         match self {
             Self::Youtube | Self::YoutubeMusic => MusicProvider::Youtube,
             Self::Soundcloud => MusicProvider::Soundcloud,
+            Self::Hitmoz => MusicProvider::Hitmoz,
+            Self::HitmosFm => MusicProvider::HitmosFm,
         }
     }
 }
@@ -72,6 +82,8 @@ impl MusicProvider {
         match self {
             Self::Youtube => "youtube",
             Self::Soundcloud => "soundcloud",
+            Self::Hitmoz => "hitmoz",
+            Self::HitmosFm => "hitmos_fm",
         }
     }
 
@@ -80,6 +92,8 @@ impl MusicProvider {
         match name {
             "youtube" => Some(Self::Youtube),
             "soundcloud" => Some(Self::Soundcloud),
+            "hitmoz" => Some(Self::Hitmoz),
+            "hitmos_fm" => Some(Self::HitmosFm),
             _ => None,
         }
     }
@@ -92,7 +106,7 @@ impl MusicProvider {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
-            Self::Soundcloud => {
+            Self::Soundcloud | Self::Hitmoz | Self::HitmosFm => {
                 (1..=20).contains(&id.len())
                     && !id.starts_with('0')
                     && id.bytes().all(|byte| byte.is_ascii_digit())
@@ -102,7 +116,10 @@ impl MusicProvider {
 
     #[cfg(windows)]
     pub(crate) fn prepare(self, external_id: &str) -> Result<PreparedAudio, MusicError> {
-        ytdlp::prepare(self, external_id, None, |_| true)
+        match self {
+            Self::Hitmoz | Self::HitmosFm => hitmos::prepare(self, external_id, None, |_| true),
+            _ => ytdlp::prepare(self, external_id, None, |_| true),
+        }
     }
 
     #[cfg(windows)]
@@ -112,7 +129,12 @@ impl MusicProvider {
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
-        ytdlp::prepare(self, external_id, Some(directory), progress)
+        match self {
+            Self::Hitmoz | Self::HitmosFm => {
+                hitmos::prepare(self, external_id, Some(directory), progress)
+            }
+            _ => ytdlp::prepare(self, external_id, Some(directory), progress),
+        }
     }
 }
 

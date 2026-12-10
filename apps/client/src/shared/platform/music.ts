@@ -2,7 +2,7 @@ import type { AudioSnapshot } from './audio'
 import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
-export type MusicProvider = 'youtube' | 'soundcloud'
+export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmoz' | 'hitmos_fm'
 export type MusicSearchProvider = MusicProvider | 'youtube_music'
 export interface ExternalTrack {
   provider: MusicProvider

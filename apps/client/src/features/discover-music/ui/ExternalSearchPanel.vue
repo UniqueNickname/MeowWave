@@ -27,12 +27,12 @@ const saved = ref<Record<string, CatalogTrack>>({})
 const lookupFailed = ref(false)
 const origins = ref<Record<string, MusicSearchProvider>>({})
 const failedSources = ref<MusicSearchProvider[]>([])
-const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud' }
+const providerLabels: Record<MusicSearchProvider, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music', soundcloud: 'SoundCloud', hitmoz: 'Hitmoz', hitmos_fm: 'Hitmos.fm' }
 const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_id}`
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
-const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud']
+const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm']
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)

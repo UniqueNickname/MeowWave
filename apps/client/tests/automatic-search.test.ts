@@ -47,13 +47,15 @@ describe('automatic provider search', () => {
         { provider: 'youtube_music', query: 'new' },
         { provider: 'youtube', query: 'new' },
         { provider: 'soundcloud', query: 'new' },
+        { provider: 'hitmoz', query: 'new' },
+        { provider: 'hitmos_fm', query: 'new' },
       ])
       mount.querySelector<HTMLButtonElement>('[data-catalog-filter=artist]')!.click()
       await vi.waitFor(() => expect((mount.querySelector('#external-search') as HTMLElement).style.display).toBe('none'))
       mount.querySelector<HTMLButtonElement>('[data-catalog-filter=recording]')!.click()
       await vi.waitFor(() => expect((mount.querySelector('#external-search') as HTMLElement).style.display).not.toBe('none'))
       expect(mount.querySelector('#external-search')?.textContent).toContain(newTrack.title)
-      expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music')).toHaveLength(5)
+      expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music')).toHaveLength(7)
     } finally {
       finish?.([])
     }

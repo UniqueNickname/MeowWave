@@ -2244,7 +2244,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud";
+                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
                 external_key: string;
             };
         };
@@ -3841,7 +3841,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud";
+                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
                 external_keys: string;
             };
             header?: never;

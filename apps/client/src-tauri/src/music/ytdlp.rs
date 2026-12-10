@@ -176,6 +176,9 @@ fn run(
 
 fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
     match provider {
+        MusicSearchProvider::Hitmoz | MusicSearchProvider::HitmosFm => {
+            Err(MusicError::ProviderUnavailable)
+        }
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::YoutubeMusic => {
@@ -227,6 +230,9 @@ pub(super) fn prepare(
     .map_err(|_| MusicError::ProviderFailed)?;
     let mut command = command();
     let (target, format) = match provider {
+        MusicProvider::Hitmoz | MusicProvider::HitmosFm => {
+            return Err(MusicError::ProviderUnavailable);
+        }
         MusicProvider::Youtube => (
             format!("https://www.youtube.com/watch?v={id}"),
             "bestaudio[ext=m4a][protocol=https]",

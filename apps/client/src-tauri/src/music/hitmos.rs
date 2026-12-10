@@ -1,0 +1,315 @@
+//! Public-page adapters. Only stable song identifiers cross the catalog boundary.
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use reqwest::{header, Client, Response, StatusCode, Url};
+
+use super::{ExternalTrack, MusicError, MusicProvider};
+
+mod parse;
+
+const PAGE_LIMIT: usize = 2 * 1024 * 1024;
+static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn origin(provider: MusicProvider) -> Result<Url, MusicError> {
+    let site = match provider {
+        MusicProvider::Hitmoz => "https://ru.hitmoz.org",
+        MusicProvider::HitmosFm => "https://rus.hitmos.fm",
+        _ => return Err(MusicError::ProviderUnavailable),
+    };
+    Url::parse(site).map_err(|_| MusicError::ProviderFailed)
+}
+
+fn secure(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none()
+}
+
+fn page_host(url: &Url) -> bool {
+    secure(url)
+        && matches!(
+            url.host_str(),
+            Some("ru.hitmoz.org" | "rus.hitmos.fm")
+        )
+}
+
+fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
+    host.strip_prefix(prefix)
+        .and_then(|host| host.strip_suffix(suffix))
+        .is_some_and(|number| {
+            (1..=3).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+fn media_host(url: &Url) -> bool {
+    secure(url)
+        && url.host_str().is_some_and(|host| {
+            host == "ru.hitmoz.org"
+                || numbered_host(host, "dwc", ".hitmos.fm")
+                || numbered_host(host, "cdn", ".deliciousoranges.com")
+        })
+}
+
+fn client(media: bool) -> Result<Client, MusicError> {
+    Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(if media { 90 } else { 15 }))
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            let allowed = if media {
+                media_host(attempt.url())
+            } else {
+                page_host(attempt.url())
+            };
+            if allowed && attempt.previous().len() < 3 {
+                attempt.follow()
+            } else {
+                attempt.error("unapproved provider redirect")
+            }
+        }))
+        .user_agent("MeowWave/0.1")
+        .build()
+        .map_err(|_| MusicError::ProviderFailed)
+}
+
+// Called exclusively from the native blocking worker, never the webview.
+fn throttle() -> Result<(), MusicError> {
+    let mut last = LAST_REQUEST
+        .lock()
+        .map_err(|_| MusicError::ProviderFailed)?;
+    if let Some(previous) = *last {
+        std::thread::sleep(Duration::from_secs(1).saturating_sub(previous.elapsed()));
+    }
+    *last = Some(Instant::now());
+    Ok(())
+}
+
+async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
+    if !(if media {
+        media_host(&url)
+    } else {
+        page_host(&url)
+    }) {
+        return Err(MusicError::ProviderFailed);
+    }
+    throttle()?;
+    let response = client(media)?
+        .get(url)
+        .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9")
+        .send()
+        .await
+        .map_err(|error| {
+            if error.is_timeout() {
+                MusicError::ProviderTimeout
+            } else {
+                MusicError::ProviderFailed
+            }
+        })?;
+    if response.status() != StatusCode::OK {
+        return Err(MusicError::ProviderFailed);
+    }
+    Ok(response)
+}
+
+async fn page(url: Url) -> Result<String, MusicError> {
+    let mut response = get(url, false).await?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > PAGE_LIMIT as u64)
+    {
+        return Err(MusicError::ProviderFailed);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| MusicError::ProviderFailed)?
+    {
+        if chunk.len() > PAGE_LIMIT.saturating_sub(body.len()) {
+            return Err(MusicError::ProviderFailed);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    String::from_utf8(body).map_err(|_| MusicError::ProviderFailed)
+}
+
+struct Candidate {
+    track: ExternalTrack,
+    url: Url,
+}
+
+#[cfg(windows)]
+static RECENT: Mutex<Vec<(String, Url, Instant)>> = Mutex::new(Vec::new());
+
+#[cfg(windows)]
+fn remember(candidates: &[Candidate]) {
+    if let Ok(mut cache) = RECENT.lock() {
+        cache.retain(|(_, _, time)| time.elapsed() < Duration::from_secs(120));
+        for candidate in candidates {
+            let key = format!(
+                "{}:{}",
+                candidate.track.provider.as_str(),
+                candidate.track.external_id
+            );
+            cache.retain(|(previous, _, _)| previous != &key);
+            cache.push((key, candidate.url.clone(), Instant::now()));
+        }
+        let excess = cache.len().saturating_sub(100);
+        cache.drain(..excess);
+    }
+}
+
+fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
+    let mut url = origin(provider)?
+        .join("/search")
+        .map_err(|_| MusicError::ProviderFailed)?;
+    url.query_pairs_mut().append_pair("q", query);
+    Ok(url)
+}
+
+pub(super) fn search(
+    provider: MusicProvider,
+    query: &str,
+) -> Result<Vec<ExternalTrack>, MusicError> {
+    tauri::async_runtime::block_on(async {
+        let url = search_url(provider, query)?;
+        let html = page(url).await?;
+        let candidates = parse::candidates(provider, &html)?;
+        #[cfg(windows)]
+        remember(&candidates);
+        Ok(candidates
+            .into_iter()
+            .filter(|candidate| media_host(&candidate.url))
+            .take(10)
+            .map(|candidate| candidate.track)
+            .collect())
+    })
+}
+
+#[cfg(windows)]
+async fn resolve(provider: MusicProvider, id: &str) -> Result<Url, MusicError> {
+    if !provider.valid_id(id) {
+        return Err(MusicError::InvalidQuery);
+    }
+    let key = format!("{}:{id}", provider.as_str());
+    let recent = RECENT.lock().ok().and_then(|cache| {
+        cache
+            .iter()
+            .find(|(candidate, _, time)| {
+                candidate == &key && time.elapsed() < Duration::from_secs(120)
+            })
+            .map(|(_, url, _)| url.clone())
+    });
+    if let Some(url) = recent {
+        return Ok(url);
+    }
+    let url = origin(provider)?
+        .join(&format!("/song/{id}"))
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let html = page(url).await?;
+    parse::candidates(provider, &html)?
+        .into_iter()
+        .find(|candidate| candidate.track.external_id == id)
+        .map(|candidate| candidate.url)
+        .ok_or(MusicError::ProviderFailed)
+}
+
+#[cfg(windows)]
+pub(super) fn prepare(
+    provider: MusicProvider,
+    id: &str,
+    root: Option<&std::path::Path>,
+    progress: impl Fn(u64) -> bool,
+) -> Result<super::PreparedAudio, MusicError> {
+    use std::io::Write;
+
+    const LIMIT: u64 = 40 * 1024 * 1024;
+    tauri::async_runtime::block_on(async {
+        if !progress(0) {
+            return Err(MusicError::ProviderFailed);
+        }
+        let url = resolve(provider, id).await?;
+        let mut response = get(url, true).await?;
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .unwrap_or_default();
+        if !matches!(
+            content_type,
+            "audio/mpeg" | "audio/mp3" | "application/octet-stream"
+        ) {
+            return Err(MusicError::ProviderFailed);
+        }
+        let expected = response.content_length();
+        if expected.is_some_and(|length| !(1..=LIMIT).contains(&length)) {
+            return Err(MusicError::ProviderFailed);
+        }
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("meowwave-hitmos-");
+        let directory = match root {
+            Some(root) => builder.tempdir_in(root),
+            None => builder.tempdir(),
+        }
+        .map_err(|_| MusicError::ProviderFailed)?;
+        let path = directory.path().join("audio.mp3");
+        let mut output = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|_| MusicError::ProviderFailed)?;
+        let mut size = 0_u64;
+        let mut signature = Vec::with_capacity(3);
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| MusicError::ProviderFailed)?
+        {
+            size = size.saturating_add(chunk.len() as u64);
+            if size > LIMIT || expected.is_some_and(|length| size > length) || !progress(size) {
+                return Err(MusicError::ProviderFailed);
+            }
+            signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
+            output
+                .write_all(&chunk)
+                .map_err(|_| MusicError::ProviderFailed)?;
+        }
+        let mp3 = signature.starts_with(b"ID3")
+            || (signature.len() >= 2 && signature[0] == 0xff && signature[1] & 0xe0 == 0xe0);
+        if !mp3 || expected.is_some_and(|length| size != length) || !progress(size) {
+            return Err(MusicError::ProviderFailed);
+        }
+        output.flush().map_err(|_| MusicError::ProviderFailed)?;
+        drop(output);
+        Ok(super::PreparedAudio { path, directory })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restricts_transport_and_encodes_search() {
+        let url = search_url(MusicProvider::HitmosFm, "A & B # песня").unwrap();
+        assert_eq!(url.query_pairs().next().unwrap().1, "A & B # песня");
+        assert!(page_host(&url));
+        for raw in [
+            "http://dwc1.hitmos.fm/a.mp3",
+            "https://dwc1.hitmos.fm.evil.test/a.mp3",
+            "https://u:p@dwc1.hitmos.fm/a.mp3",
+            "https://127.0.0.1/a.mp3",
+        ] {
+            assert!(!media_host(&Url::parse(raw).unwrap()));
+        }
+        assert!(media_host(
+            &Url::parse("https://cdn12.deliciousoranges.com/a.mp3").unwrap()
+        ));
+    }
+}

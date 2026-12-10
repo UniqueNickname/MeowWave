@@ -198,7 +198,7 @@ fn stable_source(provider: &str, key: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         }
-        "soundcloud" => {
+        "soundcloud" | "hitmoz" | "hitmos_fm" => {
             (1..=20).contains(&key.len())
                 && !key.starts_with('0')
                 && key.bytes().all(|b| b.is_ascii_digit())
@@ -220,11 +220,16 @@ impl Catalog {
         }
         let catalog: Self = serde_json::from_slice(&fs::read(path)?)?;
         if approved_url(&catalog.resolve_url).is_none()
-            || catalog.providers.len() > 2
+            || catalog.providers.len() > 4
             || !catalog
                 .providers
                 .iter()
-                .all(|provider| matches!(provider.as_str(), "youtube" | "soundcloud"))
+                .all(|provider| {
+                    matches!(
+                        provider.as_str(),
+                        "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm"
+                    )
+                })
             || !(1..=128).contains(&catalog.authority.len())
             || catalog.authority.trim().is_empty()
             || catalog.authority.chars().any(char::is_control)

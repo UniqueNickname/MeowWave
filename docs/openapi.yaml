@@ -552,7 +552,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmoz","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -3843,7 +3843,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud"]
+              "enum": ["youtube","soundcloud","hitmoz","hitmos_fm"]
             "external_key":
               "type": "string"
               "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"

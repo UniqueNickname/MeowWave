@@ -37,7 +37,7 @@ impl SourceInput {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
-            "soundcloud" => {
+            "soundcloud" | "hitmoz" | "hitmos_fm" => {
                 (1..=20).contains(&self.external_key.len())
                     && !self.external_key.starts_with('0')
                     && self.external_key.bytes().all(|byte| byte.is_ascii_digit())
