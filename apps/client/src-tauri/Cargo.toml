@@ -12,6 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+meowwave-native-music = { path = "../../../packages/native-music" }
 base64 = "0.22"
 ed25519-dalek = "3"
 icu_casemap = "2"

@@ -233,6 +233,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 &shared.audio.path,
                 shared.duration_ms,
                 &metadata,
+                None,
             )
             .await?;
         return Ok(());
@@ -330,6 +331,10 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 &prepared.path,
                 duration,
                 &metadata,
+                Some(crate::auth::catalog::external::SourceInput {
+                    provider,
+                    external_key: external_key.clone(),
+                }),
             )
             .await?;
         drop(profile);

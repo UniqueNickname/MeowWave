@@ -273,6 +273,7 @@ mod tests {
                     &file,
                     1000,
                     &layout::Metadata::default(),
+                    None,
                 )
                 .await
                 .unwrap();
@@ -300,6 +301,7 @@ mod tests {
                     &file,
                     1000,
                     &layout::Metadata::default(),
+                    None,
                 )
                 .await
                 .unwrap();
