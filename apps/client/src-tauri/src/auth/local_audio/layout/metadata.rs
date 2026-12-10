@@ -76,7 +76,12 @@ fn tags(path: &Path) -> Option<Metadata> {
         .ok()
         .map(|value| value.to_string_lossy())
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| properties.Artist().ok().map(|value| value.to_string_lossy()))
+        .or_else(|| {
+            properties
+                .Artist()
+                .ok()
+                .map(|value| value.to_string_lossy())
+        })
         .unwrap_or_default();
     Some(Metadata {
         artist,

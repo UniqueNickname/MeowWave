@@ -30,23 +30,22 @@ pub(crate) struct ManagedAudio {
     #[serde(skip)]
     pub(crate) extension: String,
     #[serde(skip)]
-    pub(crate) relative_path: Option<String>,
+    pub(crate) relative_path: String,
 }
 
 pub(super) fn asset_path(
     directory: &Path,
-    id: Uuid,
     extension: &str,
-    relative_path: Option<&str>,
+    relative_path: &str,
 ) -> Result<PathBuf, AudioError> {
     if !matches!(extension, "m4a" | "mp3" | "flac" | "wav") {
         return Err(AudioError::AudioFormatUnsupported);
     }
-    let path = match relative_path {
-        Some(relative) => layout::resolve(directory, relative, extension)?,
-        None => directory.join(format!("{id}.{extension}")),
-    };
-    layout::check_parents(path.parent().ok_or(AudioError::AudioLinkStorageUnavailable)?)?;
+    let path = layout::resolve(directory, relative_path, extension)?;
+    layout::check_parents(
+        path.parent()
+            .ok_or(AudioError::AudioLinkStorageUnavailable)?,
+    )?;
     Ok(path)
 }
 
@@ -141,12 +140,7 @@ impl LocalAudioProfile<'_> {
         let id = Uuid::parse_str(&asset.asset_id)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let directory = self.managed_directory()?;
-        let path = asset_path(
-            &directory,
-            id,
-            &asset.extension,
-            asset.relative_path.as_deref(),
-        )?;
+        let path = asset_path(&directory, &asset.extension, &asset.relative_path)?;
         super::retention::restore_if_needed(&directory, &path, id);
         let check_path = path.clone();
         let checked = tauri::async_runtime::spawn_blocking(move || digest(&check_path))
@@ -179,18 +173,19 @@ impl LocalAudioProfile<'_> {
             .ok_or(AudioError::AudioFormatUnsupported)?
             .to_owned();
         let mut relative = layout::relative_path(metadata, &title, &extension, None);
-        let candidate = asset_path(&directory, asset_id, &extension, Some(&relative))?;
+        let candidate = asset_path(&directory, &extension, &relative)?;
         let registered: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM managed_audio WHERE relative_path=? COLLATE NOCASE)",
+            "SELECT EXISTS(SELECT 1 FROM managed_audio WHERE relative_path=? COLLATE NOCASE AND recording_id<>?)",
         )
         .bind(&relative)
+        .bind(recording.to_string())
         .fetch_one(&mut self.database)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         if registered || layout::occupied(&candidate)? {
             relative = layout::relative_path(metadata, &title, &extension, Some(asset_id));
         }
-        let destination = asset_path(&directory, asset_id, &extension, Some(&relative))?;
+        let destination = asset_path(&directory, &extension, &relative)?;
         let input_path = source.to_owned();
         let output_path = destination.clone();
         let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
@@ -234,7 +229,7 @@ impl LocalAudioProfile<'_> {
             duration_ms,
             saved_at,
             extension,
-            relative_path: Some(relative),
+            relative_path: relative,
         };
         if let Err(error) = self.write_managed(&asset).await {
             let _ = fs::remove_file(destination);
@@ -243,14 +238,10 @@ impl LocalAudioProfile<'_> {
         // A replaced row may refer to a damaged or user-modified file.
         // Fail closed on any manual links; cleanup must not fail the new commit.
         let previous_path = previous.and_then(|old| {
-            let id = Uuid::parse_str(&old.asset_id).ok()?;
-            let path = asset_path(
-                &directory,
-                id,
-                &old.extension,
-                old.relative_path.as_deref(),
-            )
-            .ok()?;
+            let path = asset_path(&directory, &old.extension, &old.relative_path).ok()?;
+            if path == destination {
+                return None;
+            }
             let (size, hash) = digest(&path).ok()?;
             (size == old.size_bytes && hash == old.sha256).then_some(path)
         });
@@ -318,12 +309,20 @@ mod tests {
     #[test]
     fn managed_path_uses_only_supported_extensions() {
         let directory = tempfile::tempdir().unwrap();
-        let id = Uuid::new_v4();
         for extension in ["m4a", "mp3", "flac", "wav"] {
-            let path = asset_path(directory.path(), id, extension, None).unwrap();
-            assert_eq!(path, directory.path().join(format!("{id}.{extension}")));
+            let relative = format!("Artist/Album/Track.{extension}");
+            let path = asset_path(directory.path(), extension, &relative).unwrap();
+            assert_eq!(
+                path,
+                directory
+                    .path()
+                    .join("Artist")
+                    .join("Album")
+                    .join(format!("Track.{extension}"))
+            );
         }
-        assert!(asset_path(directory.path(), id, "../mp3", None).is_err());
+        assert!(asset_path(directory.path(), "../mp3", "Artist/Album/Track.mp3").is_err());
+        assert!(asset_path(directory.path(), "mp3", "flat.mp3").is_err());
     }
 
     #[test]

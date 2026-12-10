@@ -9,11 +9,7 @@ pub(super) fn retire(directory: &Path, path: &Path, asset: Uuid) -> Option<PathB
     Some(target)
 }
 
-pub(in crate::auth::local_audio) fn restore_if_needed(
-    directory: &Path,
-    path: &Path,
-    asset: Uuid,
-) {
+pub(in crate::auth::local_audio) fn restore_if_needed(directory: &Path, path: &Path, asset: Uuid) {
     let Some(parent) = path.parent() else {
         return;
     };
@@ -49,14 +45,14 @@ pub(super) async fn recover(
         if path.file_name().and_then(|name| name.to_str()) != Some(expected.as_str()) {
             continue;
         }
-        let row: Option<(String, Option<String>)> =
+        let row: Option<(String, String)> =
             sqlx::query_as("SELECT extension, relative_path FROM managed_audio WHERE asset_id = ?")
                 .bind(id.to_string())
                 .fetch_optional(&mut *database)
                 .await
                 .map_err(storage_error)?;
         if let Some((extension, relative)) = row {
-            let audio = asset_path(directory, id, &extension, relative.as_deref())?;
+            let audio = asset_path(directory, &extension, &relative)?;
             restore_if_needed(directory, &audio, id);
         } else {
             let _ = fs::remove_file(path);
@@ -74,7 +70,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let id = Uuid::new_v4();
         let relative = "Artist/Album/1-01 - Track.mp3";
-        let path = asset_path(directory.path(), id, "mp3", Some(relative)).unwrap();
+        let path = asset_path(directory.path(), "mp3", relative).unwrap();
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"audio").unwrap();
         let retired = retire(directory.path(), &path, id).unwrap();
@@ -90,7 +86,9 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         for extension in ["m4a", "mp3", "flac", "wav"] {
             let id = Uuid::new_v4();
-            let path = asset_path(directory.path(), id, extension, None).unwrap();
+            let relative = format!("Artist/Album/Track.{extension}");
+            let path = asset_path(directory.path(), extension, &relative).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, b"audio").unwrap();
             let retired = retire(directory.path(), &path, id).unwrap();
             assert!(!path.exists());

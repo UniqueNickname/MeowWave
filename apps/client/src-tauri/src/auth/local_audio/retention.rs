@@ -247,7 +247,7 @@ pub(crate) async fn sweep(
         .await
         .map_err(storage_error)?;
         let due = evidence.observed_at_ms.saturating_sub(since) >= RETENTION_MS;
-        let path = asset_path(&directory, asset_id, extension, relative.as_deref())?;
+        let path = asset_path(&directory, extension, relative)?;
         let mut retired = None;
         if due && regular_file(&path) {
             let manually_linked: bool = sqlx::query_scalar(
@@ -303,9 +303,12 @@ pub(crate) async fn sweep(
     Ok(())
 }
 
-type ManagedRow = (String, String, String, Option<String>);
+type ManagedRow = (String, String, String, String);
 
-async fn batch(database: &mut SqliteConnection, after: &str) -> Result<Vec<ManagedRow>, AudioError> {
+async fn batch(
+    database: &mut SqliteConnection,
+    after: &str,
+) -> Result<Vec<ManagedRow>, AudioError> {
     sqlx::query_as(
         "SELECT recording_id, asset_id, extension, relative_path FROM managed_audio
          WHERE recording_id > ? ORDER BY recording_id LIMIT 100",

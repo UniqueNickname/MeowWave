@@ -130,7 +130,10 @@ pub(super) fn check_parents(directory: &Path) -> Result<(), AudioError> {
 
 pub(super) fn ensure_directory(directory: &Path) -> Result<(), AudioError> {
     check_parents(directory)?;
-    if let Some(parent) = directory.parent().filter(|path| !path.as_os_str().is_empty()) {
+    if let Some(parent) = directory
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+    {
         if !parent.exists() {
             ensure_directory(parent)?;
         }
