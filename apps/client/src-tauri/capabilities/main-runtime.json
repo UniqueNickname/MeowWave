@@ -60,6 +60,7 @@
     "allow-download-status",
     "allow-download-cancel",
     "allow-download-list",
+    "allow-download-queue",
     "allow-audio-open-catalog-source",
     "allow-audio-open-managed",
     "allow-audio-open-external",

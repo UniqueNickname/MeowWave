@@ -56,3 +56,15 @@ export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
 export function setAutoDownloadPolicy(policy: AutoDownloadPolicy): Promise<AutoDownloadPolicy> {
   return invoke('set_auto_download_policy', { policy })
 }
+
+export interface QueuedDownload {
+  operation_id: string
+  recording_id: string | null
+  title: string
+  phase: 'syncing' | 'queued' | 'retry'
+  error: string | null
+}
+
+export function readDownloadQueue(): Promise<QueuedDownload[]> {
+  return invoke('download_queue')
+}

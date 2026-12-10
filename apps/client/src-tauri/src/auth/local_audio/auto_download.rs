@@ -10,7 +10,7 @@ use crate::auth::catalog::external::ProfileScope;
 
 mod manual;
 mod policy;
-pub(crate) use manual::{finish_manual, next_manual};
+pub(crate) use manual::{finish_manual, next_manual, queue};
 pub(crate) use policy::{read, write};
 
 const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;

@@ -40,15 +40,33 @@ pub(crate) async fn finish_manual(
         300
     };
     sqlx::query(
-        "UPDATE provider_observations SET download_requested=?, download_after=unixepoch()+?
+        "UPDATE provider_observations SET download_requested=?, download_after=unixepoch()+?,
+         download_error=?
          WHERE device_id=? AND recording_id=? AND download_requested=1",
     )
     .bind(!done)
     .bind(delay)
+    .bind(result.as_ref().err().map(crate::downloads::error_code))
     .bind(profile.device.to_string())
     .bind(candidate.recording.to_string())
     .execute(&mut profile.database)
     .await
     .map_err(storage_error)?;
     Ok(())
+}
+
+pub(crate) async fn queue(auth: &AuthClient) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    sqlx::query_as(
+        "SELECT operation_id, recording_id, json_extract(payload,'$.title') AS title,
+         CASE WHEN download_error IS NOT NULL THEN 'retry'
+              WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
+         download_error AS error
+         FROM provider_observations WHERE device_id=? AND download_requested=1
+         ORDER BY download_after, operation_id LIMIT 500",
+    )
+    .bind(profile.device.to_string())
+    .fetch_all(&mut profile.database)
+    .await
+    .map_err(storage_error)
 }

@@ -114,6 +114,41 @@ pub(crate) async fn download_list(
     }
 }
 
+#[derive(Serialize)]
+#[cfg_attr(windows, derive(sqlx::FromRow))]
+pub(crate) struct QueuedDownload {
+    operation_id: String,
+    recording_id: Option<String>,
+    title: String,
+    phase: String,
+    error: Option<String>,
+}
+
+#[cfg(windows)]
+pub(crate) fn error_code(error: &impl Serialize) -> String {
+    let value = serde_json::to_value(error).unwrap_or_default();
+    value
+        .as_str()
+        .or_else(|| value.get("code").and_then(serde_json::Value::as_str))
+        .unwrap_or("UNKNOWN_ERROR")
+        .to_owned()
+}
+
+#[tauri::command]
+pub(crate) async fn download_queue(
+    auth: State<'_, AuthClient>,
+) -> Result<Vec<QueuedDownload>, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::queue(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = auth;
+        Ok(Vec::new())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ExternalAction {
