@@ -237,11 +237,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         if resolved.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        let expected = resolved
-            .duration_ms
-            .filter(|duration| *duration > 0 && *duration <= 1_200_000)
-            .ok_or(AudioError::DownloadIdentityMismatch)?;
-        let directory = {
+        let (directory, expected) = {
             let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
             if profile.device != job.scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
@@ -253,7 +249,15 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 job.advance(Phase::Committing)?;
                 return Ok(());
             }
-            profile.managed_directory()?
+            let observed = profile
+                .observed_duration(resolved.source.provider, &resolved.source.external_key)
+                .await?;
+            let Some(expected) = expected_duration(resolved.duration_ms, observed) else {
+                eprintln!("meowwave: download rejected: no valid duration for source");
+                last_error = AudioError::DownloadIdentityMismatch;
+                continue;
+            };
+            (profile.managed_directory()?, expected)
         };
         std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         job.advance(Phase::Downloading)?;
@@ -360,9 +364,18 @@ pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> 
     check_duration(actual, expected_ms)
 }
 
+fn expected_duration(catalog: Option<u64>, observed: Option<u64>) -> Option<u64> {
+    catalog
+        .or(observed)
+        .filter(|value| (1..=1_200_000).contains(value))
+}
+
 fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
     // Permit small container/encoder padding differences, never a different length.
     if actual <= 0 || actual > 1_205_000 || (actual as u64).abs_diff(expected) > 5_000 {
+        eprintln!(
+            "meowwave: download duration mismatch: expected {expected} ms, actual {actual} ms"
+        );
         return Err(AudioError::DownloadIdentityMismatch);
     }
     Ok(actual)
@@ -386,6 +399,17 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_source_duration_fills_missing_catalog_duration_only() {
+        assert_eq!(expected_duration(None, Some(180_000)), Some(180_000));
+        assert_eq!(
+            expected_duration(Some(200_000), Some(180_000)),
+            Some(200_000)
+        );
+        assert_eq!(expected_duration(None, None), None);
+        assert_eq!(expected_duration(None, Some(0)), None);
+    }
 
     #[test]
     fn validates_duration_with_small_padding_tolerance() {

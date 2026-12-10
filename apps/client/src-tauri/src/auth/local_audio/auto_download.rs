@@ -10,7 +10,7 @@ use crate::auth::catalog::external::ProfileScope;
 
 mod manual;
 mod policy;
-pub(crate) use manual::{finish_manual, next_manual};
+pub(crate) use manual::{finish_manual, next_manual, queue};
 pub(crate) use policy::{read, write};
 
 const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
@@ -87,11 +87,12 @@ impl LocalAudioProfile<'_> {
         let Some((budget, reserve, used)) = policy else {
             return Ok(false);
         };
+        let directory = self.managed_directory()?;
+        if std::fs::create_dir_all(&directory).is_err() {
+            return Ok(false);
+        }
         Ok(used.saturating_add(MAX_ASSET_BYTES) <= budget
-            && self
-                .path
-                .parent()
-                .and_then(free_bytes)
+            && free_bytes(&directory)
                 .is_some_and(|free| free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64))
     }
 }

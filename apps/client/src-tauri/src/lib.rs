@@ -57,7 +57,7 @@ pub fn run() {
                 app.manage(audio::AudioService::new()?);
                 let observer = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
                     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                     loop {
                         interval.tick().await;
@@ -67,7 +67,7 @@ pub fn run() {
                 });
                 let downloader = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
                     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                     loop {
                         interval.tick().await;
@@ -146,9 +146,11 @@ pub fn run() {
             downloads::download_start,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
+            downloads::set_download_directory,
             downloads::download_status,
             downloads::download_cancel,
             downloads::download_list,
+            downloads::download_queue,
             audio::audio_open_catalog_source,
             audio::audio_open_managed,
             audio::audio_open_external,

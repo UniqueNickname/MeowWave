@@ -93,7 +93,54 @@ body {
   font: 1rem/1.5 var(--font-ui);
 }
 
-:where(button, input, select, summary):focus-visible {
+:where(button, select, summary, input[type='checkbox'], input[type='radio'], input[type='range'], input[type='file']):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 3px;
+}
+
+/* Text controls have a single focus border; wrapped fields paint it on their shell. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea):focus {
+  outline: none;
+  border-color: var(--color-focus);
+}
+
+:where(input[type='checkbox']) {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 0.3rem;
+  background: var(--color-field);
+  color: var(--color-on-accent);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+:where(input[type='checkbox']):checked, :where(input[type='checkbox']):indeterminate {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+:where(input[type='checkbox']):checked::before {
+  content: '';
+  inline-size: 0.55rem;
+  block-size: 0.32rem;
+  border-inline-start: 2px solid currentcolor;
+  border-block-end: 2px solid currentcolor;
+  transform: rotate(-45deg);
+}
+
+:where(input[type='checkbox']):indeterminate::before {
+  content: '';
+  inline-size: 0.55rem;
+  border-block-end: 2px solid currentcolor;
+}
+
+:where(input[type='checkbox']):disabled {
+  opacity: 0.6;
+  cursor: default;
 }

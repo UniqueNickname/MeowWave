@@ -71,11 +71,28 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
 
 impl LocalAudioProfile<'_> {
     pub(crate) fn managed_directory(&self) -> Result<PathBuf, AudioError> {
-        Ok(self
-            .path
-            .parent()
-            .ok_or(AudioError::AudioLinkStorageUnavailable)?
-            .join("managed-audio"))
+        super::directory::managed_path(&self.path, self.managed_root.as_deref(), self.legacy_layout)
+    }
+
+    pub(crate) async fn observed_duration(
+        &mut self,
+        provider: crate::music::MusicProvider,
+        key: &str,
+    ) -> Result<Option<u64>, AudioError> {
+        let duration: Option<i64> = sqlx::query_scalar(
+            "SELECT coalesce(observed_duration_ms, json_extract(payload,'$.duration_ms'))
+             FROM provider_observations WHERE device_id=? AND provider=? AND external_key=?",
+        )
+        .bind(self.device.to_string())
+        .bind(provider.as_str())
+        .bind(key)
+        .fetch_optional(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
+        .flatten();
+        Ok(duration
+            .and_then(|value| u64::try_from(value).ok())
+            .filter(|value| (1..=1_200_000).contains(value)))
     }
 
     pub(crate) async fn managed(

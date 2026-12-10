@@ -14,7 +14,7 @@ import { WorkspacePage } from '../pages/workspace'
 import { applyLocale } from '../shared/i18n'
 import { isNativeApp } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
-import { UiButton } from '../shared/ui'
+import { UiButton, UiNotifications } from '../shared/ui'
 import { ImportPanel } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
@@ -101,6 +101,7 @@ watchSyncEffect(() => applyTheme(theme.value))
 </script>
 
 <template>
+  <UiNotifications />
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>
     <PreferencesPanel v-model="theme" />

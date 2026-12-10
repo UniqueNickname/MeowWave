@@ -43,10 +43,33 @@ export interface AutoDownloadPolicy {
   reserve_free_bytes: number
 }
 
-export function readAutoDownloadPolicy(): Promise<AutoDownloadPolicy> {
+export interface AutoDownloadSettings extends AutoDownloadPolicy {
+  used_bytes: number
+  storage_directory: string
+  storage_directory_available: boolean
+  storage_root: string | null
+}
+
+export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
   return invoke('auto_download_policy')
 }
 
 export function setAutoDownloadPolicy(policy: AutoDownloadPolicy): Promise<AutoDownloadPolicy> {
   return invoke('set_auto_download_policy', { policy })
+}
+
+export interface QueuedDownload {
+  operation_id: string
+  recording_id: string | null
+  title: string
+  phase: 'syncing' | 'queued' | 'retry'
+  error: string | null
+}
+
+export function readDownloadQueue(): Promise<QueuedDownload[]> {
+  return invoke('download_queue')
+}
+
+export function setDownloadDirectory(root: string | null): Promise<AutoDownloadSettings> {
+  return invoke('set_download_directory', { root })
 }

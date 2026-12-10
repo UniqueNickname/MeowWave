@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
-import { onMounted, onUnmounted, ref } from 'vue'
+import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
-import { UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
+import { readDownloadQueue } from '../../../shared/platform/downloads'
+import { notify, UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
 defineProps<{ audioBusy: boolean }>()
 const emit = defineEmits<{ play: [item: DownloadItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
+const queue = ref<QueuedDownload[]>([])
+const pending = computed(() => queue.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
 const error = ref(false)
+const reported = new Set<string>()
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
@@ -20,10 +26,21 @@ async function refresh() {
   if (refreshing) return
   refreshing = true
   try {
-    const [next, job] = await Promise.all([readDownloads(), readDownloadStatus()])
+    const [next, job, queued] = await Promise.all([readDownloads(), readDownloadStatus(), readDownloadQueue()])
     if (!disposed) {
       items.value = next
       status.value = job
+      queue.value = queued ?? []
+      const failures = queue.value.filter(item => item.error).map(item => ({ id: item.operation_id, title: item.title, code: item.error }))
+      if (job?.error && !failures.some(item => queue.value.some(row => row.operation_id === item.id && row.recording_id === job.recording_id))) failures.push({ id: job.recording_id, title: '', code: job.error })
+      const current = new Set<string>()
+      for (const failure of failures) {
+        const key = `${failure.id}:${failure.code}`
+        current.add(key)
+        if (!reported.has(key)) notify.error([failure.title, t('downloadErrorCode', { code: failure.code })].filter(Boolean).join(' — '))
+      }
+      reported.clear()
+      for (const key of current) reported.add(key)
       error.value = false
     }
   } catch {
@@ -59,20 +76,28 @@ onUnmounted(() => {
 
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
-    <div v-if="status" :class="$style.job" role="status">
-      <strong>{{ t('downloadPhase', { phase: t(`download_${status.phase}`) }) }}</strong>
-      <span>{{ t('downloadBytes', { size: size(status.bytes) }) }}</span>
-      <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(status.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
+    <div v-if="visibleStatus" :class="$style.job" role="status">
+      <strong>{{ t('downloadPhase', { phase: t(`download_${visibleStatus.phase}`) }) }}</strong>
+      <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
+      <span v-if="visibleStatus.error" role="alert">{{ t('downloadErrorCode', { code: visibleStatus.error }) }}</span>
+      <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
         {{ t('downloadCancel') }}
       </UiButton>
     </div>
+    <ul v-if="pending.length" :class="$style.items" aria-live="polite">
+      <li v-for="item in pending" :key="item.operation_id" :class="$style.job">
+        <strong>{{ item.title }}</strong>
+        <span>{{ t(`download_${item.phase}`) }}</span>
+        <span v-if="item.error" role="status">{{ t('downloadErrorCode', { code: item.error }) }}</span>
+      </li>
+    </ul>
     <p v-if="error" role="alert">
       {{ t('downloadListFailed') }}
     </p>
-    <p v-else-if="!items.length">
+    <p v-else-if="!items.length && !pending.length && !status">
       {{ t('downloadEmpty') }}
     </p>
-    <ul v-else :class="$style.items">
+    <ul v-else-if="items.length" :class="$style.items">
       <li v-for="item in items" :key="item.recording_id">
         <UiTrackRow
           :title="item.title" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"

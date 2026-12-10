@@ -1,9 +1,8 @@
-import type {AppLocale} from '../src/shared/i18n';
+import type { AppLocale } from '../src/shared/i18n'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
-import {  createAppI18n, getInitialLocale } from '../src/shared/i18n'
-
+import { createAppI18n, getInitialLocale } from '../src/shared/i18n'
 import { getInitialTheme, themeOptions } from '../src/shared/theme'
 
 const container = document.createElement('div')
@@ -15,9 +14,13 @@ function open(locale: AppLocale) {
 }
 
 async function select(id: string, value: string) {
-  const control = container.querySelector<HTMLSelectElement>(id)!
-  control.value = value
-  control.dispatchEvent(new Event('change', { bubbles: true }))
+  const control = container.querySelector<HTMLButtonElement>(id)!
+  control.click()
+  await nextTick()
+  const popup = document.getElementById(control.getAttribute('aria-controls')!)
+  const option = popup?.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)
+  expect(option).not.toBeNull()
+  option!.click()
   await nextTick()
 }
 
@@ -37,8 +40,13 @@ afterEach(() => {
 describe('display preferences', () => {
   it('offers every edition and persists the selected theme', async () => {
     open('en')
-    const options = [...container.querySelectorAll<HTMLOptionElement>('#theme option')]
-    expect(options.map((option) => option.value)).toEqual(Object.keys(themeOptions))
+    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
+    trigger.click()
+    await nextTick()
+    const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+    expect(options.map(option => option.dataset.value)).toEqual(Object.keys(themeOptions))
+    trigger.click()
+    await nextTick()
     for (const value of Object.keys(themeOptions)) {
       await select('#theme', value)
       expect(document.documentElement.dataset.theme).toBe(value)
@@ -46,6 +54,28 @@ describe('display preferences', () => {
     }
     localStorage.setItem('meowwave.theme', 'obsolete')
     expect(getInitialTheme()).toBe('dark')
+  })
+
+  it('supports keyboard selection and Escape without changing the saved value', async () => {
+    open('en')
+    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
+    trigger.focus()
+    const key = async (value: string) => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }))
+      await nextTick()
+    }
+    await key('ArrowDown')
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    await key('Home')
+    await key('Enter')
+    expect(getInitialTheme()).toBe('system')
+    expect(document.activeElement).toBe(trigger)
+    await key('ArrowDown')
+    await key('End')
+    await key('Escape')
+    expect(getInitialTheme()).toBe('system')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
   })
 
   it('uses the system locale when there is no supported saved locale', () => {
@@ -66,7 +96,7 @@ describe('display preferences', () => {
 
     open(getInitialLocale('en-US'))
     expect(container.querySelector('h2')?.textContent).toBe('Оформление')
-    expect(container.querySelector<HTMLSelectElement>('#theme')?.value).toBe('dark')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Тёмная')
     await select('#theme', 'system')
     expect(document.documentElement.dataset.theme).toBe('system')
   })

@@ -48,7 +48,8 @@ pub(crate) async fn request_external_action(
         }
         ExternalAction::Download => {
             sqlx::query(
-                "UPDATE provider_observations SET download_requested=1, download_after=0
+                "UPDATE provider_observations SET download_requested=1, download_after=0,
+                 next_attempt_at=0, download_error=NULL
                  WHERE device_id=? AND provider=? AND external_key=?",
             )
             .bind(scope.device.to_string())

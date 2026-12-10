@@ -9,9 +9,8 @@ pub(crate) use actions::request_external_action;
 pub(crate) use playlists::request;
 
 use super::{
-    endpoint,
     external::{hold_profile_scope, ProfileScope},
-    send_json_bounded, AuthClient, AuthError, Recording,
+    AuthClient, AuthError, Recording,
 };
 use crate::{
     auth::sync_snapshot::{open_database, profile_path},
@@ -79,28 +78,24 @@ pub(crate) async fn insert(
     .bind(external_key)
     .bind(Uuid::new_v4().to_string())
     .bind(payload.to_string())
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map_err(storage_error)?;
+    if let Some(duration) = duration_ms.filter(|duration| (1..=1_200_000).contains(duration)) {
+        sqlx::query("UPDATE provider_observations SET observed_duration_ms=? WHERE device_id=? AND provider=? AND external_key=?")
+            .bind(duration as i64)
+            .bind(device.to_string())
+            .bind(provider.as_str())
+            .bind(external_key)
+            .execute(db)
+            .await
+            .map_err(storage_error)?;
+    }
     Ok(())
 }
 
 pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
-    let (scope, origin, access) = {
-        let current = state.session.lock().await;
-        let session = current
-            .as_ref()
-            .filter(|session| session.can_read_offline())
-            .ok_or(AuthError::AuthSessionExpired)?;
-        (
-            ProfileScope {
-                path: profile_path(&state.data_root, &session.origin, session.user.id),
-                device: session.device,
-            },
-            session.origin.clone(),
-            session.access.clone(),
-        )
-    };
+    let scope = super::external::profile_scope(state).await?;
     if !scope.path.exists() {
         return Ok(());
     }
@@ -113,7 +108,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT operation_id, payload FROM provider_observations
          WHERE device_id = ? AND recording_id IS NULL AND next_attempt_at <= unixepoch()
-         ORDER BY next_attempt_at, operation_id LIMIT 1",
+         ORDER BY download_requested DESC, next_attempt_at, operation_id LIMIT 1",
     )
     .bind(scope.device.to_string())
     .fetch_optional(&mut db)
@@ -124,31 +119,47 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     };
     let payload: serde_json::Value =
         serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
-    let url = endpoint(&origin, "v1/catalog/recordings")?;
-    // Do not block native playback on a metadata HTTP request. The regular
-    // library sync owns token refresh; a failed publication remains durable.
-    let reply: Result<Recording, AuthError> = send_json_bounded(
-        state
-            .http
-            .post(url)
-            .bearer_auth(access.as_str())
-            .header("Idempotency-Key", &operation)
-            .json(&payload),
-        64 * 1024,
-    )
-    .await;
+    // Background publication must refresh an expired access token just like
+    // other catalog requests. Keep the profile check and request under the
+    // same session lock; never publish another profile's observation.
+    let reply: Result<Recording, AuthError> = {
+        let mut current = state.session.lock().await;
+        let session = current
+            .as_mut()
+            .filter(|session| session.can_read_offline())
+            .ok_or(AuthError::AuthSessionExpired)?;
+        if profile_path(&state.data_root, &session.origin, session.user.id) != scope.path
+            || session.device != scope.device
+        {
+            return Err(AuthError::AuthSessionExpired);
+        }
+        session
+            .request_json(state, "v1/catalog/recordings", 64 * 1024, |url| {
+                state
+                    .http
+                    .post(url)
+                    .header("Idempotency-Key", &operation)
+                    .json(&payload)
+            })
+            .await
+    };
     let _lease = hold_profile_scope(state, &scope).await?;
     match reply {
         Ok(recording) => complete(&mut db, &operation, recording.id).await,
         Err(error) => {
             sqlx::query(
-                "UPDATE provider_observations SET next_attempt_at = unixepoch() + 300
-                 WHERE operation_id = ?",
+                "UPDATE provider_observations SET next_attempt_at = unixepoch() + 60,
+                 download_error = ? WHERE operation_id = ?",
             )
+            .bind(crate::downloads::error_code(&error))
             .bind(&operation)
             .execute(&mut db)
             .await
             .map_err(storage_error)?;
+            eprintln!(
+                "meowwave: catalog observation publication failed: {}",
+                crate::downloads::error_code(&error)
+            );
             Err(error)
         }
     }
@@ -164,7 +175,7 @@ async fn complete(
         .await
         .map_err(storage_error)?;
     let result = sqlx::query(
-        "UPDATE provider_observations SET recording_id = ?
+        "UPDATE provider_observations SET recording_id = ?, download_error = NULL
          WHERE operation_id = ? AND (recording_id IS NULL OR recording_id = ?)",
     )
     .bind(recording.to_string())

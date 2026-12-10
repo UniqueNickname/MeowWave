@@ -105,10 +105,6 @@ function accountAction(id: string) {
   min-inline-size: 0;
 }
 
-.search input:focus-visible {
-  outline: none;
-}
-
 .submit {
   padding-inline: var(--space-sm);
 }

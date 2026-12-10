@@ -1,5 +1,5 @@
 use super::*;
-use crate::downloads::AutoDownloadPolicy;
+use crate::downloads::{AutoDownloadPolicy, AutoDownloadSettings};
 
 async fn read_row(
     database: &mut SqliteConnection,
@@ -20,9 +20,30 @@ async fn read_row(
     .map_err(storage_error)
 }
 
-pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadPolicy, AudioError> {
+fn ensure_directory(path: &Path) -> bool {
+    std::fs::create_dir_all(path).is_ok() && path.is_dir()
+}
+
+pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    read_row(&mut profile.database, profile.device).await
+    let policy = read_row(&mut profile.database, profile.device).await?;
+    let used_bytes = sqlx::query_scalar("SELECT coalesce(sum(size_bytes), 0) FROM managed_audio")
+        .fetch_one(&mut profile.database)
+        .await
+        .map_err(storage_error)?;
+    let directory = profile.managed_directory()?;
+    let storage_directory_available = ensure_directory(&directory);
+    let storage_directory = directory.to_string_lossy().into_owned();
+    Ok(AutoDownloadSettings {
+        policy,
+        used_bytes,
+        storage_directory,
+        storage_directory_available,
+        storage_root: profile
+            .managed_root
+            .as_ref()
+            .map(|root| root.to_string_lossy().into_owned()),
+    })
 }
 
 pub(crate) async fn write(
@@ -67,6 +88,19 @@ pub(crate) async fn write(
 mod tests {
     use super::*;
     use crate::auth::sync_snapshot::open_database;
+
+    #[test]
+    fn managed_directory_is_created_before_first_download() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("profile").join("managed-audio");
+        assert!(!directory.exists());
+        assert!(ensure_directory(&directory));
+        assert!(directory.is_dir());
+        assert!(ensure_directory(&directory));
+        let blocked = root.path().join("blocked");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        assert!(!ensure_directory(&blocked));
+    }
 
     #[test]
     fn policy_is_device_local_and_durable() {
