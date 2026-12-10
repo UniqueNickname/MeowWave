@@ -8,7 +8,7 @@ import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton, UiPanel } from '../../../shared/ui'
 
 defineProps<{ items: QueueItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean }>()
-defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [recordingId: string]; sources: [recording: CatalogTrack] }>()
+defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -30,7 +30,10 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
         </p>
         <ul v-if="items.length">
           <li v-for="(item, index) in items" :key="item.id">
-            <CatalogRow :entry="{ kind: 'recording', recording: item.recording }" />
+            <CatalogRow
+              :entry="{ kind: 'recording', recording: item.recording }" :disabled="audioBusy"
+              :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
+            />
             <div :class="$style.actions">
               <UiButton v-if="localAudio" variant="ghost" :disabled="audioBusy" :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)">
                 <Headphones :size="16" aria-hidden="true" />
@@ -39,7 +42,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
                 v-if="localAudio" variant="ghost" :disabled="audioBusy"
                 :aria-label="t('audioOpenRecording', { title: item.recording.title })"
                 :title="t('audioOpenRecording', { title: item.recording.title })"
-                @click="$emit('openRecording', item.recording.id)"
+                @click="$emit('openRecording', item.id)"
               >
                 <FolderOpen :size="16" aria-hidden="true" />
               </UiButton>

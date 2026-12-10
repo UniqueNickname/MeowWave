@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import type { QueueItem } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus, ExternalTrack } from '../../../shared/platform'
-import { FolderOpen, ListMusic, Music2, Pause, Play, Volume2 } from '@lucide/vue'
+import { Download, FolderOpen, ListMusic, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlaybackSequence } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { cancelDownload, controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, readDownloadStatus, startDownload } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
+import PlayerTransport from './PlayerTransport.vue'
 
-defineProps<{ queueOpen: boolean }>()
+const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[] }>()
+const sequence = usePlaybackSequence(() => props.queueItems)
+const { shuffle, repeat, nextItem, previousItem } = sequence
 const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
@@ -123,14 +128,15 @@ function apply(action: AudioAction) {
   return update(() => controlAudio(action))
 }
 
-function openedTrack(recording?: CatalogTrack) {
+function openedTrack(recording?: CatalogTrack, queueId?: string) {
+  sequence.select(queueId)
   activeRecording.value = recording
   activeArtist.value = recording?.artists.map(artist => artist.name).join(', ') ?? ''
   lyricsOffset.value = 0
 }
 
-function openRecording(recording: CatalogTrack) {
-  return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined))
+function openRecording(recording: CatalogTrack, queueId?: string) {
+  return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
 }
 
 function openExternalTrack(track: ExternalTrack) {
@@ -146,7 +152,7 @@ function selectSource(recording: CatalogTrack) {
   downloadError.value = undefined
 }
 
-function playRecording(recording: CatalogTrack) {
+function playRecording(recording: CatalogTrack, queueId?: string) {
   return update(async () => {
     try {
       return await openCatalogSource(recording.id)
@@ -155,10 +161,30 @@ function playRecording(recording: CatalogTrack) {
       throw reason
     }
   }, (next) => {
-    openedTrack(next.title && !next.error ? recording : undefined)
+    openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined)
     if (!downloading.value && sourceRecording.value?.id === recording.id) sourceRecording.value = undefined
   })
 }
+
+function playQueueItem(id: string) {
+  const item = props.queueItems.find(item => item.id === id)
+  if (item) return playRecording(item.recording, item.id)
+}
+
+function nextTrack() {
+  if (nextItem.value) void playQueueItem(nextItem.value.id)
+}
+
+function previousTrack() {
+  if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) void apply({ kind: 'seek', position_ms: 0 })
+  else if (previousItem.value) void playQueueItem(previousItem.value.id)
+}
+
+watch(() => snapshot.value?.state, (state, previous) => {
+  if (state !== 'ended' || previous === 'ended' || busy.value) return
+  if (repeat.value === 'one') void apply({ kind: 'play' })
+  else nextTrack()
+})
 
 async function playSource() {
   const recording = sourceRecording.value
@@ -230,7 +256,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, downloadRecording, busy, downloading })
+defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, playQueueItem, downloadRecording, busy, downloading })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -287,14 +313,12 @@ onUnmounted(() => {
         </div>
       </template>
       <template #transport>
-        <UiIconButton
-          variant="primary" :disabled="busy || !snapshot?.title || snapshot.state === 'error'"
-          :label="t(snapshot?.state === 'playing' ? 'audioPause' : 'audioPlay')"
-          @click="apply({ kind: snapshot?.state === 'playing' ? 'pause' : 'play' })"
-        >
-          <Pause v-if="snapshot?.state === 'playing'" :size="22" aria-hidden="true" />
-          <Play v-else :size="22" aria-hidden="true" />
-        </UiIconButton>
+        <PlayerTransport
+          :playing="snapshot?.state === 'playing'" :busy="busy" :can-play="Boolean(snapshot?.title && snapshot.state !== 'error')"
+          :can-next="Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
+          :shuffle="shuffle" :repeat="repeat" @toggle-play="apply({ kind: snapshot?.state === 'playing' ? 'pause' : 'play' })"
+          @previous="previousTrack" @next="nextTrack" @toggle-shuffle="sequence.toggleShuffle" @cycle-repeat="sequence.cycleRepeat"
+        />
       </template>
       <template #progress>
         <span :class="$style.time">{{ time(seekPreview ?? snapshot?.position_ms ?? 0) }}</span>
@@ -306,6 +330,9 @@ onUnmounted(() => {
         <span :class="$style.time">{{ snapshot?.duration_ms == null ? '—' : time(snapshot.duration_ms) }}</span>
       </template>
       <template #actions>
+        <UiIconButton v-if="activeRecording" :label="t('trackDownload', { title: activeRecording.title })" :disabled="busy || downloading" @click="downloadRecording(activeRecording)">
+          <Download :size="19" aria-hidden="true" />
+        </UiIconButton>
         <UiButton v-if="lyricsQuery" id="toggle-lyrics" variant="ghost" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
           {{ t('lyricsPanel') }}
         </UiButton>

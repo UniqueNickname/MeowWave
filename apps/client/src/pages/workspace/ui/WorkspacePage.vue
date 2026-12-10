@@ -126,9 +126,9 @@ async function addToPlaylist() {
   }
 }
 
-function openQueuedRecording(recordingId: string) {
-  const recording = queueItems.value.find(item => item.recording.id === recordingId)?.recording
-  if (recording) void player.value?.openRecording(recording)
+function openQueuedRecording(id: string) {
+  const item = queueItems.value.find(item => item.id === id)
+  if (item) void player.value?.openRecording(item.recording, item.id)
 }
 
 function enqueue(track: CatalogTrack) {
@@ -323,7 +323,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :audio-busy="player?.busy"
       @move="queue.move"
       @remove="queue.remove"
-      @open-recording="openQueuedRecording"
+      @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
       @sources="recording => player?.selectSource(recording)"
     />
     <div v-if="account.status === 'active' && !localPlayer" :class="$style['queue-fallback']">
@@ -332,7 +332,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </UiIconButton>
     </div>
     <LocalPlayer
-      v-if="account.status === 'active'" ref="player" :queue-open="queueOpen"
+      v-if="account.status === 'active'" ref="player" :queue-open="queueOpen" :queue-items="queueItems"
       @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event" @alternatives="searchAlternatives"
     />
   </div>
