@@ -4,7 +4,7 @@ import type { WorkspaceSection } from '../model/section'
 import { ArrowLeft, ArrowRight, Download, House, LogOut, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
+import { UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
 import { isSettingsSection } from '../model/section'
 
 const props = defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
@@ -41,15 +41,12 @@ function accountAction(id: string) {
       </UiIconButton>
       <UiField
         id="catalog-query" ref="searchField" v-model="query" type="search" :label="t('catalogQuery')"
-        :max-length="200" autocomplete="off" inline-label key-shortcut="Control+K"
+        :max-length="200" autocomplete="off" inline-label key-shortcut="Control+K" :icon-submit-label="t('catalogSubmit')"
       >
         <template #icon>
-          <Search :size="18" />
+          <Search :size="18" aria-hidden="true" />
         </template>
       </UiField>
-      <UiButton type="submit" :class="$style.submit" variant="ghost" :aria-label="t('catalogSubmit')" :title="t('catalogSubmit')">
-        <Search :size="19" aria-hidden="true" />
-      </UiButton>
     </form>
     <nav :class="$style.navigation" :aria-label="t('appNavigation')">
       <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
@@ -99,14 +96,10 @@ function accountAction(id: string) {
 .search {
   grid-column: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-xs);
   min-inline-size: 0;
-}
-
-.submit {
-  padding-inline: var(--space-sm);
 }
 
 .navigation [aria-current='page'] {

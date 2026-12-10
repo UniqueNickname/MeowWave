@@ -64,7 +64,10 @@ describe('automatic provider search', () => {
   it('shows a single empty state only after all providers have finished', async () => {
     await signIn()
     enter('#catalog-query', 'no matches')
-    submit('#catalog-search')
+    const buttons = mount.querySelectorAll<HTMLButtonElement>('#catalog-search button[type="submit"]')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]?.parentElement?.contains(mount.querySelector('#catalog-query'))).toBe(true)
+    buttons[0]!.click()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     const statuses = [...mount.querySelectorAll('main [role="status"]')].filter(node => node.textContent?.includes('No matches found.'))
     expect(statuses).toHaveLength(1)

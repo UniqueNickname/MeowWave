@@ -13,6 +13,7 @@ defineProps<{
   rows?: number
   keyShortcut?: string
   inlineLabel?: boolean
+  iconSubmitLabel?: string
   revealLabel?: string
   concealLabel?: string
 }>()
@@ -26,7 +27,13 @@ defineExpose({ focus: () => input.value?.focus() })
   <div :class="$style.field">
     <label :for="id" :class="{ [$style['screen-reader']]: inlineLabel }">{{ label }}</label>
     <div :class="$style.control">
-      <span v-if="$slots.icon" :class="$style.icon" aria-hidden="true"><slot name="icon" /></span>
+      <button
+        v-if="$slots.icon && iconSubmitLabel" :class="$style['icon-submit']" type="submit"
+        :disabled="disabled" :aria-label="iconSubmitLabel" :title="iconSubmitLabel"
+      >
+        <slot name="icon" />
+      </button>
+      <span v-else-if="$slots.icon" :class="$style.icon" aria-hidden="true"><slot name="icon" /></span>
       <textarea
         v-if="rows" :id="id" ref="input" v-model="model"
         :rows="rows" :required="required" :disabled="disabled" :maxlength="maxLength"
@@ -102,6 +109,34 @@ defineExpose({ focus: () => input.value?.focus() })
 .icon {
   display: grid;
   color: var(--color-text-secondary);
+}
+
+.icon-submit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: stretch;
+  min-inline-size: var(--control-size);
+  margin-inline: calc(-1 * var(--space-md)) -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.icon-submit:hover:enabled, .icon-submit:focus-visible {
+  color: var(--color-accent);
+}
+
+.icon-submit:focus-visible {
+  outline-offset: -3px;
+}
+
+.icon-submit:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 :where(.field) :is(input, textarea) {
