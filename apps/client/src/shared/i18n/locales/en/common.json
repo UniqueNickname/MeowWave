@@ -166,6 +166,7 @@
   "playlistSave": "Create",
   "playlistCancel": "Cancel",
   "playlistItemCount": "Tracks {count}",
+  "collectionPlaylist": "Playlist",
   "playlistLoading": "Loading playlists…",
   "playlistCached": "Showing the local copy.",
   "musicPublish": "Add to catalog",

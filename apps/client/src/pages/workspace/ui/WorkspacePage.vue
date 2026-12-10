@@ -20,13 +20,14 @@ import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
-const workspaceHeading = ref<HTMLElement>()
+const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
@@ -242,11 +243,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
-      <header :class="$style['workspace-heading']">
-        <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'home') }}
-        </h1>
-      </header>
+      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -344,7 +341,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
 @use '../../../shared/styles/breakpoints' as screen;
 
 .workspace {
@@ -387,18 +383,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   background: var(--color-elevated);
   background-image: var(--fill-canvas);
   box-shadow: var(--panel-shadow);
-}
-
-.workspace-heading {
-  padding: var(--space-md);
-  background: var(--fill-workspace-header) var(--color-surface);
-  border-block-end: 1px solid var(--color-panel-border);
-}
-
-:where(.workspace) h1 {
-  margin: 0;
-
-  @include type.text-heading(section);
 }
 
 .reauth-notice {

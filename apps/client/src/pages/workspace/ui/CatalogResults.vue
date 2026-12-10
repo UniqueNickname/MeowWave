@@ -6,7 +6,6 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { ExternalSearchPanel } from '../../../features/discover-music'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
@@ -33,16 +32,6 @@ const props = defineProps<{
 const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; play: [recording: CatalogTrack]; download: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
-const releaseArtwork = ref<string | null>(null)
-watch(() => props.view.kind === 'release' ? props.view.id : undefined, (id, _, onCleanup) => {
-  releaseArtwork.value = null
-  if (!id) return
-  let active = true
-  onCleanup(() => { active = false })
-  void readCatalogArtwork('release', id, true).then((value) => {
-    if (active) releaseArtwork.value = value
-  }).catch(() => { /* optional artwork */ })
-}, { immediate: true })
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
 const showExternal = computed(() => Boolean(externalQuery.value && props.view.kind === 'search'
   && (!props.view.filter || props.view.filter === 'recording')))
@@ -112,7 +101,6 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
-    <img v-if="view.kind === 'release' && releaseArtwork" :src="releaseArtwork" :alt="view.title" :class="$style['release-artwork']" @error="releaseArtwork = null">
     <SavedAlbumButton
       v-if="view.kind === 'release' && view.groupId"
       :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
@@ -141,7 +129,9 @@ const filters = [
       :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
       @open-catalog="$emit('openCatalog', $event)"
     />
-    <h2 v-if="view.kind === 'search' && (trackEntries.length || showExternal)">{{ t('catalogRecordings') }}</h2>
+    <h2 v-if="(view.kind === 'search' && (trackEntries.length || showExternal)) || (['artist', 'release'].includes(view.kind) && trackEntries.length)">
+      {{ t('catalogRecordings') }}
+    </h2>
     <ul v-if="trackEntries.length">
       <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
@@ -219,14 +209,6 @@ const filters = [
 .catalog {
   padding: var(--space-md);
   min-inline-size: 0;
-}
-
-.release-artwork {
-  display: block;
-  inline-size: min(16rem, 100%);
-  block-size: auto;
-  margin-block-end: var(--space-md);
-  border-radius: var(--radius-control);
 }
 
 .filters {

@@ -166,6 +166,7 @@
   "playlistSave": "Создать",
   "playlistCancel": "Отмена",
   "playlistItemCount": "Треков {count}",
+  "collectionPlaylist": "Плейлист",
   "playlistLoading": "Загружаем плейлисты…",
   "playlistCached": "Показана локальная копия.",
   "musicPublish": "Добавить в каталог",
