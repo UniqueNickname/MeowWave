@@ -419,7 +419,7 @@ onUnmounted(() => {
         </span>
         <div :class="$style.track">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
-          <button v-if="artistLabel && currentMenuTarget && openTrackMenu" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
+          <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery')" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
         </div>
         <UiIconButton

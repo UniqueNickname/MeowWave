@@ -189,6 +189,31 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(page.querySelectorAll('[data-discovery-track]')).toHaveLength(5))
   })
 
+  it('expands credited artists in the track menu and opens the selected artist', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const second = { id: '124', name: 'Guest Artist', artwork: null }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        const { request } = args as { request: { scope?: string; id?: string } }
+        if (request.scope === 'recording' && request.id === track.id) return { ...catalog, artists: [artist, second] }
+        return catalog
+      }
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="More actions for Example Song"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('dialog [role="menuitem"][aria-expanded="false"]')).not.toBeNull())
+    const menu = mount.querySelector('dialog [role="menu"]')!
+    expect(menu.textContent).not.toContain('Radio')
+    expect(menu.textContent).not.toContain('Download by link')
+    menu.querySelector<HTMLButtonElement>('[aria-expanded="false"]')!.click()
+    const guest = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.trim() === second.name)
+    expect(guest).toBeDefined()
+    guest!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(second.name))
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: second.id, offset: 0 } })
+  })
+
   it('looks for raw audio files only on request when the catalog has tracks', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

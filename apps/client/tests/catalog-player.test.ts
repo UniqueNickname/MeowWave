@@ -186,7 +186,8 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', {
       provider: 'youtube', externalKeys: [known.external_id, unknown.external_id, secondSource.external_id],
     })
-    expect(mount.querySelectorAll('main [aria-label="More actions for Moonlit Signal"]')).toHaveLength(1)
+    expect(mount.querySelectorAll('main [aria-label="More actions for Moonlit Signal"]')).toHaveLength(2)
+    expect(mount.querySelectorAll('#external-search [aria-label="More actions for Moonlit Signal"]')).toHaveLength(1)
     expect(mount.querySelector('#external-search')?.textContent).not.toContain(known.title)
     expect(mount.querySelector('#external-search [aria-label="Add Moonlit Signal to catalog"]')).not.toBeNull()
     enter('#catalog-query', 'different')
