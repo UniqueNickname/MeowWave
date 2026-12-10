@@ -1,4 +1,4 @@
-//! Acquisition requires a private manifest or an explicitly trusted rights-bearing catalogue.
+//! Automatic acquisition from stable catalog sources on an authorized Storage node.
 mod media;
 mod sources;
 
@@ -12,7 +12,7 @@ use super::{
     connection::{decode, server_origin, Credentials, Policy},
     Kind, Result, Storage,
 };
-use sources::{Catalog, Manifest};
+
 
 #[derive(Deserialize)]
 struct Claim {
@@ -36,7 +36,9 @@ struct Lease<'a> {
 #[derive(Deserialize)]
 struct Target {
     kind: String,
-    release_id: Option<String>,
+    title: Option<String>,
+    release_mbid: Option<String>,
+    release_group_mbid: Option<String>,
     duration_ms: Option<i64>,
     sources: Vec<Source>,
 }
@@ -46,6 +48,7 @@ struct Source {
     id: String,
     provider: String,
     external_key: String,
+    observed_duration_ms: Option<i64>,
 }
 
 async fn post<T: DeserializeOwned>(
@@ -77,11 +80,6 @@ impl Storage {
         policy: &Policy,
         cursor: &mut usize,
     ) -> Result<()> {
-        let manifest = Manifest::load(&self.root)?.unwrap_or_default();
-        let catalog = Catalog::load(&self.root)?;
-        if manifest.entries.is_empty() && catalog.is_none() {
-            return Ok(());
-        }
         let kinds = ["resolve", "audio", "artwork"];
         for _ in 0..kinds.len() {
             let kind = kinds[*cursor % kinds.len()];
@@ -107,24 +105,6 @@ impl Storage {
                 fence: job.fence,
             };
             let target: Target = post(client, credentials, "describe", &lease).await?;
-            let approved = if let Some((entry, source_id)) = manifest.select(&target) {
-                Some((entry.clone(), source_id))
-            } else if let Some(catalog) = &catalog {
-                match catalog.resolve(&target).await {
-                    Ok(approved) => approved,
-                    Err(_) => {
-                        report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", true)
-                            .await?;
-                        return Ok(());
-                    }
-                }
-            } else {
-                None
-            };
-            let Some((entry, source_id)) = approved else {
-                report_failure(client, credentials, &lease, "RIGHTS_UNVERIFIED", false).await?;
-                return Ok(());
-            };
             let artwork = target.kind == "artwork";
             let limit = if artwork {
                 8 * 1024 * 1024
@@ -135,33 +115,42 @@ impl Storage {
                 report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
                 return Ok(());
             }
-            let file = match entry.obtain(&self.root, limit).await {
-                Ok(file) => file,
-                Err(_) => {
-                    report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", true).await?;
-                    return Ok(());
+            let acquisition = sources::acquire(&self.root, &target);
+            tokio::pin!(acquisition);
+            let acquired = loop {
+                tokio::select! {
+                    result = &mut acquisition => break result,
+                    () = tokio::time::sleep(Duration::from_secs(15)) => {
+                        let current = self.heartbeat(client, credentials).await?
+                            .ok_or("Storage credential rejected")?;
+                        if current.revision != policy.revision {
+                            return Err("Storage policy changed during download".into());
+                        }
+                        let _: Value = post(client, credentials, "renew", &lease).await?;
+                    }
                 }
             };
-            let path = file.path().to_owned();
-            let media = if artwork {
-                media::artwork(&path)
-            } else {
-                media::audio(&path, source_id, target.duration_ms).await
-            };
-            let media = match media {
-                Ok(media) => media,
-                Err(_) => {
-                    report_failure(client, credentials, &lease, "INVALID_MEDIA", false).await?;
+            let acquired = match acquired {
+                Ok(acquired) => acquired,
+                Err(error) => {
+                    report_failure(client, credentials, &lease, error.code(), error.retryable())
+                        .await?;
+                    eprintln!("Storage job {}: {}", job.id, error.code());
                     return Ok(());
                 }
             };
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
-            let size = file.as_file().metadata()?.len();
-            self.quarantine_corrupt(kind, &entry.sha256, size).await?;
+            self.quarantine_corrupt(kind, &acquired.digest, acquired.size)
+                .await?;
             if self
-                .stage_with_budget(kind, &path, &entry.sha256, policy.disk_budget_bytes)
+                .stage_with_budget(
+                    kind,
+                    &acquired.path,
+                    &acquired.digest,
+                    policy.disk_budget_bytes,
+                )
                 .await
                 .is_err()
             {
@@ -170,10 +159,10 @@ impl Storage {
             }
             let payload = json!({
                 "lease": lease,
-                "digest": entry.sha256,
-                "size_bytes": size,
-                "provenance": entry.permission,
-                "media": media,
+                "digest": acquired.digest,
+                "size_bytes": acquired.size,
+                "provenance": acquired.provenance,
+                "media": acquired.media,
             });
             // Completion is idempotent, including a lost first response.
             let completion: Result<Value> = post(client, credentials, "complete", &payload).await;
@@ -181,6 +170,7 @@ impl Storage {
                 tokio::time::sleep(Duration::from_millis(250)).await;
                 let _: Value = post(client, credentials, "complete", &payload).await?;
             }
+            println!("Storage job {}: completed", job.id);
             return Ok(());
         }
         Ok(())

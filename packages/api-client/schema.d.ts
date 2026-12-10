@@ -2917,12 +2917,16 @@ export interface components {
             id: string;
             provider: string;
             external_key: string;
+            observed_duration_ms: number | null;
         };
         StorageJobDescription: {
             kind: string;
             recording_id: string | null;
             release_id: string | null;
             duration_ms: number | null;
+            title: string | null;
+            release_mbid: string | null;
+            release_group_mbid: string | null;
             sources: components["schemas"]["StorageSourceDescriptor"][];
         };
         StorageCompletedAudio: {
