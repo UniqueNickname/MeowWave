@@ -36,6 +36,7 @@
     "allow-publish-external-recording",
     "allow-lookup-music-sources",
     "allow-search-music",
+    "allow-check-music-source",
     "allow-download-start",
     "allow-download-status",
     "allow-download-cancel",

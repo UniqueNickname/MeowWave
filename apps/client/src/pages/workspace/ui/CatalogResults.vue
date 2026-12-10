@@ -175,7 +175,7 @@ const filters = [
     </UiButton>
     <MetadataResults
       v-if="view.kind === 'search'"
-      :query="view.query" :revision="searchRevision" :filter="view.filter"
+      :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
       @open-catalog="$emit('openCatalog', $event)"
     />
     <ExternalSearchPanel

@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
-const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter }>()
+const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<MetadataCandidate[]>([])
@@ -82,7 +82,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
         <strong>{{ name }}</strong>
       </div>
     </template>
-    <template v-if="!filter || filter === 'recording'">
+    <template v-if="!audioSearch && (!filter || filter === 'recording')">
       <div v-for="item in items" :key="item.id" :class="$style.row">
         <Music2 :size="18" aria-hidden="true" />
         <div>

@@ -210,6 +210,62 @@ pub(super) fn search(
     parse_results(provider.source(), &bytes)
 }
 
+fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
+    if !provider.valid_id(id) {
+        return Err(MusicError::InvalidQuery);
+    }
+    Ok(match provider {
+        MusicProvider::Hitmoz | MusicProvider::HitmosFm => {
+            return Err(MusicError::ProviderUnavailable);
+        }
+        MusicProvider::Youtube => (
+            format!("https://www.youtube.com/watch?v={id}"),
+            "bestaudio[ext=m4a][protocol=https]",
+        ),
+        MusicProvider::Soundcloud => (
+            format!("https://api.soundcloud.com/tracks/{id}"),
+            concat!(
+                "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
+                "/bestaudio[ext=mp3][url^=https][format_id!*=preview]"
+            ),
+        ),
+    })
+}
+
+// A flat search result only proves that a listing exists. Check the same
+// selected format used by prepare, including actual format accessibility.
+pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
+    let (target, format) = audio_target(provider, id)?;
+    let mut command = command();
+    command.args([
+        "--no-playlist",
+        "--simulate",
+        "--check-formats",
+        "--format",
+        format,
+        "--max-filesize",
+        "40M",
+        "--match-filters",
+        "duration <= 1200 & !is_live",
+        "--print",
+        "%(id)s",
+        "--",
+        &target,
+    ]);
+    let bytes = run(&mut command, Duration::from_secs(18), || true)?;
+    let actual = std::str::from_utf8(&bytes)
+        .map_err(|_| MusicError::ProviderFailed)?
+        .trim();
+    if actual == id
+        || (provider == MusicProvider::Soundcloud
+            && actual.strip_prefix("soundcloud:tracks:") == Some(id))
+    {
+        Ok(())
+    } else {
+        Err(MusicError::ProviderFailed)
+    }
+}
+
 #[cfg(windows)]
 pub(super) fn prepare(
     provider: MusicProvider,
@@ -229,22 +285,7 @@ pub(super) fn prepare(
     }
     .map_err(|_| MusicError::ProviderFailed)?;
     let mut command = command();
-    let (target, format) = match provider {
-        MusicProvider::Hitmoz | MusicProvider::HitmosFm => {
-            return Err(MusicError::ProviderUnavailable);
-        }
-        MusicProvider::Youtube => (
-            format!("https://www.youtube.com/watch?v={id}"),
-            "bestaudio[ext=m4a][protocol=https]",
-        ),
-        MusicProvider::Soundcloud => (
-            format!("https://api.soundcloud.com/tracks/{id}"),
-            concat!(
-                "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
-                "/bestaudio[ext=mp3][url^=https][format_id!*=preview]"
-            ),
-        ),
-    };
+    let (target, format) = audio_target(provider, id)?;
     command.args([
         "--no-playlist",
         "--abort-on-unavailable-fragments",

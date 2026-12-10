@@ -114,6 +114,13 @@ impl MusicProvider {
         }
     }
 
+    fn probe(self, external_id: &str) -> Result<(), MusicError> {
+        match self {
+            Self::Hitmoz | Self::HitmosFm => hitmos::probe(self, external_id),
+            _ => ytdlp::probe(self, external_id),
+        }
+    }
+
     #[cfg(windows)]
     pub(crate) fn prepare(
         self,
@@ -174,4 +181,35 @@ pub(crate) async fn search_music(
         return Err(MusicError::AuthRequired);
     }
     Ok(tracks)
+}
+
+#[tauri::command]
+pub(crate) async fn check_music_source(
+    discovery: State<'_, DiscoveryService>,
+    auth: State<'_, AuthClient>,
+    provider: MusicProvider,
+    external_id: String,
+) -> Result<bool, MusicError> {
+    if !provider.valid_id(&external_id) {
+        return Err(MusicError::InvalidQuery);
+    }
+    let _search = discovery
+        .search
+        .try_lock()
+        .map_err(|_| MusicError::DiscoveryBusy)?;
+    let scope = profile_scope(&auth)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?;
+    let available = tauri::async_runtime::spawn_blocking(move || provider.probe(&external_id))
+        .await
+        .map_err(|_| MusicError::ProviderFailed)?
+        .is_ok();
+    if profile_scope(&auth)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?
+        != scope
+    {
+        return Err(MusicError::AuthRequired);
+    }
+    Ok(available)
 }

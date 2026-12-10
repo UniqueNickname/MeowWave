@@ -35,6 +35,7 @@ fn main() {
             "publish_external_recording",
             "lookup_music_sources",
             "search_music",
+            "check_music_source",
             "download_start",
             "download_status",
             "download_cancel",

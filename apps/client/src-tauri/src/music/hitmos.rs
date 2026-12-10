@@ -144,10 +144,8 @@ struct Candidate {
     url: Url,
 }
 
-#[cfg(windows)]
 static RECENT: Mutex<Vec<(String, Url, Instant)>> = Mutex::new(Vec::new());
 
-#[cfg(windows)]
 fn remember(candidates: &[Candidate]) {
     if let Ok(mut cache) = RECENT.lock() {
         cache.retain(|(_, _, time)| time.elapsed() < Duration::from_secs(120));
@@ -181,7 +179,6 @@ pub(super) fn search(
         let url = search_url(provider, query)?;
         let html = page(url).await?;
         let candidates = parse::candidates(provider, &html)?;
-        #[cfg(windows)]
         remember(&candidates);
         Ok(candidates
             .into_iter()
@@ -192,12 +189,7 @@ pub(super) fn search(
     })
 }
 
-#[cfg(windows)]
-async fn resolve(
-    provider: MusicProvider,
-    id: &str,
-    title_hint: &str,
-) -> Result<Url, MusicError> {
+async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<Url, MusicError> {
     if !provider.valid_id(id) {
         return Err(MusicError::InvalidQuery);
     }
@@ -242,6 +234,75 @@ async fn resolve(
         .ok_or(MusicError::ProviderFailed)
 }
 
+fn mp3_signature(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"ID3")
+        || (bytes.len() >= 2 && bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0)
+}
+
+fn audio_type(response: &Response) -> bool {
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .unwrap_or_default();
+    matches!(
+        content_type,
+        "audio/mpeg" | "audio/mp3" | "application/octet-stream"
+    )
+}
+
+pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
+    tauri::async_runtime::block_on(async {
+        let url = resolve(provider, id, "").await?;
+        if !media_host(&url) {
+            return Err(MusicError::ProviderFailed);
+        }
+        throttle()?;
+        let mut response = client(true)?
+            .get(url)
+            .header(header::ACCEPT_LANGUAGE, "ru-RU,ru;q=0.9")
+            .header(header::RANGE, "bytes=0-4095")
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(|_| MusicError::ProviderFailed)?;
+        if !audio_type(&response) {
+            return Err(MusicError::ProviderFailed);
+        }
+        let length = match response.status() {
+            StatusCode::OK => response.content_length(),
+            StatusCode::PARTIAL_CONTENT => response
+                .headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| {
+                    let range = value.strip_prefix("bytes 0-")?;
+                    let (_, total) = range.split_once('/')?;
+                    total.parse::<u64>().ok()
+                }),
+            _ => None,
+        };
+        if !length.is_some_and(|size| (3..=40 * 1024 * 1024).contains(&size)) {
+            return Err(MusicError::ProviderFailed);
+        }
+        let mut signature = Vec::with_capacity(3);
+        while signature.len() < 3 {
+            let chunk = response
+                .chunk()
+                .await
+                .map_err(|_| MusicError::ProviderFailed)?
+                .ok_or(MusicError::ProviderFailed)?;
+            signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
+        }
+        if mp3_signature(&signature) {
+            Ok(())
+        } else {
+            Err(MusicError::ProviderFailed)
+        }
+    })
+}
+
 #[cfg(windows)]
 pub(super) fn prepare(
     provider: MusicProvider,
@@ -259,16 +320,7 @@ pub(super) fn prepare(
         }
         let url = resolve(provider, id, title_hint).await?;
         let mut response = get(url, true).await?;
-        let content_type = response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(';').next())
-            .unwrap_or_default();
-        if !matches!(
-            content_type,
-            "audio/mpeg" | "audio/mp3" | "application/octet-stream"
-        ) {
+        if !audio_type(&response) {
             return Err(MusicError::ProviderFailed);
         }
         let expected = response.content_length();
@@ -304,9 +356,10 @@ pub(super) fn prepare(
                 .write_all(&chunk)
                 .map_err(|_| MusicError::ProviderFailed)?;
         }
-        let mp3 = signature.starts_with(b"ID3")
-            || (signature.len() >= 2 && signature[0] == 0xff && signature[1] & 0xe0 == 0xe0);
-        if !mp3 || expected.is_some_and(|length| size != length) || !progress(size) {
+        if !mp3_signature(&signature)
+            || expected.is_some_and(|length| size != length)
+            || !progress(size)
+        {
             return Err(MusicError::ProviderFailed);
         }
         output.flush().map_err(|_| MusicError::ProviderFailed)?;

@@ -16,6 +16,10 @@ export function searchMusic(provider: MusicSearchProvider, query: string): Promi
   return invoke('search_music', { provider, query })
 }
 
+export function checkMusicSource(track: ExternalTrack): Promise<boolean> {
+  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id })
+}
+
 export interface SourceMatch {
   external_key: string
   recording: CatalogTrack
