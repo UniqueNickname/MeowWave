@@ -43,7 +43,12 @@ export interface AutoDownloadPolicy {
   reserve_free_bytes: number
 }
 
-export function readAutoDownloadPolicy(): Promise<AutoDownloadPolicy> {
+export interface AutoDownloadSettings extends AutoDownloadPolicy {
+  used_bytes: number
+  storage_directory: string
+}
+
+export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
   return invoke('auto_download_policy')
 }
 

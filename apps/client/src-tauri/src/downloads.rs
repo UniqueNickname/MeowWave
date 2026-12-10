@@ -157,10 +157,18 @@ pub(crate) struct AutoDownloadPolicy {
     pub(crate) reserve_free_bytes: i64,
 }
 
+#[derive(Serialize)]
+pub(crate) struct AutoDownloadSettings {
+    #[serde(flatten)]
+    pub(crate) policy: AutoDownloadPolicy,
+    pub(crate) used_bytes: i64,
+    pub(crate) storage_directory: String,
+}
+
 #[tauri::command]
 pub(crate) async fn auto_download_policy(
     auth: State<'_, AuthClient>,
-) -> Result<AutoDownloadPolicy, AudioError> {
+) -> Result<AutoDownloadSettings, AudioError> {
     #[cfg(windows)]
     {
         crate::auth::local_audio::auto_download::read(&auth).await

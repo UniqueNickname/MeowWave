@@ -1,5 +1,5 @@
 use super::*;
-use crate::downloads::AutoDownloadPolicy;
+use crate::downloads::{AutoDownloadPolicy, AutoDownloadSettings};
 
 async fn read_row(
     database: &mut SqliteConnection,
@@ -20,9 +20,19 @@ async fn read_row(
     .map_err(storage_error)
 }
 
-pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadPolicy, AudioError> {
+pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    read_row(&mut profile.database, profile.device).await
+    let policy = read_row(&mut profile.database, profile.device).await?;
+    let used_bytes = sqlx::query_scalar("SELECT coalesce(sum(size_bytes), 0) FROM managed_audio")
+        .fetch_one(&mut profile.database)
+        .await
+        .map_err(storage_error)?;
+    let storage_directory = profile.managed_directory()?.to_string_lossy().into_owned();
+    Ok(AutoDownloadSettings {
+        policy,
+        used_bytes,
+        storage_directory,
+    })
 }
 
 pub(crate) async fn write(
