@@ -41,7 +41,15 @@ pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
     Some(DiscoveryArtist {
         id: id(value)?,
         name: text(value, "name", 128)?,
-        artwork: artwork(value, &["picture_medium", "picture_big", "picture_xl", "picture_small"]),
+        artwork: artwork(
+            value,
+            &[
+                "picture_medium",
+                "picture_big",
+                "picture_xl",
+                "picture_small",
+            ],
+        ),
     })
 }
 
@@ -53,7 +61,10 @@ pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option
             .get("artist")
             .and_then(artist)
             .or_else(|| fallback.cloned()),
-        artwork: artwork(value, &["cover_medium", "cover_big", "cover_xl", "cover_small"]),
+        artwork: artwork(
+            value,
+            &["cover_medium", "cover_big", "cover_xl", "cover_small"],
+        ),
     })
 }
 
