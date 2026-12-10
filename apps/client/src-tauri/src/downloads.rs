@@ -107,7 +107,9 @@ pub(crate) async fn download_remove(
     auth: State<'_, AuthClient>,
     recording_id: Uuid,
 ) -> Result<(), AudioError> {
-    let _lease = service.maintenance_guard().ok_or(AudioError::DownloadBusy)?;
+    let _lease = service
+        .maintenance_guard()
+        .ok_or(AudioError::DownloadBusy)?;
     audio.remove_managed(&auth, recording_id).await
 }
 
