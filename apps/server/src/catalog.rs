@@ -136,7 +136,11 @@ pub(crate) fn router(
     };
     eprintln!(
         "Deezer metadata {}",
-        if discovery.is_some() { "enabled" } else { "disabled" }
+        if discovery.is_some() {
+            "enabled"
+        } else {
+            "disabled"
+        }
     );
     let catalog = Arc::new(Catalog {
         database,

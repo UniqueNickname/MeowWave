@@ -18,8 +18,8 @@ fn entries(path: &Path) -> io::Result<Vec<(String, String)>> {
     if !path.try_exists()? {
         return Ok(Vec::new());
     }
-    let input = dotenvy::from_path_iter(path)
-        .map_err(|_| io::Error::other("Could not read .env"))?;
+    let input =
+        dotenvy::from_path_iter(path).map_err(|_| io::Error::other("Could not read .env"))?;
     input
         .map(|entry| entry.map_err(|_| io::Error::other("Invalid .env syntax")))
         .filter(|entry| match entry {

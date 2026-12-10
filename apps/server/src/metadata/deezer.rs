@@ -198,13 +198,10 @@ impl Deezer {
         if let Some(query) = query {
             request = request.query(&[("q", query)]);
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|error| {
-                super::log_transport("Deezer", &error);
-                MetadataError::Unavailable
-            })?;
+        let response = request.send().await.map_err(|error| {
+            super::log_transport("Deezer", &error);
+            MetadataError::Unavailable
+        })?;
         if response.status() == StatusCode::TOO_MANY_REQUESTS {
             eprintln!("Deezer: upstream HTTP 429");
             self.cooldown().await;
