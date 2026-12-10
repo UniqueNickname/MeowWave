@@ -132,7 +132,7 @@ describe('catalog and playback', () => {
     const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
-      if (command === 'search_music') return [track]
+      if (command === 'search_music') return (args as { provider: string }).provider === 'youtube_music' ? [track] : []
       if (command === 'lookup_music_sources') return []
       if (command === 'audio_open_external' || command === 'audio_control') return audio
       return fallback(command, args)
@@ -188,7 +188,7 @@ describe('catalog and playback', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') {
-        if ((args as { provider: string }).provider === 'soundcloud') return []
+        if (['hitmoz', 'hitmos_fm', 'soundcloud'].includes((args as { provider: string }).provider)) return []
         if ((args as { provider: string }).provider === 'youtube_music') {
           if (unavailable) throw new Error('PROVIDER_TIMEOUT')
           return [track]

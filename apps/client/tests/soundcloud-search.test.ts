@@ -13,7 +13,11 @@ describe('soundcloud native discovery', () => {
     const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 90000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
-      if (command === 'search_music') return (args as { provider: string }).provider === 'soundcloud' ? [track] : [youtube]
+      if (command === 'search_music') {
+        const { provider } = args as { provider: string }
+        if (provider === 'soundcloud') return [track]
+        return provider === 'youtube_music' ? [youtube] : []
+      }
       if (command === 'lookup_music_sources') return []
       if (command === 'audio_open_external' || command === 'audio_control') return audio
       return fallback(command, args)
@@ -22,7 +26,7 @@ describe('soundcloud native discovery', () => {
     enter('#catalog-query', 'cloud')
     submit('#catalog-search')
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(track.title))
-    expect(mount.querySelector('#external-search')?.textContent).toContain(youtube.title)
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(youtube.title))
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: [track.external_id] })
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'youtube', externalKeys: [track.external_id] })
     const play = mount.querySelector<HTMLButtonElement>('[aria-label="Play Cloud track from SoundCloud"]')!

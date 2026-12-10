@@ -33,7 +33,8 @@ const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
-const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm']
+const providers: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
+const initialResultLimit = 10
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
@@ -194,7 +195,7 @@ async function search() {
         if (matched) saved.value[key] = matched
         results.value.push(track)
         publishMatches()
-        if (exactRecordingQuery(query, track)) {
+        if (exactRecordingQuery(query, track) || results.value.length >= initialResultLimit) {
           searched.value = true
           return
         }
