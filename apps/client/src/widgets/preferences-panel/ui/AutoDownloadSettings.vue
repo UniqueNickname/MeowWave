@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AutoDownloadPolicy } from '../../../shared/platform/downloads'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readAutoDownloadPolicy, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
-import { UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
+import { notify, UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
 
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const original = ref<AutoDownloadPolicy>()
@@ -17,9 +17,7 @@ const directoryAvailable = ref(true)
 const storageRoot = ref<string | null>(null)
 const rootDraft = ref('')
 const changingDirectory = ref(false)
-const directoryStatus = ref<keyof Messages>()
 const busy = ref(false)
-const status = ref<keyof Messages>()
 const gb = 1000000000
 const mb = 1000000
 const maxBytes = 1099511627776
@@ -51,6 +49,7 @@ const dirty = computed(() => Boolean(draft.value && original.value && (
   || draft.value.max_managed_bytes !== original.value.max_managed_bytes
   || draft.value.reserve_free_bytes !== original.value.reserve_free_bytes
 )))
+const directoryDirty = computed(() => rootDraft.value.trim() !== (storageRoot.value ?? ''))
 const usage = computed(() => {
   const max = original.value?.max_managed_bytes ?? 0
   return max > 0 ? Math.min(100, (used.value ?? 0) / max * 100) : (used.value ? 100 : 0)
@@ -96,12 +95,9 @@ onUnmounted(() => {
   clearInterval(timer)
 })
 
-watch([enabled, budget, reserve], () => { status.value = undefined }, { flush: 'sync' })
-
 async function saveDirectory(root: string | null) {
-  if (busy.value || changingDirectory.value) return
+  if (busy.value || changingDirectory.value || root === storageRoot.value) return
   changingDirectory.value = true
-  directoryStatus.value = undefined
   try {
     const policy = await setDownloadDirectory(root)
     if (disposed) return
@@ -109,11 +105,11 @@ async function saveDirectory(root: string | null) {
     directoryAvailable.value = policy.storage_directory_available
     storageRoot.value = policy.storage_root
     rootDraft.value = policy.storage_root ?? ''
-    directoryStatus.value = 'autoDownloadDirectorySaved'
+    notify.success(t('autoDownloadDirectorySaved'))
   } catch (error) {
-    if (!disposed) directoryStatus.value = error === 'DOWNLOAD_DIRECTORY_NOT_EMPTY'
+    if (!disposed) notify.error(t(error === 'DOWNLOAD_DIRECTORY_NOT_EMPTY'
       ? 'autoDownloadDirectoryNotEmpty'
-      : error === 'DOWNLOAD_BUSY' ? 'autoDownloadDirectoryBusy' : 'autoDownloadDirectoryInvalid'
+      : error === 'DOWNLOAD_BUSY' ? 'autoDownloadDirectoryBusy' : 'autoDownloadDirectoryInvalid'))
   } finally {
     changingDirectory.value = false
   }
@@ -126,10 +122,10 @@ async function save() {
     const policy = await setAutoDownloadPolicy(draft.value)
     if (disposed) return
     apply(policy)
-    status.value = 'autoDownloadSaved'
+    notify.success(t('autoDownloadSaved'))
     void refresh()
   } catch {
-    if (!disposed) status.value = 'autoDownloadFailed'
+    if (!disposed) notify.error(t('autoDownloadFailed'))
   } finally {
     busy.value = false
   }
@@ -175,16 +171,13 @@ async function save() {
         <code :class="$style.path">{{ directory }}</code>
         <p :class="$style.hint">{{ t('autoDownloadDirectoryHint') }}</p>
         <label for="auto-download-root">{{ t('autoDownloadDirectoryRoot') }}</label>
-        <input id="auto-download-root" v-model="rootDraft" :class="$style['root-input']" type="text" placeholder="D:/Music" :disabled="busy || changingDirectory" @keydown.enter.prevent="saveDirectory(rootDraft.trim())">
-        <div :class="$style['directory-actions']">
-          <UiButton id="change-download-directory" :disabled="busy || changingDirectory || !rootDraft.trim() || rootDraft.trim() === storageRoot" @click="saveDirectory(rootDraft.trim())">{{ t('autoDownloadDirectoryChange') }}</UiButton>
-          <UiButton v-if="storageRoot" id="reset-download-directory" variant="ghost" :disabled="busy || changingDirectory" @click="saveDirectory(null)">{{ t('autoDownloadDirectoryReset') }}</UiButton>
+        <input id="auto-download-root" v-model="rootDraft" :class="$style['root-input']" type="text" placeholder="D:/Music" :disabled="busy || changingDirectory" @keydown.enter.prevent="directoryDirty && saveDirectory(rootDraft.trim() || null)">
+        <div v-if="directoryDirty" :class="$style['directory-actions']">
+          <UiButton id="change-download-directory" :disabled="busy || changingDirectory" @click="saveDirectory(rootDraft.trim() || null)">{{ t('autoDownloadDirectoryChange') }}</UiButton>
         </div>
-        <p v-if="directoryStatus" role="status" :class="directoryStatus === 'autoDownloadDirectorySaved' ? $style.hint : $style.error">{{ t(directoryStatus) }}</p>
         <p v-if="!directoryAvailable" :class="$style.error" role="alert">{{ t('autoDownloadFolderUnavailable') }}</p>
       </div>
-      <div :class="$style.footer">
-        <span v-if="status" role="status" :class="{ [$style.error]: status === 'autoDownloadFailed' }">{{ t(status) }}</span>
+      <div v-if="dirty" :class="$style.footer">
         <UiButton id="save-auto-download" type="submit" variant="primary" :disabled="busy || changingDirectory || !valid || !dirty">{{ t('autoDownloadSave') }}</UiButton>
       </div>
     </form>

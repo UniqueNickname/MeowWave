@@ -21,22 +21,20 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#auto-download-enabled')).not.toBeNull())
-    const button = mount.querySelector<HTMLButtonElement>('#save-auto-download')!
     const toggle = mount.querySelector<HTMLButtonElement>('#auto-download-enabled')!
-    expect(button.textContent?.trim()).toBe('Save settings')
-    expect(button.disabled).toBe(true)
+    expect(mount.querySelector('#save-auto-download')).toBeNull()
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(mount.textContent).toContain('1.25 of 5.37 GB')
     expect(mount.textContent).toContain('D:/Music/managed-audio')
     toggle.click()
-    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
     submit('#auto-download-heading ~ form')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
       policy: { enabled: false, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
     }))
-    await vi.waitFor(() => expect(button.disabled).toBe(true))
+    await vi.waitFor(() => expect(mount.querySelector('#save-auto-download')).toBeNull())
     enter('#auto-download-budget', '10')
-    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
     submit('#auto-download-heading ~ form')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
       policy: { enabled: false, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
@@ -70,7 +68,7 @@ describe('local download settings', () => {
       if (command === 'auto_download_policy') return policy
       if (command === 'set_download_directory') return {
         ...policy, storage_root: (args as { root: string }).root,
-        storage_directory: 'D:/Music/MeowWave/profile/managed-audio',
+        storage_directory: 'D:/Music/profile',
       }
       return fallback(command, args)
     })
@@ -79,10 +77,13 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
+    expect(mount.querySelector('#change-download-directory')).toBeNull()
     enter('#auto-download-root', 'D:/Music')
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#change-download-directory')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
-    await vi.waitFor(() => expect(mount.textContent).toContain('D:/Music/MeowWave/profile/managed-audio'))
+    await vi.waitFor(() => expect(mount.textContent).toContain('D:/Music/profile'))
     expect(invoke).toHaveBeenCalledWith('set_download_directory', { root: 'D:/Music' })
+    expect(mount.querySelector('#change-download-directory')).toBeNull()
+    expect(mount.querySelector('[aria-labelledby="auto-download-heading"]')?.textContent).not.toContain('Download folder changed')
   })
 })

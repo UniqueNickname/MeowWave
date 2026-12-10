@@ -21,7 +21,8 @@
     "@meowwave/api-client": "file:../../packages/api-client",
     "@tauri-apps/api": "^2.0.0",
     "vue": "^3.5.0",
-    "vue-i18n": "^11.0.0"
+    "vue-i18n": "^11.0.0",
+    "vue-sonner": "2.0.9"
   },
   "devDependencies": {
     "@antfu/eslint-config": "7.7.3",
