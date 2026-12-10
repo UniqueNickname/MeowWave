@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack } from '../../../shared/platform'
-import { ArrowDown, ArrowUp, FolderOpen, Headphones, History, ListMusic, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { UiButton, UiIconButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
 defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string }>()
-defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; sources: [recording: CatalogTrack] }>()
+defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -58,9 +57,6 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             />
             <div :class="$style.actions">
-              <UiIconButton v-if="localAudio" compact :disabled="audioBusy" :label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)">
-                <Headphones :size="16" aria-hidden="true" />
-              </UiIconButton>
               <UiIconButton
                 v-if="localAudio" compact :disabled="audioBusy"
                 :label="t('audioOpenRecording', { title: item.recording.title })"
