@@ -51,6 +51,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     expect(mount.querySelector('#local-player img')?.getAttribute('src')).toBe(thumbnail)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'audio_open_external').map(([, args]) => (args as { externalId: string }).externalId)).toEqual(['101', '102'])
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmoz', 'hitmos_fm'])

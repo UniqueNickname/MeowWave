@@ -148,7 +148,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector('#external-audio-permission')).toBeNull()
     play.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
-    expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title })
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'youtube', externalId: track.external_id, title: track.title }))
   })
 
   it('merges known source identities while keeping distinct external candidates', async () => {

@@ -60,7 +60,10 @@ describe('track transition', () => {
       expect(progress.disabled).toBe(true)
       expect(current.state).toBe('idle')
       const calls = vi.mocked(invoke).mock.calls.slice(offset)
-      expect(calls[0]).toEqual(['audio_control', { action: { kind: 'stop' } }])
+      const stopIndex = calls.findIndex(([command, args]) => command === 'audio_control' && (args as { action: { kind: string } }).action.kind === 'stop')
+      const openIndex = calls.findIndex(([command]) => command === 'audio_open_external')
+      expect(stopIndex).toBeGreaterThanOrEqual(0)
+      expect(openIndex).toBeGreaterThan(stopIndex)
       expect(calls.some(([command]) => command === 'catalog_discovery')).toBe(false)
     } finally {
       finish({ ...audio('Second Song', 210000), position_ms: 0 })

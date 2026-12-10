@@ -77,6 +77,7 @@ describe('refreshed workspace', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>(next)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(recording.recording.title))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     ended = true
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }), { timeout: 2000 })
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title))
