@@ -4,10 +4,10 @@ import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, Cat
 import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CatalogRow } from '../../../entities/catalog-entry'
+import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { ExternalSearchPanel } from '../../../features/discover-music'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiIconButton, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -66,6 +66,9 @@ const mergedItems = computed(() => {
   }
   return entries
 })
+const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
+const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
+const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
 const filters = [
   { value: undefined, label: 'catalogAll' },
@@ -105,53 +108,56 @@ const filters = [
     <p v-if="likesPending" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
-    <ul v-if="mergedItems.length">
-      <li v-for="(item, index) in mergedItems" :key="view.kind === 'release' ? index : item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
-        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })" />
-        <UiButton
-          v-if="item.kind === 'artist' || item.kind === 'release'" variant="ghost"
-          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title, groupId: item.release.type === 'album' ? item.release.group_id : undefined })"
-        >
-          {{ t(item.kind === 'artist' ? 'catalogArtist' : 'catalogRelease') }}
-        </UiButton>
-        <small v-if="item.kind === 'recording' && matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
-        <UiButton
-          v-if="sourcePlayback && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
-          :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)"
-        >
-          <Headphones :size="19" aria-hidden="true" />
-        </UiButton>
-        <div v-if="item.kind === 'recording' && item.recording.like" :class="$style.like">
-          <UiButton
-            :class="$style.enqueue" variant="ghost" :disabled="likeSaving || item.recording.like.conflict"
-            :aria-label="t('trackLike', { title: item.recording.title })" :aria-pressed="item.recording.like.active"
-            @click="$emit('toggleLike', item.recording)"
-          >
-            <Heart :size="19" aria-hidden="true" />
-          </UiButton>
-          <small v-if="item.recording.like.conflict || (item.recording.like.pending && !likesPending)">
-            {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
-          </small>
-        </div>
-        <UiButton
-          v-if="canAddToPlaylist && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
-          :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)"
-        >
-          <FolderPlus :size="19" aria-hidden="true" />
-        </UiButton>
-        <UiButton
-          v-if="item.kind === 'recording'"
-          :class="$style.enqueue"
-          variant="ghost"
-          :aria-label="t('queueAddTrack', { title: item.recording.title })"
-          :title="t('queueAddTrack', { title: item.recording.title })"
-          @click="$emit('enqueue', item.recording)"
-        >
-          <ListPlus :size="19" aria-hidden="true" />
-        </UiButton>
+    <UiMediaSlider
+      v-if="artistEntries.length" :title="t('catalogArtists')" size="artist"
+      :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
+    >
+      <CatalogMediaCard v-for="item in artistEntries" :key="item.artist.id" :entry="item" @open="$emit('openCatalog', $event)" />
+    </UiMediaSlider>
+    <UiMediaSlider
+      v-if="releaseEntries.length" :title="t('catalogReleases')"
+      :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
+    >
+      <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
+    </UiMediaSlider>
+    <h2 v-if="view.kind === 'search' && (trackEntries.length || showExternal)">{{ t('catalogRecordings') }}</h2>
+    <ul v-if="trackEntries.length">
+      <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
+        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
+          <template #actions>
+            <UiIconButton
+              v-if="sourcePlayback" :label="t('musicSourcesFor', { title: item.recording.title })" :disabled="audioBusy"
+              @click="$emit('sources', item.recording)"
+            >
+              <Headphones :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiIconButton
+              v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict"
+              :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active"
+              :class="$style.like" @click="$emit('toggleLike', item.recording)"
+            >
+              <Heart :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiIconButton v-if="canAddToPlaylist" :label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)">
+              <FolderPlus :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiIconButton :label="t('queueAddTrack', { title: item.recording.title })" @click="$emit('enqueue', item.recording)">
+              <ListPlus :size="19" aria-hidden="true" />
+            </UiIconButton>
+          </template>
+          <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
+            <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
+            <small v-if="item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)">
+              {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
+            </small>
+          </template>
+        </CatalogRow>
       </li>
     </ul>
-    <p v-else-if="!showExternal && !loading && !error" :class="$style.empty" role="status">
+    <div v-if="loading && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
+      <UiSkeleton v-for="index in 5" :key="index" />
+    </div>
+    <p v-if="!mergedItems.length && !showExternal && !loading && !error" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
@@ -195,7 +201,8 @@ const filters = [
 @use '../../../shared/styles/typography' as type;
 
 .catalog {
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: var(--space-md);
+  min-inline-size: 0;
 }
 
 .release-artwork {
@@ -229,28 +236,13 @@ const filters = [
   list-style: none;
 }
 
-:where(.catalog) li {
+.skeletons {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-md);
+  padding-block: var(--space-md);
 }
 
-:where(.catalog) li + li {
-  border-block-start: 1px solid var(--color-panel-border);
-}
-
-.enqueue {
-  padding-inline: var(--space-sm);
-}
-
-.like {
-  display: grid;
-  justify-items: center;
-  color: var(--color-text-secondary);
-}
-
-.like [aria-pressed='true'] svg {
+.like[aria-pressed='true'] svg {
   fill: currentcolor;
 }
 

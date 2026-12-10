@@ -58,6 +58,8 @@
   "settings": "Настройки",
   "appNavigation": "Разделы приложения",
   "back": "Назад",
+  "carouselPrevious": "Прокрутить влево",
+  "carouselNext": "Прокрутить вправо",
   "audioPlayer": "Локальный плеер",
   "audioOpen": "Открыть файл",
   "audioOpenRecording": "Открыть локальный файл для «{title}»",

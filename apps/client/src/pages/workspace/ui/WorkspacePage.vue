@@ -196,7 +196,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: localPlayer }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
+  <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: account.status === 'active' }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
     <header :class="$style.topbar">
       <div :class="$style.wordmark">
         <BrandMark /> MeowWave
@@ -356,7 +356,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr);
 }
 
-.workspace.with-player, .workspace:has(.queue-fallback) {
+.workspace.with-player {
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
