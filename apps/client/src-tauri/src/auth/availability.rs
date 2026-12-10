@@ -31,7 +31,16 @@ pub(super) async fn enqueue(
     recording: uuid::Uuid,
     state: FileState,
 ) -> Result<(), sqlx::Error> {
-    enqueue_report(transaction, device, recording, Report { state, download: None }).await
+    enqueue_report(
+        transaction,
+        device,
+        recording,
+        Report {
+            state,
+            download: None,
+        },
+    )
+    .await
 }
 
 #[cfg(windows)]

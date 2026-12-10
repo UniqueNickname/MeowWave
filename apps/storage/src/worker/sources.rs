@@ -68,11 +68,7 @@ impl Drop for Cancel {
     }
 }
 
-async fn audio(
-    root: &Path,
-    target: &Target,
-    permission: &str,
-) -> Result<Acquired, Failure> {
+async fn audio(root: &Path, target: &Target, permission: &str) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     for source in target.sources.iter().take(8) {
         let Some(provider) = MusicProvider::from_name(&source.provider) else {
@@ -150,11 +146,7 @@ fn trusted_artwork_url(url: &Url) -> bool {
         })
 }
 
-async fn artwork(
-    root: &Path,
-    target: &Target,
-    permission: &str,
-) -> Result<Acquired, Failure> {
+async fn artwork(root: &Path, target: &Target, permission: &str) -> Result<Acquired, Failure> {
     const LIMIT: u64 = 8 * 1024 * 1024;
     let client = Client::builder()
         .no_proxy()

@@ -13,7 +13,6 @@ use super::{
     Kind, Result, Storage,
 };
 
-
 #[derive(Deserialize)]
 struct Claim {
     job: Option<Job>,
