@@ -51,6 +51,7 @@ pub(crate) struct DownloadItem {
     album: Option<String>,
     artwork_key: Option<String>,
     recovery_query: Option<String>,
+    identity_keys: Vec<String>,
 }
 
 #[tauri::command]
@@ -147,6 +148,8 @@ pub(crate) struct QueuedDownload {
     title: String,
     phase: String,
     error: Option<String>,
+    source_key: Option<String>,
+    discovery_id: Option<String>,
 }
 
 #[cfg(windows)]

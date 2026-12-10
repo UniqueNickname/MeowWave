@@ -419,6 +419,7 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
             album: display.album,
             artwork_key: display.artwork_key,
             recovery_query: display.recovery_query,
+            identity_keys: display.identity_keys,
         });
     }
     Ok(items)

@@ -19,6 +19,7 @@ export interface DownloadItem {
   album?: string | null
   artwork_key?: string | null
   recovery_query?: string | null
+  identity_keys?: string[]
 }
 
 export function startDownload(recordingId: string): Promise<void> {
@@ -72,6 +73,8 @@ export interface QueuedDownload {
   title: string
   phase: 'syncing' | 'queued' | 'retry'
   error: string | null
+  source_key?: string | null
+  discovery_id?: string | null
 }
 
 export function readDownloadQueue(): Promise<QueuedDownload[]> {

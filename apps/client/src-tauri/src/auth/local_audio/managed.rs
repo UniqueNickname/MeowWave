@@ -27,6 +27,7 @@ pub(crate) struct DownloadDisplay {
     pub(crate) album: Option<String>,
     pub(crate) artwork_key: Option<String>,
     pub(crate) recovery_query: Option<String>,
+    pub(crate) identity_keys: Vec<String>,
 }
 
 #[derive(sqlx::FromRow, Serialize)]
@@ -202,7 +203,12 @@ impl LocalAudioProfile<'_> {
         } else {
             None
         };
+        let identity_keys =
+            display_metadata::identity_keys(&mut self.database, self.device, recording)
+                .await
+                .unwrap_or_default();
         DownloadDisplay {
+            identity_keys,
             title,
             artist,
             album,

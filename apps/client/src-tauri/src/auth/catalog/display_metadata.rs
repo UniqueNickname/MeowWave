@@ -13,6 +13,7 @@ use super::external::{hold_profile_scope, profile_scope, ProfileScope};
 pub(crate) struct DisplayMetadata {
     pub(crate) title: String,
     pub(crate) artist: String,
+    pub(crate) discovery_id: Option<String>,
     pub(crate) album: Option<String>,
     pub(crate) artwork_url: Option<String>,
     #[serde(skip_serializing)]
@@ -28,6 +29,9 @@ impl DisplayMetadata {
         if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
             return None;
         }
+        self.discovery_id = self.discovery_id.filter(|id| {
+            (1..=20).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_digit())
+        });
         self.album = self.album.filter(|album| valid_text(album, 300));
         self.artwork_url = self
             .artwork_url
@@ -49,16 +53,21 @@ pub(crate) async fn save(
     let Some(metadata) = metadata.validated() else {
         return Ok(());
     };
-    let payload =
-        serde_json::to_string(&metadata).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    let mut payload = serde_json::to_value(&metadata)
+        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    if let Some(fields) = payload.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    let payload = payload.to_string();
     sqlx::query(
         "UPDATE provider_observations SET display_cover=CASE
             WHEN ? IS NOT NULL THEN ?
-            WHEN json_extract(display_metadata,'$.artwork_url') IS ? THEN display_cover ELSE NULL END,
-         display_metadata=? WHERE device_id=? AND provider=? AND external_key=?",
+            WHEN ? IS NULL OR json_extract(display_metadata,'$.artwork_url') IS ? THEN display_cover ELSE NULL END,
+         display_metadata=json_patch(coalesce(display_metadata,'{}'),?) WHERE device_id=? AND provider=? AND external_key=?",
     )
     .bind(&metadata.cover_data)
     .bind(&metadata.cover_data)
+    .bind(&metadata.artwork_url)
     .bind(&metadata.artwork_url)
     .bind(payload)
     .bind(device.to_string())
@@ -75,8 +84,12 @@ pub(crate) async fn read(
     recording: &str,
 ) -> Result<Option<DisplayMetadata>, sqlx::Error> {
     let payload: Option<String> = sqlx::query_scalar(
-        "SELECT display_metadata FROM provider_observations
-         WHERE device_id=? AND recording_id=? AND display_metadata IS NOT NULL
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ?2 UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
+           ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+         )
+         SELECT display_metadata FROM provider_observations
+         WHERE device_id=?1 AND recording_id IN (SELECT id FROM linked) AND display_metadata IS NOT NULL
          ORDER BY json_extract(display_metadata,'$.album') IS NULL, operation_id LIMIT 1",
     )
     .bind(device.to_string())
@@ -149,6 +162,7 @@ pub(crate) async fn recover_search(
             DisplayMetadata {
                 title: title.to_owned(),
                 artist: artist.to_owned(),
+                discovery_id: Some(id.to_owned()),
                 album: track["album"]["title"].as_str().map(str::to_owned),
                 artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
                 cover_data: None,
@@ -160,6 +174,36 @@ pub(crate) async fn recover_search(
     Ok(())
 }
 
+// Return exact identity aliases, not title-only guesses.
+#[cfg(windows)]
+pub(crate) async fn identity_keys(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    recording: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ?2 UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
+           ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+         ), observations AS (
+           SELECT provider,external_key,display_metadata FROM provider_observations
+           WHERE device_id=?1 AND recording_id IN (SELECT id FROM linked)
+         )
+         SELECT 'external:' || provider || ':' || external_key FROM observations
+         UNION SELECT 'discovery:' || json_extract(display_metadata,'$.discovery_id')
+         FROM observations WHERE json_extract(display_metadata,'$.discovery_id') IS NOT NULL
+         UNION SELECT 'discovery:' || json_extract(h.candidate_key,'$[0]')
+         FROM observations o JOIN discovery_source_hints h
+         ON json_extract(h.payload,'$.provider')=o.provider
+         AND json_extract(h.payload,'$.external_id')=o.external_key
+         WHERE json_valid(h.candidate_key) AND json_extract(h.candidate_key,'$[0]') IS NOT NULL",
+    )
+    .bind(device.to_string())
+    .bind(recording)
+    .fetch_all(db)
+    .await
+}
+
 #[cfg(windows)]
 pub(crate) async fn recovery_query(
     db: &mut SqliteConnection,
@@ -167,12 +211,16 @@ pub(crate) async fn recovery_query(
     recording: &str,
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT substr(json_extract(h.candidate_key,'$[1]') || ' ' ||
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ?2 UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
+           ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+         )
+         SELECT substr(json_extract(h.candidate_key,'$[1]') || ' ' ||
                        json_extract(h.candidate_key,'$[2]'),1,200)
          FROM provider_observations o JOIN discovery_source_hints h
          ON json_extract(h.payload,'$.provider')=o.provider
          AND json_extract(h.payload,'$.external_id')=o.external_key
-         WHERE o.device_id=? AND o.recording_id=? AND json_valid(h.candidate_key)
+         WHERE o.device_id=?1 AND o.recording_id IN (SELECT id FROM linked) AND json_valid(h.candidate_key)
          ORDER BY h.observed_at DESC LIMIT 1",
     )
     .bind(device.to_string())
@@ -265,6 +313,7 @@ mod tests {
             DisplayMetadata {
                 title: "Song".into(),
                 artist: "Artist".into(),
+                discovery_id: Some("789".into()),
                 album: Some("Album".into()),
                 artwork_url: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
                 cover_data: Some("data:image/jpeg;base64,/9j/".into()),
@@ -282,6 +331,10 @@ mod tests {
         let metadata = read(&mut db, device, &recording).await.unwrap().unwrap();
         assert_eq!(metadata.album.as_deref(), Some("Album"));
         assert_eq!(metadata.artist, "Artist");
+        let keys = identity_keys(&mut db, device, &recording).await.unwrap();
+        assert!(keys.contains(&"discovery:789".to_owned()));
+        assert!(keys.contains(&"external:hitmoz:123".to_owned()));
+        assert!(!keys.contains(&"external:hitmoz:456".to_owned()));
         assert!(read(&mut db, Uuid::new_v4(), &recording)
             .await
             .unwrap()

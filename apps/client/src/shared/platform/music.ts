@@ -56,6 +56,7 @@ export function openCatalogSource(recordingId: string): Promise<AudioSnapshot | 
 export interface ExternalDisplayMetadata {
   title: string
   artist: string
+  discovery_id?: string
   album: string | null
   artwork_url: string | null
   cover_data?: string | null
