@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, Playlist, PlaylistItem } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Headphones, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiField, UiTrackRow } from '../../../shared/ui'
+import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
   sourcePlayback: boolean
+  audioBusy: boolean
+  downloadBusy: boolean
+  activeRecordingId?: string
+  likeSaving: boolean
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
   libraryRevision: number
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack]; play: [recording: CatalogTrack]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -267,36 +272,36 @@ onUnmounted(() => { disposed = true })
     </p>
     <ol v-if="items.length">
       <li v-for="(item, index) in items" :key="item.id">
-        <CatalogRow v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }" />
-        <p v-else>
-          {{ t('playlistTrackUnavailable') }}
-        </p>
-        <div :class="$style.actions">
-          <UiButton v-if="sourcePlayback && item.recording" variant="ghost" :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="emit('sources', item.recording)">
-            <Headphones :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || index === 0"
-            :aria-label="t('playlistMoveUp', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
-            @click="move(index, -1)"
-          >
-            <ChevronUp :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
-            :aria-label="t('playlistMoveDown', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
-            @click="move(index, 1)"
-          >
-            <ChevronDown :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :disabled="editDisabled || Boolean(deleteCard) || item.pending_insertion"
-            :aria-label="t('playlistRemoveTrack', { title: item.recording?.title ?? t('playlistTrackUnavailable') })"
-            @click="edit(item.id)"
-          >
-            <X :size="18" aria-hidden="true" />
-          </UiButton>
-        </div>
+        <CatalogRow
+          v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
+          :active="activeRecordingId === item.recording.id" :disabled="audioBusy"
+          :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
+          @play="emit('play', item.recording)"
+        >
+          <template #actions>
+            <PlaylistTrackActions
+              :recording="item.recording" :title="item.recording.title" :source-playback="sourcePlayback"
+              :audio-busy="audioBusy" :download-busy="downloadBusy" :like="likeState(item.recording)" :like-saving="likeSaving"
+              :move-up-disabled="editDisabled || Boolean(deleteCard) || index === 0"
+              :move-down-disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
+              :remove-disabled="editDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
+              @sources="emit('sources', $event)" @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
+              @enqueue="emit('enqueue', $event)" @move="move(index, $event)" @remove="edit(item.id)"
+            />
+          </template>
+        </CatalogRow>
+        <UiTrackRow v-else :title="t('playlistTrackUnavailable')">
+          <template #actions>
+            <PlaylistTrackActions
+              :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"
+              :download-busy="downloadBusy" :like-saving="likeSaving"
+              :move-up-disabled="editDisabled || Boolean(deleteCard) || index === 0"
+              :move-down-disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
+              :remove-disabled="editDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
+              @move="move(index, $event)" @remove="edit(item.id)"
+            />
+          </template>
+        </UiTrackRow>
       </li>
     </ol>
     <p v-else-if="!loading && !error">
@@ -322,7 +327,8 @@ onUnmounted(() => { disposed = true })
 
 <style module lang="scss">
 .tracks {
-  padding: clamp(1rem, 3vw, 2rem);
+  min-inline-size: 0;
+  padding: var(--space-md);
 }
 
 .actions {
@@ -347,10 +353,7 @@ onUnmounted(() => { disposed = true })
 }
 
 :where(.tracks) li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-sm);
+  min-inline-size: 0;
 }
 
 :where(.tracks) li + li {

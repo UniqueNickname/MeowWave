@@ -17,7 +17,7 @@ watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <div :class="[$style.row, { [$style.active]: active }]">
+  <div :class="[$style.row, { [$style.active]: active }]" :aria-current="active ? 'true' : undefined">
     <component
       :is="playLabel ? 'button' : 'span'"
       :type="playLabel ? 'button' : undefined"
@@ -61,8 +61,16 @@ watch(() => props.artwork, () => { failed.value = false })
   border-radius: var(--radius-control);
 }
 
-.row:hover, .row.active, .row:focus-within {
+.row:hover, .row:focus-within {
   background: var(--color-hover);
+}
+
+.row.active {
+  background: var(--color-selected);
+}
+
+.row.active strong {
+  color: var(--color-accent);
 }
 
 .artwork {

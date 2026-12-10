@@ -16,7 +16,7 @@ import PlayerTransport from './PlayerTransport.vue'
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
 const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
 const sequence = usePlaybackSequence(() => props.queueItems)
-const { shuffle, repeat, nextItem, previousItem } = sequence
+const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
 const snapshot = ref<AudioSnapshot>()
@@ -24,6 +24,7 @@ const busy = ref(false)
 const error = ref<keyof Messages>()
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
+const activeRecordingId = computed(() => activeRecording.value?.id)
 const activeArtist = ref('')
 const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const artwork = ref<string | null>(null)
@@ -257,7 +258,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, playQueueItem, downloadRecording, busy, downloading })
+defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, playQueueItem, downloadRecording, busy, downloading, activeRecordingId, activeQueueId })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

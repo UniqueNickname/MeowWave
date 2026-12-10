@@ -91,6 +91,7 @@
   "audioPlaybackFailed": "Could not play audio.",
   "playbackPanel": "Queue and recently played",
   "queue": "Queue",
+  "queueClose": "Close queue",
   "recentlyPlayed": "Recently played",
   "queueEmpty": "The queue is empty",
   "recentlyPlayedEmpty": "Nothing played recently",

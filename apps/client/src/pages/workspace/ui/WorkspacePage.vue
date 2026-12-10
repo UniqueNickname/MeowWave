@@ -252,7 +252,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
-        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
+        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+        :like-state="likeState" :like-saving="likeSaving"
+        @play="recording => player?.playRecording(recording)" @download="recording => player?.downloadRecording(recording)"
+        @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
         @sources="recording => player?.selectSource(recording)"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
@@ -289,7 +293,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-error="likeError"
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
-          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false"
+          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
           :search-revision="searchRevision" :library-revision="libraryRevision"
           @album-changed="updateLibrary().catch(() => {})"
           @play-external="track => player?.openExternalTrack(track)"
@@ -316,8 +320,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :items="queueItems"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
-      :audio-busy="player?.busy"
-      @move="queue.move"
+      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId"
+      @close="queueOpen = false" @move="queue.move"
       @remove="queue.remove"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
       @sources="recording => player?.selectSource(recording)"

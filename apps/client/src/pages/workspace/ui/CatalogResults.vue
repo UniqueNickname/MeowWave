@@ -25,6 +25,7 @@ const props = defineProps<{
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
+  activeRecordingId?: string
   downloadBusy?: boolean
   searchRevision: number
   libraryRevision?: number
@@ -144,7 +145,7 @@ const filters = [
     <ul v-if="trackEntries.length">
       <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
-          :entry="item" navigable :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          :entry="item" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
           @play="$emit('play', item.recording)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
             <UiIconButton

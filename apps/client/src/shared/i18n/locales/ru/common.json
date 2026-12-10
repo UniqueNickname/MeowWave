@@ -91,6 +91,7 @@
   "audioPlaybackFailed": "Не удалось воспроизвести аудио.",
   "playbackPanel": "Очередь и недавнее прослушивание",
   "queue": "Очередь",
+  "queueClose": "Закрыть очередь",
   "recentlyPlayed": "Недавно прослушанные",
   "queueEmpty": "Очередь пуста",
   "recentlyPlayedEmpty": "Недавних прослушиваний пока нет",

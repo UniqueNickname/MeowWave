@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean }>()
+const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean }>()
 const emit = defineEmits<{ openArtist: [artist: { id: string; name: string }]; play: [] }>()
 const artwork = ref<string | null>(null)
 const artworkKind = computed(() => props.entry.kind)
@@ -50,7 +50,7 @@ function duration(milliseconds: number) {
     v-if="entry.kind === 'recording'"
     :title="entry.recording.title" :artwork="artwork"
     :duration="entry.recording.duration_ms !== undefined ? duration(entry.recording.duration_ms) : undefined"
-    :play-label="playLabel" :disabled="disabled" @play="$emit('play')"
+    :play-label="playLabel" :disabled="disabled" :active="active" @play="$emit('play')"
   >
     <template #title>
       <span v-if="entry.recording.disc && entry.recording.position" :class="$style.duration">{{ entry.recording.disc }}.{{ entry.recording.track_number ?? entry.recording.position }} · </span>{{ entry.recording.title }}
@@ -78,8 +78,12 @@ function duration(milliseconds: number) {
         </dl>
       </details>
     </template>
-    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-    <template v-if="$slots.feedback" #feedback><slot name="feedback" /></template>
+    <template v-if="$slots.actions" #actions>
+      <slot name="actions" />
+    </template>
+    <template v-if="$slots.feedback" #feedback>
+      <slot name="feedback" />
+    </template>
   </UiTrackRow>
   <div v-else :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
