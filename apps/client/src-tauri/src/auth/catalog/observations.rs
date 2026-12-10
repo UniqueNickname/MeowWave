@@ -78,9 +78,19 @@ pub(crate) async fn insert(
     .bind(external_key)
     .bind(Uuid::new_v4().to_string())
     .bind(payload.to_string())
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map_err(storage_error)?;
+    if let Some(duration) = duration_ms.filter(|duration| (1..=1_200_000).contains(duration)) {
+        sqlx::query("UPDATE provider_observations SET observed_duration_ms=? WHERE device_id=? AND provider=? AND external_key=?")
+            .bind(duration as i64)
+            .bind(device.to_string())
+            .bind(provider.as_str())
+            .bind(external_key)
+            .execute(db)
+            .await
+            .map_err(storage_error)?;
+    }
     Ok(())
 }
 

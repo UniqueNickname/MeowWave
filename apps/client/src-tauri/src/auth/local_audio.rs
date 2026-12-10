@@ -18,6 +18,7 @@ pub(crate) struct LocalAudioProfile<'a> {
     pub(crate) device: Uuid,
     database: SqliteConnection,
     managed_root: Option<PathBuf>,
+    legacy_layout: bool,
 }
 
 impl<'a> LocalAudioProfile<'a> {
@@ -37,7 +38,7 @@ impl<'a> LocalAudioProfile<'a> {
         let mut database = sync_snapshot::open_database(&path)
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        let managed_root = directory::read_root(&mut database).await?;
+        let (managed_root, legacy_layout) = directory::read_root(&mut database, &path).await?;
         let device = session.device;
         Ok(Self {
             _session: current,
@@ -45,6 +46,7 @@ impl<'a> LocalAudioProfile<'a> {
             device,
             database,
             managed_root,
+            legacy_layout,
         })
     }
 

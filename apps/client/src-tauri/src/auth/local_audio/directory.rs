@@ -12,16 +12,41 @@ use crate::audio::AudioError;
 
 const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
 
-pub(super) async fn read_root(db: &mut SqliteConnection) -> Result<Option<PathBuf>, AudioError> {
-    let root: Option<String> =
-        sqlx::query_scalar("SELECT root FROM local_audio_directory WHERE singleton=1")
-            .fetch_optional(db)
+pub(super) async fn read_root(
+    db: &mut SqliteConnection,
+    profile: &Path,
+) -> Result<(Option<PathBuf>, bool), AudioError> {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT root, layout FROM local_audio_directory WHERE singleton=1")
+            .fetch_optional(&mut *db)
             .await
             .map_err(|_| ERROR)?;
-    Ok(root.map(PathBuf::from))
+    let Some((root, mut layout)) = row else {
+        return Ok((None, false));
+    };
+    let root = PathBuf::from(root);
+    if layout == 0 {
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_audio")
+            .fetch_one(&mut *db)
+            .await
+            .map_err(|_| ERROR)?;
+        let old = managed_path(profile, Some(&root), true)?;
+        let new = managed_path(profile, Some(&root), false)?;
+        layout = if count == 0 && empty_directory(&old) && empty_directory(&new) { 1 } else { 2 };
+        sqlx::query("UPDATE local_audio_directory SET layout=? WHERE singleton=1")
+            .bind(layout)
+            .execute(db)
+            .await
+            .map_err(|_| ERROR)?;
+    }
+    Ok((Some(root), layout == 2))
 }
 
-pub(super) fn managed_path(profile: &Path, root: Option<&Path>) -> Result<PathBuf, AudioError> {
+pub(super) fn managed_path(
+    profile: &Path,
+    root: Option<&Path>,
+    legacy: bool,
+) -> Result<PathBuf, AudioError> {
     let parent = profile.parent().ok_or(ERROR)?;
     match root {
         Some(root) => {
@@ -30,7 +55,11 @@ pub(super) fn managed_path(profile: &Path, root: Option<&Path>) -> Result<PathBu
                 .and_then(|part| part.to_str())
                 .ok_or(ERROR)?;
             uuid::Uuid::parse_str(key).map_err(|_| ERROR)?;
-            Ok(root.join("MeowWave").join(key).join("managed-audio"))
+            if legacy {
+                Ok(root.join("MeowWave").join(key).join("managed-audio"))
+            } else {
+                Ok(root.join(key))
+            }
         }
         None => Ok(parent.join("managed-audio")),
     }
@@ -84,7 +113,7 @@ pub(crate) async fn change(auth: &AuthClient, root: Option<String>) -> Result<()
     if count != 0 || !empty_directory(&profile.managed_directory()?) {
         return Err(AudioError::DownloadDirectoryNotEmpty);
     }
-    let target = managed_path(&profile.path, root.as_deref())?;
+    let target = managed_path(&profile.path, root.as_deref(), false)?;
     if !empty_directory(&target) {
         return Err(AudioError::DownloadDirectoryNotEmpty);
     }
@@ -112,7 +141,7 @@ pub(crate) async fn change(auth: &AuthClient, root: Option<String>) -> Result<()
     // No files are moved or deleted. Commit the new root only after creation.
     if let Some(root) = root {
         let root = root.to_str().ok_or(AudioError::DownloadDirectoryInvalid)?;
-        sqlx::query("INSERT INTO local_audio_directory (singleton,root) VALUES (1,?) ON CONFLICT(singleton) DO UPDATE SET root=excluded.root")
+        sqlx::query("INSERT INTO local_audio_directory (singleton,root,layout) VALUES (1,?,1) ON CONFLICT(singleton) DO UPDATE SET root=excluded.root,layout=1")
             .bind(root)
             .execute(&mut profile.database)
             .await
@@ -137,11 +166,11 @@ mod tests {
         let second = uuid::Uuid::new_v4().to_string();
         let profile = dir.path().join(&first).join("sync.sqlite");
         let other = dir.path().join(second).join("sync.sqlite");
-        let target = managed_path(&profile, Some(dir.path())).unwrap();
-        assert_ne!(target, managed_path(&other, Some(dir.path())).unwrap());
+        let target = managed_path(&profile, Some(dir.path()), false).unwrap();
+        assert_ne!(target, managed_path(&other, Some(dir.path()), false).unwrap());
         assert_eq!(
             target,
-            dir.path().join("MeowWave").join(first).join("managed-audio")
+            dir.path().join(first)
         );
         assert!(empty_directory(&target));
         fs::create_dir_all(&target).unwrap();
