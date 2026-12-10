@@ -74,10 +74,25 @@ pub(crate) async fn catalog_artwork(
             return Ok(Some(image));
         }
     }
-    get(&state, kind, id).await
+    get(&state, kind, id, None).await
 }
 
-async fn get(state: &AuthClient, kind: Kind, id: Uuid) -> Result<Option<String>, AuthError> {
+#[cfg(windows)]
+pub(crate) async fn download_cover(
+    state: &AuthClient,
+    scope: &super::external::ProfileScope,
+    kind: Kind,
+    id: Uuid,
+) -> Result<Option<String>, AuthError> {
+    get(state, kind, id, Some(scope)).await
+}
+
+async fn get(
+    state: &AuthClient,
+    kind: Kind,
+    id: Uuid,
+    expected: Option<&super::external::ProfileScope>,
+) -> Result<Option<String>, AuthError> {
     // Do not hold the session lock or a DB transaction across an optional image request.
     let (origin, user, device, access, path) = {
         let current = state.session.lock().await;
@@ -93,6 +108,9 @@ async fn get(state: &AuthClient, kind: Kind, id: Uuid) -> Result<Option<String>,
             profile_path(&state.data_root, &session.origin, session.user.id),
         )
     };
+    if expected.is_some_and(|scope| scope.path != path || scope.device != device) {
+        return Err(AuthError::AuthSessionExpired);
+    }
     let key = format!("{}/{id}", kind.plural());
     let now = clock()?;
     let mut db = open_database(&path).await?;

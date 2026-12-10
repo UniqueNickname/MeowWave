@@ -160,7 +160,7 @@ pub(crate) async fn sweep(
     }
     let ids = rows
         .iter()
-        .map(|(recording, _, _)| Uuid::parse_str(recording))
+        .map(|(recording, _, _, _)| Uuid::parse_str(recording))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     let query = ids
@@ -192,7 +192,7 @@ pub(crate) async fn sweep(
     }
     let local_now = local_now()?;
     let loaded = loaded_path.map(windows_path);
-    for ((recording, asset, extension), entry) in rows.iter().zip(&evidence.items) {
+    for ((recording, asset, extension, relative), entry) in rows.iter().zip(&evidence.items) {
         let asset_id =
             Uuid::parse_str(asset).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let mut transaction = profile
@@ -247,7 +247,7 @@ pub(crate) async fn sweep(
         .await
         .map_err(storage_error)?;
         let due = evidence.observed_at_ms.saturating_sub(since) >= RETENTION_MS;
-        let path = asset_path(&directory, asset_id, extension)?;
+        let path = asset_path(&directory, asset_id, extension, relative.as_deref())?;
         let mut retired = None;
         if due && regular_file(&path) {
             let manually_linked: bool = sqlx::query_scalar(
@@ -262,7 +262,7 @@ pub(crate) async fn sweep(
                 .as_ref()
                 .is_some_and(|other| canonical_key(other).is_none() || matches_path(&path, other));
             if !manually_linked && !held && !manual.iter().any(|other| matches_path(&path, other)) {
-                if let Some(tombstone) = quarantine::retire(&path, asset_id) {
+                if let Some(tombstone) = quarantine::retire(&directory, &path, asset_id) {
                     let deleted = sqlx::query(
                         "DELETE FROM managed_audio WHERE recording_id = ? AND asset_id = ?",
                     )
@@ -293,7 +293,7 @@ pub(crate) async fn sweep(
             let _ = fs::remove_file(path);
         }
     }
-    if let Some((last, _, _)) = rows.last() {
+    if let Some((last, _, _, _)) = rows.last() {
         sqlx::query("UPDATE managed_maintenance SET after_recording = ? WHERE singleton = 1")
             .bind(last)
             .execute(&mut profile.database)
@@ -306,9 +306,9 @@ pub(crate) async fn sweep(
 async fn batch(
     database: &mut SqliteConnection,
     after: &str,
-) -> Result<Vec<(String, String, String)>, AudioError> {
+) -> Result<Vec<(String, String, String, Option<String>)>, AudioError> {
     sqlx::query_as(
-        "SELECT recording_id, asset_id, extension FROM managed_audio
+        "SELECT recording_id, asset_id, extension, relative_path FROM managed_audio
          WHERE recording_id > ? ORDER BY recording_id LIMIT 100",
     )
     .bind(after)

@@ -9,6 +9,7 @@ use crate::audio::AudioError;
 
 pub(crate) mod auto_download;
 pub(crate) mod directory;
+pub(crate) mod layout;
 pub(crate) mod managed;
 pub(crate) mod retention;
 
@@ -266,7 +267,13 @@ mod tests {
 
             let mut profile = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let managed = profile
-                .commit_managed(recording, "Managed fixture".into(), &file, 1000)
+                .commit_managed(
+                    recording,
+                    "Managed fixture".into(),
+                    &file,
+                    1000,
+                    &layout::Metadata::default(),
+                )
                 .await
                 .unwrap();
             assert_eq!(managed.size_bytes, 7);
@@ -274,6 +281,11 @@ mod tests {
             let mut reopened = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let (_, stored) = reopened.verified_managed(recording).await.unwrap().unwrap();
             assert_eq!(std::fs::read(&stored).unwrap(), b"fixture");
+            assert!(stored.ends_with(
+                std::path::Path::new("Unknown artist")
+                    .join("Unknown album")
+                    .join("Managed fixture.wav")
+            ));
             assert_eq!(
                 stored.extension().and_then(|value| value.to_str()),
                 Some("wav")

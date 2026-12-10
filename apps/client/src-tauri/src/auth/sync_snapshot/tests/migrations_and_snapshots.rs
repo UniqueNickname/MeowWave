@@ -197,6 +197,11 @@ fn managed_audio_upgrade_keeps_files_links_and_pending_likes() {
                 .await
                 .unwrap();
             assert_eq!(extension, "m4a");
+            let relative: Option<String> = sqlx::query_scalar("SELECT relative_path FROM managed_audio")
+                .fetch_one(&mut database)
+                .await
+                .unwrap();
+            assert!(relative.is_none());
             database.close().await.unwrap();
             assert_eq!(std::fs::read(&audio).unwrap(), b"fixture bytes");
         }
