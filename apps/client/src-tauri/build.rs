@@ -54,6 +54,7 @@ fn main() {
             "download_start",
             "auto_download_policy",
             "set_auto_download_policy",
+            "set_download_directory",
             "download_status",
             "download_cancel",
             "download_list",

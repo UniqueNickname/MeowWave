@@ -87,11 +87,12 @@ impl LocalAudioProfile<'_> {
         let Some((budget, reserve, used)) = policy else {
             return Ok(false);
         };
+        let directory = self.managed_directory()?;
+        if std::fs::create_dir_all(&directory).is_err() {
+            return Ok(false);
+        }
         Ok(used.saturating_add(MAX_ASSET_BYTES) <= budget
-            && self
-                .path
-                .parent()
-                .and_then(free_bytes)
+            && free_bytes(&directory)
                 .is_some_and(|free| free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64))
     }
 }

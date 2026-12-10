@@ -71,11 +71,7 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
 
 impl LocalAudioProfile<'_> {
     pub(crate) fn managed_directory(&self) -> Result<PathBuf, AudioError> {
-        Ok(self
-            .path
-            .parent()
-            .ok_or(AudioError::AudioLinkStorageUnavailable)?
-            .join("managed-audio"))
+        super::directory::managed_path(&self.path, self.managed_root.as_deref())
     }
 
     pub(crate) async fn managed(

@@ -19,6 +19,8 @@ pub(crate) enum AudioError {
     DownloadBusy,
     DownloadCanceled,
     DownloadIdentityMismatch,
+    DownloadDirectoryInvalid,
+    DownloadDirectoryNotEmpty,
     AudioFormatUnsupported,
     AudioPlaybackFailed,
     AudioProfileUnavailable,

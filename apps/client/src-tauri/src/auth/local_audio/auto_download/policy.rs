@@ -39,6 +39,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, Audi
         used_bytes,
         storage_directory,
         storage_directory_available,
+        storage_root: profile.managed_root.as_ref().map(|root| root.to_string_lossy().into_owned()),
     })
 }
 

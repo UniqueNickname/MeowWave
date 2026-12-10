@@ -199,6 +199,7 @@ pub(crate) struct AutoDownloadSettings {
     pub(crate) used_bytes: i64,
     pub(crate) storage_directory: String,
     pub(crate) storage_directory_available: bool,
+    pub(crate) storage_root: Option<String>,
 }
 
 #[tauri::command]
@@ -212,6 +213,25 @@ pub(crate) async fn auto_download_policy(
     #[cfg(not(windows))]
     {
         let _ = auth;
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn set_download_directory(
+    service: State<'_, DownloadService>,
+    auth: State<'_, AuthClient>,
+    root: Option<String>,
+) -> Result<AutoDownloadSettings, AudioError> {
+    #[cfg(windows)]
+    {
+        let _lease = service.maintenance_guard().ok_or(AudioError::DownloadBusy)?;
+        crate::auth::local_audio::directory::change(&auth, root).await?;
+        crate::auth::local_audio::auto_download::read(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (service, auth, root);
         Err(AudioError::AudioUnavailable)
     }
 }

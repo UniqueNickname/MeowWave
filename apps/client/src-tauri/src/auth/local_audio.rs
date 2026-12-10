@@ -9,6 +9,7 @@ use crate::audio::AudioError;
 
 pub(crate) mod auto_download;
 pub(crate) mod managed;
+pub(crate) mod directory;
 pub(crate) mod retention;
 
 pub(crate) struct LocalAudioProfile<'a> {
@@ -16,6 +17,7 @@ pub(crate) struct LocalAudioProfile<'a> {
     pub(crate) path: PathBuf,
     pub(crate) device: Uuid,
     database: SqliteConnection,
+    managed_root: Option<PathBuf>,
 }
 
 impl<'a> LocalAudioProfile<'a> {
@@ -32,15 +34,17 @@ impl<'a> LocalAudioProfile<'a> {
         if expected.is_some_and(|expected| expected != path) {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        let database = sync_snapshot::open_database(&path)
+        let mut database = sync_snapshot::open_database(&path)
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let managed_root = directory::read_root(&mut database).await?;
         let device = session.device;
         Ok(Self {
             _session: current,
             path,
             device,
             database,
+            managed_root,
         })
     }
 

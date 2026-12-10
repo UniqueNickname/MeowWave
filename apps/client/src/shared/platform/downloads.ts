@@ -47,6 +47,7 @@ export interface AutoDownloadSettings extends AutoDownloadPolicy {
   used_bytes: number
   storage_directory: string
   storage_directory_available: boolean
+  storage_root: string | null
 }
 
 export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
@@ -67,4 +68,8 @@ export interface QueuedDownload {
 
 export function readDownloadQueue(): Promise<QueuedDownload[]> {
   return invoke('download_queue')
+}
+
+export function setDownloadDirectory(root: string | null): Promise<AutoDownloadSettings> {
+  return invoke('set_download_directory', { root })
 }
