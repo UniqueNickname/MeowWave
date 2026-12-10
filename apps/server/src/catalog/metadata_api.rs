@@ -55,6 +55,8 @@ async fn authorize<'a>(
 }
 
 fn failure(error: MetadataError) -> AuthFailure {
+    // Do not log request URLs, search terms, provider payloads or contacts.
+    eprintln!("Metadata request failed: {error}");
     match error {
         MetadataError::Invalid => AuthFailure::Validation,
         MetadataError::Busy | MetadataError::RateLimited => AuthFailure::RateLimited(60),

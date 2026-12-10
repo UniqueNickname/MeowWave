@@ -105,12 +105,22 @@ pub(crate) fn router(
     signing_key_path: &std::path::Path,
 ) -> Router {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
-    let metadata = contact
-        .as_deref()
-        .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), contact).ok());
-    if metadata.is_none() {
-        eprintln!("MusicBrainz metadata disabled: configure a valid MEOWWAVE_MUSICBRAINZ_CONTACT.");
-    }
+    let metadata = match contact.as_deref() {
+        Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
+            Ok(provider) => {
+                eprintln!("MusicBrainz metadata enabled");
+                Some(provider)
+            }
+            Err(error) => {
+                eprintln!("MusicBrainz metadata initialization failed: {error}");
+                None
+            }
+        },
+        None => {
+            eprintln!("MusicBrainz metadata disabled: MEOWWAVE_MUSICBRAINZ_CONTACT is missing");
+            None
+        }
+    };
     let artwork = contact.as_deref().and_then(|contact| {
         let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
             .map(std::path::PathBuf::from)
@@ -124,6 +134,10 @@ pub(crate) fn router(
     } else {
         crate::metadata::deezer::Deezer::new().ok()
     };
+    eprintln!(
+        "Deezer metadata {}",
+        if discovery.is_some() { "enabled" } else { "disabled" }
+    );
     let catalog = Arc::new(Catalog {
         database,
         cursor_cipher,

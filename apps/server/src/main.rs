@@ -15,8 +15,15 @@ use meowwave_server::{
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
+mod local_env;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    local_env::load()?;
+    run()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn run() -> Result<(), Box<dyn Error>> {
     let database_path = env::var_os("MEOWWAVE_DB_PATH")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)

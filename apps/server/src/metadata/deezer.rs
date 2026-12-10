@@ -201,17 +201,24 @@ impl Deezer {
         let response = request
             .send()
             .await
-            .map_err(|_| MetadataError::Unavailable)?;
+            .map_err(|error| {
+                super::log_transport("Deezer", &error);
+                MetadataError::Unavailable
+            })?;
         if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            eprintln!("Deezer: upstream HTTP 429");
             self.cooldown().await;
             return Err(MetadataError::RateLimited);
         }
         if !response.status().is_success() {
+            eprintln!("Deezer: upstream HTTP {}", response.status());
             return Err(MetadataError::Unavailable);
         }
         let data: Value = read_json(response).await?;
         if let Some(error) = data.get("error") {
-            if matches!(error.get("code").and_then(Value::as_u64), Some(4 | 700)) {
+            let code = error.get("code").and_then(Value::as_u64);
+            eprintln!("Deezer: upstream API error code {code:?}");
+            if matches!(code, Some(4 | 700)) {
                 self.cooldown().await;
                 return Err(MetadataError::RateLimited);
             }

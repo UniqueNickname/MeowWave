@@ -222,11 +222,19 @@ impl MusicBrainz {
                     .and_then(|value| value.parse::<u64>().ok())
                     .unwrap_or(60)
                     .clamp(1, 86_400);
+                eprintln!("MusicBrainz: HTTP {}; retry in {delay}s", response.status());
                 *next = Instant::now() + Duration::from_secs(delay);
                 Err(MetadataError::RateLimited)
             }
             Ok(response) if response.status().is_success() => read_json(response).await.map(Some),
-            _ => Err(MetadataError::Unavailable),
+            Ok(response) => {
+                eprintln!("MusicBrainz: upstream HTTP {}", response.status());
+                Err(MetadataError::Unavailable)
+            }
+            Err(error) => {
+                log_transport("MusicBrainz", &error);
+                Err(MetadataError::Unavailable)
+            }
         };
         match result {
             Ok(data) => {
@@ -246,7 +254,10 @@ impl MusicBrainz {
                 self.store(&key, &data, ttl).await?;
                 Ok(MetadataResult { data, stale: false })
             }
-            Err(error) => self.cached(&key, true).await?.ok_or(error),
+            Err(error) => {
+                eprintln!("MusicBrainz: {error}");
+                self.cached(&key, true).await?.ok_or(error)
+            }
         }
     }
 
@@ -319,6 +330,17 @@ impl MusicBrainz {
         transaction.commit().await?;
         Ok(())
     }
+}
+
+fn log_transport(provider: &str, error: &reqwest::Error) {
+    let reason = if error.is_timeout() {
+        "timeout"
+    } else if error.is_connect() {
+        "connection failed (DNS, TLS or network)"
+    } else {
+        "request failed"
+    };
+    eprintln!("{provider}: {reason}");
 }
 
 fn check_identity<T>(
