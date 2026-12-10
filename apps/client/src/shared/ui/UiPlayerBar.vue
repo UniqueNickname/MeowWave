@@ -15,11 +15,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-xs) var(--space-md);
-  padding: var(--space-xs) var(--space-md);
+  gap: 0 var(--space-sm);
+  padding: 0.375rem var(--space-sm);
+  min-block-size: 4rem;
   background: var(--color-surface);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
+  border: 0;
+  border-block-start: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-control);
 }
 
 .track, .transport, .progress, .actions {
@@ -31,16 +33,22 @@
 
 .center {
   display: grid;
-  gap: var(--space-xs);
+  gap: 0;
   min-inline-size: 0;
 }
 
 .transport {
   justify-content: center;
+  gap: var(--space-xs);
+}
+
+.progress {
+  gap: var(--space-xs);
 }
 
 .actions {
   justify-content: flex-end;
+  gap: var(--space-xs);
   flex-wrap: wrap;
 }
 

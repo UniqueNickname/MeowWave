@@ -3,19 +3,21 @@ import type { ContextItem, PlaybackTrack, QueueItem } from '../../../entities/pl
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../../../shared/platform'
-import { Heart, ListMusic, Music2, Volume2 } from '@lucide/vue'
+import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { playbackTrackKey, usePlaybackContext } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
-import { notify, UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
+import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { openDiscoveryAudio } from '../model/openDiscoveryAudio'
 import { pendingTrack } from '../model/pendingTrack'
 import { exhaustedSources, message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
+import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
@@ -34,10 +36,15 @@ const activeTrackKey = ref<string>()
 const playing = computed(() => snapshot.value?.state === 'playing')
 const activeRecordingId = computed(() => activeTrackKey.value?.startsWith('catalog:') ? activeTrackKey.value.slice(8) : undefined)
 const activeArtist = ref('')
-const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
 const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
+const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
+const currentRecording = actions.recording
+const currentLike = computed(() => currentRecording.value ? props.likeState(currentRecording.value) : undefined)
+const canLike = computed(() => Boolean(currentLike.value || actions.source.value))
+const canDownload = computed(() => Boolean(actions.id.value || actions.source.value))
+const liked = computed(() => currentLike.value?.active ?? actions.likedPending.value)
 const removing = ref(false)
 const removalTarget = ref<{ id: string; title: string }>()
 const lyricsOpen = ref(false)
@@ -114,6 +121,7 @@ function apply(action: AudioAction) {
 
 function openedTrack(recording?: CatalogTrack, queueId?: string) {
   sequence.select(queueId)
+  actions.clear()
   activeRecording.value = recording
   activeTrackKey.value = recording ? playbackTrackKey({ kind: 'catalog', recording }) : undefined
   if (!recording) setExternalArtwork()
@@ -136,6 +144,7 @@ async function playContextItem(item: ContextItem) {
     // native engine before resolving or opening another audio source.
     openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
     activeTrackKey.value = playbackTrackKey(entry)
+    actions.select(entry)
     if (entry.kind === 'discovery') {
       activeArtist.value = entry.track.artist.name
       setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
@@ -148,7 +157,7 @@ async function playContextItem(item: ContextItem) {
     if (disposed) return null
     if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id)
     if (entry.kind === 'external') return openExternalAudio(entry.track)
-    return openDiscoveryAudio(entry.track, () => !disposed)
+    return openDiscoveryAudio(entry.track, () => !disposed, source => { actions.source.value = source })
   })
   if (!disposed) {
     if (!success) {
@@ -204,6 +213,37 @@ watch(() => snapshot.value?.state, (state, previous) => {
   if (repeat.value === 'one') void apply({ kind: 'play' })
   else nextTrack()
 })
+
+async function playerLike() {
+  if (currentRecording.value && currentLike.value) {
+    emit('toggleLike', currentRecording.value)
+    return
+  }
+  try {
+    await actions.submit('like', artwork.value)
+  } catch {
+    notify.error(t('likeSaveFailed'))
+  }
+}
+
+async function playerDownload() {
+  const title = snapshot.value?.title
+  if (!title) return
+  const target = actions.removal(title)
+  if (actions.downloaded.value && target) {
+    requestRemove({ id: target.recording_id, title: target.title })
+    return
+  }
+  if (currentRecording.value) {
+    await downloadRecording(currentRecording.value)
+    return
+  }
+  try {
+    await actions.submit('download', artwork.value)
+  } catch {
+    notify.error(t('discoveryNoAudio'))
+  }
+}
 
 async function downloadRecording(recording: CatalogTrack) {
   if (downloadedIds.value.has(recording.id)) {
@@ -267,7 +307,13 @@ function openManagedTrack(item: DownloadItem) {
   playback.leave()
   return update(() => openManagedAudio(item.recording_id), next => {
     openedTrack()
-    if (next.title && !next.error) activeTrackKey.value = `catalog:${item.recording_id}`
+    if (next.title && !next.error) {
+      activeTrackKey.value = `catalog:${item.recording_id}`
+      activeArtist.value = item.artist ?? ''
+      void readCatalogArtwork('recording', item.recording_id).then(image => {
+        if (activeTrackKey.value === `catalog:${item.recording_id}`) setExternalArtwork(image ?? undefined)
+      }).catch(() => {})
+    }
   })
 }
 
@@ -331,11 +377,11 @@ onUnmounted(() => {
           <span v-if="activeArtist" :title="activeArtist">{{ activeArtist }}</span>
         </div>
         <UiIconButton
-          v-if="activeRecording && currentLike" id="player-like" compact :label="t('trackLike', { title: activeRecording.title })"
-          :pressed="currentLike.active" :disabled="likeSaving || currentLike.conflict" :class="$style.like"
-          @click="$emit('toggleLike', activeRecording)"
+          v-if="snapshot?.title && canLike" id="player-like" compact :label="t('trackLike', { title: snapshot.title })"
+          :pressed="liked" :disabled="busy || likeSaving || currentLike?.conflict || Boolean(actions.submitting.value) || actions.likedPending.value" :class="$style.like"
+          @click="playerLike"
         >
-          <Heart :size="19" aria-hidden="true" />
+          <Heart :size="18" aria-hidden="true" />
         </UiIconButton>
       </template>
       <template #transport>
@@ -349,7 +395,7 @@ onUnmounted(() => {
       <template #progress>
         <span :class="$style.time">{{ time(seekPreview ?? snapshot?.position_ms ?? 0) }}</span>
         <input
-          id="audio-position" :class="$style.position" type="range" min="0" :max="snapshot?.duration_ms ?? 0"
+          id="audio-position" :class="$style.position" :style="{ '--range-fill': `${Math.min(100, 100 * (seekPreview ?? snapshot?.position_ms ?? 0) / Math.max(1, snapshot?.duration_ms ?? 0))}%` }" type="range" min="0" :max="snapshot?.duration_ms ?? 0"
           :value="seekPreview ?? snapshot?.position_ms ?? 0" :disabled="busy || !snapshot?.can_seek" :aria-label="t('audioPosition')"
           @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined"
         >
@@ -357,20 +403,20 @@ onUnmounted(() => {
       </template>
       <template #actions>
         <TrackDownloadButton
-          v-if="activeRecording" :title="activeRecording.title" :downloaded="downloadedIds.has(activeRecording.id)"
-          :downloading="pendingIds.has(activeRecording.id)" :disabled="busy || downloading || removing"
-          @download="downloadRecording(activeRecording)"
+          v-if="snapshot?.title && canDownload" id="player-download" compact :title="snapshot.title" :downloaded="actions.downloaded.value"
+          :downloading="actions.downloading.value" :disabled="busy || downloading || removing || Boolean(actions.submitting.value)"
+          @download="playerDownload"
         />
-        <UiButton v-if="lyricsQuery" id="toggle-lyrics" variant="ghost" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
-          {{ t('lyricsPanel') }}
-        </UiButton>
-        <UiIconButton id="toggle-playback-panel" :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="$emit('toggleQueue')">
-          <ListMusic :size="20" aria-hidden="true" />
+        <UiIconButton v-if="lyricsQuery" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="lyricsOpen" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
+          <MicVocal :size="17" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="$emit('toggleQueue')">
+          <ListMusic :size="18" aria-hidden="true" />
         </UiIconButton>
         <div v-if="snapshot?.title" :class="$style.volume">
           <Volume2 :size="17" aria-hidden="true" />
           <input
-            type="range" min="0" max="100" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
+            type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
             :aria-label="t('audioVolume')" @change="changeVolume"
           >
         </div>
@@ -392,87 +438,4 @@ onUnmounted(() => {
   </footer>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.local-player {
-  grid-column: 1 / -1;
-  min-inline-size: 0;
-  max-block-size: 40dvh;
-  overflow-y: auto;
-}
-
-.artwork {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 3rem;
-  block-size: 3rem;
-  overflow: hidden;
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-accent);
-}
-
-.artwork img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-}
-
-.track {
-  display: grid;
-  min-inline-size: 0;
-}
-
-.track strong, .track span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.like[aria-pressed='true'] svg {
-  fill: currentcolor;
-}
-
-.track span, .time {
-  @include type.text-style(secondary);
-
-  color: var(--color-text-secondary);
-}
-
-.time {
-  font-variant-numeric: tabular-nums;
-}
-
-.volume {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-:where(.local-player) input {
-  accent-color: var(--color-accent);
-  min-inline-size: 0;
-}
-
-.position {
-  flex: 1;
-}
-
-.volume input {
-  inline-size: 4.5rem;
-}
-
-.error, .status {
-  margin: 0;
-}
-
-.error {
-  color: var(--color-error);
-}
-
-.status {
-  color: var(--color-text-secondary);
-}
-</style>
+<style module lang="scss" src="./LocalPlayer.module.scss" />
