@@ -4,7 +4,7 @@ import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-describe('Hitmos native providers', () => {
+describe('hitmos native providers', () => {
   it('keeps the two numeric namespaces separate and opens MP3 through the common player', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const base = { external_id: '123', channel: 'Artist', duration_ms: 90000 }

@@ -212,7 +212,10 @@ fn html_tracks(html: &str) -> Vec<Candidate> {
         .collect()
 }
 
-pub(super) fn candidates(provider: MusicProvider, html: &str) -> Result<Vec<Candidate>, MusicError> {
+pub(super) fn candidates(
+    provider: MusicProvider,
+    html: &str,
+) -> Result<Vec<Candidate>, MusicError> {
     let items = match provider {
         MusicProvider::HitmosFm => flight_tracks(html),
         MusicProvider::Hitmoz => html_tracks(html),

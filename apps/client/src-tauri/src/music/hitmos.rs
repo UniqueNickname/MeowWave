@@ -173,7 +173,10 @@ fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
     Ok(url)
 }
 
-pub(super) fn search(provider: MusicProvider, query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
+pub(super) fn search(
+    provider: MusicProvider,
+    query: &str,
+) -> Result<Vec<ExternalTrack>, MusicError> {
     tauri::async_runtime::block_on(async {
         let url = search_url(provider, query)?;
         let html = page(url).await?;
