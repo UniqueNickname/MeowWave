@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { QueueItem } from '../../../entities/playback-queue'
+import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, Headphones, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { UiButton, UiPanel } from '../../../shared/ui'
+import { UiButton, UiIconButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean }>()
-defineEmits<{ move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [recordingId: string]; sources: [recording: CatalogTrack] }>()
+defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string }>()
+defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -23,39 +23,65 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
         <UiButton id="recent-tab" variant="ghost" :aria-pressed="active === 'recent'" @click="active = 'recent'">
           {{ t('recentlyPlayed') }}
         </UiButton>
+        <UiIconButton compact :label="t('queueClose')" :class="$style.close" @click="$emit('close')">
+          <X :size="18" aria-hidden="true" />
+        </UiIconButton>
       </div>
       <template v-if="active === 'queue'">
         <p v-if="saveFailed" :class="$style.error" role="alert">
           {{ t('queueSaveFailed') }}
         </p>
+        <template v-if="contextItems.length">
+          <h3>{{ t('queuePlaybackContext') }}</h3>
+          <ul id="playback-context">
+            <li v-for="item in contextItems" :key="item.id">
+              <CatalogRow
+                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+                :disabled="audioBusy" :active="activeQueueId === item.id"
+                :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
+              />
+              <UiTrackRow
+                v-else :title="item.track.track.title"
+                :subtitle="item.track.kind === 'discovery' ? item.track.track.artist.name : item.track.track.channel ?? undefined"
+                :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined"
+                :active="activeQueueId === item.id" :disabled="audioBusy"
+                :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playContext', item)"
+              />
+            </li>
+          </ul>
+          <h3 v-if="items.length">{{ t('queueManual') }}</h3>
+        </template>
         <ul v-if="items.length">
           <li v-for="(item, index) in items" :key="item.id">
-            <CatalogRow :entry="{ kind: 'recording', recording: item.recording }" />
+            <CatalogRow
+              :entry="{ kind: 'recording', recording: item.recording }" :disabled="audioBusy" :active="activeQueueId === item.id"
+              :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
+            />
             <div :class="$style.actions">
-              <UiButton v-if="localAudio" variant="ghost" :disabled="audioBusy" :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)">
+              <UiIconButton v-if="localAudio" compact :disabled="audioBusy" :label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)">
                 <Headphones :size="16" aria-hidden="true" />
-              </UiButton>
-              <UiButton
-                v-if="localAudio" variant="ghost" :disabled="audioBusy"
-                :aria-label="t('audioOpenRecording', { title: item.recording.title })"
+              </UiIconButton>
+              <UiIconButton
+                v-if="localAudio" compact :disabled="audioBusy"
+                :label="t('audioOpenRecording', { title: item.recording.title })"
                 :title="t('audioOpenRecording', { title: item.recording.title })"
-                @click="$emit('openRecording', item.recording.id)"
+                @click="$emit('openRecording', item.id)"
               >
                 <FolderOpen :size="16" aria-hidden="true" />
-              </UiButton>
-              <UiButton variant="ghost" :disabled="index === 0" :aria-label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
+              </UiIconButton>
+              <UiIconButton compact :disabled="index === 0" :label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
                 <ArrowUp :size="16" aria-hidden="true" />
-              </UiButton>
-              <UiButton variant="ghost" :disabled="index === items.length - 1" :aria-label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
+              </UiIconButton>
+              <UiIconButton compact :disabled="index === items.length - 1" :label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
                 <ArrowDown :size="16" aria-hidden="true" />
-              </UiButton>
-              <UiButton variant="ghost" :aria-label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
+              </UiIconButton>
+              <UiIconButton compact :label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
                 <X :size="16" aria-hidden="true" />
-              </UiButton>
+              </UiIconButton>
             </div>
           </li>
         </ul>
-        <p v-else :class="$style.empty">
+        <p v-else-if="!contextItems.length" :class="$style.empty">
           <ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}
         </p>
       </template>
@@ -110,13 +136,12 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
 .actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-xs);
 }
 
-.actions button {
-  padding: var(--space-xs);
-  min-inline-size: 2rem;
-  min-block-size: 2rem;
+.close {
+  margin-inline-start: auto;
 }
 
 .empty {

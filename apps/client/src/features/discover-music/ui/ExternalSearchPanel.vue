@@ -1,17 +1,19 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
-import { Download, Heart, ListPlus, Music2, Play } from '@lucide/vue'
+import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiField, UiIconButton, UiTrackRow } from '../../../shared/ui'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
+import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
-const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
+const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -33,11 +35,24 @@ const sourceKey = (track: ExternalTrack) => `${track.provider}:${track.external_
 const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourceKey(track)] ?? track.provider]
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
-const providers: MusicSearchProvider[] = ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm']
+const providers = discoveryProviders
+const resultPageSize = 10
+const moreAvailable = ref(false)
+let resumeSearch: (() => void) | undefined
+
+function continueSearch() {
+  const resume = resumeSearch
+  resumeSearch = undefined
+  resume?.()
+}
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function play(index: number) {
+  emit('playContext', visibleResults.value.map(track => ({ kind: 'external', track })), index)
 }
 
 function publishMatches() {
@@ -96,10 +111,16 @@ async function publish() {
   }
 }
 
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => {
+  generation++
+  continueSearch()
+})
 
 async function search() {
   const request = ++generation
+  continueSearch()
+  moreAvailable.value = false
+  let pageLimit = resultPageSize
   const query = props.query.trim()
   const isCurrent = () => request === generation
   loading.value = true
@@ -118,8 +139,22 @@ async function search() {
   let exactOnly = explicitRecordingQuery(query)
   let successes = 0
   let lastError: unknown
+
+  async function waitForMore() {
+    if (results.value.length < pageLimit) return
+    moreAvailable.value = true
+    loading.value = false
+    await new Promise<void>((resolve) => { resumeSearch = resolve })
+    if (!isCurrent()) return
+    moreAvailable.value = false
+    loading.value = true
+    pageLimit += resultPageSize
+  }
+
   try {
     for (const provider of providers) {
+      if (!isCurrent()) return
+      await waitForMore()
       if (!isCurrent()) return
       currentProvider.value = provider
       let tracks: ExternalTrack[] | undefined
@@ -183,6 +218,8 @@ async function search() {
           return sameRecording(previous, track)
         })
         if (duplicate) continue
+        await waitForMore()
+        if (!isCurrent()) return
         let available = false
         try {
           available = await queueSourceCheck(track, isCurrent) === true
@@ -211,6 +248,7 @@ async function search() {
   } finally {
     if (isCurrent()) {
       loading.value = false
+      moreAvailable.value = false
       currentProvider.value = undefined
     }
   }
@@ -224,50 +262,44 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   <section id="external-search" :class="$style.panel" :aria-busy="loading">
     <template v-if="visibleResults.length">
       <ul :class="$style.results">
-        <li v-for="track in visibleResults" :key="sourceKey(track)">
-          <span :class="$style.artwork" aria-hidden="true">
-            <Music2 :size="18" />
-          </span>
-          <div :class="$style.track">
-            <strong>{{ track.title }}</strong>
-            <span>{{ track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track) }}</span>
-          </div>
-          <span v-if="track.duration_ms" :class="$style.duration">{{ duration(track.duration_ms) }}</span>
-          <span v-else />
-          <UiButton
-            variant="ghost"
+        <li v-for="(track, index) in visibleResults" :key="sourceKey(track)">
+          <UiTrackRow
+            :title="track.title" :subtitle="track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track)"
+            :duration="track.duration_ms ? duration(track.duration_ms) : undefined"
             :disabled="audioBusy"
-            :aria-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            :title="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            @click="emit('play', track)"
+            :play-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
+            @play="play(index)"
           >
-            <Play :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :aria-label="t('trackLike', { title: track.title })"
-            :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
-            :aria-pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
-            @click="requestAction(track, 'like')"
-          >
-            <Heart :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :aria-label="t('downloadSave')"
-            :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
-            @click="requestAction(track, 'download')"
-          >
-            <Download :size="18" aria-hidden="true" />
-          </UiButton>
-          <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
-          <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" :title="t('musicPublishTrack', { title: track.title })" @click="select(track)">
-            <ListPlus :size="18" aria-hidden="true" />
-          </UiButton>
-          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
-            {{ t('externalActionQueued') }}
-          </small>
-          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
-            {{ t('musicPublishFailed') }}
-          </small>
+            <template #actions>
+              <UiIconButton
+                compact :label="t('trackLike', { title: track.title })"
+                :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
+                :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
+                :class="$style.like" @click="requestAction(track, 'like')"
+              >
+                <Heart :size="18" aria-hidden="true" />
+              </UiIconButton>
+              <UiIconButton
+                compact :label="t('downloadSave')"
+                :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
+                @click="requestAction(track, 'download')"
+              >
+                <Download :size="18" aria-hidden="true" />
+              </UiIconButton>
+              <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
+              <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+                <ListPlus :size="18" aria-hidden="true" />
+              </UiIconButton>
+            </template>
+            <template v-if="['queued', 'error'].some(state => state === actionStates[`${sourceKey(track)}:like`] || state === actionStates[`${sourceKey(track)}:download`])" #feedback>
+              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
+                {{ t('externalActionQueued') }}
+              </small>
+              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
+                {{ t('musicPublishFailed') }}
+              </small>
+            </template>
+          </UiTrackRow>
         </li>
       </ul>
       <form v-if="selected" id="publish-external-recording" :class="$style.form" @submit.prevent="publish">
@@ -303,6 +335,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
         </p>
       </form>
     </template>
+    <UiButton v-if="moreAvailable" id="external-search-more" variant="ghost" @click="continueSearch">
+      {{ t('musicSearchMore') }}
+    </UiButton>
     <p v-if="loading && currentProvider" :class="$style.feedback" role="status">
       {{ t('musicSearchingProvider', { provider: providerLabels[currentProvider] }) }}
     </p>
@@ -323,8 +358,6 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
 .panel {
   display: grid;
   gap: var(--space-sm);
@@ -355,38 +388,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   list-style: none;
 }
 
-.results li {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) repeat(5, auto);
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-sm);
-  border-block-start: 1px solid var(--color-panel-border);
-}
-
-.artwork {
-  display: grid;
-  place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  border-radius: var(--radius-control);
-  color: var(--color-accent);
-  background: var(--color-selected);
-}
-
-.duration {
-  font-variant-numeric: tabular-nums;
-}
-
-.track {
-  display: grid;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.track span, .duration {
-  @include type.text-style(secondary);
-
-  color: var(--color-text-secondary);
+.like[aria-pressed='true'] svg {
+  fill: currentcolor;
 }
 </style>

@@ -4,7 +4,7 @@ import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
-import { UiButton, UiPanel } from '../../../shared/ui'
+import { UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
 defineProps<{ audioBusy: boolean }>()
 const emit = defineEmits<{ play: [item: DownloadItem] }>()
@@ -74,13 +74,11 @@ onUnmounted(() => {
     </p>
     <ul v-else :class="$style.items">
       <li v-for="item in items" :key="item.recording_id">
-        <div :class="$style.track">
-          <strong>{{ item.title }}</strong>
-          <span>{{ t('downloadBytes', { size: size(item.size_bytes) }) }}</span>
-        </div>
-        <UiButton :disabled="audioBusy" :aria-label="t('downloadPlayTrack', { title: item.title })" @click="emit('play', item)">
-          {{ t('downloadPlay') }}
-        </UiButton>
+        <UiTrackRow
+          :title="item.title" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"
+          :play-label="t('downloadPlayTrack', { title: item.title })" :disabled="audioBusy"
+          @play="emit('play', item)"
+        />
       </li>
     </ul>
   </UiPanel>
@@ -92,8 +90,7 @@ onUnmounted(() => {
   gap: var(--space-md);
 }
 
-.job,
-.track {
+.job {
   display: grid;
   gap: var(--space-xs);
 }
@@ -106,21 +103,4 @@ onUnmounted(() => {
   list-style: none;
 }
 
-.items li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding-block: var(--space-sm);
-  border-block-end: 1px solid var(--color-panel-border);
-}
-
-.track {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.track span {
-  color: var(--color-text-secondary);
-}
 </style>

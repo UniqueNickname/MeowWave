@@ -262,6 +262,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Поиск внешнего каталога метаданных */
+        get: operations["discoverExternalCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/metadata/recordings": {
         parameters: {
             query?: never;
@@ -1999,6 +2016,32 @@ export interface components {
                 number: string | null;
             }[];
         };
+        DiscoveryArtist: {
+            id: string;
+            name: string;
+            artwork: string | null;
+        };
+        DiscoveryAlbum: {
+            id: string;
+            title: string;
+            artist: components["schemas"]["DiscoveryArtist"] | null;
+            artwork: string | null;
+        };
+        DiscoveryTrack: {
+            id: string;
+            title: string;
+            artist: components["schemas"]["DiscoveryArtist"];
+            album: components["schemas"]["DiscoveryAlbum"] | null;
+            duration_ms: number;
+            explicit: boolean | null;
+        };
+        DiscoveryResult: {
+            artists: components["schemas"]["DiscoveryArtist"][];
+            albums: components["schemas"]["DiscoveryAlbum"][];
+            tracks: components["schemas"]["DiscoveryTrack"][];
+            partial: boolean;
+            next_offset: number | null;
+        };
         MusicBrainzAlias: {
             name: string;
             locale: string | null;
@@ -3645,6 +3688,36 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    discoverExternalCatalog: {
+        parameters: {
+            query?: {
+                q?: string;
+                scope?: "all" | "artist" | "release" | "recording";
+                id?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Кандидаты внешнего каталога без аудио */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

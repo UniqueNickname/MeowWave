@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { mount, signIn } from './support/authHarness'
+import { mount, openAccountSettings, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -46,7 +46,7 @@ describe('library sync', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     await vi.waitFor(() => expect(mount.querySelector('#auth-signout')).not.toBeNull())
     vi.useFakeTimers()
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
@@ -80,7 +80,7 @@ describe('library sync', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const button = () => mount.querySelector<HTMLButtonElement>('#sync-snapshot')
     await vi.waitFor(() => expect(button()).not.toBeNull())
     button()!.click()

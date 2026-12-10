@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
-import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
+import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
@@ -11,23 +11,27 @@ import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { BrandMark, UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
+import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import CatalogResults from './CatalogResults.vue'
+import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import WorkspaceHeading from './WorkspaceHeading.vue'
+import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
-const emit = defineEmits<{ navigate: [section: WorkspaceSection] }>()
+const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const searchField = ref<InstanceType<typeof UiField>>()
-const workspaceHeading = ref<HTMLElement>()
+const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
+const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
-const queueOpen = ref(true)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
@@ -39,6 +43,9 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const navigation = useWorkspaceHistory()
+const { canBack, canForward } = navigation
+let restoringLocation = false
 const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
 const adding = ref(false)
@@ -125,9 +132,9 @@ async function addToPlaylist() {
   }
 }
 
-function openQueuedRecording(recordingId: string) {
-  const recording = queueItems.value.find(item => item.recording.id === recordingId)?.recording
-  if (recording) void player.value?.openRecording(recording)
+function openQueuedRecording(id: string) {
+  const item = queueItems.value.find(item => item.id === id)
+  if (item) void player.value?.openRecording(item.recording, item.id)
 }
 
 function enqueue(track: CatalogTrack) {
@@ -161,9 +168,11 @@ function filterResults(filter?: CatalogFilter) {
   }
 }
 
-function openCatalog(destination: CatalogDestination) {
+function openCatalog(destination: CatalogDestination | DiscoveryDestination) {
+  selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   show(destination)
+  emit('navigate', 'catalog')
   void nextTick(() => workspaceHeading.value?.focus())
 }
 
@@ -179,12 +188,36 @@ function openHome() {
   emit('navigate', 'catalog')
 }
 
+watch([() => section, view, () => selectedPlaylist.value?.id, () => account.status], () => {
+  if (restoringLocation || account.status !== 'active') return
+  navigation.record({ section, view: { ...view.value }, playlist: selectedPlaylist.value })
+}, { flush: 'post', immediate: true })
+
+watch(() => account.id, () => navigation.reset())
+
+async function navigateHistory(direction: -1 | 1) {
+  const target = navigation.go(direction)
+  if (!target) return
+  restoringLocation = true
+  pendingTrack.value = undefined
+  selectedPlaylist.value = target.playlist && (playlists.items.value.find(item => item.id === target.playlist?.id) ?? target.playlist)
+  query.value = target.view.kind === 'search' ? target.view.query : ''
+  if (JSON.stringify(view.value) !== JSON.stringify(target.view)) {
+    if (target.view.kind === 'search') searchRevision.value++
+    show(target.view)
+  }
+  emit('navigate', target.section, true)
+  await nextTick()
+  restoringLocation = false
+  workspaceHeading.value?.focus()
+}
+
 function handleSearchShortcut(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
-  if (!searchField.value) return
+  if (!topbar.value) return
   if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return
   event.preventDefault()
-  searchField.value.focus()
+  topbar.value.focusSearch()
 }
 
 watch(() => account.status, (status) => {
@@ -196,81 +229,21 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 </script>
 
 <template>
-  <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: localPlayer }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
-    <header :class="$style.topbar">
-      <div :class="$style.wordmark">
-        <BrandMark /> MeowWave
-      </div>
-      <form v-if="account.status === 'active'" id="catalog-search" role="search" :class="$style.search" @submit.prevent="search">
-        <UiButton :class="$style['home-button']" variant="ghost" :aria-label="t('home')" @click="openHome">
-          <House :size="20" aria-hidden="true" />
-        </UiButton>
-        <UiField
-          id="catalog-query"
-          ref="searchField"
-          v-model="query"
-          type="search"
-          :label="t('catalogQuery')"
-          :max-length="200"
-          autocomplete="off"
-          inline-label
-          key-shortcut="Control+K"
-        >
-          <template #icon>
-            <Search :size="18" />
-          </template>
-        </UiField>
-        <UiButton type="submit" :class="$style['search-button']" variant="ghost">
-          {{ t('catalogSubmit') }}
-        </UiButton>
-      </form>
-      <nav :class="$style.navigation" :aria-label="t('appNavigation')">
-        <UiButton
-          v-if="account.status === 'active'"
-          id="toggle-playback-panel"
-          variant="ghost"
-          :aria-label="t('playbackPanel')"
-          :title="t('playbackPanel')"
-          :aria-expanded="queueOpen"
-          aria-controls="playback-panel"
-          @click="queueOpen = !queueOpen"
-        >
-          <ListMusic :size="19" aria-hidden="true" />
-        </UiButton>
-        <UiButton v-if="localPlayer" id="open-downloads" variant="ghost" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
-          <Download :size="19" aria-hidden="true" /> {{ t('downloadsTitle') }}
-        </UiButton>
-        <UiButton
-          v-if="account.status === 'active'"
-          id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
-          @click="$emit('navigate', 'import')"
-        >
-          <Upload :size="19" aria-hidden="true" /> {{ t('importCollection') }}
-        </UiButton>
-        <UiButton
-          id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
-          @click="$emit('navigate', 'settings')"
-        >
-          <Settings :size="19" aria-hidden="true" /> {{ t('settings') }}
-        </UiButton>
-        <UiButton
-          id="open-account" variant="ghost" :aria-current="section === 'account' ? 'page' : undefined"
-          @click="$emit('navigate', 'account')"
-        >
-          <UserRound :size="19" aria-hidden="true" /> {{ t('authAccount') }}
-        </UiButton>
-      </nav>
-    </header>
+  <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: account.status === 'active' }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
+    <WorkspaceTopbar
+      ref="topbar" v-model="query" :active="account.status === 'active'" :local-player="localPlayer" :section="section"
+      :can-back="canBack" :can-forward="canForward" :username="account.username" :account-busy="session.busy.value"
+      @navigate="$emit('navigate', $event)" @logout="session.logout" @home="openHome" @search="search" @back="navigateHistory(-1)" @forward="navigateHistory(1)"
+    />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision"
+      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined"
+      :selected-album-id="section === 'catalog' && !selectedPlaylist && view.kind === 'release' ? view.id : undefined"
+      @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
-      <header :class="$style['workspace-heading']">
-        <h1 id="workspace-heading" ref="workspaceHeading" tabindex="-1">
-          {{ section === 'catalog' && selectedPlaylist ? selectedPlaylist.title : section === 'catalog' && 'title' in view ? view.title : t(section === 'account' ? 'authAccount' : section === 'settings' ? 'settings' : section === 'import' ? 'importTitle' : section === 'downloads' ? 'downloadsTitle' : view.kind === 'search' ? 'catalogResults' : view.kind === 'liked' ? 'libraryLikedTracks' : view.kind === 'saved_albums' ? 'libraryAlbums' : 'home') }}
-        </h1>
-      </header>
+      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -280,7 +253,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
-        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
+        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+        :like-state="likeState" :like-saving="likeSaving"
+        @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
+        @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
         @sources="recording => player?.selectSource(recording)"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
@@ -301,6 +278,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             {{ t(addError) }}
           </p>
         </form>
+        <HomePlaylistShelf
+          v-if="view.kind === 'recent'" :playlists="playlists.items.value"
+          @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
+        />
         <CatalogResults
           :view="view"
           :items="items"
@@ -313,10 +294,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-error="likeError"
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
-          :audio-busy="player?.busy ?? false"
+          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
           :search-revision="searchRevision" :library-revision="libraryRevision"
           @album-changed="updateLibrary().catch(() => {})"
-          @play-external="track => player?.openExternalTrack(track)"
+          @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
           @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
@@ -336,25 +317,33 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       v-if="account.status === 'active'"
       v-show="queueOpen"
       v-model="queueTab"
-      :items="queueItems"
+      :items="queueItems" :context-items="player?.contextItems ?? []"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
-      :audio-busy="player?.busy"
-      @move="queue.move"
+      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId"
+      @close="queueOpen = false" @move="queue.move" @play-context="item => player?.playContextItem(item)"
       @remove="queue.remove"
-      @open-recording="openQueuedRecording"
+      @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
       @sources="recording => player?.selectSource(recording)"
     />
-    <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" @alternatives="searchAlternatives" />
+    <div v-if="account.status === 'active' && !localPlayer" :class="$style['queue-fallback']">
+      <UiIconButton id="toggle-playback-panel" :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="queueOpen = !queueOpen">
+        <ListMusic :size="19" aria-hidden="true" />
+      </UiIconButton>
+    </div>
+    <LocalPlayer
+      v-if="account.status === 'active'" ref="player" :queue-open="queueOpen" :queue-items="queueItems"
+      :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" @toggle-like="toggleLike"
+      @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event" @alternatives="searchAlternatives"
+    />
   </div>
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
 @use '../../../shared/styles/breakpoints' as screen;
 
 .workspace {
-  --library-width: clamp(11rem, 18vw, 19rem);
+  --library-width: clamp(12rem, 18vw, 19rem);
 
   display: grid;
   grid-template-columns: var(--library-width) minmax(0, 1fr);
@@ -377,49 +366,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.topbar {
+.queue-fallback {
   grid-column: 1 / -1;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-inline: var(--space-md);
-}
-
-.search {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-xs);
-  inline-size: min(100%, 38rem);
-  min-inline-size: 0;
-}
-
-.home-button {
-  padding-inline: var(--space-sm);
-}
-
-.navigation, .wordmark {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.navigation {
-  flex-wrap: wrap;
-}
-
-:where(.workspace) [aria-current='page'] {
-  background: var(--color-selected);
-}
-
-.wordmark {
-  font-weight: 730;
-  font-size: 1.14rem;
-}
-
-.wordmark > :first-child {
-  font-size: 1.8rem;
+  justify-content: flex-end;
 }
 
 .main {
@@ -432,18 +382,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   background: var(--color-elevated);
   background-image: var(--fill-canvas);
   box-shadow: var(--panel-shadow);
-}
-
-.workspace-heading {
-  padding: clamp(1rem, 3vw, 2rem);
-  background: var(--fill-workspace-header) var(--color-surface);
-  border-block-end: 1px solid var(--color-panel-border);
-}
-
-:where(.workspace) h1 {
-  margin: 0;
-
-  @include type.text-heading(workspace-title);
 }
 
 .reauth-notice {
@@ -488,13 +426,5 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     grid-template-rows: auto auto minmax(18rem, 1fr);
   }
 
-  .topbar {
-    flex-wrap: wrap;
-  }
-
-  .search {
-    order: 1;
-    inline-size: 100%;
-  }
 }
 </style>

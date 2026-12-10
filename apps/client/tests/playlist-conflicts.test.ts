@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { mount, recording, signIn } from './support/authHarness'
+import { mount, openAccountSettings, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -21,7 +21,7 @@ describe('playlist conflict resolution', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="playlist-rename-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Server copy: Server mix'))
     expect(mount.querySelector(review)?.textContent).toContain('Your description: No description')
@@ -58,7 +58,7 @@ describe('playlist conflict resolution', () => {
     })
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-discard')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="playlist-creation-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Server mix'))
     mount.querySelector<HTMLButtonElement>(`${review} [data-action="discard"]`)!.click()
@@ -92,7 +92,7 @@ describe('playlist conflict resolution', () => {
     })
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-draft')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const discard = '[aria-labelledby="playlist-creation-conflicts-heading"] [data-action="discard"]'
     await vi.waitFor(() => expect(mount.querySelector(discard)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(discard)!.click()
@@ -110,7 +110,7 @@ describe('playlist conflict resolution', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="like-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Moonlit Signal'))
     expect(mount.querySelector(review)?.textContent).toContain('Server: not liked')
@@ -133,7 +133,7 @@ describe('playlist conflict resolution', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="playlist-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Moonlit Signal'))
     expect(mount.querySelector(review)?.textContent).toContain('Desk Mix')
@@ -166,7 +166,7 @@ describe('playlist conflict resolution', () => {
     })
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="playlist-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Updated mix'))
     expect(mount.querySelector(review)?.textContent).toContain('Current playlist revision 5')
@@ -197,7 +197,7 @@ describe('playlist conflict resolution', () => {
       return fallback(command, args)
     })
     await signIn()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const review = '[aria-labelledby="playlist-conflicts-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(review)?.textContent).toContain('Cancel move'))
     const buttons = mount.querySelectorAll<HTMLButtonElement>(`${review} button`)

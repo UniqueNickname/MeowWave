@@ -50,6 +50,7 @@ pub fn run() {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
+            app.manage(auth::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
             {
@@ -108,11 +109,13 @@ pub fn run() {
             auth::storage_admin::storage_admin_revoke,
             auth::storage_admin::storage_admin_delete_object,
             auth::catalog::catalog_page,
+            auth::catalog::metadata::catalog_discovery,
             auth::catalog::metadata::metadata_search,
             auth::catalog::metadata::metadata_import_release,
             auth::catalog::saved_albums::saved_album_state,
             auth::catalog::saved_albums::set_saved_album,
             auth::catalog::artwork::catalog_artwork,
+            auth::catalog::artwork::discovery::discovery_artwork,
             auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
             auth::likes::like_conflicts,
@@ -138,6 +141,8 @@ pub fn run() {
             auth::catalog::external::lookup_music_sources,
             music::search_music,
             music::check_music_source,
+            music::source_hints::discovery_source_hint,
+            music::source_hints::remember_discovery_source,
             downloads::download_start,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
@@ -155,3 +160,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");
 }
+
+#[cfg(test)]
+mod permissions_tests;

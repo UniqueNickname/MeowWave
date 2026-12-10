@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::{release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
-    metadata::{DiscoveryScope, MetadataError, MusicBrainz},
+    metadata::{deezer::DiscoveryQuery, DiscoveryScope, MetadataError, MusicBrainz},
 };
 
 #[derive(Deserialize)]
@@ -27,11 +27,11 @@ pub(super) struct SearchQuery {
     scope: Option<DiscoveryScope>,
 }
 
-async fn authorize<'a>(
-    catalog: &'a Catalog,
+async fn charge(
+    catalog: &Catalog,
     source: SocketAddr,
     headers: &HeaderMap,
-) -> Result<&'a MusicBrainz, AuthFailure> {
+) -> Result<(), AuthFailure> {
     local_peer(source)?;
     let mut tx = catalog.database.begin().await?;
     let account = require_active(&mut *tx, headers).await?;
@@ -42,10 +42,21 @@ async fn authorize<'a>(
         .map_err(|_| AuthFailure::Unavailable)?
         .consume(account.user_id, 10, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
+    Ok(())
+}
+
+async fn authorize<'a>(
+    catalog: &'a Catalog,
+    source: SocketAddr,
+    headers: &HeaderMap,
+) -> Result<&'a MusicBrainz, AuthFailure> {
+    charge(catalog, source, headers).await?;
     catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)
 }
 
 fn failure(error: MetadataError) -> AuthFailure {
+    // Do not log request URLs, search terms, provider payloads or contacts.
+    eprintln!("Metadata request failed: {error}");
     match error {
         MetadataError::Invalid => AuthFailure::Validation,
         MetadataError::Busy | MetadataError::RateLimited => AuthFailure::RateLimited(60),
@@ -99,4 +110,18 @@ pub(super) async fn import_release(
         Json(serde_json::json!({"release_id": id})),
     )
         .into_response())
+}
+
+/// External catalog candidates are not canonical records and carry no audio URLs.
+pub(super) async fn discover(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    query: Result<Query<DiscoveryQuery>, QueryRejection>,
+) -> Result<Response, AuthFailure> {
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
+    charge(&catalog, source, &headers).await?;
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let result = provider.discover(query).await.map_err(failure)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }

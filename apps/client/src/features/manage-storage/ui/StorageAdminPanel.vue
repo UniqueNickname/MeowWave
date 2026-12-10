@@ -180,10 +180,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section v-if="!denied" :class="$style.storage" aria-labelledby="storage-heading" :aria-busy="busy">
-    <h3 id="storage-heading">
-      {{ t('storageHeading') }}
-    </h3>
+  <p v-if="denied" role="alert" :class="$style.error">
+    {{ t('storageAccessDenied') }}
+  </p>
+  <section v-else :class="$style.storage" :aria-label="t('storageHeading')" :aria-busy="busy">
     <UiButton :disabled="busy" @click="refresh">
       {{ t('storageRefresh') }}
     </UiButton>
@@ -322,12 +322,6 @@ onUnmounted(() => {
   display: grid;
   gap: var(--space-sm);
   min-inline-size: 0;
-}
-
-.storage {
-  margin-block: var(--space-md);
-  padding-block-start: var(--space-md);
-  border-block-start: 1px solid var(--color-panel-border);
 }
 
 .storage h3,

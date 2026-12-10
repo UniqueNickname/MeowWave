@@ -78,7 +78,9 @@ struct Catalog {
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
     metadata_attempts: Mutex<Limiter<String>>,
+    discovery_artwork_attempts: Mutex<Limiter<String>>,
     metadata: Option<crate::metadata::MusicBrainz>,
+    discovery: Option<crate::metadata::deezer::Deezer>,
     artwork: Option<artwork::ArtworkService>,
 }
 
@@ -104,21 +106,51 @@ pub(crate) fn router(
     signing_key_path: &std::path::Path,
 ) -> Router {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
-    let metadata = contact
-        .as_deref()
-        .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), contact).ok());
+    let metadata = match contact.as_deref() {
+        Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
+            Ok(provider) => {
+                eprintln!("MusicBrainz metadata enabled");
+                Some(provider)
+            }
+            Err(error) => {
+                eprintln!("MusicBrainz metadata initialization failed: {error}");
+                None
+            }
+        },
+        None => {
+            eprintln!("MusicBrainz metadata disabled: MEOWWAVE_MUSICBRAINZ_CONTACT is missing");
+            None
+        }
+    };
     let artwork = contact.as_deref().and_then(|contact| {
         let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
         artwork::ArtworkService::new(directory, contact).ok()
     });
+    let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+    {
+        None
+    } else {
+        crate::metadata::deezer::Deezer::new().ok()
+    };
+    eprintln!(
+        "Deezer metadata {}",
+        if discovery.is_some() {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    );
     let catalog = Arc::new(Catalog {
         database,
         cursor_cipher,
         embedding_attempts: Mutex::default(),
         metadata_attempts: Mutex::default(),
+        discovery_artwork_attempts: Mutex::default(),
         metadata,
+        discovery,
         artwork,
     });
     enrichment::start(&catalog);
@@ -132,6 +164,7 @@ pub(crate) fn router(
             get(artwork::get_artwork),
         )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
+        .route("/v1/catalog/discovery", get(metadata_api::discover))
         .route(
             "/v1/catalog/metadata/releases/{mbid}/import",
             axum::routing::post(metadata_api::import_release),

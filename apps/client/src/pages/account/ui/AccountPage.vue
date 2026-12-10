@@ -6,7 +6,6 @@ import { LogOut } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AccountDevices } from '../../../features/manage-devices'
-import { StorageAdminPanel } from '../../../features/manage-storage'
 import { LikeConflicts } from '../../../features/review-like-conflicts'
 import { PlaylistCreationConflicts } from '../../../features/review-playlist-creations'
 import { PlaylistRemovalConflicts } from '../../../features/review-playlist-removals'
@@ -67,7 +66,6 @@ function resolvePlaylistMetadata(action: 'discard' | 'retry') {
       {{ t('authPasswordRequired') }}
     </p>
     <AccountDevices v-if="account.status === 'active'" @expired="session.loadProfile" />
-    <StorageAdminPanel v-if="account.status === 'active' && account.role === 'admin'" :key="account.id" @expired="session.loadProfile" />
     <section v-if="account.status === 'active'" :class="$style.snapshot" aria-labelledby="sync-snapshot-heading">
       <h3 id="sync-snapshot-heading">
         {{ t('syncSnapshotTitle') }}

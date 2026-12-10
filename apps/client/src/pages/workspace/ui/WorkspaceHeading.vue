@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogView, Playlist } from '../../../shared/platform'
+import type { WorkspaceSection } from '../model/section'
+import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { UiCollectionHeader } from '../../../shared/ui'
+
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const heading = ref<HTMLElement>()
+defineExpose({ focus: () => heading.value?.focus() })
+const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
+const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
+const title = computed(() => {
+  if (props.section === 'catalog') {
+    if (props.playlist) return props.playlist.title
+    if ('title' in props.view) return props.view.title
+  }
+  return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : props.view.kind === 'saved_albums' ? 'libraryAlbums' : 'home')
+})
+const label = computed(() => {
+  if (!featured.value) return undefined
+  if (props.playlist) return t('collectionPlaylist')
+  if (artist.value) return t('catalogArtist')
+  if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('catalogRelease')
+  return t('library')
+})
+const subtitle = computed(() => props.section === 'catalog' && props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined)
+const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
+const artwork = ref<string | null>(null)
+const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
+watch(releaseId, (id, _, onCleanup) => {
+  artwork.value = null
+  if (!id) return
+  let current = true
+  onCleanup(() => { current = false })
+  void readCatalogArtwork('release', id, true).then((value) => {
+    if (current) artwork.value = value
+  }).catch(() => { /* artwork is optional */ })
+}, { immediate: true })
+</script>
+
+<template>
+  <UiCollectionHeader :featured="featured" :shape="artist ? 'circle' : 'square'" :artwork="view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle">
+    <template #fallback>
+      <component :is="fallback" :size="48" />
+    </template>
+    <h1 id="workspace-heading" ref="heading" tabindex="-1">
+      {{ title }}
+    </h1>
+  </UiCollectionHeader>
+</template>

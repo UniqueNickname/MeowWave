@@ -94,3 +94,17 @@ export function mountApp() {
   app = createApp(App).use(createAppI18n('en'))
   app.mount(mount)
 }
+
+export async function openTrackMenu(title: string) {
+  const selector = `main [aria-label="More actions for ${title}"]`
+  await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(selector)!.click()
+  await vi.waitFor(() => expect(mount.querySelector(`main [role="menu"][aria-label="More actions for ${title}"]`)).not.toBeNull())
+}
+
+export async function openAccountSettings() {
+  mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+  const item = '[role="menuitem"][aria-label="Account"]'
+  await vi.waitFor(() => expect(mount.querySelector(item)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(item)!.click()
+}

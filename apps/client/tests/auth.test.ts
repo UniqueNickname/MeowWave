@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { android, enter, mount, mountApp, unmountApp, user } from './support/authHarness'
+import { android, enter, mount, mountApp, openAccountSettings, unmountApp, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -12,9 +12,9 @@ describe('account screen', () => {
     mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(mount.querySelector('#open-account')).not.toBeNull())
     expect(mount.querySelector('#auth-account')).toBeNull()
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     await vi.waitFor(() => expect(mount.querySelector('#auth-account')?.textContent).toBe('Listener'))
-    expect(location.hash).toBe('#/account')
+    expect(location.hash).toBe('#/settings/account')
     expect(invoke).toHaveBeenCalledWith('auth_connect', {
       input: { serverUrl: 'http://127.0.0.1:8787', username: 'Listener', password: 'synthetic local password' },
     })
@@ -76,7 +76,7 @@ describe('account screen', () => {
     enter('#auth-password', 'synthetic local password')
     mount.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(mount.querySelector('#open-account')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+    await openAccountSettings()
     const section = '[aria-labelledby="devices-heading"]'
     await vi.waitFor(() => expect(mount.querySelector(section)?.textContent).toContain('Current device'))
     const more = mount.querySelector<HTMLButtonElement>(`${section} > button`)!
@@ -95,7 +95,11 @@ describe('account screen', () => {
     await vi.waitFor(() => expect(mount.querySelector('main h1')?.textContent).toBe('Settings'))
     expect(location.hash).toBe('#/settings')
     expect(mount.querySelector('dialog')).toBeNull()
-    expect(mount.querySelector('#theme')).not.toBeNull()
+    expect(mount.querySelector('#theme')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#theme')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#settings-back')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#settings-back')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
   })

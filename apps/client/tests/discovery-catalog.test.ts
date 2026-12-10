@@ -1,0 +1,95 @@
+import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { enter, mount, signIn, submit } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+const artist = { id: '123', name: 'Example Band', artwork: null }
+const cover = 'https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg'
+const thumbnail = 'data:image/jpeg;base64,/9j/'
+const album = { id: '456', title: 'Example Album', artist, artwork: cover }
+const track: DiscoveryTrack = { id: '789', title: 'Example Song', artist, album, duration_ms: 180000, explicit: false }
+const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: false, next_offset: null }
+const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 180000, can_seek: true, volume: 0.6 }
+
+async function search() {
+  await signIn()
+  enter('#catalog-query', artist.name)
+  submit('#catalog-search')
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(track.title))
+}
+
+describe('metadata-first discovery', () => {
+  it('renders the catalog without probing audio, then tries compatible sources on demand', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'discovery_artwork') return thumbnail
+      if (command === 'search_music') {
+        const { provider } = args as { provider: string }
+        if (provider === 'hitmoz') return [
+          { provider, external_id: '100', title: 'Example Song (Live)', channel: artist.name, duration_ms: 180000 },
+          { provider, external_id: '101', title: track.title, channel: artist.name, duration_ms: 180000 },
+        ]
+        if (provider === 'hitmos_fm') return [{ provider, external_id: '102', title: track.title, channel: artist.name, duration_ms: 180000 }]
+        return []
+      }
+      if (command === 'audio_open_external') {
+        if ((args as { externalId: string }).externalId === '101') throw new Error('EXTERNAL_AUDIO_UNAVAILABLE')
+        return audio
+      }
+      if (command === 'audio_control') return audio
+      return fallback(command, args)
+    })
+    await search()
+    expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(album.title)
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery img')?.getAttribute('src')).toBe(thumbnail))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('metadata_search', expect.anything())
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
+    expect(mount.querySelector('#local-player img')?.getAttribute('src')).toBe(thumbnail)
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'audio_open_external').map(([, args]) => (args as { externalId: string }).externalId)).toEqual(['101', '102'])
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmoz', 'hitmos_fm'])
+  })
+
+  it('navigates to external artist and album pages without using their IDs as canonical UUIDs', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        const { request } = args as { request: { scope?: string } }
+        if (request.scope === 'release') return { ...catalog, artists: [] }
+        return catalog
+      }
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
+    await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery button:has([title="Example Album"])')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
+    expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: artist.id }) }))
+    expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: album.id }) }))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+  })
+
+  it('looks for raw audio files only on request when the catalog has tracks', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      return fallback(command, args)
+    })
+    await search()
+    await vi.waitFor(() => expect(mount.querySelector('#search-audio-files')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#search-audio-files')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: artist.name }))
+    expect(mount.querySelector('#catalog-discovery')?.textContent).not.toContain(track.title)
+  })
+})

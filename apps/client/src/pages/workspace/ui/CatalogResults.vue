@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
-import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
+import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest } from '../../../shared/platform'
+import { Download, Heart, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CatalogRow } from '../../../entities/catalog-entry'
-import { ExternalSearchPanel } from '../../../features/discover-music'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
-import { UiButton } from '../../../shared/ui'
+import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
+import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
+import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -25,25 +25,25 @@ const props = defineProps<{
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
+  activeRecordingId?: string
+  downloadBusy?: boolean
   searchRevision: number
   libraryRevision?: number
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
-const releaseArtwork = ref<string | null>(null)
-watch(() => props.view.kind === 'release' ? props.view.id : undefined, (id, _, onCleanup) => {
-  releaseArtwork.value = null
-  if (!id) return
-  let active = true
-  onCleanup(() => { active = false })
-  void readCatalogArtwork('release', id, true).then((value) => {
-    if (active) releaseArtwork.value = value
-  }).catch(() => { /* optional artwork */ })
-}, { immediate: true })
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
-const showExternal = computed(() => Boolean(externalQuery.value && props.view.kind === 'search'
+const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
+  ? { q: props.view.query }
+  : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
+const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision)
+const rawSearch = ref(false)
+const fallback = computed(() => !discoveryLoading.value && (discoveryFailed.value || !discovery.value?.tracks.length))
+const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
+const showExternal = computed(() => Boolean(shouldSearchExternal.value && props.view.kind === 'search'
   && (!props.view.filter || props.view.filter === 'recording')))
+watch([externalQuery, () => props.searchRevision], () => { rawSearch.value = false }, { flush: 'sync' })
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
 const mergedItems = computed(() => {
@@ -66,7 +66,28 @@ const mergedItems = computed(() => {
   }
   return entries
 })
+const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
+const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
+const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
+function play(index: number) {
+  emit('playContext', trackEntries.value.map(item => ({ kind: 'catalog', recording: item.recording })), index)
+}
+
+function actionsFor(track: CatalogTrack) {
+  return [
+    ...(props.sourcePlayback ? [{ id: 'sources', label: t('musicSourcesFor', { title: track.title }), disabled: props.audioBusy || props.downloadBusy }] : []),
+    ...(props.canAddToPlaylist ? [{ id: 'playlist', label: t('playlistAddTrack', { title: track.title }) }] : []),
+    { id: 'queue', label: t('queueAddTrack', { title: track.title }) },
+  ]
+}
+
+function selectTrackAction(id: string, track: CatalogTrack) {
+  if (id === 'sources') emit('sources', track)
+  else if (id === 'playlist') emit('addToPlaylist', track)
+  else if (id === 'queue') emit('enqueue', track)
+}
+
 const filters = [
   { value: undefined, label: 'catalogAll' },
   { value: 'recording', label: 'catalogRecordings' },
@@ -93,7 +114,6 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
-    <img v-if="view.kind === 'release' && releaseArtwork" :src="releaseArtwork" :alt="view.title" :class="$style['release-artwork']" @error="releaseArtwork = null">
     <SavedAlbumButton
       v-if="view.kind === 'release' && view.groupId"
       :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
@@ -105,53 +125,85 @@ const filters = [
     <p v-if="likesPending" role="status" :class="$style.feedback">
       {{ t('likesPending') }}
     </p>
-    <ul v-if="mergedItems.length">
-      <li v-for="(item, index) in mergedItems" :key="view.kind === 'release' ? index : item.kind === 'recording' ? `track-${item.recording.id}` : item.kind === 'artist' ? `artist-${item.artist.id}` : `release-${item.release.id}`">
-        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })" />
-        <UiButton
-          v-if="item.kind === 'artist' || item.kind === 'release'" variant="ghost"
-          @click="$emit('openCatalog', item.kind === 'artist' ? { kind: 'artist', id: item.artist.id, title: item.artist.name } : { kind: 'release', id: item.release.id, title: item.release.title, groupId: item.release.type === 'album' ? item.release.group_id : undefined })"
-        >
-          {{ t(item.kind === 'artist' ? 'catalogArtist' : 'catalogRelease') }}
-        </UiButton>
-        <small v-if="item.kind === 'recording' && matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
-        <UiButton
-          v-if="sourcePlayback && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
-          :aria-label="t('musicSourcesFor', { title: item.recording.title })" @click="$emit('sources', item.recording)"
-        >
-          <Headphones :size="19" aria-hidden="true" />
-        </UiButton>
-        <div v-if="item.kind === 'recording' && item.recording.like" :class="$style.like">
-          <UiButton
-            :class="$style.enqueue" variant="ghost" :disabled="likeSaving || item.recording.like.conflict"
-            :aria-label="t('trackLike', { title: item.recording.title })" :aria-pressed="item.recording.like.active"
-            @click="$emit('toggleLike', item.recording)"
-          >
-            <Heart :size="19" aria-hidden="true" />
-          </UiButton>
-          <small v-if="item.recording.like.conflict || (item.recording.like.pending && !likesPending)">
-            {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
-          </small>
-        </div>
-        <UiButton
-          v-if="canAddToPlaylist && item.kind === 'recording'" :class="$style.enqueue" variant="ghost"
-          :aria-label="t('playlistAddTrack', { title: item.recording.title })" @click="$emit('addToPlaylist', item.recording)"
-        >
-          <FolderPlus :size="19" aria-hidden="true" />
-        </UiButton>
-        <UiButton
-          v-if="item.kind === 'recording'"
-          :class="$style.enqueue"
-          variant="ghost"
-          :aria-label="t('queueAddTrack', { title: item.recording.title })"
-          :title="t('queueAddTrack', { title: item.recording.title })"
-          @click="$emit('enqueue', item.recording)"
-        >
-          <ListPlus :size="19" aria-hidden="true" />
-        </UiButton>
+    <UiMediaSlider
+      v-if="artistEntries.length" :title="t('catalogArtists')" size="artist"
+      :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
+    >
+      <CatalogMediaCard v-for="item in artistEntries" :key="item.artist.id" :entry="item" @open="$emit('openCatalog', $event)" />
+    </UiMediaSlider>
+    <UiMediaSlider
+      v-if="releaseEntries.length" :title="t('catalogReleases')"
+      :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
+    >
+      <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
+    </UiMediaSlider>
+    <MetadataResults
+      v-if="view.kind === 'search' && !discoveryLoading && (discoveryFailed || !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length)"
+      :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
+      @open-catalog="$emit('openCatalog', $event)"
+    />
+    <h2 v-if="(view.kind === 'search' && (trackEntries.length || showExternal)) || (['artist', 'release'].includes(view.kind) && trackEntries.length)">
+      {{ t('catalogRecordings') }}
+    </h2>
+    <ul v-if="trackEntries.length">
+      <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
+        <CatalogRow
+          :entry="item" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
+          <template #actions>
+            <UiIconButton
+              compact v-if="sourcePlayback" :label="t('trackDownload', { title: item.recording.title })" :disabled="audioBusy || downloadBusy"
+              @click="$emit('download', item.recording)"
+            >
+              <Download :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiIconButton
+              compact v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict"
+              :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active"
+              :class="$style.like" @click="$emit('toggleLike', item.recording)"
+            >
+              <Heart :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiDropdownMenu
+              :label="t('trackActions', { title: item.recording.title })" :actions="actionsFor(item.recording)"
+              @select="id => selectTrackAction(id, item.recording)"
+            />
+          </template>
+          <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
+            <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
+            <small v-if="item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)">
+              {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
+            </small>
+          </template>
+        </CatalogRow>
       </li>
     </ul>
-    <p v-else-if="!showExternal && !loading && !error" :class="$style.empty" role="status">
+    <DiscoveryResults
+      v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
+      :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)"
+      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')"
+      @play-context="(tracks, index) => $emit('playContext', tracks, index)"
+    />
+    <p v-if="discoveryLoading" role="status" :class="$style.feedback">
+      {{ t('catalogLoading') }}
+    </p>
+    <p v-if="discoveryFailed && view.kind === 'discovery'" role="alert" :class="$style.error">
+      {{ t('metadataUnavailable') }}
+    </p>
+    <UiButton v-if="discoveryFailed && view.kind === 'discovery'" variant="ghost" @click="loadDiscovery()">
+      {{ t('authRetry') }}
+    </UiButton>
+    <UiButton v-if="externalQuery && !fallback && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
+      {{ t('discoverySearchFiles') }}
+    </UiButton>
+    <UiButton v-if="rawSearch && !fallback" variant="ghost" @click="rawSearch = false">
+      {{ t('catalogResults') }}
+    </UiButton>
+    <div v-if="loading && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
+      <UiSkeleton v-for="index in 5" :key="index" />
+    </div>
+    <p v-if="!mergedItems.length && !showExternal && !loading && !error && !discoveryLoading && !discoveryFailed && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
@@ -173,19 +225,14 @@ const filters = [
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
-    <MetadataResults
-      v-if="view.kind === 'search'"
-      :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
-      @open-catalog="$emit('openCatalog', $event)"
-    />
     <ExternalSearchPanel
-      v-if="externalQuery"
+      v-if="externalQuery && shouldSearchExternal"
       v-show="showExternal"
       :query="externalQuery" :revision="searchRevision" :audio-busy="audioBusy"
       :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"
-      @play="track => $emit('playExternal', track)"
+      @play-context="(tracks, index) => $emit('playContext', tracks, index)"
       @saved="$emit('published')"
     />
   </section>
@@ -195,15 +242,8 @@ const filters = [
 @use '../../../shared/styles/typography' as type;
 
 .catalog {
-  padding: clamp(1rem, 3vw, 2rem);
-}
-
-.release-artwork {
-  display: block;
-  inline-size: min(16rem, 100%);
-  block-size: auto;
-  margin-block-end: var(--space-md);
-  border-radius: var(--radius-control);
+  padding: var(--space-md);
+  min-inline-size: 0;
 }
 
 .filters {
@@ -229,28 +269,13 @@ const filters = [
   list-style: none;
 }
 
-:where(.catalog) li {
+.skeletons {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-md);
+  padding-block: var(--space-md);
 }
 
-:where(.catalog) li + li {
-  border-block-start: 1px solid var(--color-panel-border);
-}
-
-.enqueue {
-  padding-inline: var(--space-sm);
-}
-
-.like {
-  display: grid;
-  justify-items: center;
-  color: var(--color-text-secondary);
-}
-
-.like [aria-pressed='true'] svg {
+.like[aria-pressed='true'] svg {
   fill: currentcolor;
 }
 

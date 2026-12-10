@@ -44,3 +44,11 @@
 | LazyImage | src, alt, aspect, priority | visible/load/error; placeholder/fallback, eager для critical |
 
 Музыкальные представления: `entities/track` владеет TrackCard, TrackRow, TrackList, TrackCover и компактным PlaybackIndicator. `entities/release/artist/playlist/station` — AlbumCard, ReleaseCard, ArtistCard, PlaylistCard, RadioCard. `entities/download` — DownloadStatus. Действия FavoriteButton и TrackContextMenu принадлежат features. PlayerControls, PlaybackProgress, VolumeControl и LyricsView собирает global-player; QueueItem — queue-panel; MusicSection — общий виджет на Carousel. У TrackRow slots для действий, одинаковые метаданные/состояние источника в поиске, релизе, плейлисте и каталоге. Цвета, контраст и адаптивность приведены в [UI_GUIDELINES.md](UI_GUIDELINES.md).
+
+### Используемые компоненты музыкальных списков
+
+Публичный API `shared/ui/index.ts`: `UiAlbumCard` (квадратная обложка), `UiArtistCard` (круглое изображение), `UiMediaSlider` (один горизонтально прокручиваемый ряд, стрелки и доступные названия), `UiTrackRow` (обложка, название, подпись, длительность, слоты actions/details/feedback и событие play), `UiPlayerBar` (слоты track/transport/progress/actions/feedback), `UiIconButton` (обязательное доступное название, pressed/disabled/busy), `UiSkeleton` (заглушка с reduced motion). Компоненты не знают об IPC, аккаунтах и источниках аудио. Представления каталога преобразуют данные в props и соединяют события с существующими сценариями. Изображения могут отсутствовать; в этом случае используется тематическая заглушка, без фиктивных данных.
+
+`UiDropdownMenu` показывает второстепенные действия рядом с записью, поддерживает клавиатуру (стрелки, Home/End, Escape), закрытие вне меню и позиционирование в границах окна. `UiIconButton` поддерживает компактную плотность с обычной областью касания на touch-устройствах.
+
+`UiCollectionHeader` — тематическая шапка страницы с необязательной квадратной/круглой обложкой, типом коллекции, подзаголовком и слотом заголовка; используется для исполнителя, релиза, плейлиста и медиатеки. Отсутствующее изображение заменяется иконкой, а не случайной фотографией.

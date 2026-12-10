@@ -1,21 +1,22 @@
 <script setup lang="ts">
-import type {WorkspaceSection} from '../pages/workspace';
-import type {AppLocale, Messages} from '../shared/i18n';
-import type {Theme} from '../shared/theme';
+import type { WorkspaceSection } from '../pages/workspace'
+import type { AppLocale, Messages } from '../shared/i18n'
+import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
-import { nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { SettingsPage } from '../pages/settings'
-import { WorkspacePage  } from '../pages/workspace'
-import {  applyLocale  } from '../shared/i18n'
+import { SettingsPage, StorageSettingsPage } from '../pages/settings'
+import { WorkspacePage } from '../pages/workspace'
+import { applyLocale } from '../shared/i18n'
 import { isNativeApp } from '../shared/platform'
-import { applyTheme, getInitialTheme  } from '../shared/theme'
+import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiButton } from '../shared/ui'
 import { ImportPanel } from '../widgets/import-panel'
+import { PreferencesPanel } from '../widgets/preferences-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
@@ -29,24 +30,50 @@ const updateLibrary = useLibrarySync(
   () => { libraryRevision.value++ },
 )
 const section = ref<WorkspaceSection>(readSection())
+const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
+const settingsChild = computed(() => ['general-settings', 'storage-settings', 'account', 'import'].includes(section.value))
+const sectionHashes: Record<WorkspaceSection, string> = {
+  catalog: '#/',
+  settings: '#/settings',
+  'general-settings': '#/settings/general',
+  'storage-settings': '#/settings/storage',
+  account: '#/settings/account',
+  import: '#/settings/transfer',
+  downloads: '#/downloads',
+}
 
 function readSection(): WorkspaceSection {
   switch (location.hash) {
-    case '#/account': return 'account'
+    case '#/account':
+    case '#/settings/account': return 'account'
     case '#/settings': return 'settings'
-    case '#/import': return 'import'
+    case '#/settings/general': return 'general-settings'
+    case '#/settings/storage': return 'storage-settings'
+    case '#/import':
+    case '#/settings/transfer': return 'import'
     case '#/downloads': return 'downloads'
     default: return 'catalog'
   }
 }
 
-function syncSection() {
-  section.value = readSection()
+function allowed(next: WorkspaceSection): WorkspaceSection {
+  if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
+  if (next === 'import' && account.value?.status !== 'active') return 'settings'
+  return next
 }
 
-function navigate(next: WorkspaceSection, replace = false) {
+function syncSection() {
+  const requested = readSection()
+  // Wait for the session to restore before rejecting an administrator's deep link.
+  const next = account.value ? allowed(requested) : requested
+  if (next !== requested) history.replaceState(null, '', sectionHashes[next])
+  section.value = next
+}
+
+function navigate(requested: WorkspaceSection, replace = false) {
+  const next = allowed(requested)
   if (next === section.value) return
-  const hash = next === 'catalog' ? '#/' : `#/${next}`
+  const hash = sectionHashes[next]
   if (replace) history.replaceState(null, '', hash)
   else history.pushState(null, '', hash)
   syncSection()
@@ -66,6 +93,7 @@ watch(section, async () => {
 })
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
+  else if (current) syncSection()
 })
 
 watchSyncEffect(() => applyLocale(locale.value))
@@ -75,7 +103,7 @@ watchSyncEffect(() => applyTheme(theme.value))
 <template>
   <main v-if="!nativeApp" :class="$style.preview">
     <h1>MeowWave</h1>
-    <SettingsPage v-model="theme" />
+    <PreferencesPanel v-model="theme" />
   </main>
   <template v-else>
     <WorkspacePage
@@ -87,22 +115,32 @@ watchSyncEffect(() => applyTheme(theme.value))
       :library-revision="libraryRevision"
       @navigate="navigate"
     >
-      <SettingsPage v-if="section === 'settings'" v-model="theme" />
-      <ImportPanel v-else-if="section === 'import'" />
+      <UiButton v-if="settingsChild" id="settings-directory-back" variant="ghost" :class="$style['settings-back']" @click="navigate('settings')">
+        <ArrowLeft :size="18" aria-hidden="true" /> {{ t('settings') }}
+      </UiButton>
+      <SettingsPage
+        v-if="section === 'settings'" :can-import="account.status === 'active'" :can-storage="canManageStorage" can-account
+        @open-general="navigate('general-settings')" @open-storage="navigate('storage-settings')"
+        @open-import="navigate('import')" @open-account="navigate('account')"
+      />
+      <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
+      <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
+      <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"
         :update-library="updateLibrary" :library-revision="libraryRevision"
         @playlist-draft-changed="libraryRevision++"
       />
     </WorkspacePage>
-    <main v-else-if="section === 'settings'" :class="$style.preview">
-      <UiButton id="settings-back" variant="ghost" @click="navigate('catalog')">
+    <main v-else-if="section === 'settings' || section === 'general-settings'" :class="$style.preview">
+      <UiButton id="settings-back" variant="ghost" @click="navigate(section === 'general-settings' ? 'settings' : 'catalog')">
         <ArrowLeft :size="18" aria-hidden="true" /> {{ t('back') }}
       </UiButton>
       <h1 id="standalone-settings-heading" tabindex="-1">
-        {{ t('settings') }}
+        {{ t(section === 'general-settings' ? 'settingsGeneral' : 'settings') }}
       </h1>
-      <SettingsPage v-model="theme" />
+      <PreferencesPanel v-if="section === 'general-settings'" v-model="theme" />
+      <SettingsPage v-else @open-general="navigate('general-settings')" />
     </main>
     <template v-else>
       <UiButton id="open-settings" :class="$style['access-settings']" variant="ghost" :aria-label="t('settings')" @click="navigate('settings')">
@@ -118,6 +156,10 @@ watchSyncEffect(() => applyTheme(theme.value))
   max-inline-size: 42rem;
   margin: auto;
   padding: var(--space-lg);
+}
+
+.settings-back {
+  margin-block-end: var(--space-md);
 }
 
 .access-settings {

@@ -1,0 +1,186 @@
+//! Profile-local source hints. A hint is never proof that audio is still available.
+use serde::Deserialize;
+use sqlx::SqliteConnection;
+use tauri::State;
+
+use crate::auth::{local_profile::LocalProfile, AuthClient};
+
+use super::{ExternalTrack, MusicError};
+
+const MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CandidateKey {
+    id: String,
+    artist: String,
+    title: String,
+    duration_ms: u64,
+}
+
+impl CandidateKey {
+    fn key(&self) -> Result<String, MusicError> {
+        if !(1..=20).contains(&self.id.len())
+            || !self.id.bytes().all(|byte| byte.is_ascii_digit())
+            || self.id.starts_with('0')
+            || !valid_text(&self.artist, 128)
+            || !valid_text(&self.title, 300)
+            || !(1000..=1200000).contains(&self.duration_ms)
+        {
+            return Err(MusicError::InvalidQuery);
+        }
+        serde_json::to_string(&(&self.id, &self.artist, &self.title, self.duration_ms))
+            .map_err(|_| MusicError::InvalidQuery)
+    }
+}
+
+fn valid_text(value: &str, max: usize) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
+}
+
+fn valid_track(track: &ExternalTrack) -> bool {
+    track.provider.valid_id(&track.external_id)
+        && valid_text(&track.title, 300)
+        && track
+            .channel
+            .as_ref()
+            .is_some_and(|channel| valid_text(channel, 300))
+        && track
+            .duration_ms
+            .is_some_and(|duration| (1000..=1200000).contains(&duration))
+}
+
+fn now_ms() -> Result<i64, MusicError> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
+        .ok_or(MusicError::ProviderFailed)
+}
+
+async fn read(
+    db: &mut SqliteConnection,
+    key: &str,
+    now: i64,
+) -> Result<Option<ExternalTrack>, MusicError> {
+    let payload: Option<String> = sqlx::query_scalar(
+        "SELECT payload FROM discovery_source_hints WHERE candidate_key = ?
+         AND observed_at BETWEEN ? AND ?",
+    )
+    .bind(key)
+    .bind(now.saturating_sub(MAX_AGE_MS))
+    .bind(now)
+    .fetch_optional(db)
+    .await
+    .map_err(|_| MusicError::ProviderFailed)?;
+    Ok(payload
+        .and_then(|payload| serde_json::from_str::<ExternalTrack>(&payload).ok())
+        .filter(valid_track))
+}
+
+async fn store(
+    db: &mut SqliteConnection,
+    key: &str,
+    track: &ExternalTrack,
+    now: i64,
+) -> Result<(), MusicError> {
+    let payload = serde_json::to_string(track).map_err(|_| MusicError::InvalidQuery)?;
+    sqlx::query(
+        "INSERT INTO discovery_source_hints (candidate_key, payload, observed_at)
+         VALUES (?, ?, ?) ON CONFLICT(candidate_key) DO UPDATE SET
+         payload = excluded.payload, observed_at = excluded.observed_at",
+    )
+    .bind(key)
+    .bind(payload)
+    .bind(now)
+    .execute(&mut *db)
+    .await
+    .map_err(|_| MusicError::ProviderFailed)?;
+    sqlx::query("DELETE FROM discovery_source_hints WHERE observed_at < ? OR observed_at > ?")
+        .bind(now.saturating_sub(MAX_AGE_MS))
+        .bind(now)
+        .execute(&mut *db)
+        .await
+        .map_err(|_| MusicError::ProviderFailed)?;
+    sqlx::query(
+        "DELETE FROM discovery_source_hints WHERE candidate_key IN
+         (SELECT candidate_key FROM discovery_source_hints ORDER BY observed_at DESC,
+          candidate_key DESC LIMIT -1 OFFSET 2048)",
+    )
+    .execute(db)
+    .await
+    .map_err(|_| MusicError::ProviderFailed)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn discovery_source_hint(
+    auth: State<'_, AuthClient>,
+    candidate: CandidateKey,
+) -> Result<Option<ExternalTrack>, MusicError> {
+    let key = candidate.key()?;
+    let mut profile = LocalProfile::open(&auth, None)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?;
+    read(&mut profile.database, &key, now_ms()?).await
+}
+
+#[tauri::command]
+pub(crate) async fn remember_discovery_source(
+    auth: State<'_, AuthClient>,
+    candidate: CandidateKey,
+    track: ExternalTrack,
+) -> Result<(), MusicError> {
+    let key = candidate.key()?;
+    if !valid_track(&track)
+        || track
+            .duration_ms
+            .is_none_or(|duration| duration.abs_diff(candidate.duration_ms) > 5000)
+    {
+        return Err(MusicError::InvalidQuery);
+    }
+    let mut profile = LocalProfile::open(&auth, None)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?;
+    store(&mut profile.database, &key, &track, now_ms()?).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
+
+    #[tokio::test]
+    async fn hints_survive_reopen_expire_and_remain_profile_local() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("first.sqlite");
+        let mut db = open_database(&path).await.unwrap();
+        let track = ExternalTrack {
+            provider: MusicProvider::Hitmoz,
+            external_id: "123".into(),
+            title: "Song".into(),
+            channel: Some("Artist".into()),
+            duration_ms: Some(180000),
+        };
+        let now = MAX_AGE_MS + 100;
+        store(&mut db, "key", &track, now).await.unwrap();
+        drop(db);
+        let mut db = open_database(&path).await.unwrap();
+        assert_eq!(
+            read(&mut db, "key", now + 1)
+                .await
+                .unwrap()
+                .unwrap()
+                .external_id,
+            "123"
+        );
+        assert!(read(&mut db, "key", now + MAX_AGE_MS + 1)
+            .await
+            .unwrap()
+            .is_none());
+        let mut other = open_database(&root.path().join("second.sqlite"))
+            .await
+            .unwrap();
+        assert!(read(&mut other, "key", now + 1).await.unwrap().is_none());
+    }
+}
