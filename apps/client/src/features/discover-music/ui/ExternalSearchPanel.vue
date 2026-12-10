@@ -34,7 +34,15 @@ const originLabel = (track: ExternalTrack) => providerLabels[origins.value[sourc
 const visibleResults = computed(() => results.value.filter(track => !saved.value[sourceKey(track)]))
 const currentProvider = ref<MusicSearchProvider>()
 const providers: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
-const initialResultLimit = 10
+const resultPageSize = 10
+const moreAvailable = ref(false)
+let resumeSearch: (() => void) | undefined
+
+function continueSearch() {
+  const resume = resumeSearch
+  resumeSearch = undefined
+  resume?.()
+}
 
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
@@ -97,10 +105,16 @@ async function publish() {
   }
 }
 
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => {
+  generation++
+  continueSearch()
+})
 
 async function search() {
   const request = ++generation
+  continueSearch()
+  moreAvailable.value = false
+  let pageLimit = resultPageSize
   const query = props.query.trim()
   const isCurrent = () => request === generation
   loading.value = true
@@ -119,8 +133,22 @@ async function search() {
   let exactOnly = explicitRecordingQuery(query)
   let successes = 0
   let lastError: unknown
+
+  async function waitForMore() {
+    if (results.value.length < pageLimit) return
+    moreAvailable.value = true
+    loading.value = false
+    await new Promise<void>((resolve) => { resumeSearch = resolve })
+    if (!isCurrent()) return
+    moreAvailable.value = false
+    loading.value = true
+    pageLimit += resultPageSize
+  }
+
   try {
     for (const provider of providers) {
+      if (!isCurrent()) return
+      await waitForMore()
       if (!isCurrent()) return
       currentProvider.value = provider
       let tracks: ExternalTrack[] | undefined
@@ -184,6 +212,8 @@ async function search() {
           return sameRecording(previous, track)
         })
         if (duplicate) continue
+        await waitForMore()
+        if (!isCurrent()) return
         let available = false
         try {
           available = await queueSourceCheck(track, isCurrent) === true
@@ -195,7 +225,7 @@ async function search() {
         if (matched) saved.value[key] = matched
         results.value.push(track)
         publishMatches()
-        if (exactRecordingQuery(query, track) || results.value.length >= initialResultLimit) {
+        if (exactRecordingQuery(query, track)) {
           searched.value = true
           return
         }
@@ -212,6 +242,7 @@ async function search() {
   } finally {
     if (isCurrent()) {
       loading.value = false
+      moreAvailable.value = false
       currentProvider.value = undefined
     }
   }
@@ -298,6 +329,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
         </p>
       </form>
     </template>
+    <UiButton v-if="moreAvailable" id="external-search-more" variant="ghost" @click="continueSearch">
+      {{ t('musicSearchMore') }}
+    </UiButton>
     <p v-if="loading && currentProvider" :class="$style.feedback" role="status">
       {{ t('musicSearchingProvider', { provider: providerLabels[currentProvider] }) }}
     </p>

@@ -203,6 +203,7 @@
   "musicMatchedSource": "Найден внешний источник",
   "musicMatchUnavailable": "Не удалось проверить существующие источники. Внешние результаты доступны.",
   "musicSearchingProvider": "Поиск в {provider}…",
+  "musicSearchMore": "Найти ещё треки",
   "musicPartialSearch": "Некоторые источники недоступны: {providers}. Показаны остальные результаты.",
   "musicProviderMissing": "yt-dlp не найден. Установите его и перезапустите MeowWave.",
   "musicProviderTimeout": "Источник не ответил вовремя. Повторите поиск.",

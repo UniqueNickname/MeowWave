@@ -70,13 +70,18 @@ describe('automatic provider search', () => {
     expect(statuses).toHaveLength(1)
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'no matches' })
   })
-  it('does not contact slower providers once ten distinct playable results are available', async () => {
+  it('pauses after ten distinct playable results and resumes without clearing them', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const tracks = Array.from({ length: 10 }, (_, index) => ({
       provider: 'hitmoz', external_id: String(index + 100), title: `Track ${index}`, channel: 'Artist', duration_ms: 180000,
     }))
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? tracks : []
+      if (command === 'search_music') {
+        const { provider } = args as { provider: string }
+        if (provider === 'hitmoz') return tracks
+        if (provider === 'hitmos_fm') return [{ ...tracks[0], provider, external_id: '200', title: 'Extra track' }]
+        return []
+      }
       return fallback(command, args)
     })
     await signIn()
@@ -87,5 +92,10 @@ describe('automatic provider search', () => {
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => args)).toEqual([
       { provider: 'hitmoz', query: 'Artist' },
     ])
+    mount.querySelector<HTMLButtonElement>('#external-search-more')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Extra track'))
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
+    expect(mount.querySelectorAll('#external-search li')).toHaveLength(11)
+    expect(mount.querySelector('#external-search-more')).toBeNull()
   })
 })
