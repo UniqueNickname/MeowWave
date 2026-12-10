@@ -182,7 +182,12 @@ pub(crate) async fn search_music(
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
-    if let Some(tracks) = discovery.cache.lock().await.search(&scope, provider, &query) {
+    if let Some(tracks) = discovery
+        .cache
+        .lock()
+        .await
+        .search(&scope, provider, &query)
+    {
         return Ok(tracks);
     }
     let worker_query = query.clone();
