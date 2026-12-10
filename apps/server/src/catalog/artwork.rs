@@ -20,6 +20,8 @@ use uuid::Uuid;
 use super::Catalog;
 use crate::auth::{local_peer, now_ms, require_active, AuthFailure};
 
+mod discovery;
+
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
 const MAX_THUMBNAIL: usize = 256 * 1024;
 const QUOTA: i64 = 512 * 1024 * 1024;
@@ -386,10 +388,13 @@ pub(super) async fn recording_artwork(
     .bind(recording.to_string())
     .fetch_optional(&catalog.database)
     .await?;
-    match release {
-        Some(id) => serve_artwork(&catalog, &headers, &id, &account).await,
-        None => Ok(response(None, &headers)),
+    if let Some(id) = release {
+        let result = serve_artwork(&catalog, &headers, &id, &account).await?;
+        if result.status() != StatusCode::NO_CONTENT {
+            return Ok(result);
+        }
     }
+    discovery::recording_cover(&catalog, &headers, recording, &account).await
 }
 
 async fn authorize(

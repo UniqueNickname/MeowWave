@@ -3,7 +3,10 @@ use std::{collections::VecDeque, time::Duration};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{redirect::Policy, Url};
 use tauri::State;
-use tokio::{sync::{Mutex, Semaphore}, time::Instant};
+use tokio::{
+    sync::{Mutex, Semaphore},
+    time::Instant,
+};
 
 use crate::auth::{AuthClient, AuthError};
 
@@ -57,7 +60,9 @@ impl DiscoveryArtwork {
         }
         let mut response = self.http.get(url).send().await.ok()?;
         if !response.status().is_success()
-            || response.content_length().is_some_and(|size| size > LIMIT as u64)
+            || response
+                .content_length()
+                .is_some_and(|size| size > LIMIT as u64)
         {
             return None;
         }

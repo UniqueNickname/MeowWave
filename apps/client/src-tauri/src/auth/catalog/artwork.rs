@@ -123,7 +123,7 @@ async fn get(state: &AuthClient, kind: Kind, id: Uuid) -> Result<Option<String>,
         .http
         .get(url)
         .bearer_auth(access.as_str())
-        .timeout(Duration::from_secs(5));
+        .timeout(Duration::from_secs(18));
     if let Some(etag) = cached.as_ref().and_then(|row| row.etag.as_ref()) {
         request = request.header(header::IF_NONE_MATCH, etag);
     }
