@@ -15,6 +15,9 @@ export interface DownloadItem {
   title: string
   size_bytes: number
   duration_ms: number
+  artist?: string | null
+  album?: string | null
+  artwork_key?: string | null
 }
 
 export function startDownload(recordingId: string): Promise<void> {

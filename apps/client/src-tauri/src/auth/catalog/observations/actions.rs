@@ -10,6 +10,7 @@ pub(crate) async fn request_external_action(
     title: String,
     duration_ms: Option<u64>,
     action: ExternalAction,
+    metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
     if matches!(action, ExternalAction::Download)
         && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
@@ -32,6 +33,11 @@ pub(crate) async fn request_external_action(
         duration_ms,
     )
     .await?;
+    if let Some(metadata) = metadata {
+        super::super::display_metadata::save(&mut tx, scope.device, provider, &external_id, metadata)
+            .await
+            .map_err(storage_error)?;
+    }
     match action {
         ExternalAction::Like => {
             sqlx::query(

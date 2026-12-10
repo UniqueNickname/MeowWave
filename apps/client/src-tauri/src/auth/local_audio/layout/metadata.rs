@@ -141,6 +141,22 @@ impl Metadata {
             metadata.disc = u32::try_from(placement.disc).ok().and_then(positive);
             metadata.track = u32::try_from(placement.position).ok().and_then(positive);
         }
+        if let Ok(mut db) = open_database(&scope.path).await {
+            if let Ok(Some(hint)) = crate::auth::catalog::display_metadata::read(
+                &mut db,
+                scope.device,
+                &recording.to_string(),
+            )
+            .await
+            {
+                if release.is_none() {
+                    if let Some(album) = hint.album {
+                        metadata.album = album;
+                    }
+                    metadata.artist = hint.artist;
+                }
+            }
+        }
         if metadata.artist.trim().is_empty() {
             metadata.artist = artist.unwrap_or_default().to_owned();
         }

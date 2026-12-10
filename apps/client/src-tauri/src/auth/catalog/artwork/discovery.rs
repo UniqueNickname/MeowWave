@@ -49,7 +49,7 @@ impl DiscoveryArtwork {
         Some(image)
     }
 
-    async fn get(&self, url: Url) -> Option<String> {
+    pub(crate) async fn get(&self, url: Url) -> Option<String> {
         let key = url.as_str().to_owned();
         if let Some(image) = self.cached(&key).await {
             return Some(image);
@@ -89,7 +89,7 @@ impl DiscoveryArtwork {
     }
 }
 
-fn trusted(raw: &str) -> Option<Url> {
+pub(crate) fn trusted(raw: &str) -> Option<Url> {
     if raw.len() > 1024 {
         return None;
     }

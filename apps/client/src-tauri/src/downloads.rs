@@ -47,6 +47,9 @@ pub(crate) struct DownloadItem {
     title: String,
     size_bytes: i64,
     duration_ms: i64,
+    artist: Option<String>,
+    album: Option<String>,
+    artwork_key: Option<String>,
 }
 
 #[tauri::command]
@@ -185,6 +188,7 @@ pub(crate) async fn request_external_action(
     title: String,
     duration_ms: Option<u64>,
     action: ExternalAction,
+    metadata: Option<crate::auth::catalog::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
     #[cfg(windows)]
     {
@@ -195,12 +199,13 @@ pub(crate) async fn request_external_action(
             title,
             duration_ms,
             action,
+            metadata,
         )
         .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (state, provider, external_id, title, duration_ms, action);
+        let _ = (state, provider, external_id, title, duration_ms, action, metadata);
         Err(AuthError::ServiceUnavailable)
     }
 }
