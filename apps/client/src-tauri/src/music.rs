@@ -9,7 +9,9 @@ pub(crate) mod source_hints;
 
 #[cfg(windows)]
 pub(crate) use meowwave_native_music::PreparedAudio;
-pub(crate) use meowwave_native_music::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
+pub(crate) use meowwave_native_music::{
+    ExternalTrack, MusicError, MusicProvider, MusicSearchProvider,
+};
 
 pub(crate) struct DiscoveryService {
     search: Mutex<()>,

@@ -111,7 +111,10 @@ async fn audio(root: &Path, target: &Target, permission: &str) -> Result<Acquire
             path: prepared.path,
             digest,
             size,
-            provenance: format!("operator-declared: {permission}; provider={}", source.provider),
+            provenance: format!(
+                "operator-declared: {permission}; provider={}",
+                source.provider
+            ),
             media,
             _directory: prepared.directory,
         });
@@ -183,8 +186,8 @@ async fn artwork(root: &Path, target: &Target, permission: &str) -> Result<Acqui
         {
             return Err(Failure::SourceUnavailable);
         }
-        let directory = tempfile::tempdir_in(root.join("temporary"))
-            .map_err(|_| Failure::SourceUnavailable)?;
+        let directory =
+            tempfile::tempdir_in(root.join("temporary")).map_err(|_| Failure::SourceUnavailable)?;
         let path = directory.path().join("cover");
         let mut file = File::create(&path).map_err(|_| Failure::SourceUnavailable)?;
         let mut size = 0_u64;

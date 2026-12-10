@@ -110,11 +110,7 @@ impl MusicProvider {
         }
     }
 
-    pub fn prepare(
-        self,
-        external_id: &str,
-        title_hint: &str,
-    ) -> Result<PreparedAudio, MusicError> {
+    pub fn prepare(self, external_id: &str, title_hint: &str) -> Result<PreparedAudio, MusicError> {
         match self {
             Self::Hitmoz | Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, None, |_| true)

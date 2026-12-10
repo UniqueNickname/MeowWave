@@ -10,7 +10,7 @@ use crate::{
     audio::AudioError,
     auth::{
         catalog::external::{profile_scope, resolve_sources, ProfileScope},
-        local_audio::LocalAudioProfile,
+        local_audio::{layout::Metadata, LocalAudioProfile},
         AuthClient,
     },
     music::MusicError,
@@ -213,6 +213,14 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         if shared.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
         }
+        let metadata = Metadata::prepare(
+            auth,
+            &job.scope,
+            shared.recording,
+            shared.artist.as_deref(),
+            &shared.audio.path,
+        )
+        .await;
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
@@ -224,6 +232,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 shared.title,
                 &shared.audio.path,
                 shared.duration_ms,
+                &metadata,
                 None,
             )
             .await?;
@@ -302,6 +311,14 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 continue;
             }
         };
+        let metadata = Metadata::prepare(
+            auth,
+            &job.scope,
+            resolved.recording,
+            resolved.artist.as_deref(),
+            &prepared.path,
+        )
+        .await;
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
@@ -313,6 +330,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
                 resolved.title.clone(),
                 &prepared.path,
                 duration,
+                &metadata,
                 Some(crate::auth::catalog::external::SourceInput {
                     provider,
                     external_key: external_key.clone(),
