@@ -2,7 +2,7 @@
 import type { ContextItem, PlaybackTrack, QueueItem } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus, ExternalTrack } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus } from '../../../shared/platform'
 import { Download, FolderOpen, Heart, ListMusic, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,6 +11,7 @@ import { LyricsPanel } from '../../../features/lyrics'
 import { cancelDownload, controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, readDownloadStatus, startDownload } from '../../../shared/platform'
 import { UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { openDiscoveryAudio } from '../model/openDiscoveryAudio'
+import { pendingTrack } from '../model/pendingTrack'
 import { exhaustedSources, message } from '../model/playbackErrors'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import PlayerTransport from './PlayerTransport.vue'
@@ -122,51 +123,44 @@ function openRecording(recording: CatalogTrack, queueId?: string) {
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
 }
 
-function openExternalTrack(track: ExternalTrack, cover?: string, queueId?: string) {
-  return update(() => openExternalAudio(track), (next) => {
-    openedTrack(undefined, queueId)
-    if (next.title && !next.error) {
-      activeArtist.value = track.channel ?? ''
-      setExternalArtwork(cover)
-    }
-  })
-}
-
 function selectSource(recording: CatalogTrack) {
   if (busy.value || downloading.value) return
   sourceRecording.value = recording
   downloadError.value = undefined
 }
 
-function playRecording(recording: CatalogTrack, queueId?: string) {
-  return update(async () => {
-    try {
-      return await openCatalogSource(recording.id)
-    } catch (reason) {
-      if (!queueId && !disposed && exhaustedSources(reason)) emit('alternatives', recording)
-      throw reason
-    }
-  }, (next) => {
-    if (next.title && !next.error && next.state !== 'error') openedTrack(recording, queueId)
-    if (!downloading.value && sourceRecording.value?.id === recording.id) sourceRecording.value = undefined
-  })
-}
-
 async function playContextItem(item: ContextItem) {
-  if (busy.value) return false
-  sequence.select(item.id)
+  if (busy.value || disposed) return false
   const entry = item.track
-  let success
-  if (entry.kind === 'catalog') success = await playRecording(entry.recording, item.id)
-  else if (entry.kind === 'external') success = await openExternalTrack(entry.track, undefined, item.id)
-  else {
-    success = await update(() => openDiscoveryAudio(entry.track, () => !disposed), () => {
-      openedTrack(undefined, item.id)
+  const pending = pendingTrack(entry, snapshot.value?.volume ?? 1)
+  const success = await update(async () => {
+    // Change the visible selection before any asynchronous work. Stop the
+    // native engine before resolving or opening another audio source.
+    openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
+    if (entry.kind === 'discovery') {
       activeArtist.value = entry.track.artist.name
       setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
-    })
+    } else if (entry.kind === 'external') {
+      activeArtist.value = entry.track.channel ?? ''
+    }
+    seekPreview.value = undefined
+    snapshot.value = pending
+    await controlAudio({ kind: 'stop' })
+    if (disposed) return null
+    if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id)
+    if (entry.kind === 'external') return openExternalAudio(entry.track)
+    return openDiscoveryAudio(entry.track, () => !disposed)
+  })
+  if (!disposed) {
+    if (!success) {
+      // Keep the selected metadata and do not poll a stopped engine into
+      // replacing it with the previous title or an empty snapshot.
+      snapshot.value = { ...pending, state: 'error' }
+      error.value ??= 'musicPlaybackUnavailable'
+    } else if (entry.kind === 'catalog' && !downloading.value && sourceRecording.value?.id === entry.recording.id) {
+      sourceRecording.value = undefined
+    }
   }
-  if (!success && !disposed) error.value ??= 'musicPlaybackUnavailable'
   return success
 }
 

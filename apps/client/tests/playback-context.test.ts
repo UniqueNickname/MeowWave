@@ -13,12 +13,18 @@ const catalog: DiscoveryResult = { artists: [artist], albums: [], tracks, partia
 const audio = (title: string, state = 'playing') => ({ title, state, position_ms: 0, duration_ms: 180000, can_seek: true, volume: 0.6 })
 
 async function click(selector: string) {
-  await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(selector)?.disabled).toBe(false))
-  mount.querySelector<HTMLButtonElement>(selector)!.click()
+  await vi.waitFor(() => {
+    const button = mount.querySelector<HTMLButtonElement>(selector)
+    expect(button?.disabled).toBe(false)
+    button!.click()
+  })
 }
 
 function playerTitle(title: string) {
-  return vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(title))
+  return vi.waitFor(() => {
+    expect(mount.querySelector('#local-player')?.textContent).toContain(title)
+    expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false)
+  })
 }
 
 const next = '#local-player [aria-label="Next track"]'
@@ -79,7 +85,7 @@ describe('playback from visible results', () => {
       if (command === 'catalog_page') return { items: [recording, second, third], next_cursor: null }
       if (command === 'audio_open_catalog_source') {
         const { recordingId } = args as { recordingId: string }
-        if (recordingId === second.recording.id) throw 'EXTERNAL_SOURCE_MISSING'
+        if (recordingId === second.recording.id) return Promise.reject('EXTERNAL_SOURCE_MISSING')
         current = recordingId === third.recording.id ? third.recording.title : recording.recording.title
         return audio(current)
       }
@@ -95,6 +101,8 @@ describe('playback from visible results', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
     expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+    expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
+    expect(mount.querySelector('#local-player [role="alert"]')).not.toBeNull()
     await click(next)
     await playerTitle('Third canonical track')
     expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
