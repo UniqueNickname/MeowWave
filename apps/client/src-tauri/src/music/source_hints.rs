@@ -3,7 +3,7 @@ use serde::Deserialize;
 use sqlx::SqliteConnection;
 use tauri::State;
 
-use crate::auth::{local_profile::LocalProfile, AuthClient};
+use crate::auth::{catalog::display_metadata, local_profile::LocalProfile, AuthClient};
 
 use super::{ExternalTrack, MusicError};
 
@@ -130,6 +130,8 @@ pub(crate) async fn remember_discovery_source(
     auth: State<'_, AuthClient>,
     candidate: CandidateKey,
     track: ExternalTrack,
+    album: Option<String>,
+    artwork_url: Option<String>,
 ) -> Result<(), MusicError> {
     let key = candidate.key()?;
     if !valid_track(&track)
@@ -142,7 +144,26 @@ pub(crate) async fn remember_discovery_source(
     let mut profile = LocalProfile::open(&auth, None)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
-    store(&mut profile.database, &key, &track, now_ms()?).await
+    store(&mut profile.database, &key, &track, now_ms()?).await?;
+    // A verified source hint can repair metadata of an existing local observation.
+    // Do not create a new canonical recording or download while prefetching.
+    let device = profile.scope.device;
+    display_metadata::save(
+        &mut profile.database,
+        device,
+        track.provider,
+        &track.external_id,
+        display_metadata::DisplayMetadata {
+            title: candidate.title,
+            artist: candidate.artist,
+            discovery_id: Some(candidate.id),
+            album,
+            artwork_url,
+            cover_data: None,
+        },
+    )
+    .await
+    .map_err(|_| MusicError::ProviderFailed)
 }
 
 #[cfg(test)]

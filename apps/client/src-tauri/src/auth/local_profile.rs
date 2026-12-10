@@ -8,7 +8,7 @@ use super::{sync_snapshot, AuthClient, AuthError, Session, Url, Uuid};
 pub(crate) struct LocalScope {
     origin: Url,
     user: Uuid,
-    device: Uuid,
+    pub(crate) device: Uuid,
 }
 
 pub(crate) struct LocalProfile<'a> {

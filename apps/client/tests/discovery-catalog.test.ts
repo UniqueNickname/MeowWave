@@ -89,6 +89,37 @@ describe('metadata-first discovery', () => {
     }))
   })
 
+  it('switches the open search row from queued to downloaded and confirms removal', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let completed = false
+    const recordingId = 'downloaded-recording'
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'download_queue') return completed ? [] : [{
+        operation_id: 'download-operation', recording_id: recordingId, title: track.title,
+        phase: 'queued', error: null, discovery_id: track.id, source_key: 'external:hitmoz:101',
+      }]
+      if (command === 'download_list') return completed ? [{
+        recording_id: recordingId, title: track.title, artist: artist.name,
+        album: album.title, duration_ms: track.duration_ms, size_bytes: 4096,
+        identity_keys: [`discovery:${track.id}`, 'external:hitmoz:101'],
+      }] : []
+      return fallback(command, args)
+    })
+    await search()
+    const row = `[data-discovery-track="${track.id}"]`
+    await vi.waitFor(() => expect(mount.querySelector(`${row} [aria-label="Downloading Example Song"]`)).not.toBeNull(), { timeout: 3500 })
+    completed = true
+    const check = `${row} [aria-label="Example Song downloaded"]`
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(check)?.disabled).toBe(false), { timeout: 3500 })
+    expect(mount.querySelector(`${row} [aria-label="Download Example Song"]`)).toBeNull()
+    expect(mount.querySelector(`${row} [role="status"]`)).toBeNull()
+    mount.querySelector<HTMLButtonElement>(check)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#remove-download-title')).not.toBeNull())
+    expect(mount.querySelector('#remove-download-description')?.textContent).toContain(track.title)
+    expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
+  }, 10000)
+
   it('navigates to external artist and album pages without using their IDs as canonical UUIDs', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

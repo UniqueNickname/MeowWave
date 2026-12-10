@@ -6,9 +6,9 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrackDownloadButton } from '../../manage-downloads'
 import { requestExternalAction } from '../../../shared/platform'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { TrackDownloadButton } from '../../manage-downloads'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
@@ -191,5 +191,4 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   margin-block: var(--space-md);
   min-inline-size: 0;
 }
-
 </style>

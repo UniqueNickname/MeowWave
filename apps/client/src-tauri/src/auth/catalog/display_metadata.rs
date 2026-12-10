@@ -53,8 +53,8 @@ pub(crate) async fn save(
     let Some(metadata) = metadata.validated() else {
         return Ok(());
     };
-    let mut payload = serde_json::to_value(&metadata)
-        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    let mut payload =
+        serde_json::to_value(&metadata).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
     if let Some(fields) = payload.as_object_mut() {
         fields.retain(|_, value| !value.is_null());
     }
@@ -335,6 +335,25 @@ mod tests {
         assert!(keys.contains(&"discovery:789".to_owned()));
         assert!(keys.contains(&"external:hitmoz:123".to_owned()));
         assert!(!keys.contains(&"external:hitmoz:456".to_owned()));
+        save(
+            &mut db,
+            device,
+            MusicProvider::Hitmoz,
+            "123",
+            DisplayMetadata {
+                title: "Song".into(),
+                artist: "Artist".into(),
+                discovery_id: None,
+                album: None,
+                artwork_url: None,
+                cover_data: None,
+            },
+        )
+        .await
+        .unwrap();
+        let recovered = read(&mut db, device, &recording).await.unwrap().unwrap();
+        assert_eq!(recovered.album.as_deref(), Some("Album"));
+        assert_eq!(recovered.discovery_id.as_deref(), Some("789"));
         assert!(read(&mut db, Uuid::new_v4(), &recording)
             .await
             .unwrap()

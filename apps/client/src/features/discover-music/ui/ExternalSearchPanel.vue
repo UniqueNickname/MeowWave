@@ -6,9 +6,9 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrackDownloadButton } from '../../manage-downloads'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { TrackDownloadButton } from '../../manage-downloads'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
@@ -392,5 +392,4 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 .like[aria-pressed='true'] svg {
   fill: currentcolor;
 }
-
 </style>
