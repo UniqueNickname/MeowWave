@@ -12,8 +12,8 @@ const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playli
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 defineExpose({ focus: () => heading.value?.focus() })
-const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums'].includes(props.view.kind)))
-const artist = computed(() => !props.playlist && props.view.kind === 'artist')
+const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
+const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.section === 'catalog') {
     if (props.playlist) return props.playlist.title
@@ -25,7 +25,7 @@ const label = computed(() => {
   if (!featured.value) return undefined
   if (props.playlist) return t('collectionPlaylist')
   if (artist.value) return t('catalogArtist')
-  if (props.view.kind === 'release') return t('catalogRelease')
+  if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('catalogRelease')
   return t('library')
 })
 const subtitle = computed(() => props.section === 'catalog' && props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined)
@@ -44,7 +44,7 @@ watch(releaseId, (id, _, onCleanup) => {
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :shape="artist ? 'circle' : 'square'" :artwork="artwork" :label="label" :subtitle="subtitle">
+  <UiCollectionHeader :featured="featured" :shape="artist ? 'circle' : 'square'" :artwork="view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>

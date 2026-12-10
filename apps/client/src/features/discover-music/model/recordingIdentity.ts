@@ -1,4 +1,4 @@
-import type { ExternalTrack } from '../../../shared/platform'
+import type { DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
 
 const cyrillicYo = /ё/g
 const punctuation = /[^\p{L}\p{N}]+/gu
@@ -42,4 +42,11 @@ export function exactRecordingQuery(query: string, track: ExternalTrack) {
 
 export function explicitRecordingQuery(query: string) {
   return separator.test(query)
+}
+
+export function matchesDiscoveryTrack(target: DiscoveryTrack, candidate: ExternalTrack) {
+  const match = identity(candidate)
+  return Boolean(match.artist === normalize(target.artist.name)
+    && match.title === normalize(target.title)
+    && match.duration && Math.abs(match.duration - target.duration_ms) <= 5000)
 }

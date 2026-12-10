@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -168,7 +168,7 @@ function filterResults(filter?: CatalogFilter) {
   }
 }
 
-function openCatalog(destination: CatalogDestination) {
+function openCatalog(destination: CatalogDestination | DiscoveryDestination) {
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   show(destination)
@@ -297,6 +297,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
           :search-revision="searchRevision" :library-revision="libraryRevision"
           @album-changed="updateLibrary().catch(() => {})"
+          :play-discovery="async track => await player?.openExternalTrack(track) === true"
           @play-external="track => player?.openExternalTrack(track)"
           @play="recording => player?.playRecording(recording)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"

@@ -6,7 +6,7 @@ export {
   type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
-export { type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, importMetadataRelease, type MetadataCandidate, readCatalogPage, readSavedAlbum, type SavedAlbumState, searchMetadata, setSavedAlbum } from './catalog'
+export { type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type MetadataCandidate, readCatalogPage, readSavedAlbum, type SavedAlbumState, searchMetadata, setSavedAlbum } from './catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'

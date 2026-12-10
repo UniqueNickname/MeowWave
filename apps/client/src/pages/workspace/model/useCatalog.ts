@@ -38,12 +38,13 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   })
 
   async function load() {
-    if (loading.value) return
+    if (loading.value || view.value.kind === 'discovery') return
     const request = generation
     loading.value = true
     error.value = undefined
     try {
       const currentView = view.value
+      if (currentView.kind === 'discovery') return
       const currentCursor = cursor.value
       const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
         if (request !== generation || (currentView.kind !== 'liked' && currentView.kind !== 'saved_albums') || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
@@ -89,7 +90,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     likesPending.value = false
     loading.value = false
     likeError.value = undefined
-    void load()
+    error.value = undefined
+    if (next.kind !== 'discovery') void load()
   }
 
   async function toggleLike(track: CatalogTrack) {

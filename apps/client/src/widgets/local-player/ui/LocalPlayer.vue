@@ -87,7 +87,7 @@ function message(reason: unknown): keyof Messages {
 }
 
 async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
-  if (busy.value) return
+  if (busy.value) return false
   const request = ++generation
   busy.value = true
   error.value = undefined
@@ -96,7 +96,9 @@ async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: 
     if (request === generation && next) {
       snapshot.value = next
       opened?.(next)
+      return Boolean(next.title && !next.error)
     }
+    return false
   } catch (reason) {
     if (request === generation) error.value = message(reason)
     if (reason === 'AUDIO_LINK_STORAGE_UNAVAILABLE') {
@@ -107,6 +109,7 @@ async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: 
         openedTrack()
       }
     }
+    return false
   } finally {
     if (request === generation) busy.value = false
   }
