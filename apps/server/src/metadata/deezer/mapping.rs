@@ -66,6 +66,10 @@ pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option
             value,
             &["cover_medium", "cover_big", "cover_xl", "cover_small"],
         ),
+        release_type: text(value, "record_type", 32).map(|kind| match kind.as_str() {
+            "album" | "single" | "ep" => kind,
+            _ => "other".to_owned(),
+        }),
         release_date: text(value, "release_date", 10).filter(|date| {
             let bytes = date.as_bytes();
             bytes.len() == 10

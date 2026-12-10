@@ -2028,6 +2028,7 @@ export interface components {
             artist: components["schemas"]["DiscoveryArtist"] | null;
             artwork: string | null;
             release_date?: string;
+            release_type?: string;
         };
         DiscoveryTrack: {
             id: string;

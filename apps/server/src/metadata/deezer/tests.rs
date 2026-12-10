@@ -6,7 +6,7 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
         "id": 2505779471_u64, "title": "Прощание", "duration": 236,
         "explicit_lyrics": false, "preview": "https://example.invalid/audio.mp3",
         "artist": {"id": 73922432, "name": "Три дня дождя", "nb_fan": 1234, "nb_album": 19, "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250.jpg"},
-        "album": {"id": 502275921, "title": "melancholia", "release_date": "2023-10-20", "cover_medium": "https://evil.invalid/image.jpg"}
+        "album": {"id": 502275921, "title": "melancholia", "release_date": "2023-10-20", "record_type": "single", "cover_medium": "https://evil.invalid/image.jpg"}
     });
     let candidate = track(&data, None).unwrap();
     assert_eq!(candidate.id, "2505779471");
@@ -17,6 +17,10 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
     assert_eq!(
         candidate.album.as_ref().unwrap().release_date.as_deref(),
         Some("2023-10-20")
+    );
+    assert_eq!(
+        candidate.album.as_ref().unwrap().release_type.as_deref(),
+        Some("single")
     );
     assert!(candidate.album.as_ref().unwrap().artwork.is_none());
     let json = serde_json::to_string(&candidate).unwrap();

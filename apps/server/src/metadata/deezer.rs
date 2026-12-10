@@ -21,6 +21,8 @@ const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;
 const MAX_OFFSET: u32 = 500;
 const TRACK_PAGE: u32 = 25;
+const ARTIST_RELEASE_PAGE: u32 = 100;
+const ARTIST_RELEASE_LIMIT: u32 = 1000;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DiscoveryArtist {
@@ -39,6 +41,8 @@ pub struct DiscoveryAlbum {
     pub artwork: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub release_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -289,8 +293,8 @@ impl Deezer {
         let tracks_path = format!("/artist/{id}/top");
         let (a, b, c) = tokio::join!(
             self.get(&artist_path, None, 0, 1),
-            self.get(&albums_path, None, 0, 50),
-            self.get(&tracks_path, None, 0, 25),
+            self.get(&albums_path, None, 0, ARTIST_RELEASE_PAGE),
+            self.get(&tracks_path, None, 0, 10),
         );
         let primary = artist(&a?).ok_or(MetadataError::InvalidResponse)?;
         if primary.id != id {
@@ -299,16 +303,36 @@ impl Deezer {
         let mut result = DiscoveryResult::default();
         let mut successes = 0;
         if let Some(data) = consume(Some(b), &mut result.partial, &mut successes) {
-            result.albums = unique(
-                rows(&data)?.iter().filter_map(|v| album(v, Some(&primary))),
-                |a| &a.id,
-            );
+            let mut releases = rows(&data)?
+                .iter()
+                .filter_map(|v| album(v, Some(&primary)))
+                .collect::<Vec<_>>();
+            let mut more = data.get("next").and_then(Value::as_str).is_some();
+            let mut offset = ARTIST_RELEASE_PAGE;
+            while more && offset < ARTIST_RELEASE_LIMIT {
+                match self
+                    .get(&albums_path, None, offset, ARTIST_RELEASE_PAGE)
+                    .await
+                {
+                    Ok(page) => {
+                        releases.extend(
+                            rows(&page)?.iter().filter_map(|v| album(v, Some(&primary))),
+                        );
+                        more = page.get("next").and_then(Value::as_str).is_some();
+                        offset += ARTIST_RELEASE_PAGE;
+                    }
+                    Err(_) => break,
+                }
+            }
+            result.partial |= more;
+            result.albums = unique(releases.into_iter(), |a| &a.id);
         }
         if let Some(data) = consume(Some(c), &mut result.partial, &mut successes) {
             result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| {
                 &t.id
             });
         }
+        result.tracks.truncate(10);
         result.artists.push(primary);
         Ok(result)
     }

@@ -3,13 +3,13 @@ import type { AppLocale, Messages } from '../i18n'
 import { Clock3 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
-defineProps<{ ordered?: boolean; actionsWidth?: string }>()
+defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
   <div :class="$style.list" :style="{ '--track-list-actions': actionsWidth }">
-    <div :class="$style.header" aria-hidden="true">
+    <div v-if="!hideHeader" :class="$style.header" aria-hidden="true">
       <span :class="$style.number">#</span>
       <span>{{ t('trackListTitle') }}</span>
       <span :class="$style.album">{{ t('trackListAlbum') }}</span>

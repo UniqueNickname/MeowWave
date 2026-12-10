@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 
-const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }> }>()
+const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
@@ -22,6 +22,11 @@ watch(releaseId, (id, _, onCleanup) => {
 }, { immediate: true })
 const subtitle = computed(() => {
   if (props.entry.kind !== 'release') return undefined
+  if (props.discography) {
+    const release = props.entry.release
+    const kind = release.type === 'single' ? 'releaseSingle' : release.type === 'ep' ? 'releaseEp' : release.type === 'album' ? 'trackListAlbum' : 'catalogRelease'
+    return [release.release_date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
+  }
   return [props.entry.release.artists.map(artist => artist.name).join(', '), t('catalogRelease')].filter(Boolean).join(' · ')
 })
 </script>

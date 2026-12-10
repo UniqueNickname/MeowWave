@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true })
 const artist = { id: '123', name: 'Example Band', artwork: null, release_count: 19 }
 const cover = 'https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg'
 const thumbnail = 'data:image/jpeg;base64,/9j/'
-const album = { id: '456', title: 'Example Album', artist, artwork: cover, release_date: '2021-03-19' }
+const album = { id: '456', title: 'Example Album', artist, artwork: cover, release_date: '2021-03-19', release_type: 'album' }
 const track: DiscoveryTrack = { id: '789', title: 'Example Song', artist, album, duration_ms: 180000, explicit: false }
 const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: false, next_offset: null }
 const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: 180000, can_seek: true, volume: 0.6 }
@@ -157,6 +157,36 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: artist.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: album.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+  })
+
+  it('shows five of ten popular tracks before singles and album grids', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const single = { ...album, id: '457', title: 'Example Single', release_type: 'single', release_date: '2025-01-01' }
+    const ep = { ...album, id: '458', title: 'Example EP', release_type: 'ep', release_date: '2024-01-01' }
+    const songs = Array.from({ length: 12 }, (_, index) => ({ ...track, id: String(800 + index), title: `Popular ${index + 1}` }))
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        const { request } = args as { request: { scope?: string } }
+        if (request.scope === 'artist') return { ...catalog, albums: [album, ep, single], tracks: songs }
+        return catalog
+      }
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
+    await vi.waitFor(() => expect(mount.querySelectorAll('#catalog-discovery [data-discovery-track]')).toHaveLength(5))
+    const page = mount.querySelector('#catalog-discovery')!
+    const headings = [...page.querySelectorAll('h2')].map(heading => heading.textContent?.trim().replace(/\s+/g, ' '))
+    expect(headings).toEqual(['Popular tracks', 'Singles and EPs 2', 'Albums 1'])
+    expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
+    expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()
+    expect(page.querySelectorAll('section[aria-label="Singles and EPs"] button')).toHaveLength(2)
+    const toggle = page.querySelector<HTMLButtonElement>('#artist-popular-toggle')!
+    toggle.click()
+    await vi.waitFor(() => expect(page.querySelectorAll('[data-discovery-track]')).toHaveLength(10))
+    expect(page.textContent).not.toContain('Popular 11')
+    toggle.click()
+    await vi.waitFor(() => expect(page.querySelectorAll('[data-discovery-track]')).toHaveLength(5))
   })
 
   it('looks for raw audio files only on request when the catalog has tracks', async () => {
