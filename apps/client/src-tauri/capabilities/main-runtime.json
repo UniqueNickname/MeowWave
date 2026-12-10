@@ -1,7 +1,9 @@
 {
   "identifier": "main-runtime",
   "description": "Read build information and manage the local main window's server session.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-native-runtime",
     "allow-auth-connect",
@@ -16,8 +18,18 @@
     "allow-storage-admin-retry",
     "allow-storage-admin-pairing",
     "allow-storage-admin-revoke",
+    "allow-storage-admin-delete-object",
     "allow-catalog-page",
+    "allow-catalog-discovery",
+    "allow-metadata-search",
+    "allow-metadata-import-release",
+    "allow-saved-album-state",
+    "allow-set-saved-album",
+    "allow-catalog-artwork",
     "allow-collection-file-pick",
+    "allow-set-liked",
+    "allow-like-conflicts",
+    "allow-resolve-like",
     "allow-playlist-page",
     "allow-playlist-create",
     "allow-playlist-rename",
@@ -34,10 +46,16 @@
     "allow-playlist-rename-conflicts",
     "allow-resolve-playlist-rename",
     "allow-publish-external-recording",
+    "allow-request-external-action",
+    "allow-request-external-playlist",
     "allow-lookup-music-sources",
     "allow-search-music",
     "allow-check-music-source",
+    "allow-discovery-source-hint",
+    "allow-remember-discovery-source",
     "allow-download-start",
+    "allow-auto-download-policy",
+    "allow-set-auto-download-policy",
     "allow-download-status",
     "allow-download-cancel",
     "allow-download-list",
@@ -45,6 +63,8 @@
     "allow-audio-open-managed",
     "allow-audio-open-external",
     "allow-audio-open",
-    "allow-audio-control"
+    "allow-audio-control",
+    "allow-lyrics-resolve",
+    "allow-lyrics-offline-cache"
   ]
 }

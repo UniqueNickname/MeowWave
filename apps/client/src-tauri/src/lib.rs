@@ -158,3 +158,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");
 }
+
+#[cfg(test)]
+mod permissions_tests;
