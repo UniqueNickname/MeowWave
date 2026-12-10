@@ -1,5 +1,5 @@
-import type { ExternalTrack } from './music'
 import type { components, operations } from '@meowwave/api-client'
+import type { ExternalTrack } from './music'
 import { invoke } from '@tauri-apps/api/core'
 
 export type DiscoveryArtist = components['schemas']['DiscoveryArtist']

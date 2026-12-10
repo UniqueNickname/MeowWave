@@ -1,0 +1,66 @@
+import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
+import { invoke } from '@tauri-apps/api/core'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
+import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+const track: DiscoveryTrack = { id: '123', title: 'Song', artist: { id: '456', name: 'Artist', artwork: null }, album: null, duration_ms: 180000, explicit: false }
+const source: ExternalTrack = { provider: 'hitmoz', external_id: '789', title: 'Song', channel: 'Artist', duration_ms: 180000 }
+const fallback: ExternalTrack = { ...source, provider: 'hitmos_fm', external_id: '987' }
+const key = { id: '123', artist: 'Artist', title: 'Song', duration_ms: 180000 }
+
+beforeEach(() => {
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'discovery_source_hint') return null
+    if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? [source] : [fallback]
+    if (command === 'check_music_source') return true
+    return null
+  })
+})
+
+describe('profile source hints', () => {
+  it('tries the persisted source before doing any provider search', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(source)
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledWith(source)
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
+  })
+
+  it('falls back from a stale hint, without trying the same source twice', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(source)
+    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'hitmos_fm')
+    expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
+    expect(accept.mock.calls.map(([candidate]) => candidate)).toEqual([source, fallback])
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: fallback })
+  })
+
+  it('prefetches only direct HTTP audio candidates and remembers a successful probe', async () => {
+    await prefetchDiscoveryTrack(track, () => true)
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: 'Artist Song', background: true })
+    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789' })
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
+    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
+      'discovery_source_hint', 'search_music', 'check_music_source', 'remember_discovery_source',
+    ])
+  })
+
+  it('does not continue a speculative job after the user leaves the page', async () => {
+    let current = true
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'discovery_source_hint') return null
+      if (command === 'search_music') {
+        current = false
+        return [source]
+      }
+      return null
+    })
+    await prefetchDiscoveryTrack(track, () => current)
+    expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('remember_discovery_source', expect.anything())
+  })
+})

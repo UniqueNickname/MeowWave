@@ -67,18 +67,18 @@ export function useDiscoveryPrefetch(
     const request = generation
     await nextTick()
     if (request !== generation || typeof IntersectionObserver === 'undefined' || !root()) return
-    observer = new IntersectionObserver((entries) => {
+    const instance = new IntersectionObserver((entries) => {
       if (observer !== instance) return
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.discoveryTrack
         if (!id) continue
-        if (entry.isIntersecting) visible.add(id)
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.25) visible.add(id)
         else visible.delete(id)
       }
       schedule()
     }, { threshold: 0.25 })
-    const instance = observer
-    for (const element of root()?.querySelectorAll('[data-discovery-track]') ?? []) observer.observe(element)
+    observer = instance
+    for (const element of root()?.querySelectorAll('[data-discovery-track]') ?? []) instance.observe(element)
   }, { immediate: true, flush: 'post' })
 
   watch(enabled, (active) => {
