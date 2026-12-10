@@ -35,7 +35,10 @@ fn registered_commands_have_explicit_main_window_permissions() {
         .filter(|item| !item.is_empty())
         .map(|item| item.trim_matches('"').to_owned())
         .collect();
-    assert_eq!(manifest, expected, "app manifest differs from invoke handlers");
+    assert_eq!(
+        manifest, expected,
+        "app manifest differs from invoke handlers"
+    );
 
     let capability: serde_json::Value =
         serde_json::from_str(include_str!("../capabilities/main-runtime.json")).unwrap();

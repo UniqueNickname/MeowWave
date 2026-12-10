@@ -85,7 +85,7 @@ describe('playback from visible results', () => {
       if (command === 'catalog_page') return { items: [recording, second, third], next_cursor: null }
       if (command === 'audio_open_catalog_source') {
         const { recordingId } = args as { recordingId: string }
-        if (recordingId === second.recording.id) return Promise.reject('EXTERNAL_SOURCE_MISSING')
+        if (recordingId === second.recording.id) throw new Error('EXTERNAL_SOURCE_MISSING')
         current = recordingId === third.recording.id ? third.recording.title : recording.recording.title
         return audio(current)
       }
