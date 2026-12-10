@@ -17,7 +17,8 @@ export function useDiscoveryArtwork(result: () => DiscoveryResult) {
     images.value = Object.fromEntries(urls.flatMap(url => images.value[url] ? [[url, images.value[url]]] : []))
     const pending = urls.filter(url => !images.value[url])
     async function worker() {
-      while (current === generation && pending.length) {
+      while (pending.length) {
+        if (current !== generation) return
         const url = pending.shift()!
         const image = await readDiscoveryArtwork(url).catch(() => null)
         if (current === generation && typeof image === 'string' && image.startsWith('data:image/')) {
