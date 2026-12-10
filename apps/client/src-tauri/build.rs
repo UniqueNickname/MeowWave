@@ -23,6 +23,7 @@ fn main() {
             "saved_album_state",
             "set_saved_album",
             "catalog_artwork",
+            "discovery_artwork",
             "collection_file_pick",
             "set_liked",
             "like_conflicts",

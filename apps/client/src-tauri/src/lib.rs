@@ -50,6 +50,7 @@ pub fn run() {
             app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
+            app.manage(auth::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
             {
@@ -114,6 +115,7 @@ pub fn run() {
             auth::catalog::saved_albums::saved_album_state,
             auth::catalog::saved_albums::set_saved_album,
             auth::catalog::artwork::catalog_artwork,
+            auth::catalog::artwork::discovery::discovery_artwork,
             auth::collection_files::collection_file_pick,
             auth::likes::set_liked,
             auth::likes::like_conflicts,

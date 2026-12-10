@@ -26,6 +26,7 @@
     "allow-saved-album-state",
     "allow-set-saved-album",
     "allow-catalog-artwork",
+    "allow-discovery-artwork",
     "allow-collection-file-pick",
     "allow-set-liked",
     "allow-like-conflicts",

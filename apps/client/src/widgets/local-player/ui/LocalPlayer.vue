@@ -36,7 +36,7 @@ watch(() => activeRecording.value?.id, (id, _, onCleanup) => {
   void readCatalogArtwork('recording', id).then((value) => {
     if (active) artwork.value = value
   }).catch(() => { /* optional artwork */ })
-})
+}, { flush: 'sync' })
 const sourceRecording = ref<CatalogTrack>()
 const downloading = ref(false)
 const downloadError = ref<keyof Messages>()
@@ -136,6 +136,7 @@ function apply(action: AudioAction) {
 
 function openedTrack(recording?: CatalogTrack, queueId?: string) {
   sequence.select(queueId)
+  if (!recording) artwork.value = null
   activeRecording.value = recording
   activeArtist.value = recording?.artists.map(artist => artist.name).join(', ') ?? ''
   lyricsOffset.value = 0
@@ -145,10 +146,13 @@ function openRecording(recording: CatalogTrack, queueId?: string) {
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
 }
 
-function openExternalTrack(track: ExternalTrack) {
+function openExternalTrack(track: ExternalTrack, cover?: string) {
   return update(() => openExternalAudio(track), (next) => {
     openedTrack()
-    if (next.title && !next.error) activeArtist.value = track.channel ?? ''
+    if (next.title && !next.error) {
+      activeArtist.value = track.channel ?? ''
+      artwork.value = cover ?? null
+    }
   })
 }
 

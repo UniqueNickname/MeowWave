@@ -12,6 +12,7 @@ use crate::auth::{
     sync_snapshot::{open_database, profile_path},
 };
 
+pub(crate) mod discovery;
 mod shared;
 
 const LIMIT: usize = 262_144;

@@ -23,7 +23,7 @@ const props = defineProps<{
   canAddToPlaylist: boolean
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
-  playDiscovery: (track: ExternalTrack) => Promise<boolean>
+  playDiscovery: (track: ExternalTrack, artwork?: string) => Promise<boolean>
   audioBusy: boolean
   activeRecordingId?: string
   downloadBusy?: boolean

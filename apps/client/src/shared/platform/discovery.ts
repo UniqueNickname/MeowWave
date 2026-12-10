@@ -23,3 +23,7 @@ export function readDiscoverySource(track: DiscoveryTrack): Promise<ExternalTrac
 export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalTrack): Promise<void> {
   return invoke('remember_discovery_source', { candidate: candidateKey(track), track: source })
 }
+
+export function readDiscoveryArtwork(url: string): Promise<string | null> {
+  return invoke('discovery_artwork', { url })
+}

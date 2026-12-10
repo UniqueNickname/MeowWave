@@ -9,6 +9,7 @@ import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTra
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
+import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useDiscoveryPrefetch } from '../model/useDiscoveryPrefetch'
 
 const props = defineProps<{
@@ -21,10 +22,11 @@ const props = defineProps<{
   sourcePlayback: boolean
   loading: boolean
   hideTracks?: boolean
-  playSource: (track: ExternalTrack) => Promise<boolean>
+  playSource: (track: ExternalTrack, artwork?: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { artwork } = useDiscoveryArtwork(() => props.result)
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
 const states = ref<Record<string, 'queued' | 'error'>>({})
@@ -66,7 +68,7 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
   try {
     const success = await resolveDiscoveryTrack(track, async candidate => {
       if (!current()) return false
-      if (action === 'play') return props.playSource(candidate)
+      if (action === 'play') return props.playSource(candidate, artwork(track.album?.artwork))
       if (await queueSourceCheck(candidate, current) !== true || !current()) return false
       await requestExternalAction(candidate, action)
       return true
@@ -91,8 +93,8 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
       <UiArtistCard
-        v-for="artist in result.artists" :key="artist.id" :title="artist.name" :artwork="artist.artwork"
-        @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork })"
+        v-for="artist in result.artists" :key="artist.id" :title="artist.name" :artwork="artwork(artist.artwork)"
+        @open="$emit('open', { kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) })"
       />
     </UiMediaSlider>
     <UiMediaSlider
@@ -101,8 +103,8 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
     >
       <UiAlbumCard
         v-for="album in result.albums" :key="album.id" :title="album.title" :subtitle="album.artist?.name"
-        :artwork="album.artwork"
-        @open="$emit('open', { kind: 'discovery', scope: 'release', id: album.id, title: album.title, artwork: album.artwork })"
+        :artwork="artwork(album.artwork)"
+        @open="$emit('open', { kind: 'discovery', scope: 'release', id: album.id, title: album.title, artwork: artwork(album.artwork) })"
       />
     </UiMediaSlider>
     <template v-if="tracks.length">
@@ -110,7 +112,7 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
       <UiTrackRow
         v-for="(track, index) in tracks" :key="`${track.id}:${index}`" :data-discovery-track="track.id"
         :title="track.title" :subtitle="[track.artist.name, track.album?.title].filter(Boolean).join(' · ')"
-        :artwork="track.album?.artwork" :duration="duration(track.duration_ms)"
+        :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
         :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
         @play="act(track, 'play')"
       >

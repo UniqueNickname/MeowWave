@@ -297,7 +297,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
           :search-revision="searchRevision" :library-revision="libraryRevision"
           @album-changed="updateLibrary().catch(() => {})"
-          :play-discovery="async track => await player?.openExternalTrack(track) === true"
+          :play-discovery="async (track, artwork) => await player?.openExternalTrack(track, artwork) === true"
           @play-external="track => player?.openExternalTrack(track)"
           @play="recording => player?.playRecording(recording)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
