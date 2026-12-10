@@ -53,6 +53,7 @@ withDefaults(defineProps<{
 .button.primary:hover:enabled {
   filter: brightness(1.06);
 }
+
 .button.compact {
   inline-size: var(--control-size-compact, 2.25rem);
   block-size: var(--control-size-compact, 2.25rem);
