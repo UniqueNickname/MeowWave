@@ -191,10 +191,14 @@ function toggleContextItem(item: ContextItem) {
   return playContextItem(item)
 }
 
-function playContext(tracks: PlaybackTrack[], index: number) {
+function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean) {
   if (busy.value) return
+  if (shuffled !== undefined) {
+    if (shuffle.value !== shuffled) sequence.toggleShuffle()
+    index = shuffled ? Math.floor(Math.random() * tracks.length) : 0
+  }
   const track = tracks[index]
-  if (track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
+  if (shuffled === undefined && track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
   const item = playback.begin(tracks, index)
   if (item) return playContextItem(item)
 }
@@ -253,7 +257,15 @@ async function playerDownload() {
   }
 }
 
-async function downloadRecording(recording: CatalogTrack) {
+async function downloadCollection(tracks: CatalogTrack[]) {
+  if (busy.value || downloading.value || removing.value || disposed) return
+  for (const track of new Map(tracks.map(track => [track.id, track])).values()) {
+    if (disposed) return
+    if (!downloadedIds.value.has(track.id) && !pendingIds.value.has(track.id)) await downloadRecording(track, false)
+  }
+}
+
+async function downloadRecording(recording: CatalogTrack, alternatives = true) {
   if (downloadedIds.value.has(recording.id)) {
     requestRemove(recording)
     return
@@ -268,7 +280,7 @@ async function downloadRecording(recording: CatalogTrack) {
     }
   } catch (reason) {
     if (!disposed) {
-      if (exhaustedSources(reason)) emit('alternatives', recording)
+      if (alternatives && exhaustedSources(reason)) emit('alternatives', recording)
       const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
@@ -329,7 +341,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, downloadCollection, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

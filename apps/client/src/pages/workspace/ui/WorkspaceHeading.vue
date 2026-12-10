@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiCollectionHeader } from '../../../shared/ui'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 defineExpose({ focus: () => heading.value?.focus() })
@@ -25,10 +25,10 @@ const label = computed(() => {
   if (!featured.value) return undefined
   if (props.playlist) return t('collectionPlaylist')
   if (artist.value) return t('catalogArtist')
-  if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('catalogRelease')
+  if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('trackListAlbum')
   return t('library')
 })
-const subtitle = computed(() => props.section === 'catalog' && props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined)
+const subtitle = computed(() => props.section === 'catalog' ? props.collectionSubtitle || (props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined) : undefined)
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
@@ -44,7 +44,7 @@ watch(releaseId, (id, _, onCleanup) => {
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :shape="artist ? 'circle' : 'square'" :artwork="view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle">
+  <UiCollectionHeader :featured="featured" :banner="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>

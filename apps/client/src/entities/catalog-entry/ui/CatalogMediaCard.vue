@@ -33,6 +33,6 @@ const subtitle = computed(() => {
   />
   <UiAlbumCard
     v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork"
-    @open="$emit('open', { kind: 'release', id: entry.release.id, title: entry.release.title, groupId: entry.release.type === 'album' ? entry.release.group_id : undefined })"
+    @open="$emit('open', { kind: 'release', id: entry.release.id, title: entry.release.title, groupId: entry.release.type === 'album' ? entry.release.group_id : undefined, artist: entry.release.artists.map(artist => artist.name).join(', '), year: entry.release.release_date?.slice(0, 4) })"
   />
 </template>

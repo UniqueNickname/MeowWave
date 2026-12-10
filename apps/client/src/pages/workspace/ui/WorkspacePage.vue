@@ -43,6 +43,18 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const collectionSubtitle = ref('')
+const playlistArtwork = ref<string | null>(null)
+const coverKey = computed(() => selectedPlaylist.value ? `meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${selectedPlaylist.value.id}` : undefined)
+watch([coverKey, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
+  collectionSubtitle.value = ''
+  playlistArtwork.value = coverKey.value ? readPreference(coverKey.value) : null
+}, { immediate: true, flush: 'sync' })
+function savePlaylistCover(cover: string) {
+  if (!coverKey.value || !writePreference(coverKey.value, cover)) return false
+  playlistArtwork.value = cover || null
+  return true
+}
 const navigation = useWorkspaceHistory()
 const { canBack, canForward } = navigation
 let restoringLocation = false
@@ -243,7 +255,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
-      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" />
+      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -252,12 +264,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </p>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision" :save-cover="savePlaylistCover" @collection-subtitle="collectionSubtitle = $event"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
         :like-state="likeState" :like-saving="likeSaving"
-        @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
+        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
         @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
@@ -298,8 +310,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
           :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
           @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-          @album-changed="updateLibrary().catch(() => {})"
-          @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
+          @album-changed="updateLibrary().catch(() => {})" @collection-subtitle="collectionSubtitle = $event"
+          @download-collection="tracks => player?.downloadCollection(tracks)"
+          @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
           @filter="filterResults"
           @open-catalog="openCatalog"

@@ -2,15 +2,18 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
+import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
-import { UiButton, UiField, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { saveCoverFile } from '../model/saveCoverFile'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
+  saveCover: (cover: string) => boolean
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
@@ -25,7 +28,7 @@ const props = defineProps<{
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -38,6 +41,70 @@ const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
 const playlist = ref<Playlist>()
+const options = ref<HTMLDialogElement>()
+const optionsOpen = ref(false)
+const playingCollection = ref(false)
+const coverBusy = ref(false)
+
+watch([playlist, items, cursor], () => {
+  if (!playlist.value) return
+  const parts = [t('playlistItemCount', { count: playlist.value.item_count })]
+  if (!cursor.value && items.value.length === playlist.value.item_count && items.value.every(item => item.recording?.duration_ms != null)) {
+    const ms = items.value.reduce((sum, item) => sum + (item.recording?.duration_ms ?? 0), 0)
+    parts.push(t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
+  }
+  emit('collectionSubtitle', parts.join(' · '))
+}, { immediate: true })
+
+async function openOptions() {
+  optionsOpen.value = true
+  await nextTick()
+  if (options.value?.showModal) options.value.showModal()
+  else options.value?.setAttribute('open', '')
+}
+
+function closeOptions() {
+  if (editing.value || coverBusy.value) return
+  options.value?.close?.()
+  optionsOpen.value = false
+  editCard.value = undefined
+  deleteCard.value = undefined
+}
+
+async function changeCover(event: Event) {
+  coverBusy.value = true
+  try {
+    if (await saveCoverFile(event, props.saveCover, () => !disposed)) notify.success(t('playlistCoverSaved'))
+  } catch {
+    if (!disposed) notify.error(t('playlistCoverFailed'))
+  } finally {
+    coverBusy.value = false
+  }
+}
+
+async function playAll(shuffled: boolean) {
+  if (loading.value || playingCollection.value || !playlist.value) return
+  playingCollection.value = true
+  try {
+    const list = [...items.value]
+    let next = cursor.value
+    const seen = new Set<string>()
+    while (next && !disposed) {
+      if (seen.has(next)) throw new Error('Repeated playlist cursor')
+      seen.add(next)
+      const page = await readPlaylistItems(props.playlistId, version.value, next)
+      if (page.playlist.revision !== version.value) throw new Error('Playlist changed')
+      list.push(...page.items)
+      next = page.next_cursor
+    }
+    const tracks: PlaybackTrack[] = list.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
+    if (!disposed && tracks.length) emit('playContext', tracks, 0, shuffled)
+  } catch {
+    if (!disposed) notify.error(t('playlistLoadError'))
+  } finally {
+    playingCollection.value = false
+  }
+}
 function play(index: number) {
   const list: PlaybackTrack[] = items.value.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
   const selected = items.value.slice(0, index).filter(item => item.recording).length
@@ -124,6 +191,8 @@ async function rename() {
     })
     if (disposed || !updated) return
     editCard.value = undefined
+    options.value?.close?.()
+    optionsOpen.value = false
     renameOperation = undefined
     playlist.value = updated
     emit('refreshed', updated)
@@ -235,42 +304,60 @@ onUnmounted(() => { disposed = true })
 
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
+    <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
+      <UiIconButton
+        v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'"
+        id="playlist-options" :label="t('trackActions', { title: playlist.title })" :disabled="editDisabled" @click="openOptions"
+      >
+        <Ellipsis :size="22" aria-hidden="true" />
+      </UiIconButton>
+    </UiCollectionActions>
     <p v-if="playlist?.description" id="playlist-current-description" :class="$style.description">
       {{ playlist.description }}
     </p>
-    <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
-      <p id="playlist-delete-question">
-        {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
-      </p>
-      <div :class="$style.actions">
-        <UiButton id="playlist-delete-cancel" variant="ghost" :disabled="editing" @click="cancelDelete">
-          {{ t('playlistCancel') }}
-        </UiButton>
-        <UiButton type="submit" :disabled="editDisabled">
-          {{ t('playlistDelete') }}
-        </UiButton>
-      </div>
-    </form>
-    <template v-else-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'">
-      <UiButton v-if="!editCard" id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
-        {{ t('playlistRename') }}
-      </UiButton>
-      <form v-else id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
-        <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
-        <UiField id="playlist-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="editing" />
+    <dialog v-if="optionsOpen" ref="options" :class="$style.dialog" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @cancel.prevent="closeOptions">
+      <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
+        <p id="playlist-delete-question">
+          {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
+        </p>
         <div :class="$style.actions">
-          <UiButton type="submit" :disabled="editDisabled || !title.trim() || !metadataChanged">
-            {{ t('playlistSave') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="editing" @click="editCard = undefined">
+          <UiButton id="playlist-delete-cancel" variant="ghost" :disabled="editing" @click="cancelDelete">
             {{ t('playlistCancel') }}
+          </UiButton>
+          <UiButton type="submit" :disabled="editDisabled">
+            {{ t('playlistDelete') }}
           </UiButton>
         </div>
       </form>
-      <UiButton v-if="!editCard" id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
-        {{ t('playlistDelete') }}
-      </UiButton>
-    </template>
+      <template v-else-if="playlist">
+        <form v-if="editCard" id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
+          <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
+          <UiField id="playlist-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="editing" />
+          <div :class="$style.actions">
+            <UiButton type="submit" :disabled="editDisabled || !title.trim() || !metadataChanged">
+              {{ t('playlistSave') }}
+            </UiButton>
+            <UiButton variant="ghost" :disabled="editing" @click="editCard = undefined">
+              {{ t('playlistCancel') }}
+            </UiButton>
+          </div>
+        </form>
+        <div v-else :class="$style.options">
+          <label :class="$style['cover-option']">
+            <ImageIcon :size="18" aria-hidden="true" /> {{ t('playlistCover') }}
+            <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="coverBusy" @change="changeCover">
+          </label>
+          <UiButton id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
+            <Pencil :size="18" aria-hidden="true" /> {{ t('playlistRename') }}
+          </UiButton>
+          <UiButton id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
+            <Trash2 :size="18" aria-hidden="true" /> {{ t('playlistDelete') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="coverBusy" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
+        </div>
+      </template>
+      <p v-if="editError" role="alert">{{ t(editError) }}</p>
+    </dialog>
     <p v-if="cached" role="status">
       {{ t('playlistCached') }}
     </p>
@@ -323,7 +410,7 @@ onUnmounted(() => { disposed = true })
     <p v-if="error" role="alert">
       {{ t(error) }}
     </p>
-    <p v-if="editError" role="alert">
+    <p v-if="editError && !optionsOpen" role="alert">
       {{ t(editError) }}
     </p>
     <UiButton v-if="cursor || error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load(Boolean(error))">
@@ -335,38 +422,4 @@ onUnmounted(() => { disposed = true })
   </section>
 </template>
 
-<style module lang="scss">
-.tracks {
-  min-inline-size: 0;
-  padding: var(--space-md);
-}
-
-.actions {
-  display: flex;
-}
-
-.description {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.rename-form {
-  display: grid;
-  gap: var(--space-sm);
-  max-inline-size: 24rem;
-}
-
-:where(.tracks) ol {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-:where(.tracks) li {
-  min-inline-size: 0;
-}
-
-:where(.tracks) p {
-  color: var(--color-text-secondary);
-}
-</style>
+<style module lang="scss" src="./PlaylistTracks.module.scss" />

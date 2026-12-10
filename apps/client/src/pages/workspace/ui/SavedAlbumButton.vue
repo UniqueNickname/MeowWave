@@ -5,7 +5,7 @@ import { Heart } from '@lucide/vue'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readSavedAlbum, setSavedAlbum } from '../../../shared/platform'
-import { UiButton } from '../../../shared/ui'
+import { UiIconButton } from '../../../shared/ui'
 
 const props = defineProps<{ groupId: string; libraryRevision?: number }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -51,10 +51,9 @@ watch(() => props.libraryRevision, () => { if (!busy.value) void read() }, { imm
 </script>
 
 <template>
-  <UiButton v-if="state" variant="ghost" :disabled="busy" :aria-pressed="state.active" @click="toggle">
-    <Heart :size="19" aria-hidden="true" />
-    {{ t(state.active ? 'albumRemove' : 'albumSave') }}
-  </UiButton>
+  <UiIconButton v-if="state" :label="t(state.active ? 'albumRemove' : 'albumSave')" :disabled="busy" :pressed="state.active" @click="toggle">
+    <Heart :size="20" aria-hidden="true" :fill="state.active ? 'currentColor' : 'none'" />
+  </UiIconButton>
   <p v-if="state?.conflict || failed" role="alert">
     {{ t(state?.conflict ? 'likeNeedsReview' : 'likeSaveFailed') }}
   </p>

@@ -9,7 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
-import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import { readCatalogPage } from '../../../shared/platform'
+import { notify, UiButton, UiCollectionActions, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -38,7 +39,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; downloadCollection: [tracks: CatalogTrack[]]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -77,6 +78,53 @@ const mergedItems = computed(() => {
 const artistEntries = computed(() => mergedItems.value.filter(item => item.kind === 'artist'))
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
+const collectionBusy = ref(false)
+const albumTracks = computed(() => trackEntries.value.map(item => item.recording))
+const albumDownloaded = computed(() => !props.cursor && albumTracks.value.length > 0 && albumTracks.value.every(track => props.downloadedIds?.has(track.id)))
+
+watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () => {
+  if (props.view.kind === 'release') {
+    const list = albumTracks.value
+    const parts = [props.view.artist, props.view.year]
+    if (!props.cursor && list.length) {
+      parts.push(t('playlistItemCount', { count: list.length }))
+      if (list.every(track => track.duration_ms != null)) {
+        const ms = list.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0)
+        parts.push(t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
+      }
+    }
+    emit('collectionSubtitle', parts.filter(Boolean).join(' · '))
+  } else if (props.view.kind === 'artist') {
+    emit('collectionSubtitle', !props.cursor ? t('collectionReleases', { count: releaseEntries.value.length }) : '')
+  }
+}, { immediate: true })
+
+async function albumAction(action: 'download' | 'play' | 'shuffle') {
+  if (props.view.kind !== 'release' || collectionBusy.value) return
+  const view = props.view
+  const list = [...albumTracks.value]
+  collectionBusy.value = true
+  try {
+    let next = props.cursor
+    const seen = new Set<string>()
+    while (next) {
+      if (seen.has(next)) throw new Error('Repeated album cursor')
+      seen.add(next)
+      const page = await readCatalogPage(view, next)
+      if (props.view !== view) return
+      list.push(...page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : []))
+      next = page.next_cursor
+    }
+    if (props.view !== view || !list.length) return
+    if (action === 'download') emit('downloadCollection', list)
+    else emit('playContext', list.map(recording => ({ kind: 'catalog', recording })), 0, action === 'shuffle')
+  } catch {
+    notify.error(t('catalogUnavailable'))
+  } finally {
+    collectionBusy.value = false
+  }
+}
+
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
 function play(index: number) {
   emit('playContext', trackEntries.value.map(item => ({ kind: 'catalog', recording: item.recording })), index)
@@ -120,11 +168,17 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
-    <SavedAlbumButton
-      v-if="view.kind === 'release' && view.groupId"
-      :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
-      @changed="$emit('albumChanged')"
-    />
+    <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
+      <SavedAlbumButton
+        v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
+        @changed="$emit('albumChanged')"
+      />
+      <TrackDownloadButton
+        v-if="sourcePlayback && albumTracks.length" :title="view.title" :downloaded="albumDownloaded"
+        :downloading="collectionBusy || downloadBusy || albumTracks.some(track => pendingIds?.has(track.id))"
+        :disabled="albumDownloaded || audioBusy || loading" @download="albumAction('download')"
+      />
+    </UiCollectionActions>
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
@@ -188,7 +242,7 @@ const filters = [
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')" @remove-download="$emit('removeDownload', $event)"
-      @play-context="(tracks, index) => $emit('playContext', tracks, index)"
+      @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="$emit('collectionSubtitle', $event)"
     />
     <p v-if="discoveryLoading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
