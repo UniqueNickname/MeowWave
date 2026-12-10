@@ -14,9 +14,9 @@ import { UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[] }>()
+const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: [] }>()
 const sequence = usePlaybackSequence(() => props.queueItems)
 const { shuffle, repeat, nextItem, previousItem } = sequence
-const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
 const snapshot = ref<AudioSnapshot>()

@@ -58,6 +58,7 @@
   "settings": "Settings",
   "appNavigation": "App sections",
   "back": "Back",
+  "forward": "Forward",
   "carouselPrevious": "Scroll left",
   "carouselNext": "Scroll right",
   "audioPlayer": "Local player",

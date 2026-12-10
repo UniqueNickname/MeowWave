@@ -3,7 +3,7 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
-import { Download, House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
+import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
@@ -11,19 +11,21 @@ import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { BrandMark, UiButton, UiField, UiIconButton } from '../../../shared/ui'
+import { UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
+import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
-const emit = defineEmits<{ navigate: [section: WorkspaceSection] }>()
+const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const searchField = ref<InstanceType<typeof UiField>>()
+const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
 const searchRevision = ref(0)
@@ -40,6 +42,9 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const navigation = useWorkspaceHistory()
+const { canBack, canForward } = navigation
+let restoringLocation = false
 const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
 const adding = ref(false)
@@ -163,6 +168,7 @@ function filterResults(filter?: CatalogFilter) {
 }
 
 function openCatalog(destination: CatalogDestination) {
+  selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   show(destination)
   void nextTick(() => workspaceHeading.value?.focus())
@@ -180,12 +186,36 @@ function openHome() {
   emit('navigate', 'catalog')
 }
 
+watch([() => section, view, () => selectedPlaylist.value?.id, () => account.status], () => {
+  if (restoringLocation || account.status !== 'active') return
+  navigation.record({ section, view: { ...view.value }, playlist: selectedPlaylist.value })
+}, { flush: 'post', immediate: true })
+
+watch(() => account.id, () => navigation.reset())
+
+async function navigateHistory(direction: -1 | 1) {
+  const target = navigation.go(direction)
+  if (!target) return
+  restoringLocation = true
+  pendingTrack.value = undefined
+  selectedPlaylist.value = target.playlist && (playlists.items.value.find(item => item.id === target.playlist?.id) ?? target.playlist)
+  query.value = target.view.kind === 'search' ? target.view.query : ''
+  if (JSON.stringify(view.value) !== JSON.stringify(target.view)) {
+    if (target.view.kind === 'search') searchRevision.value++
+    show(target.view)
+  }
+  emit('navigate', target.section, true)
+  await nextTick()
+  restoringLocation = false
+  workspaceHeading.value?.focus()
+}
+
 function handleSearchShortcut(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
-  if (!searchField.value) return
+  if (!topbar.value) return
   if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return
   event.preventDefault()
-  searchField.value.focus()
+  topbar.value.focusSearch()
 }
 
 watch(() => account.status, (status) => {
@@ -198,45 +228,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 
 <template>
   <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: account.status === 'active' }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
-    <header :class="$style.topbar">
-      <div :class="$style.wordmark">
-        <BrandMark /> MeowWave
-      </div>
-      <form v-if="account.status === 'active'" id="catalog-search" role="search" :class="$style.search" @submit.prevent="search">
-        <UiButton :class="$style['home-button']" variant="ghost" :aria-label="t('home')" @click="openHome">
-          <House :size="20" aria-hidden="true" />
-        </UiButton>
-        <UiField
-          id="catalog-query"
-          ref="searchField"
-          v-model="query"
-          type="search"
-          :label="t('catalogQuery')"
-          :max-length="200"
-          autocomplete="off"
-          inline-label
-          key-shortcut="Control+K"
-        >
-          <template #icon>
-            <Search :size="18" />
-          </template>
-        </UiField>
-        <UiButton type="submit" :class="$style['search-button']" variant="ghost">
-          {{ t('catalogSubmit') }}
-        </UiButton>
-      </form>
-      <nav :class="$style.navigation" :aria-label="t('appNavigation')">
-        <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
-          <Download :size="19" aria-hidden="true" />
-        </UiIconButton>
-        <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section === 'settings' ? 'page' : undefined" @click="$emit('navigate', 'settings')">
-          <Settings :size="19" aria-hidden="true" />
-        </UiIconButton>
-        <UiIconButton id="open-account" :label="t('authAccount')" :aria-current="section === 'account' ? 'page' : undefined" @click="$emit('navigate', 'account')">
-          <UserRound :size="19" aria-hidden="true" />
-        </UiIconButton>
-      </nav>
-    </header>
+    <WorkspaceTopbar
+      ref="topbar" v-model="query" :active="account.status === 'active'" :local-player="localPlayer" :section="section"
+      :can-back="canBack" :can-forward="canForward"
+      @navigate="$emit('navigate', $event)" @home="openHome" @search="search" @back="navigateHistory(-1)" @forward="navigateHistory(1)"
+    />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
       :active="account.status === 'active'" :playlists="playlists" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
@@ -372,51 +368,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   justify-content: flex-end;
 }
 
-.topbar {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-inline: var(--space-sm);
-}
-
-.search {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-xs);
-  inline-size: min(100%, 38rem);
-  min-inline-size: 0;
-}
-
-.home-button {
-  padding-inline: var(--space-sm);
-}
-
-.navigation, .wordmark {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.navigation {
-  flex-wrap: wrap;
-}
-
-:where(.workspace) [aria-current='page'] {
-  background: var(--color-selected);
-}
-
-.wordmark {
-  font-weight: 730;
-  font-size: 0.875rem;
-}
-
-.wordmark > :first-child {
-  font-size: 1.4rem;
-}
-
 .main {
   overflow: auto;
   border: var(--border-width) solid var(--color-panel-border);
@@ -483,13 +434,5 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     grid-template-rows: auto auto minmax(18rem, 1fr);
   }
 
-  .topbar {
-    flex-wrap: wrap;
-  }
-
-  .search {
-    order: 1;
-    inline-size: 100%;
-  }
 }
 </style>

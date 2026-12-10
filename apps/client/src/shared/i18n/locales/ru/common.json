@@ -58,6 +58,7 @@
   "settings": "Настройки",
   "appNavigation": "Разделы приложения",
   "back": "Назад",
+  "forward": "Вперёд",
   "carouselPrevious": "Прокрутить влево",
   "carouselNext": "Прокрутить вправо",
   "audioPlayer": "Локальный плеер",
