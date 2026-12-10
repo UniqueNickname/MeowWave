@@ -176,7 +176,7 @@ describe('metadata-first discovery', () => {
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
     await vi.waitFor(() => expect(mount.querySelectorAll('#catalog-discovery [data-discovery-track]')).toHaveLength(5))
     const page = mount.querySelector('#catalog-discovery')!
-    const headings = [...page.querySelectorAll('h2')].map(heading => heading.textContent?.trim().replace(/\s+/g, ' '))
+    const headings = Array.from(page.querySelectorAll('h2'), heading => heading.textContent?.trim().replace(/\s+/g, ' '))
     expect(headings).toEqual(['Popular tracks', 'Singles and EPs 2', 'Albums 1'])
     expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()

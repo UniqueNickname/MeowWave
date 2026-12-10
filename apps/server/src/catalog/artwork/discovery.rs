@@ -148,6 +148,7 @@ mod tests {
             id: "1".into(),
             name: "Artist".into(),
             artwork: None,
+            release_count: None,
         };
         let track = DiscoveryTrack {
             id: "2".into(),
@@ -158,6 +159,8 @@ mod tests {
                 title: "Album".into(),
                 artist: Some(artist),
                 artwork: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
+                release_date: None,
+                release_type: None,
             }),
             duration_ms: 180000,
             explicit: None,

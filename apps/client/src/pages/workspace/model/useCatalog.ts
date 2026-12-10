@@ -70,7 +70,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         cached.value = page.cached === true
         likesPending.value = page.likes_pending === true
         currentCursor = page.next_cursor
-      } while (currentView.kind === 'artist' && currentCursor && request === generation)
+      } while (currentView.kind === 'artist' && currentCursor)
     } catch (reason) {
       if (request !== generation) return
       if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {
