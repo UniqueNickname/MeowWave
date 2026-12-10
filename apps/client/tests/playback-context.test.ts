@@ -1,6 +1,7 @@
 import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { notify } from '../src/shared/ui'
 import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -92,19 +93,26 @@ describe('playback from visible results', () => {
       if (command === 'audio_control') return audio(current)
       return fallback(command, args)
     })
-    await signIn()
-    enter('#catalog-query', 'moon')
-    submit('#catalog-search')
-    await click('main [aria-label="Play Moonlit Signal"]')
-    await playerTitle('Moonlit Signal')
-    await click(next)
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
-    expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
-    expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
-    expect(mount.querySelector('#local-player [role="alert"]')).not.toBeNull()
-    await click(next)
-    await playerTitle('Third canonical track')
-    expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+    const toast = vi.spyOn(notify, 'error').mockImplementation(() => {})
+    try {
+      await signIn()
+      enter('#catalog-query', 'moon')
+      submit('#catalog-search')
+      await click('main [aria-label="Play Moonlit Signal"]')
+      await playerTitle('Moonlit Signal')
+      await click(next)
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
+      await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
+      expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+      expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
+      expect(mount.querySelector('#local-player [role="alert"], #local-player [role="status"]')).toBeNull()
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Could not play audio."))
+      expect(toast).toHaveBeenCalledTimes(1)
+      await click(next)
+      await playerTitle('Third canonical track')
+      expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+    } finally {
+      toast.mockRestore()
+    }
   })
 })
