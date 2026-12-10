@@ -9,7 +9,7 @@ describe('local download settings', () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let policy = { enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'auto_download_policy') return { ...policy, used_bytes: 1250000000, storage_directory: 'D:/Music/managed-audio' }
+      if (command === 'auto_download_policy') return { ...policy, used_bytes: 1250000000, storage_directory: 'D:/Music/managed-audio', storage_directory_available: true }
       if (command === 'set_auto_download_policy') {
         policy = (args as { policy: typeof policy }).policy
         return policy
@@ -41,5 +41,22 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
       policy: { enabled: false, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
     }))
+  })
+
+  it('keeps policy controls available and reports an inaccessible folder', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return {
+        enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+        used_bytes: 0, storage_directory: 'D:/Music/managed-audio', storage_directory_available: false,
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="auto-download-heading"] [role="alert"]')?.textContent).toContain('Could not create the folder'))
+    expect(mount.querySelector('#auto-download-enabled')).not.toBeNull()
   })
 })

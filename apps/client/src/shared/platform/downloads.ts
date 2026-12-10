@@ -46,6 +46,7 @@ export interface AutoDownloadPolicy {
 export interface AutoDownloadSettings extends AutoDownloadPolicy {
   used_bytes: number
   storage_directory: string
+  storage_directory_available: boolean
 }
 
 export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {

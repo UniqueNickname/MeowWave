@@ -145,6 +145,7 @@
   "autoDownloadTitle": "Automatic downloads on this device",
   "autoDownloadSave": "Save settings",
   "autoDownloadFolder": "Local music folder",
+  "autoDownloadFolderUnavailable": "Could not create the folder. Check access permissions and available disk space.",
   "autoDownloadReserveHint": "Keep at least this much disk space free.",
   "autoDownloadBudgetHint": "Limits automatic downloads, including already saved files.",
   "autoDownloadEnabledHint": "Automatically save liked tracks for offline listening.",

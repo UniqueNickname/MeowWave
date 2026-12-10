@@ -20,6 +20,10 @@ async fn read_row(
     .map_err(storage_error)
 }
 
+fn ensure_directory(path: &Path) -> bool {
+    std::fs::create_dir_all(path).is_ok() && path.is_dir()
+}
+
 pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let policy = read_row(&mut profile.database, profile.device).await?;
@@ -27,11 +31,14 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AutoDownloadSettings, Audi
         .fetch_one(&mut profile.database)
         .await
         .map_err(storage_error)?;
-    let storage_directory = profile.managed_directory()?.to_string_lossy().into_owned();
+    let directory = profile.managed_directory()?;
+    let storage_directory_available = ensure_directory(&directory);
+    let storage_directory = directory.to_string_lossy().into_owned();
     Ok(AutoDownloadSettings {
         policy,
         used_bytes,
         storage_directory,
+        storage_directory_available,
     })
 }
 
@@ -77,6 +84,19 @@ pub(crate) async fn write(
 mod tests {
     use super::*;
     use crate::auth::sync_snapshot::open_database;
+
+    #[test]
+    fn managed_directory_is_created_before_first_download() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("profile").join("managed-audio");
+        assert!(!directory.exists());
+        assert!(ensure_directory(&directory));
+        assert!(directory.is_dir());
+        assert!(ensure_directory(&directory));
+        let blocked = root.path().join("blocked");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        assert!(!ensure_directory(&blocked));
+    }
 
     #[test]
     fn policy_is_device_local_and_durable() {

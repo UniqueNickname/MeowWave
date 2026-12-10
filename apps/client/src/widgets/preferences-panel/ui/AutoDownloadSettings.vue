@@ -13,6 +13,7 @@ const budget = ref<number | string>(0)
 const reserve = ref<number | string>(0)
 const used = ref<number>()
 const directory = ref('')
+const directoryAvailable = ref(true)
 const busy = ref(false)
 const status = ref<keyof Messages>()
 const gb = 1000000000
@@ -71,6 +72,7 @@ async function refresh() {
     if (!original.value) apply(policy)
     used.value = typeof policy.used_bytes === 'number' ? policy.used_bytes : undefined
     directory.value = policy.storage_directory ?? ''
+    directoryAvailable.value = policy.storage_directory_available !== false
   } catch {
     // No native download runtime or active local profile.
   } finally {
@@ -143,6 +145,7 @@ async function save() {
       <div v-if="directory" :class="$style.copy">
         <strong>{{ t('autoDownloadFolder') }}</strong>
         <code :class="$style.path">{{ directory }}</code>
+        <p v-if="!directoryAvailable" :class="$style.error" role="alert">{{ t('autoDownloadFolderUnavailable') }}</p>
       </div>
       <div :class="$style.footer">
         <span v-if="status" role="status" :class="{ [$style.error]: status === 'autoDownloadFailed' }">{{ t(status) }}</span>
@@ -239,13 +242,12 @@ async function save() {
   background: var(--color-field);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+  display: grid;
+  justify-items: center;
   gap: var(--space-sm);
 }
 

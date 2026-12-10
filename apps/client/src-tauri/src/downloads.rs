@@ -163,6 +163,7 @@ pub(crate) struct AutoDownloadSettings {
     pub(crate) policy: AutoDownloadPolicy,
     pub(crate) used_bytes: i64,
     pub(crate) storage_directory: String,
+    pub(crate) storage_directory_available: bool,
 }
 
 #[tauri::command]
