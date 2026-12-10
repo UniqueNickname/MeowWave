@@ -81,3 +81,74 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     task.abort();
 }
+
+#[tokio::test]
+async fn artist_page_keeps_popularity_order_and_loads_every_release_page() {
+    use axum::{extract::Query, routing::get, Json, Router};
+
+    let app = Router::new()
+        .route(
+            "/artist/123",
+            get(|| async { Json(serde_json::json!({"id": 123, "name": "Artist"})) }),
+        )
+        .route(
+            "/artist/123/albums",
+            get(|Query(params): Query<HashMap<String, u32>>| async move {
+                assert_eq!(params["limit"], ARTIST_RELEASE_PAGE);
+                match params["index"] {
+                    0 => Json(serde_json::json!({
+                        "data": [{"id": 1, "title": "Single", "record_type": "single"}],
+                        "next": "https://example.invalid/next"
+                    })),
+                    100 => Json(serde_json::json!({
+                        "data": [
+                            {"id": 1, "title": "Single", "record_type": "single"},
+                            {"id": 2, "title": "EP", "record_type": "ep"},
+                            {"id": 3, "title": "Album", "record_type": "album"}
+                        ]
+                    })),
+                    _ => panic!("unexpected album offset"),
+                }
+            }),
+        )
+        .route(
+            "/artist/123/top",
+            get(|Query(params): Query<HashMap<String, u32>>| async move {
+                assert_eq!(params["limit"], 10);
+                let tracks = (1..=12)
+                    .rev()
+                    .map(|id| {
+                        serde_json::json!({
+                            "id": id, "title": format!("Track {id}"), "duration": 180,
+                            "artist": {"id": 123, "name": "Artist"}
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                Json(serde_json::json!({"data": tracks}))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut provider = Deezer::new().unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::new();
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Artist,
+            id: Some("123".into()),
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert!(!result.partial);
+    assert_eq!(result.tracks.len(), 10);
+    assert_eq!(result.tracks[0].id, "12");
+    assert_eq!(result.tracks[9].id, "3");
+    assert_eq!(result.albums.len(), 3);
+    assert_eq!(result.albums[0].release_type.as_deref(), Some("single"));
+    assert_eq!(result.albums[1].release_type.as_deref(), Some("ep"));
+    assert_eq!(result.albums[2].release_type.as_deref(), Some("album"));
+    task.abort();
+}
