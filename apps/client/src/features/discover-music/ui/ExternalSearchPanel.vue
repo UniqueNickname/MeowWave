@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
-import { Download, Heart, ListPlus, Music2, Play } from '@lucide/vue'
+import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiField, UiIconButton, UiTrackRow } from '../../../shared/ui'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
@@ -225,49 +225,43 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
     <template v-if="visibleResults.length">
       <ul :class="$style.results">
         <li v-for="track in visibleResults" :key="sourceKey(track)">
-          <span :class="$style.artwork" aria-hidden="true">
-            <Music2 :size="18" />
-          </span>
-          <div :class="$style.track">
-            <strong>{{ track.title }}</strong>
-            <span>{{ track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track) }}</span>
-          </div>
-          <span v-if="track.duration_ms" :class="$style.duration">{{ duration(track.duration_ms) }}</span>
-          <span v-else />
-          <UiButton
-            variant="ghost"
+          <UiTrackRow
+            :title="track.title" :subtitle="track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track)"
+            :duration="track.duration_ms ? duration(track.duration_ms) : undefined"
             :disabled="audioBusy"
-            :aria-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            :title="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            @click="emit('play', track)"
+            :play-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
+            @play="emit('play', track)"
           >
-            <Play :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :aria-label="t('trackLike', { title: track.title })"
-            :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
-            :aria-pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
-            @click="requestAction(track, 'like')"
-          >
-            <Heart :size="18" aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            variant="ghost" :aria-label="t('downloadSave')"
-            :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
-            @click="requestAction(track, 'download')"
-          >
-            <Download :size="18" aria-hidden="true" />
-          </UiButton>
-          <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
-          <UiButton variant="ghost" :disabled="publishing" :aria-label="t('musicPublishTrack', { title: track.title })" :title="t('musicPublishTrack', { title: track.title })" @click="select(track)">
-            <ListPlus :size="18" aria-hidden="true" />
-          </UiButton>
-          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
-            {{ t('externalActionQueued') }}
-          </small>
-          <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
-            {{ t('musicPublishFailed') }}
-          </small>
+            <template #actions>
+              <UiIconButton
+                :label="t('trackLike', { title: track.title })"
+                :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
+                :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
+                :class="$style.like" @click="requestAction(track, 'like')"
+              >
+                <Heart :size="18" aria-hidden="true" />
+              </UiIconButton>
+              <UiIconButton
+                :label="t('downloadSave')"
+                :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
+                @click="requestAction(track, 'download')"
+              >
+                <Download :size="18" aria-hidden="true" />
+              </UiIconButton>
+              <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
+              <UiIconButton :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
+                <ListPlus :size="18" aria-hidden="true" />
+              </UiIconButton>
+            </template>
+            <template #feedback>
+              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
+                {{ t('externalActionQueued') }}
+              </small>
+              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
+                {{ t('musicPublishFailed') }}
+              </small>
+            </template>
+          </UiTrackRow>
         </li>
       </ul>
       <form v-if="selected" id="publish-external-recording" :class="$style.form" @submit.prevent="publish">
@@ -323,8 +317,6 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
 .panel {
   display: grid;
   gap: var(--space-sm);
@@ -355,38 +347,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   list-style: none;
 }
 
-.results li {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) repeat(5, auto);
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-sm);
-  border-block-start: 1px solid var(--color-panel-border);
-}
-
-.artwork {
-  display: grid;
-  place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  border-radius: var(--radius-control);
-  color: var(--color-accent);
-  background: var(--color-selected);
-}
-
-.duration {
-  font-variant-numeric: tabular-nums;
-}
-
-.track {
-  display: grid;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.track span, .duration {
-  @include type.text-style(secondary);
-
-  color: var(--color-text-secondary);
+.like[aria-pressed='true'] svg {
+  fill: currentcolor;
 }
 </style>

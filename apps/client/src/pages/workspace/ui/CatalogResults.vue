@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, ExternalTrack } from '../../../shared/platform'
-import { FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
+import { Download, FolderPlus, Headphones, Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
@@ -25,10 +25,11 @@ const props = defineProps<{
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
+  downloadBusy?: boolean
   searchRevision: number
   libraryRevision?: number
 }>()
-defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
+defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; play: [recording: CatalogTrack]; download: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const releaseArtwork = ref<string | null>(null)
@@ -120,13 +121,26 @@ const filters = [
     >
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
+    <MetadataResults
+      v-if="view.kind === 'search'"
+      :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
+      @open-catalog="$emit('openCatalog', $event)"
+    />
     <h2 v-if="view.kind === 'search' && (trackEntries.length || showExternal)">{{ t('catalogRecordings') }}</h2>
     <ul v-if="trackEntries.length">
       <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
-        <CatalogRow :entry="item" navigable @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
+        <CatalogRow
+          :entry="item" navigable :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          @play="$emit('play', item.recording)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
             <UiIconButton
-              v-if="sourcePlayback" :label="t('musicSourcesFor', { title: item.recording.title })" :disabled="audioBusy"
+              v-if="sourcePlayback" :label="t('trackDownload', { title: item.recording.title })" :disabled="audioBusy || downloadBusy"
+              @click="$emit('download', item.recording)"
+            >
+              <Download :size="19" aria-hidden="true" />
+            </UiIconButton>
+            <UiIconButton
+              v-if="sourcePlayback" :label="t('musicSourcesFor', { title: item.recording.title })" :disabled="audioBusy || downloadBusy"
               @click="$emit('sources', item.recording)"
             >
               <Headphones :size="19" aria-hidden="true" />
@@ -179,11 +193,6 @@ const filters = [
     >
       {{ t(error ? 'authRetry' : 'catalogMore') }}
     </UiButton>
-    <MetadataResults
-      v-if="view.kind === 'search'"
-      :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
-      @open-catalog="$emit('openCatalog', $event)"
-    />
     <ExternalSearchPanel
       v-if="externalQuery"
       v-show="showExternal"

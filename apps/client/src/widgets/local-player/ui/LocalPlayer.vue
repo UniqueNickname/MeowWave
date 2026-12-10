@@ -146,10 +146,8 @@ function selectSource(recording: CatalogTrack) {
   downloadError.value = undefined
 }
 
-async function playSource() {
-  const recording = sourceRecording.value
-  if (!recording || busy.value) return
-  await update(async () => {
+function playRecording(recording: CatalogTrack) {
+  return update(async () => {
     try {
       return await openCatalogSource(recording.id)
     } catch (reason) {
@@ -158,8 +156,20 @@ async function playSource() {
     }
   }, (next) => {
     openedTrack(next.title && !next.error ? recording : undefined)
-    sourceRecording.value = undefined
+    if (!downloading.value && sourceRecording.value?.id === recording.id) sourceRecording.value = undefined
   })
+}
+
+async function playSource() {
+  const recording = sourceRecording.value
+  if (!recording || busy.value || downloading.value) return
+  await playRecording(recording)
+}
+
+function downloadRecording(recording: CatalogTrack) {
+  if (busy.value || downloading.value) return
+  selectSource(recording)
+  void downloadSource()
 }
 
 function openManagedTrack(item: DownloadItem) {
@@ -220,7 +230,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, busy })
+defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, downloadRecording, busy, downloading })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

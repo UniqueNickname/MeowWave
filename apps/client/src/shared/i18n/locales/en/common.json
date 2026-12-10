@@ -69,6 +69,8 @@
   "deviceFileRemoved": "File removed",
   "deviceReportTimeUnknown": "Report time unknown",
   "audioPlay": "Play",
+  "trackPlay": "Play {title}",
+  "trackDownload": "Download {title}",
   "audioPause": "Pause",
   "audioPosition": "Playback position",
   "audioVolume": "Volume",

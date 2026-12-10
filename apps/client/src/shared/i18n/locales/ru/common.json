@@ -69,6 +69,8 @@
   "deviceFileRemoved": "Файл удалён",
   "deviceReportTimeUnknown": "Время отчёта неизвестно",
   "audioPlay": "Воспроизвести",
+  "trackPlay": "Воспроизвести «{title}»",
+  "trackDownload": "Скачать «{title}»",
   "audioPause": "Пауза",
   "audioPosition": "Позиция воспроизведения",
   "audioVolume": "Громкость",
