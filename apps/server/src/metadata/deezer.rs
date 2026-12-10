@@ -315,9 +315,8 @@ impl Deezer {
                     .await
                 {
                     Ok(page) => {
-                        releases.extend(
-                            rows(&page)?.iter().filter_map(|v| album(v, Some(&primary))),
-                        );
+                        releases
+                            .extend(rows(&page)?.iter().filter_map(|v| album(v, Some(&primary))));
                         more = page.get("next").and_then(Value::as_str).is_some();
                         offset += ARTIST_RELEASE_PAGE;
                     }
