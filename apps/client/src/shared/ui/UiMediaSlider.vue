@@ -111,7 +111,7 @@ function scroll(direction: number) {
   overscroll-behavior-inline: contain;
   scroll-snap-type: x proximity;
   padding-block-end: var(--space-xs);
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
 .viewport.artist {
