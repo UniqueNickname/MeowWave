@@ -50,4 +50,34 @@ describe('refreshed workspace', () => {
     mount.querySelector<HTMLButtonElement>(download)!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: track.id }))
   })
+  it('advances to the next queue item when playback ends and allows manual skip', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const second = { ...recording, recording: { ...recording.recording, id: 'second-recording', title: 'Second track' } }
+    let current = recording.recording
+    let ended = false
+    const audio = () => ({ title: current.title, state: ended ? 'ended' : 'playing', position_ms: 0, duration_ms: current.duration_ms, can_seek: true, volume: 0.6 })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording, second], next_cursor: null }
+      if (command === 'audio_open_catalog_source') {
+        current = (args as { recordingId: string }).recordingId === second.recording.id ? second.recording : recording.recording
+        ended = false
+        return audio()
+      }
+      if (command === 'audio_control') return audio()
+      return fallback(command, args)
+    })
+    await signIn()
+    for (const title of [recording.recording.title, second.recording.title]) {
+      const add = `main [aria-label="Add ${title} to queue"]`
+      await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+      mount.querySelector<HTMLButtonElement>(add)!.click()
+    }
+    const next = '#local-player [aria-label="Next track"]'
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(next)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(recording.recording.title))
+    ended = true
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }), { timeout: 2000 })
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title))
+  })
 })
