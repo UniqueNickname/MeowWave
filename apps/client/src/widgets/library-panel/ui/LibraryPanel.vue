@@ -2,8 +2,8 @@
 import type { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Playlist } from '../../../shared/platform'
-import { Disc3, Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Plus } from '@lucide/vue'
-import { nextTick, ref } from 'vue'
+import { Disc3, Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Plus, Search } from '@lucide/vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField } from '../../../shared/ui'
 
@@ -18,10 +18,15 @@ const compact = defineModel<boolean>({ required: true })
 const selected = ref<Category | 'all'>('all')
 const content = ref<HTMLElement>()
 const title = ref('')
+const search = ref('')
 const formOpen = ref(false)
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed } =
   props.playlists
+const visiblePlaylists = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase()
+  return query ? items.value.filter(item => item.title.toLocaleLowerCase().includes(query)) : items.value
+})
 
 async function openCategory(category: Category) {
   if (category === 'albums' && props.active) emit('openSavedAlbums')
@@ -101,6 +106,12 @@ async function submitPlaylist() {
             {{ t(category.title) }}
           </UiButton>
         </div>
+        <UiField
+          v-if="active && selected !== 'albums'" id="library-search" v-model="search" type="search"
+          :label="t('librarySearchPlaylists')" :max-length="200" inline-label
+        >
+          <template #icon><Search :size="16" /></template>
+        </UiField>
         <template v-for="category in categories" :key="category.id">
           <section v-if="selected === 'all' || selected === category.id" :aria-labelledby="`library-${ category.id}`">
             <h3 :id="`library-${ category.id}`" tabindex="-1">
@@ -135,17 +146,20 @@ async function submitPlaylist() {
                   {{ t('playlistReload') }}
                 </UiButton>
               </template>
-              <ul v-if="items.length">
-                <li v-for="playlist in items" :id="`playlist-${ playlist.id}`" :key="playlist.id">
+              <ul v-if="visiblePlaylists.length">
+                <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
                   <UiButton :class="$style['playlist-link']" variant="ghost" @click="emit('openPlaylist', playlist)">
-                    <span>{{ playlist.title }}</span>
-                    <small v-if="playlist.creation_status">{{ t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') }}</small>
-                    <small v-else>{{ t('playlistItemCount', { count: playlist.item_count }) }}</small>
+                    <span :class="$style['playlist-artwork']" aria-hidden="true"><ListMusic :size="18" /></span>
+                    <span :class="$style['playlist-info']">
+                      <span>{{ playlist.title }}</span>
+                      <small v-if="playlist.creation_status">{{ t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') }}</small>
+                      <small v-else>{{ t('playlistItemCount', { count: playlist.item_count }) }}</small>
+                    </span>
                   </UiButton>
                 </li>
               </ul>
               <p v-else-if="!loading && !loadFailed">
-                {{ t(category.empty) }}
+                {{ t(search.trim() && items.length ? 'libraryNoMatchingPlaylists' : category.empty) }}
               </p>
               <p v-if="loading" role="status">
                 {{ t('playlistLoading') }}
@@ -313,23 +327,41 @@ async function submitPlaylist() {
 }
 
 :where(.library) li {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
   border-radius: var(--radius-control);
 }
 
-:where(.library) li:nth-child(odd) {
+.playlist-link {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-xs);
+  text-align: start;
+  color: var(--library-ink, var(--color-text-primary));
+}
+
+.playlist-artwork {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.5rem;
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
   background: var(--library-field, var(--color-field));
 }
 
-.playlist-link {
+.playlist-info {
   display: grid;
-  justify-items: start;
-  text-align: start;
-  padding: 0;
-  color: var(--library-ink, var(--color-text-primary));
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.playlist-info span, .playlist-info small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :where(.library) small {

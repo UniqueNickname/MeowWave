@@ -27,8 +27,10 @@ watch(() => props.artwork, () => { failed.value = false })
     >
       <span :class="$style.artwork" aria-hidden="true">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
-        <UserRound v-else-if="shape === 'circle'" :size="40" />
-        <Disc3 v-else :size="40" />
+        <slot v-else name="fallback">
+          <UserRound v-if="shape === 'circle'" :size="40" />
+          <Disc3 v-else :size="40" />
+        </slot>
       </span>
       <strong :title="title">{{ title }}</strong>
       <span v-if="subtitle" :class="$style.subtitle" :title="subtitle">{{ subtitle }}</span>

@@ -17,6 +17,7 @@ import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
 import CatalogResults from './CatalogResults.vue'
+import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()
@@ -276,6 +277,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             {{ t(addError) }}
           </p>
         </form>
+        <HomePlaylistShelf
+          v-if="view.kind === 'recent'" :playlists="playlists.items.value"
+          @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
+        />
         <CatalogResults
           :view="view"
           :items="items"

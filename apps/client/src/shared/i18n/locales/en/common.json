@@ -97,6 +97,8 @@
   "libraryCollapse": "Collapse your library",
   "libraryCategories": "Library categories",
   "libraryAll": "All",
+  "librarySearchPlaylists": "Search loaded playlists",
+  "libraryNoMatchingPlaylists": "No loaded playlists match the search.",
   "libraryPlaylists": "Playlists",
   "libraryAlbums": "Liked albums",
   "libraryLikedTracks": "Liked tracks",

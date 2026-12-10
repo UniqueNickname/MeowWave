@@ -97,6 +97,8 @@
   "libraryCollapse": "Свернуть медиатеку",
   "libraryCategories": "Разделы медиатеки",
   "libraryAll": "Все",
+  "librarySearchPlaylists": "Поиск по загруженным плейлистам",
+  "libraryNoMatchingPlaylists": "Нет подходящих загруженных плейлистов.",
   "libraryPlaylists": "Плейлисты",
   "libraryAlbums": "Понравившиеся альбомы",
   "libraryLikedTracks": "Понравившиеся треки",
