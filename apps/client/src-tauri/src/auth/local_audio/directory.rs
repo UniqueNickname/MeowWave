@@ -180,7 +180,10 @@ mod tests {
         let profile = dir.path().join(&first).join("sync.sqlite");
         let other = dir.path().join(second).join("sync.sqlite");
         let target = managed_path(&profile, Some(dir.path()), false).unwrap();
-        assert_ne!(target, managed_path(&other, Some(dir.path()), false).unwrap());
+        assert_ne!(
+            target,
+            managed_path(&other, Some(dir.path()), false).unwrap()
+        );
         assert_eq!(target, dir.path().join(first));
         assert!(empty_directory(&target));
         fs::create_dir_all(&target).unwrap();

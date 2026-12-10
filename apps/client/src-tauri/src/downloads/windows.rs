@@ -365,7 +365,9 @@ pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> 
 }
 
 fn expected_duration(catalog: Option<u64>, observed: Option<u64>) -> Option<u64> {
-    catalog.or(observed).filter(|value| (1..=1_200_000).contains(value))
+    catalog
+        .or(observed)
+        .filter(|value| (1..=1_200_000).contains(value))
 }
 
 fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
@@ -401,7 +403,10 @@ mod tests {
     #[test]
     fn exact_source_duration_fills_missing_catalog_duration_only() {
         assert_eq!(expected_duration(None, Some(180_000)), Some(180_000));
-        assert_eq!(expected_duration(Some(200_000), Some(180_000)), Some(200_000));
+        assert_eq!(
+            expected_duration(Some(200_000), Some(180_000)),
+            Some(200_000)
+        );
         assert_eq!(expected_duration(None, None), None);
         assert_eq!(expected_duration(None, Some(0)), None);
     }
