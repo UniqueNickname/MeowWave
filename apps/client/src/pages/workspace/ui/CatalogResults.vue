@@ -177,7 +177,7 @@ const filters = [
     <DiscoveryResults
       v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)"
-      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :play-source="playDiscovery"
+      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :play-source="playDiscovery" :hide-tracks="rawSearch"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')"
     />
     <p v-if="discoveryLoading" role="status" :class="$style.feedback">
@@ -191,6 +191,9 @@ const filters = [
     </UiButton>
     <UiButton v-if="externalQuery && !fallback && !rawSearch && view.kind === 'search' && (!view.filter || view.filter === 'recording')" id="search-audio-files" variant="ghost" @click="rawSearch = true">
       {{ t('discoverySearchFiles') }}
+    </UiButton>
+    <UiButton v-if="rawSearch && !fallback" variant="ghost" @click="rawSearch = false">
+      {{ t('catalogResults') }}
     </UiButton>
     <div v-if="loading && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
       <UiSkeleton v-for="index in 5" :key="index" />

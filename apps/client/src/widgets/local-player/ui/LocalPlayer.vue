@@ -96,7 +96,7 @@ async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: 
     if (request === generation && next) {
       snapshot.value = next
       opened?.(next)
-      return Boolean(next.title && !next.error)
+      return Boolean(next.title && !next.error && next.state !== 'error')
     }
     return false
   } catch (reason) {
@@ -107,6 +107,7 @@ async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: 
       if (request === generation && current) {
         snapshot.value = current
         openedTrack()
+        return Boolean(current.title && !current.error && current.state !== 'error')
       }
     }
     return false

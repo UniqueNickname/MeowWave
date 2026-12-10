@@ -1,4 +1,4 @@
-import type { DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
 
 const cyrillicYo = /ё/g
 const punctuation = /[^\p{L}\p{N}]+/gu
@@ -49,4 +49,14 @@ export function matchesDiscoveryTrack(target: DiscoveryTrack, candidate: Externa
   return Boolean(match.artist === normalize(target.artist.name)
     && match.title === normalize(target.title)
     && match.duration && Math.abs(match.duration - target.duration_ms) <= 5000)
+}
+
+export function matchesLocalRecording(target: DiscoveryTrack, recording: CatalogTrack) {
+  // Do not collapse versions that are explicitly marked in the local catalog
+  // but have no corresponding version in the external title.
+  if (!['original', 'unknown'].includes(recording.version_kind)
+    && !normalize(target.title).split(' ').includes(normalize(recording.version_kind))) return false
+  return Boolean(recording.duration_ms && Math.abs(recording.duration_ms - target.duration_ms) <= 5000
+    && normalize(recording.title) === normalize(target.title)
+    && recording.artists.some(artist => normalize(artist.name) === normalize(target.artist.name)))
 }

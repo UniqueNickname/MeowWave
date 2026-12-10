@@ -6,7 +6,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { requestExternalAction } from '../../../shared/platform'
 import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackRow } from '../../../shared/ui'
-import { matchesDiscoveryTrack } from '../model/recordingIdentity'
+import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
 
@@ -19,6 +19,7 @@ const props = defineProps<{
   audioBusy: boolean
   sourcePlayback: boolean
   loading: boolean
+  hideTracks?: boolean
   playSource: (track: ExternalTrack) => Promise<boolean>
 }>()
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: [] }>()
@@ -37,11 +38,9 @@ watch([() => props.revision, () => props.destination?.id], () => {
 onScopeDispose(() => { generation++ })
 
 const tracks = computed(() => {
-  if (props.filter && props.filter !== 'recording') return []
+  if (props.hideTracks || (props.filter && props.filter !== 'recording')) return []
   if (props.destination?.scope === 'release') return props.result.tracks
-  return props.result.tracks.filter(track => !props.localTracks.some(local => local.artists.some(artist => matchesDiscoveryTrack(track, {
-    provider: 'hitmoz', external_id: '', title: local.title, channel: artist.name, duration_ms: local.duration_ms ?? null,
-  }))))
+  return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
 
 function duration(ms: number) {
@@ -123,10 +122,10 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
           <span v-else role="alert">{{ t('discoveryNoAudio') }}</span>
         </template>
       </UiTrackRow>
-      <UiButton v-if="result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
-        {{ t('catalogMore') }}
-      </UiButton>
     </template>
+    <UiButton v-if="!hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
+      {{ t('catalogMore') }}
+    </UiButton>
     <p v-if="result.partial" role="status">
       {{ t('discoveryPartial') }}
     </p>

@@ -44,7 +44,6 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     error.value = undefined
     try {
       const currentView = view.value
-      if (currentView.kind === 'discovery') return
       const currentCursor = cursor.value
       const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
         if (request !== generation || (currentView.kind !== 'liked' && currentView.kind !== 'saved_albums') || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
