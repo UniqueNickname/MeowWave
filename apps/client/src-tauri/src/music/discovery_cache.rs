@@ -1,0 +1,153 @@
+use std::{
+    collections::VecDeque,
+    time::{Duration, Instant},
+};
+
+use crate::auth::catalog::external::ProfileScope;
+
+use super::{ExternalTrack, MusicProvider, MusicSearchProvider};
+
+const SEARCH_TTL: Duration = Duration::from_secs(30);
+const AUDIO_TTL: Duration = Duration::from_secs(60);
+const SEARCH_LIMIT: usize = 32;
+const AUDIO_LIMIT: usize = 256;
+
+struct Entry<K, V> {
+    key: K,
+    value: V,
+    expires: Instant,
+}
+
+struct Cache<K, V> {
+    entries: VecDeque<Entry<K, V>>,
+}
+
+impl<K, V> Default for Cache<K, V> {
+    fn default() -> Self {
+        Self {
+            entries: VecDeque::new(),
+        }
+    }
+}
+
+impl<K: PartialEq, V: Clone> Cache<K, V> {
+    fn get(&mut self, key: &K, now: Instant) -> Option<V> {
+        self.entries.retain(|entry| entry.expires > now);
+        let index = self.entries.iter().position(|entry| &entry.key == key)?;
+        let entry = self.entries.remove(index)?;
+        let value = entry.value.clone();
+        self.entries.push_back(entry);
+        Some(value)
+    }
+
+    fn put(&mut self, key: K, value: V, now: Instant, ttl: Duration, limit: usize) {
+        self.entries
+            .retain(|entry| entry.expires > now && entry.key != key);
+        while self.entries.len() >= limit {
+            self.entries.pop_front();
+        }
+        self.entries.push_back(Entry {
+            key,
+            value,
+            expires: now + ttl,
+        });
+    }
+}
+
+#[derive(Default)]
+pub(super) struct DiscoveryCache {
+    searches: Cache<(ProfileScope, MusicSearchProvider, String), Vec<ExternalTrack>>,
+    available: Cache<(ProfileScope, MusicProvider, String), ()>,
+}
+
+impl DiscoveryCache {
+    pub(super) fn search(
+        &mut self,
+        scope: &ProfileScope,
+        provider: MusicSearchProvider,
+        query: &str,
+    ) -> Option<Vec<ExternalTrack>> {
+        self.searches.get(
+            &(scope.clone(), provider, query.to_owned()),
+            Instant::now(),
+        )
+    }
+
+    pub(super) fn remember_search(
+        &mut self,
+        scope: ProfileScope,
+        provider: MusicSearchProvider,
+        query: String,
+        tracks: Vec<ExternalTrack>,
+    ) {
+        self.searches.put(
+            (scope, provider, query),
+            tracks,
+            Instant::now(),
+            SEARCH_TTL,
+            SEARCH_LIMIT,
+        );
+    }
+
+    pub(super) fn available(
+        &mut self,
+        scope: &ProfileScope,
+        provider: MusicProvider,
+        id: &str,
+    ) -> bool {
+        self.available
+            .get(&(scope.clone(), provider, id.to_owned()), Instant::now())
+            .is_some()
+    }
+
+    pub(super) fn remember_available(
+        &mut self,
+        scope: ProfileScope,
+        provider: MusicProvider,
+        id: String,
+    ) {
+        self.available.put(
+            (scope, provider, id),
+            (),
+            Instant::now(),
+            AUDIO_TTL,
+            AUDIO_LIMIT,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expires_entries_and_bounds_cache_without_extending_ttl_on_read() {
+        let start = Instant::now();
+        let ttl = Duration::from_secs(10);
+        let mut cache = Cache::default();
+        cache.put("a", 1, start, ttl, 2);
+        cache.put("b", 2, start, ttl, 2);
+        assert_eq!(cache.get(&"a", start + Duration::from_secs(5)), Some(1));
+        cache.put("c", 3, start + Duration::from_secs(5), ttl, 2);
+        assert_eq!(cache.get(&"b", start + Duration::from_secs(5)), None);
+        assert_eq!(cache.get(&"a", start + ttl), None);
+        assert_eq!(cache.get(&"c", start + ttl), Some(3));
+    }
+
+    #[test]
+    fn never_shares_a_cached_result_between_profiles_or_providers() {
+        let mut cache = DiscoveryCache::default();
+        let first = ProfileScope {
+            path: "first".into(),
+            device: uuid::Uuid::nil(),
+        };
+        let second = ProfileScope {
+            path: "second".into(),
+            device: uuid::Uuid::nil(),
+        };
+        cache.remember_available(first.clone(), MusicProvider::Hitmoz, "123".into());
+        assert!(cache.available(&first, MusicProvider::Hitmoz, "123"));
+        assert!(!cache.available(&second, MusicProvider::Hitmoz, "123"));
+        assert!(!cache.available(&first, MusicProvider::HitmosFm, "123"));
+    }
+}
