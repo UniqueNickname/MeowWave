@@ -2599,6 +2599,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chacha20poly1305",
+ "dotenvy",
  "ed25519-dalek",
  "fs2",
  "getrandom 0.4.3",
