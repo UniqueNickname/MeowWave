@@ -10,6 +10,17 @@ use super::{ExternalTrack, MusicError, MusicProvider};
 
 mod parse;
 
+// Called from a blocking worker, independently of Tauri.
+fn block_on<T>(
+    future: impl std::future::Future<Output = Result<T, MusicError>>,
+) -> Result<T, MusicError> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| MusicError::ProviderUnavailable)?
+        .block_on(future)
+}
+
 const PAGE_LIMIT: usize = 2 * 1024 * 1024;
 static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -175,7 +186,7 @@ pub(super) fn search(
     provider: MusicProvider,
     query: &str,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
-    tauri::async_runtime::block_on(async {
+    block_on(async {
         let url = search_url(provider, query)?;
         let html = page(url).await?;
         let candidates = parse::candidates(provider, &html)?;
@@ -252,7 +263,7 @@ fn audio_type(response: &Response) -> bool {
 }
 
 pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError> {
-    tauri::async_runtime::block_on(async {
+    block_on(async {
         let url = resolve(provider, id, "").await?;
         if !media_host(&url) {
             return Err(MusicError::ProviderFailed);
@@ -302,7 +313,6 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
     })
 }
 
-#[cfg(windows)]
 pub(super) fn prepare(
     provider: MusicProvider,
     id: &str,
@@ -313,7 +323,7 @@ pub(super) fn prepare(
     use std::io::Write;
 
     const LIMIT: u64 = 40 * 1024 * 1024;
-    tauri::async_runtime::block_on(async {
+    block_on(async {
         if !progress(0) {
             return Err(MusicError::ProviderFailed);
         }

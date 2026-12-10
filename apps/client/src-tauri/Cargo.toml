@@ -12,6 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+meowwave-native-music = { path = "../../../packages/native-music" }
 base64 = "0.22"
 ed25519-dalek = "3"
 icu_casemap = "2"
@@ -38,7 +39,7 @@ tauri-plugin-single-instance = "2"
 time = { version = "0.3", features = ["formatting"] }
 tokio = { version = "1", features = ["time"] }
 windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Storage_FileSystem"] }
-windows = { version = "0.62", features = ["Foundation", "Media_Core", "Media_Playback", "Storage_Streams", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs"] }
+windows = { version = "0.62", features = ["Foundation", "Media_Core", "Media_Playback", "Storage_Streams", "Storage_FileProperties", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

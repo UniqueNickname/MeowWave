@@ -111,6 +111,7 @@ struct SourcePage {
 pub(crate) struct ResolvedSource {
     pub(crate) recording: Uuid,
     pub(crate) title: String,
+    pub(crate) artist: Option<String>,
     pub(crate) duration_ms: Option<u64>,
     pub(crate) source: SourceInput,
     pub(crate) scope: ProfileScope,
@@ -153,6 +154,7 @@ pub(crate) async fn resolve_sources(
             Some(ResolvedSource {
                 recording: track.id,
                 title: track.title.clone(),
+                artist: track.artists.first().map(|artist| artist.name.clone()),
                 duration_ms: track.duration_ms,
                 source: SourceInput {
                     provider,

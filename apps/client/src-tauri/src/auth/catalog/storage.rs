@@ -35,6 +35,7 @@ pub(crate) struct SharedAudio {
     pub(crate) audio: PreparedAudio,
     pub(crate) recording: Uuid,
     pub(crate) title: String,
+    pub(crate) artist: Option<String>,
     pub(crate) duration_ms: i64,
     pub(crate) scope: ProfileScope,
 }
@@ -191,6 +192,7 @@ pub(crate) async fn fetch(
         audio,
         recording: track.id,
         title: track.title,
+        artist: track.artists.first().map(|artist| artist.name.clone()),
         duration_ms,
         scope,
     }))

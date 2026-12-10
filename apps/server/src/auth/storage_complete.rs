@@ -41,7 +41,10 @@ struct Target {
     recording_id: Option<String>,
     release_id: Option<String>,
     kind: String,
+    title: Option<String>,
     duration_ms: Option<i64>,
+    release_mbid: Option<String>,
+    release_group_mbid: Option<String>,
 }
 
 async fn target(
@@ -51,7 +54,12 @@ async fn target(
     now: i64,
 ) -> Result<Target, AuthFailure> {
     sqlx::query_as(
-        "SELECT j.recording_id, j.release_id, j.kind, r.duration_ms
+        "SELECT j.recording_id, j.release_id, j.kind, r.title, r.duration_ms,
+                (SELECT external_id FROM catalog_external_ids
+                 WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
+                (SELECT e.external_id FROM catalog_external_ids e JOIN releases rel
+                   ON rel.group_id = e.release_group_id
+                 WHERE rel.id = j.release_id AND e.provider = 'musicbrainz') AS release_group_mbid
          FROM storage_jobs j
          LEFT JOIN recordings r ON r.id = j.recording_id
          JOIN storage_nodes n ON n.id = j.node_id
@@ -82,6 +90,7 @@ struct Source {
     id: String,
     provider: String,
     external_key: String,
+    observed_duration_ms: Option<i64>,
 }
 
 async fn describe(
@@ -97,8 +106,13 @@ async fn describe(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let target = target(&mut tx, &lease, &node, now).await?;
     let sources: Vec<Source> = sqlx::query_as(
-        "SELECT id, provider, external_key FROM recording_sources
-         WHERE recording_id = ? ORDER BY id LIMIT 32",
+        "WITH RECURSIVE linked(id) AS (
+             SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
+         )
+         SELECT s.id, s.provider, s.external_key, o.duration_ms AS observed_duration_ms
+         FROM recording_sources s JOIN linked ON linked.id = s.recording_id
+         LEFT JOIN storage_source_observations o ON o.source_id = s.id
+         ORDER BY o.observed_at IS NULL, o.observed_at DESC, s.id LIMIT 32",
     )
     .bind(&target.recording_id)
     .fetch_all(&mut *tx)
@@ -111,6 +125,9 @@ async fn describe(
             "recording_id": target.recording_id,
             "release_id": target.release_id,
             "duration_ms": target.duration_ms,
+            "title": target.title,
+            "release_mbid": target.release_mbid,
+            "release_group_mbid": target.release_group_mbid,
             "sources": sources,
         })),
     ))
@@ -205,21 +222,26 @@ async fn save_asset(
                 .recording_id
                 .as_ref()
                 .ok_or(AuthFailure::Validation)?;
-            if !matches!(target.kind.as_str(), "resolve" | "audio")
-                || !target
-                    .duration_ms
-                    .is_some_and(|expected| expected.abs_diff(*duration_ms) <= 5000)
-            {
+            if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
-            let source_exists: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM recording_sources WHERE id = ? AND recording_id = ?)",
+            let source: Option<(Option<i64>,)> = sqlx::query_as(
+                "WITH RECURSIVE linked(id) AS (
+                     SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
+                 )
+                 SELECT o.duration_ms FROM recording_sources s JOIN linked ON linked.id = s.recording_id
+                 LEFT JOIN storage_source_observations o ON o.source_id = s.id
+                 WHERE s.id = ?2",
             )
-            .bind(source_id)
             .bind(recording)
-            .fetch_one(&mut **tx)
+            .bind(source_id)
+            .fetch_optional(&mut **tx)
             .await?;
-            if !source_exists {
+            if !source.is_some_and(|(observed,)| {
+                target.duration_ms.or(observed).is_some_and(|expected| {
+                    (1..=1_205_000).contains(&expected) && expected.abs_diff(*duration_ms) <= 5000
+                })
+            }) {
                 return Err(AuthFailure::Validation);
             }
             let id: String = sqlx::query_scalar(

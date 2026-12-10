@@ -2572,6 +2572,7 @@ dependencies = [
  "ed25519-dalek",
  "icu_casemap",
  "icu_normalizer",
+ "meowwave-native-music",
  "meowwave-server",
  "reqwest",
  "serde",
@@ -2589,6 +2590,17 @@ dependencies = [
  "windows",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "meowwave-native-music"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

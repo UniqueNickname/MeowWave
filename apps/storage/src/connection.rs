@@ -146,9 +146,46 @@ impl Storage {
         Ok(credentials)
     }
 
+    pub(super) async fn heartbeat(
+        &self,
+        client: &Client,
+        credentials: &Credentials,
+    ) -> Result<Option<Policy>> {
+        let endpoint = server_origin(&credentials.server)?.join("/v1/storage/heartbeat")?;
+        let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
+        let free = fs2::available_space(&self.root).map_err(|_| "disk query failed")?;
+        let response = client
+            .post(endpoint)
+            .bearer_auth(&credentials.credential)
+            .json(&json!({
+                "generation": credentials.generation,
+                "disk_total_bytes": total,
+                "disk_free_bytes": free.min(total),
+            }))
+            .send()
+            .await
+            .map_err(|_| "Server heartbeat failed")?;
+        if matches!(
+            response.status(),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+        ) {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err("Server heartbeat unavailable".into());
+        }
+        let policy: Policy = decode(response).await?;
+        if policy.revision <= 0
+            || policy.disk_budget_bytes == 0
+            || !(1..=16).contains(&policy.max_concurrent_jobs)
+        {
+            return Err("invalid Storage policy".into());
+        }
+        Ok(Some(policy))
+    }
+
     pub async fn run_heartbeat(&self) -> Result<()> {
         let credentials = self.read_credentials()?;
-        let endpoint = server_origin(&credentials.server)?.join("/v1/storage/heartbeat")?;
         let client = client()?;
         let mut delay = Duration::from_secs(1);
         let mut online = false;
@@ -157,38 +194,7 @@ impl Storage {
         let mut inventory = super::inventory::Inventory::default();
         let mut deletion = super::deletion::Deletion::default();
         loop {
-            let heartbeat = async {
-                let total = fs2::total_space(&self.root).map_err(|_| "disk query failed")?;
-                let free = fs2::available_space(&self.root).map_err(|_| "disk query failed")?;
-                let response = client
-                    .post(endpoint.clone())
-                    .bearer_auth(&credentials.credential)
-                    .json(&json!({
-                        "generation": credentials.generation,
-                        "disk_total_bytes": total,
-                        "disk_free_bytes": free.min(total),
-                    }))
-                    .send()
-                    .await
-                    .map_err(|_| "Server heartbeat failed")?;
-                if matches!(
-                    response.status(),
-                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
-                ) {
-                    return Ok(None);
-                }
-                if !response.status().is_success() {
-                    return Err("Server heartbeat unavailable".into());
-                }
-                let policy: Policy = decode(response).await?;
-                if policy.revision <= 0
-                    || policy.disk_budget_bytes == 0
-                    || !(1..=16).contains(&policy.max_concurrent_jobs)
-                {
-                    return Err("invalid Storage policy".into());
-                }
-                Ok::<Option<Policy>, Box<dyn std::error::Error>>(Some(policy))
-            };
+            let heartbeat = self.heartbeat(&client, &credentials);
             let result = tokio::select! {
                 result = heartbeat => result,
                 signal = tokio::signal::ctrl_c() => {

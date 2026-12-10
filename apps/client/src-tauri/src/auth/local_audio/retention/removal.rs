@@ -7,6 +7,7 @@ pub(crate) async fn remove_managed(
     loaded_path: Option<&[u16]>,
 ) -> Result<(), AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
+    let directory = profile.managed_directory()?;
     let (asset, path) = profile
         .verified_managed(recording)
         .await?
@@ -36,8 +37,8 @@ pub(crate) async fn remove_managed(
     {
         return Err(AudioError::DownloadDeleteProtected);
     }
-    let retired = quarantine::retire(&path, id)
-        .ok_or(AudioError::AudioLinkStorageUnavailable)?;
+    let retired =
+        quarantine::retire(&directory, &path, id).ok_or(AudioError::AudioLinkStorageUnavailable)?;
     let result = async {
         let deleted = sqlx::query(
             "DELETE FROM managed_audio WHERE recording_id=? AND asset_id=?",
@@ -82,7 +83,7 @@ pub(crate) async fn remove_managed(
     }
     .await;
     if result.is_err() {
-        quarantine::restore_if_needed(&path, id);
+        quarantine::restore_if_needed(&directory, &path, id);
         return result;
     }
     // A failed unlink is recovered by the existing quarantine sweeper.

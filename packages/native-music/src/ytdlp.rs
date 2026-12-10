@@ -266,7 +266,6 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
     }
 }
 
-#[cfg(windows)]
 pub(super) fn prepare(
     provider: MusicProvider,
     id: &str,
@@ -312,7 +311,6 @@ pub(super) fn prepare(
     Ok(super::PreparedAudio { path, directory })
 }
 
-#[cfg(windows)]
 fn downloaded_path(
     directory: &std::path::Path,
     limit: u64,
@@ -339,7 +337,6 @@ fn downloaded_path(
 mod tests {
     use super::*;
 
-    #[cfg(windows)]
     #[test]
     fn accepts_one_complete_supported_audio_file_only() {
         let directory = tempfile::tempdir().unwrap();
