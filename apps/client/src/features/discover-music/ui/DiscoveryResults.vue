@@ -6,6 +6,7 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { discoverCatalog, requestExternalAction } from '../../../shared/platform'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { TrackDownloadButton } from '../../manage-downloads'
@@ -249,14 +250,15 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
             @play="play(index)"
           >
-            <template v-if="sourcePlayback" #actions>
-              <UiIconButton compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
+            <template #actions>
+              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
                 <Heart :size="18" aria-hidden="true" />
               </UiIconButton>
               <TrackDownloadButton
-                compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
+                v-if="sourcePlayback" compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
                 :disabled="Boolean(busy) || audioBusy || downloadBusy" @download="download(track)"
               />
+              <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />
             </template>
           </UiTrackRow>
         </li>

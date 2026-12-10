@@ -7,10 +7,11 @@ import { Heart, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
-import { notify, UiButton, UiCollectionActions, UiDropdownMenu, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -144,18 +145,6 @@ function play(index: number) {
   emit('playContext', (props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => ({ kind: 'catalog', recording: item.recording })), index)
 }
 
-function actionsFor(track: CatalogTrack) {
-  return [
-    ...(props.canAddToPlaylist ? [{ id: 'playlist', label: t('playlistAddTrack', { title: track.title }) }] : []),
-    { id: 'queue', label: t('queueAddTrack', { title: track.title }) },
-  ]
-}
-
-function selectTrackAction(id: string, track: CatalogTrack) {
-  if (id === 'playlist') emit('addToPlaylist', track)
-  else if (id === 'queue') emit('enqueue', track)
-}
-
 const filters = [
   { value: undefined, label: 'catalogAll' },
   { value: 'recording', label: 'catalogRecordings' },
@@ -237,10 +226,7 @@ const filters = [
               :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
               @download="$emit('download', item.recording)"
             />
-            <UiDropdownMenu
-              :label="t('trackActions', { title: item.recording.title })" :actions="actionsFor(item.recording)"
-              @select="id => selectTrackAction(id, item.recording)"
-            />
+            <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, view.kind === 'release' ? view : undefined)" />
           </template>
           <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
             <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>

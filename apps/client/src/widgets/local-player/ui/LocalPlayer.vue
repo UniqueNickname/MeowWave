@@ -6,7 +6,7 @@ import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { playbackTrackKey, usePlaybackContext } from '../../../entities/playback-queue'
+import { playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
@@ -49,6 +49,19 @@ const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
+const openTrackMenu = useTrackMenu()
+const currentMenuTarget = computed(() => {
+  const title = snapshot.value?.title
+  if (!title) return undefined
+  const track = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog' as const, recording: currentRecording.value } : undefined)
+  return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: activeArtist.value }
+    : { title, recordingId: actions.id.value, artistText: activeArtist.value }
+})
+const artistLabel = computed(() => currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'
+  ? currentRecording.value.artists.map(artist => artist.name).join(', ') : activeArtist.value)
+function enqueueTrack(track: PlaybackTrack, next: boolean) {
+  playback.enqueue(track, next)
+}
 const currentLike = computed(() => currentRecording.value ? props.likeState(currentRecording.value) : undefined)
 const canLike = computed(() => Boolean(currentLike.value || actions.source.value))
 const canDownload = computed(() => Boolean(actions.id.value || actions.source.value))
@@ -341,7 +354,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, downloadCollection, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, downloadCollection, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -394,7 +407,8 @@ onUnmounted(() => {
         </span>
         <div :class="$style.track">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
-          <span v-if="activeArtist" :title="activeArtist">{{ activeArtist }}</span>
+          <button v-if="artistLabel && currentMenuTarget && openTrackMenu" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
+          <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
         </div>
         <UiIconButton
           v-if="snapshot?.title && canLike" id="player-like" compact :label="t('trackLike', { title: snapshot.title })"
@@ -403,6 +417,7 @@ onUnmounted(() => {
         >
           <Heart :size="18" aria-hidden="true" />
         </UiIconButton>
+        <TrackMenuButton v-if="currentMenuTarget" :target="currentMenuTarget" />
       </template>
       <template #transport>
         <PlayerTransport

@@ -32,7 +32,7 @@
   min-inline-size: 0;
 }
 
-.track strong, .track span {
+.track strong, .track span, .artist {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -46,10 +46,25 @@
   fill: currentcolor;
 }
 
-.track span, .time {
+.track span, .artist, .time {
   @include type.text-style(secondary);
 
   color: var(--color-text-secondary);
+}
+
+.artist {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.artist:hover, .artist:focus-visible {
+  color: var(--color-text-primary);
+  text-decoration: underline;
 }
 
 .time {

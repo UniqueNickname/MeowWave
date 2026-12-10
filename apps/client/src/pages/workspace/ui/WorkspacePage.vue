@@ -16,10 +16,12 @@ import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
+import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
@@ -155,6 +157,16 @@ function enqueue(track: CatalogTrack) {
   queueTab.value = 'queue'
 }
 
+const trackMenu = useWorkspaceTrackMenu({
+  openCatalog, pickPlaylist,
+  enqueue: (track, next) => {
+    if (player.value && (player.value.contextItems.length || track.kind !== 'catalog' || player.value.activeQueueId)) player.value.enqueueTrack(track, next)
+    else if (track.kind === 'catalog') queue.add(track.recording, next)
+    queueOpen.value = true
+    queueTab.value = 'queue'
+  },
+})
+
 function search() {
   const term = query.value.trim()
   if (!term) {
@@ -262,6 +274,23 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           {{ t('authAccount') }}
         </UiButton>
       </p>
+      <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
+        <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
+        <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
+          <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
+            {{ playlist.title }}
+          </option>
+        </select>
+        <UiButton type="submit" :disabled="adding || !targetPlaylist">
+          {{ t('playlistAdd') }}
+        </UiButton>
+        <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
+          {{ t('playlistCancel') }}
+        </UiButton>
+        <p v-if="addError" role="alert">
+          {{ t(addError) }}
+        </p>
+      </form>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision" :save-cover="savePlaylistCover"
@@ -273,23 +302,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
-          <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
-          <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
-            <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
-              {{ playlist.title }}
-            </option>
-          </select>
-          <UiButton type="submit" :disabled="adding || !targetPlaylist">
-            {{ t('playlistAdd') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
-            {{ t('playlistCancel') }}
-          </UiButton>
-          <p v-if="addError" role="alert">
-            {{ t(addError) }}
-          </p>
-        </form>
         <HomePlaylistShelf
           v-if="view.kind === 'recent'" :playlists="playlists.items.value"
           @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
@@ -330,6 +342,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>
+      <TrackActionDialog
+        v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
+        :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
+        :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
+        @queue="trackMenu.queue" @playlist="trackMenu.playlist"
+      />
     </main>
     <PlaybackPanel
       v-if="account.status === 'active'"
@@ -358,92 +376,4 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   </div>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/breakpoints' as screen;
-
-.workspace {
-  --library-width: clamp(12rem, 18vw, 19rem);
-
-  display: grid;
-  grid-template-columns: var(--library-width) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  block-size: 100vh;
-  block-size: 100dvh;
-  gap: var(--space-sm);
-  padding: var(--space-sm);
-}
-
-.workspace[data-library-layout='compact'] {
-  --library-width: 3.75rem;
-}
-
-.workspace.with-queue {
-  grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr);
-}
-
-.workspace.with-player {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.queue-fallback {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.main {
-  overflow: auto;
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-elevated);
-  background-image: var(--fill-canvas);
-  box-shadow: var(--panel-shadow);
-}
-
-.reauth-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-inline: var(--space-md);
-}
-
-.page-content {
-  inline-size: min(100%, 48rem);
-  padding: clamp(1rem, 3vw, 2rem);
-}
-
-.playlist-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-}
-
-.playlist-picker select {
-  min-inline-size: 0;
-  min-block-size: var(--control-size);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-}
-
-.playlist-picker p {
-  flex-basis: 100%;
-  color: var(--color-error);
-}
-
-@include screen.screen-max(tablet) {
-  .workspace, .workspace.with-queue, .workspace.with-player {
-    block-size: auto;
-    min-block-size: 100dvh;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(18rem, 1fr);
-  }
-
-}
-</style>
+<style module lang="scss" src="./WorkspacePage.module.scss" />

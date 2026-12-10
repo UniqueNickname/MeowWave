@@ -5,6 +5,7 @@ import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
@@ -41,12 +42,13 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
               >
-                <template v-if="localAudio" #actions>
+                <template #actions>
                   <TrackDownloadButton
-                    compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
+                    v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
                     :downloading="pendingIds?.has(item.track.recording.id)" :disabled="audioBusy || downloadBusy"
                     @download="$emit('download', item.track.recording)"
                   />
+                  <TrackMenuButton :target="trackMenuTarget(item.track)" />
                 </template>
               </CatalogRow>
               <UiTrackRow
@@ -55,7 +57,11 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
                 :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined" :album="item.track.kind === 'discovery' ? item.track.track.album?.title : undefined"
                 :position="index + 1" :playing="playing" :active="activeQueueId === item.id" :disabled="audioBusy"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playContext', item)"
-              />
+              >
+                <template #actions>
+                  <TrackMenuButton :target="trackMenuTarget(item.track)" />
+                </template>
+              </UiTrackRow>
             </li>
           </UiTrackList>
           <h3 v-if="items.length">{{ t('queueManual') }}</h3>
@@ -72,6 +78,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
                   :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
                   @download="$emit('download', item.recording)"
                 />
+                <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording })" />
                 <UiIconButton
                   v-if="localAudio" compact :disabled="audioBusy"
                   :label="t('audioOpenRecording', { title: item.recording.title })"

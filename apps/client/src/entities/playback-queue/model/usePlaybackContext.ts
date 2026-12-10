@@ -36,10 +36,20 @@ export function usePlaybackContext(manual: () => QueueItem[]) {
     return item
   }
 
+  function enqueue(track: PlaybackTrack, next: boolean) {
+    const active = sequence.currentId.value
+    const list = [...items.value]
+    const item = { id: `context:queued:${++serial}`, track }
+    const index = active ? list.findIndex(entry => entry.id === active) : -1
+    list.splice(next ? index + 1 : list.length, 0, item)
+    context.value = list
+    if (next) sequence.prioritize(item.id)
+  }
+
   function leave(id?: string) {
     context.value = []
     sequence.select(id)
   }
 
-  return { context, items, sequence, begin, leave }
+  return { context, items, sequence, begin, enqueue, leave }
 }

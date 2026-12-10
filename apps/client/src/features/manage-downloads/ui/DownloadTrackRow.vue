@@ -3,6 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { TrackMenuButton } from '../../../entities/playback-queue'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiTrackRow } from '../../../shared/ui'
 import TrackDownloadButton from './TrackDownloadButton.vue'
@@ -35,6 +36,7 @@ watch([() => props.item.recording_id, () => props.item.artwork_key], async ([id,
   >
     <template #actions>
       <TrackDownloadButton compact :title="item.title" downloaded :disabled="audioBusy || downloadBusy" @download="$emit('remove')" />
+      <TrackMenuButton :target="{ title: item.title, recordingId: item.recording_id, artistText: item.artist ?? undefined }" />
     </template>
   </UiTrackRow>
 </template>

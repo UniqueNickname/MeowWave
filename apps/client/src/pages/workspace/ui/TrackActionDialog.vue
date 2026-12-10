@@ -1,0 +1,262 @@
+<script setup lang="ts">
+import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
+import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, UserRound, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { resolveDiscoveryTrack } from '../../../features/discover-music'
+import { checkMusicSource, discoverCatalog } from '../../../shared/platform'
+import { readPlayerRecording } from '../../../shared/platform/catalog'
+import { requestExternalPlaylist } from '../../../shared/platform/music'
+import { notify, UiButton, UiIconButton } from '../../../shared/ui'
+
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[] }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const dialog = ref<HTMLDialogElement>()
+const resolved = ref<CatalogTrack>()
+const expanded = ref(props.mode === 'artists')
+const choosing = ref(false)
+const playlistId = ref('')
+const busy = ref(false)
+const track = computed<PlaybackTrack | undefined>(() => props.target.track ?? (resolved.value ? { kind: 'catalog', recording: resolved.value } : undefined))
+const artists = computed<TrackDestination[]>(() => {
+  const value = track.value
+  if (value?.kind === 'discovery') return [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
+  const recording = value?.kind === 'catalog' ? value.recording : resolved.value
+  return recording?.artists.map(artist => ({ kind: 'artist', id: artist.id, title: artist.name })) ?? []
+})
+const album = computed<TrackDestination | undefined>(() => {
+  if (props.target.album) return props.target.album
+  const value = track.value
+  if (value?.kind === 'discovery' && value.track.album) {
+    const item = value.track.album
+    return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }
+  }
+  const item = props.downloadItems.find(item => item.recording_id === (resolved.value?.id ?? props.target.recordingId))
+  if (item?.album && item.artwork_key && !item.artwork_key.startsWith('https://')) return { kind: 'release', id: item.artwork_key, title: item.album }
+  return undefined
+})
+const label = computed(() => t('trackActions', { title: props.target.title }))
+const heading = computed(() => [artists.value.map(artist => artist.title).join(', ') || props.target.artistText, props.target.title].filter(Boolean).join(' — '))
+const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+let disposed = false
+
+function close() {
+  if (!busy.value) emit('close')
+}
+function go(destination: TrackDestination) {
+  emit('open', destination)
+}
+function openArtists() {
+  if (artists.value.length === 1) go(artists.value[0]!)
+  else expanded.value = !expanded.value
+}
+async function openAlbum() {
+  if (album.value) {
+    go(album.value)
+    return
+  }
+  const value = track.value
+  if (value?.kind !== 'catalog') return
+  busy.value = true
+  try {
+    const recording = value.recording
+    const query = Array.from([...recording.artists.map(artist => artist.name), recording.title].join(' ')).slice(0, 200).join('')
+    const result = await discoverCatalog({ q: query, scope: 'recording' })
+    const norm = (text: string) => text.normalize('NFKC').toLowerCase().trim()
+    const matches = result.tracks.filter(item => item.album && norm(item.title) === norm(recording.title)
+      && recording.artists.some(artist => norm(artist.name) === norm(item.artist.name))
+      && recording.duration_ms && Math.abs(recording.duration_ms - item.duration_ms) <= 5000)
+    const unique = [...new Map(matches.map(item => [item.album!.id, item.album!])).values()]
+    if (!disposed && unique.length === 1) {
+      const item = unique[0]!
+      go({ kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork })
+    } else if (!disposed) notify.error(t('trackAlbumUnavailable'))
+  } catch {
+    if (!disposed) notify.error(t('trackAlbumUnavailable'))
+  } finally {
+    busy.value = false
+  }
+}
+function addToPlaylist() {
+  const value = track.value
+  if (value?.kind === 'catalog') emit('playlist', value.recording)
+  else if (resolved.value) emit('playlist', resolved.value)
+  else {
+    playlistId.value = props.playlists[0]?.id ?? ''
+    choosing.value = true
+  }
+}
+async function submitPlaylist() {
+  const value = track.value
+  if (!value || !playlistId.value || busy.value) return
+  busy.value = true
+  try {
+    let source: ExternalTrack | undefined
+    if (value.kind === 'external') source = value.track
+    else if (value.kind === 'discovery') {
+      await resolveDiscoveryTrack(value.track, async candidate => {
+        if (!await checkMusicSource(candidate)) return false
+        source = candidate
+        return true
+      }, () => !disposed)
+    }
+    if (!source) throw new Error('No matching source')
+    if (disposed) return
+    await requestExternalPlaylist(source, playlistId.value, crypto.randomUUID())
+    if (!disposed) emit('close')
+  } catch {
+    if (!disposed) notify.error(t('playlistAddError'))
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(async () => {
+  const value = props.target.track
+  if (props.target.recordingId || value?.kind === 'external') {
+    resolved.value = await readPlayerRecording(props.target.recordingId, value?.kind === 'external' ? value.track : undefined).catch(() => null) ?? undefined
+  }
+  if (disposed) return
+  if (props.mode === 'artists' && artists.value.length === 1) {
+    go(artists.value[0]!)
+    return
+  }
+  await nextTick()
+  if (disposed) return
+  if (dialog.value?.showModal) dialog.value.showModal()
+  else dialog.value?.setAttribute('open', '')
+})
+onUnmounted(() => {
+  disposed = true
+  dialog.value?.close?.()
+  previous?.focus()
+})
+</script>
+
+<template>
+  <dialog ref="dialog" :class="$style.dialog" :aria-label="label" @cancel.prevent="close">
+    <header :class="$style.header">
+      <strong :title="heading">{{ heading }}</strong>
+      <UiIconButton compact :label="t('close')" :disabled="busy" @click="close"><X :size="20" aria-hidden="true" /></UiIconButton>
+    </header>
+    <div v-if="choosing" :class="$style.picker">
+      <form @submit.prevent="submitPlaylist">
+        <label for="track-menu-playlist">{{ t('playlistAddTrack', { title: target.title }) }}</label>
+        <select id="track-menu-playlist" v-model="playlistId" :disabled="busy">
+          <option v-for="item in playlists" :key="item.id" :value="item.id">{{ item.title }}</option>
+        </select>
+        <UiButton type="submit" :disabled="busy || !playlistId">{{ t('playlistAdd') }}</UiButton>
+        <UiButton variant="ghost" :disabled="busy" @click="choosing = false">{{ t('playlistCancel') }}</UiButton>
+      </form>
+    </div>
+    <div v-else :class="$style.menu" role="menu" :aria-label="label">
+      <template v-if="mode === 'actions'">
+        <button v-if="track" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
+          <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}
+        </button>
+        <button v-if="track" type="button" role="menuitem" :aria-label="t('queueAddTrack', { title: target.title })" :disabled="busy" @click="$emit('queue', track, false)">
+          <ListEnd :size="20" aria-hidden="true" /> {{ t('trackAddQueue') }}
+        </button>
+        <button v-if="track && playlists.length && (track.kind !== 'catalog' || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
+          <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
+        </button>
+        <button v-if="album || track?.kind === 'catalog'" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
+          <Disc3 :size="20" aria-hidden="true" /> {{ t('trackGoAlbum') }}
+        </button>
+        <button v-if="artists.length" type="button" role="menuitem" :aria-expanded="artists.length > 1 ? expanded : undefined" :disabled="busy" @click="openArtists">
+          <UserRound :size="20" aria-hidden="true" /> {{ t(artists.length > 1 ? 'trackGoArtists' : 'trackGoArtist') }}
+          <component :is="expanded ? ChevronUp : ChevronDown" v-if="artists.length > 1" :class="$style.chevron" :size="16" aria-hidden="true" />
+        </button>
+      </template>
+      <template v-if="expanded">
+        <button v-for="artist in artists" :key="artist.id" type="button" role="menuitem" :class="$style.artist" @click="go(artist)">
+          <UserRound :size="18" aria-hidden="true" /> {{ artist.title }}
+        </button>
+        <p v-if="!artists.length">{{ t('trackArtistUnavailable') }}</p>
+      </template>
+    </div>
+  </dialog>
+</template>
+
+<style module lang="scss">
+.dialog {
+  inline-size: min(32rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--color-panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
+  box-shadow: var(--panel-shadow);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-block-end: 1px solid var(--color-panel-border);
+}
+
+.header strong {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu, .picker {
+  display: grid;
+  padding: var(--space-sm);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-block-size: 3rem;
+  padding: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu button:hover:enabled, .menu button:focus-visible {
+  background: var(--color-hover);
+}
+
+.menu button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.menu .artist {
+  padding-inline-start: 2rem;
+}
+
+.chevron {
+  margin-inline-start: auto;
+}
+
+.picker form {
+  display: grid;
+  gap: var(--space-sm);
+}
+</style>

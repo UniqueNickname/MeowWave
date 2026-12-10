@@ -6,13 +6,13 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { TrackDownloadButton } from '../../manage-downloads'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
-import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
 const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; removeDownload: [item: DownloadItem]; matches: [recordings: CatalogTrack[]] }>()
@@ -317,7 +317,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                 compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
                 :disabled="(!track.duration_ms && !downloaded(track)) || audioBusy || downloadBusy" @download="download(track)"
               />
-              <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
+              <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
