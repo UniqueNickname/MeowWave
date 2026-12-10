@@ -147,7 +147,7 @@ function playRecording(recording: CatalogTrack, queueId?: string) {
       throw reason
     }
   }, (next) => {
-    openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined)
+    if (next.title && !next.error && next.state !== 'error') openedTrack(recording, queueId)
     if (!downloading.value && sourceRecording.value?.id === recording.id) sourceRecording.value = undefined
   })
 }
@@ -201,7 +201,7 @@ watch(() => snapshot.value?.state, (state, previous) => {
 async function playSource() {
   const recording = sourceRecording.value
   if (!recording || busy.value || downloading.value) return
-  await playRecording(recording)
+  await playContext([{ kind: 'catalog', recording }], 0)
 }
 
 function downloadRecording(recording: CatalogTrack) {
