@@ -2,6 +2,7 @@
 use std::{
     fs::{self, File},
     io::{Read, Write},
+    os::windows::fs::MetadataExt,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -110,11 +111,32 @@ impl LocalAudioProfile<'_> {
     }
 
     pub(crate) async fn managed_list(&mut self) -> Result<Vec<ManagedAudio>, AudioError> {
-        sqlx::query_as(
+        let directory = self.managed_directory()?;
+        let assets: Vec<ManagedAudio> = sqlx::query_as(
             "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension
-             FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT 500",
+             FROM managed_audio ORDER BY saved_at DESC, recording_id",
         )
         .fetch_all(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            assets
+                .into_iter()
+                .filter(|asset| {
+                    let Some(path) = Uuid::parse_str(&asset.asset_id)
+                        .ok()
+                        .and_then(|id| asset_path(&directory, id, &asset.extension).ok())
+                    else {
+                        return false;
+                    };
+                    fs::symlink_metadata(path).is_ok_and(|metadata| {
+                        metadata.is_file()
+                            && metadata.file_attributes() & 0x400 == 0
+                            && metadata.len() == asset.size_bytes as u64
+                    })
+                })
+                .collect()
+        })
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }

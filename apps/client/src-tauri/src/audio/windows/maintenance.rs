@@ -1,7 +1,23 @@
 use super::{AudioError, AudioService, AuthClient, JobRequest, Reply};
+use uuid::Uuid;
 use crate::auth::local_audio::retention;
 
 impl AudioService {
+    pub(crate) async fn remove_managed(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+    ) -> Result<(), AudioError> {
+        let _picker = self
+            .picker
+            .try_lock()
+            .map_err(|_| AudioError::AudioUnavailable)?;
+        let Reply::LoadedPath(path) = self.call(JobRequest::LoadedPath).await? else {
+            return Err(AudioError::AudioUnavailable);
+        };
+        retention::remove_managed(auth, recording, path.as_deref()).await
+    }
+
     pub(crate) async fn maintain(&self, auth: &AuthClient) -> Result<(), AudioError> {
         // Serialize against all native opens, including manual file selection.
         let _picker = self

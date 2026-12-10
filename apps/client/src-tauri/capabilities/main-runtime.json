@@ -61,6 +61,7 @@
     "allow-download-status",
     "allow-download-cancel",
     "allow-download-list",
+    "allow-download-remove",
     "allow-download-queue",
     "allow-audio-open-catalog-source",
     "allow-audio-open-managed",
