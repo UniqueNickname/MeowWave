@@ -108,6 +108,7 @@ pub fn run() {
             auth::storage_admin::storage_admin_revoke,
             auth::storage_admin::storage_admin_delete_object,
             auth::catalog::catalog_page,
+            auth::catalog::metadata::catalog_discovery,
             auth::catalog::metadata::metadata_search,
             auth::catalog::metadata::metadata_import_release,
             auth::catalog::saved_albums::saved_album_state,

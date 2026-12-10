@@ -276,10 +276,13 @@ impl Deezer {
     }
 
     async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
+        let artist_path = format!("/artist/{id}");
+        let albums_path = format!("/artist/{id}/albums");
+        let tracks_path = format!("/artist/{id}/top");
         let (a, b, c) = tokio::join!(
-            self.get(&format!("/artist/{id}"), None, 0, 1),
-            self.get(&format!("/artist/{id}/albums"), None, 0, 50),
-            self.get(&format!("/artist/{id}/top"), None, 0, 25),
+            self.get(&artist_path, None, 0, 1),
+            self.get(&albums_path, None, 0, 50),
+            self.get(&tracks_path, None, 0, 25),
         );
         let primary = artist(&a?).ok_or(MetadataError::InvalidResponse)?;
         if primary.id != id {
@@ -301,9 +304,11 @@ impl Deezer {
     }
 
     async fn album_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
+        let album_path = format!("/album/{id}");
+        let tracks_path = format!("/album/{id}/tracks");
         let (a, b) = tokio::join!(
-            self.get(&format!("/album/{id}"), None, 0, 1),
-            self.get(&format!("/album/{id}/tracks"), None, 0, 100),
+            self.get(&album_path, None, 0, 1),
+            self.get(&tracks_path, None, 0, 100),
         );
         let primary = album(&a?, None).ok_or(MetadataError::InvalidResponse)?;
         if primary.id != id {
@@ -339,10 +344,11 @@ impl Deezer {
     }
 }
 
-fn rows(value: &Value) -> Result<&Vec<Value>, MetadataError> {
+fn rows(value: &Value) -> Result<&[Value], MetadataError> {
     value
         .get("data")
         .and_then(Value::as_array)
+        .map(Vec::as_slice)
         .ok_or(MetadataError::InvalidResponse)
 }
 
@@ -366,7 +372,9 @@ fn consume(
 
 fn unique<T>(items: impl Iterator<Item = T>, key: impl Fn(&T) -> &String) -> Vec<T> {
     let mut seen = HashSet::new();
-    items.filter(|item| seen.insert(key(item).clone())).collect()
+    items
+        .filter(|item| seen.insert(key(item).clone()))
+        .collect()
 }
 
 #[cfg(test)]

@@ -86,3 +86,28 @@ pub(crate) async fn metadata_import_release(
     verify_profile(&state, &origin, account, device).await?;
     Ok(release)
 }
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DiscoveryRequest {
+    q: Option<String>,
+    scope: Option<String>,
+    id: Option<String>,
+    offset: Option<u32>,
+}
+
+#[tauri::command]
+pub(crate) async fn catalog_discovery(
+    state: State<'_, AuthClient>,
+    request: DiscoveryRequest,
+) -> Result<Value, AuthError> {
+    let (origin, account, device, access) = credentials(&state).await?;
+    let url = endpoint(&origin, "v1/catalog/discovery")?;
+    let result = send_json_bounded(
+        state.http.get(url).bearer_auth(access.as_str()).query(&request),
+        2 * 1024 * 1024,
+    )
+    .await?;
+    verify_profile(&state, &origin, account, device).await?;
+    Ok(result)
+}
