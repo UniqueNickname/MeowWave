@@ -235,8 +235,7 @@ async fn resolve(provider: MusicProvider, id: &str, title_hint: &str) -> Result<
 }
 
 fn mp3_signature(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"ID3")
-        || (bytes.len() >= 2 && bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0)
+    bytes.starts_with(b"ID3") || (bytes.len() >= 2 && bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0)
 }
 
 fn audio_type(response: &Response) -> bool {
