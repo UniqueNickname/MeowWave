@@ -1,0 +1,78 @@
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { mount, openAccountSettings, signIn, user } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+async function click(selector: string) {
+  await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(selector)!.click()
+}
+
+describe('settings directory', () => {
+  it('shows settings pages for a normal user without granting storage access', async () => {
+    await signIn()
+    await click('#open-settings')
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    expect(mount.querySelector('#open-storage-settings')).toBeNull()
+    expect(mount.querySelector('#open-import')?.textContent).toContain('Transfer music')
+    expect(mount.querySelector('#theme')).toBeNull()
+    await click('#open-general-settings')
+    await vi.waitFor(() => expect(mount.querySelector('#theme')).not.toBeNull())
+    expect(location.hash).toBe('#/settings/general')
+    history.pushState(null, '', '#/settings/storage')
+    window.dispatchEvent(new Event('popstate'))
+    await vi.waitFor(() => expect(location.hash).toBe('#/settings'))
+    expect(mount.querySelector('#storage-node-id')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_overview')
+  })
+
+  it('opens the dedicated storage page only for an active admin and preserves server authorization', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return {
+        policy: { auto_fill_enabled: false, disk_budget_bytes: 80000000000, max_concurrent_jobs: 1, revision: 1 },
+        nodes: { items: [] },
+        queue: { counts: { queued: 0, running: 0, retry: 0, failed: 0, completed: 0, cancelled: 0 }, items: [], batches: [], inventory: [] },
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await openAccountSettings()
+    expect(mount.querySelector('#storage-node-id')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_overview')
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    await vi.waitFor(() => expect(mount.querySelector('#storage-node-id')).not.toBeNull())
+    expect(location.hash).toBe('#/settings/storage')
+    expect(invoke).toHaveBeenCalledWith('storage_admin_overview')
+    await click('#settings-directory-back')
+    expect(location.hash).toBe('#/settings')
+  })
+
+  it('opens a menu without navigating and signs out directly from it', async () => {
+    await signIn()
+    const original = location.hash
+    await click('#open-account')
+    await vi.waitFor(() => expect(mount.querySelector('[role="menu"]')?.textContent).toContain('Listener'))
+    expect(location.hash).toBe(original)
+    await click('[role="menuitem"][aria-label="Sign out"]')
+    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
+    expect(invoke).toHaveBeenCalledWith('auth_logout')
+  })
+
+  it('does not render storage controls when the server rejects an admin', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return null
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    await vi.waitFor(() => expect(mount.querySelector('main [role="alert"]')?.textContent).toContain('server owner'))
+    expect(mount.querySelector('#storage-node-id')).toBeNull()
+  })
+})

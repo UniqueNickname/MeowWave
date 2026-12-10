@@ -101,3 +101,10 @@ export async function openTrackMenu(title: string) {
   mount.querySelector<HTMLButtonElement>(selector)!.click()
   await vi.waitFor(() => expect(mount.querySelector(`main [role="menu"][aria-label="More actions for ${title}"]`)).not.toBeNull())
 }
+
+export async function openAccountSettings() {
+  mount.querySelector<HTMLButtonElement>('#open-account')!.click()
+  const item = '[role="menuitem"][aria-label="Account"]'
+  await vi.waitFor(() => expect(mount.querySelector(item)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(item)!.click()
+}

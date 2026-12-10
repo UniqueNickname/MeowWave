@@ -25,7 +25,7 @@ describe('refreshed workspace', () => {
     settings.click()
     await vi.waitFor(() => expect(mount.querySelector('main #open-import')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('main #open-import')!.click()
-    await vi.waitFor(() => expect(location.hash).toBe('#/import'))
+    await vi.waitFor(() => expect(location.hash).toBe('#/settings/transfer'))
     expect(mount.querySelector('#local-player')).not.toBeNull()
   })
 
