@@ -45,22 +45,19 @@ pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
     })
 }
 
-pub(super) fn album(
-    value: &Value,
-    fallback: Option<&DiscoveryArtist>,
-) -> Option<DiscoveryAlbum> {
+pub(super) fn album(value: &Value, fallback: Option<&DiscoveryArtist>) -> Option<DiscoveryAlbum> {
     Some(DiscoveryAlbum {
         id: id(value)?,
         title: text(value, "title", 300)?,
-        artist: value.get("artist").and_then(artist).or_else(|| fallback.cloned()),
+        artist: value
+            .get("artist")
+            .and_then(artist)
+            .or_else(|| fallback.cloned()),
         artwork: artwork(value, &["cover_medium", "cover_big"]),
     })
 }
 
-pub(super) fn track(
-    value: &Value,
-    fallback: Option<&DiscoveryAlbum>,
-) -> Option<DiscoveryTrack> {
+pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<DiscoveryTrack> {
     let artist = value
         .get("artist")
         .and_then(artist)

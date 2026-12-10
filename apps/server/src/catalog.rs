@@ -117,9 +117,9 @@ pub(crate) fn router(
             .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
         artwork::ArtworkService::new(directory, contact).ok()
     });
-    let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED").is_ok_and(|value| {
-        matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off")
-    }) {
+    let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+    {
         None
     } else {
         crate::metadata::deezer::Deezer::new().ok()

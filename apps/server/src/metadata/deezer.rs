@@ -126,10 +126,7 @@ impl Deezer {
         })
     }
 
-    pub async fn discover(
-        &self,
-        query: DiscoveryQuery,
-    ) -> Result<DiscoveryResult, MetadataError> {
+    pub async fn discover(&self, query: DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {
         query.validate()?;
         let key = serde_json::to_string(&query).map_err(|_| MetadataError::Invalid)?;
         {
@@ -160,9 +157,8 @@ impl Deezer {
                     cache.remove(&oldest);
                 }
             }
-            let empty = result.tracks.is_empty()
-                && result.artists.is_empty()
-                && result.albums.is_empty();
+            let empty =
+                result.tracks.is_empty() && result.artists.is_empty() && result.albums.is_empty();
             cache.insert(
                 key,
                 Cached {
@@ -193,8 +189,8 @@ impl Deezer {
             sleep_until(*next).await;
             *next = Instant::now() + Duration::from_millis(300);
         }
-        let url = Url::parse(&format!("{}{path}", self.base))
-            .map_err(|_| MetadataError::Invalid)?;
+        let url =
+            Url::parse(&format!("{}{path}", self.base)).map_err(|_| MetadataError::Invalid)?;
         let mut request = self
             .http
             .get(url)
@@ -245,10 +241,14 @@ impl Deezer {
             result.artists = unique(rows(&data)?.iter().filter_map(artist), |a| &a.id);
         }
         if let Some(data) = consume(b, &mut result.partial, &mut successes) {
-            result.albums = unique(rows(&data)?.iter().filter_map(|v| album(v, None)), |a| &a.id);
+            result.albums = unique(rows(&data)?.iter().filter_map(|v| album(v, None)), |a| {
+                &a.id
+            });
         }
         if let Some(data) = consume(c, &mut result.partial, &mut successes) {
-            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| &t.id);
+            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| {
+                &t.id
+            });
             let next = query.offset + TRACK_PAGE;
             if next <= MAX_OFFSET && data.get("next").and_then(Value::as_str).is_some() {
                 result.next_offset = Some(next);
@@ -297,7 +297,9 @@ impl Deezer {
             );
         }
         if let Some(data) = consume(Some(c), &mut result.partial, &mut successes) {
-            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| &t.id);
+            result.tracks = unique(rows(&data)?.iter().filter_map(|v| track(v, None)), |t| {
+                &t.id
+            });
         }
         result.artists.push(primary);
         Ok(result)
@@ -323,7 +325,10 @@ impl Deezer {
         // Keep the track order, including repeated positions. Bound long collections.
         if partial {
             for offset in [100, 200, 300, 400, 500] {
-                match self.get(&format!("/album/{id}/tracks"), None, offset, 100).await {
+                match self
+                    .get(&format!("/album/{id}/tracks"), None, offset, 100)
+                    .await
+                {
                     Ok(page) => {
                         tracks.extend(rows(&page)?.iter().filter_map(|v| track(v, Some(&primary))));
                         partial = page.get("next").and_then(Value::as_str).is_some();

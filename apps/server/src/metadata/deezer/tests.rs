@@ -28,20 +28,31 @@ fn validates_queries_and_provider_ids() {
         offset: 0,
     };
     assert!(query.validate().is_err());
-    assert!(DiscoveryQuery { id: Some("123".into()), ..query }.validate().is_ok());
+    assert!(DiscoveryQuery {
+        id: Some("123".into()),
+        ..query
+    }
+    .validate()
+    .is_ok());
 }
 
 #[tokio::test]
 async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_successes() {
     use axum::{extract::State, routing::get, Json, Router};
-    use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
 
     let calls = Arc::new(AtomicUsize::new(0));
     let app = Router::new()
-        .route("/search/{kind}", get(|State(calls): State<Arc<AtomicUsize>>| async move {
-            calls.fetch_add(1, Ordering::SeqCst);
-            Json(serde_json::json!({"data": [], "total": 0}))
-        }))
+        .route(
+            "/search/{kind}",
+            get(|State(calls): State<Arc<AtomicUsize>>| async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Json(serde_json::json!({"data": [], "total": 0}))
+            }),
+        )
         .with_state(calls.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -49,7 +60,12 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
     let mut provider = Deezer::new().unwrap();
     provider.base = format!("http://{address}");
     provider.http = Client::new();
-    let query = || DiscoveryQuery { q: Some("Artist".into()), scope: Scope::All, id: None, offset: 0 };
+    let query = || DiscoveryQuery {
+        q: Some("Artist".into()),
+        scope: Scope::All,
+        id: None,
+        offset: 0,
+    };
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
