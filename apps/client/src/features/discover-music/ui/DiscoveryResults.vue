@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack } from '../../../shared/platform'
 import { Download, Heart, Play } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -22,9 +23,8 @@ const props = defineProps<{
   sourcePlayback: boolean
   loading: boolean
   hideTracks?: boolean
-  playSource: (track: ExternalTrack, artwork?: string) => Promise<boolean>
 }>()
-const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: [] }>()
+const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; playContext: [tracks: PlaybackTrack[], index: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const busy = ref<string>()
@@ -59,7 +59,12 @@ function duration(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') {
+function play(index: number) {
+  const list: PlaybackTrack[] = tracks.value.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) }))
+  emit('playContext', list, index)
+}
+
+async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   if (busy.value || props.audioBusy || !props.sourcePlayback) return
   const attempt = generation
   const current = () => attempt === generation
@@ -68,14 +73,13 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
   try {
     const success = await resolveDiscoveryTrack(track, async candidate => {
       if (!current()) return false
-      if (action === 'play') return props.playSource(candidate, artwork(track.album?.artwork))
       if (await queueSourceCheck(candidate, current) !== true || !current()) return false
       await requestExternalAction(candidate, action)
       return true
     }, current)
     if (!current()) return
     if (!success) states.value[track.id] = 'error'
-    else if (action !== 'play') {
+    else {
       states.value[track.id] = 'queued'
       if (action === 'like') liked.value.add(track.id)
       emit('saved')
@@ -114,13 +118,13 @@ async function act(track: DiscoveryTrack, action: 'play' | 'like' | 'download') 
         :title="track.title" :subtitle="[track.artist.name, track.album?.title].filter(Boolean).join(' · ')"
         :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
         :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
-        @play="act(track, 'play')"
+        @play="play(index)"
       >
         <template v-if="sourcePlayback" #actions>
           <UiIconButton compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
             <Heart :size="18" aria-hidden="true" />
           </UiIconButton>
-          <UiIconButton compact :label="t('trackPlay', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'play')">
+          <UiIconButton compact :label="t('trackPlay', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="play(index)">
             <Play :size="18" aria-hidden="true" />
           </UiIconButton>
           <UiIconButton compact :label="t('trackDownload', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'download')">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, Playlist, PlaylistItem } from '../../../shared/platform'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -20,7 +21,7 @@ const props = defineProps<{
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack]; play: [recording: CatalogTrack]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -33,6 +34,11 @@ const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
 const playlist = ref<Playlist>()
+function play(index: number) {
+  const list: PlaybackTrack[] = items.value.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
+  const selected = items.value.slice(0, index).filter(item => item.recording).length
+  emit('playContext', list, selected)
+}
 const editCard = ref<Playlist>()
 const title = ref('')
 const description = ref('')
@@ -276,7 +282,7 @@ onUnmounted(() => { disposed = true })
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
           :active="activeRecordingId === item.recording.id" :disabled="audioBusy"
           :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
-          @play="emit('play', item.recording)"
+          @play="play(index)"
         >
           <template #actions>
             <PlaylistTrackActions

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
 import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
@@ -12,7 +13,7 @@ import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
 const props = defineProps<{ query: string; revision: number; audioBusy: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
-const emit = defineEmits<{ play: [track: ExternalTrack]; saved: []; matches: [recordings: CatalogTrack[]] }>()
+const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -48,6 +49,10 @@ function continueSearch() {
 function duration(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function play(index: number) {
+  emit('playContext', visibleResults.value.map(track => ({ kind: 'external', track })), index)
 }
 
 function publishMatches() {
@@ -257,13 +262,13 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   <section id="external-search" :class="$style.panel" :aria-busy="loading">
     <template v-if="visibleResults.length">
       <ul :class="$style.results">
-        <li v-for="track in visibleResults" :key="sourceKey(track)">
+        <li v-for="(track, index) in visibleResults" :key="sourceKey(track)">
           <UiTrackRow
             :title="track.title" :subtitle="track.channel ? `${track.channel} · ${originLabel(track)}` : originLabel(track)"
             :duration="track.duration_ms ? duration(track.duration_ms) : undefined"
             :disabled="audioBusy"
             :play-label="t('musicPlayExternal', { title: track.title, provider: originLabel(track) })"
-            @play="emit('play', track)"
+            @play="play(index)"
           >
             <template #actions>
               <UiIconButton

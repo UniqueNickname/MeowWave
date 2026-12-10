@@ -92,6 +92,8 @@
   "playbackPanel": "Queue and recently played",
   "queue": "Queue",
   "queueClose": "Close queue",
+  "queuePlaybackContext": "Current playback list",
+  "queueManual": "Manually added",
   "recentlyPlayed": "Recently played",
   "queueEmpty": "The queue is empty",
   "recentlyPlayedEmpty": "Nothing played recently",

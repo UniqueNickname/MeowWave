@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { QueueItem } from '../../../entities/playback-queue'
+import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, Headphones, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { UiButton, UiIconButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string }>()
-defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; sources: [recording: CatalogTrack] }>()
+defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string }>()
+defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; sources: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -31,6 +31,26 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
         <p v-if="saveFailed" :class="$style.error" role="alert">
           {{ t('queueSaveFailed') }}
         </p>
+        <template v-if="contextItems.length">
+          <h3>{{ t('queuePlaybackContext') }}</h3>
+          <ul id="playback-context">
+            <li v-for="item in contextItems" :key="item.id">
+              <CatalogRow
+                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+                :disabled="audioBusy" :active="activeQueueId === item.id"
+                :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
+              />
+              <UiTrackRow
+                v-else :title="item.track.track.title"
+                :subtitle="item.track.kind === 'discovery' ? item.track.track.artist.name : item.track.track.channel ?? undefined"
+                :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined"
+                :active="activeQueueId === item.id" :disabled="audioBusy"
+                :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playContext', item)"
+              />
+            </li>
+          </ul>
+          <h3 v-if="items.length">{{ t('queueManual') }}</h3>
+        </template>
         <ul v-if="items.length">
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow
@@ -61,7 +81,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
             </div>
           </li>
         </ul>
-        <p v-else :class="$style.empty">
+        <p v-else-if="!contextItems.length" :class="$style.empty">
           <ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}
         </p>
       </template>

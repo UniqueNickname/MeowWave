@@ -1,4 +1,3 @@
-import type { QueueItem } from './usePlaybackQueue'
 import { computed, ref, watch } from 'vue'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -15,7 +14,7 @@ function shuffleIds(ids: string[]) {
 }
 
 /** Session-level playback ordering; the existing queue remains the persisted source of items. */
-export function usePlaybackSequence(items: () => QueueItem[]) {
+export function usePlaybackSequence<T extends { id: string }>(items: () => T[]) {
   const currentId = ref<string>()
   const shuffle = ref(false)
   const repeat = ref<RepeatMode>('off')
@@ -34,6 +33,13 @@ export function usePlaybackSequence(items: () => QueueItem[]) {
 
   function select(id?: string) {
     currentId.value = id && natural.value.includes(id) ? id : undefined
+  }
+
+  function start(id: string) {
+    select(id)
+    if (shuffle.value) {
+      shuffled.value = [id, ...shuffleIds(natural.value.filter(item => item !== id))]
+    }
   }
 
   function toggleShuffle() {
@@ -66,7 +72,7 @@ export function usePlaybackSequence(items: () => QueueItem[]) {
   }
 
   return {
-    currentId, shuffle, repeat, select, toggleShuffle, cycleRepeat,
+    currentId, shuffle, repeat, select, start, toggleShuffle, cycleRepeat,
     nextItem: computed(() => adjacent(1)),
     previousItem: computed(() => adjacent(-1)),
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, ExternalTrack } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest } from '../../../shared/platform'
 import { Download, Heart, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,14 +24,13 @@ const props = defineProps<{
   canAddToPlaylist: boolean
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
-  playDiscovery: (track: ExternalTrack, artwork?: string) => Promise<boolean>
   audioBusy: boolean
   activeRecordingId?: string
   downloadBusy?: boolean
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; play: [recording: CatalogTrack]; download: [recording: CatalogTrack]; playExternal: [track: ExternalTrack]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -70,6 +70,10 @@ const artistEntries = computed(() => mergedItems.value.filter(item => item.kind 
 const releaseEntries = computed(() => mergedItems.value.filter(item => item.kind === 'release'))
 const trackEntries = computed(() => mergedItems.value.filter(item => item.kind === 'recording'))
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
+function play(index: number) {
+  emit('playContext', trackEntries.value.map(item => ({ kind: 'catalog', recording: item.recording })), index)
+}
+
 function actionsFor(track: CatalogTrack) {
   return [
     ...(props.sourcePlayback ? [{ id: 'sources', label: t('musicSourcesFor', { title: track.title }), disabled: props.audioBusy || props.downloadBusy }] : []),
@@ -145,7 +149,7 @@ const filters = [
       <li v-for="(item, index) in trackEntries" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
           :entry="item" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
-          @play="$emit('play', item.recording)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
+          @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
             <UiIconButton
               compact v-if="sourcePlayback" :label="t('trackDownload', { title: item.recording.title })" :disabled="audioBusy || downloadBusy"
@@ -177,8 +181,9 @@ const filters = [
     <DiscoveryResults
       v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)"
-      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :play-source="playDiscovery" :hide-tracks="rawSearch"
+      :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')"
+      @play-context="(tracks, index) => $emit('playContext', tracks, index)"
     />
     <p v-if="discoveryLoading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
@@ -227,7 +232,7 @@ const filters = [
       :playlists="playlists"
       :catalog-empty="!mergedItems.length" :catalog-loading="loading" :catalog-failed="Boolean(error)"
       @matches="matched = $event"
-      @play="track => $emit('playExternal', track)"
+      @play-context="(tracks, index) => $emit('playContext', tracks, index)"
       @saved="$emit('published')"
     />
   </section>

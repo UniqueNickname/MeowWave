@@ -1,0 +1,21 @@
+import type { Messages } from '../../../shared/i18n'
+
+export function exhaustedSources(reason: unknown) {
+  return reason === 'EXTERNAL_SOURCE_MISSING' || reason === 'EXTERNAL_PROVIDER_UNAVAILABLE'
+    || reason === 'EXTERNAL_AUDIO_UNAVAILABLE' || reason === 'DOWNLOAD_IDENTITY_MISMATCH'
+    || reason === 'AUDIO_FORMAT_UNSUPPORTED'
+}
+
+export function message(reason: unknown): keyof Messages {
+  switch (reason) {
+    case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
+    case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
+    case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
+    case 'FILE_MISSING': return 'audioFileUnavailable'
+    case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
+    case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
+    case 'AUDIO_FORMAT_UNSUPPORTED': return 'audioFormatUnsupported'
+    case 'SEEK_UNSUPPORTED': return 'audioSeekUnsupported'
+    default: return 'audioPlaybackFailed'
+  }
+}

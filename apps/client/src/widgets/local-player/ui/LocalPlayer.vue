@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import type { QueueItem } from '../../../entities/playback-queue'
+import type { ContextItem, PlaybackTrack, QueueItem } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem, DownloadStatus, ExternalTrack } from '../../../shared/platform'
 import { Download, FolderOpen, Heart, ListMusic, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePlaybackSequence } from '../../../entities/playback-queue'
+import { usePlaybackContext } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { cancelDownload, controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, readDownloadStatus, startDownload } from '../../../shared/platform'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
+import { openDiscoveryAudio } from '../model/openDiscoveryAudio'
+import { exhaustedSources, message } from '../model/playbackErrors'
+import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
 const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
-const sequence = usePlaybackSequence(() => props.queueItems)
+const playback = usePlaybackContext(() => props.queueItems)
+const { context: contextItems, sequence } = playback
 const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
@@ -27,16 +30,7 @@ const activeRecording = ref<CatalogTrack>()
 const activeRecordingId = computed(() => activeRecording.value?.id)
 const activeArtist = ref('')
 const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
-const artwork = ref<string | null>(null)
-watch(() => activeRecording.value?.id, (id, _, onCleanup) => {
-  artwork.value = null
-  if (!id) return
-  let active = true
-  onCleanup(() => { active = false })
-  void readCatalogArtwork('recording', id).then((value) => {
-    if (active) artwork.value = value
-  }).catch(() => { /* optional artwork */ })
-}, { flush: 'sync' })
+const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
 const sourceRecording = ref<CatalogTrack>()
 const downloading = ref(false)
 const downloadError = ref<keyof Messages>()
@@ -65,26 +59,6 @@ let generation = 0
 let polling = false
 let disposed = false
 let timer: ReturnType<typeof setInterval> | undefined
-
-function exhaustedSources(reason: unknown) {
-  return reason === 'EXTERNAL_SOURCE_MISSING' || reason === 'EXTERNAL_PROVIDER_UNAVAILABLE'
-    || reason === 'EXTERNAL_AUDIO_UNAVAILABLE' || reason === 'DOWNLOAD_IDENTITY_MISMATCH'
-    || reason === 'AUDIO_FORMAT_UNSUPPORTED'
-}
-
-function message(reason: unknown): keyof Messages {
-  switch (reason) {
-    case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
-    case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'
-    case 'EXTERNAL_AUDIO_UNAVAILABLE': return 'musicPlaybackUnavailable'
-    case 'FILE_MISSING': return 'audioFileUnavailable'
-    case 'AUDIO_PROFILE_UNAVAILABLE': return 'audioProfileUnavailable'
-    case 'AUDIO_LINK_STORAGE_UNAVAILABLE': return 'audioLinkStorageUnavailable'
-    case 'AUDIO_FORMAT_UNSUPPORTED': return 'audioFormatUnsupported'
-    case 'SEEK_UNSUPPORTED': return 'audioSeekUnsupported'
-    default: return 'audioPlaybackFailed'
-  }
-}
 
 async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
   if (busy.value) return false
@@ -136,22 +110,24 @@ function apply(action: AudioAction) {
 
 function openedTrack(recording?: CatalogTrack, queueId?: string) {
   sequence.select(queueId)
-  if (!recording) artwork.value = null
   activeRecording.value = recording
+  if (!recording) setExternalArtwork()
   activeArtist.value = recording?.artists.map(artist => artist.name).join(', ') ?? ''
   lyricsOffset.value = 0
 }
 
 function openRecording(recording: CatalogTrack, queueId?: string) {
+  if (busy.value) return
+  playback.leave(queueId)
   return update(() => openAudioFile(recording.id), next => openedTrack(next.title && !next.error ? recording : undefined, next.title && !next.error ? queueId : undefined))
 }
 
-function openExternalTrack(track: ExternalTrack, cover?: string) {
+function openExternalTrack(track: ExternalTrack, cover?: string, queueId?: string) {
   return update(() => openExternalAudio(track), (next) => {
-    openedTrack()
+    openedTrack(undefined, queueId)
     if (next.title && !next.error) {
       activeArtist.value = track.channel ?? ''
-      artwork.value = cover ?? null
+      setExternalArtwork(cover)
     }
   })
 }
@@ -167,7 +143,7 @@ function playRecording(recording: CatalogTrack, queueId?: string) {
     try {
       return await openCatalogSource(recording.id)
     } catch (reason) {
-      if (!disposed && exhaustedSources(reason)) emit('alternatives', recording)
+      if (!queueId && !disposed && exhaustedSources(reason)) emit('alternatives', recording)
       throw reason
     }
   }, (next) => {
@@ -176,18 +152,44 @@ function playRecording(recording: CatalogTrack, queueId?: string) {
   })
 }
 
+async function playContextItem(item: ContextItem) {
+  if (busy.value) return false
+  sequence.select(item.id)
+  const entry = item.track
+  let success
+  if (entry.kind === 'catalog') success = await playRecording(entry.recording, item.id)
+  else if (entry.kind === 'external') success = await openExternalTrack(entry.track, undefined, item.id)
+  else {
+    success = await update(() => openDiscoveryAudio(entry.track, () => !disposed), () => {
+      openedTrack(undefined, item.id)
+      activeArtist.value = entry.track.artist.name
+      setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
+    })
+  }
+  if (!success && !disposed) error.value ??= 'musicPlaybackUnavailable'
+  return success
+}
+
+function playContext(tracks: PlaybackTrack[], index: number) {
+  if (busy.value) return
+  const item = playback.begin(tracks, index)
+  if (item) return playContextItem(item)
+}
+
 function playQueueItem(id: string) {
-  const item = props.queueItems.find(item => item.id === id)
-  if (item) return playRecording(item.recording, item.id)
+  if (busy.value) return
+  playback.leave(id)
+  const item = playback.items.value.find(item => item.id === id)
+  if (item) return playContextItem(item)
 }
 
 function nextTrack() {
-  if (nextItem.value) void playQueueItem(nextItem.value.id)
+  if (nextItem.value) void playContextItem(nextItem.value)
 }
 
 function previousTrack() {
   if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) void apply({ kind: 'seek', position_ms: 0 })
-  else if (previousItem.value) void playQueueItem(previousItem.value.id)
+  else if (previousItem.value) void playContextItem(previousItem.value)
 }
 
 watch(() => snapshot.value?.state, (state, previous) => {
@@ -209,6 +211,8 @@ function downloadRecording(recording: CatalogTrack) {
 }
 
 function openManagedTrack(item: DownloadItem) {
+  if (busy.value) return
+  playback.leave()
   return update(() => openManagedAudio(item.recording_id), () => openedTrack())
 }
 
@@ -259,6 +263,8 @@ async function cancelSourceDownload() {
 }
 
 function openLocalFile() {
+  if (busy.value) return
+  playback.leave()
   return update(openAudioFile, () => openedTrack())
 }
 
@@ -266,7 +272,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openExternalTrack, openManagedTrack, selectSource, playRecording, playQueueItem, downloadRecording, busy, downloading, activeRecordingId, activeQueueId })
+defineExpose({ openRecording, openManagedTrack, selectSource, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, activeRecordingId, activeQueueId, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

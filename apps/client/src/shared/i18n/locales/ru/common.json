@@ -92,6 +92,8 @@
   "playbackPanel": "Очередь и недавнее прослушивание",
   "queue": "Очередь",
   "queueClose": "Закрыть очередь",
+  "queuePlaybackContext": "Текущий список воспроизведения",
+  "queueManual": "Добавлено вручную",
   "recentlyPlayed": "Недавно прослушанные",
   "queueEmpty": "Очередь пуста",
   "recentlyPlayedEmpty": "Недавних прослушиваний пока нет",
