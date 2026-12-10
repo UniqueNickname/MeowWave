@@ -1,17 +1,28 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { WorkspaceSection } from '../model/section'
-import { ArrowLeft, ArrowRight, Download, House, Search, Settings, UserRound } from '@lucide/vue'
-import { ref } from 'vue'
+import { ArrowLeft, ArrowRight, Download, House, LogOut, Search, Settings, UserRound } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField, UiIconButton } from '../../../shared/ui'
+import { UiButton, UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
+import { isSettingsSection } from '../model/section'
 
-defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; canBack: boolean; canForward: boolean }>()
-defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: [] }>()
+const props = defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
+const emit = defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: []; logout: [] }>()
 const query = defineModel<string>({ required: true })
 const searchField = ref<InstanceType<typeof UiField>>()
 defineExpose({ focusSearch: () => searchField.value?.focus() })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const accountActions = computed(() => [
+  { id: 'account', label: t('authAccount') },
+  { id: 'settings', label: t('settings') },
+  { id: 'logout', label: t('authSignOut'), disabled: props.accountBusy },
+])
+
+function accountAction(id: string) {
+  if (id === 'logout') emit('logout')
+  else if (id === 'account' || id === 'settings') emit('navigate', id)
+}
 </script>
 
 <template>
@@ -44,12 +55,20 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
         <Download :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section === 'settings' ? 'page' : undefined" @click="$emit('navigate', 'settings')">
+      <UiIconButton id="open-settings" :label="t('settings')" :aria-current="isSettingsSection(section) ? 'page' : undefined" @click="$emit('navigate', 'settings')">
         <Settings :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiIconButton id="open-account" :label="t('authAccount')" :aria-current="section === 'account' ? 'page' : undefined" @click="$emit('navigate', 'account')">
-        <UserRound :size="19" aria-hidden="true" />
-      </UiIconButton>
+      <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" full-size @select="accountAction">
+        <template #trigger>
+          <UserRound :size="19" aria-hidden="true" />
+        </template>
+        <template #action="{ action }">
+          <UserRound v-if="action.id === 'account'" :size="17" aria-hidden="true" />
+          <Settings v-else-if="action.id === 'settings'" :size="17" aria-hidden="true" />
+          <LogOut v-else :size="17" aria-hidden="true" />
+          {{ action.label }}
+        </template>
+      </UiDropdownMenu>
     </nav>
   </header>
 </template>

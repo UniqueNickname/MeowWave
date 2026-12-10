@@ -232,8 +232,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   <div :class="[$style.workspace, { [$style['with-queue']]: queueOpen && account.status === 'active', [$style['with-player']]: account.status === 'active' }]" :data-library-layout="libraryCompact ? 'compact' : 'expanded'">
     <WorkspaceTopbar
       ref="topbar" v-model="query" :active="account.status === 'active'" :local-player="localPlayer" :section="section"
-      :can-back="canBack" :can-forward="canForward"
-      @navigate="$emit('navigate', $event)" @home="openHome" @search="search" @back="navigateHistory(-1)" @forward="navigateHistory(1)"
+      :can-back="canBack" :can-forward="canForward" :username="account.username" :account-busy="session.busy.value"
+      @navigate="$emit('navigate', $event)" @logout="session.logout" @home="openHome" @search="search" @back="navigateHistory(-1)" @forward="navigateHistory(1)"
     />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"

@@ -19,7 +19,7 @@ const title = computed(() => {
     if (props.playlist) return props.playlist.title
     if ('title' in props.view) return props.view.title
   }
-  return t(props.section === 'account' ? 'authAccount' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : props.view.kind === 'saved_albums' ? 'libraryAlbums' : 'home')
+  return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : props.view.kind === 'saved_albums' ? 'libraryAlbums' : 'home')
 })
 const label = computed(() => {
   if (!featured.value) return undefined

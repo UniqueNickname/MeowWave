@@ -8,7 +8,7 @@ interface Action {
   disabled?: boolean
 }
 
-defineProps<{ label: string; actions: Action[] }>()
+defineProps<{ label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -98,21 +98,28 @@ onBeforeUnmount(detach)
 <template>
   <div :class="$style.dropdown">
     <button
-      ref="trigger" type="button" :class="$style.trigger"
+      ref="trigger" :id="triggerId" type="button" :class="[$style.trigger, { [$style.full]: fullSize }]"
       :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
       @click="show" @keydown.down.prevent="show"
     >
-      <Ellipsis :size="20" aria-hidden="true" />
+      <slot name="trigger">
+        <Ellipsis :size="20" aria-hidden="true" />
+      </slot>
     </button>
     <div
       v-if="open" :id="id" ref="menu" :class="$style.menu" role="menu" :aria-label="label"
       :style="{ top: `${top}px`, left: `${left}px` }" @keydown="keyboard"
     >
+      <div v-if="header" :class="$style.header" role="presentation">
+        {{ header }}
+      </div>
       <button
         v-for="action in actions" :key="action.id" type="button" role="menuitem"
         :disabled="action.disabled" :aria-label="action.label" @click="select(action)"
       >
-        {{ action.label }}
+        <slot name="action" :action="action">
+          {{ action.label }}
+        </slot>
       </button>
     </div>
   </div>
@@ -137,6 +144,11 @@ onBeforeUnmount(detach)
   cursor: pointer;
 }
 
+.trigger.full {
+  inline-size: var(--control-size);
+  block-size: var(--control-size);
+}
+
 .trigger:hover, .trigger[aria-expanded='true'] {
   background: var(--color-hover);
   color: var(--color-accent);
@@ -157,7 +169,17 @@ onBeforeUnmount(detach)
   box-shadow: var(--panel-shadow);
 }
 
+.header {
+  padding: var(--space-sm) var(--space-md);
+  border-block-end: 1px solid var(--color-border);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   min-block-size: 2.5rem;
   padding: var(--space-sm) var(--space-md);
   border: 0;

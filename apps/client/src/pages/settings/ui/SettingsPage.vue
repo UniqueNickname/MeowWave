@@ -1,28 +1,75 @@
 <script setup lang="ts">
-import type { Theme } from '../../../shared/theme'
-import { Upload } from '@lucide/vue'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import { ChevronRight, HardDrive, Settings2, Upload, UserRound } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiPanel } from '../../../shared/ui'
-import { PreferencesPanel } from '../../../widgets/preferences-panel'
+import { UiButton } from '../../../shared/ui'
 
-defineProps<{ canImport?: boolean }>()
-defineEmits<{ openImport: [] }>()
-const { t } = useI18n()
-const theme = defineModel<Theme>({ required: true })
+defineProps<{ canImport?: boolean; canStorage?: boolean; canAccount?: boolean }>()
+defineEmits<{ openGeneral: []; openImport: []; openStorage: []; openAccount: [] }>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <PreferencesPanel v-model="theme" />
-  <UiPanel v-if="canImport" :class="$style.import">
-    <UiButton id="open-import" @click="$emit('openImport')">
-      <Upload :size="18" aria-hidden="true" /> {{ t('importCollection') }}
+  <nav :class="$style.directory" :aria-label="t('settings')">
+    <UiButton id="open-general-settings" :class="$style.entry" @click="$emit('openGeneral')">
+      <Settings2 :size="24" aria-hidden="true" />
+      <span :class="$style.copy">
+        <strong>{{ t('settingsGeneral') }}</strong>
+        <span>{{ t('settingsGeneralDescription') }}</span>
+      </span>
+      <ChevronRight :size="18" aria-hidden="true" />
     </UiButton>
-  </UiPanel>
+    <UiButton v-if="canStorage" id="open-storage-settings" :class="$style.entry" @click="$emit('openStorage')">
+      <HardDrive :size="24" aria-hidden="true" />
+      <span :class="$style.copy">
+        <strong>{{ t('settingsStorage') }}</strong>
+        <span>{{ t('settingsStorageDescription') }}</span>
+      </span>
+      <ChevronRight :size="18" aria-hidden="true" />
+    </UiButton>
+    <UiButton v-if="canImport" id="open-import" :class="$style.entry" @click="$emit('openImport')">
+      <Upload :size="24" aria-hidden="true" />
+      <span :class="$style.copy">
+        <strong>{{ t('importTitle') }}</strong>
+        <span>{{ t('settingsTransferDescription') }}</span>
+      </span>
+      <ChevronRight :size="18" aria-hidden="true" />
+    </UiButton>
+    <UiButton v-if="canAccount" id="open-account-settings" :class="$style.entry" @click="$emit('openAccount')">
+      <UserRound :size="24" aria-hidden="true" />
+      <span :class="$style.copy">
+        <strong>{{ t('settingsAccount') }}</strong>
+        <span>{{ t('settingsAccountDescription') }}</span>
+      </span>
+      <ChevronRight :size="18" aria-hidden="true" />
+    </UiButton>
+  </nav>
 </template>
 
 <style module lang="scss">
-.import {
-  margin-block-start: var(--space-md);
+.directory {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.directory .entry {
+  justify-content: flex-start;
+  text-align: start;
+  min-inline-size: 0;
   padding: var(--space-md);
+}
+
+.copy {
+  display: grid;
+  flex: 1;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+}
+
+.copy > span {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 </style>
