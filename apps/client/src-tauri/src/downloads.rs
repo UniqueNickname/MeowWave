@@ -206,7 +206,15 @@ pub(crate) async fn request_external_action(
     }
     #[cfg(not(windows))]
     {
-        let _ = (state, provider, external_id, title, duration_ms, action, metadata);
+        let _ = (
+            state,
+            provider,
+            external_id,
+            title,
+            duration_ms,
+            action,
+            metadata,
+        );
         Err(AuthError::ServiceUnavailable)
     }
 }

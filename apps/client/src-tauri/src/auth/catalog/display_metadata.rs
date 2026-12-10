@@ -49,8 +49,8 @@ pub(crate) async fn save(
     let Some(metadata) = metadata.validated() else {
         return Ok(());
     };
-    let payload = serde_json::to_string(&metadata)
-        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    let payload =
+        serde_json::to_string(&metadata).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
     sqlx::query(
         "UPDATE provider_observations SET display_cover=CASE
             WHEN ? IS NOT NULL THEN ?
@@ -130,13 +130,12 @@ pub(crate) async fn recover_search(
         let Ok(key) = serde_json::to_string(&(id, artist, title, duration)) else {
             continue;
         };
-        let payload: Option<String> = sqlx::query_scalar(
-            "SELECT payload FROM discovery_source_hints WHERE candidate_key=?",
-        )
-        .bind(key)
-        .fetch_optional(&mut db)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        let payload: Option<String> =
+            sqlx::query_scalar("SELECT payload FROM discovery_source_hints WHERE candidate_key=?")
+                .bind(key)
+                .fetch_optional(&mut db)
+                .await
+                .map_err(|_| AuthError::SyncStorageUnavailable)?;
         let Some(source) = payload
             .and_then(|payload| serde_json::from_str::<crate::music::ExternalTrack>(&payload).ok())
         else {

@@ -38,7 +38,8 @@ describe('catalog and playback', () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'download_list') return [{ recording_id: recording.recording.id, title: nativeTrack.title, size_bytes: 4096, duration_ms: 9000 }]
+      if (command === 'download_list') return [{ recording_id: recording.recording.id, title: nativeTrack.title, size_bytes: 4096, duration_ms: 9000, artist: 'Example Band', album: 'Example Album' }]
+      if (command === 'catalog_artwork') return 'data:image/jpeg;base64,/9j/'
       if (command === 'audio_open_managed') return nativeTrack
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
@@ -54,6 +55,9 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     const play = '[aria-label="Play Local test.wav offline"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
+    expect(mount.querySelector('#downloads-panel')?.textContent).toContain('Example Band')
+    expect(mount.querySelector('#downloads-panel')?.textContent).toContain('Example Album')
+    await vi.waitFor(() => expect(mount.querySelector('#downloads-panel img')?.getAttribute('src')).toBe('data:image/jpeg;base64,/9j/'))
     mount.querySelector<HTMLButtonElement>(play)!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: recording.recording.id }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav'))

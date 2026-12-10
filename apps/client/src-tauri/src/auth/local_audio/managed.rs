@@ -161,10 +161,7 @@ impl LocalAudioProfile<'_> {
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
 
-    pub(crate) async fn download_display(
-        &mut self,
-        recording: &str,
-    ) -> DownloadDisplay {
+    pub(crate) async fn download_display(&mut self, recording: &str) -> DownloadDisplay {
         use crate::auth::catalog::display_metadata;
         let hint = display_metadata::read(&mut self.database, self.device, recording)
             .await
