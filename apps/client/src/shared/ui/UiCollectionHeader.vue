@@ -79,10 +79,11 @@ watch(() => props.artwork, () => { failed.value = false })
   block-size: 100%;
   object-position: center 35%;
   filter: none;
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 12%) 12%, rgb(0 0 0 / 55%) 33%, #000 60%);
 }
 
 .featured.banner::after {
-  background: linear-gradient(90deg, #15252c 0%, rgb(21 37 44 / 93%) 23%, rgb(21 37 44 / 5%) 78%),
+  background: linear-gradient(90deg, rgb(21 37 44 / 75%) 0%, rgb(21 37 44 / 45%) 32%, transparent 76%),
     linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
 }
 
