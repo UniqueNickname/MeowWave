@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
-import { UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
+import { notify, UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
 
 defineProps<{ audioBusy: boolean }>()
 const emit = defineEmits<{ play: [item: DownloadItem] }>()
@@ -15,7 +15,9 @@ const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
 const queue = ref<QueuedDownload[]>([])
 const pending = computed(() => queue.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
 const error = ref(false)
+const reported = new Set<string>()
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
@@ -29,6 +31,16 @@ async function refresh() {
       items.value = next
       status.value = job
       queue.value = queued ?? []
+      const failures = queue.value.filter(item => item.error).map(item => ({ id: item.operation_id, title: item.title, code: item.error }))
+      if (job?.error && !failures.some(item => queue.value.some(row => row.operation_id === item.id && row.recording_id === job.recording_id))) failures.push({ id: job.recording_id, title: '', code: job.error })
+      const current = new Set<string>()
+      for (const failure of failures) {
+        const key = `${failure.id}:${failure.code}`
+        current.add(key)
+        if (!reported.has(key)) notify.error([failure.title, t('downloadErrorCode', { code: failure.code })].filter(Boolean).join(' — '))
+      }
+      reported.clear()
+      for (const key of current) reported.add(key)
       error.value = false
     }
   } catch {
@@ -64,11 +76,11 @@ onUnmounted(() => {
 
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
-    <div v-if="status" :class="$style.job" role="status">
-      <strong>{{ t('downloadPhase', { phase: t(`download_${status.phase}`) }) }}</strong>
-      <span>{{ t('downloadBytes', { size: size(status.bytes) }) }}</span>
-      <span v-if="status.error" role="alert">{{ t('downloadErrorCode', { code: status.error }) }}</span>
-      <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(status.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
+    <div v-if="visibleStatus" :class="$style.job" role="status">
+      <strong>{{ t('downloadPhase', { phase: t(`download_${visibleStatus.phase}`) }) }}</strong>
+      <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
+      <span v-if="visibleStatus.error" role="alert">{{ t('downloadErrorCode', { code: visibleStatus.error }) }}</span>
+      <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
         {{ t('downloadCancel') }}
       </UiButton>
     </div>

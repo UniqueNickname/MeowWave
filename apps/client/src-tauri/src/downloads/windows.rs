@@ -371,7 +371,9 @@ fn expected_duration(catalog: Option<u64>, observed: Option<u64>) -> Option<u64>
 fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
     // Permit small container/encoder padding differences, never a different length.
     if actual <= 0 || actual > 1_205_000 || (actual as u64).abs_diff(expected) > 5_000 {
-        eprintln!("meowwave: download duration mismatch: expected {expected} ms, actual {actual} ms");
+        eprintln!(
+            "meowwave: download duration mismatch: expected {expected} ms, actual {actual} ms"
+        );
         return Err(AudioError::DownloadIdentityMismatch);
     }
     Ok(actual)

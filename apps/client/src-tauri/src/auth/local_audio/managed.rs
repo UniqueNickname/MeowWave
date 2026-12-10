@@ -90,7 +90,9 @@ impl LocalAudioProfile<'_> {
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
         .flatten();
-        Ok(duration.and_then(|value| u64::try_from(value).ok()).filter(|value| (1..=1_200_000).contains(value)))
+        Ok(duration
+            .and_then(|value| u64::try_from(value).ok())
+            .filter(|value| (1..=1_200_000).contains(value)))
     }
 
     pub(crate) async fn managed(

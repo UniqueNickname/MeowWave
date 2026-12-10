@@ -225,7 +225,9 @@ pub(crate) async fn set_download_directory(
 ) -> Result<AutoDownloadSettings, AudioError> {
     #[cfg(windows)]
     {
-        let _lease = service.maintenance_guard().ok_or(AudioError::DownloadBusy)?;
+        let _lease = service
+            .maintenance_guard()
+            .ok_or(AudioError::DownloadBusy)?;
         crate::auth::local_audio::directory::change(&auth, root).await?;
         crate::auth::local_audio::auto_download::read(&auth).await
     }

@@ -32,7 +32,11 @@ pub(super) async fn read_root(
             .map_err(|_| ERROR)?;
         let old = managed_path(profile, Some(&root), true)?;
         let new = managed_path(profile, Some(&root), false)?;
-        layout = if count == 0 && empty_directory(&old) && empty_directory(&new) { 1 } else { 2 };
+        layout = if count == 0 && empty_directory(&old) && empty_directory(&new) {
+            1
+        } else {
+            2
+        };
         sqlx::query("UPDATE local_audio_directory SET layout=? WHERE singleton=1")
             .bind(layout)
             .execute(db)
@@ -67,12 +71,16 @@ pub(super) fn managed_path(
 
 fn local_root(value: &str) -> Result<PathBuf, AudioError> {
     let path = PathBuf::from(value);
-    if value.is_empty() || value.len() > 1024 || !path.is_absolute()
+    if value.is_empty()
+        || value.len() > 1024
+        || !path.is_absolute()
         || !matches!(path.components().next(), Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::Disk(_)))
         || path.components().any(|component| match component {
             Component::ParentDir => true,
             Component::Normal(part) => part.to_str().is_none_or(|part| {
-                part.ends_with(['.', ' ']) || part.contains(':') || part.chars().any(char::is_control)
+                part.ends_with(['.', ' '])
+                    || part.contains(':')
+                    || part.chars().any(char::is_control)
             }),
             _ => false,
         })
@@ -81,11 +89,14 @@ fn local_root(value: &str) -> Result<PathBuf, AudioError> {
     }
     // A selected base directory must exist and must not traverse a junction,
     // symlink, network share, or other reparse point.
-    if !path.ancestors().filter(|part| !part.as_os_str().is_empty()).all(|part| {
-        fs::symlink_metadata(part).is_ok_and(|metadata| {
-            metadata.is_dir() && metadata.file_attributes() & 0x400 == 0
+    if !path
+        .ancestors()
+        .filter(|part| !part.as_os_str().is_empty())
+        .all(|part| {
+            fs::symlink_metadata(part)
+                .is_ok_and(|metadata| metadata.is_dir() && metadata.file_attributes() & 0x400 == 0)
         })
-    }) {
+    {
         return Err(AudioError::DownloadDirectoryInvalid);
     }
     Ok(path)
@@ -93,9 +104,11 @@ fn local_root(value: &str) -> Result<PathBuf, AudioError> {
 
 fn empty_directory(path: &Path) -> bool {
     match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata.is_dir()
-            && metadata.file_attributes() & 0x400 == 0
-            && fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none()),
+        Ok(metadata) => {
+            metadata.is_dir()
+                && metadata.file_attributes() & 0x400 == 0
+                && fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+        }
         Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     }
 }
@@ -129,9 +142,9 @@ pub(crate) async fn change(auth: &AuthClient, root: Option<String>) -> Result<()
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(_) => return Err(ERROR),
             }
-            if !fs::symlink_metadata(&directory).is_ok_and(|metadata| {
-                metadata.is_dir() && metadata.file_attributes() & 0x400 == 0
-            }) {
+            if !fs::symlink_metadata(&directory)
+                .is_ok_and(|metadata| metadata.is_dir() && metadata.file_attributes() & 0x400 == 0)
+            {
                 return Err(AudioError::DownloadDirectoryInvalid);
             }
         }
@@ -168,10 +181,7 @@ mod tests {
         let other = dir.path().join(second).join("sync.sqlite");
         let target = managed_path(&profile, Some(dir.path()), false).unwrap();
         assert_ne!(target, managed_path(&other, Some(dir.path()), false).unwrap());
-        assert_eq!(
-            target,
-            dir.path().join(first)
-        );
+        assert_eq!(target, dir.path().join(first));
         assert!(empty_directory(&target));
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("asset.mp3"), b"fixture").unwrap();
