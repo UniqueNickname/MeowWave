@@ -2020,7 +2020,6 @@ export interface components {
             id: string;
             name: string;
             artwork: string | null;
-            fan_count?: number;
             release_count?: number;
         };
         DiscoveryAlbum: {

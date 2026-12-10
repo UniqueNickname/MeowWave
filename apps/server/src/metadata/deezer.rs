@@ -28,8 +28,6 @@ pub struct DiscoveryArtist {
     pub name: String,
     pub artwork: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fan_count: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub release_count: Option<u64>,
 }
 

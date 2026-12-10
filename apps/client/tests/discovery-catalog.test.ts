@@ -5,7 +5,7 @@ import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-const artist = { id: '123', name: 'Example Band', artwork: null, fan_count: 1234, release_count: 19 }
+const artist = { id: '123', name: 'Example Band', artwork: null, release_count: 19 }
 const cover = 'https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg'
 const thumbnail = 'data:image/jpeg;base64,/9j/'
 const album = { id: '456', title: 'Example Album', artist, artwork: cover, release_date: '2021-03-19' }
@@ -144,8 +144,8 @@ describe('metadata-first discovery', () => {
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Band"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
-    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('1,234 fans'))
-    expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('Releases: 19')
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('Releases: 19'))
+    expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).not.toContain('fans')
     await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery button:has([title="Example Album"])')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))

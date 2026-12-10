@@ -32,7 +32,7 @@ const props = defineProps<{
   downloadBusy?: boolean
 }>()
 const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string] }>()
-const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
@@ -90,9 +90,6 @@ watch([() => props.destination, () => props.result], () => {
   if (props.destination?.scope === 'artist') {
     const primary = props.result.artists.find(artist => artist.id === props.destination?.id)
     const parts: string[] = []
-    if (primary?.fan_count != null) {
-      parts.push(t('collectionFans', { count: new Intl.NumberFormat(locale.value).format(primary.fan_count) }))
-    }
     if (primary?.release_count != null) parts.push(t('collectionReleases', { count: primary.release_count }))
     else if (!props.result.partial && props.result.albums.length < 50) parts.push(t('collectionReleases', { count: props.result.albums.length }))
     emit('collectionSubtitle', parts.join(' · '))

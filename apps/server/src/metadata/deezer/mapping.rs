@@ -50,7 +50,6 @@ pub(super) fn artist(value: &Value) -> Option<DiscoveryArtist> {
                 "picture_small",
             ],
         ),
-        fan_count: value.get("nb_fan").and_then(Value::as_u64),
         release_count: value.get("nb_album").and_then(Value::as_u64),
     })
 }

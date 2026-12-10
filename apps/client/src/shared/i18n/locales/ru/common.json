@@ -214,7 +214,6 @@
   "collectionShuffle": "Воспроизвести в случайном порядке",
   "collectionDuration": "{hours} ч {minutes} мин",
   "collectionReleases": "Релизов: {count}",
-  "collectionFans": "{count} поклонников",
   "playlistCover": "Сменить обложку",
   "playlistCoverSaved": "Обложка плейлиста сохранена на этом устройстве",
   "playlistCoverFailed": "Не удалось сохранить обложку плейлиста.",

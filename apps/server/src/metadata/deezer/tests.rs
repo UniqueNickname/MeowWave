@@ -13,7 +13,6 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
     assert_eq!(candidate.duration_ms, 236000);
     assert_eq!(candidate.explicit, Some(false));
     assert!(candidate.artist.artwork.is_some());
-    assert_eq!(candidate.artist.fan_count, Some(1234));
     assert_eq!(candidate.artist.release_count, Some(19));
     assert_eq!(
         candidate.album.as_ref().unwrap().release_date.as_deref(),
@@ -22,6 +21,7 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
     assert!(candidate.album.as_ref().unwrap().artwork.is_none());
     let json = serde_json::to_string(&candidate).unwrap();
     assert!(!json.contains("preview"));
+    assert!(!json.contains("fan_count"));
     assert!(!json.contains("evil.invalid"));
 }
 
