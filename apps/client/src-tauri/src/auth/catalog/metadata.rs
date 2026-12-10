@@ -118,8 +118,11 @@ pub(crate) async fn catalog_discovery(
             pairs.append_pair("offset", &offset.to_string());
         }
     }
-    let result =
-        send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 2 * 1024 * 1024).await?;
+    let result = send_json_bounded(
+        state.http.get(url).bearer_auth(access.as_str()),
+        2 * 1024 * 1024,
+    )
+    .await?;
     verify_profile(&state, &origin, account, device).await?;
     Ok(result)
 }

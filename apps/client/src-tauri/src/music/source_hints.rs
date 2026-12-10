@@ -35,9 +35,7 @@ impl CandidateKey {
 }
 
 fn valid_text(value: &str, max: usize) -> bool {
-    !value.trim().is_empty()
-        && value.chars().count() <= max
-        && !value.chars().any(char::is_control)
+    !value.trim().is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
 }
 
 fn valid_track(track: &ExternalTrack) -> bool {
