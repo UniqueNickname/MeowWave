@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogTrack } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
+import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean }>()
-defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem] }>()
+defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
+defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; download: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
@@ -38,7 +40,15 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
                 v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
-              />
+              >
+                <template v-if="localAudio" #actions>
+                  <TrackDownloadButton
+                    compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
+                    :downloading="pendingIds?.has(item.track.recording.id)" :disabled="audioBusy || downloadBusy"
+                    @download="$emit('download', item.track.recording)"
+                  />
+                </template>
+              </CatalogRow>
               <UiTrackRow
                 v-else :title="item.track.track.title"
                 :subtitle="item.track.kind === 'discovery' ? item.track.track.artist.name : item.track.track.channel ?? undefined"
@@ -50,30 +60,35 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
           </UiTrackList>
           <h3 v-if="items.length">{{ t('queueManual') }}</h3>
         </template>
-        <UiTrackList v-if="items.length" actions-width="11rem">
+        <UiTrackList v-if="items.length" actions-width="14rem">
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow
               :entry="{ kind: 'recording', recording: item.recording }" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             >
               <template #actions>
-              <UiIconButton
-                v-if="localAudio" compact :disabled="audioBusy"
-                :label="t('audioOpenRecording', { title: item.recording.title })"
-                :title="t('audioOpenRecording', { title: item.recording.title })"
-                @click="$emit('openRecording', item.id)"
-              >
-                <FolderOpen :size="16" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton compact :disabled="index === 0" :label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
-                <ArrowUp :size="16" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton compact :disabled="index === items.length - 1" :label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
-                <ArrowDown :size="16" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton compact :label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
-                <X :size="16" aria-hidden="true" />
-              </UiIconButton>
+                <TrackDownloadButton
+                  v-if="localAudio" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
+                  :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
+                  @download="$emit('download', item.recording)"
+                />
+                <UiIconButton
+                  v-if="localAudio" compact :disabled="audioBusy"
+                  :label="t('audioOpenRecording', { title: item.recording.title })"
+                  :title="t('audioOpenRecording', { title: item.recording.title })"
+                  @click="$emit('openRecording', item.id)"
+                >
+                  <FolderOpen :size="16" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton compact :disabled="index === 0" :label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
+                  <ArrowUp :size="16" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton compact :disabled="index === items.length - 1" :label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
+                  <ArrowDown :size="16" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton compact :label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
+                  <X :size="16" aria-hidden="true" />
+                </UiIconButton>
               </template>
             </CatalogRow>
           </li>

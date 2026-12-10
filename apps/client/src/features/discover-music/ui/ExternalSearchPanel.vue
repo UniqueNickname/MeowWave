@@ -2,7 +2,7 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
-import { Download, Heart, ListPlus, Music2 } from '@lucide/vue'
+import { Download, Heart, ListPlus, LoaderCircle, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
@@ -291,7 +291,8 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                 :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
                 @click="requestAction(track, 'download')"
               >
-                <Download :size="18" aria-hidden="true" />
+                <LoaderCircle v-if="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')" :size="18" aria-hidden="true" :class="$style.spinner" />
+                <Download v-else :size="18" aria-hidden="true" />
               </UiIconButton>
               <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
@@ -375,5 +376,21 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 
 .like[aria-pressed='true'] svg {
   fill: currentcolor;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 </style>

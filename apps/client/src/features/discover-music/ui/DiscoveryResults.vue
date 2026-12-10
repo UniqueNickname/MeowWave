@@ -2,7 +2,7 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack } from '../../../shared/platform'
-import { Download, Heart } from '@lucide/vue'
+import { Download, Heart, LoaderCircle } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { requestExternalAction } from '../../../shared/platform'
@@ -33,11 +33,13 @@ const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
 const states = ref<Record<string, 'queued' | 'error'>>({})
 const liked = ref<Set<string>>(new Set())
+const resolvingDownload = ref<string>()
 let generation = 0
 
 watch([() => props.revision, () => props.destination?.id], () => {
   generation++
   busy.value = undefined
+  resolvingDownload.value = undefined
   states.value = {}
   liked.value = new Set()
 })
@@ -71,6 +73,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   const attempt = generation
   const current = () => attempt === generation
   busy.value = track.id
+  if (action === 'download') resolvingDownload.value = track.id
   delete states.value[track.id]
   try {
     const success = await resolveDiscoveryTrack(track, async candidate => {
@@ -87,7 +90,10 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       emit('saved')
     }
   } finally {
-    if (current()) busy.value = undefined
+    if (current()) {
+      busy.value = undefined
+      resolvingDownload.value = undefined
+    }
   }
 }
 </script>
@@ -117,7 +123,8 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       <h2>{{ t('catalogRecordings') }}</h2>
       <UiTrackList>
         <li v-for="(track, index) in tracks" :key="`${track.id}:${index}`">
-          <UiTrackRow :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+          <UiTrackRow
+            :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
             :title="track.title" :subtitle="track.artist.name" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
@@ -128,7 +135,8 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
                 <Heart :size="18" aria-hidden="true" />
               </UiIconButton>
               <UiIconButton compact :label="t('trackDownload', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'download')">
-                <Download :size="18" aria-hidden="true" />
+                <LoaderCircle v-if="resolvingDownload === track.id" :size="18" aria-hidden="true" :class="$style.spinner" />
+                <Download v-else :size="18" aria-hidden="true" />
               </UiIconButton>
             </template>
             <template v-if="busy === track.id || states[track.id]" #feedback>
@@ -155,5 +163,21 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   gap: var(--space-sm);
   margin-block: var(--space-md);
   min-inline-size: 0;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 </style>

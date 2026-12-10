@@ -50,6 +50,39 @@ describe('refreshed workspace', () => {
     mount.querySelector<HTMLButtonElement>(download)!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: track.id }))
   })
+  it('pauses and resumes the same track from its list row without reopening audio', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = recording.recording
+    let state = 'playing'
+    const audio = () => ({ title: track.title, state, position_ms: 45000, duration_ms: track.duration_ms, can_seek: true, volume: 0.6 })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open_catalog_source') {
+        state = 'playing'
+        return audio()
+      }
+      if (command === 'audio_control') {
+        const { action } = args as { action: { kind: string } }
+        if (action.kind === 'pause') state = 'paused'
+        if (action.kind === 'play') state = 'playing'
+        return audio()
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const play = 'main [aria-label="Play Moonlit Signal"]'
+    const pause = 'main [aria-label="Pause Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(pause)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(pause)!.click()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
+    expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'pause' } })
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(pause)?.disabled).toBe(false))
+    expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'play' } })
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'audio_open_catalog_source')).toHaveLength(1)
+  })
   it('advances to the next queue item when playback ends and allows manual skip', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const second = { ...recording, recording: { ...recording.recording, id: 'second-recording', title: 'Second track' } }

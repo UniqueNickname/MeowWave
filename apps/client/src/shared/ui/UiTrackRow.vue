@@ -92,6 +92,11 @@ button.position {
   cursor: pointer;
 }
 
+button.position:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .control, .number {
   grid-area: 1 / 1;
 }
@@ -102,11 +107,11 @@ button.position {
   fill: currentcolor;
 }
 
-.row:hover button.position .control, .row:focus-within button.position .control, .row.playing .control {
+:where(.row:hover, .row:focus-within, .row.playing) button.position .control {
   opacity: 1;
 }
 
-.row:hover button.position .number, .row:focus-within button.position .number, .row.playing button.position .number {
+:where(.row:hover, .row:focus-within, .row.playing) button.position .number {
   opacity: 0;
 }
 

@@ -325,6 +325,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :save-failed="saveFailed"
       :local-audio="localPlayer"
       :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
+      :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-busy="player?.downloading"
+      @download="recording => player?.downloadRecording(recording)"
       @close="queueOpen = false" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"

@@ -94,8 +94,8 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
       <li v-for="(item, index) in items" :key="item.id">
         <UiTrackRow
           :title="item.title" :position="index + 1" :album="item.releases[0]?.title"
-        :subtitle="[item['artist-credit'].map(credit => credit.name).join(', '), item.disambiguation].filter(Boolean).join(' · ')"
-        :duration="item.length ? duration(item.length) : undefined"
+          :subtitle="[item['artist-credit'].map(credit => credit.name).join(', '), item.disambiguation].filter(Boolean).join(' · ')"
+          :duration="item.length ? duration(item.length) : undefined"
         />
       </li>
     </UiTrackList>
