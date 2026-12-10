@@ -44,7 +44,7 @@ const currentRecording = actions.recording
 const currentLike = computed(() => currentRecording.value ? props.likeState(currentRecording.value) : undefined)
 const canLike = computed(() => Boolean(currentLike.value || actions.source.value))
 const canDownload = computed(() => Boolean(actions.id.value || actions.source.value))
-const liked = computed(() => currentLike.value?.active ?? actions.likedPending.value)
+const liked = computed(() => Boolean(currentLike.value?.active || actions.likedPending.value))
 const removing = ref(false)
 const removalTarget = ref<{ id: string; title: string }>()
 const lyricsOpen = ref(false)

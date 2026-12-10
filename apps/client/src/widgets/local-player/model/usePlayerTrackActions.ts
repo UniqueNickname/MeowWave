@@ -18,7 +18,8 @@ export function usePlayerTrackActions(
   const downloadPending = ref(false)
   const saved = computed(() => inventory.downloadItems.value.find(item =>
     item.recording_id === catalog()?.id || item.recording_id === resolved.value?.id
-    || key() === `catalog:${item.recording_id}` || (key() && item.identity_keys?.includes(key()!))))
+    || key() === `catalog:${item.recording_id}` || item.identity_keys?.includes(key() ?? '')
+    || (source.value && item.identity_keys?.includes(`external:${source.value.provider}:${source.value.external_id}`))))
   const recording = computed(() => resolved.value ?? catalog())
   const id = computed(() => saved.value?.recording_id ?? recording.value?.id ?? (key()?.startsWith('catalog:') ? key()?.slice(8) : undefined))
   const downloaded = computed(() => Boolean(saved.value || (id.value && inventory.downloadedIds.value.has(id.value))))
@@ -65,7 +66,7 @@ export function usePlayerTrackActions(
     void refresh()
   })
   watch(() => inventory.queuedDownloads.value, () => {
-    if (queued.value) downloadPending.value = false
+    downloadPending.value = false
   })
   onScopeDispose(clear)
 

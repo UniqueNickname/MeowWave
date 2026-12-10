@@ -40,6 +40,7 @@ describe('metadata-first discovery', () => {
         return audio
       }
       if (command === 'audio_control') return audio
+      if (command === 'request_external_action') return null
       return fallback(command, args)
     })
     await search()
@@ -55,6 +56,15 @@ describe('metadata-first discovery', () => {
     expect(mount.querySelector('#local-player img')?.getAttribute('src')).toBe(thumbnail)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'audio_open_external').map(([, args]) => (args as { externalId: string }).externalId)).toEqual(['101', '102'])
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmoz', 'hitmos_fm'])
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-like')?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>('#player-like')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'hitmos_fm', externalId: '102', action: 'like' })))
+    await vi.waitFor(() => expect(mount.querySelector('#player-like')?.getAttribute('aria-pressed')).toBe('true'))
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-download')?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>('#player-download')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({
+      provider: 'hitmos_fm', externalId: '102', action: 'download', metadata: expect.objectContaining({ album: album.title }),
+    })))
   })
 
   it('queues a download with the matched discovery metadata and cover', async () => {

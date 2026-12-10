@@ -41,6 +41,7 @@ describe('catalog and playback', () => {
       if (command === 'download_list') return [{ recording_id: recording.recording.id, title: nativeTrack.title, size_bytes: 4096, duration_ms: 9000, artist: 'Example Band', album: 'Example Album' }]
       if (command === 'catalog_artwork') return 'data:image/jpeg;base64,/9j/'
       if (command === 'audio_open_managed') return nativeTrack
+      if (command === 'player_recording') return { ...recording.recording, like: { active: false, pending: false, conflict: false } }
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
         if (action.kind === 'play') return { ...nativeTrack, state: 'playing' }
@@ -61,6 +62,8 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>(play)!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: recording.recording.id }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav'))
+    await vi.waitFor(() => expect(mount.querySelector('#player-download')?.getAttribute('aria-label')).toBe('Local test.wav downloaded'))
+    await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
     const slider = mount.querySelector<HTMLInputElement>('#audio-position')!

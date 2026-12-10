@@ -68,11 +68,11 @@
   block-size: 0.25rem;
   margin-block: 0.5rem;
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) var(--range-fill, 0%), var(--color-panel-border) var(--range-fill, 0%), var(--color-panel-border) 100%);
+  background: linear-gradient(to right, var(--color-accent) var(--range-fill, 0%), var(--color-panel-border) var(--range-fill, 0%));
   cursor: pointer;
 }
 
-:where(.local-player) input::-webkit-slider-thumb {
+:where(.local-player) input[type='range']::-webkit-slider-thumb {
   appearance: none;
   inline-size: 0.65rem;
   block-size: 0.65rem;

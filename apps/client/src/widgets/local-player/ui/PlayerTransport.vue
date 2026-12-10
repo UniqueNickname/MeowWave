@@ -19,7 +19,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   </UiIconButton>
   <UiIconButton compact :class="$style.play" variant="primary" :label="t(playing ? 'audioPause' : 'audioPlay')" :disabled="busy || !canPlay" @click="$emit('togglePlay')">
     <Pause v-if="playing" :size="18" aria-hidden="true" />
-    <Play v-else :size="16" aria-hidden="true" />
+    <Play v-else :size="18" aria-hidden="true" />
   </UiIconButton>
   <UiIconButton compact :label="t('audioNext')" :disabled="busy || !canNext" @click="$emit('next')">
     <SkipForward :size="16" aria-hidden="true" />
@@ -31,7 +31,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </template>
 
 <style module lang="scss">
-.play {
+:where(.play).play {
   inline-size: 2.375rem;
   block-size: 2.375rem;
   border-radius: var(--radius-control);
