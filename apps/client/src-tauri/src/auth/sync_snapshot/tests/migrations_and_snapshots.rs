@@ -154,7 +154,7 @@ fn snapshots_replace_the_cache_and_cursor_only_after_all_pages_succeed() {
 }
 
 #[test]
-fn managed_audio_upgrade_keeps_files_links_and_pending_likes() {
+fn download_registry_reset_keeps_files_links_and_pending_likes() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
@@ -182,21 +182,24 @@ fn managed_audio_upgrade_keeps_files_links_and_pending_likes() {
 
         for _ in 0..2 {
             let mut database = open_database(&path).await.unwrap();
-            let saved: (String, String, i64, i64) = sqlx::query_as(
-                "SELECT asset_id, op_id, (SELECT count(*) FROM local_audio_links),
-                        (SELECT count(*) FROM cached_entities)
-                 FROM managed_audio JOIN outbox ON outbox.entity_id = managed_audio.recording_id
-                 WHERE recording_id = 'track' AND op_id = 'pending'",
+            let saved: (String, i64, i64, i64) = sqlx::query_as(
+                "SELECT op_id, (SELECT count(*) FROM local_audio_links),
+                        (SELECT count(*) FROM cached_entities),
+                        (SELECT count(*) FROM managed_audio)
+                 FROM outbox WHERE op_id = 'pending'",
             )
             .fetch_one(&mut database)
             .await
             .unwrap();
-            assert_eq!(saved, ("asset".into(), "pending".into(), 1, 1));
-            let extension: String = sqlx::query_scalar("SELECT extension FROM managed_audio")
-                .fetch_one(&mut database)
-                .await
-                .unwrap();
-            assert_eq!(extension, "m4a");
+            assert_eq!(saved, ("pending".into(), 1, 1, 0));
+            assert!(sqlx::query(
+                "INSERT INTO managed_audio
+                 (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at)
+                 VALUES ('new','new-asset','New',1,zeroblob(32),1000,0)",
+            )
+            .execute(&mut database)
+            .await
+            .is_err());
             database.close().await.unwrap();
             assert_eq!(std::fs::read(&audio).unwrap(), b"fixture bytes");
         }
