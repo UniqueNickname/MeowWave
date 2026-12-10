@@ -17,12 +17,16 @@ cargo test --locked --workspace
 
 Укажите путь к SQLite в существующем приватном каталоге через `MEOWWAVE_DB_PATH`. По умолчанию сервер слушает `127.0.0.1:8787`. Чтобы задать другой адрес и порт, используйте `MEOWWAVE_BIND`.
 
+Все поддерживаемые переменные перечислены в [`.env.example`](../../.env.example). При запуске через корневой `meowwave.cmd` достаточно заполнить `.env`; прямой запуск Cargo или бинарника не читает этот файл автоматически. `MEOWWAVE_MUSICBRAINZ_CONTACT` нужен для активации MusicBrainz и обложек. В Linux/Termux передайте параметры через окружение процесса (`export NAME=value`) или настройку службы; пути с пробелами в shell заключайте в кавычки.
+
 Пример запуска из корня репозитория в PowerShell.
 
 ```powershell
 New-Item -ItemType Directory -Force .tmp | Out-Null
 $env:MEOWWAVE_DB_PATH = Join-Path $PWD .tmp/server.sqlite
-cargo run --locked -p meowwave-server
+# Замените значение своим реальным контактом для MusicBrainz.
+$env:MEOWWAVE_MUSICBRAINZ_CONTACT = "your-contact@example.com"
+cargo run --locked -p meowwave-server --bin meowwave-server
 ```
 
 `GET /health/live` проверяет, что HTTP-процесс отвечает. `GET /health/ready` выполняет запрос к SQLite и возвращает `503`, если проверка не прошла за секунду. [Контракт API](../../docs/API.md)

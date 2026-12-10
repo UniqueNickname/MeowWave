@@ -107,6 +107,9 @@ pub(crate) fn router(
     let metadata = contact
         .as_deref()
         .and_then(|contact| crate::metadata::MusicBrainz::new(database.clone(), contact).ok());
+    if metadata.is_none() {
+        eprintln!("MusicBrainz metadata disabled: configure a valid MEOWWAVE_MUSICBRAINZ_CONTACT.");
+    }
     let artwork = contact.as_deref().and_then(|contact| {
         let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
             .map(std::path::PathBuf::from)

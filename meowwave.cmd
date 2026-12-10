@@ -1,6 +1,7 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
+call :load_env
 
 if /i "%~1"=="build" goto build
 if /i "%~1"=="server" goto server
@@ -42,6 +43,15 @@ if not exist "apps\client\dist\index.html" (
 )
 cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
 goto finish
+
+:load_env
+if not exist ".env" exit /b 0
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+    for %%K in (MEOWWAVE_DB_PATH MEOWWAVE_BIND MEOWWAVE_MUSICBRAINZ_CONTACT MEOWWAVE_ARTWORK_DIR MEOWWAVE_EMBEDDING_CPU_TIME_MS MEOWWAVE_EMBEDDING_MEMORY_BYTES MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE MEOWWAVE_YTDLP_PATH MEOWWAVE_LRCLIB_ENABLED MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE) do (
+        if "%%A"=="%%K" if not defined %%K if not "%%B"=="" set "%%K=%%B"
+    )
+)
+exit /b 0
 
 :database
 if defined MEOWWAVE_DB_PATH exit /b 0
