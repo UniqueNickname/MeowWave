@@ -26,7 +26,7 @@ describe('recording-first discovery', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        if (provider === 'youtube_music' || provider === 'youtube') return [original]
+        if (provider === 'youtube_music' || provider === 'youtube') return [original, { ...original, external_id: 'ABCDEFGHIJK', title: 'Unrelated' }]
         if (provider === 'hitmoz') return [copy]
         return []
       }
@@ -40,6 +40,7 @@ describe('recording-first discovery', () => {
     expect(mount.querySelector('#external-search [aria-label="Play Song from Hitmoz"]')).not.toBeNull()
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Official Audio')
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'Artist Song' })
+    expect(invoke).not.toHaveBeenCalledWith('check_music_source', { provider: 'youtube', externalId: 'ABCDEFGHIJK' })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'check_music_source')).toHaveLength(2)
   })
 

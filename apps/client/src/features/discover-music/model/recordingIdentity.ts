@@ -1,18 +1,24 @@
 import type { ExternalTrack } from '../../../shared/platform'
 
+const cyrillicYo = /ё/g
+const punctuation = /[^\p{L}\p{N}]+/gu
+const topicSuffix = /\s+-\s+Topic$/i
+const packagingSuffix = /\s*[[(](?:official (?:music )?video|official audio|lyric video|lyrics|official visualizer)[\])]\s*$/i
+const separator = /\s+[-–—]\s+/
+
 // This is a conservative presentation-only equivalence, not a catalog merge.
 // Version markers remain part of the title; duration must be known on both sides.
 function normalize(value: string) {
-  return value.normalize('NFKC').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return value.normalize('NFKC').toLowerCase().replace(cyrillicYo, 'е').replace(punctuation, ' ').trim()
 }
 
 function identity(track: ExternalTrack) {
   let title = track.title.trim()
-  let artist = track.channel?.trim().replace(/\s+-\s+Topic$/i, '') ?? ''
+  let artist = track.channel?.trim().replace(topicSuffix, '') ?? ''
   if (track.provider === 'youtube') {
     // Official video/lyric packaging does not identify a different recording.
-    title = title.replace(/\s*[\[(](?:official (?:music )?video|official audio|lyric video|lyrics|official visualizer)[\])]\s*$/i, '')
-    const parts = title.split(/\s+[-–—]\s+/)
+    title = title.replace(packagingSuffix, '')
+    const parts = title.split(separator)
     if (parts.length === 2 && parts[0] && parts[1]) {
       artist = parts[0]
       title = parts[1]
@@ -31,5 +37,9 @@ export function sameRecording(left: ExternalTrack, right: ExternalTrack) {
 export function exactRecordingQuery(query: string, track: ExternalTrack) {
   const { artist, title, duration } = identity(track)
   const key = normalize(query)
-  return Boolean(artist && title && duration && (key === artist + ' ' + title || key === title + ' ' + artist))
+  return Boolean(artist && title && duration && (key === `${artist} ${title}` || key === `${title} ${artist}`))
+}
+
+export function explicitRecordingQuery(query: string) {
+  return separator.test(query)
 }

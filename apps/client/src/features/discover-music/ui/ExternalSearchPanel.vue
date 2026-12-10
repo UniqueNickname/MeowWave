@@ -6,7 +6,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
-import { exactRecordingQuery, sameRecording } from '../model/recordingIdentity'
+import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
@@ -115,6 +115,7 @@ async function search() {
   publicationError.value = false
   publishMatches()
   const seen = new Set<string>()
+  let exactOnly = explicitRecordingQuery(query)
   let successes = 0
   let lastError: unknown
   try {
@@ -139,9 +140,21 @@ async function search() {
         origins.value[key] = provider
         return true
       })
+      const exact = fresh.filter(track => exactRecordingQuery(query, track))
+      if (exact.length && !exactOnly) {
+        exactOnly = true
+        results.value = results.value.filter(track => exactRecordingQuery(query, track))
+        saved.value = Object.fromEntries(results.value.flatMap(track => {
+          const key = sourceKey(track)
+          const recording = saved.value[key]
+          return recording ? [[key, recording]] : []
+        }))
+        publishMatches()
+      }
+      const candidates = exactOnly ? exact : fresh
       const matchedSources: Record<string, CatalogTrack> = {}
       const groups = new Map<MusicProvider, string[]>()
-      for (const track of fresh) {
+      for (const track of candidates) {
         const ids = groups.get(track.provider) ?? []
         ids.push(track.external_id)
         groups.set(track.provider, ids)
@@ -158,9 +171,8 @@ async function search() {
           lookupFailed.value = true
         }
       }
-      // Exact artist+title queries try the requested song before other results.
-      const ranked = [...fresh].sort((a, b) => Number(exactRecordingQuery(query, b)) - Number(exactRecordingQuery(query, a)))
-      for (const track of ranked) {
+      // For a known exact query, never probe unrelated songs as substitutes.
+      for (const track of candidates) {
         if (!isCurrent()) return
         const key = sourceKey(track)
         const matched = matchedSources[key]
