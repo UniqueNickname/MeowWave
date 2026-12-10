@@ -281,7 +281,8 @@ fn downloaded_path(
         let path = directory.join(format!("audio.{extension}"));
         match std::fs::symlink_metadata(&path) {
             Ok(metadata) => {
-                if found.is_some() || !metadata.is_file() || !(1..=limit).contains(&metadata.len()) {
+                if found.is_some() || !metadata.is_file() || !(1..=limit).contains(&metadata.len())
+                {
                     return Err(MusicError::ProviderFailed);
                 }
                 found = Some(path);

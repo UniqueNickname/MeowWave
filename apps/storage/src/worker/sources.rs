@@ -221,15 +221,12 @@ impl Catalog {
         let catalog: Self = serde_json::from_slice(&fs::read(path)?)?;
         if approved_url(&catalog.resolve_url).is_none()
             || catalog.providers.len() > 4
-            || !catalog
-                .providers
-                .iter()
-                .all(|provider| {
-                    matches!(
-                        provider.as_str(),
-                        "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm"
-                    )
-                })
+            || !catalog.providers.iter().all(|provider| {
+                matches!(
+                    provider.as_str(),
+                    "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm"
+                )
+            })
             || !(1..=128).contains(&catalog.authority.len())
             || catalog.authority.trim().is_empty()
             || catalog.authority.chars().any(char::is_control)

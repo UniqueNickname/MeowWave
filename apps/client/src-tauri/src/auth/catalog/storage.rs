@@ -62,10 +62,7 @@ fn object_url(endpoint: &str, digest: &str) -> Option<Url> {
     endpoint.join(&format!("v1/objects/audio/{digest}")).ok()
 }
 
-async fn transfer(
-    grant: Grant,
-    progress: &impl Fn(u64) -> bool,
-) -> Option<PreparedAudio> {
+async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<PreparedAudio> {
     let extension = match grant.mime_type.as_str() {
         "audio/mp4" => "m4a",
         "audio/flac" => "flac",

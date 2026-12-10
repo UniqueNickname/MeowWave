@@ -31,11 +31,7 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url)
-        && matches!(
-            url.host_str(),
-            Some("ru.hitmoz.org" | "rus.hitmos.fm")
-        )
+    secure(url) && matches!(url.host_str(), Some("ru.hitmoz.org" | "rus.hitmos.fm"))
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -160,7 +156,7 @@ fn remember(candidates: &[Candidate]) {
             cache.push((key, candidate.url.clone(), Instant::now()));
         }
         let excess = cache.len().saturating_sub(100);
-        cache.drain(..excess);
+        drop(cache.drain(..excess));
     }
 }
 
@@ -172,10 +168,7 @@ fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
     Ok(url)
 }
 
-pub(super) fn search(
-    provider: MusicProvider,
-    query: &str,
-) -> Result<Vec<ExternalTrack>, MusicError> {
+pub(super) fn search(provider: MusicProvider, query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
     tauri::async_runtime::block_on(async {
         let url = search_url(provider, query)?;
         let html = page(url).await?;

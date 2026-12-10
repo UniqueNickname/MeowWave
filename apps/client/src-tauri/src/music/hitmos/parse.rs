@@ -63,20 +63,24 @@ fn flight_tracks(html: &str) -> Vec<Candidate> {
         let value = serde_json::Deserializer::from_str(chunk)
             .into_iter::<Value>()
             .next();
-        if let Some(Ok(Value::Array(parts))) = value {
-            if let Some(text) = parts.get(1).and_then(Value::as_str) {
-                if parts.first().and_then(Value::as_u64) == Some(1)
-                    && data.len().saturating_add(text.len()) <= super::PAGE_LIMIT
-                {
-                    data.push_str(text);
-                }
-            }
+        let Some(Ok(Value::Array(parts))) = value else {
+            continue;
+        };
+        let Some(text) = parts.get(1).and_then(Value::as_str) else {
+            continue;
+        };
+        if parts.first().and_then(Value::as_u64) == Some(1)
+            && data.len().saturating_add(text.len()) <= super::PAGE_LIMIT
+        {
+            data.push_str(text);
         }
     }
-    data.match_indices("{\"id\":")
+    data.match_indices('{')
         .take(2000)
         .filter_map(|(offset, _)| {
-            let item = serde_json::Deserializer::from_str(&data[offset..])
+            // Bound each attempted record decode; allow different JSON key orders.
+            let end = offset.saturating_add(8192).min(data.len());
+            let item = serde_json::Deserializer::from_slice(&data.as_bytes()[offset..end])
                 .into_iter::<FlightTrack>()
                 .next()?
                 .ok()?;
@@ -170,13 +174,13 @@ fn duration(row: &str) -> Option<u64> {
     (2..=3).contains(&count).then_some(total)
 }
 
-fn full_url(value: &str) -> Option<Url> {
+fn full_url(value: &str, id: &str) -> Option<Url> {
     let base = origin(MusicProvider::Hitmoz).ok()?;
     let url = base.join(&entities(value)).ok()?;
     (media_host(&url)
         && url.host_str() == Some("ru.hitmoz.org")
         && url.path().starts_with("/get/music/")
-        && url.path().ends_with(".mp3"))
+        && url.path().ends_with(&format!("_{id}.mp3")))
     .then_some(url)
 }
 
@@ -194,8 +198,8 @@ fn html_tracks(html: &str) -> Vec<Candidate> {
                 .filter_map(|anchor| anchor.split_once('>').map(|(tag, _)| tag))
                 .filter_map(|tag| tag.split_once("href=").map(|(_, tail)| tail))
                 .filter_map(|tail| quoted(tail.trim_start()).map(|(value, _)| value))
-                .find_map(full_url)
-                .or_else(|| track.url.as_deref().and_then(full_url))?;
+                .find_map(|value| full_url(value, &id))
+                .or_else(|| track.url.as_deref().and_then(|value| full_url(value, &id)))?;
             candidate(
                 MusicProvider::Hitmoz,
                 id,
@@ -208,10 +212,7 @@ fn html_tracks(html: &str) -> Vec<Candidate> {
         .collect()
 }
 
-pub(super) fn candidates(
-    provider: MusicProvider,
-    html: &str,
-) -> Result<Vec<Candidate>, MusicError> {
+pub(super) fn candidates(provider: MusicProvider, html: &str) -> Result<Vec<Candidate>, MusicError> {
     let items = match provider {
         MusicProvider::HitmosFm => flight_tracks(html),
         MusicProvider::Hitmoz => html_tracks(html),
