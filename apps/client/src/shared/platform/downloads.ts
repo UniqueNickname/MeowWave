@@ -29,6 +29,10 @@ export function cancelDownload(recordingId: string): Promise<boolean> {
   return invoke('download_cancel', { recordingId })
 }
 
+export function removeDownload(recordingId: string): Promise<void> {
+  return invoke('download_remove', { recordingId })
+}
+
 export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }

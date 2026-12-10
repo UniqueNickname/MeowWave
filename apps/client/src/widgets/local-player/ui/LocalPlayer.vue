@@ -8,8 +8,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackContext } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
-import { TrackDownloadButton } from '../../../features/manage-downloads'
-import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, startDownload } from '../../../shared/platform'
+import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
+import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
 import { notify, UiButton, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { openDiscoveryAudio } from '../model/openDiscoveryAudio'
 import { pendingTrack } from '../model/pendingTrack'
@@ -35,7 +35,9 @@ const activeArtist = ref('')
 const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
 const inventory = useDownloadInventory()
-const { downloadedIds, manualId, activeDownloadId, downloading } = inventory
+const { downloadedIds, manualId, pendingIds, downloading } = inventory
+const removing = ref(false)
+const removalTarget = ref<{ id: string; title: string }>()
 const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
 const lyricsQuery = computed<LyricsQuery | undefined>(() => {
@@ -184,7 +186,11 @@ watch(() => snapshot.value?.state, (state, previous) => {
 })
 
 async function downloadRecording(recording: CatalogTrack) {
-  if (busy.value || downloading.value || downloadedIds.value.has(recording.id)) return
+  if (downloadedIds.value.has(recording.id)) {
+    requestRemove(recording)
+    return
+  }
+  if (busy.value || downloading.value || removing.value || pendingIds.value.has(recording.id)) return
   manualId.value = recording.id
   try {
     await startDownload(recording.id)
@@ -206,6 +212,35 @@ async function downloadRecording(recording: CatalogTrack) {
   }
 }
 
+function requestRemove(recording: { id: string; title: string }) {
+  if (busy.value || downloading.value || removing.value) return
+  removalTarget.value = recording
+}
+
+async function confirmRemove() {
+  const target = removalTarget.value
+  if (!target || removing.value) return
+  removing.value = true
+  try {
+    await removeDownload(target.id)
+    if (!disposed) {
+      inventory.removed(target.id)
+      removalTarget.value = undefined
+      notify.success(t('downloadRemoved', { title: target.title }))
+    }
+  } catch (reason) {
+    if (!disposed) {
+      const key = reason === 'DOWNLOAD_IN_USE' ? 'downloadInUse'
+        : reason === 'DOWNLOAD_DELETE_PROTECTED' ? 'downloadDeleteProtected'
+          : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadRemoveFailed'
+      notify.error(t(key))
+      void inventory.refresh()
+    }
+  } finally {
+    if (!disposed) removing.value = false
+  }
+}
+
 function openManagedTrack(item: DownloadItem) {
   if (busy.value) return
   playback.leave()
@@ -216,7 +251,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openManagedTrack, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, activeDownloadId, activeRecordingId, activeQueueId, contextItems })
+defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, pendingIds, activeRecordingId, activeQueueId, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -299,7 +334,7 @@ onUnmounted(() => {
       <template #actions>
         <TrackDownloadButton
           v-if="activeRecording" :title="activeRecording.title" :downloaded="downloadedIds.has(activeRecording.id)"
-          :downloading="activeDownloadId === activeRecording.id" :disabled="busy || downloading"
+          :downloading="pendingIds.has(activeRecording.id)" :disabled="busy || downloading || removing"
           @download="downloadRecording(activeRecording)"
         />
         <UiButton v-if="lyricsQuery" id="toggle-lyrics" variant="ghost" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
@@ -323,6 +358,10 @@ onUnmounted(() => {
         <p v-else :class="$style.status" role="status">{{ t('audioLoading') }}</p>
       </template>
     </UiPlayerBar>
+    <RemoveDownloadDialog
+      v-if="removalTarget" :title="removalTarget.title" :busy="removing"
+      @keep="removalTarget = undefined" @remove="confirmRemove"
+    />
     <UiPanel v-if="lyricsOpen && lyricsQuery">
       <LyricsPanel :query="lyricsQuery" :position="lyricsPosition" @seek="seekLyrics" @offset="lyricsOffset = $event" />
     </UiPanel>

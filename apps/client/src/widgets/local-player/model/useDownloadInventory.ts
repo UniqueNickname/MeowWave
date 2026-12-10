@@ -1,16 +1,19 @@
 import type { DownloadStatus } from '../../../shared/platform'
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { readDownloads, readDownloadStatus } from '../../../shared/platform'
+import { readDownloadQueue } from '../../../shared/platform/downloads'
 
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
 
 /** The native profile registry, not server-side availability or last job status. */
 export function useDownloadInventory() {
   const downloadedIds = shallowRef<ReadonlySet<string>>(new Set())
+  const queuedIds = shallowRef<ReadonlySet<string>>(new Set())
   const status = ref<DownloadStatus | null>(null)
   const manualId = ref<string>()
   const activeDownloadId = computed(() => manualId.value ?? (status.value && activePhases.has(status.value.phase) ? status.value.recording_id : undefined))
   const downloading = computed(() => Boolean(activeDownloadId.value))
+  const pendingIds = computed(() => new Set([...queuedIds.value, ...(activeDownloadId.value ? [activeDownloadId.value] : [])]))
   let revision = 0
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
@@ -32,14 +35,20 @@ export function useDownloadInventory() {
     if (polling || disposed) return
     polling = true
     try {
-      const next = await readDownloadStatus()
-      if (!disposed) status.value = next ?? null
+      const [next, queue] = await Promise.all([
+        readDownloadStatus().catch(() => undefined),
+        readDownloadQueue().catch(() => undefined),
+      ])
+      if (!disposed) {
+        if (next !== undefined) status.value = next
+        if (Array.isArray(queue)) queuedIds.value = new Set(queue.flatMap(item => item.recording_id ? [item.recording_id] : []))
+        await refresh()
+      }
     } catch {
       // The download command reports its own failure.
     } finally {
       polling = false
     }
-    await refresh()
   }
 
   function start() {
@@ -54,11 +63,18 @@ export function useDownloadInventory() {
     void refresh()
   }
 
+  function removed(id: string) {
+    revision++
+    downloadedIds.value = new Set([...downloadedIds.value].filter(value => value !== id))
+    queuedIds.value = new Set([...queuedIds.value].filter(value => value !== id))
+    void refresh()
+  }
+
   onUnmounted(() => {
     disposed = true
     revision++
     clearInterval(timer)
   })
 
-  return { downloadedIds, manualId, activeDownloadId, downloading, start, complete, refresh }
+  return { downloadedIds, manualId, pendingIds, downloading, start, complete, removed, refresh }
 }

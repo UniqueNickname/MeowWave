@@ -29,7 +29,7 @@ const props = defineProps<{
   activeRecordingId?: string
   downloadBusy?: boolean
   downloadedIds?: ReadonlySet<string>
-  activeDownloadId?: string
+  pendingIds?: ReadonlySet<string>
   searchRevision: number
   libraryRevision?: number
 }>()
@@ -154,7 +154,7 @@ const filters = [
           <template #actions>
             <TrackDownloadButton
               v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-              :downloading="activeDownloadId === item.recording.id" :disabled="audioBusy || downloadBusy"
+              :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
               @download="$emit('download', item.recording)"
             />
             <UiIconButton

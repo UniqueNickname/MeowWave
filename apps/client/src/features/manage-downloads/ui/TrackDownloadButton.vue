@@ -12,7 +12,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 <template>
   <UiIconButton
     v-if="downloaded"
-    :compact="compact" :label="t('trackDownloaded', { title })" disabled :class="$style.downloaded"
+    :compact="compact" :label="t('trackDownloaded', { title })" :title="t('trackRemoveDownload', { title })"
+    :disabled="disabled" :class="$style.downloaded" @click="$emit('download')"
   >
     <Check :size="19" aria-hidden="true" />
   </UiIconButton>
@@ -27,7 +28,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </template>
 
 <style module lang="scss">
-.downloaded:disabled {
+.downloaded {
   color: var(--color-accent);
   opacity: 1;
 }
