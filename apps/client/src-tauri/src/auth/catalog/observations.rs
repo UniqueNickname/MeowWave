@@ -146,7 +146,10 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
             .execute(&mut db)
             .await
             .map_err(storage_error)?;
-            eprintln!("meowwave: catalog observation publication failed: {}", crate::downloads::error_code(&error));
+            eprintln!(
+                "meowwave: catalog observation publication failed: {}",
+                crate::downloads::error_code(&error)
+            );
             Err(error)
         }
     }

@@ -8,8 +8,8 @@ use super::{
 use crate::audio::AudioError;
 
 pub(crate) mod auto_download;
-pub(crate) mod managed;
 pub(crate) mod directory;
+pub(crate) mod managed;
 pub(crate) mod retention;
 
 pub(crate) struct LocalAudioProfile<'a> {

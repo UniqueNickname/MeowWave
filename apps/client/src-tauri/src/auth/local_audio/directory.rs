@@ -13,10 +13,11 @@ use crate::audio::AudioError;
 const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
 
 pub(super) async fn read_root(db: &mut SqliteConnection) -> Result<Option<PathBuf>, AudioError> {
-    let root: Option<String> = sqlx::query_scalar("SELECT root FROM local_audio_directory WHERE singleton=1")
-        .fetch_optional(db)
-        .await
-        .map_err(|_| ERROR)?;
+    let root: Option<String> =
+        sqlx::query_scalar("SELECT root FROM local_audio_directory WHERE singleton=1")
+            .fetch_optional(db)
+            .await
+            .map_err(|_| ERROR)?;
     Ok(root.map(PathBuf::from))
 }
 
@@ -24,7 +25,10 @@ pub(super) fn managed_path(profile: &Path, root: Option<&Path>) -> Result<PathBu
     let parent = profile.parent().ok_or(ERROR)?;
     match root {
         Some(root) => {
-            let key = parent.file_name().and_then(|part| part.to_str()).ok_or(ERROR)?;
+            let key = parent
+                .file_name()
+                .and_then(|part| part.to_str())
+                .ok_or(ERROR)?;
             uuid::Uuid::parse_str(key).map_err(|_| ERROR)?;
             Ok(root.join("MeowWave").join(key).join("managed-audio"))
         }
@@ -135,7 +139,10 @@ mod tests {
         let other = dir.path().join(second).join("sync.sqlite");
         let target = managed_path(&profile, Some(dir.path())).unwrap();
         assert_ne!(target, managed_path(&other, Some(dir.path())).unwrap());
-        assert_eq!(target, dir.path().join("MeowWave").join(first).join("managed-audio"));
+        assert_eq!(
+            target,
+            dir.path().join("MeowWave").join(first).join("managed-audio")
+        );
         assert!(empty_directory(&target));
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("asset.mp3"), b"fixture").unwrap();

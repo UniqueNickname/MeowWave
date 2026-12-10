@@ -59,4 +59,30 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="auto-download-heading"] [role="alert"]')?.textContent).toContain('Could not create the folder'))
     expect(mount.querySelector('#auto-download-enabled')).not.toBeNull()
   })
+
+  it('changes the local download root through the native profile command', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const policy = {
+      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      used_bytes: 0, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
+    }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return policy
+      if (command === 'set_download_directory') return {
+        ...policy, storage_root: (args as { root: string }).root,
+        storage_directory: 'D:/Music/MeowWave/profile/managed-audio',
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
+    enter('#auto-download-root', 'D:/Music')
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#change-download-directory')?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
+    await vi.waitFor(() => expect(mount.textContent).toContain('D:/Music/MeowWave/profile/managed-audio'))
+    expect(invoke).toHaveBeenCalledWith('set_download_directory', { root: 'D:/Music' })
+  })
 })

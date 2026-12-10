@@ -55,7 +55,9 @@ pub(crate) async fn finish_manual(
     Ok(())
 }
 
-pub(crate) async fn queue(auth: &AuthClient) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
+pub(crate) async fn queue(
+    auth: &AuthClient,
+) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     sqlx::query_as(
         "SELECT operation_id, recording_id, json_extract(payload,'$.title') AS title,
