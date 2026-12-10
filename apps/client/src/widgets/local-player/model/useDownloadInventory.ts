@@ -1,4 +1,5 @@
-import type { DownloadStatus } from '../../../shared/platform'
+import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
+import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
@@ -8,6 +9,8 @@ const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committi
 /** The native profile registry, not server-side availability or last job status. */
 export function useDownloadInventory() {
   const downloadedIds = shallowRef<ReadonlySet<string>>(new Set())
+  const downloadItems = shallowRef<DownloadItem[]>([])
+  const queuedDownloads = shallowRef<QueuedDownload[]>([])
   const queuedIds = shallowRef<ReadonlySet<string>>(new Set())
   const status = ref<DownloadStatus | null>(null)
   const manualId = ref<string>()
@@ -24,6 +27,7 @@ export function useDownloadInventory() {
     try {
       const items = await readDownloads()
       if (!disposed && request === revision && Array.isArray(items)) {
+        downloadItems.value = items
         downloadedIds.value = new Set(items.map(item => item.recording_id))
       }
     } catch {
@@ -41,7 +45,10 @@ export function useDownloadInventory() {
       ])
       if (!disposed) {
         if (next !== undefined) status.value = next
-        if (Array.isArray(queue)) queuedIds.value = new Set(queue.flatMap(item => item.recording_id ? [item.recording_id] : []))
+        if (Array.isArray(queue)) {
+          queuedDownloads.value = queue
+          queuedIds.value = new Set(queue.flatMap(item => item.recording_id ? [item.recording_id] : []))
+        }
         await refresh()
       }
     } catch {
@@ -66,6 +73,7 @@ export function useDownloadInventory() {
   function removed(id: string) {
     revision++
     downloadedIds.value = new Set([...downloadedIds.value].filter(value => value !== id))
+    downloadItems.value = downloadItems.value.filter(item => item.recording_id !== id)
     queuedIds.value = new Set([...queuedIds.value].filter(value => value !== id))
     void refresh()
   }
@@ -76,5 +84,5 @@ export function useDownloadInventory() {
     clearInterval(timer)
   })
 
-  return { downloadedIds, manualId, pendingIds, downloading, start, complete, removed, refresh }
+  return { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading, start, complete, removed, refresh }
 }

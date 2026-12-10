@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
-import { Download, Heart, ListPlus, LoaderCircle, Music2 } from '@lucide/vue'
+import type { CatalogTrack, DownloadItem, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
+import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { TrackDownloadButton } from '../../manage-downloads'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
-import { UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
 import { discoveryProviders } from '../model/resolveDiscoveryTrack'
 import { queueSearch, queueSourceCheck } from '../model/searchQueue'
 import ExternalPlaylistButton from './ExternalPlaylistButton.vue'
 
-const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
-const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; matches: [recordings: CatalogTrack[]] }>()
+const props = defineProps<{ query: string; revision: number; audioBusy: boolean; activeTrackKey?: string; playing?: boolean; downloadItems?: DownloadItem[]; queuedDownloads?: QueuedDownload[]; downloadBusy?: boolean; catalogEmpty: boolean; catalogLoading: boolean; catalogFailed: boolean; playlists?: { id: string; title: string }[] }>()
+const emit = defineEmits<{ playContext: [tracks: PlaybackTrack[], index: number]; saved: []; removeDownload: [item: DownloadItem]; matches: [recordings: CatalogTrack[]] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const results = ref<ExternalTrack[]>([])
 const loading = ref(false)
@@ -68,6 +70,28 @@ function publishMatches() {
 let retry: { body: string; id: string } | undefined
 let generation = 0
 
+function downloaded(track: ExternalTrack) {
+  return props.downloadItems?.find(item => item.identity_keys?.includes(`external:${sourceKey(track)}`))
+}
+
+function pending(track: ExternalTrack) {
+  return ['pending', 'queued'].includes(actionStates.value[`${sourceKey(track)}:download`] ?? '')
+    || props.queuedDownloads?.some(item => item.source_key === `external:${sourceKey(track)}`)
+}
+
+watch(() => props.queuedDownloads, (queue) => {
+  if (!queue) return
+  for (const [key, state] of Object.entries(actionStates.value)) {
+    if (key.endsWith(':download') && state === 'queued') delete actionStates.value[key]
+  }
+})
+
+function download(track: ExternalTrack) {
+  const item = downloaded(track)
+  if (item) emit('removeDownload', item)
+  else if (!pending(track)) void requestAction(track, 'download')
+}
+
 async function requestAction(track: ExternalTrack, action: 'like' | 'download') {
   const request = generation
   const key = `${sourceKey(track)}:${action}`
@@ -76,7 +100,10 @@ async function requestAction(track: ExternalTrack, action: 'like' | 'download') 
     await requestExternalAction(track, action)
     if (request === generation) actionStates.value[key] = 'queued'
   } catch {
-    if (request === generation) actionStates.value[key] = 'error'
+    if (request === generation) {
+      actionStates.value[key] = 'error'
+      notify.error(t('musicPublishFailed'))
+    }
   }
 }
 
@@ -286,26 +313,14 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
               >
                 <Heart :size="18" aria-hidden="true" />
               </UiIconButton>
-              <UiIconButton
-                compact :label="t('downloadSave')"
-                :disabled="!track.duration_ms || ['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')"
-                @click="requestAction(track, 'download')"
-              >
-                <LoaderCircle v-if="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:download`] ?? '')" :size="18" aria-hidden="true" :class="$style.spinner" />
-                <Download v-else :size="18" aria-hidden="true" />
-              </UiIconButton>
+              <TrackDownloadButton
+                compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
+                :disabled="(!track.duration_ms && !downloaded(track)) || audioBusy || downloadBusy" @download="download(track)"
+              />
               <ExternalPlaylistButton v-if="playlists?.length" :track="track" :playlists="playlists" />
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
-            </template>
-            <template v-if="['queued', 'error'].some(state => state === actionStates[`${sourceKey(track)}:like`] || state === actionStates[`${sourceKey(track)}:download`])" #feedback>
-              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
-                {{ t('externalActionQueued') }}
-              </small>
-              <small v-if="actionStates[`${sourceKey(track)}:like`] === 'error' || actionStates[`${sourceKey(track)}:download`] === 'error'" role="alert">
-                {{ t('musicPublishFailed') }}
-              </small>
             </template>
           </UiTrackRow>
         </li>
@@ -378,19 +393,4 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   fill: currentcolor;
 }
 
-.spinner {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-}
 </style>

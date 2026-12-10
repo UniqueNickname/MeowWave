@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack } from '../../../shared/platform'
+import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
+defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
 defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; download: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const active = defineModel<'queue' | 'recent'>({ required: true })
@@ -37,7 +37,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
           <UiTrackList id="playback-context">
             <li v-for="(item, index) in contextItems" :key="item.id">
               <CatalogRow
-                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }" :album="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))?.album ?? undefined"
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
               >
@@ -63,7 +63,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
         <UiTrackList v-if="items.length" actions-width="14rem">
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow
-              :entry="{ kind: 'recording', recording: item.recording }" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
+              :entry="{ kind: 'recording', recording: item.recording }" :album="downloadItems?.find(download => download.recording_id === item.recording.id)?.album ?? undefined" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             >
               <template #actions>

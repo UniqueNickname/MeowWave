@@ -81,6 +81,7 @@ describe('metadata-first discovery', () => {
       metadata: {
         title: track.title,
         artist: artist.name,
+        discovery_id: track.id,
         album: album.title,
         artwork_url: cover,
         cover_data: thumbnail,

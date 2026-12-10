@@ -37,7 +37,7 @@ const activeArtist = ref('')
 const currentLike = computed(() => activeRecording.value ? props.likeState(activeRecording.value) : undefined)
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
 const inventory = useDownloadInventory()
-const { downloadedIds, manualId, pendingIds, downloading } = inventory
+const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
 const removing = ref(false)
 const removalTarget = ref<{ id: string; title: string }>()
 const lyricsOpen = ref(false)
@@ -275,7 +275,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

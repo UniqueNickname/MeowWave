@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack } from '../../../shared/platform'
-import { Download, Heart, LoaderCircle } from '@lucide/vue'
+import type { CatalogFilter, CatalogTrack, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
+import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { TrackDownloadButton } from '../../manage-downloads'
 import { requestExternalAction } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiAlbumCard, UiArtistCard, UiButton, UiIconButton, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
 import { queueSourceCheck } from '../model/searchQueue'
@@ -25,13 +27,16 @@ const props = defineProps<{
   hideTracks?: boolean
   activeTrackKey?: string
   playing?: boolean
+  downloadItems?: DownloadItem[]
+  queuedDownloads?: QueuedDownload[]
+  downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; playContext: [tracks: PlaybackTrack[], index: number] }>()
+const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
-const states = ref<Record<string, 'queued' | 'error'>>({})
+const submitted = ref<Set<string>>(new Set())
 const liked = ref<Set<string>>(new Set())
 const resolvingDownload = ref<string>()
 let generation = 0
@@ -40,7 +45,7 @@ watch([() => props.revision, () => props.destination?.id], () => {
   generation++
   busy.value = undefined
   resolvingDownload.value = undefined
-  states.value = {}
+  submitted.value = new Set()
   liked.value = new Set()
 })
 onScopeDispose(() => { generation++ })
@@ -58,6 +63,26 @@ useDiscoveryPrefetch(
   () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
 )
 
+function downloaded(track: DiscoveryTrack) {
+  return props.downloadItems?.find(item => item.identity_keys?.includes(`discovery:${track.id}`)
+    || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
+}
+
+function pending(track: DiscoveryTrack) {
+  return resolvingDownload.value === track.id || submitted.value.has(track.id)
+    || props.queuedDownloads?.some(item => item.discovery_id === track.id)
+}
+
+watch(() => props.queuedDownloads, (queue) => {
+  if (queue) submitted.value = new Set()
+})
+
+function download(track: DiscoveryTrack) {
+  const item = downloaded(track)
+  if (item) emit('removeDownload', item)
+  else if (!pending(track)) void act(track, 'download')
+}
+
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -74,7 +99,6 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   const current = () => attempt === generation
   busy.value = track.id
   if (action === 'download') resolvingDownload.value = track.id
-  delete states.value[track.id]
   try {
     const success = await resolveDiscoveryTrack(track, async candidate => {
       if (!current()) return false
@@ -83,6 +107,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       await requestExternalAction(candidate, action, {
         title: track.title,
         artist: track.artist.name,
+        discovery_id: track.id,
         album: track.album?.title ?? null,
         artwork_url: track.album?.artwork ?? null,
         cover_data: cover?.startsWith('data:image/') ? cover : null,
@@ -90,9 +115,9 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       return true
     }, current)
     if (!current()) return
-    if (!success) states.value[track.id] = 'error'
+    if (!success) notify.error(t('discoveryNoAudio'))
     else {
-      states.value[track.id] = 'queued'
+      if (action === 'download') submitted.value.add(track.id)
       if (action === 'like') liked.value.add(track.id)
       emit('saved')
     }
@@ -141,15 +166,10 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
               <UiIconButton compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="act(track, 'like')">
                 <Heart :size="18" aria-hidden="true" />
               </UiIconButton>
-              <UiIconButton compact :label="t('trackDownload', { title: track.title })" :disabled="Boolean(busy) || audioBusy" @click="act(track, 'download')">
-                <LoaderCircle v-if="resolvingDownload === track.id" :size="18" aria-hidden="true" :class="$style.spinner" />
-                <Download v-else :size="18" aria-hidden="true" />
-              </UiIconButton>
-            </template>
-            <template v-if="busy === track.id || states[track.id]" #feedback>
-              <span v-if="busy === track.id" role="status">{{ t('discoveryResolvingAudio') }}</span>
-              <span v-else-if="states[track.id] === 'queued'" role="status">{{ t('externalActionQueued') }}</span>
-              <span v-else role="alert">{{ t('discoveryNoAudio') }}</span>
+              <TrackDownloadButton
+                compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
+                :disabled="Boolean(busy) || audioBusy || downloadBusy" @download="download(track)"
+              />
             </template>
           </UiTrackRow>
         </li>
@@ -172,19 +192,4 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
   min-inline-size: 0;
 }
 
-.spinner {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-}
 </style>
