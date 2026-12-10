@@ -253,7 +253,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
                 <ListPlus :size="18" aria-hidden="true" />
               </UiIconButton>
             </template>
-            <template #feedback>
+            <template v-if="['queued', 'error'].some(state => state === actionStates[`${sourceKey(track)}:like`] || state === actionStates[`${sourceKey(track)}:download`])" #feedback>
               <small v-if="actionStates[`${sourceKey(track)}:like`] === 'queued' || actionStates[`${sourceKey(track)}:download`] === 'queued'" role="status">
                 {{ t('externalActionQueued') }}
               </small>

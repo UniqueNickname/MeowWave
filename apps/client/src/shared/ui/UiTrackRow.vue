@@ -96,8 +96,8 @@ button.artwork {
   inline-size: 100%;
   block-size: 100%;
   padding: 0.75rem;
-  background: rgb(0 0 0 / 55%);
-  color: #fff;
+  background: var(--color-media-overlay, rgb(0 0 0 / 55%));
+  color: var(--color-media-overlay-ink, #fff);
   opacity: 0;
 }
 

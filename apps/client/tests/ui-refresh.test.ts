@@ -1,0 +1,53 @@
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { mount, recording, signIn } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+describe('refreshed workspace', () => {
+  it('moves queue controls into the persistent player and import into settings', async () => {
+    await signIn()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player #toggle-playback-panel')).not.toBeNull())
+    expect(mount.querySelector('header #toggle-playback-panel')).toBeNull()
+    expect(mount.querySelector('header #open-import')).toBeNull()
+    const toggle = mount.querySelector<HTMLButtonElement>('#toggle-playback-panel')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    toggle.click()
+    await nextTick()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    toggle.click()
+    await nextTick()
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const settings = mount.querySelector<HTMLButtonElement>('#open-settings')!
+    expect(settings.textContent?.trim()).toBe('')
+    expect(settings.getAttribute('aria-label')).toBe('Settings')
+    settings.click()
+    await vi.waitFor(() => expect(mount.querySelector('main #open-import')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('main #open-import')!.click()
+    await vi.waitFor(() => expect(location.hash).toBe('#/import'))
+    expect(mount.querySelector('#local-player')).not.toBeNull()
+  })
+
+  it('opens a recording directly and downloads through the existing native commands', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const track = recording.recording
+    const audio = { title: track.title, state: 'playing', position_ms: 0, duration_ms: track.duration_ms, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open_catalog_source' || command === 'audio_control') return audio
+      if (command === 'download_status') return { recording_id: track.id, phase: 'ready', bytes: 42, error: null }
+      return fallback(command, args)
+    })
+    await signIn()
+    const play = 'main [aria-label="Play Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: track.id }))
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Meadow Lines'))
+    const download = 'main [aria-label="Download Moonlit Signal"]'
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(download)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(download)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: track.id }))
+  })
+})
