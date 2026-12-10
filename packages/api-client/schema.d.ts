@@ -3192,6 +3192,12 @@ export interface components {
         AvailabilityPayload: {
             /** @enum {string} */
             state: "available" | "missing" | "removed";
+            download?: {
+                /** @enum {string} */
+                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                external_key: string;
+                duration_ms: number;
+            };
         };
     };
     responses: {

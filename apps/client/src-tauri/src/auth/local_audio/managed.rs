@@ -12,7 +12,11 @@ use uuid::Uuid;
 
 use sqlx::Connection;
 
-use super::{enqueue, AudioError, FileState, LocalAudioProfile};
+use super::{AudioError, FileState, LocalAudioProfile};
+use crate::auth::{
+    availability::{enqueue_report, DownloadObservation, Report},
+    catalog::external::SourceInput,
+};
 
 const LIMIT: u64 = 40 * 1024 * 1024;
 
@@ -150,6 +154,7 @@ impl LocalAudioProfile<'_> {
         title: String,
         source: &std::path::Path,
         duration_ms: i64,
+        observation: Option<SourceInput>,
     ) -> Result<ManagedAudio, AudioError> {
         let previous = self.managed(recording).await?;
         let directory = self.managed_directory()?;
@@ -201,7 +206,7 @@ impl LocalAudioProfile<'_> {
             saved_at,
             extension,
         };
-        if let Err(error) = self.write_managed(&asset).await {
+        if let Err(error) = self.write_managed(&asset, observation).await {
             let _ = fs::remove_file(destination);
             return Err(error);
         }
@@ -215,7 +220,11 @@ impl LocalAudioProfile<'_> {
         Ok(asset)
     }
 
-    async fn write_managed(&mut self, asset: &ManagedAudio) -> Result<(), AudioError> {
+    async fn write_managed(
+        &mut self,
+        asset: &ManagedAudio,
+        observation: Option<SourceInput>,
+    ) -> Result<(), AudioError> {
         let mut transaction = self
             .database
             .begin_with("BEGIN IMMEDIATE")
@@ -239,12 +248,19 @@ impl LocalAudioProfile<'_> {
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        enqueue(
+        enqueue_report(
             &mut transaction,
             self.device,
             Uuid::parse_str(&asset.recording_id)
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
-            FileState::Available,
+            Report {
+                state: FileState::Available,
+                download: observation.map(|source| DownloadObservation {
+                    provider: source.provider,
+                    external_key: source.external_key,
+                    duration_ms: asset.duration_ms,
+                }),
+            },
         )
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;

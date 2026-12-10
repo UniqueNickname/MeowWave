@@ -5030,5 +5030,19 @@
         "state":
           "type": "string"
           "enum": ["available","missing","removed"]
+        "download":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "provider":
+              "type": "string"
+              "enum": ["youtube","soundcloud","hitmoz","hitmos_fm"]
+            "external_key":
+              "type": "string"
+            "duration_ms":
+              "type": "integer"
+              "minimum": 1
+              "maximum": 1205000
+          "required": ["provider","external_key","duration_ms"]
       "required": ["state"]
 

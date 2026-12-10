@@ -312,3 +312,63 @@ async fn availability_reports_are_private_device_scoped_and_retry_safe() {
             .unwrap();
     assert_eq!(log_count, 3);
 }
+
+#[tokio::test]
+async fn successful_download_records_exact_source_and_requeues_failed_storage_intent() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let (_, login) = login(
+        &router,
+        "127.0.0.1:1234",
+        "Владелец",
+        PASSWORD,
+        Uuid::new_v4(),
+    )
+    .await;
+    let token = login["access_token"].as_str().unwrap();
+    let track = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(track.to_string())
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO recording_sources VALUES ('fixture-source', ?, 'youtube', 'abcdefghijk')")
+        .bind(track.to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    let report = |seq, key: &str| {
+        json!({"operations":[{"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"availability",
+               "entity_id":track,"base_version":0,"payload":{"state":"available",
+               "download":{"provider":"youtube","external_key":key,"duration_ms":1000}}}]})
+    };
+    let (_, rejected) = sync_push(&router, token, &report(1, "wrongtrack1")).await;
+    assert_eq!(rejected["receipts"][0]["status"], "rejected");
+    let (_, applied) = sync_push(&router, token, &report(2, "abcdefghijk")).await;
+    assert_eq!(applied["receipts"][0]["status"], "applied");
+    let duration: i64 = sqlx::query_scalar("SELECT duration_ms FROM storage_source_observations")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(duration, 1000);
+    sqlx::query("UPDATE storage_jobs SET status='failed', error_code='SOURCE_UNAVAILABLE'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (_, duplicate) = sync_push(&router, token, &report(3, "abcdefghijk")).await;
+    assert_eq!(duplicate["receipts"][0]["status"], "duplicate");
+    let active: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status='queued' AND priority=10")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(active, 1);
+    let canonical: Option<i64> = sqlx::query_scalar("SELECT duration_ms FROM recordings WHERE id=?")
+        .bind(track.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(canonical, None);
+}

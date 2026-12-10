@@ -266,7 +266,7 @@ mod tests {
 
             let mut profile = LocalAudioProfile::open(&restarted, None).await.unwrap();
             let managed = profile
-                .commit_managed(recording, "Managed fixture".into(), &file, 1000)
+                .commit_managed(recording, "Managed fixture".into(), &file, 1000, None)
                 .await
                 .unwrap();
             assert_eq!(managed.size_bytes, 7);

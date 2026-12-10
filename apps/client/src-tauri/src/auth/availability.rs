@@ -12,6 +12,16 @@ pub(super) enum FileState {
 #[serde(deny_unknown_fields)]
 pub(super) struct Report {
     pub(super) state: FileState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) download: Option<DownloadObservation>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DownloadObservation {
+    pub(super) provider: crate::music::MusicProvider,
+    pub(super) external_key: String,
+    pub(super) duration_ms: i64,
 }
 
 #[cfg(windows)]
@@ -21,8 +31,18 @@ pub(super) async fn enqueue(
     recording: uuid::Uuid,
     state: FileState,
 ) -> Result<(), sqlx::Error> {
+    enqueue_report(transaction, device, recording, Report { state, download: None }).await
+}
+
+#[cfg(windows)]
+pub(super) async fn enqueue_report(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    device: uuid::Uuid,
+    recording: uuid::Uuid,
+    report: Report,
+) -> Result<(), sqlx::Error> {
     let id = format!("{device}/{recording}");
-    let payload = serde_json::json!(Report { state }).to_string();
+    let payload = serde_json::json!(report).to_string();
     let conflict_revision: Option<i64> = sqlx::query_scalar(
         "SELECT conflict_revision FROM outbox WHERE kind = 'availability' AND entity_id = ?
          AND state = 'conflict' AND conflict_revision IS NOT NULL ORDER BY local_seq LIMIT 1",

@@ -84,7 +84,7 @@ async fn audio(
         let Some(duration) = target
             .duration_ms
             .or(source.observed_duration_ms)
-            .filter(|value| (1..=1_200_000).contains(value))
+            .filter(|value| (1..=1_205_000).contains(value))
         else {
             invalid_media = true;
             continue;

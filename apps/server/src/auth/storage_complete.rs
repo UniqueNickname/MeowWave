@@ -239,7 +239,7 @@ async fn save_asset(
             .await?;
             if !source.is_some_and(|(observed,)| {
                 target.duration_ms.or(observed).is_some_and(|expected| {
-                    (1..=1_200_000).contains(&expected) && expected.abs_diff(*duration_ms) <= 5000
+                    (1..=1_205_000).contains(&expected) && expected.abs_diff(*duration_ms) <= 5000
                 })
             }) {
                 return Err(AuthFailure::Validation);
