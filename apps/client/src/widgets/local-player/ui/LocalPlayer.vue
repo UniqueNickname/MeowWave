@@ -30,6 +30,14 @@ const supported = ref(false)
 const snapshot = ref<AudioSnapshot>()
 const busy = ref(false)
 const error = ref<keyof Messages>()
+const playbackError = computed(() => error.value ?? (snapshot.value?.error ? message(snapshot.value.error) : snapshot.value?.state === 'error' ? 'audioPlaybackFailed' : undefined))
+// Polling can repeat the same failure. Notify only when the error changes.
+watch(playbackError, (key) => {
+  if (key) notify.error(t(key))
+})
+watch(() => props.likeError, (key) => {
+  if (key) notify.error(t(key))
+})
 const seekPreview = ref<number>()
 const activeRecording = ref<CatalogTrack>()
 const activeTrackKey = ref<string>()
@@ -365,7 +373,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')">
+  <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')" :aria-busy="snapshot?.state === 'loading' || undefined">
     <UiPlayerBar>
       <template #track>
         <span :class="$style.artwork" aria-hidden="true">
@@ -420,12 +428,6 @@ onUnmounted(() => {
             :aria-label="t('audioVolume')" @change="changeVolume"
           >
         </div>
-      </template>
-      <template v-if="error || snapshot?.error || likeError || snapshot?.state === 'loading'" #feedback>
-        <p v-if="error || snapshot?.error || likeError" :class="$style.error" role="alert">
-          {{ t(error ?? likeError ?? message(snapshot?.error)) }}
-        </p>
-        <p v-else :class="$style.status" role="status">{{ t('audioLoading') }}</p>
       </template>
     </UiPlayerBar>
     <RemoveDownloadDialog

@@ -6,7 +6,6 @@
       <div :class="$style.progress"><slot name="progress" /></div>
     </div>
     <div :class="$style.actions"><slot name="actions" /></div>
-    <div v-if="$slots.feedback" :class="$style.feedback"><slot name="feedback" /></div>
   </div>
 </template>
 
@@ -50,10 +49,6 @@
   justify-content: flex-end;
   gap: var(--space-xs);
   flex-wrap: wrap;
-}
-
-.feedback {
-  grid-column: 1 / -1;
 }
 
 @media (width <= 760px) {

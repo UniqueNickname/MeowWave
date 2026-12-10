@@ -93,15 +93,3 @@
 .volume input {
   inline-size: clamp(2.5rem, 6vw, 6rem);
 }
-
-.error, .status {
-  margin: 0;
-}
-
-.error {
-  color: var(--color-error);
-}
-
-.status {
-  color: var(--color-text-secondary);
-}
