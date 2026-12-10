@@ -261,6 +261,8 @@ mod tests {
         assert_eq!(rows[0].track.duration_ms, Some(190_000));
         assert!(rows[0].url.path().starts_with("/get/music/"));
         let preview = html.replace("/get/music/", "/get/cuts/");
-        assert!(candidates(MusicProvider::Hitmoz, &preview).unwrap().is_empty());
+        assert!(candidates(MusicProvider::Hitmoz, &preview)
+            .unwrap()
+            .is_empty());
     }
 }

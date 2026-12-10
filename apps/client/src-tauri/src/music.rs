@@ -115,9 +115,15 @@ impl MusicProvider {
     }
 
     #[cfg(windows)]
-    pub(crate) fn prepare(self, external_id: &str) -> Result<PreparedAudio, MusicError> {
+    pub(crate) fn prepare(
+        self,
+        external_id: &str,
+        title_hint: &str,
+    ) -> Result<PreparedAudio, MusicError> {
         match self {
-            Self::Hitmoz | Self::HitmosFm => hitmos::prepare(self, external_id, None, |_| true),
+            Self::Hitmoz | Self::HitmosFm => {
+                hitmos::prepare(self, external_id, title_hint, None, |_| true)
+            }
             _ => ytdlp::prepare(self, external_id, None, |_| true),
         }
     }
@@ -126,12 +132,13 @@ impl MusicProvider {
     pub(crate) fn prepare_download(
         self,
         external_id: &str,
+        title_hint: &str,
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
         match self {
             Self::Hitmoz | Self::HitmosFm => {
-                hitmos::prepare(self, external_id, Some(directory), progress)
+                hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }
             _ => ytdlp::prepare(self, external_id, Some(directory), progress),
         }

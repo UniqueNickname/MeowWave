@@ -107,6 +107,11 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
             }
         })?;
     if response.status() != StatusCode::OK {
+        eprintln!(
+            "meowwave: Hitmos {} HTTP {}",
+            if media { "audio" } else { "page" },
+            response.status()
+        );
         return Err(MusicError::ProviderFailed);
     }
     Ok(response)
@@ -185,7 +190,11 @@ pub(super) fn search(provider: MusicProvider, query: &str) -> Result<Vec<Externa
 }
 
 #[cfg(windows)]
-async fn resolve(provider: MusicProvider, id: &str) -> Result<Url, MusicError> {
+async fn resolve(
+    provider: MusicProvider,
+    id: &str,
+    title_hint: &str,
+) -> Result<Url, MusicError> {
     if !provider.valid_id(id) {
         return Err(MusicError::InvalidQuery);
     }
@@ -205,6 +214,24 @@ async fn resolve(provider: MusicProvider, id: &str) -> Result<Url, MusicError> {
         .join(&format!("/song/{id}"))
         .map_err(|_| MusicError::ProviderFailed)?;
     let html = page(url).await?;
+    if let Some(candidate) = parse::candidates(provider, &html)?
+        .into_iter()
+        .find(|candidate| candidate.track.external_id == id)
+    {
+        return Ok(candidate.url);
+    }
+    // Some public detail pages omit the audio record. A fresh search may
+    // rediscover the exact ID, but never substitute a different song.
+    let hint: String = title_hint
+        .trim()
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(200)
+        .collect();
+    if hint.is_empty() {
+        return Err(MusicError::ProviderFailed);
+    }
+    let html = page(search_url(provider, &hint)?).await?;
     parse::candidates(provider, &html)?
         .into_iter()
         .find(|candidate| candidate.track.external_id == id)
@@ -216,6 +243,7 @@ async fn resolve(provider: MusicProvider, id: &str) -> Result<Url, MusicError> {
 pub(super) fn prepare(
     provider: MusicProvider,
     id: &str,
+    title_hint: &str,
     root: Option<&std::path::Path>,
     progress: impl Fn(u64) -> bool,
 ) -> Result<super::PreparedAudio, MusicError> {
@@ -226,7 +254,7 @@ pub(super) fn prepare(
         if !progress(0) {
             return Err(MusicError::ProviderFailed);
         }
-        let url = resolve(provider, id).await?;
+        let url = resolve(provider, id, title_hint).await?;
         let mut response = get(url, true).await?;
         let content_type = response
             .headers()

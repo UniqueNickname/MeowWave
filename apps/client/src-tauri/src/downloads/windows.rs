@@ -264,12 +264,14 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         let source = resolved.source;
         let provider = source.provider;
         let external_key = source.external_key.clone();
+        let title_hint = resolved.title.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
-            source
-                .provider
-                .prepare_download(&source.external_key, &directory, |bytes| {
-                    worker.progress(bytes)
-                })
+            source.provider.prepare_download(
+                &source.external_key,
+                &title_hint,
+                &directory,
+                |bytes| worker.progress(bytes),
+            )
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
