@@ -14,6 +14,8 @@ const props = defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
+  downloadedIds?: ReadonlySet<string>
+  pendingIds?: ReadonlySet<string>
   activeRecordingId?: string
   likeSaving: boolean
   likeState: (track: CatalogTrack) => CatalogTrack['like']
@@ -21,7 +23,7 @@ const props = defineProps<{
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; sources: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -287,11 +289,11 @@ onUnmounted(() => { disposed = true })
           <template #actions>
             <PlaylistTrackActions
               :recording="item.recording" :title="item.recording.title" :source-playback="sourcePlayback"
-              :audio-busy="audioBusy" :download-busy="downloadBusy" :like="likeState(item.recording)" :like-saving="likeSaving"
+              :audio-busy="audioBusy" :download-busy="downloadBusy" :downloaded="downloadedIds?.has(item.recording.id)" :downloading="pendingIds?.has(item.recording.id)" :like="likeState(item.recording)" :like-saving="likeSaving"
               :move-up-disabled="editDisabled || Boolean(deleteCard) || index === 0"
               :move-down-disabled="editDisabled || Boolean(deleteCard) || index === items.length - 1"
               :remove-disabled="editDisabled || Boolean(deleteCard) || Boolean(item.pending_insertion)"
-              @sources="emit('sources', $event)" @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
+              @download="emit('download', $event)" @toggle-like="emit('toggleLike', $event)"
               @enqueue="emit('enqueue', $event)" @move="move(index, $event)" @remove="edit(item.id)"
             />
           </template>

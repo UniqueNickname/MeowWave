@@ -255,10 +255,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+        :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
         :like-state="likeState" :like-saving="likeSaving"
         @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
         @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
-        @sources="recording => player?.selectSource(recording)"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
@@ -295,11 +295,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
+          :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
           :search-revision="searchRevision" :library-revision="libraryRevision"
           @album-changed="updateLibrary().catch(() => {})"
           @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
-          @sources="recording => player?.selectSource(recording)"
           @filter="filterResults"
           @open-catalog="openCatalog"
           @more="load"
@@ -308,7 +308,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @toggle-like="toggleLike"
         />
       </template>
-      <DownloadsPanel v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false" @play="item => player?.openManagedTrack(item)" />
+      <DownloadsPanel
+        v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
+        :download-busy="player?.downloading ?? false" @play="item => player?.openManagedTrack(item)"
+        @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
+      />
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>
@@ -324,7 +328,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @close="queueOpen = false" @move="queue.move" @play-context="item => player?.playContextItem(item)"
       @remove="queue.remove"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
-      @sources="recording => player?.selectSource(recording)"
     />
     <div v-if="account.status === 'active' && !localPlayer" :class="$style['queue-fallback']">
       <UiIconButton id="toggle-playback-panel" :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="queueOpen = !queueOpen">

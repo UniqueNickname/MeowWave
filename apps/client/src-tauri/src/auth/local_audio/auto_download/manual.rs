@@ -64,8 +64,19 @@ pub(crate) async fn queue(
          CASE WHEN download_error IS NOT NULL THEN 'retry'
               WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
          download_error AS error
-         FROM provider_observations WHERE device_id=? AND download_requested=1
-         ORDER BY download_after, operation_id LIMIT 500",
+         FROM provider_observations WHERE device_id=?1 AND download_requested=1
+         UNION ALL
+         SELECT 'auto:' || l.recording_id, l.recording_id,
+                coalesce(json_extract(c.payload,'$.title'), l.recording_id), 'queued', NULL
+         FROM auto_download_likes l
+         JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
+         LEFT JOIN auto_download_policy p ON p.device_id=?1
+         LEFT JOIN auto_download_intents i ON i.device_id=?1 AND i.recording_id=l.recording_id
+         WHERE coalesce(p.enabled,1)=1 AND coalesce(i.suppressed,0)=0
+           AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
+           AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
+               AND o.recording_id=l.recording_id AND o.download_requested=1)
+         ORDER BY operation_id",
     )
     .bind(profile.device.to_string())
     .fetch_all(&mut profile.database)

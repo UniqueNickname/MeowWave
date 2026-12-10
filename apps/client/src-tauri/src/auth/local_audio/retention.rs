@@ -14,6 +14,9 @@ use uuid::Uuid;
 use super::{enqueue, managed::asset_path, AudioError, AuthClient, FileState, LocalAudioProfile};
 
 mod quarantine;
+mod removal;
+
+pub(crate) use removal::remove_managed;
 
 const RETENTION_MS: i64 = 14 * 24 * 60 * 60 * 1000;
 const MAX_GAP_MS: i64 = 36 * 60 * 60 * 1000;

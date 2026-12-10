@@ -34,11 +34,12 @@ describe('catalog and playback', () => {
     expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
   })
 
-  it('opens a local file, controls native playback and keeps it across pages', async () => {
+  it('opens a downloaded local file, controls native playback and keeps it across pages', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'audio_open') return nativeTrack
+      if (command === 'download_list') return [{ recording_id: recording.recording.id, title: nativeTrack.title, size_bytes: 4096, duration_ms: 9000 }]
+      if (command === 'audio_open_managed') return nativeTrack
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
         if (action.kind === 'play') return { ...nativeTrack, state: 'playing' }
@@ -48,8 +49,13 @@ describe('catalog and playback', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
-    await vi.waitFor(() => expect(mount.querySelector('#audio-open')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#audio-open')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Nothing playing'))
+    expect(mount.querySelector('#audio-open')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+    const play = '[aria-label="Play Local test.wav offline"]'
+    await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: recording.recording.id }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Local test.wav'))
     mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
@@ -250,16 +256,11 @@ describe('catalog and playback', () => {
       return fallback(command, args)
     })
     await signIn()
-    await openTrackMenu('Moonlit Signal')
-    const selector = 'main [aria-label="Sources for Moonlit Signal"]'
+    const selector = 'main [aria-label="Play Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>(selector)!.click()
-    await nextTick()
-    const play = mount.querySelector<HTMLButtonElement>('#play-catalog-source')!
-    expect(play.disabled).toBe(false)
-    expect(mount.querySelector('#catalog-source-permission')).toBeNull()
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
-    play.click()
+    mount.querySelector<HTMLButtonElement>(selector)!.click()
+    expect(mount.querySelector('#catalog-source-playback')).toBeNull()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(canonical.title))
   })
@@ -269,10 +270,13 @@ describe('catalog and playback', () => {
     const canonical = recording.recording
     const saved = { recording_id: canonical.id, title: canonical.title, size_bytes: 1048576, duration_ms: 120000 }
     let ready = false
+    let finish!: () => void
+    const downloadFinished = new Promise<void>(resolve => { finish = resolve })
     const audio = { title: canonical.title, state: 'playing', position_ms: 0, duration_ms: 120000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [recording], next_cursor: null }
       if (command === 'download_start') {
+        await downloadFinished
         ready = true
         return undefined
       }
@@ -282,16 +286,14 @@ describe('catalog and playback', () => {
       return fallback(command, args)
     })
     await signIn()
-    await openTrackMenu('Moonlit Signal')
-    const selector = 'main [aria-label="Sources for Moonlit Signal"]'
+    const selector = 'main [aria-label="Download Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(selector)!.click()
-    await nextTick()
-    const download = mount.querySelector<HTMLButtonElement>('#download-catalog-source')!
-    expect(download.disabled).toBe(false)
-    expect(mount.querySelector('#catalog-source-permission')).toBeNull()
-    download.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: canonical.id }))
+    await vi.waitFor(() => expect(mount.querySelector('main [aria-label="Downloading Moonlit Signal"]')?.getAttribute('aria-busy')).toBe('true'))
+    expect(mount.querySelector('#catalog-source-playback')).toBeNull()
+    finish()
+    await vi.waitFor(() => expect(mount.querySelector('main [aria-label="Moonlit Signal downloaded"]')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     const playSelector = '[aria-label="Play Moonlit Signal offline"]'
     await vi.waitFor(() => expect(mount.querySelector(playSelector)).not.toBeNull())

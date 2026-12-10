@@ -7,9 +7,10 @@ import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
+import TrackDownloadButton from './TrackDownloadButton.vue'
 
-defineProps<{ audioBusy: boolean }>()
-const emit = defineEmits<{ play: [item: DownloadItem] }>()
+defineProps<{ audioBusy: boolean; downloadBusy?: boolean }>()
+const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
@@ -103,7 +104,11 @@ onUnmounted(() => {
           :title="item.title" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"
           :play-label="t('downloadPlayTrack', { title: item.title })" :disabled="audioBusy"
           @play="emit('play', item)"
-        />
+        >
+          <template #actions>
+            <TrackDownloadButton compact :title="item.title" downloaded :disabled="audioBusy || downloadBusy" @download="emit('remove', item)" />
+          </template>
+        </UiTrackRow>
       </li>
     </ul>
   </UiPanel>

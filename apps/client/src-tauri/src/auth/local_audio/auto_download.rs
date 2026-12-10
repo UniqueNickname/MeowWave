@@ -77,7 +77,9 @@ impl LocalAudioProfile<'_> {
             "SELECT max_managed_bytes, reserve_free_bytes,
                     (SELECT coalesce(sum(size_bytes), 0) FROM managed_audio)
              FROM auto_download_policy WHERE device_id = ? AND enabled = 1
-             AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?)",
+             AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2)
+             AND NOT EXISTS (SELECT 1 FROM auto_download_intents
+                WHERE device_id = ?1 AND recording_id = ?2 AND suppressed = 1)",
         )
         .bind(self.device.to_string())
         .bind(recording.to_string())
@@ -137,7 +139,7 @@ async fn postpone(
     suppressed: bool,
 ) -> Result<(), AudioError> {
     sqlx::query(
-        "UPDATE auto_download_intents SET next_attempt_at = unixepoch() + ?, suppressed = ?
+        "UPDATE auto_download_intents SET next_attempt_at = unixepoch() + ?, suppressed = max(suppressed, ?)
          WHERE device_id = ? AND recording_id = ?",
     )
     .bind(delay)

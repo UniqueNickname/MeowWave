@@ -18,6 +18,8 @@ pub(crate) enum AudioError {
     ExternalSourceMissing,
     DownloadBusy,
     DownloadCanceled,
+    DownloadInUse,
+    DownloadDeleteProtected,
     DownloadIdentityMismatch,
     DownloadDirectoryInvalid,
     DownloadDirectoryNotEmpty,

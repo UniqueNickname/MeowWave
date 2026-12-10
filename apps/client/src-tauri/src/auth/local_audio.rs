@@ -293,7 +293,14 @@ mod tests {
             );
             assert_eq!(reopened.linked(recording).await.unwrap(), Some(path));
             // Re-downloading a deleted file reuses its readable path.
+            assert!(reopened
+                .managed_list()
+                .await
+                .unwrap()
+                .iter()
+                .any(|item| item.recording_id == recording.to_string()));
             std::fs::remove_file(&stored).unwrap();
+            assert!(reopened.managed_list().await.unwrap().is_empty());
             reopened
                 .commit_managed(
                     recording,

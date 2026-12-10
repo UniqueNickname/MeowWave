@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Download, Headphones, Heart, ListPlus, X } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Heart, ListPlus, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 defineProps<{
@@ -11,13 +12,15 @@ defineProps<{
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
+  downloaded?: boolean
+  downloading?: boolean
   like?: CatalogTrack['like']
   likeSaving: boolean
   moveUpDisabled: boolean
   moveDownDisabled: boolean
   removeDisabled: boolean
 }>()
-defineEmits<{ sources: [track: CatalogTrack]; download: [track: CatalogTrack]; toggleLike: [track: CatalogTrack]; enqueue: [track: CatalogTrack]; move: [direction: -1 | 1]; remove: [] }>()
+defineEmits<{ download: [track: CatalogTrack]; toggleLike: [track: CatalogTrack]; enqueue: [track: CatalogTrack]; move: [direction: -1 | 1]; remove: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
@@ -25,12 +28,10 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   <UiIconButton v-if="recording && like" compact :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
     <Heart :size="18" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton v-if="recording && sourcePlayback" compact :label="t('trackDownload', { title })" :disabled="audioBusy || downloadBusy" @click="$emit('download', recording)">
-    <Download :size="18" aria-hidden="true" />
-  </UiIconButton>
-  <UiIconButton v-if="recording && sourcePlayback" compact :label="t('musicSourcesFor', { title })" :disabled="audioBusy || downloadBusy" @click="$emit('sources', recording)">
-    <Headphones :size="18" aria-hidden="true" />
-  </UiIconButton>
+  <TrackDownloadButton
+    v-if="recording && sourcePlayback" compact :title="title" :downloaded="downloaded"
+    :downloading="downloading" :disabled="audioBusy || downloadBusy" @download="$emit('download', recording)"
+  />
   <UiIconButton v-if="recording" compact :label="t('queueAddTrack', { title })" @click="$emit('enqueue', recording)">
     <ListPlus :size="18" aria-hidden="true" />
   </UiIconButton>

@@ -99,6 +99,27 @@ pub(crate) async fn download_cancel(
     }
 }
 
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn download_remove(
+    service: State<'_, DownloadService>,
+    audio: State<'_, crate::audio::AudioService>,
+    auth: State<'_, AuthClient>,
+    recording_id: Uuid,
+) -> Result<(), AudioError> {
+    let _lease = service
+        .maintenance_guard()
+        .ok_or(AudioError::DownloadBusy)?;
+    audio.remove_managed(&auth, recording_id).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn download_remove(recording_id: Uuid) -> Result<(), AudioError> {
+    let _ = recording_id;
+    Err(AudioError::AudioUnavailable)
+}
+
 #[tauri::command]
 pub(crate) async fn download_list(
     auth: State<'_, AuthClient>,

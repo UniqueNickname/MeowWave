@@ -2,11 +2,12 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest } from '../../../shared/platform'
-import { Download, Heart, Music2 } from '@lucide/vue'
+import { Heart, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
+import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiDropdownMenu, UiIconButton, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
@@ -27,10 +28,12 @@ const props = defineProps<{
   audioBusy: boolean
   activeRecordingId?: string
   downloadBusy?: boolean
+  downloadedIds?: ReadonlySet<string>
+  pendingIds?: ReadonlySet<string>
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; sources: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number]; download: [recording: CatalogTrack]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -76,15 +79,13 @@ function play(index: number) {
 
 function actionsFor(track: CatalogTrack) {
   return [
-    ...(props.sourcePlayback ? [{ id: 'sources', label: t('musicSourcesFor', { title: track.title }), disabled: props.audioBusy || props.downloadBusy }] : []),
     ...(props.canAddToPlaylist ? [{ id: 'playlist', label: t('playlistAddTrack', { title: track.title }) }] : []),
     { id: 'queue', label: t('queueAddTrack', { title: track.title }) },
   ]
 }
 
 function selectTrackAction(id: string, track: CatalogTrack) {
-  if (id === 'sources') emit('sources', track)
-  else if (id === 'playlist') emit('addToPlaylist', track)
+  if (id === 'playlist') emit('addToPlaylist', track)
   else if (id === 'queue') emit('enqueue', track)
 }
 
@@ -151,12 +152,11 @@ const filters = [
           :entry="item" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
           @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
-            <UiIconButton
-              compact v-if="sourcePlayback" :label="t('trackDownload', { title: item.recording.title })" :disabled="audioBusy || downloadBusy"
-              @click="$emit('download', item.recording)"
-            >
-              <Download :size="19" aria-hidden="true" />
-            </UiIconButton>
+            <TrackDownloadButton
+              v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
+              :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
+              @download="$emit('download', item.recording)"
+            />
             <UiIconButton
               compact v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict"
               :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active"

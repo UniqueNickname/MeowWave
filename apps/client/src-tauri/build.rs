@@ -58,6 +58,7 @@ fn main() {
             "download_status",
             "download_cancel",
             "download_list",
+            "download_remove",
             "download_queue",
             "audio_open_catalog_source",
             "audio_open_managed",
