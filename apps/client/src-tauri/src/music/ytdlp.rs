@@ -225,7 +225,6 @@ pub(super) fn prepare(
         None => builder.tempdir(),
     }
     .map_err(|_| MusicError::ProviderFailed)?;
-    let path = directory.path().join("audio.m4a");
     let mut command = command();
     let (target, format) = match provider {
         MusicProvider::Youtube => (
@@ -234,7 +233,10 @@ pub(super) fn prepare(
         ),
         MusicProvider::Soundcloud => (
             format!("https://api.soundcloud.com/tracks/{id}"),
-            "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
+            concat!(
+                "bestaudio[ext=m4a][url^=https][format_id!*=preview]",
+                "/bestaudio[ext=mp3][url^=https][format_id!*=preview]"
+            ),
         ),
     };
     command.args([
@@ -259,16 +261,50 @@ pub(super) fn prepare(
                 .is_ok_and(|size| size <= FILE_LIMIT && progress(size))
         })
     })?;
-    let metadata = std::fs::symlink_metadata(&path).map_err(|_| MusicError::ProviderFailed)?;
-    if !metadata.is_file() || !(1..=FILE_LIMIT).contains(&metadata.len()) {
-        return Err(MusicError::ProviderFailed);
-    }
+    let path = downloaded_path(directory.path(), FILE_LIMIT)?;
     Ok(super::PreparedAudio { path, directory })
+}
+
+#[cfg(windows)]
+fn downloaded_path(
+    directory: &std::path::Path,
+    limit: u64,
+) -> Result<std::path::PathBuf, MusicError> {
+    let mut found = None;
+    for extension in ["m4a", "mp3"] {
+        let path = directory.join(format!("audio.{extension}"));
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => {
+                if found.is_some() || !metadata.is_file() || !(1..=limit).contains(&metadata.len()) {
+                    return Err(MusicError::ProviderFailed);
+                }
+                found = Some(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(MusicError::ProviderFailed),
+        }
+    }
+    found.ok_or(MusicError::ProviderFailed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn accepts_one_complete_supported_audio_file_only() {
+        let directory = tempfile::tempdir().unwrap();
+        let mp3 = directory.path().join("audio.mp3");
+        std::fs::write(&mp3, b"fixture").unwrap();
+        assert_eq!(downloaded_path(directory.path(), 8).unwrap(), mp3);
+        assert!(downloaded_path(directory.path(), 3).is_err());
+        let m4a = directory.path().join("audio.m4a");
+        std::fs::write(&m4a, b"fixture").unwrap();
+        assert!(downloaded_path(directory.path(), 8).is_err());
+        std::fs::remove_file(mp3).unwrap();
+        assert_eq!(downloaded_path(directory.path(), 8).unwrap(), m4a);
+    }
 
     #[test]
     fn music_search_is_song_filtered_and_query_cannot_change_the_url() {

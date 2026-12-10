@@ -26,6 +26,19 @@ pub(crate) struct ManagedAudio {
     pub(crate) sha256: Vec<u8>,
     pub(crate) duration_ms: i64,
     pub(crate) saved_at: i64,
+    #[serde(skip)]
+    pub(crate) extension: String,
+}
+
+pub(super) fn asset_path(
+    directory: &std::path::Path,
+    id: Uuid,
+    extension: &str,
+) -> Result<PathBuf, AudioError> {
+    if !matches!(extension, "m4a" | "mp3" | "flac" | "wav") {
+        return Err(AudioError::AudioFormatUnsupported);
+    }
+    Ok(directory.join(format!("{id}.{extension}")))
 }
 
 pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioError> {
@@ -70,7 +83,7 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
     ) -> Result<Option<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension
              FROM managed_audio WHERE recording_id = ?",
         )
         .bind(recording.to_string())
@@ -81,7 +94,7 @@ impl LocalAudioProfile<'_> {
 
     pub(crate) async fn managed_list(&mut self) -> Result<Vec<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension
              FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT 500",
         )
         .fetch_all(&mut self.database)
@@ -98,7 +111,7 @@ impl LocalAudioProfile<'_> {
         };
         let id = Uuid::parse_str(&asset.asset_id)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        let path = self.managed_directory()?.join(format!("{id}.m4a"));
+        let path = asset_path(&self.managed_directory()?, id, &asset.extension)?;
         super::retention::restore_if_needed(&path, id);
         let check_path = path.clone();
         let checked = tauri::async_runtime::spawn_blocking(move || digest(&check_path))
@@ -124,7 +137,12 @@ impl LocalAudioProfile<'_> {
         let previous = self.managed(recording).await?;
         let directory = self.managed_directory()?;
         let asset_id = Uuid::new_v4();
-        let destination = directory.join(format!("{asset_id}.m4a"));
+        let extension = source
+            .extension()
+            .and_then(|value| value.to_str())
+            .ok_or(AudioError::AudioFormatUnsupported)?
+            .to_owned();
+        let destination = asset_path(&directory, asset_id, &extension)?;
         let input_path = source.to_owned();
         let output_path = destination.clone();
         let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
@@ -164,13 +182,18 @@ impl LocalAudioProfile<'_> {
             sha256,
             duration_ms,
             saved_at,
+            extension,
         };
         if let Err(error) = self.write_managed(&asset).await {
             let _ = fs::remove_file(destination);
             return Err(error);
         }
-        if let Some(id) = previous.and_then(|old| Uuid::parse_str(&old.asset_id).ok()) {
-            let _ = fs::remove_file(self.managed_directory()?.join(format!("{id}.m4a")));
+        let previous_path = previous.and_then(|old| {
+            let id = Uuid::parse_str(&old.asset_id).ok()?;
+            asset_path(&self.managed_directory().ok()?, id, &old.extension).ok()
+        });
+        if let Some(path) = previous_path {
+            let _ = fs::remove_file(path);
         }
         Ok(asset)
     }
@@ -182,10 +205,11 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         sqlx::query(
-            "INSERT INTO managed_audio VALUES (?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
              title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
-             duration_ms=excluded.duration_ms, saved_at=excluded.saved_at",
+             duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension",
         )
         .bind(&asset.recording_id)
         .bind(&asset.asset_id)
@@ -194,6 +218,7 @@ impl LocalAudioProfile<'_> {
         .bind(&asset.sha256)
         .bind(asset.duration_ms)
         .bind(asset.saved_at)
+        .bind(&asset.extension)
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -216,6 +241,17 @@ impl LocalAudioProfile<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn managed_path_uses_only_supported_extensions() {
+        let directory = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        for extension in ["m4a", "mp3", "flac", "wav"] {
+            let path = asset_path(directory.path(), id, extension).unwrap();
+            assert_eq!(path, directory.path().join(format!("{id}.{extension}")));
+        }
+        assert!(asset_path(directory.path(), id, "../mp3").is_err());
+    }
 
     #[test]
     fn detects_changed_and_empty_files() {

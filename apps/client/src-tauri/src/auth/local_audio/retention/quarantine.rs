@@ -42,14 +42,14 @@ pub(super) async fn recover(
         if path.file_name().and_then(|name| name.to_str()) != Some(expected.as_str()) {
             continue;
         }
-        let exists: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM managed_audio WHERE asset_id = ?)")
+        let extension: Option<String> =
+            sqlx::query_scalar("SELECT extension FROM managed_audio WHERE asset_id = ?")
                 .bind(id.to_string())
-                .fetch_one(&mut *database)
+                .fetch_optional(&mut *database)
                 .await
                 .map_err(storage_error)?;
-        if exists {
-            restore_if_needed(&directory.join(format!("{id}.m4a")), id);
+        if let Some(extension) = extension {
+            restore_if_needed(&asset_path(directory, id, &extension)?, id);
         } else {
             let _ = fs::remove_file(path);
         }
@@ -64,14 +64,16 @@ mod tests {
     #[test]
     fn an_uncommitted_retirement_can_be_restored() {
         let directory = tempfile::tempdir().unwrap();
-        let id = Uuid::new_v4();
-        let path = directory.path().join(format!("{id}.m4a"));
-        fs::write(&path, b"audio").unwrap();
-        let retired = retire(&path, id).unwrap();
-        assert!(!path.exists());
-        assert!(retired.exists());
-        restore_if_needed(&path, id);
-        assert_eq!(fs::read(path).unwrap(), b"audio");
-        assert!(!retired.exists());
+        for extension in ["m4a", "mp3", "flac", "wav"] {
+            let id = Uuid::new_v4();
+            let path = asset_path(directory.path(), id, extension).unwrap();
+            fs::write(&path, b"audio").unwrap();
+            let retired = retire(&path, id).unwrap();
+            assert!(!path.exists());
+            assert!(retired.exists());
+            restore_if_needed(&path, id);
+            assert_eq!(fs::read(path).unwrap(), b"audio");
+            assert!(!retired.exists());
+        }
     }
 }

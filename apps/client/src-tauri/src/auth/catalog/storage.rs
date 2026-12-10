@@ -64,14 +64,13 @@ fn object_url(endpoint: &str, digest: &str) -> Option<Url> {
 
 async fn transfer(
     grant: Grant,
-    m4a_only: bool,
     progress: &impl Fn(u64) -> bool,
 ) -> Option<PreparedAudio> {
     let extension = match grant.mime_type.as_str() {
         "audio/mp4" => "m4a",
-        "audio/flac" if !m4a_only => "flac",
-        "audio/mpeg" if !m4a_only => "mp3",
-        "audio/wav" if !m4a_only => "wav",
+        "audio/flac" => "flac",
+        "audio/mpeg" => "mp3",
+        "audio/wav" => "wav",
         _ => return None,
     };
     let ticket = Zeroizing::new(grant.ticket);
@@ -137,7 +136,6 @@ async fn transfer(
 pub(crate) async fn fetch(
     state: &AuthClient,
     recording: Uuid,
-    m4a_only: bool,
     progress: impl Fn(u64) -> bool,
 ) -> Result<Option<SharedAudio>, AudioError> {
     let (grant, track, scope) = {
@@ -175,7 +173,7 @@ pub(crate) async fn fetch(
     else {
         return Ok(None);
     };
-    let Some(audio) = transfer(grant, m4a_only, &progress).await else {
+    let Some(audio) = transfer(grant, &progress).await else {
         return Ok(None);
     };
     let path = audio.path.clone();

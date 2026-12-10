@@ -327,7 +327,7 @@ pub(super) async fn open_catalog_source(
             return Err(AudioError::AudioUnavailable);
         };
         if let Some(shared) =
-            crate::auth::catalog::storage::fetch(auth, recording, false, |_| true).await?
+            crate::auth::catalog::storage::fetch(auth, recording, |_| true).await?
         {
             let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &shared.scope)
                 .await
