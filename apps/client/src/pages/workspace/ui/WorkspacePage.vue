@@ -3,7 +3,7 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
-import { Download, House, ListMusic, Search, Settings, Upload, UserRound } from '@lucide/vue'
+import { Download, House, ListMusic, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePlaybackQueue } from '../../../entities/playback-queue'
@@ -11,7 +11,7 @@ import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { BrandMark, UiButton, UiField } from '../../../shared/ui'
+import { BrandMark, UiButton, UiField, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
@@ -27,7 +27,7 @@ const workspaceHeading = ref<HTMLElement>()
 const query = ref('')
 const searchRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
-const queueOpen = ref(true)
+const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
@@ -225,40 +225,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         </UiButton>
       </form>
       <nav :class="$style.navigation" :aria-label="t('appNavigation')">
-        <UiButton
-          v-if="account.status === 'active'"
-          id="toggle-playback-panel"
-          variant="ghost"
-          :aria-label="t('playbackPanel')"
-          :title="t('playbackPanel')"
-          :aria-expanded="queueOpen"
-          aria-controls="playback-panel"
-          @click="queueOpen = !queueOpen"
-        >
-          <ListMusic :size="19" aria-hidden="true" />
-        </UiButton>
-        <UiButton v-if="localPlayer" id="open-downloads" variant="ghost" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
-          <Download :size="19" aria-hidden="true" /> {{ t('downloadsTitle') }}
-        </UiButton>
-        <UiButton
-          v-if="account.status === 'active'"
-          id="open-import" variant="ghost" :aria-current="section === 'import' ? 'page' : undefined"
-          @click="$emit('navigate', 'import')"
-        >
-          <Upload :size="19" aria-hidden="true" /> {{ t('importCollection') }}
-        </UiButton>
-        <UiButton
-          id="open-settings" variant="ghost" :aria-current="section === 'settings' ? 'page' : undefined"
-          @click="$emit('navigate', 'settings')"
-        >
-          <Settings :size="19" aria-hidden="true" /> {{ t('settings') }}
-        </UiButton>
-        <UiButton
-          id="open-account" variant="ghost" :aria-current="section === 'account' ? 'page' : undefined"
-          @click="$emit('navigate', 'account')"
-        >
-          <UserRound :size="19" aria-hidden="true" /> {{ t('authAccount') }}
-        </UiButton>
+        <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
+          <Download :size="19" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section === 'settings' ? 'page' : undefined" @click="$emit('navigate', 'settings')">
+          <Settings :size="19" aria-hidden="true" />
+        </UiIconButton>
+        <UiIconButton id="open-account" :label="t('authAccount')" :aria-current="section === 'account' ? 'page' : undefined" @click="$emit('navigate', 'account')">
+          <UserRound :size="19" aria-hidden="true" />
+        </UiIconButton>
       </nav>
     </header>
     <LibraryPanel
@@ -345,7 +320,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-recording="openQueuedRecording"
       @sources="recording => player?.selectSource(recording)"
     />
-    <LocalPlayer v-if="account.status === 'active'" ref="player" @available="localPlayer = $event" @alternatives="searchAlternatives" />
+    <div v-if="account.status === 'active' && !localPlayer" :class="$style['queue-fallback']">
+      <UiIconButton id="toggle-playback-panel" :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="queueOpen = !queueOpen">
+        <ListMusic :size="19" aria-hidden="true" />
+      </UiIconButton>
+    </div>
+    <LocalPlayer
+      v-if="account.status === 'active'" ref="player" :queue-open="queueOpen"
+      @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event" @alternatives="searchAlternatives"
+    />
   </div>
 </template>
 
@@ -354,7 +337,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 @use '../../../shared/styles/breakpoints' as screen;
 
 .workspace {
-  --library-width: clamp(11rem, 18vw, 19rem);
+  --library-width: clamp(12rem, 18vw, 19rem);
 
   display: grid;
   grid-template-columns: var(--library-width) minmax(0, 1fr);
@@ -373,8 +356,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr);
 }
 
-.workspace.with-player {
+.workspace.with-player, .workspace:has(.queue-fallback) {
   grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.queue-fallback {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .topbar {
@@ -383,7 +372,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   justify-content: space-between;
   align-items: center;
   gap: var(--space-sm);
-  padding-inline: var(--space-md);
+  padding-inline: var(--space-sm);
 }
 
 .search {
@@ -415,11 +404,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 
 .wordmark {
   font-weight: 730;
-  font-size: 1.14rem;
+  font-size: 0.875rem;
 }
 
 .wordmark > :first-child {
-  font-size: 1.8rem;
+  font-size: 1.4rem;
 }
 
 .main {
@@ -435,7 +424,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 }
 
 .workspace-heading {
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: var(--space-md);
   background: var(--fill-workspace-header) var(--color-surface);
   border-block-end: 1px solid var(--color-panel-border);
 }
@@ -443,7 +432,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
 :where(.workspace) h1 {
   margin: 0;
 
-  @include type.text-heading(workspace-title);
+  @include type.text-heading(section);
 }
 
 .reauth-notice {

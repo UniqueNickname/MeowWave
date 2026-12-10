@@ -87,7 +87,7 @@ watchSyncEffect(() => applyTheme(theme.value))
       :library-revision="libraryRevision"
       @navigate="navigate"
     >
-      <SettingsPage v-if="section === 'settings'" v-model="theme" />
+      <SettingsPage v-if="section === 'settings'" v-model="theme" :can-import="account.status === 'active'" @open-import="navigate('import')" />
       <ImportPanel v-else-if="section === 'import'" />
       <AccountPage
         v-else-if="section === 'account'" :account="account" :session="session"
