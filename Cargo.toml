@@ -1,3 +1,3 @@
 [workspace]
-members = ["apps/server", "apps/storage"]
+members = ["apps/server", "apps/storage", "packages/native-music"]
 resolver = "2"
