@@ -6,7 +6,7 @@ import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
+import { discoveryContributors, playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
@@ -50,16 +50,28 @@ const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, dow
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
 const openTrackMenu = useTrackMenu()
+const contributors = ref<Awaited<ReturnType<typeof discoveryContributors>>>()
+watch(() => actions.entry.value, async (entry, _, onCleanup) => {
+  contributors.value = undefined
+  if (entry?.kind !== 'discovery') return
+  let current = true
+  onCleanup(() => { current = false })
+  const artists = await discoveryContributors(entry.track)
+  if (current) contributors.value = artists
+})
 const currentMenuTarget = computed(() => {
   const title = snapshot.value?.title
   if (!title) return undefined
   const track = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog' as const, recording: currentRecording.value } : undefined)
-  return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: activeArtist.value }
+  return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: artistLabel.value, artists: contributors.value }
     : { title, recordingId: actions.id.value, artistText: activeArtist.value }
 })
-const artistLabel = computed(() => currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'
+const artistLabel = computed(() => contributors.value?.length ? contributors.value.map(artist => artist.title).join(', ') : currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'
   ? currentRecording.value.artists.map(artist => artist.name).join(', ') : activeArtist.value)
 function enqueueTrack(track: PlaybackTrack, next: boolean) {
+  if (!sequence.currentId.value && currentMenuTarget.value?.track) {
+    playback.begin([currentMenuTarget.value.track], 0)
+  }
   playback.enqueue(track, next)
 }
 const currentLike = computed(() => currentRecording.value ? props.likeState(currentRecording.value) : undefined)

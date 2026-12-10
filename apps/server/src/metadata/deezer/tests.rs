@@ -83,6 +83,44 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
 }
 
 #[tokio::test]
+async fn recording_details_include_distinct_contributors() {
+    use axum::{routing::get, Json, Router};
+
+    let app = Router::new().route(
+        "/track/789",
+        get(|| async {
+            Json(serde_json::json!({
+                "id": 789, "title": "Song", "duration": 180,
+                "artist": {"id": 1, "name": "First"},
+                "contributors": [
+                    {"id": 1, "name": "First"},
+                    {"id": 2, "name": "Second"}
+                ]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut provider = Deezer::new().unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::new();
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Recording,
+            id: Some("789".into()),
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert_eq!(result.artists.len(), 2);
+    assert_eq!(result.artists[0].name, "First");
+    assert_eq!(result.artists[1].name, "Second");
+    task.abort();
+}
+
+#[tokio::test]
 async fn artist_page_keeps_popularity_order_and_loads_every_release_page() {
     use axum::{extract::Query, routing::get, Json, Router};
 

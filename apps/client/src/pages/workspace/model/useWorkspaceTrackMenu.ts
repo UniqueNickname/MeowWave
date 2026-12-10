@@ -15,6 +15,15 @@ export function useWorkspaceTrackMenu(options: {
     target.value = undefined
   }
   provideTrackMenu((selected, kind) => {
+    if (kind === 'artists') {
+      const artists = selected.artists ?? (selected.track?.kind === 'catalog'
+        ? selected.track.recording.artists.map(artist => ({ kind: 'artist' as const, id: artist.id, title: artist.name }))
+        : undefined)
+      if (artists?.length === 1) {
+        options.openCatalog(artists[0]!)
+        return
+      }
+    }
     mode.value = kind
     target.value = selected
     serial.value++

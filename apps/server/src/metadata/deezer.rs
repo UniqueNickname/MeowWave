@@ -92,7 +92,7 @@ impl DiscoveryQuery {
         }
         match (&self.q, &self.id, self.scope) {
             (Some(q), None, _) if super::phrase(q).is_ok() => Ok(()),
-            (None, Some(id), Scope::Artist | Scope::Release)
+            (None, Some(id), Scope::Artist | Scope::Release | Scope::Recording)
                 if self.offset == 0 && mapping::valid_id(id) =>
             {
                 Ok(())
@@ -148,6 +148,7 @@ impl Deezer {
             match query.scope {
                 Scope::Artist => self.artist_page(id).await?,
                 Scope::Release => self.album_page(id).await?,
+                Scope::Recording => self.recording_page(id).await?,
                 _ => return Err(MetadataError::Invalid),
             }
         } else {
@@ -334,6 +335,24 @@ impl Deezer {
         result.tracks.truncate(10);
         result.artists.push(primary);
         Ok(result)
+    }
+
+    async fn recording_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
+        let data = self.get(&format!("/track/{id}"), None, 0, 1).await?;
+        let primary = track(&data, None).ok_or(MetadataError::InvalidResponse)?;
+        if primary.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let mut artists = vec![primary.artist.clone()];
+        if let Some(contributors) = data.get("contributors").and_then(Value::as_array) {
+            artists.extend(contributors.iter().take(50).filter_map(artist));
+        }
+        Ok(DiscoveryResult {
+            artists: unique(artists.into_iter(), |artist| &artist.id),
+            albums: primary.album.iter().cloned().collect(),
+            tracks: vec![primary],
+            ..Default::default()
+        })
     }
 
     async fn album_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {

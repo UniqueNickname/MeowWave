@@ -1,5 +1,5 @@
 export { type ContextItem, type PlaybackTrack, playbackTrackKey, usePlaybackContext } from './model/usePlaybackContext'
-export { provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
+export { discoveryContributors, provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
 export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'
 export { type RepeatMode, usePlaybackSequence } from './model/usePlaybackSequence'
 export { default as TrackMenuButton } from './ui/TrackMenuButton.vue'

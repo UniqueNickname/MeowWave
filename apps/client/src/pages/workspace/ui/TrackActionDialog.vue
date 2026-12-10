@@ -5,6 +5,7 @@ import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/
 import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, UserRound, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { discoveryContributors } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
@@ -16,12 +17,14 @@ const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; que
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const dialog = ref<HTMLDialogElement>()
 const resolved = ref<CatalogTrack>()
+const contributors = ref<TrackDestination[]>()
 const expanded = ref(props.mode === 'artists')
 const choosing = ref(false)
 const playlistId = ref('')
 const busy = ref(false)
 const track = computed<PlaybackTrack | undefined>(() => props.target.track ?? (resolved.value ? { kind: 'catalog', recording: resolved.value } : undefined))
 const artists = computed<TrackDestination[]>(() => {
+  if (contributors.value) return contributors.value
   const value = track.value
   if (value?.kind === 'discovery') return [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
   const recording = value?.kind === 'catalog' ? value.recording : resolved.value
@@ -115,7 +118,8 @@ async function submitPlaylist() {
 }
 onMounted(async () => {
   const value = props.target.track
-  if (props.target.recordingId || value?.kind === 'external') {
+  if (value?.kind === 'discovery') contributors.value = props.target.artists ?? await discoveryContributors(value.track)
+  else if (value?.kind !== 'catalog' && (props.target.recordingId || value?.kind === 'external')) {
     resolved.value = await readPlayerRecording(props.target.recordingId, value?.kind === 'external' ? value.track : undefined).catch(() => null) ?? undefined
   }
   if (disposed) return
