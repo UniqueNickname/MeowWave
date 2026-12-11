@@ -86,6 +86,47 @@ async fn target(
 }
 
 #[derive(Serialize, sqlx::FromRow)]
+struct Placement {
+    artist: Option<String>,
+    album: Option<String>,
+    release_date: Option<String>,
+    disc: Option<i64>,
+    track: Option<i64>,
+}
+
+async fn placement(
+    tx: &mut Transaction<'_, Sqlite>,
+    target: &Target,
+) -> Result<Placement, AuthFailure> {
+    Ok(sqlx::query_as(
+        "WITH chosen AS (
+           SELECT rel.id, rel.title, rel.release_date, t.disc, t.position
+           FROM releases rel JOIN release_groups g ON g.id = rel.group_id
+           LEFT JOIN release_tracks t ON t.release_id = rel.id AND t.recording_id = ?1
+           WHERE rel.id = ?2 OR (?2 IS NULL AND t.recording_id = ?1)
+           ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
+                    rel.release_date IS NULL, rel.release_date, rel.id, t.disc, t.position LIMIT 1
+         )
+         SELECT coalesce(
+           (SELECT a.name FROM chosen x JOIN release_credits c ON c.release_id=x.id
+              JOIN artists a ON a.id=c.artist_id ORDER BY c.position LIMIT 1),
+           (SELECT a.name FROM recording_credits c JOIN artists a ON a.id=c.artist_id
+              WHERE c.recording_id=coalesce(?1,(SELECT recording_id FROM release_tracks
+                 WHERE release_id=?2 ORDER BY disc,position LIMIT 1))
+              ORDER BY c.position LIMIT 1)
+         ) AS artist,
+         (SELECT title FROM chosen) AS album,
+         (SELECT release_date FROM chosen) AS release_date,
+         (SELECT disc FROM chosen) AS disc,
+         (SELECT position FROM chosen) AS track",
+    )
+    .bind(&target.recording_id)
+    .bind(&target.release_id)
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+#[derive(Serialize, sqlx::FromRow)]
 struct Source {
     id: String,
     provider: String,
@@ -117,10 +158,12 @@ async fn describe(
     .bind(&target.recording_id)
     .fetch_all(&mut *tx)
     .await?;
+    let placement = placement(&mut tx, &target).await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
         Some(json!({
+            "placement": placement,
             "kind": target.kind,
             "recording_id": target.recording_id,
             "release_id": target.release_id,

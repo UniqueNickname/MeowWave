@@ -2922,7 +2922,15 @@ export interface components {
             external_key: string;
             observed_duration_ms: number | null;
         };
+        StorageJobPlacement: {
+            artist: string | null;
+            album: string | null;
+            release_date: string | null;
+            disc: number | null;
+            track: number | null;
+        };
         StorageJobDescription: {
+            placement: components["schemas"]["StorageJobPlacement"];
             kind: string;
             recording_id: string | null;
             release_id: string | null;

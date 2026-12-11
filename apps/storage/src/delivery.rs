@@ -224,7 +224,7 @@ async fn read(
     if stored != Some(size as i64) {
         return no_store(StatusCode::NOT_FOUND);
     }
-    let Ok(path) = state.storage.object_path(&kind, &digest) else {
+    let Ok(path) = state.storage.object_path(&kind, &digest).await else {
         return no_store(StatusCode::NOT_FOUND);
     };
     let etag = format!("\"{digest}\"");

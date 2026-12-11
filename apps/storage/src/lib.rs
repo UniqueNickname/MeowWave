@@ -19,6 +19,7 @@ mod connection;
 mod deletion;
 mod delivery;
 mod inventory;
+mod layout;
 mod worker;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -164,6 +165,11 @@ impl Storage {
                 size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
                 state TEXT NOT NULL CHECK (state IN ('pending', 'verified_bytes', 'missing', 'corrupt')),
                 PRIMARY KEY (kind, digest)
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS object_paths (
+                kind TEXT NOT NULL, digest TEXT NOT NULL,
+                relative_path TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                PRIMARY KEY (kind, digest)
              ) STRICT;",
         )
         .execute(&database)
@@ -192,9 +198,19 @@ impl Storage {
         &self.node_id
     }
 
-    fn object_path(&self, kind: &str, digest: &str) -> Result<PathBuf> {
+    async fn object_path(&self, kind: &str, digest: &str) -> Result<PathBuf> {
         if !valid_digest(digest) || !matches!(kind, "audio" | "artwork") {
             return Err("invalid object identity".into());
+        }
+        let named: Option<String> = sqlx::query_scalar(
+            "SELECT relative_path FROM object_paths WHERE kind = ? AND digest = ?",
+        )
+        .bind(kind)
+        .bind(digest)
+        .fetch_optional(&self.database)
+        .await?;
+        if let Some(relative) = named {
+            return layout::resolve(&self.root, &relative);
         }
         let directory = self.root.join(kind);
         ensure_directory(&directory)?;
@@ -225,7 +241,7 @@ impl Storage {
                 .fetch_all(&self.database)
                 .await?;
         for (kind, digest, size) in rows {
-            let path = self.object_path(&kind, &digest)?;
+            let path = self.object_path(&kind, &digest).await?;
             let state = Self::inspect_object(&path, &digest, u64::try_from(size)?)?;
             sqlx::query("UPDATE staged_objects SET state = ? WHERE kind = ? AND digest = ?")
                 .bind(state)
@@ -252,7 +268,7 @@ impl Storage {
         budget: u64,
     ) -> Result<()> {
         let kind = kind.directory();
-        let path = self.object_path(kind, digest)?;
+        let path = self.object_path(kind, digest).await?;
         let metadata = safe_metadata(source)?;
         if !metadata.is_file() || metadata.len() == 0 {
             return Err("source is not a nonempty regular file".into());
@@ -296,7 +312,7 @@ impl Storage {
     // Only the worker, after independently checking the replacement bytes,
     // may quarantine a corrupt managed regular file. Never overwrite it.
     async fn quarantine_corrupt(&self, kind: Kind, digest: &str, size: u64) -> Result<()> {
-        let path = self.object_path(kind.directory(), digest)?;
+        let path = self.object_path(kind.directory(), digest).await?;
         if Self::inspect_object(&path, digest, size)? != "corrupt" {
             return Ok(());
         }

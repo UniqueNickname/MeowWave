@@ -1,4 +1,5 @@
 //! Automatic acquisition from stable catalog sources on an authorized Storage node.
+mod artwork;
 mod media;
 mod sources;
 
@@ -35,6 +36,8 @@ struct Lease<'a> {
 #[derive(Deserialize)]
 struct Target {
     kind: String,
+    #[serde(default)]
+    placement: crate::layout::Placement,
     title: Option<String>,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,
@@ -114,7 +117,16 @@ impl Storage {
                 report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
                 return Ok(());
             }
-            let acquisition = sources::acquire(&self.root, &target);
+            let acquisition = async {
+                let acquired = sources::acquire(&self.root, &target).await?;
+                let mut placement = target.placement.clone();
+                let images = if artwork {
+                    Vec::new()
+                } else {
+                    artwork::discover(&target, &mut placement).await
+                };
+                Ok::<_, sources::Failure>((acquired, placement, images))
+            };
             tokio::pin!(acquisition);
             let acquired = loop {
                 tokio::select! {
@@ -129,7 +141,7 @@ impl Storage {
                     }
                 }
             };
-            let acquired = match acquired {
+            let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
                     report_failure(client, credentials, &lease, error.code(), error.retryable())
@@ -141,6 +153,13 @@ impl Storage {
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
+            let relative = placement.relative_path(
+                target.title.as_deref(),
+                &acquired.media,
+                &acquired.digest,
+            )?;
+            self.register_path(kind, &acquired.digest, &relative)
+                .await?;
             self.quarantine_corrupt(kind, &acquired.digest, acquired.size)
                 .await?;
             if self
@@ -168,6 +187,13 @@ impl Storage {
             if completion.is_err() {
                 tokio::time::sleep(Duration::from_millis(250)).await;
                 let _: Value = post(client, credentials, "complete", &payload).await?;
+            }
+            for image in images {
+                if let Err(error) =
+                    artwork::save(self, &placement, image, policy.disk_budget_bytes).await
+                {
+                    eprintln!("Storage artwork sidecar unavailable: {error}");
+                }
             }
             println!("Storage job {}: completed", job.id);
             return Ok(());
