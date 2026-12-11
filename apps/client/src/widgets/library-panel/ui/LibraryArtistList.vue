@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
+import { UserRound } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readFollowedArtists } from '../../../shared/platform'
-import { UiButton, UiSkeleton } from '../../../shared/ui'
+import { UiButton } from '../../../shared/ui'
 import LibraryArtistItem from './LibraryArtistItem.vue'
 
 const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean }>()
@@ -38,22 +39,19 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
 </script>
 
 <template>
-  <div :aria-busy="loading">
-    <ul v-if="visible.length" :class="[$style.artists, { [$style.compact]: compact }]">
+  <section v-if="visible.length" :aria-label="t('libraryArtists')" :aria-busy="loading">
+    <h3 v-if="!compact" id="library-artists">
+      <UserRound :size="17" aria-hidden="true" /> {{ t('libraryArtists') }}
+    </h3>
+    <ul :class="[$style.artists, { [$style.compact]: compact }]">
       <li v-for="artist in visible" :key="artist.id">
         <LibraryArtistItem :artist="artist" :active="Boolean(selectedId && (selectedId === artist.id || selectedId === artist.discovery_id))" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
-    <template v-if="!compact">
-      <UiSkeleton v-if="loading && !items.length" />
-      <UiButton v-else-if="failed" variant="ghost" @click="load">
-        {{ t('authRetry') }}
-      </UiButton>
-      <p v-else-if="!visible.length">
-        {{ t(query.trim() && items.length ? 'libraryNoMatchingArtists' : 'libraryNoArtists') }}
-      </p>
-    </template>
-  </div>
+  </section>
+  <UiButton v-if="failed && !compact" variant="ghost" @click="load">
+    {{ t('authRetry') }}
+  </UiButton>
 </template>
 
 <style module lang="scss">

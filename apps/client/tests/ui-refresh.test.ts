@@ -162,8 +162,10 @@ describe('refreshed workspace', () => {
     await signIn()
     const album = '#media-library [title="Moon Album"]'
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
+    expect(mount.querySelector('#library-albums')).not.toBeNull()
     enter('#library-search', 'no match')
     await vi.waitFor(() => expect(mount.querySelector(album)).toBeNull())
+    expect(mount.querySelector('#library-albums')).toBeNull()
     enter('#library-search', 'Meadow')
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-settings')!.click()

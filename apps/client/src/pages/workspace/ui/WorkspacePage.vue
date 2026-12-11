@@ -316,7 +316,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <HomePlaylistShelf
-          v-if="view.kind === 'recent'" :playlists="playlists.items.value"
+          v-if="view.kind === 'recent'" :playlists="playlists"
           @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
         />
         <CatalogResults

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination } from '../../../shared/platform'
+import { Disc3 } from '@lucide/vue'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiSkeleton } from '../../../shared/ui'
+import { UiButton } from '../../../shared/ui'
 import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 
@@ -16,31 +17,27 @@ const visible = computed(() => {
   return items.value.filter(({ release }) => !query || [release.title, ...release.artists.map(artist => artist.name)].some(value => value.toLocaleLowerCase().includes(query)))
 })
 watch([() => props.query, () => props.compact, hasMore, loading, failed], ([query, compact, more, busy, error]) => {
-  if ((query.trim() || compact) && more && !busy && !error) void load()
+  if ((query.trim() || compact || !items.value.length) && more && !busy && !error) void load()
 }, { immediate: true })
 </script>
 
 <template>
-  <div :aria-busy="loading">
-    <ul v-if="visible.length" :class="[$style.albums, { [$style.compact]: compact }]">
+  <section v-if="visible.length" :aria-label="t('libraryAlbums')" :aria-busy="loading">
+    <h3 v-if="!compact" id="library-albums">
+      <Disc3 :size="17" aria-hidden="true" /> {{ t('libraryAlbums') }}
+    </h3>
+    <ul :class="[$style.albums, { [$style.compact]: compact }]">
       <li v-for="item in visible" :key="item.release.id">
         <LibraryAlbumItem :entry="item" :active="selectedId === item.release.id" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
-    <UiSkeleton v-if="loading && !items.length" />
-    <p v-else-if="failed" role="status">
-      {{ t('catalogUnavailable') }}
-    </p>
-    <p v-else-if="!compact && !visible.length && !loading">
-      {{ t(query.trim() && items.length ? 'libraryNoMatchingAlbums' : 'libraryNoAlbums') }}
-    </p>
-    <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
-      {{ t(failed ? 'authRetry' : 'catalogMore') }}
-    </UiButton>
-    <UiButton v-if="items.length && !compact && !query.trim()" variant="ghost" :class="$style.all" @click="$emit('openAll')">
+    <UiButton v-if="!compact && !query.trim()" variant="ghost" :class="$style.all" @click="$emit('openAll')">
       {{ t('libraryAlbums') }}
     </UiButton>
-  </div>
+  </section>
+  <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
+    {{ t(failed ? 'authRetry' : 'catalogMore') }}
+  </UiButton>
 </template>
 
 <style module lang="scss">

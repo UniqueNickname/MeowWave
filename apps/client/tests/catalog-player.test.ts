@@ -13,8 +13,11 @@ describe('catalog and playback', () => {
     expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
     expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
-    expect(mount.querySelector(`${library} #library-playlists`)).not.toBeNull()
-    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).toBeNull()
+    expect(mount.querySelector(`${library} #library-artists`)).toBeNull()
+    expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
+    expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()
 
     mount.querySelector<HTMLButtonElement>(toggle)!.click()
     await nextTick()
@@ -30,11 +33,11 @@ describe('catalog and playback', () => {
     expect(mount.querySelector(`${library} #library-liked-tracks`)).not.toBeNull()
     mount.querySelector<HTMLButtonElement>(toggle)!.click()
     await nextTick()
-    Array.from(mount.querySelectorAll<HTMLButtonElement>(`${library} button`)).find(button => button.textContent?.trim() === 'Liked albums')!.click()
+    Array.from(mount.querySelectorAll<HTMLButtonElement>(`${library} button`)).find(button => button.textContent?.trim() === 'Albums')!.click()
     await nextTick()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
     expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
-    expect(mount.querySelector(`${library} #library-albums`)).not.toBeNull()
+    expect(mount.querySelector(`${library} #library-albums`)).toBeNull()
   })
 
   it('opens a downloaded local file, controls native playback and keeps it across pages', async () => {
