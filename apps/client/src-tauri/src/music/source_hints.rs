@@ -53,7 +53,7 @@ fn valid_track(track: &ExternalTrack) -> bool {
         && track
             .channel
             .as_ref()
-            .is_some_and(|channel| valid_text(channel, 300))
+            .is_none_or(|channel| valid_text(channel, 300))
         && track
             .duration_ms
             .is_some_and(|duration| (1000..=1200000).contains(&duration))

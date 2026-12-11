@@ -1,7 +1,7 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
-import { reportMusicResolution } from '../../../shared/platform/music'
 import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
+import { reportMusicResolution } from '../../../shared/platform/music'
 import { queueSearch } from './searchQueue'
 
 export const discoveryProviders: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']

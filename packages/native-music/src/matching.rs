@@ -41,10 +41,18 @@ fn equivalent(left: &str, right: &str) -> bool {
 }
 
 fn split_credit(value: &str) -> Option<(&str, &str)> {
-    let mut parts = value.split([" - ", " – ", " — "]);
-    let artist = parts.next()?.trim();
-    let title = parts.next()?.trim();
-    if artist.is_empty() || title.is_empty() || parts.next().is_some() {
+    let separators = [" - ", " – ", " — "];
+    let (artist, title) = separators
+        .iter()
+        .find_map(|separator| value.split_once(*separator))?;
+    let artist = artist.trim();
+    let title = title.trim();
+    if artist.is_empty()
+        || title.is_empty()
+        || separators
+            .iter()
+            .any(|separator| artist.contains(*separator) || title.contains(*separator))
+    {
         return None;
     }
     Some((artist, title))
@@ -145,9 +153,8 @@ pub fn matches_track(
     matches!(
         candidate.provider,
         MusicProvider::Youtube | MusicProvider::Soundcloud
-    ) && split_credit(candidate_title).is_some_and(|(credit, name)| {
-        equivalent(artist, credit) && equivalent(target_title, name)
-    })
+    ) && split_credit(candidate_title)
+        .is_some_and(|(credit, name)| equivalent(artist, credit) && equivalent(target_title, name))
 }
 
 #[cfg(test)]
@@ -193,8 +200,22 @@ mod tests {
 
     #[test]
     fn metadata_and_audio_share_duration_and_identity_rules() {
-        assert!(matches_metadata("Кино", "Звёзды", 180_000, "Кино", "Звезды", 185_000));
-        assert!(!matches_metadata("Кино", "Звёзды", 180_000, "Кино", "Звезды (Live)", 180_000));
+        assert!(matches_metadata(
+            "Кино",
+            "Звёзды",
+            180_000,
+            "Кино",
+            "Звезды",
+            185_000
+        ));
+        assert!(!matches_metadata(
+            "Кино",
+            "Звёзды",
+            180_000,
+            "Кино",
+            "Звезды (Live)",
+            180_000
+        ));
         assert!(!duration_matches(180_000, 185_001));
         assert!(!duration_matches(0, 0));
         assert!(!matches_metadata("", "Song", 180_000, "", "Song", 180_000));
