@@ -193,7 +193,10 @@ pub(super) fn search(
     let mut tracks = parse_results(provider.source(), &bytes)?;
     if provider == MusicSearchProvider::YoutubeMusic {
         for id in metadata::incomplete_video_ids(&bytes) {
-            if tracks.iter().any(|track| track.external_id == id) {
+            if tracks
+                .iter()
+                .any(|track| track.external_id == id && track.channel.is_some())
+            {
                 continue;
             }
             let mut lookup = self::command();
@@ -208,7 +211,13 @@ pub(super) fn search(
                 continue;
             };
             if let Ok(rows) = metadata::parse_video(&bytes) {
-                tracks.extend(rows.into_iter().filter(|track| track.external_id == id));
+                for track in rows.into_iter().filter(|track| track.external_id == id) {
+                    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == id) {
+                        *previous = track;
+                    } else {
+                        tracks.push(track);
+                    }
+                }
             }
         }
         tracks.truncate(RESULT_LIMIT);
