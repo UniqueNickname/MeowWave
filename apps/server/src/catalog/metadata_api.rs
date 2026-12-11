@@ -12,7 +12,7 @@ use axum::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::{release_import, Catalog};
+use super::{artist_identity, release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
     metadata::{deezer::DiscoveryQuery, DiscoveryScope, MetadataError, MusicBrainz},
@@ -124,4 +124,36 @@ pub(super) async fn discover(
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = provider.discover(query).await.map_err(failure)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
+}
+
+pub(super) async fn import_artist(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthFailure::Validation);
+    }
+    charge(&catalog, source, &headers).await?;
+    {
+        let mut tx = catalog.database.begin().await?;
+        require_active(&mut *tx, &headers).await?;
+        let existing = artist_identity::by_discovery(&mut tx, &provider_id).await?;
+        tx.commit().await?;
+        if let Some(identity) = existing {
+            return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
+        }
+    }
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let artist = provider.artist_identity(&provider_id).await.map_err(failure)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    let identity = artist_identity::import(&mut tx, artist).await?;
+    tx.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response())
 }
