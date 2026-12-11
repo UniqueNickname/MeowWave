@@ -79,12 +79,11 @@ async fn queue(
     local_peer(source)?;
     let mut tx = state.database.begin().await?;
     require_owner(&mut tx, &headers).await?;
-    let counts: Vec<(String, i64)> =
-        sqlx::query_as(
-            "SELECT status, count(*) FROM storage_jobs WHERE history_hidden = 0 GROUP BY status",
-        )
-            .fetch_all(&mut *tx)
-            .await?;
+    let counts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, count(*) FROM storage_jobs WHERE history_hidden = 0 GROUP BY status",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     let items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
                 error_code, batch_id
@@ -232,7 +231,14 @@ async fn clear_history(
     headers: HeaderMap,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
-    mutate(&state, &headers, "storage_history_clear", "global", json!({})).await
+    mutate(
+        &state,
+        &headers,
+        "storage_history_clear",
+        "global",
+        json!({}),
+    )
+    .await
 }
 
 async fn mutate(

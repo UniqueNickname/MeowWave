@@ -302,7 +302,7 @@ onUnmounted(() => {
             </UiButton>
           </li>
         </ul>
-        <div :class="$style.historyHeader">
+        <div :class="$style['history-header']">
           <p :class="$style.muted">
             {{ t('storageRecentJobs') }}
           </p>
@@ -361,7 +361,7 @@ onUnmounted(() => {
   background: var(--color-elevated);
 }
 
-.historyHeader {
+.history-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

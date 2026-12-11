@@ -37,11 +37,13 @@ impl DownloadPlacement {
                     && value.chars().count() <= 300
                     && !value.chars().any(char::is_control)
             })
-        }) && self.release_date.as_ref().is_none_or(|value| {
-            value.len() == 4 && value.bytes().all(|byte| byte.is_ascii_digit())
-        }) && [self.disc, self.track]
-            .into_iter()
-            .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
+        }) && self
+            .release_date
+            .as_ref()
+            .is_none_or(|value| value.len() == 4 && value.bytes().all(|byte| byte.is_ascii_digit()))
+            && [self.disc, self.track]
+                .into_iter()
+                .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
     }
 }
 
@@ -162,7 +164,10 @@ async fn observe_download(
     report: &DownloadObservation,
 ) -> Result<(), AuthFailure> {
     if !(1..=1_205_000).contains(&report.duration_ms)
-        || report.placement.as_ref().is_some_and(|value| !value.valid())
+        || report
+            .placement
+            .as_ref()
+            .is_some_and(|value| !value.valid())
     {
         return Err(AuthFailure::Validation);
     }
