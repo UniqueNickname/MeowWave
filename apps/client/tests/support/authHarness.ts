@@ -44,6 +44,11 @@ beforeEach(async () => {
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
     if (command === 'catalog_page') return { items: [], next_cursor: null }
+    if (command === 'match_discovery_candidates') {
+      // The native matcher is covered by Rust tests; mock its response for exact fixture rows.
+      const { candidate, tracks } = args as { candidate: { title: string, artist: string }, tracks: { title: string, channel: string | null }[] }
+      return tracks.filter(track => track.title === candidate.title && track.channel === candidate.artist)
+    }
     if (command === 'search_music' || command === 'lookup_music_sources') return []
     if (command === 'check_music_source') return true
     if (command === 'playlist_page') return { items: [], next_cursor: null }

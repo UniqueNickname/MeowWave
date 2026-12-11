@@ -2,7 +2,6 @@ import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
-import { matchesDiscoveryTrack } from '../src/features/discover-music/model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -17,26 +16,13 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'discovery_source_hint') return null
     if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? [source] : [fallback]
+    if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
     if (command === 'check_music_source') return true
     return null
   })
 })
 
 describe('profile source hints', () => {
-  it('accepts presentation differences but not alternative recordings', () => {
-    const target = { ...track, artist: { ...track.artist, name: 'K/DA' } }
-    const video: ExternalTrack = {
-      ...source, provider: 'youtube', external_id: 'abcdefghijk',
-      title: 'K/DA - Song (M/V)', channel: 'Label',
-    }
-    expect(matchesDiscoveryTrack(target, video)).toBe(true)
-    expect(matchesDiscoveryTrack(target, { ...video, title: 'Song', channel: 'KDAVEVO' })).toBe(true)
-    expect(matchesDiscoveryTrack(target, { ...video, title: 'K/DA - Song (Live)' })).toBe(false)
-    expect(matchesDiscoveryTrack(target, { ...video, title: 'K/DA - Song (Remix)' })).toBe(false)
-    expect(matchesDiscoveryTrack(target, { ...video, title: 'Other - Song (M/V)' })).toBe(false)
-    expect(matchesDiscoveryTrack(target, { ...video, duration_ms: 190000 })).toBe(false)
-  })
-
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)
@@ -61,6 +47,9 @@ describe('profile source hints', () => {
           ? [{ ...source, title: 'Different song' }]
           : [fallback]
       }
+      if (command === 'match_discovery_candidates') {
+        return (args as { tracks: ExternalTrack[] }).tracks.filter(item => item.title === track.title)
+      }
       return null
     })
     const accept = vi.fn(async () => false)
@@ -79,7 +68,7 @@ describe('profile source hints', () => {
     expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789', background: true })
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
     expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-      'discovery_source_hint', 'search_music', 'check_music_source', 'remember_discovery_source',
+      'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',
     ])
   })
 

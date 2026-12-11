@@ -56,6 +56,7 @@
     "allow-check-music-source",
     "allow-report-music-resolution",
     "allow-discovery-source-hint",
+    "allow-match-discovery-candidates",
     "allow-remember-discovery-source",
     "allow-download-start",
     "allow-auto-download-policy",

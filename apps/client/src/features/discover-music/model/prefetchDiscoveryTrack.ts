@@ -1,13 +1,13 @@
 import type { DiscoveryTrack } from '../../../shared/platform'
 import { checkMusicSource, prefetchMusic, readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
-import { matchesDiscoveryTrack } from './recordingIdentity'
+import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 
 // Speculation is deliberately limited to direct HTTP adapters. Never start a
 // yt-dlp process, download audio, change playback or enqueue a library intent.
 export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: () => boolean) {
   if (!isCurrent()) return
   const hint = await readDiscoverySource(track).catch(() => null)
-  if (hint && matchesDiscoveryTrack(track, hint)) {
+  if (hint) {
     if (track.album) await rememberDiscoverySource(track, hint).catch(() => {})
     return
   }
@@ -17,7 +17,8 @@ export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: (
     const candidates = await prefetchMusic(provider, query).catch(() => [])
     if (!isCurrent()) return
     // A speculative job only probes the best two exact candidates per source.
-    for (const candidate of candidates.filter(item => matchesDiscoveryTrack(track, item)).slice(0, 2)) {
+    const matches = await matchDiscoveryCandidates(track, candidates).catch(() => [])
+    for (const candidate of matches.slice(0, 2)) {
       if (!isCurrent()) return
       const available = await checkMusicSource(candidate, true).catch(() => false)
       if (!isCurrent()) return

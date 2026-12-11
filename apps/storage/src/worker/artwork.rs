@@ -1,6 +1,7 @@
 //! Best-effort artist and album artwork from an unambiguous metadata match.
 use std::{fs::File, io::Write, time::Duration};
 
+use meowwave_native_music::matching::matches_metadata;
 use reqwest::{Client, Url};
 use serde_json::Value;
 
@@ -147,11 +148,22 @@ async fn lookup(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
     let matches = rows
         .iter()
         .filter(|row| {
-            equal(&row["title"], title)
-                && equal(&row["artist"]["name"], artist)
-                && row["duration"]
-                    .as_i64()
-                    .is_some_and(|seconds| seconds.saturating_mul(1000).abs_diff(duration) <= 3000)
+            let (Some(name), Some(song), Some(seconds), Ok(expected)) = (
+                row["artist"]["name"].as_str(),
+                row["title"].as_str(),
+                row["duration"].as_u64(),
+                u64::try_from(duration),
+            ) else {
+                return false;
+            };
+            matches_metadata(
+                artist,
+                title,
+                expected,
+                name,
+                song,
+                seconds.saturating_mul(1000),
+            )
         })
         .collect::<Vec<_>>();
     let artist_id = unique(

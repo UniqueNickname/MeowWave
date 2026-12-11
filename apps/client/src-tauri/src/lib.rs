@@ -145,6 +145,7 @@ pub fn run() {
             music::check_music_source,
             music::report_music_resolution,
             music::source_hints::discovery_source_hint,
+            music::source_hints::match_discovery_candidates,
             music::source_hints::remember_discovery_source,
             downloads::download_start,
             downloads::auto_download_policy,

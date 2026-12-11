@@ -19,6 +19,15 @@ pub(crate) struct CandidateKey {
 }
 
 impl CandidateKey {
+    fn matches(&self, track: &ExternalTrack) -> bool {
+        meowwave_native_music::matching::matches_track(
+            &self.artist,
+            &self.title,
+            self.duration_ms,
+            track,
+        )
+    }
+
     fn key(&self) -> Result<String, MusicError> {
         if !(1..=20).contains(&self.id.len())
             || !self.id.bytes().all(|byte| byte.is_ascii_digit())
@@ -114,6 +123,21 @@ async fn store(
 }
 
 #[tauri::command]
+pub(crate) fn match_discovery_candidates(
+    candidate: CandidateKey,
+    tracks: Vec<ExternalTrack>,
+) -> Result<Vec<ExternalTrack>, MusicError> {
+    candidate.key()?;
+    if tracks.len() > 32 {
+        return Err(MusicError::InvalidQuery);
+    }
+    Ok(tracks
+        .into_iter()
+        .filter(|track| valid_track(track) && candidate.matches(track))
+        .collect())
+}
+
+#[tauri::command]
 pub(crate) async fn discovery_source_hint(
     auth: State<'_, AuthClient>,
     candidate: CandidateKey,
@@ -122,7 +146,9 @@ pub(crate) async fn discovery_source_hint(
     let mut profile = LocalProfile::open(&auth, None)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
-    read(&mut profile.database, &key, now_ms()?).await
+    Ok(read(&mut profile.database, &key, now_ms()?)
+        .await?
+        .filter(|track| candidate.matches(track)))
 }
 
 #[tauri::command]
@@ -135,11 +161,7 @@ pub(crate) async fn remember_discovery_source(
     artist_artwork_url: Option<String>,
 ) -> Result<(), MusicError> {
     let key = candidate.key()?;
-    if !valid_track(&track)
-        || track
-            .duration_ms
-            .is_none_or(|duration| duration.abs_diff(candidate.duration_ms) > 5000)
-    {
+    if !valid_track(&track) || !candidate.matches(&track) {
         return Err(MusicError::InvalidQuery);
     }
     let mut profile = LocalProfile::open(&auth, None)

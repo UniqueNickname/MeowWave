@@ -53,6 +53,7 @@ fn main() {
             "check_music_source",
             "report_music_resolution",
             "discovery_source_hint",
+            "match_discovery_candidates",
             "remember_discovery_source",
             "download_start",
             "auto_download_policy",

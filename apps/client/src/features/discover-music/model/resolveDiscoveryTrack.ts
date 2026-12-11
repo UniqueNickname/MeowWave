@@ -1,7 +1,7 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
 import { reportMusicResolution } from '../../../shared/platform/music'
-import { matchesDiscoveryTrack } from './recordingIdentity'
+import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { queueSearch } from './searchQueue'
 
 export const discoveryProviders: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
@@ -16,7 +16,7 @@ export async function resolveDiscoveryTrack(
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
   async function tryCandidate(candidate: ExternalTrack) {
-    if (!isCurrent() || !matchesDiscoveryTrack(track, candidate)) return false
+    if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
     if (seen.has(key)) return false
     seen.add(key)
@@ -32,6 +32,7 @@ export async function resolveDiscoveryTrack(
     console.warn('[music] source hint unavailable', error)
     return null
   })
+  // Native hint reads validate identity using the same Rust matcher.
   if (hint && await tryCandidate(hint)) return true
   for (const provider of discoveryProviders) {
     if (!isCurrent()) return false
@@ -41,7 +42,10 @@ export async function resolveDiscoveryTrack(
     })
     if (!isCurrent()) return false
     if (!candidates) continue
-    const matches = candidates.filter(candidate => matchesDiscoveryTrack(track, candidate))
+    const matches = await matchDiscoveryCandidates(track, candidates).catch((error: unknown) => {
+      console.warn('[music] native candidate matching failed', error)
+      return []
+    })
     for (const candidate of matches) {
       if (!isCurrent()) return false
       if (await tryCandidate(candidate)) {

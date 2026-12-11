@@ -16,6 +16,10 @@ function candidateKey(track: DiscoveryTrack) {
   return { id: track.id, artist: track.artist.name, title: track.title, duration_ms: track.duration_ms }
 }
 
+export function matchDiscoveryCandidates(track: DiscoveryTrack, tracks: ExternalTrack[]): Promise<ExternalTrack[]> {
+  return invoke('match_discovery_candidates', { candidate: candidateKey(track), tracks })
+}
+
 export function readDiscoverySource(track: DiscoveryTrack): Promise<ExternalTrack | null> {
   return invoke('discovery_source_hint', { candidate: candidateKey(track) })
 }
