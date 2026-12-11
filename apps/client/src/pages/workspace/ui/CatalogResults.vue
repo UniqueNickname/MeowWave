@@ -12,6 +12,7 @@ import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../.
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import FollowArtistButton from './FollowArtistButton.vue'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
@@ -40,7 +41,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; downloadCollection: [tracks: CatalogTrack[]]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; downloadCollection: [tracks: CatalogTrack[]]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
@@ -48,6 +49,11 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? { q: props.view.query }
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision)
+const discoveryAlbum = computed(() => {
+  const view = props.view
+  if (view.kind !== 'discovery' || view.scope !== 'release') return false
+  return discovery.value?.albums.some(album => album.id === view.id && album.release_type === 'album') ?? false
+})
 const rawSearch = ref(false)
 const fallback = computed(() => !discoveryLoading.value && (discoveryFailed.value || !discovery.value?.tracks.length))
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
@@ -171,6 +177,12 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
+    <UiCollectionActions
+      v-if="view.kind === 'artist'" :playable="sourcePlayback && artistTracks.length > 0" :busy="audioBusy || loading"
+      @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
+    >
+      <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
+    </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
@@ -206,7 +218,7 @@ const filters = [
       @open-catalog="$emit('openCatalog', $event)"
     />
     <h2 v-if="(view.kind === 'search' && (trackEntries.length || showExternal)) || (['artist', 'release'].includes(view.kind) && trackEntries.length)">
-      {{ t('catalogRecordings') }}
+      {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
     <UiTrackList v-if="visibleTracks.length" :hide-header="view.kind === 'artist'">
       <li v-for="(item, index) in visibleTracks" :key="view.kind === 'release' ? index : item.recording.id">
@@ -256,7 +268,20 @@ const filters = [
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="$emit('collectionSubtitle', $event)"
-    />
+    >
+      <template #artist-actions>
+        <FollowArtistButton
+          v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id" :artist-id="view.id"
+          :title="view.title" discovery :library-revision="libraryRevision" @changed="$emit('artistChanged')"
+        />
+      </template>
+      <template #album-actions>
+        <SavedAlbumButton
+          v-if="view.kind === 'discovery' && view.scope === 'release' && discoveryAlbum"
+          :key="view.id" :group-id="view.id" discovery :library-revision="libraryRevision" @changed="$emit('albumChanged')"
+        />
+      </template>
+    </DiscoveryResults>
     <p v-if="discoveryLoading" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
     </p>

@@ -279,6 +279,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/discovery/albums/{provider_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Импорт проверенных метаданных альбома */
+        post: operations["importDiscoveryAlbum"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/discovery/artists/{provider_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Импорт проверенной личности исполнителя */
+        post: operations["importDiscoveryArtist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/metadata/recordings": {
         parameters: {
             query?: never;
@@ -2054,6 +2088,7 @@ export interface components {
             id: string;
             title: string;
             artist: components["schemas"]["DiscoveryArtist"];
+            contributors?: components["schemas"]["DiscoveryArtist"][];
             album: components["schemas"]["DiscoveryAlbum"] | null;
             duration_ms: number;
             explicit: boolean | null;
@@ -2275,6 +2310,8 @@ export interface components {
             /** @enum {string} */
             date_precision: "day" | "month" | "year" | "unknown";
             cover_ref?: string;
+            discovery_id?: string;
+            discovery_artwork?: string;
         };
         SearchItem: {
             /** @enum {string} */
@@ -2324,6 +2361,13 @@ export interface components {
             timezone?: string;
             privacy?: components["schemas"]["Privacy"];
         };
+        ArtistIdentity: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            discovery_id?: string;
+            artwork?: string;
+        };
         SavedEntity: {
             /** Format: uuid */
             entity_id: string;
@@ -2331,6 +2375,7 @@ export interface components {
             version: number;
             /** Format: date-time */
             changed_at: string;
+            artist?: components["schemas"]["ArtistIdentity"];
         };
         SetSaved: {
             active: boolean;
@@ -3758,6 +3803,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoveryResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    importDiscoveryAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Канонический альбом и внешняя идентичность */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    importDiscoveryArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Канонический исполнитель и внешняя идентичность */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistIdentity"];
                 };
             };
             400: components["responses"]["Error400"];

@@ -55,7 +55,7 @@ impl PendingEdit {
     pub(super) fn request(&self) -> Result<Value, AuthError> {
         let parse = |value| Uuid::parse_str(value).map_err(|_| AuthError::SyncStorageUnavailable);
         let (id, payload) = match self.kind.as_str() {
-            "like" | "save_album" => (
+            "like" | "save_album" | "follow_artist" => (
                 parse(&self.id)?,
                 json!(
                     serde_json::from_str::<crate::auth::likes::DesiredLike>(&self.payload)

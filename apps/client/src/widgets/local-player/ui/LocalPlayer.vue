@@ -6,7 +6,7 @@ import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { discoveryContributors, downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
+import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
@@ -50,13 +50,14 @@ const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, dow
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
 const openTrackMenu = useTrackMenu()
-const contributors = ref<Awaited<ReturnType<typeof discoveryContributors>>>()
+const credits = useDiscoveryCredits()
+const contributors = ref<Awaited<ReturnType<typeof credits.load>>>()
 watch(() => actions.entry.value, async (entry, _, onCleanup) => {
   contributors.value = undefined
   if (entry?.kind !== 'discovery') return
   let current = true
   onCleanup(() => { current = false })
-  const artists = await discoveryContributors(entry.track)
+  const artists = await credits.load(entry.track)
   if (current) contributors.value = artists
 })
 const artistLabel = computed(() => contributors.value?.length ? contributors.value.map(artist => artist.title).join(', ') : currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'

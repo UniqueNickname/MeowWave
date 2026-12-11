@@ -6,7 +6,7 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { discoverCatalog, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -63,6 +63,7 @@ const tracks = computed(() => {
 })
 
 const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
+const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => visibleTracks.value)
 const releaseGroups = computed(() => {
   const sorted = [...new Map(props.result.albums.map(album => [album.id, album])).values()]
     .sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
@@ -232,9 +233,16 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       />
     </UiMediaSlider>
     <UiCollectionActions
+      v-if="artistPage" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
+      @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
+    >
+      <slot name="artist-actions" />
+    </UiCollectionActions>
+    <UiCollectionActions
       v-if="destination?.scope === 'release'" :playable="sourcePlayback && tracks.length > 0"
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
+      <slot name="album-actions" />
       <TrackDownloadButton
         v-if="sourcePlayback && tracks.length" :title="destination.title" :downloaded="albumDownloaded"
         :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="albumDownloaded || audioBusy || loading || Boolean(busy)"
@@ -247,7 +255,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
           <UiTrackRow
             :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
-            :title="track.title" :subtitle="track.artist.name" :album="track.album?.title"
+            :title="track.title" :subtitle="credits.label(track)" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"
             @play="play(index)"

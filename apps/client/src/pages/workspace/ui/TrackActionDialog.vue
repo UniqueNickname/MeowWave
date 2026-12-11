@@ -5,7 +5,7 @@ import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/
 import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, UserRound, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloadedArtist } from '../../../entities/playback-queue'
+import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
@@ -18,6 +18,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const dialog = ref<HTMLDialogElement>()
 const resolved = ref<CatalogTrack>()
 const contributors = ref<TrackDestination[]>()
+const credits = useDiscoveryCredits()
 const discoveryAlbum = ref<TrackDestination>()
 const localDownload = computed(() => props.downloadItems.find(item => item.recording_id === (resolved.value?.id ?? props.target.recordingId)))
 const expanded = ref(props.mode === 'artists')
@@ -28,7 +29,7 @@ const track = computed<PlaybackTrack | undefined>(() => props.target.track ?? (r
 const artists = computed<TrackDestination[]>(() => {
   if (contributors.value) return contributors.value
   const value = track.value
-  if (value?.kind === 'discovery') return [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
+  if (value?.kind === 'discovery') return credits.known(value.track) ?? [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
   const recording = value?.kind === 'catalog' ? value.recording : resolved.value
   if (recording?.artists.length) return recording.artists.map(artist => ({ kind: 'artist', id: artist.id, title: artist.name }))
   const artist = downloadedArtist(localDownload.value)
@@ -124,7 +125,7 @@ async function submitPlaylist() {
 }
 onMounted(async () => {
   const value = props.target.track
-  if (value?.kind === 'discovery') contributors.value = props.target.artists ?? await discoveryContributors(value.track)
+  if (value?.kind === 'discovery') contributors.value = props.target.artists ?? await credits.load(value.track)
   else if (value?.kind !== 'catalog' && (props.target.recordingId || value?.kind === 'external')) {
     resolved.value = await readPlayerRecording(props.target.recordingId, value?.kind === 'external' ? value.track : undefined).catch(() => null) ?? undefined
   }

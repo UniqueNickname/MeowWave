@@ -2,7 +2,7 @@
 import { Disc3 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean }>()
+const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean; compact?: boolean; circle?: boolean }>()
 defineEmits<{ open: [] }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
@@ -10,16 +10,16 @@ watch(() => props.artwork, () => { failed.value = false })
 
 <template>
   <button
-    type="button" :class="[$style.item, { [$style.active]: active }]"
-    :aria-current="active ? 'true' : undefined" :title="title" @click="$emit('open')"
+    type="button" :class="[$style.item, { [$style.active]: active, [$style.compact]: compact }]"
+    :aria-current="active ? 'true' : undefined" :aria-label="compact ? title : undefined" :title="title" @click="$emit('open')"
   >
-    <span :class="$style.artwork" aria-hidden="true">
+    <span :class="[$style.artwork, { [$style.circle]: circle }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
       <slot v-else name="fallback">
         <Disc3 :size="18" />
       </slot>
     </span>
-    <span :class="$style.info">
+    <span v-if="!compact" :class="$style.info">
       <strong>{{ title }}</strong>
       <span v-if="subtitle">{{ subtitle }}</span>
     </span>
@@ -60,6 +60,15 @@ watch(() => props.artwork, () => { failed.value = false })
   overflow: hidden;
   border-radius: var(--radius-control);
   background: var(--library-field, var(--color-field));
+}
+
+.compact {
+  inline-size: 2.5rem;
+  padding: 0;
+}
+
+.artwork.circle {
+  border-radius: 50%;
 }
 
 .artwork img {

@@ -3,20 +3,24 @@ import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
+const props = defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
 defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; download: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const root = ref<HTMLElement>()
+const discoveryTracks = computed(() => props.contextItems.flatMap(item => item.track.kind === 'discovery' ? [item.track.track] : []))
+const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTracks.value)
 const active = defineModel<'queue' | 'recent'>({ required: true })
 </script>
 
 <template>
-  <aside id="playback-panel" :class="$style['playback-shell']" :aria-label="t('playbackPanel')">
+  <aside id="playback-panel" ref="root" :class="$style['playback-shell']" :aria-label="t('playbackPanel')">
     <UiPanel :class="$style.playback">
       <div :class="$style.tabs" role="group" :aria-label="t('playbackPanel')">
         <UiButton id="queue-tab" variant="ghost" :aria-pressed="active === 'queue'" @click="active = 'queue'">
@@ -53,7 +57,8 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
               </CatalogRow>
               <UiTrackRow
                 v-else :title="item.track.track.title"
-                :subtitle="item.track.kind === 'discovery' ? item.track.track.artist.name : item.track.track.channel ?? undefined"
+                :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
+                :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
                 :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined" :album="item.track.kind === 'discovery' ? item.track.track.album?.title : undefined"
                 :position="index + 1" :playing="playing" :active="activeQueueId === item.id" :disabled="audioBusy"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playContext', item)"

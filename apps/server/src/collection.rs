@@ -23,6 +23,7 @@ use crate::{
         idempotency_key, iso_time, local_peer, now_ms, open_sealed, require_active, seal,
         ActiveAccount, AuthFailure,
     },
+    catalog::artist_identity::{self, ArtistIdentity},
     playlists::SetSaved,
 };
 
@@ -108,6 +109,8 @@ pub(crate) struct SavedState {
     pub(crate) version: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     changed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artist: Option<ArtistIdentity>,
 }
 
 pub(crate) async fn snapshot_albums(
@@ -128,6 +131,35 @@ pub(crate) async fn snapshot_albums(
     .collect()
 }
 
+pub(crate) async fn snapshot_artists(
+    database: &mut SqliteConnection,
+    user: &str,
+    limit: i64,
+) -> Result<Vec<SavedState>, AuthFailure> {
+    let rows = sqlx::query_as::<_, SavedRow>(
+        "SELECT entity_id, active, version, changed_at FROM followed_artists
+         WHERE user_id = ? ORDER BY entity_id LIMIT ?",
+    )
+    .bind(user)
+    .bind(limit)
+    .fetch_all(&mut *database)
+    .await?;
+    with_artist_identities(database, rows).await
+}
+
+async fn with_artist_identities(
+    database: &mut SqliteConnection,
+    rows: Vec<SavedRow>,
+) -> Result<Vec<SavedState>, AuthFailure> {
+    let mut result = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut state = SavedState::try_from(row)?;
+        state.artist = Some(artist_identity::get(database, &state.entity_id).await?);
+        result.push(state);
+    }
+    Ok(result)
+}
+
 impl TryFrom<SavedRow> for SavedState {
     type Error = AuthFailure;
 
@@ -137,6 +169,7 @@ impl TryFrom<SavedRow> for SavedState {
             active: row.active,
             version: row.version,
             changed_at: Some(iso_time(row.changed_at)?),
+            artist: None,
         })
     }
 }
@@ -205,7 +238,6 @@ async fn list(
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *transaction)
     .await?;
-    transaction.commit().await?;
     let has_more = rows.len() > usize::from(limit);
     rows.truncate(usize::from(limit));
     let tail = if has_more {
@@ -215,10 +247,14 @@ async fn list(
     } else {
         None
     };
-    let items = rows
-        .into_iter()
-        .map(SavedState::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
+    let items = match collection {
+        Collection::Artist => with_artist_identities(&mut transaction, rows).await?,
+        Collection::Album => rows
+            .into_iter()
+            .map(SavedState::try_from)
+            .collect::<Result<Vec<_>, _>>()?,
+    };
+    transaction.commit().await?;
     let mut page = json!({"items":items, "has_more":has_more});
     if let Some(cursor) = tail {
         page["next_cursor"] = json!(cursor);
@@ -348,7 +384,11 @@ pub(crate) async fn apply(
     .fetch_optional(&mut *database)
     .await?;
     let version = current.as_ref().map_or(0, |row| row.version);
-    let (state, changed) = match current {
+    let metadata = match collection {
+        Collection::Artist => Some(artist_identity::get(database, entity_id).await?),
+        Collection::Album => None,
+    };
+    let (mut state, changed) = match current {
         Some(row) if row.active == input.active => (SavedState::try_from(row)?, false),
         current if input.base_version != version => {
             return Ok(SavedOutcome::Conflict(match current {
@@ -358,6 +398,7 @@ pub(crate) async fn apply(
                     active: false,
                     version: 0,
                     changed_at: None,
+                    artist: None,
                 },
             }));
         }
@@ -382,7 +423,8 @@ pub(crate) async fn apply(
             .execute(&mut *database)
             .await?;
             let changed_at = row.changed_at;
-            let state = SavedState::try_from(row)?;
+            let mut state = SavedState::try_from(row)?;
+            state.artist = metadata.clone();
             sqlx::query(
                 "INSERT INTO change_log (audience_id, scope, kind, entity_key, version, payload, operation, created_at)
                  VALUES (?, 'personal', ?, ?, ?, ?, 'upsert', ?)",
@@ -398,6 +440,7 @@ pub(crate) async fn apply(
             (state, true)
         }
     };
+    state.artist = metadata;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO {} (user_id, device_id, entity_id, request_id, digest, response)
          VALUES (?, ?, ?, ?, ?, ?)",

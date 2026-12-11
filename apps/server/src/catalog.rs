@@ -25,6 +25,8 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 use crate::rate_limit::Limiter;
 
+mod album_identity;
+pub(crate) mod artist_identity;
 mod artwork;
 mod embeddings;
 mod enrichment;
@@ -78,6 +80,7 @@ struct Catalog {
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
     metadata_attempts: Mutex<Limiter<String>>,
+    discovery_recording_attempts: Mutex<Limiter<String>>,
     discovery_artwork_attempts: Mutex<Limiter<String>>,
     metadata: Option<crate::metadata::MusicBrainz>,
     discovery: Option<crate::metadata::deezer::Deezer>,
@@ -148,6 +151,7 @@ pub(crate) fn router(
         cursor_cipher,
         embedding_attempts: Mutex::default(),
         metadata_attempts: Mutex::default(),
+        discovery_recording_attempts: Mutex::default(),
         discovery_artwork_attempts: Mutex::default(),
         metadata,
         discovery,
@@ -165,6 +169,14 @@ pub(crate) fn router(
         )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
         .route("/v1/catalog/discovery", get(metadata_api::discover))
+        .route(
+            "/v1/catalog/discovery/albums/{provider_id}/import",
+            axum::routing::post(metadata_api::import_album),
+        )
+        .route(
+            "/v1/catalog/discovery/artists/{provider_id}/import",
+            axum::routing::post(metadata_api::import_artist),
+        )
         .route(
             "/v1/catalog/metadata/releases/{mbid}/import",
             axum::routing::post(metadata_api::import_release),

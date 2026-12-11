@@ -162,8 +162,10 @@ describe('refreshed workspace', () => {
     await signIn()
     const album = '#media-library [title="Moon Album"]'
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
+    expect(mount.querySelector('#library-albums')).not.toBeNull()
     enter('#library-search', 'no match')
     await vi.waitFor(() => expect(mount.querySelector(album)).toBeNull())
+    expect(mount.querySelector('#library-albums')).toBeNull()
     enter('#library-search', 'Meadow')
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
@@ -171,5 +173,46 @@ describe('refreshed workspace', () => {
     mount.querySelector<HTMLButtonElement>(album)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe('Moon Album'))
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'release', id: release.release.id }, cursor: null })
+  })
+  it('follows artists, searches only library cards and keeps them in the compact rail', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const artist = { id: 'artist-1', name: 'Meadow Lines', discovery_id: '123', artwork: null }
+    let followed = true
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'followed_artists') return followed ? [artist] : []
+      if (command === 'followed_artist_state') return { active: followed, pending: false, conflict: false }
+      if (command === 'set_followed_artist') {
+        followed = (args as { active: boolean }).active
+        return { active: followed, pending: true, conflict: false }
+      }
+      if (command === 'catalog_discovery') return {
+        artists: [{ id: '123', name: artist.name, artwork: null }],
+        albums: [], tracks: [], partial: false, next_offset: null,
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    const card = '#media-library [title="Meadow Lines"]'
+    await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
+    const search = mount.querySelector('#library-search')!
+    const liked = mount.querySelector('#library-liked-tracks')!
+    expect(search.compareDocumentPosition(liked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    vi.mocked(invoke).mockClear()
+    enter('#library-search', 'unknown')
+    await vi.waitFor(() => expect(mount.querySelector(card)).toBeNull())
+    expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ kind: 'search' }) }))
+    expect(invoke).not.toHaveBeenCalledWith('catalog_discovery', expect.anything())
+    enter('#library-search', 'meadow')
+    await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    expect(mount.querySelector('#library-search')).toBeNull()
+    mount.querySelector<HTMLButtonElement>(card)!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#artist-follow')?.getAttribute('aria-pressed')).toBe('true'))
+    mount.querySelector<HTMLButtonElement>('#artist-follow')!.click()
+    await vi.waitFor(() => expect(mount.querySelector(card)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('set_followed_artist', expect.objectContaining({ artistId: '123', discovery: true, active: false }))
+    mount.querySelector<HTMLButtonElement>('#artist-follow')!.click()
+    await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
   })
 })

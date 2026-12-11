@@ -1,43 +1,43 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination } from '../../../shared/platform'
-import { computed } from 'vue'
+import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
+import { Disc3 } from '@lucide/vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiSkeleton } from '../../../shared/ui'
+import { UiButton } from '../../../shared/ui'
 import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 
-const props = defineProps<{ revision: number; query: string; selectedId?: string }>()
-defineEmits<{ open: [destination: CatalogDestination]; openAll: [] }>()
+const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean }>()
+defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; openAll: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, loading, failed, hasMore, load } = useSavedAlbums(() => true, () => props.revision)
 const visible = computed(() => {
-  const query = props.query.trim().toLocaleLowerCase()
+  const query = props.compact ? '' : props.query.trim().toLocaleLowerCase()
   return items.value.filter(({ release }) => !query || [release.title, ...release.artists.map(artist => artist.name)].some(value => value.toLocaleLowerCase().includes(query)))
 })
+watch([() => props.query, () => props.compact, hasMore, loading, failed], ([query, compact, more, busy, error]) => {
+  if ((query.trim() || compact || !items.value.length) && more && !busy && !error) void load()
+}, { immediate: true })
 </script>
 
 <template>
-  <div :aria-busy="loading">
-    <ul v-if="visible.length" :class="$style.albums">
+  <section v-if="visible.length" :aria-label="t('libraryAlbums')" :aria-busy="loading">
+    <h3 v-if="!compact" id="library-albums">
+      <Disc3 :size="17" aria-hidden="true" /> {{ t('libraryAlbums') }}
+    </h3>
+    <ul :class="[$style.albums, { [$style.compact]: compact }]">
       <li v-for="item in visible" :key="item.release.id">
-        <LibraryAlbumItem :entry="item" :active="selectedId === item.release.id" @open="$emit('open', $event)" />
+        <LibraryAlbumItem :entry="item" :active="Boolean(selectedId && (selectedId === item.release.id || selectedId === item.release.discovery_id))" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
-    <UiSkeleton v-if="loading && !items.length" />
-    <p v-else-if="failed" role="status">
-      {{ t('catalogUnavailable') }}
-    </p>
-    <p v-else-if="!visible.length && !loading">
-      {{ t(query.trim() && items.length ? 'libraryNoMatchingAlbums' : 'libraryNoAlbums') }}
-    </p>
-    <UiButton v-if="hasMore || failed" variant="ghost" :disabled="loading" @click="load(failed)">
-      {{ t(failed ? 'authRetry' : 'catalogMore') }}
-    </UiButton>
-    <UiButton v-if="items.length" variant="ghost" :class="$style.all" @click="$emit('openAll')">
+    <UiButton v-if="!compact && !query.trim()" variant="ghost" :class="$style.all" @click="$emit('openAll')">
       {{ t('libraryAlbums') }}
     </UiButton>
-  </div>
+  </section>
+  <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
+    {{ t(failed ? 'authRetry' : 'catalogMore') }}
+  </UiButton>
 </template>
 
 <style module lang="scss">
@@ -45,6 +45,12 @@ const visible = computed(() => {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.compact {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
 }
 
 .all {

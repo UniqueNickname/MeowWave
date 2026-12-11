@@ -319,6 +319,15 @@ async fn collect(
                 payload(&album)?,
             )?;
         }
+        for artist in crate::collection::snapshot_artists(database, user, limit).await? {
+            append(
+                "personal",
+                "follow_artist",
+                artist.entity_id.clone(),
+                artist.version,
+                payload(&artist)?,
+            )?;
+        }
         let releases: Vec<(String, i64)> =
             sqlx::query_as("SELECT id,revision FROM releases ORDER BY id LIMIT ?")
                 .bind(limit)

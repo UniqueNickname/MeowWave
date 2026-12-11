@@ -1,7 +1,7 @@
 @use '../../../shared/styles/breakpoints' as screen;
 
 .workspace {
-  --library-width: clamp(12rem, 18vw, 19rem);
+  --library-width: clamp(17rem, 22vw, 23rem);
 
   display: grid;
   grid-template-columns: var(--library-width) minmax(0, 1fr);

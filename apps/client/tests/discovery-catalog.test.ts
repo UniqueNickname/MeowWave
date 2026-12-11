@@ -179,6 +179,46 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
   })
 
+  it('likes an external album, opens it from the library and removes it again', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let saved = false
+    const release = {
+      id: 'release-uuid', group_id: 'group-uuid', title: album.title,
+      artists: [artist], type: 'album', discovery_id: album.id, discovery_artwork: cover,
+    }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'discovery_artwork') return thumbnail
+      if (command === 'discovery_album_state') return { active: saved, pending: false, conflict: false }
+      if (command === 'set_discovery_album') {
+        saved = (args as { active: boolean }).active
+        return { active: saved, pending: true, conflict: false }
+      }
+      if (command === 'catalog_page' && (args as { view: { kind: string } }).view.kind === 'saved_albums') {
+        return { items: saved ? [{ kind: 'release', release }] : [], next_cursor: null }
+      }
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
+    const heart = () => mount.querySelector<HTMLButtonElement>('#album-like')
+    const card = '#media-library [title="Example Album"]'
+    await vi.waitFor(() => expect(heart()?.getAttribute('aria-pressed')).toBe('false'))
+    heart()!.click()
+    await vi.waitFor(() => expect(heart()?.getAttribute('aria-pressed')).toBe('true'))
+    expect(invoke).toHaveBeenCalledWith('set_discovery_album', expect.objectContaining({ albumId: album.id, active: true }))
+    await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#album-like')).toBeNull())
+    mount.querySelector<HTMLButtonElement>(card)!.click()
+    await vi.waitFor(() => expect(heart()?.getAttribute('aria-pressed')).toBe('true'))
+    expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(track.title)
+    heart()!.click()
+    await vi.waitFor(() => expect(mount.querySelector(card)).toBeNull())
+    expect(invoke).toHaveBeenCalledWith('set_discovery_album', expect.objectContaining({ albumId: album.id, active: false }))
+    expect(invoke).not.toHaveBeenCalledWith('set_liked', expect.anything())
+  })
+
   it('shows five of ten popular tracks before singles and album grids', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const single = { ...album, id: '457', title: 'Example Single', release_type: 'single', release_date: '2025-01-01' }
@@ -198,6 +238,9 @@ describe('metadata-first discovery', () => {
     const page = mount.querySelector('#catalog-discovery')!
     const headings = Array.from(page.querySelectorAll('h2'), heading => heading.textContent?.trim().replace(/\s+/g, ' '))
     expect(headings).toEqual(['Popular tracks', 'Singles and EPs 2', 'Albums 1'])
+    expect(page.querySelector('[aria-label="Play in order"]')).not.toBeNull()
+    expect(page.querySelector('[aria-label="Shuffle play"]')).not.toBeNull()
+    expect(page.querySelector('#artist-follow')).not.toBeNull()
     expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()
     expect(page.querySelectorAll('section[aria-label="Singles and EPs"] button')).toHaveLength(2)
@@ -221,6 +264,7 @@ describe('metadata-first discovery', () => {
       return fallback(command, args)
     })
     await search()
+    await vi.waitFor(() => expect(mount.querySelector('[data-discovery-track="789"]')?.textContent).toContain('Example Band, Guest Artist'))
     mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="More actions for Example Song"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('dialog [role="menuitem"][aria-expanded="false"]')).not.toBeNull())
     const menu = mount.querySelector('dialog [role="menu"]')!

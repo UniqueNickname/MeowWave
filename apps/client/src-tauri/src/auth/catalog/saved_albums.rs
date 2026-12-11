@@ -11,7 +11,10 @@ fn storage_error(_: sqlx::Error) -> AuthError {
     AuthError::SyncStorageUnavailable
 }
 
-async fn read_state(db: &mut SqliteConnection, id: Uuid) -> Result<SavedAlbumState, AuthError> {
+pub(super) async fn read_state(
+    db: &mut SqliteConnection,
+    id: Uuid,
+) -> Result<SavedAlbumState, AuthError> {
     sqlx::query_as(
         "SELECT coalesce(
             (SELECT json_extract(payload,'$.active') FROM outbox
@@ -53,6 +56,15 @@ pub(crate) async fn set_saved_album(
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
     let mut db = open_offline_database(&state, session).await?;
+    enqueue(&mut db, group_id, active, operation_id).await
+}
+
+pub(super) async fn enqueue(
+    db: &mut SqliteConnection,
+    group_id: Uuid,
+    active: bool,
+    operation_id: Uuid,
+) -> Result<SavedAlbumState, AuthError> {
     let mut tx = db
         .begin_with("BEGIN IMMEDIATE")
         .await

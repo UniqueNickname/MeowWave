@@ -6,7 +6,7 @@ import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePlaybackQueue } from '../../../entities/playback-queue'
+import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
@@ -38,7 +38,10 @@ const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
 const libraryPreference = 'meowwave.library-compact'
+const artistRevision = ref(0)
+const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
+provideDiscoveryCredits()
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
 const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary)
@@ -52,6 +55,11 @@ watch([coverKey, () => view.value.kind, () => 'id' in view.value ? view.value.id
   collectionSubtitle.value = ''
   playlistArtwork.value = coverKey.value ? readPreference(coverKey.value) : null
 }, { immediate: true, flush: 'sync' })
+function libraryPlaylistArtwork(id: string) {
+  if (selectedPlaylist.value?.id === id) return playlistArtwork.value
+  return readPreference(`meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${id}`)
+}
+
 function savePlaylistCover(cover: string) {
   if (!coverKey.value || !writePreference(coverKey.value, cover)) return false
   playlistArtwork.value = cover || null
@@ -86,6 +94,16 @@ async function removePlaylist(playlist: Playlist, operationId: string, cached: b
   if (section !== 'catalog') return
   await nextTick()
   workspaceHeading.value?.focus()
+}
+
+function albumChanged() {
+  albumRevision.value++
+  void updateLibrary().catch(() => {})
+}
+
+function artistChanged() {
+  artistRevision.value++
+  void updateLibrary().catch(() => {})
 }
 
 function openPlaylist(playlist: Playlist) {
@@ -261,10 +279,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision"
-      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined"
-      :selected-album-id="section === 'catalog' && !selectedPlaylist && view.kind === 'release' ? view.id : undefined"
-      @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision" :artist-revision="artistRevision" :album-revision="albumRevision"
+      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
+      :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
+      :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
+      :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
+      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
       <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
@@ -303,7 +323,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <HomePlaylistShelf
-          v-if="view.kind === 'recent'" :playlists="playlists.items.value"
+          v-if="view.kind === 'recent'" :playlists="playlists"
           @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
         />
         <CatalogResults
@@ -322,7 +342,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
           :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
           @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-          @album-changed="updateLibrary().catch(() => {})" @collection-subtitle="collectionSubtitle = $event"
+          @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
           @download-collection="tracks => player?.downloadCollection(tracks)"
           @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"

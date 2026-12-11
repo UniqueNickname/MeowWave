@@ -397,6 +397,48 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/discovery/albums/{provider_id}/import":
+    "post":
+      "operationId": "importDiscoveryAlbum"
+      "summary": "Импорт проверенных метаданных альбома"
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "responses":
+        "200":
+          "description": "Канонический альбом и внешняя идентичность"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/Release"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/catalog/discovery/artists/{provider_id}/import":
+    "post":
+      "operationId": "importDiscoveryArtist"
+      "summary": "Импорт проверенной личности исполнителя"
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "responses":
+        "200":
+          "description": "Канонический исполнитель и внешняя идентичность"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/ArtistIdentity"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/metadata/recordings":
     "get":
       "operationId": "searchMusicBrainzRecordings"
@@ -3481,7 +3523,7 @@
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
-    "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]}}}
+    "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"contributors":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]}}}
     "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
     "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
@@ -3817,6 +3859,10 @@
           "enum": ["day","month","year","unknown"]
         "cover_ref":
           "type": "string"
+        "discovery_id":
+          "type": "string"
+        "discovery_artwork":
+          "type": "string"
       "required": ["id","group_id","title","artists","type","date_precision"]
     "SearchItem":
       "type": "object"
@@ -3925,6 +3971,20 @@
         "privacy":
           "$ref": "#/components/schemas/Privacy"
       "required": ["version"]
+    "ArtistIdentity":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "id":
+          "type": "string"
+          "format": "uuid"
+        "name":
+          "type": "string"
+        "discovery_id":
+          "type": "string"
+        "artwork":
+          "type": "string"
+      "required": ["id","name"]
     "SavedEntity":
       "type": "object"
       "additionalProperties": false
@@ -3939,6 +3999,8 @@
         "changed_at":
           "type": "string"
           "format": "date-time"
+        "artist":
+          "$ref": "#/components/schemas/ArtistIdentity"
       "required": ["entity_id","active","version","changed_at"]
     "SetSaved":
       "type": "object"

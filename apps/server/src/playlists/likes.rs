@@ -14,6 +14,7 @@ struct LikeRow {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct LikeState {
     pub(crate) entity_id: String,
     active: bool,

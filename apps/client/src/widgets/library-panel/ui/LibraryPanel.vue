@@ -1,57 +1,36 @@
 <script setup lang="ts">
 import type { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, Playlist } from '../../../shared/platform'
-import { Disc3, Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Plus, Search } from '@lucide/vue'
-import { computed, nextTick, ref } from 'vue'
+import type { CatalogDestination, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import { Heart, ListMusic, PanelLeftClose, PanelLeftOpen, Search } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField, UiMediaListItem } from '../../../shared/ui'
 import LibraryAlbumList from './LibraryAlbumList.vue'
+import LibraryArtistList from './LibraryArtistList.vue'
 
-const props = defineProps<{ active: boolean; playlists: ReturnType<typeof usePlaylists>; libraryRevision: number; selectedPlaylistId?: string; selectedAlbumId?: string }>()
-const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: []; openSavedAlbums: []; openAlbum: [destination: CatalogDestination] }>()
+const props = defineProps<{ active: boolean; playlists: ReturnType<typeof usePlaylists>; libraryRevision: number; artistRevision: number; albumRevision: number; selectedArtistId?: string; selectedPlaylistId?: string; selectedAlbumId?: string; selectedLiked?: boolean; playlistArtwork?: (id: string) => string | null }>()
+const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: []; openSavedAlbums: []; openAlbum: [destination: CatalogDestination | DiscoveryDestination]; openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const categories = [
-  { id: 'playlists', title: 'libraryPlaylists', empty: 'libraryNoPlaylists', icon: ListMusic },
-  { id: 'albums', title: 'libraryAlbums', empty: 'libraryNoAlbums', icon: Disc3 },
+  { id: 'playlists', title: 'libraryPlaylists' },
+  { id: 'albums', title: 'libraryAlbums' },
+  { id: 'artists', title: 'libraryArtists' },
 ] as const
 type Category = typeof categories[number]['id']
 const compact = defineModel<boolean>({ required: true })
 const selected = ref<Category | 'all'>('all')
-const content = ref<HTMLElement>()
-const title = ref('')
 const search = ref('')
-const formOpen = ref(false)
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { items, cursor, cached, load, loading, loadFailed, create, creating, createFailed } =
+const { items, cursor, load, loading, loadFailed } =
   props.playlists
 const visiblePlaylists = computed(() => {
-  const query = search.value.trim().toLocaleLowerCase()
+  const query = compact.value ? '' : search.value.trim().toLocaleLowerCase()
   return query ? items.value.filter(item => item.title.toLocaleLowerCase().includes(query)) : items.value
 })
 
-async function openCategory(category: Category) {
-  if (category === 'albums' && props.active) emit('openSavedAlbums')
-  selected.value = category
-  compact.value = false
-  await nextTick()
-  const target = content.value?.querySelector<HTMLElement>(`#library-${  category}`)
-  target?.focus()
-}
-
-async function showForm() {
-  formOpen.value = true
-  await nextTick()
-  content.value?.querySelector<HTMLInputElement>('#playlist-title')?.focus()
-}
-
-async function submitPlaylist() {
-  if (await create(title.value)) {
-    title.value = ''
-    formOpen.value = false
-    await nextTick()
-    content.value?.querySelector<HTMLElement>('#library-new-playlist')?.focus()
-  }
-}
+watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, busy, failed]) => {
+  if ((query.trim() || collapsed || !items.value.length) && next && !busy && !failed) void load()
+}, { immediate: true })
 </script>
 
 <template>
@@ -71,38 +50,15 @@ async function submitPlaylist() {
         <PanelLeftClose v-else :size="19" aria-hidden="true" />
       </UiButton>
     </header>
-    <div v-if="compact" :class="$style.rail" role="group" :aria-label="t('libraryCategories')">
-      <UiButton
-        v-if="active" id="library-liked-tracks" :class="$style['icon-button']" variant="ghost"
-        :aria-label="t('libraryLikedTracks')" :title="t('libraryLikedTracks')" @click="emit('openLikedTracks')"
-      >
-        <Heart :size="19" aria-hidden="true" />
-      </UiButton>
-      <UiButton
-        v-for="category in categories" :key="category.id" :class="$style['icon-button']" variant="ghost"
-        :aria-label="t(category.title)" :title="t(category.title)" @click="openCategory(category.id)"
-      >
-        <component :is="category.icon" :size="19" aria-hidden="true" />
-      </UiButton>
-      <UiButton
-        v-for="playlist in items" :key="playlist.id" :class="$style['icon-button']" variant="ghost"
-        :aria-label="playlist.title" :title="playlist.title" @click="emit('openPlaylist', playlist)"
-      >
-        <ListMusic :size="18" aria-hidden="true" />
-      </UiButton>
-    </div>
-    <div id="library-content" ref="content" :hidden="compact">
+    <div id="library-content" :class="{ [$style.rail]: compact }">
       <template v-if="!compact">
-        <UiButton v-if="active" id="library-liked-tracks" :class="$style['small-button']" variant="ghost" @click="emit('openLikedTracks')">
-          <Heart :size="17" aria-hidden="true" /> {{ t('libraryLikedTracks') }}
-        </UiButton>
         <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
           <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
             {{ t('libraryAll') }}
           </UiButton>
           <UiButton
             v-for="category in categories" :key="category.id" variant="ghost"
-            :aria-pressed="selected === category.id" @click="openCategory(category.id)"
+            :aria-pressed="selected === category.id" @click="selected = category.id"
           >
             {{ t(category.title) }}
           </UiButton>
@@ -113,78 +69,50 @@ async function submitPlaylist() {
         >
           <template #icon><Search :size="16" /></template>
         </UiField>
-        <template v-for="category in categories" :key="category.id">
-          <section v-if="selected === 'all' || selected === category.id" :aria-labelledby="`library-${ category.id}`">
-            <h3 :id="`library-${ category.id}`" tabindex="-1">
-              <component :is="category.icon" :size="17" aria-hidden="true" /> {{ t(category.title) }}
-            </h3>
-            <template v-if="category.id === 'playlists' && active">
-              <UiButton v-if="!formOpen" id="library-new-playlist" :class="$style['small-button']" variant="ghost" @click="showForm">
-                <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
-              </UiButton>
-              <form v-else id="library-create-playlist" @submit.prevent="submitPlaylist">
-                <UiField
-                  id="playlist-title" v-model="title" :label="t('playlistName')"
-                  :max-length="200" :disabled="creating" required
-                />
-                <div :class="$style['form-actions']">
-                  <UiButton :class="$style['small-button']" type="submit" :disabled="creating || !title.trim()">
-                    {{ t('playlistSave') }}
-                  </UiButton>
-                  <UiButton :class="$style['small-button']" variant="ghost" :disabled="creating" @click="formOpen = false">
-                    {{ t('playlistCancel') }}
-                  </UiButton>
-                </div>
-                <p v-if="createFailed" role="alert" :class="$style.error">
-                  {{ t('playlistCreateError') }}
-                </p>
-              </form>
-              <template v-if="cached">
-                <p role="status">
-                  {{ t('playlistCached') }}
-                </p>
-                <UiButton id="library-reload-playlists" :class="$style['small-button']" variant="ghost" :disabled="loading" @click="load(true)">
-                  {{ t('playlistReload') }}
-                </UiButton>
-              </template>
-              <ul v-if="visiblePlaylists.length">
-                <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
-                  <UiMediaListItem
-                    :title="playlist.title" :active="selectedPlaylistId === playlist.id"
-                    :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
-                    @open="emit('openPlaylist', playlist)"
-                  >
-                    <template #fallback>
-                      <ListMusic :size="18" />
-                    </template>
-                  </UiMediaListItem>
-                </li>
-              </ul>
-              <p v-else-if="!loading && !loadFailed">
-                {{ t(search.trim() && items.length ? 'libraryNoMatchingPlaylists' : category.empty) }}
-              </p>
-              <p v-if="loading" role="status">
-                {{ t('playlistLoading') }}
-              </p>
-              <p v-if="loadFailed" role="alert" :class="$style.error">
-                {{ t('playlistLoadError') }}
-              </p>
-              <UiButton
-                v-if="cursor || loadFailed" id="library-more-playlists" :class="$style['small-button']" variant="ghost"
-                :disabled="loading" @click="load(loadFailed)"
-              >
-                {{ t(loadFailed ? 'authRetry' : 'catalogMore') }}
-              </UiButton>
-            </template>
-            <LibraryAlbumList
-              v-else-if="active && category.id === 'albums'" :query="search" :revision="libraryRevision" :selected-id="selectedAlbumId"
-              @open="emit('openAlbum', $event)" @open-all="emit('openSavedAlbums')"
-            />
-            <p v-else>
-              {{ t(category.empty) }}
-            </p>
-          </section>
+      </template>
+      <UiMediaListItem
+        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact"
+        @open="emit('openLikedTracks')"
+      >
+        <template #fallback>
+          <Heart :class="$style.heart" :size="19" aria-hidden="true" />
         </template>
+      </UiMediaListItem>
+      <template v-if="active">
+        <template v-if="compact || selected === 'all' || selected === 'playlists'">
+          <section v-if="visiblePlaylists.length" :aria-label="t('libraryPlaylists')">
+            <h3 v-if="!compact" id="library-playlists">
+              <ListMusic :size="17" aria-hidden="true" /> {{ t('libraryPlaylists') }}
+            </h3>
+            <ul>
+              <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
+                <UiMediaListItem
+                  :title="playlist.title" :active="selectedPlaylistId === playlist.id" :compact="compact" :artwork="playlistArtwork?.(playlist.id)"
+                  :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
+                  @open="emit('openPlaylist', playlist)"
+                >
+                  <template #fallback>
+                    <ListMusic :size="18" />
+                  </template>
+                </UiMediaListItem>
+              </li>
+            </ul>
+          </section>
+          <UiButton
+            v-if="!compact && (cursor || loadFailed)" id="library-more-playlists" :class="$style['small-button']" variant="ghost"
+            :disabled="loading" @click="load(loadFailed)"
+          >
+            {{ t(loadFailed ? 'authRetry' : 'catalogMore') }}
+          </UiButton>
+        </template>
+        <LibraryAlbumList
+          v-if="compact || selected === 'all' || selected === 'albums'" :query="search" :revision="libraryRevision + albumRevision" :selected-id="selectedAlbumId" :compact="compact"
+          @open="emit('openAlbum', $event)" @open-all="emit('openSavedAlbums')"
+        />
+        <LibraryArtistList
+          v-if="compact || selected === 'all' || selected === 'artists'" :query="search" :revision="libraryRevision + artistRevision" :selected-id="selectedArtistId" :compact="compact"
+          @open="emit('openArtist', $event)"
+        />
       </template>
     </div>
   </aside>
@@ -258,8 +186,25 @@ async function submitPlaylist() {
   margin-block-start: var(--space-sm);
 }
 
-.rail button {
-  background: var(--library-field, var(--color-field));
+.rail section {
+  padding: 0;
+  border: 0;
+}
+
+.rail ul {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+}
+
+.liked {
+  margin-block: var(--space-md);
+}
+
+.heart {
+  fill: currentcolor;
+  color: var(--color-accent);
 }
 
 .filters {
@@ -307,22 +252,6 @@ async function submitPlaylist() {
   @include type.text-style(secondary);
 }
 
-:where(.library) form {
-  display: grid;
-  gap: var(--space-sm);
-  margin-block: var(--space-sm);
-}
-
-.form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
-}
-
-.error {
-  color: var(--library-error, var(--color-error));
-}
-
 :where(.library) ul {
   margin: var(--space-xs) 0;
   padding: 0;
@@ -345,8 +274,9 @@ async function submitPlaylist() {
     gap: var(--space-sm);
   }
 
-  .rail {
+  .rail, .rail ul {
     display: flex;
+    flex-wrap: wrap;
     margin-block-start: 0;
   }
 }

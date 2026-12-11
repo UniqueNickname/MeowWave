@@ -12,10 +12,13 @@ use axum::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::{release_import, Catalog};
+use super::{album_identity, artist_identity, release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
-    metadata::{deezer::DiscoveryQuery, DiscoveryScope, MetadataError, MusicBrainz},
+    metadata::{
+        deezer::{DiscoveryQuery, Scope},
+        DiscoveryScope, MetadataError, MusicBrainz,
+    },
 };
 
 #[derive(Deserialize)]
@@ -32,15 +35,28 @@ async fn charge(
     source: SocketAddr,
     headers: &HeaderMap,
 ) -> Result<(), AuthFailure> {
+    charge_metadata(catalog, source, headers, false).await
+}
+
+async fn charge_metadata(
+    catalog: &Catalog,
+    source: SocketAddr,
+    headers: &HeaderMap,
+    recording_details: bool,
+) -> Result<(), AuthFailure> {
     local_peer(source)?;
     let mut tx = catalog.database.begin().await?;
     let account = require_active(&mut *tx, headers).await?;
     tx.commit().await?;
-    catalog
-        .metadata_attempts
+    let (limiter, limit) = if recording_details {
+        (&catalog.discovery_recording_attempts, 60)
+    } else {
+        (&catalog.metadata_attempts, 10)
+    };
+    limiter
         .lock()
         .map_err(|_| AuthFailure::Unavailable)?
-        .consume(account.user_id, 10, Duration::from_secs(60))
+        .consume(account.user_id, limit, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
     Ok(())
 }
@@ -120,8 +136,80 @@ pub(super) async fn discover(
     query: Result<Query<DiscoveryQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    charge(&catalog, source, &headers).await?;
+    let recording_details = query.id.is_some() && matches!(query.scope, Scope::Recording);
+    charge_metadata(&catalog, source, &headers, recording_details).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = provider.discover(query).await.map_err(failure)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
+}
+
+pub(super) async fn import_artist(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthFailure::Validation);
+    }
+    charge(&catalog, source, &headers).await?;
+    {
+        let mut tx = catalog.database.begin().await?;
+        require_active(&mut *tx, &headers).await?;
+        let existing = artist_identity::by_discovery(&mut tx, &provider_id).await?;
+        tx.commit().await?;
+        if let Some(identity) = existing {
+            return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
+        }
+    }
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let artist = provider
+        .artist_identity(&provider_id)
+        .await
+        .map_err(failure)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    let identity = artist_identity::import(&mut tx, artist).await?;
+    tx.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response())
+}
+
+pub(super) async fn import_album(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthFailure::Validation);
+    }
+    local_peer(source)?;
+    {
+        let mut tx = catalog.database.begin().await?;
+        require_active(&mut *tx, &headers).await?;
+        let existing = album_identity::existing(&mut tx, &provider_id).await?;
+        tx.commit().await?;
+        if let Some(release) = existing {
+            return Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response());
+        }
+    }
+    charge(&catalog, source, &headers).await?;
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let album = provider
+        .album_identity(&provider_id)
+        .await
+        .map_err(failure)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    let release = album_identity::import(&mut tx, album).await?;
+    tx.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
 }

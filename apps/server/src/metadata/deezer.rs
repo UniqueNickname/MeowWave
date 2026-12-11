@@ -50,6 +50,8 @@ pub struct DiscoveryTrack {
     pub id: String,
     pub title: String,
     pub artist: DiscoveryArtist,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contributors: Option<Vec<DiscoveryArtist>>,
     pub album: Option<DiscoveryAlbum>,
     pub duration_ms: u64,
     pub explicit: Option<bool>,
@@ -288,6 +290,18 @@ impl Deezer {
         }
     }
 
+    pub async fn artist_identity(&self, id: &str) -> Result<DiscoveryArtist, MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/artist/{id}"), None, 0, 1).await?;
+        let result = artist(&value).ok_or(MetadataError::InvalidResponse)?;
+        if result.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        Ok(result)
+    }
+
     async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
         let artist_path = format!("/artist/{id}");
         let albums_path = format!("/artist/{id}/albums");
@@ -365,6 +379,18 @@ impl Deezer {
             tracks: vec![primary],
             ..Default::default()
         })
+    }
+
+    pub async fn album_identity(&self, id: &str) -> Result<DiscoveryAlbum, MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/album/{id}"), None, 0, 1).await?;
+        let result = album(&value, None).ok_or(MetadataError::InvalidResponse)?;
+        if result.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        Ok(result)
     }
 
     async fn album_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
