@@ -177,7 +177,7 @@ pub(super) async fn pair(
          VALUES (?, ?, ?, 1)
          ON CONFLICT(id) DO UPDATE SET credential_hash = excluded.credential_hash,
              endpoint = excluded.endpoint, generation = storage_nodes.generation + 1,
-             last_heartbeat = NULL, enabled = 1, revoked_at = NULL,
+             last_heartbeat = NULL, catchup_revision = NULL, enabled = 1, revoked_at = NULL,
              disk_total_bytes = NULL, disk_free_bytes = NULL
          RETURNING generation",
     )
@@ -247,6 +247,12 @@ pub(super) async fn heartbeat(
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let (last_heartbeat, catchup_revision): (Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT last_heartbeat, catchup_revision FROM storage_nodes WHERE id = ?",
+    )
+    .bind(&node)
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query(
         "UPDATE storage_nodes SET last_heartbeat = ?, disk_total_bytes = ?, disk_free_bytes = ?
          WHERE id = ?",
@@ -254,7 +260,7 @@ pub(super) async fn heartbeat(
     .bind(now)
     .bind(input.disk_total_bytes)
     .bind(input.disk_free_bytes)
-    .bind(node)
+    .bind(&node)
     .execute(&mut *tx)
     .await?;
     let policy: (bool, i64, i64, i64) = sqlx::query_as(
@@ -263,6 +269,18 @@ pub(super) async fn heartbeat(
     )
     .fetch_one(&mut *tx)
     .await?;
+    if policy.0
+        && input.disk_free_bytes > 0
+        && (catchup_revision != Some(policy.1)
+            || last_heartbeat.is_none_or(|last| last <= now - HEARTBEAT_TTL_MS))
+    {
+        super::storage_plan::enqueue_missing(&mut tx, now, None).await?;
+        sqlx::query("UPDATE storage_nodes SET catchup_revision = ? WHERE id = ?")
+            .bind(policy.1)
+            .bind(&node)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,

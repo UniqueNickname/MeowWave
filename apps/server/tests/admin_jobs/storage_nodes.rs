@@ -122,3 +122,109 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn connecting_storage_recovers_local_library_without_repeating_every_heartbeat() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+         VALUES ('track', 'Track', 'track', 'studio', 0, 1),
+                ('healthy', 'Healthy', 'healthy', 'studio', 0, 1);
+         INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
+         SELECT user_id, id, 'track', 'available', 1, 0 FROM devices LIMIT 1;
+         INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
+         SELECT user_id, id, 'healthy', 'available', 1, 0 FROM devices LIMIT 1;
+         UPDATE storage_jobs SET status = 'completed';
+         INSERT INTO storage_nodes (id, credential_hash, endpoint, generation, enabled, revoked_at)
+         VALUES ('old', zeroblob(32), 'https://old.example', 1, 0, 1);
+         INSERT INTO storage_nodes (id, credential_hash, endpoint, generation)
+         VALUES ('healthy-node', randomblob(32), 'https://healthy.example', 1);
+         INSERT INTO audio_assets
+         (id, recording_id, sha256, size_bytes, container, codec, duration_ms, verification_state)
+         VALUES ('old-asset', 'track', lower(hex(zeroblob(32))), 3, 'm4a', 'aac', 1000, 'verified'),
+                ('healthy-asset', 'healthy', lower(hex(zeroblob(32))), 3, 'm4a', 'aac', 1000, 'verified');
+         INSERT INTO storage_objects (node_id, object_key, size_bytes, generation, status, verified_at)
+         VALUES ('old', lower(hex(zeroblob(32))), 3, 1, 'ready', 1),
+                ('healthy-node', lower(hex(zeroblob(32))), 3, 1, 'ready', 1);
+         INSERT INTO storage_audio_objects VALUES
+         ('old-asset', 'old', lower(hex(zeroblob(32)))),
+         ('healthy-asset', 'healthy-node', lower(hex(zeroblob(32))));",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let node = Uuid::new_v4();
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (status, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let credential = paired["credential"].as_str().unwrap();
+    let heartbeat = json!({
+        "generation": 1, "disk_total_bytes": 10000, "disk_free_bytes": 9000
+    });
+    let beat = "/v1/storage/heartbeat";
+    for enabled in [false, true, true] {
+        if enabled {
+            sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1, revision = 2")
+                .execute(&database)
+                .await
+                .unwrap();
+        }
+        let (status, _) = call_key(
+            &router,
+            Method::POST,
+            beat,
+            Some(credential),
+            None,
+            Some(&heartbeat),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let queued: Vec<String> =
+            sqlx::query_scalar("SELECT recording_id FROM storage_jobs WHERE status = 'queued'")
+                .fetch_all(&database)
+                .await
+                .unwrap();
+        if enabled {
+            assert_eq!(queued, ["track"]);
+        } else {
+            assert!(queued.is_empty());
+        }
+    }
+    sqlx::query("UPDATE storage_jobs SET status = 'failed' WHERE status = 'queued'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        beat,
+        Some(credential),
+        None,
+        Some(&heartbeat),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+}

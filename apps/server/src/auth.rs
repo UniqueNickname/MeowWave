@@ -28,6 +28,7 @@ mod storage_complete;
 mod storage_delete;
 mod storage_inventory;
 mod storage_nodes;
+mod storage_plan;
 mod storage_queue;
 mod storage_queue_admin;
 mod storage_read;

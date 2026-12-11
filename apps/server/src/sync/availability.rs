@@ -242,7 +242,8 @@ async fn observe_download(
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
              JOIN storage_objects o ON (o.node_id, o.object_key) = (l.node_id, l.object_key)
              JOIN storage_asset_permissions p ON p.asset_id = a.id
-             WHERE a.recording_id = ?1 AND a.verification_state = 'verified' AND o.status = 'ready'
+             JOIN storage_nodes n ON n.id = o.node_id
+             WHERE n.enabled = 1 AND n.revoked_at IS NULL AND a.recording_id = ?1 AND a.verification_state = 'verified' AND o.status = 'ready'
          ) ON CONFLICT DO NOTHING",
     )
     .bind(recording)

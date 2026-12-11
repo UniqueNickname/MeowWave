@@ -326,48 +326,7 @@ async fn enqueue_batch(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<Val
     .bind(now)
     .execute(&mut **tx)
     .await?;
-    // A ready object remains a copy even when its node is temporarily offline.
-    // For missing or failed objects create a new intent job, preserving history.
-    sqlx::query(
-        "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id)
-         SELECT lower(hex(randomblob(16))), i.recording_id, 'resolve', ?1, ?2
-         FROM storage_recording_intents i JOIN recordings r ON r.id = i.recording_id
-         WHERE r.merged_to IS NULL
-           AND NOT EXISTS (
-             SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
-             AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM audio_assets a JOIN storage_audio_objects x ON x.asset_id = a.id
-             JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
-             WHERE a.recording_id = i.recording_id AND a.verification_state = 'verified'
-             AND o.status = 'ready'
-           )
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(now)
-    .bind(&id)
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query(
-        "INSERT INTO storage_jobs (id, release_id, kind, created_at, batch_id)
-         SELECT lower(hex(randomblob(16))), i.release_id, 'artwork', ?1, ?2
-         FROM storage_release_intents i
-         WHERE NOT EXISTS (
-             SELECT 1 FROM storage_jobs j WHERE j.release_id = i.release_id
-             AND j.kind = 'artwork' AND j.status IN ('queued', 'running', 'retry')
-         )
-         AND NOT EXISTS (
-             SELECT 1 FROM artwork_assets a JOIN storage_artwork_objects x ON x.asset_id = a.id
-             JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
-             WHERE a.release_id = i.release_id AND o.status = 'ready'
-         )
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(now)
-    .bind(&id)
-    .execute(&mut **tx)
-    .await?;
+    super::storage_plan::enqueue_missing(tx, now, Some(&id)).await?;
     sqlx::query(
         "UPDATE storage_jobs SET batch_id = ? WHERE status IN ('queued', 'running', 'retry')
          AND (batch_id IS NULL OR EXISTS (
