@@ -14,6 +14,7 @@ use super::{
 pub(crate) mod artwork;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
+pub(crate) mod followed_artists;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;

@@ -47,7 +47,7 @@ pub(in crate::auth::playlists::outbox) async fn apply_receipts(
                     .version
                     .filter(|v| *v > 0)
                     .ok_or(AuthError::UnexpectedResponse)?;
-                let like = matches!(op.kind.as_str(), "like" | "save_album");
+                let like = matches!(op.kind.as_str(), "like" | "save_album" | "follow_artist");
                 let availability = op.kind == "availability";
                 let unchanged_edit = op.kind == "playlist_edit"
                     && matches!(receipt.status, ReceiptStatus::Duplicate)
@@ -73,7 +73,9 @@ pub(in crate::auth::playlists::outbox) async fn apply_receipts(
                         .and_then(|id| Uuid::parse_str(id).ok())
                         .ok_or(AuthError::UnexpectedResponse)?;
                     crate::auth::sync_snapshot::validate_like(&current, id, revision)?;
-                    if op.kind == "save_album" && id.to_string() != op.id {
+                    if matches!(op.kind.as_str(), "save_album" | "follow_artist")
+                        && id.to_string() != op.id
+                    {
                         return Err(AuthError::UnexpectedResponse);
                     }
                     let desired: crate::auth::likes::DesiredLike =
