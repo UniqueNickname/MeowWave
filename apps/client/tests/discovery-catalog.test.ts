@@ -264,6 +264,7 @@ describe('metadata-first discovery', () => {
       return fallback(command, args)
     })
     await search()
+    await vi.waitFor(() => expect(mount.querySelector('[data-discovery-track="789"]')?.textContent).toContain('Example Band, Guest Artist'))
     mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="More actions for Example Song"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('dialog [role="menuitem"][aria-expanded="false"]')).not.toBeNull())
     const menu = mount.querySelector('dialog [role="menu"]')!

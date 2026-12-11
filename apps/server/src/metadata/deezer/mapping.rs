@@ -95,13 +95,16 @@ pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<
     if !(1..=1200).contains(&duration) {
         return None;
     }
-    let contributors = value.get("contributors").and_then(Value::as_array).map(|values| {
-        let mut seen = HashSet::new();
-        std::iter::once(primary.clone())
-            .chain(values.iter().take(50).filter_map(artist))
-            .filter(|artist| seen.insert(artist.id.clone()))
-            .collect()
-    });
+    let contributors = value
+        .get("contributors")
+        .and_then(Value::as_array)
+        .map(|values| {
+            let mut seen = HashSet::new();
+            std::iter::once(primary.clone())
+                .chain(values.iter().take(50).filter_map(artist))
+                .filter(|artist| seen.insert(artist.id.clone()))
+                .collect()
+        });
     Some(DiscoveryTrack {
         id: id(value)?,
         title: text(value, "title", 300)?,

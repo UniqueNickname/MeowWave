@@ -44,7 +44,7 @@ watch(() => props.artwork, () => { failed.value = false })
       </span>
       <div :class="$style.details">
         <strong :title="title"><slot name="title">{{ title }}</slot></strong>
-        <div :class="$style.subtitle"><slot name="subtitle">{{ subtitle }}</slot></div>
+        <div :class="$style.subtitle" :title="subtitle"><slot name="subtitle">{{ subtitle }}</slot></div>
         <slot name="details" />
       </div>
     </div>
