@@ -131,6 +131,8 @@ describe('offline playlists', () => {
     expect(mount.querySelector('main ol')).toBeNull()
     expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
     cached = false
+    mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).toBeNull())
   })

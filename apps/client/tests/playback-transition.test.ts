@@ -68,12 +68,17 @@ describe('track transition', () => {
       const openIndex = calls.findIndex(([command]) => command === 'audio_open_external')
       expect(stopIndex).toBeGreaterThanOrEqual(0)
       expect(openIndex).toBeGreaterThan(stopIndex)
-      // Loading contributors for the selected song must not reload the list
-      // or delay stopping the old audio.
+      // Visible rows can prefetch credits before playback. Switching tracks
+      // must reuse those credits, never reload the list or block audio.
+      const details = { request: { scope: 'recording', id: '11', offset: 0 } }
       const metadataCalls = calls.filter(([command]) => command === 'catalog_discovery')
-      expect(metadataCalls).toEqual([['catalog_discovery', { request: { scope: 'recording', id: '11', offset: 0 } }]])
+      for (const call of metadataCalls) expect(call).toEqual(['catalog_discovery', details])
+      const allDetails = vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+        command === 'catalog_discovery' && (args as { request?: { id?: string; scope?: string } })?.request?.id === '11'
+        && (args as { request?: { scope?: string } })?.request?.scope === 'recording')
+      expect(allDetails).toHaveLength(1)
       const detailsIndex = calls.findIndex(([command]) => command === 'catalog_discovery')
-      expect(detailsIndex).toBeGreaterThan(stopIndex)
+      if (detailsIndex !== -1) expect(detailsIndex).toBeGreaterThan(stopIndex)
     } finally {
       finish({ ...audio('Second Song', 210000), position_ms: 0 })
     }
