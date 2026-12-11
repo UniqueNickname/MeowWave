@@ -5,7 +5,7 @@ import { inject, nextTick, onScopeDispose, provide, shallowReactive, watch } fro
 import { discoverCatalog } from '../../../shared/platform'
 
 function destinations(artists: DiscoveryArtist[]): TrackDestination[] {
-  return [...new Map(artists.map(artist => [artist.id, artist])).values()].map(artist => ({
+  return Array.from(new Map(artists.map(artist => [artist.id, artist])).values(), artist => ({
     kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork,
   }))
 }
@@ -78,7 +78,8 @@ export function useVisibleDiscoveryCredits(root: () => HTMLElement | undefined, 
       if (running) return
       running = true
       try {
-        while (request === generation) {
+        while (true) {
+          if (request !== generation) break
           const track = list.find(item => visible.has(item.id) && !attempted.has(item.id) && !credits.known(item))
           if (!track) break
           attempted.add(track.id)
