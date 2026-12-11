@@ -3096,6 +3096,7 @@ export interface components {
             object_key: string;
             size_bytes: number;
             mime_type: string;
+            duration_ms?: number | null;
             expires_at_ms: number;
         };
         StorageReadResult: {

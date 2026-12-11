@@ -98,6 +98,7 @@ async fn read_ticket_requires_ready_current_node_and_active_session() {
     assert_eq!(grant["object_key"], digest);
     assert_eq!(grant["mime_type"], "audio/mp4");
     assert_eq!(grant["size_bytes"], 3);
+    assert_eq!(grant["duration_ms"], 1000);
 
     let authorize = "/v1/storage/read/authorize";
     let mut proof = json!({"generation": 1, "object_key": digest, "ticket": grant["ticket"]});

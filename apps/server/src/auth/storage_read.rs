@@ -53,6 +53,7 @@ struct Candidate {
     object_key: String,
     size_bytes: i64,
     mime_type: String,
+    duration_ms: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -108,7 +109,7 @@ async fn issue_for(
     }
     let query = if artwork {
         "SELECT a.id AS asset_id, n.id AS node_id, n.generation, n.endpoint,
-                o.object_key, o.size_bytes, a.mime_type
+                o.object_key, o.size_bytes, a.mime_type, NULL AS duration_ms
          FROM artwork_assets a JOIN storage_artwork_objects x ON x.asset_id = a.id
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
          JOIN storage_nodes n ON n.id = o.node_id
@@ -132,7 +133,7 @@ async fn issue_for(
                 o.object_key, o.size_bytes,
                 CASE a.container WHEN 'm4a' THEN 'audio/mp4'
                      WHEN 'flac' THEN 'audio/flac' WHEN 'mp3' THEN 'audio/mpeg'
-                     WHEN 'wav' THEN 'audio/wav' END AS mime_type
+                     WHEN 'wav' THEN 'audio/wav' END AS mime_type, a.duration_ms
          FROM audio_assets a JOIN linked l ON l.id = a.recording_id
          JOIN storage_audio_objects x ON x.asset_id = a.id
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
@@ -192,6 +193,7 @@ async fn issue_for(
             "object_key": claims.object_key,
             "size_bytes": claims.size_bytes,
             "mime_type": claims.mime_type,
+            "duration_ms": candidate.duration_ms,
             "expires_at_ms": claims.expires_at_ms
         }})),
     ))
