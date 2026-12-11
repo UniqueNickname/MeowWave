@@ -60,12 +60,16 @@ describe('playback from visible results', () => {
     submit('#catalog-search')
     await click('#catalog-discovery [aria-label="Play First Song"]')
     await playerTitle('First Song')
-    const searches = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'catalog_discovery').length
+    // Contributor details for the playing recording are allowed; the original
+    // search/list must not be reloaded when advancing playback.
+    const searches = () => vi.mocked(invoke).mock.calls.filter(([name, args]) =>
+      name === 'catalog_discovery' && !(args as { request?: { scope?: string; id?: string } })?.request?.id).length
     const initialSearches = searches()
     await click(next)
     await playerTitle('Second Song')
     expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe(artist.name)
     expect(searches()).toBe(initialSearches)
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'recording', id: tracks[1]!.id, offset: 0 } })
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
     await click(previous)
     await playerTitle('First Song')

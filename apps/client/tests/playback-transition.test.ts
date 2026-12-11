@@ -68,7 +68,12 @@ describe('track transition', () => {
       const openIndex = calls.findIndex(([command]) => command === 'audio_open_external')
       expect(stopIndex).toBeGreaterThanOrEqual(0)
       expect(openIndex).toBeGreaterThan(stopIndex)
-      expect(calls.some(([command]) => command === 'catalog_discovery')).toBe(false)
+      // Loading contributors for the selected song must not reload the list
+      // or delay stopping the old audio.
+      const metadataCalls = calls.filter(([command]) => command === 'catalog_discovery')
+      expect(metadataCalls).toEqual([['catalog_discovery', { request: { scope: 'recording', id: '11', offset: 0 } }]])
+      const detailsIndex = calls.findIndex(([command]) => command === 'catalog_discovery')
+      expect(detailsIndex).toBeGreaterThan(stopIndex)
     } finally {
       finish({ ...audio('Second Song', 210000), position_ms: 0 })
     }
