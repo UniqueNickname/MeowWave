@@ -56,12 +56,12 @@ async function submitPlaylist() {
         {{ t('playlistReload') }}
       </UiButton>
     </div>
+    <div v-if="!formOpen" :class="$style['create-action']">
+      <UiButton id="library-new-playlist" variant="ghost" @click="showForm">
+        <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
+      </UiButton>
+    </div>
     <UiMediaSlider :title="t('libraryPlaylists')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
-      <template #header-actions>
-        <UiButton v-if="!formOpen" id="library-new-playlist" variant="ghost" @click="showForm">
-          <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
-        </UiButton>
-      </template>
       <UiAlbumCard :title="t('libraryLikedTracks')" @open="$emit('openLikedTracks')">
         <template #fallback><Heart :size="36" aria-hidden="true" /></template>
       </UiAlbumCard>
@@ -87,6 +87,12 @@ async function submitPlaylist() {
   gap: var(--space-sm);
   max-inline-size: 30rem;
   margin-block-end: var(--space-md);
+}
+
+.create-action {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: var(--space-sm);
 }
 
 .actions {

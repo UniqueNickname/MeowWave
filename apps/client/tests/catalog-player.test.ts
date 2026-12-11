@@ -13,9 +13,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
     expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
-    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
-    expect(mount.querySelector(`${library} #library-albums`)).toBeNull()
-    expect(mount.querySelector(`${library} #library-artists`)).toBeNull()
+    expect(mount.querySelector(`${library} section`)).toBeNull()
     expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
     expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()
 

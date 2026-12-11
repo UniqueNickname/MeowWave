@@ -31,7 +31,6 @@ const visiblePlaylists = computed(() => {
 watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, busy, failed]) => {
   if ((query.trim() || collapsed || !items.value.length) && next && !busy && !failed) void load()
 }, { immediate: true })
-
 </script>
 
 <template>
@@ -85,19 +84,19 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
             <h3 v-if="!compact" id="library-playlists">
               <ListMusic :size="17" aria-hidden="true" /> {{ t('libraryPlaylists') }}
             </h3>
-        <ul>
-          <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
-            <UiMediaListItem
-              :title="playlist.title" :active="selectedPlaylistId === playlist.id" :compact="compact" :artwork="playlistArtwork?.(playlist.id)"
-              :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
-              @open="emit('openPlaylist', playlist)"
-            >
-              <template #fallback>
-                <ListMusic :size="18" />
-              </template>
-            </UiMediaListItem>
-          </li>
-        </ul>
+            <ul>
+              <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
+                <UiMediaListItem
+                  :title="playlist.title" :active="selectedPlaylistId === playlist.id" :compact="compact" :artwork="playlistArtwork?.(playlist.id)"
+                  :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
+                  @open="emit('openPlaylist', playlist)"
+                >
+                  <template #fallback>
+                    <ListMusic :size="18" />
+                  </template>
+                </UiMediaListItem>
+              </li>
+            </ul>
           </section>
           <UiButton
             v-if="!compact && (cursor || loadFailed)" id="library-more-playlists" :class="$style['small-button']" variant="ghost"
