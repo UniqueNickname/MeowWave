@@ -222,9 +222,10 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
-        .fetch_one(&database)
-        .await
-        .unwrap();
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(queued, 0);
 }

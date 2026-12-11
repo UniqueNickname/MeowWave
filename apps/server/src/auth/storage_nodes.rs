@@ -247,12 +247,11 @@ pub(super) async fn heartbeat(
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let (last_heartbeat, catchup_revision): (Option<i64>, Option<i64>) = sqlx::query_as(
-        "SELECT last_heartbeat, catchup_revision FROM storage_nodes WHERE id = ?",
-    )
-    .bind(&node)
-    .fetch_one(&mut *tx)
-    .await?;
+    let (last_heartbeat, catchup_revision): (Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT last_heartbeat, catchup_revision FROM storage_nodes WHERE id = ?")
+            .bind(&node)
+            .fetch_one(&mut *tx)
+            .await?;
     sqlx::query(
         "UPDATE storage_nodes SET last_heartbeat = ?, disk_total_bytes = ?, disk_free_bytes = ?
          WHERE id = ?",
