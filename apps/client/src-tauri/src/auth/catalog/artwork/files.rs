@@ -53,7 +53,11 @@ pub(crate) fn data_url(bytes: &[u8]) -> Option<String> {
     if bytes.len() > LIMIT {
         return None;
     }
-    Some(format!("data:{};base64,{}", mime(bytes)?, STANDARD.encode(bytes)))
+    Some(format!(
+        "data:{};base64,{}",
+        mime(bytes)?,
+        STANDARD.encode(bytes)
+    ))
 }
 
 fn ordinary(metadata: &fs::Metadata) -> bool {
@@ -115,7 +119,10 @@ pub(crate) fn write_named(directory: &Path, stem: &str, bytes: &[u8]) -> bool {
     if read_named(directory, stem).is_some() {
         return true;
     }
-    let Ok(mut part) = tempfile::Builder::new().suffix(".part").tempfile_in(directory) else {
+    let Ok(mut part) = tempfile::Builder::new()
+        .suffix(".part")
+        .tempfile_in(directory)
+    else {
         return false;
     };
     if part
@@ -168,12 +175,12 @@ fn prune(directory: &Path) {
         .filter_map(|entry| {
             let path = entry.path();
             let stem = path.file_stem()?.to_str()?;
-            if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?) {
+            if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?)
+            {
                 return None;
             }
             let metadata = fs::symlink_metadata(&path).ok()?;
-            (metadata.is_file() && ordinary(&metadata))
-                .then(|| (metadata.modified().ok(), path))
+            (metadata.is_file() && ordinary(&metadata)).then(|| (metadata.modified().ok(), path))
         })
         .collect();
     files.sort_unstable();
@@ -219,7 +226,11 @@ mod tests {
             fs::read(root.path().join("cover.jpg")).unwrap(),
             b"\xff\xd8\xfffirst"
         );
-        assert!(write_named(root.path(), "artist", b"\x89PNG\r\n\x1a\nfixture"));
+        assert!(write_named(
+            root.path(),
+            "artist",
+            b"\x89PNG\r\n\x1a\nfixture"
+        ));
         assert!(root.path().join("artist.png").is_file());
     }
 }

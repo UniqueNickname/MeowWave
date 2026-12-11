@@ -78,7 +78,9 @@ async fn directories(profile: &mut LocalAudioProfile<'_>, key: &str) -> Vec<(Pat
 }
 
 pub(crate) async fn read(state: &AuthClient, scope: &ProfileScope, key: &str) -> Option<Vec<u8>> {
-    let mut profile = LocalAudioProfile::open(state, Some(&scope.path)).await.ok()?;
+    let mut profile = LocalAudioProfile::open(state, Some(&scope.path))
+        .await
+        .ok()?;
     if profile.device != scope.device {
         return None;
     }

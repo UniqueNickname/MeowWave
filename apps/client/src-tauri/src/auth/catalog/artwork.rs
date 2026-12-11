@@ -17,7 +17,6 @@ pub(crate) mod files;
 mod shared;
 
 const LIMIT: usize = 262_144;
-const TTL: i64 = 3_600_000;
 const MAX_STALE: i64 = 30 * 86_400_000;
 
 #[derive(Deserialize)]
