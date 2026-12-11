@@ -52,6 +52,11 @@ watch([coverKey, () => view.value.kind, () => 'id' in view.value ? view.value.id
   collectionSubtitle.value = ''
   playlistArtwork.value = coverKey.value ? readPreference(coverKey.value) : null
 }, { immediate: true, flush: 'sync' })
+function libraryPlaylistArtwork(id: string) {
+  if (selectedPlaylist.value?.id === id) return playlistArtwork.value
+  return readPreference(`meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${id}`)
+}
+
 function savePlaylistCover(cover: string) {
   if (!coverKey.value || !writePreference(coverKey.value, cover)) return false
   playlistArtwork.value = cover || null
@@ -262,7 +267,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
       :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision"
-      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined"
+      :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
+      :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
       :selected-album-id="section === 'catalog' && !selectedPlaylist && view.kind === 'release' ? view.id : undefined"
       @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />

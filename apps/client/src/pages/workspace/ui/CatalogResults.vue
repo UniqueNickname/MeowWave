@@ -171,6 +171,10 @@ const filters = [
     <h2 v-else-if="view.kind === 'recent'">
       {{ t('catalogRecent') }}
     </h2>
+    <UiCollectionActions
+      v-if="view.kind === 'artist'" :playable="sourcePlayback && artistTracks.length > 0" :busy="audioBusy || loading"
+      @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
+    />
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
@@ -206,7 +210,7 @@ const filters = [
       @open-catalog="$emit('openCatalog', $event)"
     />
     <h2 v-if="(view.kind === 'search' && (trackEntries.length || showExternal)) || (['artist', 'release'].includes(view.kind) && trackEntries.length)">
-      {{ t('catalogRecordings') }}
+      {{ t(view.kind === 'artist' ? 'artistPopularTracks' : 'catalogRecordings') }}
     </h2>
     <UiTrackList v-if="visibleTracks.length" :hide-header="view.kind === 'artist'">
       <li v-for="(item, index) in visibleTracks" :key="view.kind === 'release' ? index : item.recording.id">
