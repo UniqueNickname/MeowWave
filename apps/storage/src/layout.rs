@@ -193,17 +193,25 @@ impl Storage {
         let kind = kind.directory();
         // A missing/deleted object can be placed again using improved metadata.
         // Never change the path of a file that still exists.
-        let previous = self.object_path(kind, digest).await?;
-        if occupied(&previous)? {
-            return Ok(());
-        }
-        let existing: Option<String> = sqlx::query_scalar(
-            "SELECT relative_path FROM object_paths WHERE kind=? AND digest=?",
+        let existing: Option<String> =
+            sqlx::query_scalar("SELECT relative_path FROM object_paths WHERE kind=? AND digest=?")
+                .bind(kind)
+                .bind(digest)
+                .fetch_optional(&self.database)
+                .await?;
+        let staged: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM staged_objects WHERE kind=? AND digest=?)",
         )
         .bind(kind)
         .bind(digest)
-        .fetch_optional(&self.database)
+        .fetch_one(&self.database)
         .await?;
+        if existing.is_some() || staged {
+            let previous = self.object_path(kind, digest).await?;
+            if occupied(&previous)? {
+                return Ok(());
+            }
+        }
         if existing.as_deref() == Some(relative) {
             return Ok(());
         }
@@ -227,11 +235,11 @@ impl Storage {
             "INSERT INTO object_paths VALUES (?, ?, ?)
              ON CONFLICT(kind,digest) DO UPDATE SET relative_path=excluded.relative_path",
         )
-            .bind(kind)
-            .bind(digest)
-            .bind(relative)
-            .execute(&self.database)
-            .await?;
+        .bind(kind)
+        .bind(digest)
+        .bind(relative)
+        .execute(&self.database)
+        .await?;
         Ok(())
     }
 }
@@ -274,7 +282,11 @@ mod tests {
         let storage = Storage::open(root.path(), 100, 0).await.unwrap();
         let digest = "a".repeat(64);
         storage
-            .register_path(Kind::Audio, &digest, "Unknown artist/Unknown album/Track.mp3")
+            .register_path(
+                Kind::Audio,
+                &digest,
+                "Unknown artist/Unknown album/Track.mp3",
+            )
             .await
             .unwrap();
         storage
@@ -285,6 +297,9 @@ mod tests {
             storage.object_path("audio", &digest).await.unwrap(),
             root.path().join("K_DA").join("Album").join("Track.mp3")
         );
+        for name in ["audio", "artwork", "incoming", "quarantine"] {
+            assert!(!root.path().join(name).exists(), "{name}");
+        }
     }
 
     #[tokio::test]

@@ -85,16 +85,20 @@ pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<
             (true, placement.artist_artwork_url.as_deref()),
             (false, placement.artwork_url.as_deref()),
         ] {
-            if let Some(url) = url.and_then(trusted_image_url) {
-                if let Some(bytes) = bytes(&client, url, LIMIT).await {
-                    images.push(Sidecar { artist, bytes });
-                }
+            let Some(url) = url.and_then(trusted_image_url) else {
+                continue;
+            };
+            if let Some(bytes) = bytes(&client, url, LIMIT).await {
+                images.push(Sidecar { artist, bytes });
             }
         }
     }
     if images.len() < 2 {
         for image in lookup(target, placement).await {
-            if !images.iter().any(|existing| existing.artist == image.artist) {
+            if !images
+                .iter()
+                .any(|existing| existing.artist == image.artist)
+            {
                 images.push(image);
             }
         }

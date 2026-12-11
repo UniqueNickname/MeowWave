@@ -137,9 +137,7 @@ impl Storage {
             .write(true)
             .open(lock_path)?;
         fs2::FileExt::try_lock_exclusive(&lock)?;
-        for name in ["audio", "artwork", "temporary", "quarantine", "incoming"] {
-            ensure_directory(&root.join(name))?;
-        }
+        ensure_directory(&root.join("temporary"))?;
         for name in ["storage.sqlite", "storage.sqlite-wal", "storage.sqlite-shm"] {
             check_optional(&root.join(name))?;
         }

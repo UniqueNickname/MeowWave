@@ -114,3 +114,5 @@ Artist/album sidecars: a bounded Deezer metadata lookup matches artist, recordin
 Storage placement fallback: successful client downloads include the actual display artist/album/year/disc/track used for local placement. The server persists these hints only with the verified source observation and uses them when catalog metadata is missing. Existing files are not relocated automatically; older clients can omit these hints.
 
 Storage reuses the exact allowlisted artwork URLs observed by the client when the album/artist names agree. Missing files may be assigned a corrected path on re-download; files still present are never silently moved or overwritten. Remove an incorrect shared copy through the admin deletion flow and schedule the missing object again.
+
+New nodes create only the temporary working directory at startup; legacy audio/artwork directories and quarantine are created on demand. The unused incoming directory is no longer created. Existing directories are not automatically deleted.
