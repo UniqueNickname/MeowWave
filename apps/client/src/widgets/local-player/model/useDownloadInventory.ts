@@ -1,7 +1,8 @@
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
-import { readDownloads, readDownloadStatus } from '../../../shared/platform'
+import { downloadDiscoveryId } from '../../../entities/playback-queue'
+import { discoverCatalog, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
 
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
@@ -21,6 +22,28 @@ export function useDownloadInventory() {
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
   let polling = false
+  let recovering = false
+  const attempted = new Set<string>()
+
+  // Backfill older downloaded records in every workspace view, not only
+  // while the Downloads panel is mounted. At most one request at a time.
+  async function recoverMetadata(items: DownloadItem[]) {
+    if (recovering || disposed) return
+    const item = items.find(item => !attempted.has(item.recording_id) && downloadDiscoveryId(item)
+      && (!item.artist || !item.discovery_artist_id || (item.album && !item.discovery_album_id)))
+    const id = downloadDiscoveryId(item)
+    if (!item || !id) return
+    attempted.add(item.recording_id)
+    recovering = true
+    try {
+      await discoverCatalog({ scope: 'recording', id, offset: 0 })
+      if (!disposed) await refresh()
+    } catch {
+      // The next app session or an explicit menu action may recover it.
+    } finally {
+      recovering = false
+    }
+  }
 
   async function refresh() {
     const request = ++revision
@@ -29,6 +52,7 @@ export function useDownloadInventory() {
       if (!disposed && request === revision && Array.isArray(items)) {
         downloadItems.value = items
         downloadedIds.value = new Set(items.map(item => item.recording_id))
+        void recoverMetadata(items)
       }
     } catch {
       // Retain the last successful inventory if the profile is temporarily unavailable.

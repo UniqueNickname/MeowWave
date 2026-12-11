@@ -1,4 +1,4 @@
-export { discoveryContributors, provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
+export { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloadedArtist, provideTrackMenu, type TrackDestination, type TrackMenuMode, type TrackMenuTarget, trackMenuTarget, useTrackMenu } from './model/trackMenu'
 export { type ContextItem, type PlaybackTrack, playbackTrackKey, usePlaybackContext } from './model/usePlaybackContext'
 export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'
 export { type RepeatMode, usePlaybackSequence } from './model/usePlaybackSequence'

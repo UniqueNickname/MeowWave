@@ -373,7 +373,7 @@ onUnmounted(() => { disposed = true })
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
-          :position="index + 1" :album="downloadItems?.find(download => download.recording_id === item.recording?.id)?.album ?? undefined" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
+          :position="index + 1" :download="downloadItems?.find(download => download.recording_id === item.recording?.id)" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
           :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
           @play="play(index)"
         >

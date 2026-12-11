@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
+import type { CatalogDestination, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
 import type { PlaybackTrack } from './usePlaybackContext'
 import { inject, provide } from 'vue'
 import { discoverCatalog } from '../../../shared/platform'
@@ -38,4 +38,24 @@ export async function discoveryContributors(track: Extract<PlaybackTrack, { kind
   if (!result?.tracks.some(item => item.id === track.id)) return [primary]
   const artists: TrackDestination[] = result.artists.map(artist => ({ kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork }))
   return [...new Map([primary, ...artists].map(artist => [artist.id, artist])).values()]
+}
+
+export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
+  const ids = [...new Set((item?.identity_keys ?? []).filter(key => /^discovery:[1-9]\d{0,19}$/.test(key)).map(key => key.slice(10)))]
+  return ids.length === 1 ? ids[0] : undefined
+}
+
+export function downloadedArtist(item?: DownloadItem): TrackDestination | undefined {
+  if (!item?.artist || !item.discovery_artist_id) return undefined
+  return { kind: 'discovery', scope: 'artist', id: item.discovery_artist_id, title: item.artist }
+}
+
+export function downloadedAlbum(item?: DownloadItem): TrackDestination | undefined {
+  if (!item?.album) return undefined
+  if (item.discovery_album_id) return {
+    kind: 'discovery', scope: 'release', id: item.discovery_album_id, title: item.album,
+    artwork: item.artwork_key?.startsWith('https://') ? item.artwork_key : undefined,
+  }
+  if (item.artwork_key && !item.artwork_key.startsWith('https://')) return { kind: 'release', id: item.artwork_key, title: item.album }
+  return undefined
 }

@@ -6,7 +6,7 @@ import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { discoveryContributors, playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
+import { discoveryContributors, downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
@@ -60,13 +60,13 @@ watch(() => actions.entry.value, async (entry, _, onCleanup) => {
   if (current) contributors.value = artists
 })
 const artistLabel = computed(() => contributors.value?.length ? contributors.value.map(artist => artist.title).join(', ') : currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'
-  ? currentRecording.value.artists.map(artist => artist.name).join(', ') : activeArtist.value)
+  ? currentRecording.value.artists.map(artist => artist.name).join(', ') : activeArtist.value || actions.saved.value?.artist || '')
 const currentMenuTarget = computed<TrackMenuTarget | undefined>(() => {
   const title = snapshot.value?.title
   if (!title) return undefined
   const track = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog' as const, recording: currentRecording.value } : undefined)
   return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: artistLabel.value, artists: contributors.value }
-    : { title, recordingId: actions.id.value, artistText: activeArtist.value }
+    : { title, recordingId: actions.id.value, artistText: artistLabel.value }
 })
 function enqueueTrack(track: PlaybackTrack, next: boolean) {
   const current = currentMenuTarget.value?.track
@@ -420,7 +420,7 @@ onUnmounted(() => {
         </span>
         <div :class="$style.track">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
-          <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery')" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
+          <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
         </div>
         <UiIconButton

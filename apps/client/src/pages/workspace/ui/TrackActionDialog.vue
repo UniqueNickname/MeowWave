@@ -5,7 +5,7 @@ import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/
 import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, UserRound, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { discoveryContributors } from '../../../entities/playback-queue'
+import { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloadedArtist } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
@@ -18,6 +18,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const dialog = ref<HTMLDialogElement>()
 const resolved = ref<CatalogTrack>()
 const contributors = ref<TrackDestination[]>()
+const discoveryAlbum = ref<TrackDestination>()
+const localDownload = computed(() => props.downloadItems.find(item => item.recording_id === (resolved.value?.id ?? props.target.recordingId)))
 const expanded = ref(props.mode === 'artists')
 const choosing = ref(false)
 const playlistId = ref('')
@@ -28,7 +30,9 @@ const artists = computed<TrackDestination[]>(() => {
   const value = track.value
   if (value?.kind === 'discovery') return [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
   const recording = value?.kind === 'catalog' ? value.recording : resolved.value
-  return recording?.artists.map(artist => ({ kind: 'artist', id: artist.id, title: artist.name })) ?? []
+  if (recording?.artists.length) return recording.artists.map(artist => ({ kind: 'artist', id: artist.id, title: artist.name }))
+  const artist = downloadedArtist(localDownload.value)
+  return artist ? [artist] : []
 })
 const album = computed<TrackDestination | undefined>(() => {
   if (props.target.album) return props.target.album
@@ -37,12 +41,10 @@ const album = computed<TrackDestination | undefined>(() => {
     const item = value.track.album
     return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }
   }
-  const item = props.downloadItems.find(item => item.recording_id === (resolved.value?.id ?? props.target.recordingId))
-  if (item?.album && item.artwork_key && !item.artwork_key.startsWith('https://')) return { kind: 'release', id: item.artwork_key, title: item.album }
-  return undefined
+  return discoveryAlbum.value ?? downloadedAlbum(localDownload.value)
 })
 const label = computed(() => t('trackActions', { title: props.target.title }))
-const heading = computed(() => [artists.value.map(artist => artist.title).join(', ') || props.target.artistText, props.target.title].filter(Boolean).join(' — '))
+const heading = computed(() => [artists.value.map(artist => artist.title).join(', ') || props.target.artistText || localDownload.value?.artist, props.target.title].filter(Boolean).join(' — '))
 const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
 let disposed = false
 
@@ -63,6 +65,10 @@ async function openAlbum() {
   }
   const value = track.value
   if (value?.kind !== 'catalog') return
+  if (!value.recording.artists.length || !value.recording.duration_ms) {
+    notify.error(t('trackAlbumUnavailable'))
+    return
+  }
   busy.value = true
   try {
     const recording = value.recording
@@ -123,6 +129,21 @@ onMounted(async () => {
     resolved.value = await readPlayerRecording(props.target.recordingId, value?.kind === 'external' ? value.track : undefined).catch(() => null) ?? undefined
   }
   if (disposed) return
+  // Downloaded recordings can have a provisional canonical entry without
+  // credits or release placement. Resolve the saved provider ID, never a
+  // title-only search, to get the same destinations as the discovery row.
+  const id = downloadDiscoveryId(localDownload.value)
+  if (id && value?.kind !== 'discovery') {
+    const details = await discoverCatalog({ scope: 'recording', id, offset: 0 }).catch(() => undefined)
+    if (disposed) return
+    const exact = details?.tracks.find(item => item.id === id)
+    if (exact) {
+      contributors.value = [...new Map([exact.artist, ...(details?.artists ?? [])].map(artist => [artist.id, {
+        kind: 'discovery' as const, scope: 'artist' as const, id: artist.id, title: artist.name, artwork: artist.artwork,
+      }])).values()]
+      if (exact.album) discoveryAlbum.value = { kind: 'discovery', scope: 'release', id: exact.album.id, title: exact.album.title, artwork: exact.album.artwork }
+    }
+  }
   if (props.mode === 'artists' && artists.value.length === 1) {
     go(artists.value[0]!)
     return

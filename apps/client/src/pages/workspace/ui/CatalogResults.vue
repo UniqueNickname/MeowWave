@@ -211,7 +211,7 @@ const filters = [
     <UiTrackList v-if="visibleTracks.length" :hide-header="view.kind === 'artist'">
       <li v-for="(item, index) in visibleTracks" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
-          :entry="item" :position="index + 1" :album="view.kind === 'release' ? view.title : downloadItems?.find(download => download.recording_id === item.recording.id)?.album ?? undefined" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          :entry="item" :position="index + 1" :album="view.kind === 'release' ? view.title : undefined" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
           @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
             <UiIconButton
