@@ -11,7 +11,10 @@ fn storage_error(_: sqlx::Error) -> AuthError {
     AuthError::SyncStorageUnavailable
 }
 
-pub(super) async fn read_state(db: &mut SqliteConnection, id: Uuid) -> Result<SavedAlbumState, AuthError> {
+pub(super) async fn read_state(
+    db: &mut SqliteConnection,
+    id: Uuid,
+) -> Result<SavedAlbumState, AuthError> {
     sqlx::query_as(
         "SELECT coalesce(
             (SELECT json_extract(payload,'$.active') FROM outbox

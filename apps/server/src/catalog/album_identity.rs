@@ -95,3 +95,45 @@ pub(super) async fn import(
     release_sync::publish(database, &release_id, now).await?;
     response(database, &release_id).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata::deezer::DiscoveryArtist;
+
+    #[tokio::test]
+    async fn repeated_import_preserves_album_identity_without_creating_recordings() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("albums.sqlite"))
+            .await
+            .unwrap();
+        let album = DiscoveryAlbum {
+            id: "456".into(),
+            title: "Example Album".into(),
+            artist: Some(DiscoveryArtist {
+                id: "123".into(),
+                name: "Example Artist".into(),
+                artwork: None,
+                release_count: None,
+            }),
+            artwork: Some("https://cdn-images.dzcdn.net/images/cover/test/250x250.jpg".into()),
+            release_date: Some("2021-03-19".into()),
+            release_type: Some("album".into()),
+        };
+        let mut tx = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let first = import(&mut tx, album.clone()).await.unwrap();
+        let second = import(&mut tx, album).await.unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first["discovery_id"], "456");
+        assert_eq!(first["artists"][0]["name"], "Example Artist");
+        assert!(first["group_id"]
+            .as_str()
+            .is_some_and(|id| Uuid::parse_str(id).is_ok()));
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        tx.commit().await.unwrap();
+    }
+}

@@ -29,19 +29,20 @@ async function read() {
 
 async function toggle() {
   if (busy.value) return
-  if (!state.value) {
-    await read()
-    if (!state.value) {
-      notify.error(t('likeSaveFailed'))
-      return
-    }
-  }
-  const request = generation
-  const active = operation?.active ?? !state.value.active
-  operation ??= { active, id: crypto.randomUUID() }
   busy.value = true
   failed.value = false
+  let request = generation
   try {
+    if (!state.value) {
+      await read()
+      request = generation
+      if (!state.value) {
+        notify.error(t('likeSaveFailed'))
+        return
+      }
+    }
+    const active = operation?.active ?? !state.value.active
+    operation ??= { active, id: crypto.randomUUID() }
     const result = await (props.discovery ? setDiscoveryAlbum(props.groupId, active, operation.id) : setSavedAlbum(props.groupId, active, operation.id))
     if (request !== generation) return
     state.value = result
