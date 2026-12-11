@@ -88,7 +88,10 @@ pub(crate) async fn search_music(
         .search(&scope, provider, &query)
     {
         if !background {
-            eprintln!("meowwave: search {provider:?}: cached {} candidates", tracks.len());
+            eprintln!(
+                "meowwave: search {provider:?}: cached {} candidates",
+                tracks.len()
+            );
         }
         return Ok(tracks);
     }

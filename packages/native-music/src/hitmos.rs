@@ -297,7 +297,10 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
                 }
             })?;
         if !audio_type(&response) {
-            eprintln!("meowwave: {provider:?} probe returned non-audio HTTP {}", response.status());
+            eprintln!(
+                "meowwave: {provider:?} probe returned non-audio HTTP {}",
+                response.status()
+            );
             return Err(MusicError::ProviderFailed);
         }
         let length = match response.status() {
@@ -314,7 +317,10 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
             _ => None,
         };
         if !length.is_some_and(|size| (3..=40 * 1024 * 1024).contains(&size)) {
-            eprintln!("meowwave: {provider:?} probe rejected HTTP {} or invalid length", response.status());
+            eprintln!(
+                "meowwave: {provider:?} probe rejected HTTP {} or invalid length",
+                response.status()
+            );
             return Err(MusicError::ProviderFailed);
         }
         let mut signature = Vec::with_capacity(3);

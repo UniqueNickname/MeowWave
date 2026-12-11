@@ -41,7 +41,10 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
 
 fn parse_results(provider: MusicProvider, bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
     let response: SearchResponse = serde_json::from_slice(bytes).map_err(|error| {
-        eprintln!("meowwave: yt-dlp invalid search JSON: {:?}", error.classify());
+        eprintln!(
+            "meowwave: yt-dlp invalid search JSON: {:?}",
+            error.classify()
+        );
         MusicError::ProviderFailed
     })?;
     let mut seen = std::collections::HashSet::new();
@@ -177,7 +180,9 @@ fn run(
         let over_limit = output
             .metadata()
             .map_or(true, |metadata| metadata.len() > OUTPUT_LIMIT)
-            || stderr.metadata().map_or(true, |metadata| metadata.len() > STDERR_LIMIT)
+            || stderr
+                .metadata()
+                .map_or(true, |metadata| metadata.len() > STDERR_LIMIT)
             || !within_budget();
         let failure = if over_limit {
             Some(MusicError::ProviderFailed)
@@ -394,8 +399,14 @@ mod tests {
             stderr_category(b"ERROR: HTTP Error 403: https://example.test/?token=secret"),
             "HTTP 403 (access forbidden)"
         );
-        assert_eq!(stderr_category(b"Sign in to confirm"), "authentication required");
-        assert_eq!(stderr_category(b"secret"), "extractor failed (unclassified)");
+        assert_eq!(
+            stderr_category(b"Sign in to confirm"),
+            "authentication required"
+        );
+        assert_eq!(
+            stderr_category(b"secret"),
+            "extractor failed (unclassified)"
+        );
     }
 
     #[test]
