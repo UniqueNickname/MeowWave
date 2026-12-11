@@ -15,7 +15,10 @@ use uuid::Uuid;
 use super::{album_identity, artist_identity, release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
-    metadata::{deezer::DiscoveryQuery, DiscoveryScope, MetadataError, MusicBrainz},
+    metadata::{
+        deezer::{DiscoveryQuery, Scope},
+        DiscoveryScope, MetadataError, MusicBrainz,
+    },
 };
 
 #[derive(Deserialize)]
@@ -32,15 +35,28 @@ async fn charge(
     source: SocketAddr,
     headers: &HeaderMap,
 ) -> Result<(), AuthFailure> {
+    charge_metadata(catalog, source, headers, false).await
+}
+
+async fn charge_metadata(
+    catalog: &Catalog,
+    source: SocketAddr,
+    headers: &HeaderMap,
+    recording_details: bool,
+) -> Result<(), AuthFailure> {
     local_peer(source)?;
     let mut tx = catalog.database.begin().await?;
     let account = require_active(&mut *tx, headers).await?;
     tx.commit().await?;
-    catalog
-        .metadata_attempts
+    let (limiter, limit) = if recording_details {
+        (&catalog.discovery_recording_attempts, 60)
+    } else {
+        (&catalog.metadata_attempts, 10)
+    };
+    limiter
         .lock()
         .map_err(|_| AuthFailure::Unavailable)?
-        .consume(account.user_id, 10, Duration::from_secs(60))
+        .consume(account.user_id, limit, Duration::from_secs(60))
         .map_err(AuthFailure::RateLimited)?;
     Ok(())
 }
@@ -120,7 +136,8 @@ pub(super) async fn discover(
     query: Result<Query<DiscoveryQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    charge(&catalog, source, &headers).await?;
+    let recording_details = query.id.is_some() && matches!(query.scope, Scope::Recording);
+    charge_metadata(&catalog, source, &headers, recording_details).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = provider.discover(query).await.map_err(failure)?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())

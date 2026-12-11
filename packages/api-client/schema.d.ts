@@ -2088,6 +2088,7 @@ export interface components {
             id: string;
             title: string;
             artist: components["schemas"]["DiscoveryArtist"];
+            contributors?: components["schemas"]["DiscoveryArtist"][];
             album: components["schemas"]["DiscoveryAlbum"] | null;
             duration_ms: number;
             explicit: boolean | null;

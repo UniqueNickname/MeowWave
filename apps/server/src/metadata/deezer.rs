@@ -50,6 +50,8 @@ pub struct DiscoveryTrack {
     pub id: String,
     pub title: String,
     pub artist: DiscoveryArtist,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contributors: Option<Vec<DiscoveryArtist>>,
     pub album: Option<DiscoveryAlbum>,
     pub duration_ms: u64,
     pub explicit: Option<bool>,
