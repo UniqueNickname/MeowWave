@@ -390,9 +390,7 @@ mod tests {
             .unwrap()
             .artist_id
             .is_none());
-        recover_known_id(&mut db, device, &metadata)
-            .await
-            .unwrap();
+        recover_known_id(&mut db, device, &metadata).await.unwrap();
         let keys = identity_keys(&mut db, device, &recording).await.unwrap();
         assert!(keys.contains(&"discovery:789".to_owned()));
         assert!(keys.contains(&"external:hitmoz:123".to_owned()));

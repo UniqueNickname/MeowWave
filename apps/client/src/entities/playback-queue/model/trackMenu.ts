@@ -40,9 +40,12 @@ export async function discoveryContributors(track: Extract<PlaybackTrack, { kind
   return [...new Map([primary, ...artists].map(artist => [artist.id, artist])).values()]
 }
 
+const discoveryIdPattern = /^[1-9]\d{0,19}$/
+const discoveryKeyPattern = /^discovery:[1-9]\d{0,19}$/
+
 export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
-  if (item?.discovery_track_id && /^[1-9]\d{0,19}$/.test(item.discovery_track_id)) return item.discovery_track_id
-  const ids = [...new Set((item?.identity_keys ?? []).filter(key => /^discovery:[1-9]\d{0,19}$/.test(key)).map(key => key.slice(10)))]
+  if (item?.discovery_track_id && discoveryIdPattern.test(item.discovery_track_id)) return item.discovery_track_id
+  const ids = [...new Set((item?.identity_keys ?? []).filter(key => discoveryKeyPattern.test(key)).map(key => key.slice(10)))]
   return ids.length === 1 ? ids[0] : undefined
 }
 
