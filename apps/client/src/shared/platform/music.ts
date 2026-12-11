@@ -61,6 +61,7 @@ export interface ExternalDisplayMetadata {
   album_id?: string | null
   album: string | null
   artwork_url: string | null
+  artist_artwork_url?: string | null
   cover_data?: string | null
 }
 

@@ -190,6 +190,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         album_id: track.album?.id ?? null,
         album: track.album?.title ?? null,
         artwork_url: track.album?.artwork ?? null,
+        artist_artwork_url: track.artist.artwork ?? null,
         cover_data: cover?.startsWith('data:image/') ? cover : null,
       })
       return true

@@ -96,6 +96,7 @@ describe('metadata-first discovery', () => {
         album_id: album.id,
         album: album.title,
         artwork_url: cover,
+        artist_artwork_url: artist.artwork,
         cover_data: thumbnail,
       },
     }))

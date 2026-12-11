@@ -85,6 +85,7 @@ export function usePlayerTrackActions(
         album_id: selected.track.album?.id ?? null,
         album: selected.track.album?.title ?? null,
         artwork_url: selected.track.album?.artwork ?? null,
+        artist_artwork_url: selected.track.artist.artwork ?? null,
         cover_data: artwork?.startsWith('data:image/') ? artwork : null,
       } : undefined)
       if (current !== revision) return

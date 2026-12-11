@@ -18,6 +18,7 @@ export interface DownloadItem {
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
+  artist_artwork_url?: string | null
   recovery_query?: string | null
   identity_keys?: string[]
   discovery_track_id?: string | null

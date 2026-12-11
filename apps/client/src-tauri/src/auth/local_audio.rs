@@ -7,6 +7,7 @@ use super::{
 };
 use crate::audio::AudioError;
 
+pub(crate) mod artwork;
 pub(crate) mod auto_download;
 pub(crate) mod directory;
 pub(crate) mod layout;
