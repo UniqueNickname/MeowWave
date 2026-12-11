@@ -1,22 +1,24 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, DiscoveryDestination } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readCatalogArtwork, releaseDestination } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 
 const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean }>()
-defineEmits<{ open: [destination: CatalogDestination] }>()
+defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
-watch(releaseId, (id, _, onCleanup) => {
+const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : undefined)
+watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
   artwork.value = null
   if (!id) return
   let active = true
   onCleanup(() => { active = false })
-  void readCatalogArtwork('release', id).then((value) => {
+  void (url ? readDiscoveryArtwork(url) : readCatalogArtwork('release', id)).then((value) => {
     if (active) artwork.value = value
   }).catch(() => { /* artwork is optional */ })
 }, { immediate: true })
@@ -38,6 +40,6 @@ const subtitle = computed(() => {
   />
   <UiAlbumCard
     v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork"
-    @open="$emit('open', { kind: 'release', id: entry.release.id, title: entry.release.title, groupId: entry.release.type === 'album' ? entry.release.group_id : undefined, artist: entry.release.artists.map(artist => artist.name).join(', '), year: entry.release.release_date?.slice(0, 4) })"
+    @open="$emit('open', releaseDestination(entry.release, artwork))"
   />
 </template>

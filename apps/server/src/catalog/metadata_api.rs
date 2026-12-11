@@ -186,10 +186,7 @@ pub(super) async fn import_album(
     }
     charge(&catalog, source, &headers).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let album = provider
-        .album_identity(&provider_id)
-        .await
-        .map_err(failure)?;
+    let album = provider.album_identity(&provider_id).await.map_err(failure)?;
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     let release = album_identity::import(&mut tx, album).await?;

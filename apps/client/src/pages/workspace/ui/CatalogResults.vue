@@ -49,6 +49,11 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? { q: props.view.query }
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision)
+const discoveryAlbum = computed(() => {
+  const view = props.view
+  if (view.kind !== 'discovery' || view.scope !== 'release') return false
+  return discovery.value?.albums.some(album => album.id === view.id && album.release_type === 'album') ?? false
+})
 const rawSearch = ref(false)
 const fallback = computed(() => !discoveryLoading.value && (discoveryFailed.value || !discovery.value?.tracks.length))
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
@@ -268,6 +273,12 @@ const filters = [
         <FollowArtistButton
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id" :artist-id="view.id"
           :title="view.title" discovery :library-revision="libraryRevision" @changed="$emit('artistChanged')"
+        />
+      </template>
+      <template #album-actions>
+        <SavedAlbumButton
+          v-if="view.kind === 'discovery' && view.scope === 'release' && discoveryAlbum"
+          :key="view.id" :group-id="view.id" discovery :library-revision="libraryRevision" @changed="$emit('albumChanged')"
         />
       </template>
     </DiscoveryResults>

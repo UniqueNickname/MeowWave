@@ -52,6 +52,7 @@ beforeEach(async () => {
     if (command === 'search_music' || command === 'lookup_music_sources') return []
     if (command === 'check_music_source') return true
     if (command === 'followed_artists') return []
+    if (command === 'discovery_album_state') return { active: false, pending: false, conflict: false }
     if (command === 'followed_artist_state') return { active: false, pending: false, conflict: false }
     if (command === 'playlist_page') return { items: [], next_cursor: null }
     if (command === 'playlist_removal_conflicts') return []

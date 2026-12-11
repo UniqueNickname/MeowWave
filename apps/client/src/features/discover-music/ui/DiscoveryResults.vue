@@ -241,6 +241,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       v-if="destination?.scope === 'release'" :playable="sourcePlayback && tracks.length > 0"
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
+      <slot name="album-actions" />
       <TrackDownloadButton
         v-if="sourcePlayback && tracks.length" :title="destination.title" :downloaded="albumDownloaded"
         :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="albumDownloaded || audioBusy || loading || Boolean(busy)"

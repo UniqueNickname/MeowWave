@@ -49,9 +49,9 @@ pub(super) async fn import(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let group_id = Uuid::new_v4().to_string();
     let release_id = Uuid::new_v4().to_string();
-    let date = album.release_date.filter(|date| {
-        date != "0000-00-00" && !date.ends_with("-00")
-    });
+    let date = album
+        .release_date
+        .filter(|date| date != "0000-00-00" && !date.ends_with("-00"));
     let precision = if date.is_some() { "day" } else { "unknown" };
     sqlx::query(
         "INSERT INTO release_groups (id,title,sort_key,type,first_date,date_precision,created_at)

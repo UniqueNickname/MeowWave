@@ -17,7 +17,7 @@ type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
-  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string } }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string; discovery_id?: string; discovery_artwork?: string } }
 
 interface CatalogPage {
   items: CatalogEntry[]
@@ -94,4 +94,17 @@ export function readFollowedArtist(artistId: string, discovery: boolean): Promis
 
 export function setFollowedArtist(artistId: string, discovery: boolean, title: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
   return invoke('set_followed_artist', { artistId, discovery, title, active, operationId })
+}
+
+export function readDiscoveryAlbum(albumId: string): Promise<SavedAlbumState> {
+  return invoke('discovery_album_state', { albumId })
+}
+
+export function setDiscoveryAlbum(albumId: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
+  return invoke('set_discovery_album', { albumId, active, operationId })
+}
+
+export function releaseDestination(release: Extract<CatalogEntry, { kind: 'release' }>['release'], artwork?: string | null): CatalogDestination | DiscoveryDestination {
+  if (release.discovery_id) return { kind: 'discovery', scope: 'release', id: release.discovery_id, title: release.title, artwork }
+  return { kind: 'release', id: release.id, title: release.title, groupId: release.type === 'album' ? release.group_id : undefined, artist: release.artists.map(artist => artist.name).join(', '), year: release.release_date?.slice(0, 4) }
 }

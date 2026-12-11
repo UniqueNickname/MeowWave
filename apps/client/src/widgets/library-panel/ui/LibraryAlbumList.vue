@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination } from '../../../shared/platform'
+import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import { Disc3 } from '@lucide/vue'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,7 +9,7 @@ import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 
 const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean }>()
-defineEmits<{ open: [destination: CatalogDestination]; openAll: [] }>()
+defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; openAll: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, loading, failed, hasMore, load } = useSavedAlbums(() => true, () => props.revision)
 const visible = computed(() => {
@@ -28,7 +28,7 @@ watch([() => props.query, () => props.compact, hasMore, loading, failed], ([quer
     </h3>
     <ul :class="[$style.albums, { [$style.compact]: compact }]">
       <li v-for="item in visible" :key="item.release.id">
-        <LibraryAlbumItem :entry="item" :active="selectedId === item.release.id" :compact="compact" @open="$emit('open', $event)" />
+        <LibraryAlbumItem :entry="item" :active="Boolean(selectedId && (selectedId === item.release.id || selectedId === item.release.discovery_id))" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
     <UiButton v-if="!compact && !query.trim()" variant="ghost" :class="$style.all" @click="$emit('openAll')">

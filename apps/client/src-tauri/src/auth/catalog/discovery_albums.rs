@@ -16,10 +16,7 @@ fn validate(id: &str) -> Result<(), AuthError> {
     Ok(())
 }
 
-async fn group(
-    db: &mut SqliteConnection,
-    provider_id: &str,
-) -> Result<Option<Uuid>, AuthError> {
+async fn group(db: &mut SqliteConnection, provider_id: &str) -> Result<Option<Uuid>, AuthError> {
     let group: Option<String> = sqlx::query_scalar(
         "SELECT json_extract(payload,'$.release.group_id') FROM cached_entities
          WHERE kind='release' AND json_extract(payload,'$.release.discovery_id')=?
