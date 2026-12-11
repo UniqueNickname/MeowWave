@@ -1,7 +1,7 @@
 import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -214,6 +214,45 @@ describe('metadata-first discovery', () => {
     guest()!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(second.name))
     expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: second.id, offset: 0 } })
+  })
+
+  it('uses the saved discovery identity for incomplete downloaded catalog rows and player navigation', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const local = { ...recording.recording, title: track.title, artists: [], duration_ms: undefined }
+    const saved = {
+      recording_id: local.id, title: track.title, artist: artist.name, album: album.title,
+      size_bytes: 4096, duration_ms: track.duration_ms, discovery_track_id: track.id,
+      identity_keys: [`discovery:${track.id}`],
+    }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [{ kind: 'recording', recording: local }], next_cursor: null }
+      if (command === 'download_list') return [saved]
+      if (command === 'player_recording') return local
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'audio_open_catalog_source' || command === 'audio_control') return audio
+      return fallback(command, args)
+    })
+    await signIn()
+    await vi.waitFor(() => {
+      expect(mount.querySelector('main')?.textContent).toContain(artist.name)
+      expect(mount.querySelector('main')?.textContent).toContain(album.title)
+      expect(mount.querySelector('main')?.textContent).toContain('3:00')
+    })
+    await openTrackMenu(track.title)
+    const albumButton = () => Array.from(mount.querySelectorAll<HTMLButtonElement>('dialog [role="menuitem"]')).find(button => button.textContent?.trim() === 'Go to album')
+    await vi.waitFor(() => expect(albumButton()).toBeDefined())
+    albumButton()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
+    mount.querySelector<HTMLButtonElement>('#open-home')!.click()
+    const play = `main [aria-label="Play ${track.title}"]`
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
+    mount.querySelector<HTMLButtonElement>(play)!.click()
+    const artistButton = `#local-player button[title="${artist.name}"]`
+    await vi.waitFor(() => expect(mount.querySelector(artistButton)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(artistButton)!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
+    expect(vi.mocked(invoke).mock.calls.filter(([name, args]) =>
+      name === 'catalog_discovery' && (args as { request?: { q?: string } })?.request?.q)).toHaveLength(0)
   })
 
   it('looks for raw audio files only on request when the catalog has tracks', async () => {

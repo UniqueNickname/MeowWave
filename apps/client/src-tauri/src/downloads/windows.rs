@@ -420,6 +420,7 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
             artwork_key: display.artwork_key,
             recovery_query: display.recovery_query,
             identity_keys: display.identity_keys,
+            discovery_track_id: display.discovery_track_id,
             discovery_artist_id: display.discovery_artist_id,
             discovery_album_id: display.discovery_album_id,
         });

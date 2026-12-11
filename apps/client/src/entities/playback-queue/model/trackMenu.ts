@@ -41,6 +41,7 @@ export async function discoveryContributors(track: Extract<PlaybackTrack, { kind
 }
 
 export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
+  if (item?.discovery_track_id && /^[1-9]\d{0,19}$/.test(item.discovery_track_id)) return item.discovery_track_id
   const ids = [...new Set((item?.identity_keys ?? []).filter(key => /^discovery:[1-9]\d{0,19}$/.test(key)).map(key => key.slice(10)))]
   return ids.length === 1 ? ids[0] : undefined
 }

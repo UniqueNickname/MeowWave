@@ -48,6 +48,39 @@ impl DisplayMetadata {
     }
 }
 
+fn metadata_payload(metadata: &DisplayMetadata) -> Result<String, sqlx::Error> {
+    let mut payload =
+        serde_json::to_value(metadata).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    if let Some(fields) = payload.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    Ok(payload.to_string())
+}
+
+async fn recover_known_id(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    metadata: &DisplayMetadata,
+) -> Result<(), sqlx::Error> {
+    let Some(id) = &metadata.discovery_id else {
+        return Ok(());
+    };
+    sqlx::query(
+        "UPDATE provider_observations SET display_cover=CASE
+            WHEN ? IS NULL OR json_extract(display_metadata,'$.artwork_url') IS ? THEN display_cover ELSE NULL END,
+         display_metadata=json_patch(display_metadata,?)
+         WHERE device_id=? AND json_extract(display_metadata,'$.discovery_id')=?",
+    )
+    .bind(&metadata.artwork_url)
+    .bind(&metadata.artwork_url)
+    .bind(metadata_payload(metadata)?)
+    .bind(device.to_string())
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub(crate) async fn save(
     db: &mut SqliteConnection,
     device: Uuid,
@@ -58,12 +91,7 @@ pub(crate) async fn save(
     let Some(metadata) = metadata.validated() else {
         return Ok(());
     };
-    let mut payload =
-        serde_json::to_value(&metadata).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
-    if let Some(fields) = payload.as_object_mut() {
-        fields.retain(|_, value| !value.is_null());
-    }
-    let payload = payload.to_string();
+    let payload = metadata_payload(&metadata)?;
     sqlx::query(
         "UPDATE provider_observations SET display_cover=CASE
             WHEN ? IS NOT NULL THEN ?
@@ -160,34 +188,9 @@ pub(crate) async fn recover_search(
         };
         // A persisted discovery ID is a stronger identity than a temporary
         // source hint, which can expire or be evicted between app launches.
-        sqlx::query(
-            "UPDATE provider_observations SET display_metadata=json_patch(display_metadata,
-             json_patch(json_object('artist',?), CASE WHEN ? IS NULL THEN '{}'
-                 ELSE json_object('artist_id',?) END))
-             WHERE device_id=? AND json_extract(display_metadata,'$.discovery_id')=?",
-        )
-        .bind(&metadata.artist)
-        .bind(&metadata.artist_id)
-        .bind(&metadata.artist_id)
-        .bind(scope.device.to_string())
-        .bind(id)
-        .execute(&mut db)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        if let (Some(album_id), Some(album)) = (&metadata.album_id, &metadata.album) {
-            sqlx::query(
-                "UPDATE provider_observations SET display_metadata=json_patch(display_metadata,
-                 json_object('album_id',?,'album',?))
-                 WHERE device_id=? AND json_extract(display_metadata,'$.discovery_id')=?",
-            )
-            .bind(album_id)
-            .bind(album)
-            .bind(scope.device.to_string())
-            .bind(id)
-            .execute(&mut db)
+        recover_known_id(&mut db, scope.device, &metadata)
             .await
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        }
         let Ok(key) = serde_json::to_string(&(id, artist, title, duration)) else {
             continue;
         };
@@ -355,8 +358,8 @@ mod tests {
                 title: "Song".into(),
                 artist: "Artist".into(),
                 discovery_id: Some("789".into()),
-                artist_id: Some("12".into()),
-                album_id: Some("34".into()),
+                artist_id: None,
+                album_id: None,
                 album: Some("Album".into()),
                 artwork_url: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
                 cover_data: Some("data:image/jpeg;base64,/9j/".into()),
@@ -374,6 +377,22 @@ mod tests {
         let metadata = read(&mut db, device, &recording).await.unwrap().unwrap();
         assert_eq!(metadata.album.as_deref(), Some("Album"));
         assert_eq!(metadata.artist, "Artist");
+        assert!(metadata.artist_id.is_none());
+        let mut metadata = metadata;
+        metadata.artist_id = Some("12".into());
+        metadata.album_id = Some("34".into());
+        recover_known_id(&mut db, Uuid::new_v4(), &metadata)
+            .await
+            .unwrap();
+        assert!(read(&mut db, device, &recording)
+            .await
+            .unwrap()
+            .unwrap()
+            .artist_id
+            .is_none());
+        recover_known_id(&mut db, device, &metadata)
+            .await
+            .unwrap();
         let keys = identity_keys(&mut db, device, &recording).await.unwrap();
         assert!(keys.contains(&"discovery:789".to_owned()));
         assert!(keys.contains(&"external:hitmoz:123".to_owned()));

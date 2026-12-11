@@ -28,6 +28,7 @@ pub(crate) struct DownloadDisplay {
     pub(crate) artwork_key: Option<String>,
     pub(crate) recovery_query: Option<String>,
     pub(crate) identity_keys: Vec<String>,
+    pub(crate) discovery_track_id: Option<String>,
     pub(crate) discovery_artist_id: Option<String>,
     pub(crate) discovery_album_id: Option<String>,
 }
@@ -194,6 +195,7 @@ impl LocalAudioProfile<'_> {
             .as_ref()
             .and_then(|value| value.album.clone())
             .or_else(|| placement.as_ref().map(|(_, title)| title.clone()));
+        let discovery_track_id = hint.as_ref().and_then(|value| value.discovery_id.clone());
         let discovery_artist_id = hint.as_ref().and_then(|value| value.artist_id.clone());
         let discovery_album_id = hint.as_ref().and_then(|value| value.album_id.clone());
         let artwork_key = hint
@@ -213,6 +215,7 @@ impl LocalAudioProfile<'_> {
                 .unwrap_or_default();
         DownloadDisplay {
             identity_keys,
+            discovery_track_id,
             discovery_artist_id,
             discovery_album_id,
             title,
