@@ -27,6 +27,7 @@ pub(super) fn router() -> Router<Arc<AuthState>> {
         .route("/v1/admin/storage/batches", post(create_batch))
         .route("/v1/admin/storage/batches/cancel", post(cancel_batch))
         .route("/v1/admin/storage/jobs/retry", post(retry_job))
+        .route("/v1/admin/storage/queue/clear", post(clear_history))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -79,13 +80,15 @@ async fn queue(
     let mut tx = state.database.begin().await?;
     require_owner(&mut tx, &headers).await?;
     let counts: Vec<(String, i64)> =
-        sqlx::query_as("SELECT status, count(*) FROM storage_jobs GROUP BY status")
+        sqlx::query_as(
+            "SELECT status, count(*) FROM storage_jobs WHERE history_hidden = 0 GROUP BY status",
+        )
             .fetch_all(&mut *tx)
             .await?;
     let items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
                 error_code, batch_id
-         FROM storage_jobs
+         FROM storage_jobs WHERE history_hidden = 0
          ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'failed' THEN 1
                   WHEN 'retry' THEN 2 WHEN 'queued' THEN 3 ELSE 4 END,
                   created_at DESC, id DESC LIMIT 100",
@@ -96,7 +99,10 @@ async fn queue(
         "SELECT b.id, b.scope, b.created_at, b.cancelled_at,
                 (SELECT count(*) FROM storage_jobs j WHERE j.batch_id = b.id
                  AND j.status IN ('queued', 'running', 'retry')) AS active_jobs
-         FROM storage_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT 50",
+         FROM storage_batches b WHERE b.history_hidden = 0 OR EXISTS (
+             SELECT 1 FROM storage_jobs j WHERE j.batch_id = b.id
+             AND j.status IN ('queued', 'running', 'retry')
+         ) ORDER BY b.created_at DESC, b.id DESC LIMIT 50",
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -220,6 +226,15 @@ async fn retry_job(
     .await
 }
 
+async fn clear_history(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    mutate(&state, &headers, "storage_history_clear", "global", json!({})).await
+}
+
 async fn mutate(
     state: &AuthState,
     headers: &HeaderMap,
@@ -254,6 +269,7 @@ async fn mutate(
         "storage_batch_create" => enqueue_batch(&mut tx, now).await?,
         "storage_batch_cancel" => cancel(&mut tx, target, now).await?,
         "storage_job_retry" => retry(&mut tx, target).await?,
+        "storage_history_clear" => hide_history(&mut tx).await?,
         _ => return Err(AuthFailure::Validation),
     };
     audit(
@@ -399,7 +415,7 @@ async fn cancel(
 async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
     let changed = sqlx::query(
         "UPDATE storage_jobs AS j SET status = 'queued', attempt = 0,
-             error_code = NULL, next_attempt_at = 0
+             error_code = NULL, next_attempt_at = 0, history_hidden = 0
          WHERE j.id = ? AND j.status = 'failed' AND NOT EXISTS (
              SELECT 1 FROM storage_jobs k WHERE k.id <> j.id
              AND k.kind = j.kind AND k.quality_profile = j.quality_profile
@@ -415,4 +431,26 @@ async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, Aut
         return Err(AuthFailure::SyncConflict);
     }
     Ok(json!({"changed": true}))
+}
+
+async fn hide_history(tx: &mut Transaction<'_, Sqlite>) -> Result<Value, AuthFailure> {
+    // Keep lease/completion receipts and durable collection intents intact.
+    let jobs = sqlx::query(
+        "UPDATE storage_jobs SET history_hidden = 1
+         WHERE history_hidden = 0 AND status IN ('failed', 'completed', 'cancelled')",
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let batches = sqlx::query(
+        "UPDATE storage_batches AS b SET history_hidden = 1
+         WHERE history_hidden = 0 AND NOT EXISTS (
+             SELECT 1 FROM storage_jobs j WHERE j.batch_id = b.id
+             AND j.status IN ('queued', 'running', 'retry')
+         )",
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(json!({"changed": jobs + batches > 0}))
 }

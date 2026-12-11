@@ -16,6 +16,7 @@
     "allow-storage-admin-batch",
     "allow-storage-admin-cancel",
     "allow-storage-admin-retry",
+    "allow-storage-admin-clear-history",
     "allow-storage-admin-pairing",
     "allow-storage-admin-revoke",
     "allow-storage-admin-delete-object",

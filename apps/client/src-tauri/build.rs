@@ -13,6 +13,7 @@ fn main() {
             "storage_admin_batch",
             "storage_admin_cancel",
             "storage_admin_retry",
+            "storage_admin_clear_history",
             "storage_admin_pairing",
             "storage_admin_revoke",
             "storage_admin_delete_object",

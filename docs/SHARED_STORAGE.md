@@ -108,3 +108,5 @@ STORAGE-04 (автоматическое пополнение): прежние s
 Новые worker-загрузки хранятся в именованном дереве исполнителя и релиза, с реальным расширением файла. Локальный реестр сопоставляет SHA-256 с относительным путём. Служебная команда stage сохраняет прежний диагностический формат. Старые blob-объекты остаются читаемыми, автоматический перенос не выполняется.
 
 Artist/album sidecars: a bounded Deezer metadata lookup matches artist, recording title and duration. Unambiguous artwork is decoded and staged with the correct extension and counted against the disk budget; missing or ambiguous artwork does not fail the audio job. A unique matched album name can fill a missing display placement without changing canonical catalog identity. Local sidecars are not advertised as shared artwork assets; separately scheduled release artwork retains the existing shared publication protocol.
+
+Очистка истории очереди (owner-only): скрывает failed/completed/cancelled задачи и ручные пакеты без активных задач из списка и счётчиков. Queued/running/retry, durable intents, файлы и служебные receipts остаются неизменными. Операция идемпотентна и записывается в audit log.

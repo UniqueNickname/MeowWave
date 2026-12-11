@@ -4,7 +4,7 @@ import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePo
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  cancelStorageBatch, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview,
+  cancelStorageBatch, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
@@ -36,6 +36,11 @@ const counts = computed(() => {
     { label: 'storageCompleted', count: queue.completed },
     { label: 'storageCancelled', count: queue.cancelled },
   ] as const
+})
+const canClearHistory = computed(() => {
+  const queue = overview.value?.queue
+  return !!queue && (queue.counts.failed + queue.counts.completed + queue.counts.cancelled > 0
+    || queue.batches.some(batch => batch.active_jobs === 0))
 })
 const canSave = computed(() => {
   const bytes = Number(budget.value) * 1e9
@@ -297,9 +302,14 @@ onUnmounted(() => {
             </UiButton>
           </li>
         </ul>
-        <p :class="$style.muted">
-          {{ t('storageRecentJobs') }}
-        </p>
+        <div :class="$style.historyHeader">
+          <p :class="$style.muted">
+            {{ t('storageRecentJobs') }}
+          </p>
+          <UiButton variant="ghost" :disabled="busy || !canClearHistory" @click="action(clearStorageHistory)">
+            {{ t('storageClearHistory') }}
+          </UiButton>
+        </div>
         <ul :class="$style.items">
           <li v-for="job in overview.queue.items" :key="job.id">
             <strong>{{ jobKind(job.kind) }} · {{ jobStatus(job.status) }}</strong>
@@ -349,6 +359,14 @@ onUnmounted(() => {
   border-radius: var(--radius-control);
   overflow-wrap: anywhere;
   background: var(--color-elevated);
+}
+
+.historyHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
 }
 
 .counts {

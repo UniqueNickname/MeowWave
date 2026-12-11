@@ -26,6 +26,10 @@ export function cancelStorageBatch(batchId: string): Promise<components['schemas
   return invoke('storage_admin_cancel', { batchId })
 }
 
+export function clearStorageHistory(): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_clear_history')
+}
+
 export function retryStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
   return invoke('storage_admin_retry', { jobId })
 }

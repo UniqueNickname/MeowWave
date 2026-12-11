@@ -441,6 +441,7 @@
   "storageArtwork": "Обложка",
   "storageAttempts": "Попыток: {count}",
   "storageRetryJob": "Повторить задачу",
+  "storageClearHistory": "Очистить список",
   "storageInventory": "Инвентарь хранилища",
   "storageInventoryReady": "Готово: {count} объектов ({size} ГБ)",
   "storageInventoryProblems": "Ожидают сверки: {pending}; отсутствуют: {missing}; повреждены: {corrupt}",

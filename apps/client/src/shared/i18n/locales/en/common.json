@@ -441,6 +441,7 @@
   "storageArtwork": "Artwork",
   "storageAttempts": "Attempts: {count}",
   "storageRetryJob": "Retry job",
+  "storageClearHistory": "Clear history",
   "storageInventory": "Storage inventory",
   "storageInventoryReady": "Ready: {count} objects ({size} GB)",
   "storageInventoryProblems": "Pending: {pending}; missing: {missing}; corrupt: {corrupt}",
