@@ -21,6 +21,8 @@ use super::{Artist, Catalog, RecordingRow, Track, TrackPage, SELECT_PLACED_TRACK
 
 pub(super) const SELECT_RELEASE: &str = "
     SELECT r.id, r.group_id, r.title, r.release_date, r.date_precision, r.cover_ref, g.type,
+           (SELECT d.discovery_id FROM discovery_album_identities d WHERE d.release_id=r.id) AS discovery_id,
+           (SELECT d.artwork FROM discovery_album_identities d WHERE d.release_id=r.id) AS discovery_artwork,
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
@@ -102,6 +104,8 @@ pub(super) struct ReleaseRow {
     cover_ref: Option<String>,
     r#type: String,
     artists: String,
+    discovery_id: Option<String>,
+    discovery_artwork: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -117,6 +121,10 @@ pub(super) struct Release {
     date_precision: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     cover_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_artwork: Option<String>,
 }
 
 impl TryFrom<ReleaseRow> for Release {
@@ -132,6 +140,8 @@ impl TryFrom<ReleaseRow> for Release {
             release_date: row.release_date,
             date_precision: row.date_precision,
             cover_ref: row.cover_ref,
+            discovery_id: row.discovery_id,
+            discovery_artwork: row.discovery_artwork,
         })
     }
 }

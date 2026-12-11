@@ -379,6 +379,18 @@ impl Deezer {
         })
     }
 
+    pub async fn album_identity(&self, id: &str) -> Result<DiscoveryAlbum, MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let value = self.get(&format!("/album/{id}"), None, 0, 1).await?;
+        let result = album(&value, None).ok_or(MetadataError::InvalidResponse)?;
+        if result.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        Ok(result)
+    }
+
     async fn album_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
         let album_path = format!("/album/{id}");
         let tracks_path = format!("/album/{id}/tracks");

@@ -12,7 +12,7 @@ use axum::{
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::{artist_identity, release_import, Catalog};
+use super::{album_identity, artist_identity, release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
     metadata::{deezer::DiscoveryQuery, DiscoveryScope, MetadataError, MusicBrainz},
@@ -159,4 +159,40 @@ pub(super) async fn import_artist(
     let identity = artist_identity::import(&mut tx, artist).await?;
     tx.commit().await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response())
+}
+
+pub(super) async fn import_album(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthFailure::Validation);
+    }
+    local_peer(source)?;
+    {
+        let mut tx = catalog.database.begin().await?;
+        require_active(&mut *tx, &headers).await?;
+        let existing = album_identity::existing(&mut tx, &provider_id).await?;
+        tx.commit().await?;
+        if let Some(release) = existing {
+            return Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response());
+        }
+    }
+    charge(&catalog, source, &headers).await?;
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let album = provider
+        .album_identity(&provider_id)
+        .await
+        .map_err(failure)?;
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    let release = album_identity::import(&mut tx, album).await?;
+    tx.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
 }

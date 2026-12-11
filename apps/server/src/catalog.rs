@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::auth::{iso_time, local_peer, open_sealed, require_active, seal, AuthFailure};
 use crate::rate_limit::Limiter;
 
+mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
 mod embeddings;
@@ -166,6 +167,10 @@ pub(crate) fn router(
         )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
         .route("/v1/catalog/discovery", get(metadata_api::discover))
+        .route(
+            "/v1/catalog/discovery/albums/{provider_id}/import",
+            axum::routing::post(metadata_api::import_album),
+        )
         .route(
             "/v1/catalog/discovery/artists/{provider_id}/import",
             axum::routing::post(metadata_api::import_artist),

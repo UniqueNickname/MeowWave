@@ -397,6 +397,27 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/discovery/albums/{provider_id}/import":
+    "post":
+      "operationId": "importDiscoveryAlbum"
+      "summary": "Импорт проверенных метаданных альбома"
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "responses":
+        "200":
+          "description": "Канонический альбом и внешняя идентичность"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/Release"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/discovery/artists/{provider_id}/import":
     "post":
       "operationId": "importDiscoveryArtist"
@@ -3837,6 +3858,10 @@
           "type": "string"
           "enum": ["day","month","year","unknown"]
         "cover_ref":
+          "type": "string"
+        "discovery_id":
+          "type": "string"
+        "discovery_artwork":
           "type": "string"
       "required": ["id","group_id","title","artists","type","date_precision"]
     "SearchItem":
