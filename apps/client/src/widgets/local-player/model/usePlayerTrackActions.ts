@@ -81,6 +81,8 @@ export function usePlayerTrackActions(
         title: selected.track.title,
         artist: selected.track.artist.name,
         discovery_id: selected.track.id,
+        artist_id: selected.track.artist.id,
+        album_id: selected.track.album?.id ?? null,
         album: selected.track.album?.title ?? null,
         artwork_url: selected.track.album?.artwork ?? null,
         cover_data: artwork?.startsWith('data:image/') ? artwork : null,
@@ -104,5 +106,5 @@ export function usePlayerTrackActions(
     return id.value ? { recording_id: id.value, title: saved.value?.title ?? title } : undefined
   }
 
-  return { entry, source, recording, id, downloaded, downloading, likedPending, submitting, clear, select, submit, removal }
+  return { entry, source, recording, id, saved, downloaded, downloading, likedPending, submitting, clear, select, submit, removal }
 }

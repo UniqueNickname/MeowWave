@@ -52,6 +52,8 @@ pub(crate) struct DownloadItem {
     artwork_key: Option<String>,
     recovery_query: Option<String>,
     identity_keys: Vec<String>,
+    discovery_artist_id: Option<String>,
+    discovery_album_id: Option<String>,
 }
 
 #[tauri::command]

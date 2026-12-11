@@ -14,6 +14,8 @@ pub(crate) struct DisplayMetadata {
     pub(crate) title: String,
     pub(crate) artist: String,
     pub(crate) discovery_id: Option<String>,
+    pub(crate) artist_id: Option<String>,
+    pub(crate) album_id: Option<String>,
     pub(crate) album: Option<String>,
     pub(crate) artwork_url: Option<String>,
     #[serde(skip_serializing)]
@@ -29,9 +31,12 @@ impl DisplayMetadata {
         if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
             return None;
         }
-        self.discovery_id = self.discovery_id.filter(|id| {
+        let valid_id = |id: &String| {
             (1..=20).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_digit())
-        });
+        };
+        self.discovery_id = self.discovery_id.filter(valid_id);
+        self.artist_id = self.artist_id.filter(valid_id);
+        self.album_id = self.album_id.filter(valid_id);
         self.album = self.album.filter(|album| valid_text(album, 300));
         self.artwork_url = self
             .artwork_url
@@ -140,6 +145,49 @@ pub(crate) async fn recover_search(
         ) else {
             continue;
         };
+        let Some(metadata) = (DisplayMetadata {
+            title: title.to_owned(),
+            artist: artist.to_owned(),
+            discovery_id: Some(id.to_owned()),
+            artist_id: track["artist"]["id"].as_str().map(str::to_owned),
+            album_id: track["album"]["id"].as_str().map(str::to_owned),
+            album: track["album"]["title"].as_str().map(str::to_owned),
+            artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
+            cover_data: None,
+        })
+        .validated() else {
+            continue;
+        };
+        // A persisted discovery ID is a stronger identity than a temporary
+        // source hint, which can expire or be evicted between app launches.
+        sqlx::query(
+            "UPDATE provider_observations SET display_metadata=json_patch(display_metadata,
+             json_patch(json_object('artist',?), CASE WHEN ? IS NULL THEN '{}'
+                 ELSE json_object('artist_id',?) END))
+             WHERE device_id=? AND json_extract(display_metadata,'$.discovery_id')=?",
+        )
+        .bind(&metadata.artist)
+        .bind(&metadata.artist_id)
+        .bind(&metadata.artist_id)
+        .bind(scope.device.to_string())
+        .bind(id)
+        .execute(&mut db)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        if let (Some(album_id), Some(album)) = (&metadata.album_id, &metadata.album) {
+            sqlx::query(
+                "UPDATE provider_observations SET display_metadata=json_patch(display_metadata,
+                 json_object('album_id',?,'album',?))
+                 WHERE device_id=? AND json_extract(display_metadata,'$.discovery_id')=?",
+            )
+            .bind(album_id)
+            .bind(album)
+            .bind(scope.device.to_string())
+            .bind(id)
+            .execute(&mut db)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        }
         let Ok(key) = serde_json::to_string(&(id, artist, title, duration)) else {
             continue;
         };
@@ -159,14 +207,7 @@ pub(crate) async fn recover_search(
             scope.device,
             source.provider,
             &source.external_id,
-            DisplayMetadata {
-                title: title.to_owned(),
-                artist: artist.to_owned(),
-                discovery_id: Some(id.to_owned()),
-                album: track["album"]["title"].as_str().map(str::to_owned),
-                artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
-                cover_data: None,
-            },
+            metadata,
         )
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
@@ -314,6 +355,8 @@ mod tests {
                 title: "Song".into(),
                 artist: "Artist".into(),
                 discovery_id: Some("789".into()),
+                artist_id: Some("12".into()),
+                album_id: Some("34".into()),
                 album: Some("Album".into()),
                 artwork_url: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
                 cover_data: Some("data:image/jpeg;base64,/9j/".into()),
@@ -344,6 +387,8 @@ mod tests {
                 title: "Song".into(),
                 artist: "Artist".into(),
                 discovery_id: None,
+                artist_id: None,
+                album_id: None,
                 album: None,
                 artwork_url: None,
                 cover_data: None,
@@ -354,6 +399,8 @@ mod tests {
         let recovered = read(&mut db, device, &recording).await.unwrap().unwrap();
         assert_eq!(recovered.album.as_deref(), Some("Album"));
         assert_eq!(recovered.discovery_id.as_deref(), Some("789"));
+        assert_eq!(recovered.artist_id.as_deref(), Some("12"));
+        assert_eq!(recovered.album_id.as_deref(), Some("34"));
         assert!(read(&mut db, Uuid::new_v4(), &recording)
             .await
             .unwrap()

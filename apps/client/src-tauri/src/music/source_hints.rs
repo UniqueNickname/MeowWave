@@ -157,6 +157,8 @@ pub(crate) async fn remember_discovery_source(
             title: candidate.title,
             artist: candidate.artist,
             discovery_id: Some(candidate.id),
+            artist_id: None,
+            album_id: None,
             album,
             artwork_url,
             cover_data: None,

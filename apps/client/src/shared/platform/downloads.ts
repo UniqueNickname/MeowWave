@@ -20,6 +20,8 @@ export interface DownloadItem {
   artwork_key?: string | null
   recovery_query?: string | null
   identity_keys?: string[]
+  discovery_artist_id?: string | null
+  discovery_album_id?: string | null
 }
 
 export function startDownload(recordingId: string): Promise<void> {
