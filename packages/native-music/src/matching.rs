@@ -44,14 +44,25 @@ fn equivalent(left: &str, right: &str) -> bool {
 // Permit a longer, explicitly separated credit only on the candidate side.
 // Do not match a guest alone or a different main artist.
 fn primary_credit(value: &str) -> Option<&str> {
-    let lower = value.to_lowercase();
-    let separators = [",", ";", " & ", " feat. ", " feat ", " ft. ", " featuring ", " × ", " x "];
-    let index = separators.iter().filter_map(|separator| lower.find(separator)).min()?;
-    // Unicode case conversion can change byte lengths. Use a character index
-    // to map the split back to the original string.
-    let prefix_chars = lower.get(..index)?.chars().count();
-    let end = value.char_indices().nth(prefix_chars)?.0;
-    let (main, rest) = value.split_at(end);
+    // The separators contain only ASCII letters and punctuation. ASCII case
+    // folding preserves byte offsets even when an artist name is non-ASCII.
+    let lower = value.to_ascii_lowercase();
+    let separators = [
+        ",",
+        ";",
+        " & ",
+        " feat. ",
+        " feat ",
+        " ft. ",
+        " featuring ",
+        " × ",
+        " x ",
+    ];
+    let index = separators
+        .iter()
+        .filter_map(|separator| lower.find(separator))
+        .min()?;
+    let (main, rest) = value.split_at(index);
     if main.trim().is_empty() || normalize(rest, false).is_empty() {
         return None;
     }
@@ -84,9 +95,23 @@ fn without_guest_credit(title: &str) -> Option<&str> {
         || guests.iter().any(|word| {
             matches!(
                 *word,
-                "live" | "cover" | "remix" | "edit" | "acoustic" | "instrumental"
-                    | "karaoke" | "slowed" | "sped" | "demo" | "reverb" | "remaster"
-                    | "clean" | "censored" | "nightcore" | "extended" | "version"
+                "live"
+                    | "cover"
+                    | "remix"
+                    | "edit"
+                    | "acoustic"
+                    | "instrumental"
+                    | "karaoke"
+                    | "slowed"
+                    | "sped"
+                    | "demo"
+                    | "reverb"
+                    | "remaster"
+                    | "clean"
+                    | "censored"
+                    | "nightcore"
+                    | "extended"
+                    | "version"
             )
         })
     {
@@ -214,8 +239,9 @@ pub fn matches_track(
     matches!(
         candidate.provider,
         MusicProvider::Youtube | MusicProvider::Soundcloud
-    ) && split_credit(candidate_title)
-        .is_some_and(|(credit, name)| artist_matches(artist, credit) && title_matches(target_title, name))
+    ) && split_credit(candidate_title).is_some_and(|(credit, name)| {
+        artist_matches(artist, credit) && title_matches(target_title, name)
+    })
 }
 
 #[cfg(test)]
@@ -264,7 +290,11 @@ mod tests {
         for track in [
             video("Demon Mode", "Stileto, AViVA", 130_000),
             video("Demon Mode", "Stileto & AViVA", 131_000),
-            video("Stileto & AViVA - Demon Mode (Official Audio)", "CloudKid", 131_000),
+            video(
+                "Stileto & AViVA - Demon Mode (Official Audio)",
+                "CloudKid",
+                131_000,
+            ),
             video("Demon Mode (feat. AViVA)", "Stileto", 130_000),
         ] {
             assert!(matches_track("Stileto", "Demon Mode", 130_000, &track));

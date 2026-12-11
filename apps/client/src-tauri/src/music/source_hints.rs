@@ -138,7 +138,13 @@ pub(crate) fn match_discovery_candidates(
         } else {
             // Metadata only; do not log source URLs, headers or credentials.
             let title: String = track.title.chars().take(100).collect();
-            let artist: String = track.channel.as_deref().unwrap_or("").chars().take(100).collect();
+            let artist: String = track
+                .channel
+                .as_deref()
+                .unwrap_or("")
+                .chars()
+                .take(100)
+                .collect();
             eprintln!(
                 "meowwave: candidate rejected {:?}: title={title:?}, artist={artist:?}, duration_ms={:?}, expected_ms={}",
                 track.provider, track.duration_ms, candidate.duration_ms
