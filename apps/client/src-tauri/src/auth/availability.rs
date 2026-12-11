@@ -34,6 +34,8 @@ pub(super) struct DownloadPlacement {
     pub(super) release_date: Option<String>,
     pub(super) disc: Option<u32>,
     pub(super) track: Option<u32>,
+    pub(super) artwork_url: Option<String>,
+    pub(super) artist_artwork_url: Option<String>,
 }
 
 #[cfg(windows)]

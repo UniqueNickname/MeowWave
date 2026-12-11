@@ -415,6 +415,8 @@ impl LocalAudioProfile<'_> {
                         release_date: metadata.year.map(|year| format!("{year:04}")),
                         disc: metadata.disc.filter(|n| (1..=99999).contains(n)),
                         track: metadata.track.filter(|n| (1..=99999).contains(n)),
+                        artwork_url: metadata.artwork_url.clone(),
+                        artist_artwork_url: metadata.artist_artwork_url.clone(),
                     }),
                 }),
             },

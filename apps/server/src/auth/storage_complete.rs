@@ -92,6 +92,8 @@ struct Placement {
     release_date: Option<String>,
     disc: Option<i64>,
     track: Option<i64>,
+    artwork_url: Option<String>,
+    artist_artwork_url: Option<String>,
 }
 
 async fn placement(
@@ -114,8 +116,7 @@ async fn placement(
            WHERE o.placement IS NOT NULL
            ORDER BY (json_extract(o.placement,'$.artist') IS NULL),
                     (json_extract(o.placement,'$.album') IS NULL), o.observed_at DESC, s.id LIMIT 1
-         )
-         SELECT coalesce(
+         ), resolved AS (SELECT coalesce(
            (SELECT a.name FROM chosen x JOIN release_credits c ON c.release_id=x.id
               JOIN artists a ON a.id=c.artist_id ORDER BY c.position LIMIT 1),
            (SELECT a.name FROM recording_credits c JOIN artists a ON a.id=c.artist_id
@@ -131,7 +132,14 @@ async fn placement(
          coalesce((SELECT disc FROM chosen),
                   (SELECT json_extract(placement,'$.disc') FROM observed)) AS disc,
          coalesce((SELECT position FROM chosen),
-                  (SELECT json_extract(placement,'$.track') FROM observed)) AS track",
+                  (SELECT json_extract(placement,'$.track') FROM observed)) AS track)
+         SELECT resolved.*,
+           (SELECT json_extract(placement,'$.artwork_url') FROM observed
+             WHERE json_extract(placement,'$.album') = resolved.album
+               AND json_extract(placement,'$.artist') = resolved.artist) AS artwork_url,
+           (SELECT json_extract(placement,'$.artist_artwork_url') FROM observed
+             WHERE json_extract(placement,'$.artist') = resolved.artist) AS artist_artwork_url
+         FROM resolved",
     )
     .bind(&target.recording_id)
     .bind(&target.release_id)

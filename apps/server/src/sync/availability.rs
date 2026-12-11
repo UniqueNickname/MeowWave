@@ -27,6 +27,24 @@ struct DownloadPlacement {
     release_date: Option<String>,
     disc: Option<i64>,
     track: Option<i64>,
+    artwork_url: Option<String>,
+    artist_artwork_url: Option<String>,
+}
+
+fn valid_artwork_url(raw: &str) -> bool {
+    if raw.len() > 1024 {
+        return false;
+    }
+    reqwest::Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("cdn-images.dzcdn.net")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.path().starts_with("/images/")
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
 }
 
 impl DownloadPlacement {
@@ -44,6 +62,9 @@ impl DownloadPlacement {
             && [self.disc, self.track]
                 .into_iter()
                 .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
+            && [&self.artwork_url, &self.artist_artwork_url]
+                .into_iter()
+                .all(|value| value.as_deref().is_none_or(valid_artwork_url))
     }
 }
 

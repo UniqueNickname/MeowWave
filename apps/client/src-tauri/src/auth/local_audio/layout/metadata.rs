@@ -25,6 +25,8 @@ pub(crate) struct Metadata {
     pub(in crate::auth::local_audio) year: Option<u32>,
     pub(in crate::auth::local_audio) disc: Option<u32>,
     pub(in crate::auth::local_audio) track: Option<u32>,
+    pub(in crate::auth::local_audio) artwork_url: Option<String>,
+    pub(in crate::auth::local_audio) artist_artwork_url: Option<String>,
     pub(in crate::auth::local_audio) cover: Option<Vec<u8>>,
 }
 
@@ -149,6 +151,12 @@ impl Metadata {
             )
             .await
             {
+                if metadata.artist.eq_ignore_ascii_case(&hint.artist) || release.is_none() {
+                    metadata.artist_artwork_url = hint.artist_artwork_url;
+                }
+                if release.is_none() || hint.album.as_deref() == Some(metadata.album.as_str()) {
+                    metadata.artwork_url = hint.artwork_url;
+                }
                 if release.is_none() {
                     if let Some(album) = hint.album {
                         metadata.album = album;

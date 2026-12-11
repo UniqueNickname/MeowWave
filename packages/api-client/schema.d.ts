@@ -2948,6 +2948,8 @@ export interface components {
             release_date: string | null;
             disc: number | null;
             track: number | null;
+            artwork_url?: string | null;
+            artist_artwork_url?: string | null;
         };
         StorageJobDescription: {
             placement: components["schemas"]["StorageJobPlacement"];
