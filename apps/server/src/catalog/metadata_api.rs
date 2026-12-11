@@ -150,7 +150,10 @@ pub(super) async fn import_artist(
         }
     }
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let artist = provider.artist_identity(&provider_id).await.map_err(failure)?;
+    let artist = provider
+        .artist_identity(&provider_id)
+        .await
+        .map_err(failure)?;
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     let identity = artist_identity::import(&mut tx, artist).await?;
