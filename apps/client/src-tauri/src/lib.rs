@@ -116,6 +116,8 @@ pub fn run() {
             auth::catalog::followed_artists::followed_artists,
             auth::catalog::followed_artists::followed_artist_state,
             auth::catalog::followed_artists::set_followed_artist,
+            auth::catalog::discovery_albums::discovery_album_state,
+            auth::catalog::discovery_albums::set_discovery_album,
             auth::catalog::saved_albums::saved_album_state,
             auth::catalog::saved_albums::set_saved_album,
             auth::catalog::artwork::catalog_artwork,

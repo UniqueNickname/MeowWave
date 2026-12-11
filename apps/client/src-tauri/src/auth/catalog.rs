@@ -12,6 +12,7 @@ use super::{
 };
 
 pub(crate) mod artwork;
+pub(crate) mod discovery_albums;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
 pub(crate) mod followed_artists;
@@ -110,6 +111,10 @@ pub(crate) struct Release {
     kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     release_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_artwork: Option<String>,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow)]

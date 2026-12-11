@@ -27,6 +27,8 @@
     "allow-followed-artists",
     "allow-followed-artist-state",
     "allow-set-followed-artist",
+    "allow-discovery-album-state",
+    "allow-set-discovery-album",
     "allow-saved-album-state",
     "allow-set-saved-album",
     "allow-catalog-artwork",

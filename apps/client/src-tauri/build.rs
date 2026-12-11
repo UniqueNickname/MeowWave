@@ -24,6 +24,8 @@ fn main() {
             "followed_artists",
             "followed_artist_state",
             "set_followed_artist",
+            "discovery_album_state",
+            "set_discovery_album",
             "saved_album_state",
             "set_saved_album",
             "catalog_artwork",
