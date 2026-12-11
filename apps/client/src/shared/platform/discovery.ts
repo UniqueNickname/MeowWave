@@ -13,7 +13,13 @@ export function discoverCatalog(request: DiscoveryRequest): Promise<DiscoveryRes
 }
 
 function candidateKey(track: DiscoveryTrack) {
-  return { id: track.id, artist: track.artist.name, title: track.title, duration_ms: track.duration_ms }
+  return {
+    id: track.id,
+    artist: track.artist.name,
+    title: track.title,
+    duration_ms: track.duration_ms,
+    ...(track.album?.title ? { album: track.album.title } : {}),
+  }
 }
 
 export function matchDiscoveryCandidates(track: DiscoveryTrack, tracks: ExternalTrack[]): Promise<ExternalTrack[]> {

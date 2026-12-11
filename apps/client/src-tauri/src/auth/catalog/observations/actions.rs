@@ -33,6 +33,9 @@ pub(crate) async fn request_external_action(
         duration_ms,
     )
     .await?;
+    let discovery_id = metadata
+        .as_ref()
+        .and_then(|value| value.discovery_id.clone());
     if let Some(metadata) = metadata {
         super::super::display_metadata::save(
             &mut tx,
@@ -70,9 +73,38 @@ pub(crate) async fn request_external_action(
             .execute(&mut *tx)
             .await
             .map_err(storage_error)?;
+            if let Some(discovery_id) = discovery_id {
+                retire_failed_sources(&mut tx, scope.device, &discovery_id, provider, &external_id)
+                    .await?;
+            }
         }
     }
     tx.commit().await.map_err(storage_error)
+}
+
+async fn retire_failed_sources(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    discovery_id: &str,
+    provider: MusicProvider,
+    external_id: &str,
+) -> Result<(), AuthError> {
+    sqlx::query(
+        "UPDATE provider_observations SET download_requested=0
+         WHERE device_id=? AND download_requested=1 AND recording_id IS NOT NULL
+           AND json_extract(display_metadata,'$.discovery_id')=?
+           AND (provider<>? OR external_key<>?)
+           AND download_error IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE',
+               'EXTERNAL_AUDIO_UNAVAILABLE','DOWNLOAD_IDENTITY_MISMATCH','AUDIO_FORMAT_UNSUPPORTED')",
+    )
+    .bind(device.to_string())
+    .bind(discovery_id)
+    .bind(provider.as_str())
+    .bind(external_id)
+    .execute(db)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
 }
 
 pub(super) async fn reconcile_likes(
@@ -124,4 +156,66 @@ pub(super) async fn reconcile_likes(
         .map_err(storage_error)?;
     }
     tx.commit().await.map_err(storage_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn replacing_a_failed_download_keeps_other_tracks_and_active_requests() {
+        let root = tempfile::tempdir().unwrap();
+        let mut db = open_database(&root.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4().to_string();
+        for (key, discovery_id, error) in [
+            ("101", "123", Some("EXTERNAL_AUDIO_UNAVAILABLE")),
+            ("102", "123", None),
+            ("103", "123", Some("DOWNLOAD_BUSY")),
+            ("104", "456", Some("EXTERNAL_AUDIO_UNAVAILABLE")),
+        ] {
+            insert(
+                &mut db,
+                device,
+                MusicProvider::Hitmoz,
+                key,
+                "Song",
+                Some(180_000),
+            )
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE provider_observations SET recording_id=?, download_requested=1,
+                    download_error=?, display_metadata=json_object('discovery_id', ?)
+                 WHERE external_key=?",
+            )
+            .bind(&recording)
+            .bind(error)
+            .bind(discovery_id)
+            .bind(key)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        }
+        retire_failed_sources(&mut db, device, "123", MusicProvider::Hitmoz, "102")
+            .await
+            .unwrap();
+        let rows: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT external_key,download_requested FROM provider_observations ORDER BY external_key",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("101".into(), false),
+                ("102".into(), true),
+                ("103".into(), true),
+                ("104".into(), true)
+            ]
+        );
+    }
 }

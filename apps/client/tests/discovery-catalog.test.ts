@@ -101,6 +101,45 @@ describe('metadata-first discovery', () => {
     }))
   })
 
+  it('queues known tracks from a partial album and uses a different source after a transfer fails', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const bad = { provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }
+    const good = { ...bad, provider: 'hitmos_fm', external_id: '102' }
+    let queued = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        return (args as { request: { scope: string } }).request.scope === 'release'
+          ? { ...catalog, partial: true }
+          : catalog
+      }
+      if (command === 'search_music') {
+        const { provider } = args as { provider: string }
+        return provider === 'hitmoz' ? [bad] : provider === 'hitmos_fm' ? [good] : []
+      }
+      if (command === 'check_music_source') return true
+      if (command === 'discovery_source_hint' && queued) return bad
+      if (command === 'request_external_action') {
+        queued = true
+        return null
+      }
+      if (command === 'download_queue') return queued ? [{
+        operation_id: 'failed-operation', recording_id: 'failed-recording', title: track.title,
+        phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', source_key: 'external:hitmoz:101', discovery_id: track.id,
+      }] : []
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
+    const button = () => mount.querySelector<HTMLButtonElement>(`#catalog-discovery [aria-label="Download ${album.title}"]`)
+    await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+    button()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action',
+      expect.objectContaining({ externalId: '101', action: 'download' })))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action',
+      expect.objectContaining({ externalId: '102', action: 'download' })), { timeout: 3500 })
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'request_external_action')).toHaveLength(2)
+  })
+
   it('switches the open search row from queued to downloaded and confirms removal', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let completed = false
