@@ -47,7 +47,11 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     .await
     .unwrap();
     let path = "/v1/storage/jobs/claim";
-    let mut input = json!({"generation": 1, "policy_revision": 1, "kind": "resolve"});
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 0, revision = 3")
+        .execute(&database)
+        .await
+        .unwrap();
+    let mut input = json!({"generation": 1, "policy_revision": 3, "kind": "resolve"});
     let (status, body) = call_key(
         &router,
         Method::POST,
@@ -60,7 +64,7 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     assert_eq!(status, StatusCode::OK);
     assert!(body["job"].is_null());
 
-    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1, revision = 2")
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1, revision = 4")
         .execute(&database)
         .await
         .unwrap();
@@ -74,7 +78,7 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    input["policy_revision"] = json!(2);
+    input["policy_revision"] = json!(4);
     let (status, first) = call_key(
         &router,
         Method::POST,
@@ -97,7 +101,7 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     )
     .await;
     assert!(second["job"].is_null());
-    let mut lease = json!({"job_id": id, "generation": 1, "policy_revision": 2, "fence": 1});
+    let mut lease = json!({"job_id": id, "generation": 1, "policy_revision": 4, "fence": 1});
     let (status, _) = call_key(
         &router,
         Method::POST,

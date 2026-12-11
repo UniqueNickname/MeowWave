@@ -131,7 +131,9 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
     sqlx::raw_sql(
         "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
          VALUES ('track', 'Track', 'track', 'studio', 0, 1),
-                ('healthy', 'Healthy', 'healthy', 'studio', 0, 1);
+                ('healthy', 'Healthy', 'healthy', 'studio', 0, 1),
+                ('offline', 'Offline', 'offline', 'studio', 0, 1);
+         INSERT INTO storage_recording_intents VALUES ('offline', 0);
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
          SELECT user_id, id, 'track', 'available', 1, 0 FROM devices LIMIT 1;
          INSERT INTO device_availability (user_id, device_id, recording_id, state, version, checked_at)
@@ -181,12 +183,12 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
     });
     let beat = "/v1/storage/heartbeat";
     for enabled in [false, true, true] {
-        if enabled {
-            sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 1, revision = 2")
-                .execute(&database)
-                .await
-                .unwrap();
-        }
+        sqlx::query("UPDATE storage_policy SET auto_fill_enabled = ?, revision = ?")
+            .bind(enabled)
+            .bind(if enabled { 4 } else { 3 })
+            .execute(&database)
+            .await
+            .unwrap();
         let (status, _) = call_key(
             &router,
             Method::POST,
@@ -198,12 +200,14 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
         .await;
         assert_eq!(status, StatusCode::OK);
         let queued: Vec<String> =
-            sqlx::query_scalar("SELECT recording_id FROM storage_jobs WHERE status = 'queued'")
+            sqlx::query_scalar(
+                "SELECT recording_id FROM storage_jobs WHERE status = 'queued' ORDER BY recording_id",
+            )
                 .fetch_all(&database)
                 .await
                 .unwrap();
         if enabled {
-            assert_eq!(queued, ["track"]);
+            assert_eq!(queued, ["offline", "track"]);
         } else {
             assert!(queued.is_empty());
         }

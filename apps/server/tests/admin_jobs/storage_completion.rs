@@ -66,12 +66,12 @@ async fn completion_replay_and_inventory_repair_are_fenced() {
         "/v1/storage/jobs/claim",
         Some(credential),
         None,
-        Some(&json!({"generation": 1, "policy_revision": 1, "kind": "resolve"})),
+        Some(&json!({"generation": 1, "policy_revision": 2, "kind": "resolve"})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let lease = json!({
-        "generation": 1, "policy_revision": 1,
+        "generation": 1, "policy_revision": 2,
         "job_id": claim["job"]["id"], "fence": claim["job"]["fence"]
     });
     let (status, description) = call_key(
@@ -263,12 +263,12 @@ async fn artwork_publication_requires_its_own_ticket_and_permission() {
         "/v1/storage/jobs/claim",
         Some(credential),
         None,
-        Some(&json!({"generation": 1, "policy_revision": 1, "kind": "artwork"})),
+        Some(&json!({"generation": 1, "policy_revision": 2, "kind": "artwork"})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let payload = json!({
-        "lease": {"generation": 1, "policy_revision": 1,
+        "lease": {"generation": 1, "policy_revision": 2,
                   "job_id": claim["job"]["id"], "fence": claim["job"]["fence"]},
         "digest": digest, "size_bytes": 3, "provenance": "synthetic fixture",
         "media": {"kind": "artwork", "mime_type": "image/png", "width": 1, "height": 1}

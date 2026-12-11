@@ -3,12 +3,13 @@ use sqlx::{Sqlite, Transaction};
 
 use super::login::AuthFailure;
 
-/// Manual batches cover every intent; reconnect catch-up covers locally available
-/// recordings. A temporarily offline, enabled node still owns its known copies.
+/// Automatic and manual planning cover every durable collection intent.
+/// A temporarily offline, enabled node still owns its known copies.
 pub(super) async fn enqueue_missing(
     tx: &mut Transaction<'_, Sqlite>,
     now: i64,
     batch: Option<&str>,
+    retry_terminal: bool,
 ) -> Result<(), AuthFailure> {
     sqlx::query(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at, batch_id, priority)
@@ -19,9 +20,17 @@ pub(super) async fn enqueue_missing(
                 ) THEN 10 ELSE 0 END
          FROM storage_recording_intents i JOIN recordings r ON r.id = i.recording_id
          WHERE r.merged_to IS NULL
-           AND (?2 IS NOT NULL OR EXISTS (
-             SELECT 1 FROM device_availability d WHERE d.recording_id = i.recording_id
-             AND d.state = 'available'
+           AND (?3 OR coalesce((
+             SELECT j.status FROM storage_jobs j WHERE j.recording_id = i.recording_id
+             AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+           ), '') NOT IN ('failed', 'cancelled'))
+           AND (?2 IS NOT NULL OR NOT EXISTS (
+             SELECT 1 FROM storage_deletions d JOIN audio_assets a ON a.sha256 = d.object_key
+             WHERE a.recording_id = i.recording_id AND (d.completed_at IS NULL
+               OR d.requested_at >= coalesce((
+                 SELECT max(j.created_at) FROM storage_jobs j WHERE j.recording_id = i.recording_id
+                 AND j.kind IN ('resolve', 'audio')
+               ), 0))
            ))
            AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
@@ -38,16 +47,24 @@ pub(super) async fn enqueue_missing(
     )
     .bind(now)
     .bind(batch)
+    .bind(retry_terminal)
     .execute(&mut **tx)
     .await?;
     sqlx::query(
         "INSERT INTO storage_jobs (id, release_id, kind, created_at, batch_id)
          SELECT lower(hex(randomblob(16))), i.release_id, 'artwork', ?1, ?2
          FROM storage_release_intents i
-         WHERE (?2 IS NOT NULL OR EXISTS (
-             SELECT 1 FROM release_tracks t JOIN device_availability d
-             ON d.recording_id = t.recording_id WHERE t.release_id = i.release_id
-             AND d.state = 'available'
+         WHERE (?3 OR coalesce((
+             SELECT j.status FROM storage_jobs j WHERE j.release_id = i.release_id
+             AND j.kind = 'artwork' ORDER BY j.created_at DESC, j.id DESC LIMIT 1
+         ), '') NOT IN ('failed', 'cancelled'))
+         AND (?2 IS NOT NULL OR NOT EXISTS (
+             SELECT 1 FROM storage_deletions d JOIN artwork_assets a ON a.sha256 = d.object_key
+             WHERE a.release_id = i.release_id AND (d.completed_at IS NULL
+               OR d.requested_at >= coalesce((
+                 SELECT max(j.created_at) FROM storage_jobs j WHERE j.release_id = i.release_id
+                 AND j.kind = 'artwork'
+               ), 0))
          ))
          AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.release_id = i.release_id
@@ -64,6 +81,7 @@ pub(super) async fn enqueue_missing(
     )
     .bind(now)
     .bind(batch)
+    .bind(retry_terminal)
     .execute(&mut **tx)
     .await?;
     Ok(())

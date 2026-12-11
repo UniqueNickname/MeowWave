@@ -24,7 +24,7 @@ async fn upgrades_storage_registry_without_losing_catalog() {
             .fetch_one(&database)
             .await
             .unwrap();
-    assert_eq!(policy, (false, 1));
+    assert_eq!(policy, (true, 2));
 
     sqlx::query(
         "INSERT INTO storage_jobs (id, recording_id, kind, created_at)

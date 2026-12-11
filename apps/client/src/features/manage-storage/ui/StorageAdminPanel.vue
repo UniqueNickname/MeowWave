@@ -4,7 +4,7 @@ import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePo
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  cancelStorageBatch, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview,
+  clearStorageHistory, createStoragePairing, deleteStorageObject, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
@@ -286,22 +286,9 @@ onUnmounted(() => {
         <div :class="$style.counts">
           <span v-for="item in counts" :key="item.label">{{ t(item.label) }}: {{ item.count }}</span>
         </div>
-        <UiButton :disabled="busy" @click="action(createStorageBatch)">
-          {{ t('storageScheduleMissing') }}
-        </UiButton>
         <p :class="$style.muted">
           {{ t('storageQueueHelp') }}
         </p>
-        <ul :class="$style.items">
-          <li v-for="batch in overview.queue.batches" :key="batch.id">
-            <strong>{{ t('storageBatch') }} · {{ dateFormat.format(batch.created_at) }}</strong>
-            <span>{{ t('storageBatchJobs', { count: batch.active_jobs }) }}</span>
-            <span v-if="batch.cancelled_at">{{ t('storageCancelled') }}</span>
-            <UiButton v-else-if="batch.active_jobs > 0" variant="ghost" :disabled="busy" @click="action(() => cancelStorageBatch(batch.id))">
-              {{ t('storageCancelBatch') }}
-            </UiButton>
-          </li>
-        </ul>
         <div :class="$style['history-header']">
           <p :class="$style.muted">
             {{ t('storageRecentJobs') }}

@@ -432,7 +432,7 @@
   "storageCompleted": "Completed",
   "storageCancelled": "Cancelled",
   "storageScheduleMissing": "Schedule missing objects",
-  "storageQueueHelp": "Manual scheduling works while nodes are offline and does not enable automatic fill. Jobs wait for a compatible worker.",
+  "storageQueueHelp": "Missing tracks and artwork are queued automatically when Storage connects. Disabling automatic fill pauses downloads.",
   "storageBatch": "Manual batch",
   "storageBatchJobs": "Active jobs: {count}",
   "storageCancelBatch": "Cancel manual batch",

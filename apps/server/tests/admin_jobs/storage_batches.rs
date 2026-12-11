@@ -5,6 +5,10 @@ async fn manual_batch_deduplicates_and_can_be_cancelled_without_changing_auto_fi
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let owner = owner_token(&router).await;
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 0")
+        .execute(&database)
+        .await
+        .unwrap();
     sqlx::raw_sql(
         "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
          VALUES ('track', 'Track', 'track', 'studio', 0, 1);
