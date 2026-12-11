@@ -69,7 +69,7 @@ impl Inventory {
                 if !linked {
                     continue;
                 }
-                let path = storage.object_path(kind, &item.object_key)?;
+                let path = storage.object_path(kind, &item.object_key).await?;
                 let observed = Storage::inspect_object(
                     &path,
                     &item.object_key,

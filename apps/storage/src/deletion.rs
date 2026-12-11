@@ -74,7 +74,7 @@ impl Deletion {
 
 impl Storage {
     async fn delete_managed(&self, kind: &str, digest: &str, size: i64) -> Result<()> {
-        let path = self.object_path(kind, digest)?;
+        let path = self.object_path(kind, digest).await?;
         let stored: Option<i64> = sqlx::query_scalar(
             "SELECT size_bytes FROM staged_objects WHERE kind = ? AND digest = ?",
         )
@@ -112,7 +112,7 @@ mod tests {
         let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         let mut storage = Storage::open(root.path(), 100, 0).await.unwrap();
         storage.stage(Kind::Audio, &source, digest).await.unwrap();
-        let path = storage.object_path("audio", digest).unwrap();
+        let path = storage.object_path("audio", digest).await.unwrap();
         assert!(storage.delete_managed("audio", digest, 4).await.is_err());
         assert!(path.exists());
         storage.delete_managed("audio", digest, 3).await.unwrap();

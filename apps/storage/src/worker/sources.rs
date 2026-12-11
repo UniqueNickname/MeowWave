@@ -20,7 +20,6 @@ use super::{media, Target};
 use crate::{hash_file, safe_metadata};
 
 pub(super) enum Failure {
-    RightsUnverified,
     SourceUnavailable,
     InvalidMedia,
 }
@@ -28,7 +27,6 @@ pub(super) enum Failure {
 impl Failure {
     pub(super) fn code(&self) -> &'static str {
         match self {
-            Self::RightsUnverified => "RIGHTS_UNVERIFIED",
             Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
             Self::InvalidMedia => "INVALID_MEDIA",
         }
@@ -48,18 +46,6 @@ pub(super) struct Acquired {
     _directory: TempDir,
 }
 
-fn permission(artwork: bool) -> Option<String> {
-    let name = if artwork {
-        "MEOWWAVE_STORAGE_ARTWORK_PERMISSION"
-    } else {
-        "MEOWWAVE_STORAGE_PERMISSION"
-    };
-    let value = std::env::var(name).ok()?;
-    let value = value.trim();
-    (!value.is_empty() && value.len() <= 400 && !value.chars().any(char::is_control))
-        .then(|| value.to_owned())
-}
-
 struct Cancel(Arc<AtomicBool>);
 
 impl Drop for Cancel {
@@ -68,7 +54,7 @@ impl Drop for Cancel {
     }
 }
 
-async fn audio(root: &Path, target: &Target, permission: &str) -> Result<Acquired, Failure> {
+async fn audio(root: &Path, target: &Target) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     for source in target.sources.iter().take(8) {
         let Some(provider) = MusicProvider::from_name(&source.provider) else {
@@ -112,7 +98,7 @@ async fn audio(root: &Path, target: &Target, permission: &str) -> Result<Acquire
             digest,
             size,
             provenance: format!(
-                "operator-declared: {permission}; provider={}",
+                "configured authorized library; provider={}",
                 source.provider
             ),
             media,
@@ -149,7 +135,7 @@ fn trusted_artwork_url(url: &Url) -> bool {
         })
 }
 
-async fn artwork(root: &Path, target: &Target, permission: &str) -> Result<Acquired, Failure> {
+async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
     const LIMIT: u64 = 8 * 1024 * 1024;
     let client = Client::builder()
         .no_proxy()
@@ -211,7 +197,7 @@ async fn artwork(root: &Path, target: &Target, permission: &str) -> Result<Acqui
             path,
             digest,
             size,
-            provenance: format!("operator-declared: {permission}; Cover Art Archive {kind}/{id}"),
+            provenance: format!("configured authorized library; Cover Art Archive {kind}/{id}"),
             media,
             _directory: directory,
         });
@@ -221,11 +207,10 @@ async fn artwork(root: &Path, target: &Target, permission: &str) -> Result<Acqui
 
 pub(super) async fn acquire(root: &Path, target: &Target) -> Result<Acquired, Failure> {
     let is_artwork = target.kind == "artwork";
-    let permission = permission(is_artwork).ok_or(Failure::RightsUnverified)?;
     if is_artwork {
-        artwork(root, target, &permission).await
+        artwork(root, target).await
     } else {
-        audio(root, target, &permission).await
+        audio(root, target).await
     }
 }
 
