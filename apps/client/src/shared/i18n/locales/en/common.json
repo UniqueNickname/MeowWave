@@ -441,6 +441,8 @@
   "storageArtwork": "Artwork",
   "storageAttempts": "Attempts: {count}",
   "storageRetryJob": "Retry job",
+  "storageAudioPermissionHelp": "Audio acquisition is blocked. On the Storage host, check MEOWWAVE_STORAGE_PERMISSION for a documented permission basis covering the authorized library. Restart Storage and retry the job.",
+  "storageArtworkPermissionHelp": "Artwork acquisition is blocked. On the Storage host, check MEOWWAVE_STORAGE_ARTWORK_PERMISSION for a documented permission basis covering the artwork. Restart Storage and retry the job.",
   "storageInventory": "Storage inventory",
   "storageInventoryReady": "Ready: {count} objects ({size} GB)",
   "storageInventoryProblems": "Pending: {pending}; missing: {missing}; corrupt: {corrupt}",

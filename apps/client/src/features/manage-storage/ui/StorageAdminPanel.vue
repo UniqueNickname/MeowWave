@@ -306,6 +306,9 @@ onUnmounted(() => {
             <span>{{ job.recording_id || job.release_id }}</span>
             <span>{{ t('storageAttempts', { count: job.attempt }) }}</span>
             <code v-if="job.error_code">{{ job.error_code }}</code>
+            <p v-if="job.error_code === 'RIGHTS_UNVERIFIED'" :class="$style.muted">
+              {{ t(job.kind === 'artwork' ? 'storageArtworkPermissionHelp' : 'storageAudioPermissionHelp') }}
+            </p>
             <UiButton v-if="job.status === 'failed'" variant="ghost" :disabled="busy" @click="action(() => retryStorageJob(job.id))">
               {{ t('storageRetryJob') }}
             </UiButton>

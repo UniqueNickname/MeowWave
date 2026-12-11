@@ -187,6 +187,7 @@ impl Storage {
     pub async fn run_heartbeat(&self) -> Result<()> {
         let credentials = self.read_credentials()?;
         let client = client()?;
+        super::worker::warn_missing_permissions();
         let mut delay = Duration::from_secs(1);
         let mut online = false;
         let mut policy_revision = None;

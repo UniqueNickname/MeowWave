@@ -71,6 +71,10 @@ async fn post<T: DeserializeOwned>(
     decode(response).await
 }
 
+pub(super) fn warn_missing_permissions() {
+    sources::warn_missing_permissions();
+}
+
 impl Storage {
     pub(super) async fn work_once(
         &self,

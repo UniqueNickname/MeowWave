@@ -48,16 +48,34 @@ pub(super) struct Acquired {
     _directory: TempDir,
 }
 
-fn permission(artwork: bool) -> Option<String> {
-    let name = if artwork {
+fn permission_name(artwork: bool) -> &'static str {
+    if artwork {
         "MEOWWAVE_STORAGE_ARTWORK_PERMISSION"
     } else {
         "MEOWWAVE_STORAGE_PERMISSION"
-    };
-    let value = std::env::var(name).ok()?;
+    }
+}
+
+fn permission(artwork: bool) -> Option<String> {
+    let value = std::env::var(permission_name(artwork)).ok()?;
+    validate_permission(&value)
+}
+
+fn validate_permission(value: &str) -> Option<String> {
     let value = value.trim();
     (!value.is_empty() && value.len() <= 400 && !value.chars().any(char::is_control))
         .then(|| value.to_owned())
+}
+
+pub(super) fn warn_missing_permissions() {
+    for artwork in [false, true] {
+        if permission(artwork).is_none() {
+            eprintln!(
+                "Storage acquisition unavailable: {} is missing or invalid; configure a documented permission basis and restart Storage",
+                permission_name(artwork)
+            );
+        }
+    }
 }
 
 struct Cancel(Arc<AtomicBool>);
@@ -232,6 +250,19 @@ pub(super) async fn acquire(root: &Path, target: &Target) -> Result<Acquired, Fa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_requires_nonempty_bounded_text() {
+        assert_eq!(permission_name(false), "MEOWWAVE_STORAGE_PERMISSION");
+        assert_eq!(permission_name(true), "MEOWWAVE_STORAGE_ARTWORK_PERMISSION");
+        assert_eq!(
+            validate_permission("  documented basis  ").as_deref(),
+            Some("documented basis")
+        );
+        assert!(validate_permission(" ").is_none());
+        assert!(validate_permission("a\nb").is_none());
+        assert!(validate_permission(&"a".repeat(401)).is_none());
+    }
 
     #[test]
     fn bytes_are_bounded_and_hashed_without_a_manifest() {

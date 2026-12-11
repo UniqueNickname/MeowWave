@@ -441,6 +441,8 @@
   "storageArtwork": "Обложка",
   "storageAttempts": "Попыток: {count}",
   "storageRetryJob": "Повторить задачу",
+  "storageAudioPermissionHelp": "Загрузка аудио заблокирована. На узле Storage проверьте MEOWWAVE_STORAGE_PERMISSION: необходимо документированное основание для хранения разрешённой библиотеки. Перезапустите Storage и повторите задачу.",
+  "storageArtworkPermissionHelp": "Загрузка обложек заблокирована. На узле Storage проверьте MEOWWAVE_STORAGE_ARTWORK_PERMISSION: необходимо документированное основание для хранения обложек. Перезапустите Storage и повторите задачу.",
   "storageInventory": "Инвентарь хранилища",
   "storageInventoryReady": "Готово: {count} объектов ({size} ГБ)",
   "storageInventoryProblems": "Ожидают сверки: {pending}; отсутствуют: {missing}; повреждены: {corrupt}",
