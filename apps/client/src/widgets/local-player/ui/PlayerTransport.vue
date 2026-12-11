@@ -11,21 +11,31 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <UiIconButton :label="t('audioShuffle')" :pressed="shuffle" :disabled="busy" @click="$emit('toggleShuffle')">
-    <Shuffle :size="18" aria-hidden="true" />
+  <UiIconButton compact :label="t('audioShuffle')" :pressed="shuffle" :disabled="busy" @click="$emit('toggleShuffle')">
+    <Shuffle :size="16" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton :label="t('audioPrevious')" :disabled="busy || !canPrevious" @click="$emit('previous')">
-    <SkipBack :size="20" aria-hidden="true" />
+  <UiIconButton compact :label="t('audioPrevious')" :disabled="busy || !canPrevious" @click="$emit('previous')">
+    <SkipBack :size="16" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton variant="primary" :label="t(playing ? 'audioPause' : 'audioPlay')" :disabled="busy || !canPlay" @click="$emit('togglePlay')">
-    <Pause v-if="playing" :size="22" aria-hidden="true" />
-    <Play v-else :size="22" aria-hidden="true" />
+  <UiIconButton compact :class="$style.play" variant="primary" :label="t(playing ? 'audioPause' : 'audioPlay')" :disabled="busy || !canPlay" @click="$emit('togglePlay')">
+    <Pause v-if="playing" :size="18" aria-hidden="true" />
+    <Play v-else :size="18" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton :label="t('audioNext')" :disabled="busy || !canNext" @click="$emit('next')">
-    <SkipForward :size="20" aria-hidden="true" />
+  <UiIconButton compact :label="t('audioNext')" :disabled="busy || !canNext" @click="$emit('next')">
+    <SkipForward :size="16" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton :label="t(repeat === 'off' ? 'audioRepeatOff' : repeat === 'all' ? 'audioRepeatAll' : 'audioRepeatOne')" :pressed="repeat !== 'off'" :disabled="busy" @click="$emit('cycleRepeat')">
+  <UiIconButton compact :label="t(repeat === 'off' ? 'audioRepeatOff' : repeat === 'all' ? 'audioRepeatAll' : 'audioRepeatOne')" :pressed="repeat !== 'off'" :disabled="busy" @click="$emit('cycleRepeat')">
     <Repeat1 v-if="repeat === 'one'" :size="18" aria-hidden="true" />
-    <Repeat v-else :size="18" aria-hidden="true" />
+    <Repeat v-else :size="16" aria-hidden="true" />
   </UiIconButton>
 </template>
+
+<style module lang="scss">
+:where(.play).play {
+  inline-size: 2.375rem;
+  block-size: 2.375rem;
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  box-shadow: none;
+}
+</style>

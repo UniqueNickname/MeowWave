@@ -21,7 +21,11 @@ export function readDiscoverySource(track: DiscoveryTrack): Promise<ExternalTrac
 }
 
 export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalTrack): Promise<void> {
-  return invoke('remember_discovery_source', { candidate: candidateKey(track), track: source })
+  return invoke('remember_discovery_source', {
+    candidate: candidateKey(track),
+    track: source,
+    ...(track.album ? { album: track.album.title, artworkUrl: track.album.artwork } : {}),
+  })
 }
 
 export function readDiscoveryArtwork(url: string): Promise<string | null> {

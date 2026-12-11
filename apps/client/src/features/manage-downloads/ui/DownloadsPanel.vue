@@ -5,11 +5,12 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
+import { discoverCatalog } from '../../../shared/platform/discovery'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
-import { notify, UiButton, UiPanel, UiTrackRow } from '../../../shared/ui'
-import TrackDownloadButton from './TrackDownloadButton.vue'
+import { notify, UiButton, UiPanel, UiTrackList } from '../../../shared/ui'
+import DownloadTrackRow from './DownloadTrackRow.vue'
 
-defineProps<{ audioBusy: boolean; downloadBusy?: boolean }>()
+defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
@@ -19,9 +20,28 @@ const pending = computed(() => queue.value.filter(item => !item.recording_id || 
 const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
 const error = ref(false)
 const reported = new Set<string>()
+const recovered = new Set<string>()
+let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
+
+// Older downloads may have only the exact source hint. Recover their display
+// data without opening audio, and never retry the same item on every poll.
+async function recoverMetadata() {
+  if (recovering || disposed) return
+  const item = items.value.find(item => item.recovery_query && !recovered.has(item.recording_id))
+  if (!item?.recovery_query) return
+  recovered.add(item.recording_id)
+  recovering = true
+  try {
+    await discoverCatalog({ q: item.recovery_query, scope: 'recording' })
+  } catch {
+    // Optional metadata can be recovered when the search is available again.
+  } finally {
+    recovering = false
+  }
+}
 
 async function refresh() {
   if (refreshing) return
@@ -43,6 +63,7 @@ async function refresh() {
       reported.clear()
       for (const key of current) reported.add(key)
       error.value = false
+      void recoverMetadata()
     }
   } catch {
     if (!disposed) error.value = true
@@ -98,19 +119,14 @@ onUnmounted(() => {
     <p v-else-if="!items.length && !pending.length && !status">
       {{ t('downloadEmpty') }}
     </p>
-    <ul v-else-if="items.length" :class="$style.items">
-      <li v-for="item in items" :key="item.recording_id">
-        <UiTrackRow
-          :title="item.title" :subtitle="t('downloadBytes', { size: size(item.size_bytes) })"
-          :play-label="t('downloadPlayTrack', { title: item.title })" :disabled="audioBusy"
-          @play="emit('play', item)"
-        >
-          <template #actions>
-            <TrackDownloadButton compact :title="item.title" downloaded :disabled="audioBusy || downloadBusy" @download="emit('remove', item)" />
-          </template>
-        </UiTrackRow>
+    <UiTrackList v-else-if="items.length">
+      <li v-for="(item, index) in items" :key="item.recording_id">
+        <DownloadTrackRow
+          :item="item" :position="index + 1" :active="activeRecordingId === item.recording_id" :playing="playing"
+          :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
+        />
       </li>
-    </ul>
+    </UiTrackList>
   </UiPanel>
 </template>
 

@@ -406,17 +406,26 @@ fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
 
 pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    Ok(profile
-        .managed_list()
-        .await?
-        .into_iter()
-        .map(|asset| DownloadItem {
+    let assets = profile.managed_list().await?;
+    let mut items = Vec::with_capacity(assets.len());
+    for asset in assets {
+        let display = profile.download_display(&asset.recording_id).await;
+        items.push(DownloadItem {
             recording_id: asset.recording_id,
-            title: asset.title,
+            title: display.title.unwrap_or(asset.title),
             size_bytes: asset.size_bytes,
             duration_ms: asset.duration_ms,
-        })
-        .collect())
+            artist: display.artist,
+            album: display.album,
+            artwork_key: display.artwork_key,
+            recovery_query: display.recovery_query,
+            identity_keys: display.identity_keys,
+            discovery_track_id: display.discovery_track_id,
+            discovery_artist_id: display.discovery_artist_id,
+            discovery_album_id: display.discovery_album_id,
+        });
+    }
+    Ok(items)
 }
 
 #[cfg(test)]

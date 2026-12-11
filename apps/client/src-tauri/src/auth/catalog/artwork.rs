@@ -68,9 +68,15 @@ pub(crate) async fn catalog_artwork(
     kind: Kind,
     id: Uuid,
     full_size: Option<bool>,
+    images: State<'_, discovery::DiscoveryArtwork>,
 ) -> Result<Option<String>, AuthError> {
     if full_size == Some(true) && matches!(&kind, Kind::Release) {
         if let Some(image) = shared::get(&state, id).await? {
+            return Ok(Some(image));
+        }
+    }
+    if matches!(&kind, Kind::Recording) {
+        if let Some(image) = super::display_metadata::artwork(&state, &images, id).await? {
             return Ok(Some(image));
         }
     }

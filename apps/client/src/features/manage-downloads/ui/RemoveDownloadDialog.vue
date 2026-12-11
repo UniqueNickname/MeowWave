@@ -10,10 +10,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const dialog = ref<HTMLDialogElement>()
 
 onMounted(() => {
-  dialog.value?.showModal()
+  if (dialog.value?.showModal) dialog.value.showModal()
+  else dialog.value?.setAttribute('open', '')
 })
 onBeforeUnmount(() => {
-  if (dialog.value?.open) dialog.value.close()
+  if (dialog.value?.open) dialog.value.close?.()
 })
 
 function keep() {

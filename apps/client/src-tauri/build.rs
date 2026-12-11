@@ -47,6 +47,7 @@ fn main() {
             "request_external_action",
             "request_external_playlist",
             "lookup_music_sources",
+            "player_recording",
             "search_music",
             "check_music_source",
             "discovery_source_hint",

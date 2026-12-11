@@ -5,17 +5,27 @@ fn maps_metadata_without_audio_or_foreign_identifiers() {
     let data = serde_json::json!({
         "id": 2505779471_u64, "title": "Прощание", "duration": 236,
         "explicit_lyrics": false, "preview": "https://example.invalid/audio.mp3",
-        "artist": {"id": 73922432, "name": "Три дня дождя", "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250.jpg"},
-        "album": {"id": 502275921, "title": "melancholia", "cover_medium": "https://evil.invalid/image.jpg"}
+        "artist": {"id": 73922432, "name": "Три дня дождя", "nb_fan": 1234, "nb_album": 19, "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250.jpg"},
+        "album": {"id": 502275921, "title": "melancholia", "release_date": "2023-10-20", "record_type": "single", "cover_medium": "https://evil.invalid/image.jpg"}
     });
     let candidate = track(&data, None).unwrap();
     assert_eq!(candidate.id, "2505779471");
     assert_eq!(candidate.duration_ms, 236000);
     assert_eq!(candidate.explicit, Some(false));
     assert!(candidate.artist.artwork.is_some());
+    assert_eq!(candidate.artist.release_count, Some(19));
+    assert_eq!(
+        candidate.album.as_ref().unwrap().release_date.as_deref(),
+        Some("2023-10-20")
+    );
+    assert_eq!(
+        candidate.album.as_ref().unwrap().release_type.as_deref(),
+        Some("single")
+    );
     assert!(candidate.album.as_ref().unwrap().artwork.is_none());
     let json = serde_json::to_string(&candidate).unwrap();
     assert!(!json.contains("preview"));
+    assert!(!json.contains("fan_count"));
     assert!(!json.contains("evil.invalid"));
 }
 
@@ -69,5 +79,114 @@ async fn parallel_catalog_search_is_cached_and_provider_errors_are_not_empty_suc
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert!(!provider.discover(query()).await.unwrap().partial);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
+    task.abort();
+}
+
+#[tokio::test]
+async fn recording_details_include_distinct_contributors() {
+    use axum::{routing::get, Json, Router};
+
+    let app = Router::new().route(
+        "/track/789",
+        get(|| async {
+            Json(serde_json::json!({
+                "id": 789, "title": "Song", "duration": 180,
+                "artist": {"id": 1, "name": "First"},
+                "contributors": [
+                    {"id": 1, "name": "First"},
+                    {"id": 2, "name": "Second"}
+                ]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut provider = Deezer::new().unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::new();
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Recording,
+            id: Some("789".into()),
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert_eq!(result.artists.len(), 2);
+    assert_eq!(result.artists[0].name, "First");
+    assert_eq!(result.artists[1].name, "Second");
+    task.abort();
+}
+
+#[tokio::test]
+async fn artist_page_keeps_popularity_order_and_loads_every_release_page() {
+    use axum::{extract::Query, routing::get, Json, Router};
+
+    let app = Router::new()
+        .route(
+            "/artist/123",
+            get(|| async { Json(serde_json::json!({"id": 123, "name": "Artist"})) }),
+        )
+        .route(
+            "/artist/123/albums",
+            get(|Query(params): Query<HashMap<String, u32>>| async move {
+                assert_eq!(params["limit"], ARTIST_RELEASE_PAGE);
+                match params["index"] {
+                    0 => Json(serde_json::json!({
+                        "data": [{"id": 1, "title": "Single", "record_type": "single"}],
+                        "next": "https://example.invalid/next"
+                    })),
+                    100 => Json(serde_json::json!({
+                        "data": [
+                            {"id": 1, "title": "Single", "record_type": "single"},
+                            {"id": 2, "title": "EP", "record_type": "ep"},
+                            {"id": 3, "title": "Album", "record_type": "album"}
+                        ]
+                    })),
+                    _ => panic!("unexpected album offset"),
+                }
+            }),
+        )
+        .route(
+            "/artist/123/top",
+            get(|Query(params): Query<HashMap<String, u32>>| async move {
+                assert_eq!(params["limit"], 10);
+                let tracks = (1..=12)
+                    .rev()
+                    .map(|id| {
+                        serde_json::json!({
+                            "id": id, "title": format!("Track {id}"), "duration": 180,
+                            "artist": {"id": 123, "name": "Artist"}
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                Json(serde_json::json!({"data": tracks}))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut provider = Deezer::new().unwrap();
+    provider.base = format!("http://{address}");
+    provider.http = Client::new();
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Artist,
+            id: Some("123".into()),
+            offset: 0,
+        })
+        .await
+        .unwrap();
+    assert!(!result.partial);
+    assert_eq!(result.tracks.len(), 10);
+    assert_eq!(result.tracks[0].id, "12");
+    assert_eq!(result.tracks[9].id, "3");
+    assert_eq!(result.albums.len(), 3);
+    assert_eq!(result.albums[0].release_type.as_deref(), Some("single"));
+    assert_eq!(result.albums[1].release_type.as_deref(), Some("ep"));
+    assert_eq!(result.albums[2].release_type.as_deref(), Some("album"));
     task.abort();
 }

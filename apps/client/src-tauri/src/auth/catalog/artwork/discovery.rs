@@ -49,7 +49,7 @@ impl DiscoveryArtwork {
         Some(image)
     }
 
-    async fn get(&self, url: Url) -> Option<String> {
+    pub(crate) async fn get(&self, url: Url) -> Option<String> {
         let key = url.as_str().to_owned();
         if let Some(image) = self.cached(&key).await {
             return Some(image);
@@ -89,7 +89,7 @@ impl DiscoveryArtwork {
     }
 }
 
-fn trusted(raw: &str) -> Option<Url> {
+pub(crate) fn trusted(raw: &str) -> Option<Url> {
     if raw.len() > 1024 {
         return None;
     }
@@ -115,6 +115,20 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+pub(crate) fn valid_data_url(value: &str) -> bool {
+    if value.len() > 700_000 {
+        return false;
+    }
+    let Some((prefix, encoded)) = value.split_once(";base64,") else {
+        return false;
+    };
+    let Ok(bytes) = STANDARD.decode(encoded) else {
+        return false;
+    };
+    bytes.len() <= LIMIT
+        && image_type(&bytes).is_some_and(|mime| prefix.strip_prefix("data:") == Some(mime))
 }
 
 #[tauri::command]

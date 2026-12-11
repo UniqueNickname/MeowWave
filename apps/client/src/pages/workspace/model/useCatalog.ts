@@ -44,25 +44,33 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     error.value = undefined
     try {
       const currentView = view.value
-      const currentCursor = cursor.value
-      const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
-        if (request !== generation || (currentView.kind !== 'liked' && currentView.kind !== 'saved_albums') || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
-        try {
-          await updateLibrary()
-        } catch (error) {
-          if (error !== 'OUTBOX_CONFLICT') throw error
+      let currentCursor = cursor.value
+      const seen = new Set<string>()
+      do {
+        if (currentCursor) {
+          if (seen.has(currentCursor)) throw new Error('Repeated artist cursor')
+          seen.add(currentCursor)
         }
-        if (request !== generation) throw reason
-        return readCatalogPage(currentView, null)
-      })
-      if (request !== generation) return
-      for (const entry of page.items) {
-        if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
-      }
-      items.value.push(...page.items)
-      cursor.value = page.next_cursor
-      cached.value = page.cached === true
-      likesPending.value = page.likes_pending === true
+        const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
+          if (request !== generation || (currentView.kind !== 'liked' && currentView.kind !== 'saved_albums') || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
+          try {
+            await updateLibrary()
+          } catch (error) {
+            if (error !== 'OUTBOX_CONFLICT') throw error
+          }
+          if (request !== generation) throw reason
+          return readCatalogPage(currentView, null)
+        })
+        if (request !== generation) return
+        for (const entry of page.items) {
+          if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+        }
+        items.value.push(...page.items)
+        cursor.value = page.next_cursor
+        cached.value = page.cached === true
+        likesPending.value = page.likes_pending === true
+        currentCursor = page.next_cursor
+      } while (currentView.kind === 'artist' && currentCursor)
     } catch (reason) {
       if (request !== generation) return
       if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {

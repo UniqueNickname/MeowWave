@@ -21,6 +21,6 @@ watch(() => props.entry.release.id, (id, _, onCleanup) => {
   <UiMediaListItem
     :title="entry.release.title" :subtitle="entry.release.artists.map(artist => artist.name).join(', ')"
     :artwork="artwork" :active="active"
-    @open="$emit('open', { kind: 'release', id: entry.release.id, title: entry.release.title, groupId: entry.release.group_id })"
+    @open="$emit('open', { kind: 'release', id: entry.release.id, title: entry.release.title, groupId: entry.release.group_id, artist: entry.release.artists.map(artist => artist.name).join(', '), year: entry.release.release_date?.slice(0, 4) })"
   />
 </template>

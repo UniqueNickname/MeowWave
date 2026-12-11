@@ -1,6 +1,7 @@
 import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { notify } from '../src/shared/ui'
 import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -59,12 +60,16 @@ describe('playback from visible results', () => {
     submit('#catalog-search')
     await click('#catalog-discovery [aria-label="Play First Song"]')
     await playerTitle('First Song')
-    const searches = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'catalog_discovery').length
+    // Contributor details for the playing recording are allowed; the original
+    // search/list must not be reloaded when advancing playback.
+    const searches = () => vi.mocked(invoke).mock.calls.filter(([name, args]) =>
+      name === 'catalog_discovery' && !(args as { request?: { scope?: string; id?: string } })?.request?.id).length
     const initialSearches = searches()
     await click(next)
     await playerTitle('Second Song')
     expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe(artist.name)
     expect(searches()).toBe(initialSearches)
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'recording', id: tracks[1]!.id, offset: 0 } })
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
     await click(previous)
     await playerTitle('First Song')
@@ -92,19 +97,26 @@ describe('playback from visible results', () => {
       if (command === 'audio_control') return audio(current)
       return fallback(command, args)
     })
-    await signIn()
-    enter('#catalog-query', 'moon')
-    submit('#catalog-search')
-    await click('main [aria-label="Play Moonlit Signal"]')
-    await playerTitle('Moonlit Signal')
-    await click(next)
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
-    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
-    expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
-    expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
-    expect(mount.querySelector('#local-player [role="alert"]')).not.toBeNull()
-    await click(next)
-    await playerTitle('Third canonical track')
-    expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+    const toast = vi.spyOn(notify, 'error').mockImplementation(() => {})
+    try {
+      await signIn()
+      enter('#catalog-query', 'moon')
+      submit('#catalog-search')
+      await click('main [aria-label="Play Moonlit Signal"]')
+      await playerTitle('Moonlit Signal')
+      await click(next)
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
+      await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
+      expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+      expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
+      expect(mount.querySelector('#local-player [role="alert"], #local-player [role="status"]')).toBeNull()
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Could not play audio."))
+      expect(toast).toHaveBeenCalledTimes(1)
+      await click(next)
+      await playerTitle('Third canonical track')
+      expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
+    } finally {
+      toast.mockRestore()
+    }
   })
 })

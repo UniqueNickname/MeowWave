@@ -2020,12 +2020,15 @@ export interface components {
             id: string;
             name: string;
             artwork: string | null;
+            release_count?: number;
         };
         DiscoveryAlbum: {
             id: string;
             title: string;
             artist: components["schemas"]["DiscoveryArtist"] | null;
             artwork: string | null;
+            release_date?: string;
+            release_type?: string;
         };
         DiscoveryTrack: {
             id: string;

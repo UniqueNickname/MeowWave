@@ -7,7 +7,10 @@ import { matchesDiscoveryTrack } from './recordingIdentity'
 export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: () => boolean) {
   if (!isCurrent()) return
   const hint = await readDiscoverySource(track).catch(() => null)
-  if (hint && matchesDiscoveryTrack(track, hint)) return
+  if (hint && matchesDiscoveryTrack(track, hint)) {
+    if (track.album) await rememberDiscoverySource(track, hint).catch(() => {})
+    return
+  }
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   for (const provider of ['hitmoz', 'hitmos_fm'] as const) {
     if (!isCurrent()) return

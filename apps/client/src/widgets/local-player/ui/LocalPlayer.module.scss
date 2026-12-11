@@ -1,0 +1,110 @@
+@use '../../../shared/styles/typography' as type;
+
+.local-player {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  max-block-size: 40dvh;
+  overflow-y: auto;
+}
+
+.artwork {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-accent);
+}
+
+.artwork img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.track {
+  display: grid;
+  gap: 0.125rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.track strong, .track span, .artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track strong {
+  font-size: 0.875rem;
+}
+
+.like[aria-pressed='true'] svg {
+  fill: currentcolor;
+}
+
+.track span, .artist, .time {
+  @include type.text-style(secondary);
+
+  color: var(--color-text-secondary);
+}
+
+.artist {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.artist:hover, .artist:focus-visible {
+  color: var(--color-text-primary);
+  text-decoration: underline;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+:where(.local-player) input {
+  appearance: none;
+  min-inline-size: 0;
+  block-size: 0.25rem;
+  margin-block: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--color-accent) var(--range-fill, 0%), var(--color-panel-border) var(--range-fill, 0%));
+  cursor: pointer;
+}
+
+:where(.local-player) input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+:where(.local-player) input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.position {
+  flex: 1;
+}
+
+.volume input {
+  inline-size: clamp(2.5rem, 6vw, 6rem);
+}

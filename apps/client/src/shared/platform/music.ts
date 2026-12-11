@@ -53,13 +53,25 @@ export function openCatalogSource(recordingId: string): Promise<AudioSnapshot | 
   return invoke('audio_open_catalog_source', { recordingId })
 }
 
-export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download'): Promise<void> {
+export interface ExternalDisplayMetadata {
+  title: string
+  artist: string
+  discovery_id?: string
+  artist_id?: string
+  album_id?: string | null
+  album: string | null
+  artwork_url: string | null
+  cover_data?: string | null
+}
+
+export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download', metadata?: ExternalDisplayMetadata): Promise<void> {
   return invoke('request_external_action', {
     provider: track.provider,
     externalId: track.external_id,
     title: track.title,
     durationMs: track.duration_ms,
     action,
+    ...(metadata ? { metadata } : {}),
   })
 }
 

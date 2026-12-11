@@ -139,6 +139,7 @@ pub fn run() {
             downloads::request_external_action,
             downloads::request_external_playlist,
             auth::catalog::external::lookup_music_sources,
+            auth::catalog::external::player_recording,
             music::search_music,
             music::check_music_source,
             music::source_hints::discovery_source_hint,

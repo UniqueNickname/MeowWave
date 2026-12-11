@@ -21,6 +21,18 @@ use crate::auth::{
 
 const LIMIT: u64 = 40 * 1024 * 1024;
 
+pub(crate) struct DownloadDisplay {
+    pub(crate) title: Option<String>,
+    pub(crate) artist: Option<String>,
+    pub(crate) album: Option<String>,
+    pub(crate) artwork_key: Option<String>,
+    pub(crate) recovery_query: Option<String>,
+    pub(crate) identity_keys: Vec<String>,
+    pub(crate) discovery_track_id: Option<String>,
+    pub(crate) discovery_artist_id: Option<String>,
+    pub(crate) discovery_album_id: Option<String>,
+}
+
 #[derive(sqlx::FromRow, Serialize)]
 pub(crate) struct ManagedAudio {
     pub(crate) recording_id: String,
@@ -151,6 +163,72 @@ impl LocalAudioProfile<'_> {
         })
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+
+    pub(crate) async fn download_display(&mut self, recording: &str) -> DownloadDisplay {
+        use crate::auth::catalog::display_metadata;
+        let hint = display_metadata::read(&mut self.database, self.device, recording)
+            .await
+            .ok()
+            .flatten();
+        let artist: Option<String> = sqlx::query_scalar(
+            "SELECT group_concat(json_extract(a.value,'$.name'), ', ')
+             FROM cached_entities r, json_each(r.payload,'$.artists') a
+             WHERE r.kind='recording' AND r.entity_id=?",
+        )
+        .bind(recording)
+        .fetch_optional(&mut self.database)
+        .await
+        .ok()
+        .flatten()
+        .flatten();
+        let placement = display_metadata::cached_placement(&mut self.database, recording)
+            .await
+            .ok()
+            .flatten();
+        let title = hint.as_ref().map(|value| value.title.clone());
+        let artist = hint
+            .as_ref()
+            .map(|value| value.artist.clone())
+            .or(artist.filter(|value| !value.trim().is_empty()));
+        let album = hint
+            .as_ref()
+            .and_then(|value| value.album.clone())
+            .or_else(|| placement.as_ref().map(|(_, title)| title.clone()));
+        let discovery_track_id = hint.as_ref().and_then(|value| value.discovery_id.clone());
+        let discovery_artist_id = hint.as_ref().and_then(|value| value.artist_id.clone());
+        let discovery_album_id = hint.as_ref().and_then(|value| value.album_id.clone());
+        let artwork_key = hint
+            .and_then(|value| value.artwork_url)
+            .or_else(|| placement.map(|(id, _)| id));
+        let recovery_query = if artist.is_none()
+            || album.is_none()
+            || artwork_key.is_none()
+            || discovery_artist_id.is_none()
+            || discovery_album_id.is_none()
+        {
+            display_metadata::recovery_query(&mut self.database, self.device, recording)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+        let identity_keys =
+            display_metadata::identity_keys(&mut self.database, self.device, recording)
+                .await
+                .unwrap_or_default();
+        DownloadDisplay {
+            identity_keys,
+            discovery_track_id,
+            discovery_artist_id,
+            discovery_album_id,
+            title,
+            artist,
+            album,
+            artwork_key,
+            recovery_query,
+        }
     }
 
     pub(crate) async fn verified_managed(

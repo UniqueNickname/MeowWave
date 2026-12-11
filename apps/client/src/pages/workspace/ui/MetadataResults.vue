@@ -4,7 +4,7 @@ import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../..
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiMediaSlider, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
 const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
@@ -90,13 +90,15 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
         :disabled="importing" @open="openRelease(release.id)"
       />
     </UiMediaSlider>
-    <template v-if="!audioSearch && (!filter || filter === 'recording')">
-      <UiTrackRow
-        v-for="item in items" :key="item.id" :title="item.title"
-        :subtitle="[item['artist-credit'].map(credit => credit.name).join(', '), item.disambiguation].filter(Boolean).join(' · ')"
-        :duration="item.length ? duration(item.length) : undefined"
-      />
-    </template>
+    <UiTrackList v-if="items.length && !audioSearch && (!filter || filter === 'recording')">
+      <li v-for="(item, index) in items" :key="item.id">
+        <UiTrackRow
+          :title="item.title" :position="index + 1" :album="item.releases[0]?.title"
+          :subtitle="[item['artist-credit'].map(credit => credit.name).join(', '), item.disambiguation].filter(Boolean).join(' · ')"
+          :duration="item.length ? duration(item.length) : undefined"
+        />
+      </li>
+    </UiTrackList>
     <p v-if="importFailed" role="alert">
       {{ t('musicPublishFailed') }}
     </p>

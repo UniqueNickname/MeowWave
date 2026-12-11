@@ -1,0 +1,65 @@
+import type { InjectionKey } from 'vue'
+import type { CatalogDestination, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
+import type { PlaybackTrack } from './usePlaybackContext'
+import { inject, provide } from 'vue'
+import { discoverCatalog } from '../../../shared/platform'
+
+export type TrackDestination = CatalogDestination | DiscoveryDestination
+export interface TrackMenuTarget {
+  title: string
+  track?: PlaybackTrack
+  recordingId?: string
+  artistText?: string
+  album?: TrackDestination
+  artists?: TrackDestination[]
+}
+export type TrackMenuMode = 'actions' | 'artists'
+type OpenMenu = (target: TrackMenuTarget, mode: TrackMenuMode) => void
+const key: InjectionKey<OpenMenu> = Symbol('track-menu')
+
+export function provideTrackMenu(open: OpenMenu) {
+  provide(key, open)
+}
+
+export function useTrackMenu() {
+  return inject(key, undefined)
+}
+
+export function trackMenuTarget(track: PlaybackTrack, album?: TrackDestination): TrackMenuTarget {
+  if (track.kind === 'catalog') {
+    return { title: track.recording.title, track, recordingId: track.recording.id, artistText: track.recording.artists.map(artist => artist.name).join(', '), album }
+  }
+  return { title: track.track.title, track, artistText: track.kind === 'discovery' ? track.track.artist.name : track.track.channel ?? undefined, album }
+}
+
+export async function discoveryContributors(track: Extract<PlaybackTrack, { kind: 'discovery' }>['track']): Promise<TrackDestination[]> {
+  const primary: TrackDestination = { kind: 'discovery', scope: 'artist', id: track.artist.id, title: track.artist.name, artwork: track.artist.artwork }
+  const result = await discoverCatalog({ scope: 'recording', id: track.id, offset: 0 }).catch(() => undefined)
+  if (!result?.tracks.some(item => item.id === track.id)) return [primary]
+  const artists: TrackDestination[] = result.artists.map(artist => ({ kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artist.artwork }))
+  return [...new Map([primary, ...artists].map(artist => [artist.id, artist])).values()]
+}
+
+const discoveryIdPattern = /^[1-9]\d{0,19}$/
+const discoveryKeyPattern = /^discovery:[1-9]\d{0,19}$/
+
+export function downloadDiscoveryId(item?: DownloadItem): string | undefined {
+  if (item?.discovery_track_id && discoveryIdPattern.test(item.discovery_track_id)) return item.discovery_track_id
+  const ids = [...new Set((item?.identity_keys ?? []).filter(key => discoveryKeyPattern.test(key)).map(key => key.slice(10)))]
+  return ids.length === 1 ? ids[0] : undefined
+}
+
+export function downloadedArtist(item?: DownloadItem): TrackDestination | undefined {
+  if (!item?.artist || !item.discovery_artist_id) return undefined
+  return { kind: 'discovery', scope: 'artist', id: item.discovery_artist_id, title: item.artist }
+}
+
+export function downloadedAlbum(item?: DownloadItem): TrackDestination | undefined {
+  if (!item?.album) return undefined
+  if (item.discovery_album_id) return {
+    kind: 'discovery', scope: 'release', id: item.discovery_album_id, title: item.album,
+    artwork: item.artwork_key?.startsWith('https://') ? item.artwork_key : undefined,
+  }
+  if (item.artwork_key && !item.artwork_key.startsWith('https://')) return { kind: 'release', id: item.artwork_key, title: item.album }
+  return undefined
+}

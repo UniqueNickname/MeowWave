@@ -1,6 +1,7 @@
 import type { AudioSnapshot, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { notify } from '../src/shared/ui'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -53,7 +54,10 @@ describe('track transition', () => {
       expect(player.textContent).toContain('Second Song')
       expect(player.textContent).toContain('Second Artist')
       expect(player.textContent).not.toContain('First Song')
-      expect(player.querySelector('[role="status"]')).not.toBeNull()
+      expect(player.querySelector('[role="status"]')).toBeNull()
+      expect(player.querySelector('[role="alert"]')).toBeNull()
+      expect(player.textContent).not.toContain('Preparing audio')
+      expect(player.getAttribute('aria-busy')).toBe('true')
       const progress = player.querySelector<HTMLInputElement>('#audio-position')!
       expect(progress.value).toBe('0')
       expect(progress.max).toBe('210000')
@@ -64,11 +68,44 @@ describe('track transition', () => {
       const openIndex = calls.findIndex(([command]) => command === 'audio_open_external')
       expect(stopIndex).toBeGreaterThanOrEqual(0)
       expect(openIndex).toBeGreaterThan(stopIndex)
-      expect(calls.some(([command]) => command === 'catalog_discovery')).toBe(false)
+      // Loading contributors for the selected song must not reload the list
+      // or delay stopping the old audio.
+      const metadataCalls = calls.filter(([command]) => command === 'catalog_discovery')
+      expect(metadataCalls).toEqual([['catalog_discovery', { request: { scope: 'recording', id: '11', offset: 0 } }]])
+      const detailsIndex = calls.findIndex(([command]) => command === 'catalog_discovery')
+      expect(detailsIndex).toBeGreaterThan(stopIndex)
     } finally {
       finish({ ...audio('Second Song', 210000), position_ms: 0 })
     }
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     expect(mount.querySelector('#local-player')?.textContent).toContain('Second Song')
+    expect(mount.querySelector('#local-player')?.hasAttribute('aria-busy')).toBe(false)
+  })
+
+  it('reports playback failures outside the player without adding a status row', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const toast = vi.spyOn(notify, 'error').mockImplementation(() => {})
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { artists: [], albums: [], tracks: [tracks[0]], partial: false, next_offset: null }
+      if (command === 'search_music') return []
+      if (command === 'audio_control') return idle
+      return fallback(command, args)
+    })
+    try {
+      await signIn()
+      enter('#catalog-query', 'songs')
+      submit('#catalog-search')
+      const first = '#catalog-discovery [aria-label="Play First Song"]'
+      await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(first)?.disabled).toBe(false))
+      mount.querySelector<HTMLButtonElement>(first)!.click()
+      await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Could not obtain supported audio from the source.'))
+      const player = mount.querySelector('#local-player')!
+      expect(player.textContent).toContain('First Song')
+      expect(player.textContent).not.toContain('Could not obtain supported audio')
+      expect(player.querySelector('[role="status"], [role="alert"]')).toBeNull()
+      expect(toast).toHaveBeenCalledTimes(1)
+    } finally {
+      toast.mockRestore()
+    }
   })
 })

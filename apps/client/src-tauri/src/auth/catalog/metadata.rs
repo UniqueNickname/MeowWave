@@ -124,5 +124,11 @@ pub(crate) async fn catalog_discovery(
     )
     .await?;
     verify_profile(&state, &origin, account, device).await?;
+    let scope = super::external::ProfileScope {
+        path: crate::auth::sync_snapshot::profile_path(&state.data_root, &origin, account),
+        device,
+    };
+    // Optional presentation recovery must not prevent metadata search.
+    let _ = super::display_metadata::recover_search(&scope, &state, &result).await;
     Ok(result)
 }

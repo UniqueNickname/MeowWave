@@ -30,12 +30,10 @@ pub(crate) async fn profile_scope(state: &AuthClient) -> Result<ProfileScope, Au
 
 // A temporary audio file has no catalogue association. Keep its profile
 // stable during native open without touching the profile's SQLite database.
-#[cfg(windows)]
 pub(crate) struct ProfileLease<'a> {
     _session: tokio::sync::MutexGuard<'a, Option<super::super::Session>>,
 }
 
-#[cfg(windows)]
 pub(crate) async fn hold_profile_scope<'a>(
     state: &'a AuthClient,
     expected: &ProfileScope,
@@ -230,4 +228,68 @@ pub(crate) async fn lookup_music_sources(
         }
     }
     Ok(items)
+}
+
+// Resolve only exact local identities. No provider search or network access.
+#[tauri::command]
+pub(crate) async fn player_recording(
+    state: State<'_, AuthClient>,
+    recording_id: Option<Uuid>,
+    source: Option<SourceInput>,
+) -> Result<Option<Recording>, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut db = open_offline_database(&state, session).await?;
+    let id = if let Some(id) = recording_id {
+        id.to_string()
+    } else if let Some(source) = source {
+        if !source.provider.valid_id(&source.external_key) {
+            return Err(AuthError::ValidationFailed);
+        }
+        let id: Option<String> = sqlx::query_scalar(
+            "SELECT recording_id FROM provider_observations
+             WHERE device_id=? AND provider=? AND external_key=? AND recording_id IS NOT NULL",
+        )
+        .bind(session.device.to_string())
+        .bind(source.provider.as_str())
+        .bind(source.external_key)
+        .fetch_optional(&mut db)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        id
+    } else {
+        return Ok(None);
+    };
+    let payload: Option<String> = sqlx::query_scalar(
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ? UNION SELECT json_extract(r.payload,'$.recording_id')
+           FROM cached_entities r JOIN linked l ON r.entity_id=l.id
+           WHERE r.kind='recording_redirect'
+         )
+         SELECT c.payload FROM cached_entities c JOIN linked l ON c.entity_id=l.id
+         WHERE c.kind='recording' AND NOT EXISTS (
+           SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=l.id
+         ) LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&mut db)
+    .await
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let Some(payload) = payload else {
+        return Ok(None);
+    };
+    let recording = serde_json::from_str::<Recording>(&payload)
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let mut entries = [CatalogEntry::from(recording)];
+    attach_local_info(&mut db, session.device, &mut entries)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let [entry] = entries;
+    match entry {
+        CatalogEntry::Recording { recording, .. } => Ok(Some(recording)),
+        _ => Ok(None),
+    }
 }

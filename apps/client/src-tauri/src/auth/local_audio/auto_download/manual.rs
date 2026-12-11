@@ -63,11 +63,17 @@ pub(crate) async fn queue(
         "SELECT operation_id, recording_id, json_extract(payload,'$.title') AS title,
          CASE WHEN download_error IS NOT NULL THEN 'retry'
               WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
-         download_error AS error
+         download_error AS error, 'external:' || provider || ':' || external_key AS source_key,
+         coalesce(json_extract(display_metadata,'$.discovery_id'), (
+           SELECT json_extract(h.candidate_key,'$[0]') FROM discovery_source_hints h
+           WHERE json_extract(h.payload,'$.provider')=provider_observations.provider
+           AND json_extract(h.payload,'$.external_id')=provider_observations.external_key
+           AND json_valid(h.candidate_key) ORDER BY h.observed_at DESC LIMIT 1
+         )) AS discovery_id
          FROM provider_observations WHERE device_id=?1 AND download_requested=1
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
-                coalesce(json_extract(c.payload,'$.title'), l.recording_id), 'queued', NULL
+                coalesce(json_extract(c.payload,'$.title'), l.recording_id), 'queued', NULL, NULL, NULL
          FROM auto_download_likes l
          JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
          LEFT JOIN auto_download_policy p ON p.device_id=?1

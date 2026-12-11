@@ -17,9 +17,11 @@ import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { useCatalog } from '../model/useCatalog'
 import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
+import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
+import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
@@ -43,6 +45,18 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const collectionSubtitle = ref('')
+const playlistArtwork = ref<string | null>(null)
+const coverKey = computed(() => selectedPlaylist.value ? `meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${selectedPlaylist.value.id}` : undefined)
+watch([coverKey, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
+  collectionSubtitle.value = ''
+  playlistArtwork.value = coverKey.value ? readPreference(coverKey.value) : null
+}, { immediate: true, flush: 'sync' })
+function savePlaylistCover(cover: string) {
+  if (!coverKey.value || !writePreference(coverKey.value, cover)) return false
+  playlistArtwork.value = cover || null
+  return true
+}
 const navigation = useWorkspaceHistory()
 const { canBack, canForward } = navigation
 let restoringLocation = false
@@ -142,6 +156,16 @@ function enqueue(track: CatalogTrack) {
   queueOpen.value = true
   queueTab.value = 'queue'
 }
+
+const trackMenu = useWorkspaceTrackMenu({
+  openCatalog, pickPlaylist,
+  enqueue: (track, next) => {
+    if (player.value && (player.value.contextItems.length || track.kind !== 'catalog' || player.value.activeQueueId)) player.value.enqueueTrack(track, next)
+    else if (track.kind === 'catalog') queue.add(track.recording, next)
+    queueOpen.value = true
+    queueTab.value = 'queue'
+  },
+})
 
 function search() {
   const term = query.value.trim()
@@ -243,41 +267,41 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
-      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" />
+      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
           {{ t('authAccount') }}
         </UiButton>
       </p>
+      <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
+        <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
+        <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
+          <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
+            {{ playlist.title }}
+          </option>
+        </select>
+        <UiButton type="submit" :disabled="adding || !targetPlaylist">
+          {{ t('playlistAdd') }}
+        </UiButton>
+        <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
+          {{ t('playlistCancel') }}
+        </UiButton>
+        <p v-if="addError" role="alert">
+          {{ t(addError) }}
+        </p>
+      </form>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision" :save-cover="savePlaylistCover"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
-        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
-        :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
+        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
+        :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
         :like-state="likeState" :like-saving="likeSaving"
-        @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
-        @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
+        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
+        @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
-          <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
-          <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
-            <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
-              {{ playlist.title }}
-            </option>
-          </select>
-          <UiButton type="submit" :disabled="adding || !targetPlaylist">
-            {{ t('playlistAdd') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
-            {{ t('playlistCancel') }}
-          </UiButton>
-          <p v-if="addError" role="alert">
-            {{ t(addError) }}
-          </p>
-        </form>
         <HomePlaylistShelf
           v-if="view.kind === 'recent'" :playlists="playlists.items.value"
           @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
@@ -294,11 +318,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-error="likeError"
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
-          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId"
-          :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds"
-          :search-revision="searchRevision" :library-revision="libraryRevision"
-          @album-changed="updateLibrary().catch(() => {})"
-          @play-context="(tracks, index) => player?.playContext(tracks, index)" @download="recording => player?.downloadRecording(recording)"
+          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
+          :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
+          :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+          @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
+          @album-changed="updateLibrary().catch(() => {})" @collection-subtitle="collectionSubtitle = $event"
+          @download-collection="tracks => player?.downloadCollection(tracks)"
+          @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
           @filter="filterResults"
           @open-catalog="openCatalog"
@@ -310,12 +336,18 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </template>
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
-        :download-busy="player?.downloading ?? false" @play="item => player?.openManagedTrack(item)"
+        :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing" @play="item => player?.openManagedTrack(item)"
         @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       />
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>
+      <TrackActionDialog
+        v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
+        :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
+        :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
+        @queue="trackMenu.queue" @playlist="trackMenu.playlist"
+      />
     </main>
     <PlaybackPanel
       v-if="account.status === 'active'"
@@ -324,8 +356,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :items="queueItems" :context-items="player?.contextItems ?? []"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
-      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId"
-      @close="queueOpen = false" @move="queue.move" @play-context="item => player?.playContextItem(item)"
+      :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
+      :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
+      @download="recording => player?.downloadRecording(recording)"
+      @close="queueOpen = false" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
     />
@@ -342,92 +376,4 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
   </div>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/breakpoints' as screen;
-
-.workspace {
-  --library-width: clamp(12rem, 18vw, 19rem);
-
-  display: grid;
-  grid-template-columns: var(--library-width) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  block-size: 100vh;
-  block-size: 100dvh;
-  gap: var(--space-sm);
-  padding: var(--space-sm);
-}
-
-.workspace[data-library-layout='compact'] {
-  --library-width: 3.75rem;
-}
-
-.workspace.with-queue {
-  grid-template-columns: var(--library-width) minmax(0, 3fr) minmax(14rem, 1.15fr);
-}
-
-.workspace.with-player {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-.queue-fallback {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.main {
-  overflow: auto;
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-elevated);
-  background-image: var(--fill-canvas);
-  box-shadow: var(--panel-shadow);
-}
-
-.reauth-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-inline: var(--space-md);
-}
-
-.page-content {
-  inline-size: min(100%, 48rem);
-  padding: clamp(1rem, 3vw, 2rem);
-}
-
-.playlist-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-}
-
-.playlist-picker select {
-  min-inline-size: 0;
-  min-block-size: var(--control-size);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-}
-
-.playlist-picker p {
-  flex-basis: 100%;
-  color: var(--color-error);
-}
-
-@include screen.screen-max(tablet) {
-  .workspace, .workspace.with-queue, .workspace.with-player {
-    block-size: auto;
-    min-block-size: 100dvh;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(18rem, 1fr);
-  }
-
-}
-</style>
+<style module lang="scss" src="./WorkspacePage.module.scss" />

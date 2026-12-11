@@ -50,6 +50,7 @@
     "allow-request-external-action",
     "allow-request-external-playlist",
     "allow-lookup-music-sources",
+    "allow-player-recording",
     "allow-search-music",
     "allow-check-music-source",
     "allow-discovery-source-hint",

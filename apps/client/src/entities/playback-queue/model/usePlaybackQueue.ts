@@ -51,8 +51,9 @@ export function usePlaybackQueue(scope: () => { serverUrl: string; userId: strin
     saveFailed.value = !writePreference(key.value, JSON.stringify(next))
   }
 
-  function add(recording: CatalogTrack) {
-    save([...items.value, { id: crypto.randomUUID(), recording }])
+  function add(recording: CatalogTrack, next = false) {
+    const item = { id: crypto.randomUUID(), recording }
+    save(next ? [item, ...items.value] : [...items.value, item])
   }
 
   function remove(id: string) {

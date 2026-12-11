@@ -2,14 +2,15 @@
 import { Music2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <header :class="[$style.header, { [$style.featured]: featured }]">
-    <div v-if="featured" :class="[$style.artwork, { [$style.circle]: shape === 'circle' }]" aria-hidden="true">
+  <header :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner }]">
+    <img v-if="featured && artwork && !failed" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="failed = true">
+    <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle' }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" @error="failed = true">
       <slot v-else name="fallback">
         <Music2 :size="48" />
@@ -38,14 +39,59 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .header.featured {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-block-size: clamp(12rem, 24vw, 19rem);
+  gap: clamp(1rem, 3vw, 2rem);
   padding: clamp(1rem, 3vw, 2rem);
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--color-surface);
+  color: #fff;
+}
+
+.featured::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(0deg, rgb(12 17 21 / 95%), rgb(12 17 21 / 25%));
+  content: '';
+}
+
+.background {
+  position: absolute;
+  z-index: -2;
+  inset: -2rem;
+  inline-size: calc(100% + 4rem);
+  block-size: calc(100% + 4rem);
+  object-fit: cover;
+  filter: blur(28px) brightness(0.75);
+}
+
+.featured.banner {
+  min-block-size: clamp(16rem, 28vw, 23rem);
+  background: linear-gradient(115deg, #253b42, #131b21);
+}
+
+.banner .background {
+  inset: 0 0 0 auto;
+  inline-size: 72%;
+  block-size: 100%;
+  object-position: center 35%;
+  filter: none;
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 12%) 12%, rgb(0 0 0 / 55%) 33%, #000 60%);
+}
+
+.featured.banner::after {
+  background: linear-gradient(90deg, rgb(21 37 44 / 75%) 0%, rgb(21 37 44 / 45%) 32%, transparent 76%),
+    linear-gradient(0deg, rgb(12 17 21 / 70%), transparent 75%);
 }
 
 .artwork {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: clamp(5rem, 14vw, 12rem);
+  inline-size: clamp(6rem, 19vw, 14rem);
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--radius-control);
@@ -87,7 +133,20 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .featured h1 {
-  font-size: clamp(1.5rem, 3.5vw, 3.5rem);
-  line-height: 1.15;
+  font-size: clamp(1.75rem, 4.5vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.featured .label, .featured .subtitle {
+  color: rgb(255 255 255 / 90%);
+}
+
+@media (width <= 520px) {
+  .header.featured:not(.banner) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 </style>

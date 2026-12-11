@@ -53,6 +53,14 @@ export function usePlaybackSequence<T extends { id: string }>(items: () => T[]) 
     shuffle.value = !shuffle.value
   }
 
+  function prioritize(id: string) {
+    if (!shuffle.value) return
+    const list = shuffled.value.filter(item => item !== id)
+    const index = currentId.value ? list.indexOf(currentId.value) : -1
+    list.splice(index + 1, 0, id)
+    shuffled.value = list
+  }
+
   function cycleRepeat() {
     repeat.value = repeat.value === 'off' ? 'all' : repeat.value === 'all' ? 'one' : 'off'
   }
@@ -72,7 +80,7 @@ export function usePlaybackSequence<T extends { id: string }>(items: () => T[]) 
   }
 
   return {
-    currentId, shuffle, repeat, select, start, toggleShuffle, cycleRepeat,
+    currentId, shuffle, repeat, select, start, toggleShuffle, prioritize, cycleRepeat,
     nextItem: computed(() => adjacent(1)),
     previousItem: computed(() => adjacent(-1)),
   }
