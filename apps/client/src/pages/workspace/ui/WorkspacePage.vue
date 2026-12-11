@@ -38,6 +38,7 @@ const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
 const libraryPreference = 'meowwave.library-compact'
+const artistRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
@@ -91,6 +92,11 @@ async function removePlaylist(playlist: Playlist, operationId: string, cached: b
   if (section !== 'catalog') return
   await nextTick()
   workspaceHeading.value?.focus()
+}
+
+function artistChanged() {
+  artistRevision.value++
+  void updateLibrary().catch(() => {})
 }
 
 function openPlaylist(playlist: Playlist) {
@@ -266,11 +272,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     />
     <LibraryPanel
       :key="account.id" v-model="libraryCompact"
-      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision"
+      :active="account.status === 'active'" :playlists="playlists" :library-revision="libraryRevision" :artist-revision="artistRevision"
       :selected-playlist-id="section === 'catalog' ? selectedPlaylist?.id : undefined" :playlist-artwork="libraryPlaylistArtwork"
       :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
       :selected-album-id="section === 'catalog' && !selectedPlaylist && view.kind === 'release' ? view.id : undefined"
-      @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
+      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
       <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
@@ -328,7 +335,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
           :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
           @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-          @album-changed="updateLibrary().catch(() => {})" @collection-subtitle="collectionSubtitle = $event"
+          @album-changed="updateLibrary().catch(() => {})" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
           @download-collection="tracks => player?.downloadCollection(tracks)"
           @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"

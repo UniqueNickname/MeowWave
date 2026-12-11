@@ -234,7 +234,9 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
     <UiCollectionActions
       v-if="artistPage" :playable="sourcePlayback && tracks.length > 0" :busy="audioBusy || loading || Boolean(busy)"
       @play="shuffled => $emit('playContext', tracks.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, shuffled)"
-    />
+    >
+      <slot name="artist-actions" />
+    </UiCollectionActions>
     <UiCollectionActions
       v-if="destination?.scope === 'release'" :playable="sourcePlayback && tracks.length > 0"
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"

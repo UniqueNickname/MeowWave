@@ -78,3 +78,20 @@ export function searchMetadata(query: string, filter?: CatalogFilter): Promise<M
 export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {
   return invoke('metadata_import_release', { mbid })
 }
+
+export type ArtistIdentity = Omit<components['schemas']['ArtistIdentity'], 'discovery_id' | 'artwork'> & {
+  discovery_id?: string | null
+  artwork?: string | null
+}
+
+export function readFollowedArtists(): Promise<ArtistIdentity[]> {
+  return invoke('followed_artists')
+}
+
+export function readFollowedArtist(artistId: string, discovery: boolean): Promise<SavedAlbumState> {
+  return invoke('followed_artist_state', { artistId, discovery })
+}
+
+export function setFollowedArtist(artistId: string, discovery: boolean, title: string, active: boolean, operationId: string): Promise<SavedAlbumState> {
+  return invoke('set_followed_artist', { artistId, discovery, title, active, operationId })
+}
