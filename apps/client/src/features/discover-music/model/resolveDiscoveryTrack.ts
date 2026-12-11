@@ -1,6 +1,7 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
-import { matchesDiscoveryTrack } from './recordingIdentity'
+import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
+import { reportMusicResolution } from '../../../shared/platform/music'
 import { queueSearch } from './searchQueue'
 
 export const discoveryProviders: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
@@ -15,25 +16,44 @@ export async function resolveDiscoveryTrack(
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
   async function tryCandidate(candidate: ExternalTrack) {
-    if (!isCurrent() || !matchesDiscoveryTrack(track, candidate)) return false
+    if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
     if (seen.has(key)) return false
     seen.add(key)
-    if (!await accept(candidate).catch(() => false)) return false
+    if (!await accept(candidate).catch((error: unknown) => {
+      console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
+      return false
+    })) return false
     if (isCurrent()) await rememberDiscoverySource(track, candidate).catch(() => {})
     return isCurrent()
   }
 
-  const hint = await readDiscoverySource(track).catch(() => null)
+  const hint = await readDiscoverySource(track).catch((error: unknown) => {
+    console.warn('[music] source hint unavailable', error)
+    return null
+  })
+  // Native hint reads validate identity using the same Rust matcher.
   if (hint && await tryCandidate(hint)) return true
   for (const provider of discoveryProviders) {
     if (!isCurrent()) return false
-    const candidates = await queueSearch(provider, query, isCurrent).catch(() => undefined)
+    const candidates = await queueSearch(provider, query, isCurrent).catch((error: unknown) => {
+      console.warn('[music] provider search failed', provider, error)
+      return undefined
+    })
     if (!isCurrent()) return false
-    for (const candidate of candidates ?? []) {
+    if (!candidates) continue
+    const matches = await matchDiscoveryCandidates(track, candidates).catch((error: unknown) => {
+      console.warn('[music] native candidate matching failed', error)
+      return []
+    })
+    for (const candidate of matches) {
       if (!isCurrent()) return false
-      if (await tryCandidate(candidate)) return true
+      if (await tryCandidate(candidate)) {
+        await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
+        return true
+      }
     }
+    await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
   }
   return false
 }

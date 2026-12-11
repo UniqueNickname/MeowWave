@@ -108,3 +108,17 @@ STORAGE-04 (автоматическое пополнение): прежние s
 Новые worker-загрузки хранятся в именованном дереве исполнителя и релиза, с реальным расширением файла. Локальный реестр сопоставляет SHA-256 с относительным путём. Служебная команда stage сохраняет прежний диагностический формат. Старые blob-объекты остаются читаемыми, автоматический перенос не выполняется.
 
 Artist/album sidecars: a bounded Deezer metadata lookup matches artist, recording title and duration. Unambiguous artwork is decoded and staged with the correct extension and counted against the disk budget; missing or ambiguous artwork does not fail the audio job. A unique matched album name can fill a missing display placement without changing canonical catalog identity. Local sidecars are not advertised as shared artwork assets; separately scheduled release artwork retains the existing shared publication protocol.
+
+Очистка истории очереди (owner-only): скрывает failed/completed/cancelled задачи и ручные пакеты без активных задач из списка и счётчиков. Queued/running/retry, durable intents, файлы и служебные receipts остаются неизменными. Операция идемпотентна и записывается в audit log.
+
+Storage placement fallback: successful client downloads include the actual display artist/album/year/disc/track used for local placement. The server persists these hints only with the verified source observation and uses them when catalog metadata is missing. Existing files are not relocated automatically; older clients can omit these hints.
+
+Storage reuses the exact allowlisted artwork URLs observed by the client when the album/artist names agree. Missing files may be assigned a corrected path on re-download; files still present are never silently moved or overwritten. Remove an incorrect shared copy through the admin deletion flow and schedule the missing object again.
+
+New nodes create only the temporary working directory at startup; legacy audio/artwork directories and quarantine are created on demand. The unused incoming directory is no longer created. Existing directories are not automatically deleted.
+
+При первом heartbeat, восстановлении после offline или изменении ревизии включённой политики узел инициирует сверку недостающих копий известных серверу локально доступных записей. Ready на отозванном/выключенном узле не препятствует восстановлению; временно offline включённые узлы сохраняют учёт копий. Активные задачи дедуплицируются, обычный heartbeat не перезапускает failed бесконечно. Автопополнение не включает политику самостоятельно. Storage получает аудио из источника, не копирует байты напрямую с клиентского диска.
+
+### Автоматическая сверка библиотеки
+
+Автопополнение включено по умолчанию (миграция 0064 также включает ранее выключенную политику с новой ревизией). Каждый heartbeat сверяет все сохранённые намерения, независимо от текущей доступности локального файла. Активные задания и готовые копии на действующих узлах дедуплицируются. Окончательно неудачные задания повторно планируются при новом подключении или смене ревизии политики, но не на каждом heartbeat. Явное удаление администратором не должно немедленно восстанавливать удалённый объект; новое наблюдение успешной клиентской загрузки сохраняет прежнюю возможность пополнения. Ручное планирование и отображение пакетов убраны из интерфейса; API совместимости и отдельный повтор ошибочной задачи сохранены. Выключатель автопополнения остаётся ручной паузой.

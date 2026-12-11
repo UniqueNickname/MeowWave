@@ -15,6 +15,15 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
     let Some(id) = id else {
         return Ok(None);
     };
+    sqlx::query(
+        "UPDATE provider_observations SET download_error=NULL
+         WHERE device_id=? AND recording_id=? AND download_requested=1",
+    )
+    .bind(profile.device.to_string())
+    .bind(&id)
+    .execute(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
     Ok(Some(Candidate {
         scope: ProfileScope {
             path: profile.path.clone(),
@@ -73,7 +82,9 @@ pub(crate) async fn queue(
          FROM provider_observations WHERE device_id=?1 AND download_requested=1
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
-                coalesce(json_extract(c.payload,'$.title'), l.recording_id), 'queued', NULL, NULL, NULL
+                coalesce(json_extract(c.payload,'$.title'), l.recording_id),
+                CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
+                i.download_error, NULL, NULL
          FROM auto_download_likes l
          JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
          LEFT JOIN auto_download_policy p ON p.device_id=?1
@@ -88,4 +99,33 @@ pub(crate) async fn queue(
     .fetch_all(&mut profile.database)
     .await
     .map_err(storage_error)
+}
+
+pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    let device = profile.device.to_string();
+    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+        let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
+        sqlx::query(
+            "UPDATE auto_download_intents SET next_attempt_at=0, download_error=NULL
+             WHERE device_id=? AND recording_id=? AND suppressed=0 AND download_error IS NOT NULL",
+        )
+        .bind(&device)
+        .bind(id.to_string())
+        .execute(&mut profile.database)
+        .await
+    } else {
+        sqlx::query(
+            "UPDATE provider_observations SET download_after=0, next_attempt_at=0, download_error=NULL
+             WHERE device_id=? AND operation_id=? AND download_requested=1
+               AND download_error IS NOT NULL",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(&mut profile.database)
+        .await
+    }
+    .map_err(storage_error)?
+    .rows_affected();
+    Ok(changed != 0)
 }

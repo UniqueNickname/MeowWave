@@ -8,6 +8,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
+import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { TrackDownloadButton } from '../../manage-downloads'
 import { exactRecordingQuery, explicitRecordingQuery, sameRecording } from '../model/recordingIdentity'
@@ -76,7 +77,7 @@ function downloaded(track: ExternalTrack) {
 
 function pending(track: ExternalTrack) {
   return ['pending', 'queued'].includes(actionStates.value[`${sourceKey(track)}:download`] ?? '')
-    || props.queuedDownloads?.some(item => item.source_key === `external:${sourceKey(track)}`)
+    || props.queuedDownloads?.some(item => isPendingDownload(item) && item.source_key === `external:${sourceKey(track)}`)
 }
 
 watch(() => props.queuedDownloads, (queue) => {

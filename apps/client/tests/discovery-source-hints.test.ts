@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'discovery_source_hint') return null
     if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? [source] : [fallback]
+    if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
     if (command === 'check_music_source') return true
     return null
   })
@@ -39,13 +40,35 @@ describe('profile source hints', () => {
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: fallback })
   })
 
+  it('reports the difference between unmatched metadata and failed audio', async () => {
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'search_music') {
+        return (args as { provider: string }).provider === 'hitmoz'
+          ? [{ ...source, title: 'Different song' }]
+          : [fallback]
+      }
+      if (command === 'match_discovery_candidates') {
+        return (args as { tracks: ExternalTrack[] }).tracks.filter(item => item.title === track.title)
+      }
+      return null
+    })
+    const accept = vi.fn(async () => false)
+    expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(false)
+    expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
+      provider: 'hitmoz', candidates: 1, matched: 0, accepted: false,
+    })
+    expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
+      provider: 'hitmos_fm', candidates: 1, matched: 1, accepted: false,
+    })
+  })
+
   it('prefetches only direct HTTP audio candidates and remembers a successful probe', async () => {
     await prefetchDiscoveryTrack(track, () => true)
     expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: 'Artist Song', background: true })
-    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789' })
+    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789', background: true })
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
     expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-      'discovery_source_hint', 'search_music', 'check_music_source', 'remember_discovery_source',
+      'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',
     ])
   })
 

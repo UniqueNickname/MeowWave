@@ -1,6 +1,7 @@
 //! Best-effort artist and album artwork from an unambiguous metadata match.
 use std::{fs::File, io::Write, time::Duration};
 
+use meowwave_native_music::matching::matches_metadata;
 use reqwest::{Client, Url};
 use serde_json::Value;
 
@@ -15,11 +16,21 @@ pub(super) struct Sidecar {
 }
 
 fn image_url(value: &Value) -> Option<Url> {
-    let url = Url::parse(value.as_str()?).ok()?;
+    trusted_image_url(value.as_str()?)
+}
+
+fn trusted_image_url(raw: &str) -> Option<Url> {
+    if raw.len() > 1024 {
+        return None;
+    }
+    let url = Url::parse(raw).ok()?;
     (url.scheme() == "https"
         && url.port_or_known_default() == Some(443)
         && url.username().is_empty()
         && url.password().is_none()
+        && url.path().starts_with("/images/")
+        && url.query().is_none()
+        && url.fragment().is_none()
         && url.host_str().is_some_and(|host| {
             host == "cdn-images.dzcdn.net" || host == "e-cdns-images.dzcdn.net"
         }))
@@ -62,6 +73,41 @@ fn unique<T: Ord>(values: impl Iterator<Item = T>) -> Option<T> {
 }
 
 pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
+    let mut images = Vec::new();
+    if let Ok(client) = Client::builder()
+        .https_only(true)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(8))
+        .build()
+    {
+        for (artist, url) in [
+            (true, placement.artist_artwork_url.as_deref()),
+            (false, placement.artwork_url.as_deref()),
+        ] {
+            let Some(url) = url.and_then(trusted_image_url) else {
+                continue;
+            };
+            if let Some(bytes) = bytes(&client, url, LIMIT).await {
+                images.push(Sidecar { artist, bytes });
+            }
+        }
+    }
+    if images.len() < 2 {
+        for image in lookup(target, placement).await {
+            if !images
+                .iter()
+                .any(|existing| existing.artist == image.artist)
+            {
+                images.push(image);
+            }
+        }
+    }
+    images
+}
+
+async fn lookup(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
     let (Some(artist), Some(title), Some(duration)) = (
         placement.artist.as_deref(),
         target.title.as_deref(),
@@ -102,11 +148,22 @@ pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<
     let matches = rows
         .iter()
         .filter(|row| {
-            equal(&row["title"], title)
-                && equal(&row["artist"]["name"], artist)
-                && row["duration"]
-                    .as_i64()
-                    .is_some_and(|seconds| seconds.saturating_mul(1000).abs_diff(duration) <= 3000)
+            let (Some(name), Some(song), Some(seconds), Ok(expected)) = (
+                row["artist"]["name"].as_str(),
+                row["title"].as_str(),
+                row["duration"].as_u64(),
+                u64::try_from(duration),
+            ) else {
+                return false;
+            };
+            matches_metadata(
+                artist,
+                title,
+                expected,
+                name,
+                song,
+                seconds.saturating_mul(1000),
+            )
         })
         .collect::<Vec<_>>();
     let artist_id = unique(

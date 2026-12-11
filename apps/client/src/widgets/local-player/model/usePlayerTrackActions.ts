@@ -4,6 +4,7 @@ import type { useDownloadInventory } from './useDownloadInventory'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { requestExternalAction } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
+import { isPendingDownload } from '../../../shared/platform/downloads'
 
 export function usePlayerTrackActions(
   inventory: ReturnType<typeof useDownloadInventory>,
@@ -23,10 +24,10 @@ export function usePlayerTrackActions(
   const recording = computed(() => resolved.value ?? catalog())
   const id = computed(() => saved.value?.recording_id ?? recording.value?.id ?? (key()?.startsWith('catalog:') ? key()?.slice(8) : undefined))
   const downloaded = computed(() => Boolean(saved.value || (id.value && inventory.downloadedIds.value.has(id.value))))
-  const queued = computed(() => inventory.queuedDownloads.value.some(item =>
+  const queued = computed(() => inventory.queuedDownloads.value.some(item => isPendingDownload(item) && (
     (id.value && item.recording_id === id.value)
     || (source.value && item.source_key === `external:${source.value.provider}:${source.value.external_id}`)
-    || (entry.value?.kind === 'discovery' && item.discovery_id === entry.value.track.id)))
+    || (entry.value?.kind === 'discovery' && item.discovery_id === entry.value.track.id))))
   const downloading = computed(() => submitting.value === 'download' || downloadPending.value || queued.value
     || Boolean(id.value && inventory.pendingIds.value.has(id.value)))
   let revision = 0

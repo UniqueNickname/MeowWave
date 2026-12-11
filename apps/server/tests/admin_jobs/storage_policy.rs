@@ -8,9 +8,9 @@ async fn storage_policy_is_owner_only_versioned_and_persistent_without_online_no
     let path = "/v1/admin/storage/policy";
     let (status, mut policy) = call_key(&router, Method::GET, path, Some(&token), None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(policy["auto_fill_enabled"], false);
-    assert_eq!(policy["revision"], 1);
-    policy["auto_fill_enabled"] = json!(true);
+    assert_eq!(policy["auto_fill_enabled"], true);
+    assert_eq!(policy["revision"], 2);
+    policy["auto_fill_enabled"] = json!(false);
     let key = Uuid::new_v4();
     let (status, updated) = call_key(
         &router,
@@ -22,8 +22,8 @@ async fn storage_policy_is_owner_only_versioned_and_persistent_without_online_no
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(updated["auto_fill_enabled"], true);
-    assert_eq!(updated["revision"], 2);
+    assert_eq!(updated["auto_fill_enabled"], false);
+    assert_eq!(updated["revision"], 3);
     let (status, replay) = call_key(
         &router,
         Method::PUT,
@@ -76,7 +76,7 @@ async fn storage_policy_is_owner_only_versioned_and_persistent_without_online_no
             .fetch_one(&database)
             .await
             .unwrap();
-    assert_eq!(stored, (true, 2));
+    assert_eq!(stored, (false, 3));
     let audit_count: i64 =
         sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE action = 'update_storage_policy'")
             .fetch_one(&database)

@@ -1,6 +1,7 @@
 use std::{fs::File, io::BufReader, path::Path, process::Stdio, time::Duration};
 
 use image::{ImageFormat, ImageReader, Limits};
+use meowwave_native_music::matching::duration_matches;
 use serde_json::{json, Value};
 
 use super::super::Result;
@@ -79,7 +80,10 @@ pub(super) async fn audio(
         return Err("invalid audio duration".into());
     }
     let duration_ms = (duration * 1000.0).round() as i64;
-    if !expected_duration.is_some_and(|expected| expected.abs_diff(duration_ms) <= 5000) {
+    if !expected_duration
+        .and_then(|expected| u64::try_from(expected).ok())
+        .is_some_and(|expected| duration_matches(expected, duration_ms as u64))
+    {
         return Err("duration mismatch".into());
     }
     let sample_rate: i64 = stream["sample_rate"]

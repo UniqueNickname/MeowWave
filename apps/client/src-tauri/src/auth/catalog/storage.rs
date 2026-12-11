@@ -29,6 +29,7 @@ struct Grant {
     object_key: String,
     size_bytes: u64,
     mime_type: String,
+    duration_ms: Option<i64>,
 }
 
 pub(crate) struct SharedAudio {
@@ -165,13 +166,23 @@ pub(crate) async fn fetch(
         };
         (grant, track, scope)
     };
+    // Older catalog entries can lack a duration although Storage has already
+    // validated this exact asset. Use its measured duration as the fallback.
     let Some(expected) = track
         .duration_ms
         .filter(|duration| (1..=1_200_000).contains(duration))
+        .or_else(|| {
+            grant
+                .duration_ms
+                .and_then(|duration| u64::try_from(duration).ok())
+                .filter(|duration| (1..=1_205_000).contains(duration))
+        })
     else {
+        eprintln!("meowwave: shared audio has no verified duration");
         return Ok(None);
     };
     let Some(audio) = transfer(grant, &progress).await else {
+        eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);
     };
     let path = audio.path.clone();
@@ -179,6 +190,7 @@ pub(crate) async fn fetch(
         tauri::async_runtime::spawn_blocking(move || crate::downloads::inspect(&path, expected))
             .await;
     let Ok(Ok(duration_ms)) = duration else {
+        eprintln!("meowwave: shared audio format or duration verification failed");
         return Ok(None);
     };
     if profile_scope(state)

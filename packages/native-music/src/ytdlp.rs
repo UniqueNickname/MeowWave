@@ -5,82 +5,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Deserialize;
-
 use super::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
 
 const RESULT_LIMIT: usize = 10;
 const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
+const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
 
-#[derive(Deserialize)]
-struct SearchResponse {
-    entries: Vec<Option<Entry>>,
-}
-
-#[derive(Deserialize)]
-struct Entry {
-    id: Option<String>,
-    title: Option<String>,
-    channel: Option<String>,
-    uploader: Option<String>,
-    duration: Option<f64>,
-    live_status: Option<String>,
-}
-
-fn clean_label(value: Option<String>, max: usize) -> Option<String> {
-    let value: String = value?
-        .trim()
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(max)
-        .collect();
-    (!value.trim().is_empty()).then_some(value)
-}
-
-fn parse_results(provider: MusicProvider, bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
-    let response: SearchResponse =
-        serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
-    let mut seen = std::collections::HashSet::new();
-    Ok(response
-        .entries
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            let id = entry.id?;
-            let id = if provider == MusicProvider::Soundcloud {
-                id.strip_prefix("soundcloud:tracks:")
-                    .unwrap_or(&id)
-                    .to_owned()
-            } else {
-                id
-            };
-            if !provider.valid_id(&id) {
-                return None;
-            }
-            let title = clean_label(entry.title, 300)?;
-            let seconds = entry.duration?;
-            if !seconds.is_finite()
-                || !(1.0..=MAX_DURATION).contains(&seconds)
-                || matches!(
-                    entry.live_status.as_deref(),
-                    Some("is_live" | "is_upcoming")
-                )
-                || !seen.insert(id.clone())
-            {
-                return None;
-            }
-            Some(ExternalTrack {
-                provider,
-                external_id: id,
-                title,
-                channel: clean_label(entry.channel.or(entry.uploader), 128),
-                duration_ms: Some((seconds * 1000.0).round() as u64),
-            })
-        })
-        .take(RESULT_LIMIT)
-        .collect())
-}
+mod metadata;
+use metadata::parse_results;
 
 fn command() -> Command {
     let mut command =
@@ -100,13 +33,50 @@ fn command() -> Command {
         "--xff",
         "never",
     ]);
-    command.stdin(Stdio::null()).stderr(Stdio::null());
+    command.stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     command
+}
+
+// Report only fixed categories: raw extractor errors can contain signed URLs.
+fn stderr_category(bytes: &[u8]) -> &'static str {
+    let message = String::from_utf8_lossy(bytes).to_lowercase();
+    if message.contains("sign in") || message.contains("login required") {
+        "authentication required"
+    } else if message.contains("requested format is not available") {
+        "requested audio format unavailable"
+    } else if message.contains("http error 429") {
+        "HTTP 429 (rate limited)"
+    } else if message.contains("http error 403") {
+        "HTTP 403 (access forbidden)"
+    } else if message.contains("http error 404") {
+        "HTTP 404 (not found)"
+    } else if message.contains("timed out") {
+        "network timeout"
+    } else if message.contains("certificate") {
+        "TLS certificate error"
+    } else if message.contains("unsupported url") {
+        "unsupported extractor URL"
+    } else if message.contains("unable to download") {
+        "provider request failed"
+    } else if message.contains("no such option") || message.contains("unrecognized arguments") {
+        "unsupported yt-dlp argument"
+    } else {
+        "extractor failed (unclassified)"
+    }
+}
+
+fn report_stderr(stderr: &mut std::fs::File) {
+    let mut bytes = Vec::new();
+    if stderr.seek(SeekFrom::Start(0)).is_ok()
+        && stderr.take(STDERR_LIMIT).read_to_end(&mut bytes).is_ok()
+    {
+        eprintln!("meowwave: yt-dlp: {}", stderr_category(&bytes));
+    }
 }
 
 // Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
@@ -118,10 +88,14 @@ fn run(
 ) -> Result<Vec<u8>, MusicError> {
     let mut output = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
     let writer = output.try_clone().map_err(|_| MusicError::ProviderFailed)?;
+    let mut stderr = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
+    let stderr_writer = stderr.try_clone().map_err(|_| MusicError::ProviderFailed)?;
     let mut child = command
         .stdout(Stdio::from(writer))
+        .stderr(Stdio::from(stderr_writer))
         .spawn()
         .map_err(|error| {
+            eprintln!("meowwave: yt-dlp spawn failed: {:?}", error.kind());
             if error.kind() == std::io::ErrorKind::NotFound {
                 MusicError::ProviderUnavailable
             } else {
@@ -133,6 +107,9 @@ fn run(
         let over_limit = output
             .metadata()
             .map_or(true, |metadata| metadata.len() > OUTPUT_LIMIT)
+            || stderr
+                .metadata()
+                .map_or(true, |metadata| metadata.len() > STDERR_LIMIT)
             || !within_budget();
         let failure = if over_limit {
             Some(MusicError::ProviderFailed)
@@ -144,11 +121,17 @@ fn run(
         if let Some(error) = failure {
             let _ = child.kill();
             let _ = child.wait();
+            eprintln!("meowwave: yt-dlp stopped: {error:?}");
+            report_stderr(&mut stderr);
             return Err(error);
         }
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) => return Err(MusicError::ProviderFailed),
+            Ok(Some(status)) => {
+                eprintln!("meowwave: yt-dlp exit code: {:?}", status.code());
+                report_stderr(&mut stderr);
+                return Err(MusicError::ProviderFailed);
+            }
             Ok(None) => thread::sleep(Duration::from_millis(100)),
             Err(_) => {
                 let _ = child.kill();
@@ -207,7 +190,39 @@ pub(super) fn search(
         &target,
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), || true)?;
-    parse_results(provider.source(), &bytes)
+    let mut tracks = parse_results(provider.source(), &bytes)?;
+    if provider == MusicSearchProvider::YoutubeMusic {
+        for id in metadata::incomplete_video_ids(&bytes) {
+            if tracks
+                .iter()
+                .any(|track| track.external_id == id && track.channel.is_some())
+            {
+                continue;
+            }
+            let mut lookup = self::command();
+            lookup.args([
+                "--no-playlist",
+                "--skip-download",
+                "--dump-single-json",
+                "--",
+                &format!("https://www.youtube.com/watch?v={id}"),
+            ]);
+            let Ok(bytes) = run(&mut lookup, Duration::from_secs(12), || true) else {
+                continue;
+            };
+            if let Ok(rows) = metadata::parse_video(&bytes) {
+                for track in rows.into_iter().filter(|track| track.external_id == id) {
+                    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == id) {
+                        *previous = track;
+                    } else {
+                        tracks.push(track);
+                    }
+                }
+            }
+        }
+        tracks.truncate(RESULT_LIMIT);
+    }
+    Ok(tracks)
 }
 
 fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
@@ -338,6 +353,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn classifies_stderr_without_disclosing_urls() {
+        assert_eq!(
+            stderr_category(b"ERROR: HTTP Error 403: https://example.test/?token=secret"),
+            "HTTP 403 (access forbidden)"
+        );
+        assert_eq!(
+            stderr_category(b"Sign in to confirm"),
+            "authentication required"
+        );
+        assert_eq!(
+            stderr_category(b"secret"),
+            "extractor failed (unclassified)"
+        );
+    }
+
+    #[test]
     fn accepts_one_complete_supported_audio_file_only() {
         let directory = tempfile::tempdir().unwrap();
         let mp3 = directory.path().join("audio.mp3");
@@ -403,6 +434,19 @@ mod tests {
         assert_eq!(tracks[0].external_id, "12345678901");
         assert_eq!(tracks[0].duration_ms, Some(180_500));
         assert!(!MusicProvider::Soundcloud.valid_id("12a"));
+    }
+
+    #[test]
+    fn prefers_music_metadata_over_channel_name() {
+        let bytes = br#"{"entries":[
+            {"id":"abcdefghijk","title":"Video name","track":"Song","artist":"Artist",
+             "channel":"Record label","duration":180},
+            {"id":"ABCDEFGHIJK","title":"Song","channel":"Artist"}
+        ]}"#;
+        let tracks = parse_results(MusicProvider::Youtube, bytes).unwrap();
+        assert_eq!(tracks[0].title, "Song");
+        assert_eq!(tracks[0].channel.as_deref(), Some("Artist"));
+        assert_eq!(metadata::incomplete_video_ids(bytes), ["ABCDEFGHIJK"]);
     }
 
     #[test]

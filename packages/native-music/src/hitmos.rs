@@ -59,6 +59,8 @@ fn media_host(url: &Url) -> bool {
             host == "ru.hitmoz.org"
                 || numbered_host(host, "dwc", ".hitmos.fm")
                 || numbered_host(host, "cdn", ".deliciousoranges.com")
+                // Observed HTTPS media redirect from the Hitmoz origin.
+                || host == "s4.deliciouspeaches.com"
         })
 }
 
@@ -76,6 +78,13 @@ fn client(media: bool) -> Result<Client, MusicError> {
             if allowed && attempt.previous().len() < 3 {
                 attempt.follow()
             } else {
+                eprintln!(
+                    "meowwave: Hitmos redirect rejected: host={}, scheme={}, hops={}, allowed_host={}",
+                    attempt.url().host_str().unwrap_or("<none>"),
+                    attempt.url().scheme(),
+                    attempt.previous().len(),
+                    allowed
+                );
                 attempt.error("unapproved provider redirect")
             }
         }))
@@ -111,6 +120,12 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
         .send()
         .await
         .map_err(|error| {
+            eprintln!(
+                "meowwave: Hitmos request failed (connect={}, timeout={}, redirect={})",
+                error.is_connect(),
+                error.is_timeout(),
+                error.is_redirect()
+            );
             if error.is_timeout() {
                 MusicError::ProviderTimeout
             } else {
@@ -190,6 +205,9 @@ pub(super) fn search(
         let url = search_url(provider, query)?;
         let html = page(url).await?;
         let candidates = parse::candidates(provider, &html)?;
+        if candidates.is_empty() {
+            eprintln!("meowwave: {provider:?}: no usable records in provider page");
+        }
         remember(&candidates);
         Ok(candidates
             .into_iter()
@@ -276,8 +294,22 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|error| {
+                eprintln!(
+                    "meowwave: {provider:?} probe request failed (connect={}, timeout={}, redirect={})",
+                    error.is_connect(), error.is_timeout(), error.is_redirect()
+                );
+                if error.is_timeout() {
+                    MusicError::ProviderTimeout
+                } else {
+                    MusicError::ProviderFailed
+                }
+            })?;
         if !audio_type(&response) {
+            eprintln!(
+                "meowwave: {provider:?} probe returned non-audio HTTP {}",
+                response.status()
+            );
             return Err(MusicError::ProviderFailed);
         }
         let length = match response.status() {
@@ -294,6 +326,10 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
             _ => None,
         };
         if !length.is_some_and(|size| (3..=40 * 1024 * 1024).contains(&size)) {
+            eprintln!(
+                "meowwave: {provider:?} probe rejected HTTP {} or invalid length",
+                response.status()
+            );
             return Err(MusicError::ProviderFailed);
         }
         let mut signature = Vec::with_capacity(3);
@@ -308,6 +344,7 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
         if mp3_signature(&signature) {
             Ok(())
         } else {
+            eprintln!("meowwave: {provider:?} probe rejected invalid MP3 signature");
             Err(MusicError::ProviderFailed)
         }
     })
@@ -391,11 +428,19 @@ mod tests {
             "https://dwc1.hitmos.fm.evil.test/a.mp3",
             "https://u:p@dwc1.hitmos.fm/a.mp3",
             "https://127.0.0.1/a.mp3",
+            "http://s4.deliciouspeaches.com/a.mp3",
+            "https://s4.deliciouspeaches.com.evil.test/a.mp3",
+            "https://u:p@s4.deliciouspeaches.com/a.mp3",
+            "https://s4.deliciouspeaches.com:8443/a.mp3",
+            "https://unrelated.deliciouspeaches.com/a.mp3",
         ] {
             assert!(!media_host(&Url::parse(raw).unwrap()));
         }
         assert!(media_host(
             &Url::parse("https://cdn12.deliciousoranges.com/a.mp3").unwrap()
         ));
+        let observed = Url::parse("https://s4.deliciouspeaches.com/a.mp3").unwrap();
+        assert!(media_host(&observed));
+        assert!(!page_host(&observed));
     }
 }

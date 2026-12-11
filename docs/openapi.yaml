@@ -2910,6 +2910,34 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/queue/clear":
+    "post":
+      "operationId": "clearStorageHistory"
+      "summary": "Очистить историю очереди Storage"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/storage/objects/delete":
     "post":
       "operationId": "deleteStorageObject"
@@ -4770,7 +4798,7 @@
     "StorageInventoryObject": {"type":"object","additionalProperties":false,"properties":{"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"},"verified_at":{"type":["integer","null"]}},"required":["object_key","size_bytes","audio","artwork","verified_at"]}
     "StorageInventoryResult": {"type":"object","additionalProperties":false,"properties":{"objects":{"type":"array","items":{"$ref":"#/components/schemas/StorageInventoryObject"}}},"required":["objects"]}
     "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"},"observed_duration_ms":{"type":["integer","null"]}},"required":["id","provider","external_key","observed_duration_ms"]}
-    "StorageJobPlacement": {"type":"object","additionalProperties":false,"properties":{"artist":{"type":["string","null"]},"album":{"type":["string","null"]},"release_date":{"type":["string","null"]},"disc":{"type":["integer","null"]},"track":{"type":["integer","null"]}},"required":["artist","album","release_date","disc","track"]}
+    "StorageJobPlacement": {"type":"object","additionalProperties":false,"properties":{"artist":{"type":["string","null"]},"album":{"type":["string","null"]},"release_date":{"type":["string","null"]},"disc":{"type":["integer","null"]},"track":{"type":["integer","null"]},"artwork_url":{"type":["string","null"]},"artist_artwork_url":{"type":["string","null"]}},"required":["artist","album","release_date","disc","track"]}
     "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"placement":{"$ref":"#/components/schemas/StorageJobPlacement"},"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"title":{"type":["string","null"]},"release_mbid":{"type":["string","null"]},"release_group_mbid":{"type":["string","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["placement","kind","recording_id","release_id","duration_ms","title","release_mbid","release_group_mbid","sources"]}
     "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":"string"},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
     "StorageCompletedArtwork": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["artwork"]},"mime_type":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["kind","mime_type","width","height"]}
@@ -4793,7 +4821,7 @@
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
     "StorageReadInput": {"type":"object","additionalProperties":false,"properties":{"recording_id":{"type":"string","format":"uuid"}},"required":["recording_id"]}
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
-    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
+    "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
     "StorageReadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"object_key":{"type":"string"},"ticket":{"type":"string"}},"required":["generation","object_key","ticket"]}
     "StorageReadAuthorized": {"type":"object","additionalProperties":false,"properties":{"size_bytes":{"type":"integer"},"mime_type":{"type":"string"}},"required":["size_bytes","mime_type"]}
@@ -5044,6 +5072,8 @@
               "type": "integer"
               "minimum": 1
               "maximum": 1205000
+            "placement":
+              "$ref": "#/components/schemas/StorageJobPlacement"
           "required": ["provider","external_key","duration_ms"]
       "required": ["state"]
 

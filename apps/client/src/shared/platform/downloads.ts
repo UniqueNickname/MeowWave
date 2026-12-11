@@ -81,6 +81,14 @@ export interface QueuedDownload {
   discovery_id?: string | null
 }
 
+export function isPendingDownload(item: QueuedDownload): boolean {
+  return item.phase !== 'retry' && !item.error
+}
+
+export function retryDownload(operationId: string): Promise<boolean> {
+  return invoke('download_retry', { operationId })
+}
+
 export function readDownloadQueue(): Promise<QueuedDownload[]> {
   return invoke('download_queue')
 }

@@ -16,6 +16,56 @@ struct DownloadObservation {
     provider: String,
     external_key: String,
     duration_ms: i64,
+    placement: Option<DownloadPlacement>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DownloadPlacement {
+    artist: Option<String>,
+    album: Option<String>,
+    release_date: Option<String>,
+    disc: Option<i64>,
+    track: Option<i64>,
+    artwork_url: Option<String>,
+    artist_artwork_url: Option<String>,
+}
+
+fn valid_artwork_url(raw: &str) -> bool {
+    if raw.len() > 1024 {
+        return false;
+    }
+    reqwest::Url::parse(raw).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str() == Some("cdn-images.dzcdn.net")
+            && url.port_or_known_default() == Some(443)
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.path().starts_with("/images/")
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
+}
+
+impl DownloadPlacement {
+    fn valid(&self) -> bool {
+        [&self.artist, &self.album].into_iter().all(|field| {
+            field.as_ref().is_none_or(|value| {
+                !value.trim().is_empty()
+                    && value.chars().count() <= 300
+                    && !value.chars().any(char::is_control)
+            })
+        }) && self
+            .release_date
+            .as_ref()
+            .is_none_or(|value| value.len() == 4 && value.bytes().all(|byte| byte.is_ascii_digit()))
+            && [self.disc, self.track]
+                .into_iter()
+                .all(|value| value.is_none_or(|number| (1..=99999).contains(&number)))
+            && [&self.artwork_url, &self.artist_artwork_url]
+                .into_iter()
+                .all(|value| value.as_deref().is_none_or(valid_artwork_url))
+    }
 }
 
 #[derive(Deserialize)]
@@ -134,7 +184,12 @@ async fn observe_download(
     recording: &str,
     report: &DownloadObservation,
 ) -> Result<(), AuthFailure> {
-    if !(1..=1_205_000).contains(&report.duration_ms) {
+    if !(1..=1_205_000).contains(&report.duration_ms)
+        || report
+            .placement
+            .as_ref()
+            .is_some_and(|value| !value.valid())
+    {
         return Err(AuthFailure::Validation);
     }
     let source: String = sqlx::query_scalar(
@@ -151,14 +206,22 @@ async fn observe_download(
     .await?
     .ok_or(AuthFailure::Validation)?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let placement = report
+        .placement
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| AuthFailure::Validation)?;
     sqlx::query(
-        "INSERT INTO storage_source_observations VALUES (?, ?, ?)
-         ON CONFLICT(source_id) DO UPDATE SET
-             duration_ms = excluded.duration_ms, observed_at = excluded.observed_at",
+        "INSERT INTO storage_source_observations (source_id, duration_ms, observed_at, placement)
+         VALUES (?, ?, ?, ?) ON CONFLICT(source_id) DO UPDATE SET
+             duration_ms = excluded.duration_ms, observed_at = excluded.observed_at,
+             placement = coalesce(excluded.placement, storage_source_observations.placement)",
     )
     .bind(source)
     .bind(report.duration_ms)
     .bind(now)
+    .bind(placement)
     .execute(&mut *database)
     .await?;
     sqlx::query(
@@ -179,7 +242,8 @@ async fn observe_download(
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
              JOIN storage_objects o ON (o.node_id, o.object_key) = (l.node_id, l.object_key)
              JOIN storage_asset_permissions p ON p.asset_id = a.id
-             WHERE a.recording_id = ?1 AND a.verification_state = 'verified' AND o.status = 'ready'
+             JOIN storage_nodes n ON n.id = o.node_id
+             WHERE n.enabled = 1 AND n.revoked_at IS NULL AND a.recording_id = ?1 AND a.verification_state = 'verified' AND o.status = 'ready'
          ) ON CONFLICT DO NOTHING",
     )
     .bind(recording)

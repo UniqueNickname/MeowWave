@@ -1,0 +1,159 @@
+//! Convert extractor metadata into bounded recording candidates.
+use serde::Deserialize;
+
+use super::{ExternalTrack, MusicError, MusicProvider, MAX_DURATION, RESULT_LIMIT};
+
+#[derive(Deserialize)]
+struct SearchResponse {
+    entries: Vec<Option<Entry>>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    id: Option<String>,
+    title: Option<String>,
+    track: Option<String>,
+    artist: Option<String>,
+    artists: Option<Vec<String>>,
+    creator: Option<String>,
+    channel: Option<String>,
+    uploader: Option<String>,
+    duration: Option<f64>,
+    live_status: Option<String>,
+}
+
+fn clean_label(value: Option<String>, max: usize) -> Option<String> {
+    let value: String = value?
+        .trim()
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(max)
+        .collect();
+    (!value.trim().is_empty()).then_some(value)
+}
+
+fn version_marker(value: &str) -> bool {
+    let lower = value.to_lowercase();
+    lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        matches!(
+            word,
+            "live"
+                | "cover"
+                | "remix"
+                | "karaoke"
+                | "instrumental"
+                | "acoustic"
+                | "slowed"
+                | "nightcore"
+                | "reverb"
+                | "sped"
+                | "demo"
+                | "remaster"
+                | "clean"
+                | "censored"
+                | "explicit"
+                | "кавер"
+                | "ремикс"
+                | "лайв"
+        )
+    })
+}
+
+pub(super) fn parse_results(
+    provider: MusicProvider,
+    bytes: &[u8],
+) -> Result<Vec<ExternalTrack>, MusicError> {
+    let response: SearchResponse = serde_json::from_slice(bytes).map_err(|error| {
+        eprintln!(
+            "meowwave: yt-dlp invalid search JSON: {:?}",
+            error.classify()
+        );
+        MusicError::ProviderFailed
+    })?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(response
+        .entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.id?;
+            let id = if provider == MusicProvider::Soundcloud {
+                id.strip_prefix("soundcloud:tracks:")
+                    .unwrap_or(&id)
+                    .to_owned()
+            } else {
+                id
+            };
+            if !provider.valid_id(&id) {
+                return None;
+            }
+            let raw = clean_label(entry.title, 300);
+            let tagged = clean_label(entry.track, 300);
+            let title = match (raw, tagged) {
+                (Some(raw), Some(tagged)) if version_marker(&raw) && !version_marker(&tagged) => {
+                    raw
+                }
+                (raw, tagged) => tagged.or(raw)?,
+            };
+            let artist = entry
+                .artists
+                .and_then(|artists| clean_label(Some(artists.join(", ")), 128))
+                .or_else(|| clean_label(entry.artist, 128))
+                .or_else(|| clean_label(entry.creator, 128))
+                .or_else(|| clean_label(entry.channel.or(entry.uploader), 128));
+            let seconds = entry.duration?;
+            if !seconds.is_finite()
+                || !(1.0..=MAX_DURATION).contains(&seconds)
+                || matches!(
+                    entry.live_status.as_deref(),
+                    Some("is_live" | "is_upcoming")
+                )
+                || !seen.insert(id.clone())
+            {
+                return None;
+            }
+            Some(ExternalTrack {
+                provider,
+                external_id: id,
+                title,
+                channel: artist,
+                duration_ms: Some((seconds * 1000.0).round() as u64),
+            })
+        })
+        .take(RESULT_LIMIT)
+        .collect())
+}
+
+pub(super) fn incomplete_video_ids(bytes: &[u8]) -> Vec<String> {
+    let Ok(response) = serde_json::from_slice::<SearchResponse>(bytes) else {
+        return Vec::new();
+    };
+    response
+        .entries
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            (entry.duration.is_none()
+                || (entry.channel.is_none()
+                    && entry.artist.is_none()
+                    && entry.artists.is_none()
+                    && entry.uploader.is_none()
+                    && entry.creator.is_none()))
+                && !matches!(
+                    entry.live_status.as_deref(),
+                    Some("is_live" | "is_upcoming")
+                )
+        })
+        .filter_map(|entry| entry.id)
+        .filter(|id| MusicProvider::Youtube.valid_id(id))
+        .take(3)
+        .collect()
+}
+
+pub(super) fn parse_video(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
+    let entry: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
+    let wrapped = serde_json::to_vec(&serde_json::json!({"entries": [entry]}))
+        .map_err(|_| MusicError::ProviderFailed)?;
+    parse_results(MusicProvider::Youtube, &wrapped)
+}

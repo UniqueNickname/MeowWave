@@ -4,7 +4,7 @@ import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePo
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  cancelStorageBatch, createStorageBatch, createStoragePairing, deleteStorageObject, readStorageOverview,
+  clearStorageHistory, createStoragePairing, deleteStorageObject, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { UiButton, UiField } from '../../../shared/ui'
@@ -36,6 +36,11 @@ const counts = computed(() => {
     { label: 'storageCompleted', count: queue.completed },
     { label: 'storageCancelled', count: queue.cancelled },
   ] as const
+})
+const canClearHistory = computed(() => {
+  const queue = overview.value?.queue
+  return !!queue && (queue.counts.failed + queue.counts.completed + queue.counts.cancelled > 0
+    || queue.batches.some(batch => batch.active_jobs === 0))
 })
 const canSave = computed(() => {
   const bytes = Number(budget.value) * 1e9
@@ -281,25 +286,17 @@ onUnmounted(() => {
         <div :class="$style.counts">
           <span v-for="item in counts" :key="item.label">{{ t(item.label) }}: {{ item.count }}</span>
         </div>
-        <UiButton :disabled="busy" @click="action(createStorageBatch)">
-          {{ t('storageScheduleMissing') }}
-        </UiButton>
         <p :class="$style.muted">
           {{ t('storageQueueHelp') }}
         </p>
-        <ul :class="$style.items">
-          <li v-for="batch in overview.queue.batches" :key="batch.id">
-            <strong>{{ t('storageBatch') }} · {{ dateFormat.format(batch.created_at) }}</strong>
-            <span>{{ t('storageBatchJobs', { count: batch.active_jobs }) }}</span>
-            <span v-if="batch.cancelled_at">{{ t('storageCancelled') }}</span>
-            <UiButton v-else-if="batch.active_jobs > 0" variant="ghost" :disabled="busy" @click="action(() => cancelStorageBatch(batch.id))">
-              {{ t('storageCancelBatch') }}
-            </UiButton>
-          </li>
-        </ul>
-        <p :class="$style.muted">
-          {{ t('storageRecentJobs') }}
-        </p>
+        <div :class="$style['history-header']">
+          <p :class="$style.muted">
+            {{ t('storageRecentJobs') }}
+          </p>
+          <UiButton variant="ghost" :disabled="busy || !canClearHistory" @click="action(clearStorageHistory)">
+            {{ t('storageClearHistory') }}
+          </UiButton>
+        </div>
         <ul :class="$style.items">
           <li v-for="job in overview.queue.items" :key="job.id">
             <strong>{{ jobKind(job.kind) }} · {{ jobStatus(job.status) }}</strong>
@@ -349,6 +346,14 @@ onUnmounted(() => {
   border-radius: var(--radius-control);
   overflow-wrap: anywhere;
   background: var(--color-elevated);
+}
+
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
 }
 
 .counts {

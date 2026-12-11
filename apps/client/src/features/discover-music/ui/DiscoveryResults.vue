@@ -8,6 +8,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { discoverCatalog, requestExternalAction } from '../../../shared/platform'
+import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { TrackDownloadButton } from '../../manage-downloads'
 import { matchesLocalRecording } from '../model/recordingIdentity'
@@ -91,7 +92,7 @@ function downloaded(track: DiscoveryTrack) {
 
 function pending(track: DiscoveryTrack) {
   return resolvingDownload.value === track.id || submitted.value.has(track.id)
-    || props.queuedDownloads?.some(item => item.discovery_id === track.id)
+    || props.queuedDownloads?.some(item => isPendingDownload(item) && item.discovery_id === track.id)
 }
 
 watch(() => props.queuedDownloads, (queue) => {

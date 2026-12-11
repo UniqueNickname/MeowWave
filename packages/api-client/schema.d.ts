@@ -1717,6 +1717,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/storage/queue/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Очистить историю очереди Storage
+         * @description Требуется главный администратор.
+         */
+        post: operations["clearStorageHistory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/storage/objects/delete": {
         parameters: {
             query?: never;
@@ -2928,6 +2948,8 @@ export interface components {
             release_date: string | null;
             disc: number | null;
             track: number | null;
+            artwork_url?: string | null;
+            artist_artwork_url?: string | null;
         };
         StorageJobDescription: {
             placement: components["schemas"]["StorageJobPlacement"];
@@ -3074,6 +3096,7 @@ export interface components {
             object_key: string;
             size_bytes: number;
             mime_type: string;
+            duration_ms?: number | null;
             expires_at_ms: number;
         };
         StorageReadResult: {
@@ -3208,6 +3231,7 @@ export interface components {
                 provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
                 external_key: string;
                 duration_ms: number;
+                placement?: components["schemas"]["StorageJobPlacement"];
             };
         };
     };
@@ -6279,6 +6303,35 @@ export interface operations {
                 "application/json": components["schemas"]["StorageRetryInput"];
             };
         };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueueChanged"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    clearStorageHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Успешно */
             200: {

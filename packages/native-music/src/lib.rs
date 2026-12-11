@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 mod hitmos;
+pub mod matching;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]

@@ -75,7 +75,8 @@ async fn enqueue_repair(
          AND NOT EXISTS (
              SELECT 1 FROM audio_assets b JOIN storage_audio_objects z ON z.asset_id = b.id
              JOIN storage_objects o ON o.node_id = z.node_id AND o.object_key = z.object_key
-             WHERE b.recording_id = a.recording_id AND o.status = 'ready'
+             JOIN storage_nodes n ON n.id = o.node_id
+             WHERE n.enabled = 1 AND n.revoked_at IS NULL AND b.recording_id = a.recording_id AND o.status = 'ready'
              AND b.verification_state = 'verified'
          )
          ON CONFLICT DO NOTHING",
@@ -97,7 +98,8 @@ async fn enqueue_repair(
          AND NOT EXISTS (
              SELECT 1 FROM artwork_assets b JOIN storage_artwork_objects z ON z.asset_id = b.id
              JOIN storage_objects o ON o.node_id = z.node_id AND o.object_key = z.object_key
-             WHERE b.release_id = a.release_id AND o.status = 'ready'
+             JOIN storage_nodes n ON n.id = o.node_id
+             WHERE n.enabled = 1 AND n.revoked_at IS NULL AND b.release_id = a.release_id AND o.status = 'ready'
          )
          ON CONFLICT DO NOTHING",
     )

@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryTrack, ExternalTrack } from '../../../share
 
 const cyrillicYo = /ё/g
 const punctuation = /[^\p{L}\p{N}]+/gu
-const topicSuffix = /\s+-\s+Topic$/i
+const topicSuffix = /\s+[-–—]\s+Topic$/i
 const packagingSuffix = /\s*[[(](?:official (?:music )?video|official audio|lyric video|lyrics|official visualizer)[\])]\s*$/i
 const separator = /\s+[-–—]\s+/
 
@@ -42,13 +42,6 @@ export function exactRecordingQuery(query: string, track: ExternalTrack) {
 
 export function explicitRecordingQuery(query: string) {
   return separator.test(query)
-}
-
-export function matchesDiscoveryTrack(target: DiscoveryTrack, candidate: ExternalTrack) {
-  const match = identity(candidate)
-  return Boolean(match.artist === normalize(target.artist.name)
-    && match.title === normalize(target.title)
-    && match.duration && Math.abs(match.duration - target.duration_ms) <= 5000)
 }
 
 export function matchesLocalRecording(target: DiscoveryTrack, recording: CatalogTrack) {

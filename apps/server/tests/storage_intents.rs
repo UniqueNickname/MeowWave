@@ -67,5 +67,5 @@ async fn storage_intents_are_durable_shared_and_not_created_by_catalog_publicati
         .fetch_one(&database)
         .await
         .unwrap();
-    assert!(!enabled);
+    assert!(enabled);
 }

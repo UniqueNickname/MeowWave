@@ -13,6 +13,8 @@ pub(crate) struct Placement {
     release_date: Option<String>,
     disc: Option<i64>,
     track: Option<i64>,
+    pub(crate) artwork_url: Option<String>,
+    pub(crate) artist_artwork_url: Option<String>,
 }
 
 fn forbidden(c: char) -> bool {
@@ -189,17 +191,28 @@ impl Storage {
             return Err("invalid digest".into());
         }
         let kind = kind.directory();
-        let existing: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM object_paths WHERE kind=? AND digest=?
-             UNION ALL SELECT 1 FROM staged_objects WHERE kind=? AND digest=?)",
+        // A missing/deleted object can be placed again using improved metadata.
+        // Never change the path of a file that still exists.
+        let existing: Option<String> =
+            sqlx::query_scalar("SELECT relative_path FROM object_paths WHERE kind=? AND digest=?")
+                .bind(kind)
+                .bind(digest)
+                .fetch_optional(&self.database)
+                .await?;
+        let staged: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM staged_objects WHERE kind=? AND digest=?)",
         )
-        .bind(kind)
-        .bind(digest)
         .bind(kind)
         .bind(digest)
         .fetch_one(&self.database)
         .await?;
-        if existing {
+        if existing.is_some() || staged {
+            let previous = self.object_path(kind, digest).await?;
+            if occupied(&previous)? {
+                return Ok(());
+            }
+        }
+        if existing.as_deref() == Some(relative) {
             return Ok(());
         }
         let path = resolve(&self.root, relative)?;
@@ -218,12 +231,15 @@ impl Storage {
         if occupied(&path)? {
             return Err("library path already occupied".into());
         }
-        sqlx::query("INSERT INTO object_paths VALUES (?, ?, ?)")
-            .bind(kind)
-            .bind(digest)
-            .bind(relative)
-            .execute(&self.database)
-            .await?;
+        sqlx::query(
+            "INSERT INTO object_paths VALUES (?, ?, ?)
+             ON CONFLICT(kind,digest) DO UPDATE SET relative_path=excluded.relative_path",
+        )
+        .bind(kind)
+        .bind(digest)
+        .bind(relative)
+        .execute(&self.database)
+        .await?;
         Ok(())
     }
 }
@@ -241,6 +257,7 @@ mod tests {
             release_date: Some("2025-01-01".into()),
             disc: Some(1),
             track: Some(1),
+            ..Placement::default()
         };
         let hash = "a".repeat(64);
         assert_eq!(
@@ -257,6 +274,32 @@ mod tests {
         );
         assert_eq!(component("CON", "fallback"), "_CON");
         assert_eq!(component("..", "fallback"), "fallback");
+    }
+
+    #[tokio::test]
+    async fn missing_object_is_reassigned_when_metadata_improves() {
+        let root = tempfile::tempdir().unwrap();
+        let storage = Storage::open(root.path(), 100, 0).await.unwrap();
+        let digest = "a".repeat(64);
+        storage
+            .register_path(
+                Kind::Audio,
+                &digest,
+                "Unknown artist/Unknown album/Track.mp3",
+            )
+            .await
+            .unwrap();
+        storage
+            .register_path(Kind::Audio, &digest, "K_DA/Album/Track.mp3")
+            .await
+            .unwrap();
+        assert_eq!(
+            storage.object_path("audio", &digest).await.unwrap(),
+            root.path().join("K_DA").join("Album").join("Track.mp3")
+        );
+        for name in ["audio", "artwork", "incoming", "quarantine"] {
+            assert!(!root.path().join(name).exists(), "{name}");
+        }
     }
 
     #[tokio::test]

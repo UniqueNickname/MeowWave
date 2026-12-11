@@ -239,9 +239,10 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         return Ok(());
     }
     job.advance(Phase::Resolving)?;
-    let sources = resolve_sources(auth, recording)
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    let sources = resolve_sources(auth, recording).await.map_err(|_| {
+        eprintln!("meowwave: catalog source resolution failed");
+        AudioError::ExternalAudioUnavailable
+    })?;
     let mut last_error = AudioError::ExternalSourceMissing;
     for resolved in sources {
         if resolved.scope != job.scope {
@@ -293,6 +294,7 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         let prepared = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
+                eprintln!("meowwave: {} download failed: {error:?}", provider.as_str());
                 last_error = match error {
                     MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
                     _ => AudioError::ExternalAudioUnavailable,
