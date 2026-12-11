@@ -243,7 +243,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(albumButton()).toBeDefined())
     albumButton()!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
-    mount.querySelector<HTMLButtonElement>('#open-home')!.click()
+    mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
     const play = `main [aria-label="Play ${track.title}"]`
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>(play)!.click()

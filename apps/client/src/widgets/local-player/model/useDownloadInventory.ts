@@ -29,14 +29,15 @@ export function useDownloadInventory() {
   // while the Downloads panel is mounted. At most one request at a time.
   async function recoverMetadata(items: DownloadItem[]) {
     if (recovering || disposed) return
-    const item = items.find(item => !attempted.has(item.recording_id) && downloadDiscoveryId(item)
+    const item = items.find(item => !attempted.has(item.recording_id) && (downloadDiscoveryId(item) || item.recovery_query)
       && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id))
+    if (!item) return
     const id = downloadDiscoveryId(item)
-    if (!item || !id) return
     attempted.add(item.recording_id)
     recovering = true
     try {
-      await discoverCatalog({ scope: 'recording', id, offset: 0 })
+      if (id) await discoverCatalog({ scope: 'recording', id, offset: 0 })
+      else if (item.recovery_query) await discoverCatalog({ scope: 'recording', q: item.recovery_query })
       if (!disposed) await refresh()
     } catch {
       // The next app session or an explicit menu action may recover it.

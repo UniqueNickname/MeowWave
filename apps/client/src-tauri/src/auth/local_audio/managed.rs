@@ -201,7 +201,12 @@ impl LocalAudioProfile<'_> {
         let artwork_key = hint
             .and_then(|value| value.artwork_url)
             .or_else(|| placement.map(|(id, _)| id));
-        let recovery_query = if album.is_none() || artwork_key.is_none() {
+        let recovery_query = if artist.is_none()
+            || album.is_none()
+            || artwork_key.is_none()
+            || discovery_artist_id.is_none()
+            || discovery_album_id.is_none()
+        {
             display_metadata::recovery_query(&mut self.database, self.device, recording)
                 .await
                 .ok()
