@@ -15,7 +15,7 @@ use sqlx::Connection;
 
 use super::{layout, AudioError, FileState, LocalAudioProfile};
 use crate::auth::{
-    availability::{enqueue_report, DownloadObservation, Report},
+    availability::{enqueue_report, DownloadObservation, DownloadPlacement, Report},
     catalog::external::SourceInput,
 };
 
@@ -338,7 +338,7 @@ impl LocalAudioProfile<'_> {
             extension,
             relative_path: relative,
         };
-        if let Err(error) = self.write_managed(&asset, observation).await {
+        if let Err(error) = self.write_managed(&asset, observation, metadata).await {
             let _ = fs::remove_file(destination);
             return Err(error);
         }
@@ -371,6 +371,7 @@ impl LocalAudioProfile<'_> {
         &mut self,
         asset: &ManagedAudio,
         observation: Option<SourceInput>,
+        metadata: &layout::Metadata,
     ) -> Result<(), AudioError> {
         let mut transaction = self
             .database
@@ -408,6 +409,13 @@ impl LocalAudioProfile<'_> {
                     provider: source.provider,
                     external_key: source.external_key,
                     duration_ms: asset.duration_ms,
+                    placement: Some(DownloadPlacement {
+                        artist: display_name(&metadata.artist),
+                        album: display_name(&metadata.album),
+                        release_date: metadata.year.map(|year| format!("{year:04}")),
+                        disc: metadata.disc.filter(|n| (1..=99999).contains(n)),
+                        track: metadata.track.filter(|n| (1..=99999).contains(n)),
+                    }),
                 }),
             },
         )
@@ -418,6 +426,12 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
+}
+
+fn display_name(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty() && !value.chars().any(char::is_control))
+        .then(|| value.chars().take(300).collect())
 }
 
 #[cfg(test)]

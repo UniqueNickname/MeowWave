@@ -3228,6 +3228,7 @@ export interface components {
                 provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
                 external_key: string;
                 duration_ms: number;
+                placement?: components["schemas"]["StorageJobPlacement"];
             };
         };
     };

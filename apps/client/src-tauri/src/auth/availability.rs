@@ -22,6 +22,18 @@ pub(super) struct DownloadObservation {
     pub(super) provider: crate::music::MusicProvider,
     pub(super) external_key: String,
     pub(super) duration_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) placement: Option<DownloadPlacement>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct DownloadPlacement {
+    pub(super) artist: Option<String>,
+    pub(super) album: Option<String>,
+    pub(super) release_date: Option<String>,
+    pub(super) disc: Option<u32>,
+    pub(super) track: Option<u32>,
 }
 
 #[cfg(windows)]

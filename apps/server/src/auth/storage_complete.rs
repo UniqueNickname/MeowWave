@@ -106,6 +106,14 @@ async fn placement(
            WHERE rel.id = ?2 OR (?2 IS NULL AND t.recording_id = ?1)
            ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
                     rel.release_date IS NULL, rel.release_date, rel.id, t.disc, t.position LIMIT 1
+         ), linked(id) AS (
+           SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
+         ), observed AS (
+           SELECT o.placement FROM storage_source_observations o
+           JOIN recording_sources s ON s.id = o.source_id JOIN linked ON linked.id = s.recording_id
+           WHERE o.placement IS NOT NULL
+           ORDER BY (json_extract(o.placement,'$.artist') IS NULL),
+                    (json_extract(o.placement,'$.album') IS NULL), o.observed_at DESC, s.id LIMIT 1
          )
          SELECT coalesce(
            (SELECT a.name FROM chosen x JOIN release_credits c ON c.release_id=x.id
@@ -113,12 +121,17 @@ async fn placement(
            (SELECT a.name FROM recording_credits c JOIN artists a ON a.id=c.artist_id
               WHERE c.recording_id=coalesce(?1,(SELECT recording_id FROM release_tracks
                  WHERE release_id=?2 ORDER BY disc,position LIMIT 1))
-              ORDER BY c.position LIMIT 1)
+              ORDER BY c.position LIMIT 1),
+           (SELECT json_extract(placement,'$.artist') FROM observed)
          ) AS artist,
-         (SELECT title FROM chosen) AS album,
-         (SELECT release_date FROM chosen) AS release_date,
-         (SELECT disc FROM chosen) AS disc,
-         (SELECT position FROM chosen) AS track",
+         coalesce((SELECT title FROM chosen),
+                  (SELECT json_extract(placement,'$.album') FROM observed)) AS album,
+         coalesce((SELECT release_date FROM chosen),
+                  (SELECT json_extract(placement,'$.release_date') FROM observed)) AS release_date,
+         coalesce((SELECT disc FROM chosen),
+                  (SELECT json_extract(placement,'$.disc') FROM observed)) AS disc,
+         coalesce((SELECT position FROM chosen),
+                  (SELECT json_extract(placement,'$.track') FROM observed)) AS track",
     )
     .bind(&target.recording_id)
     .bind(&target.release_id)

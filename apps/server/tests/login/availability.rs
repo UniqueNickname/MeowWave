@@ -345,7 +345,8 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
     let report = |seq, key: &str| {
         json!({"operations":[{"op_id":Uuid::new_v4(),"local_seq":seq,"kind":"availability",
                "entity_id":track,"base_version":0,"payload":{"state":"available",
-               "download":{"provider":"youtube","external_key":key,"duration_ms":1000}}}]})
+               "download":{"provider":"youtube","external_key":key,"duration_ms":1000,
+               "placement":{"artist":"Example artist","album":"Example album","release_date":"2025","disc":1,"track":2}}}}]})
     };
     let (_, rejected) = sync_push(&router, token, &report(1, "wrongtrack1")).await;
     assert_eq!(rejected["receipts"][0]["status"], "rejected");
@@ -356,6 +357,13 @@ async fn successful_download_records_exact_source_and_requeues_failed_storage_in
         .await
         .unwrap();
     assert_eq!(duration, 1000);
+    let artist: String = sqlx::query_scalar(
+        "SELECT json_extract(placement,'$.artist') FROM storage_source_observations",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(artist, "Example artist");
     sqlx::query("UPDATE storage_jobs SET status='failed', error_code='SOURCE_UNAVAILABLE'")
         .execute(&database)
         .await

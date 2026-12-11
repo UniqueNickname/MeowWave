@@ -20,11 +20,11 @@ use crate::auth::{
 
 #[derive(Default)]
 pub(crate) struct Metadata {
-    pub(super) artist: String,
-    pub(super) album: String,
-    pub(super) year: Option<u32>,
-    pub(super) disc: Option<u32>,
-    pub(super) track: Option<u32>,
+    pub(in crate::auth::local_audio) artist: String,
+    pub(in crate::auth::local_audio) album: String,
+    pub(in crate::auth::local_audio) year: Option<u32>,
+    pub(in crate::auth::local_audio) disc: Option<u32>,
+    pub(in crate::auth::local_audio) track: Option<u32>,
     pub(in crate::auth::local_audio) cover: Option<Vec<u8>>,
 }
 
