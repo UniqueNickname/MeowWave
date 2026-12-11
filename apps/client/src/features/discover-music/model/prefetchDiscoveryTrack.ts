@@ -19,7 +19,7 @@ export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: (
     // A speculative job only probes the best two exact candidates per source.
     for (const candidate of candidates.filter(item => matchesDiscoveryTrack(track, item)).slice(0, 2)) {
       if (!isCurrent()) return
-      const available = await checkMusicSource(candidate).catch(() => false)
+      const available = await checkMusicSource(candidate, true).catch(() => false)
       if (!isCurrent()) return
       if (available) {
         await rememberDiscoverySource(track, candidate).catch(() => {})

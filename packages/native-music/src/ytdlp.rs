@@ -11,6 +11,7 @@ use super::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
 
 const RESULT_LIMIT: usize = 10;
 const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
+const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
 
 #[derive(Deserialize)]
@@ -39,8 +40,10 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
 }
 
 fn parse_results(provider: MusicProvider, bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
-    let response: SearchResponse =
-        serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
+    let response: SearchResponse = serde_json::from_slice(bytes).map_err(|error| {
+        eprintln!("meowwave: yt-dlp invalid search JSON: {:?}", error.classify());
+        MusicError::ProviderFailed
+    })?;
     let mut seen = std::collections::HashSet::new();
     Ok(response
         .entries
@@ -100,13 +103,50 @@ fn command() -> Command {
         "--xff",
         "never",
     ]);
-    command.stdin(Stdio::null()).stderr(Stdio::null());
+    command.stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     command
+}
+
+// Report only fixed categories: raw extractor errors can contain signed URLs.
+fn stderr_category(bytes: &[u8]) -> &'static str {
+    let message = String::from_utf8_lossy(bytes).to_lowercase();
+    if message.contains("sign in") || message.contains("login required") {
+        "authentication required"
+    } else if message.contains("requested format is not available") {
+        "requested audio format unavailable"
+    } else if message.contains("http error 429") {
+        "HTTP 429 (rate limited)"
+    } else if message.contains("http error 403") {
+        "HTTP 403 (access forbidden)"
+    } else if message.contains("http error 404") {
+        "HTTP 404 (not found)"
+    } else if message.contains("timed out") {
+        "network timeout"
+    } else if message.contains("certificate") {
+        "TLS certificate error"
+    } else if message.contains("unsupported url") {
+        "unsupported extractor URL"
+    } else if message.contains("unable to download") {
+        "provider request failed"
+    } else if message.contains("no such option") || message.contains("unrecognized arguments") {
+        "unsupported yt-dlp argument"
+    } else {
+        "extractor failed (unclassified)"
+    }
+}
+
+fn report_stderr(stderr: &mut std::fs::File) {
+    let mut bytes = Vec::new();
+    if stderr.seek(SeekFrom::Start(0)).is_ok()
+        && stderr.take(STDERR_LIMIT).read_to_end(&mut bytes).is_ok()
+    {
+        eprintln!("meowwave: yt-dlp: {}", stderr_category(&bytes));
+    }
 }
 
 // Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
@@ -118,10 +158,14 @@ fn run(
 ) -> Result<Vec<u8>, MusicError> {
     let mut output = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
     let writer = output.try_clone().map_err(|_| MusicError::ProviderFailed)?;
+    let mut stderr = tempfile::tempfile().map_err(|_| MusicError::ProviderFailed)?;
+    let stderr_writer = stderr.try_clone().map_err(|_| MusicError::ProviderFailed)?;
     let mut child = command
         .stdout(Stdio::from(writer))
+        .stderr(Stdio::from(stderr_writer))
         .spawn()
         .map_err(|error| {
+            eprintln!("meowwave: yt-dlp spawn failed: {:?}", error.kind());
             if error.kind() == std::io::ErrorKind::NotFound {
                 MusicError::ProviderUnavailable
             } else {
@@ -133,6 +177,7 @@ fn run(
         let over_limit = output
             .metadata()
             .map_or(true, |metadata| metadata.len() > OUTPUT_LIMIT)
+            || stderr.metadata().map_or(true, |metadata| metadata.len() > STDERR_LIMIT)
             || !within_budget();
         let failure = if over_limit {
             Some(MusicError::ProviderFailed)
@@ -144,11 +189,17 @@ fn run(
         if let Some(error) = failure {
             let _ = child.kill();
             let _ = child.wait();
+            eprintln!("meowwave: yt-dlp stopped: {error:?}");
+            report_stderr(&mut stderr);
             return Err(error);
         }
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) => return Err(MusicError::ProviderFailed),
+            Ok(Some(status)) => {
+                eprintln!("meowwave: yt-dlp exit code: {:?}", status.code());
+                report_stderr(&mut stderr);
+                return Err(MusicError::ProviderFailed);
+            }
             Ok(None) => thread::sleep(Duration::from_millis(100)),
             Err(_) => {
                 let _ = child.kill();
@@ -336,6 +387,16 @@ fn downloaded_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_stderr_without_disclosing_urls() {
+        assert_eq!(
+            stderr_category(b"ERROR: HTTP Error 403: https://example.test/?token=secret"),
+            "HTTP 403 (access forbidden)"
+        );
+        assert_eq!(stderr_category(b"Sign in to confirm"), "authentication required");
+        assert_eq!(stderr_category(b"secret"), "extractor failed (unclassified)");
+    }
 
     #[test]
     fn accepts_one_complete_supported_audio_file_only() {

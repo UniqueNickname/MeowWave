@@ -54,6 +54,7 @@
     "allow-player-recording",
     "allow-search-music",
     "allow-check-music-source",
+    "allow-report-music-resolution",
     "allow-discovery-source-hint",
     "allow-remember-discovery-source",
     "allow-download-start",

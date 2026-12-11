@@ -111,6 +111,12 @@ async fn get(url: Url, media: bool) -> Result<Response, MusicError> {
         .send()
         .await
         .map_err(|error| {
+            eprintln!(
+                "meowwave: Hitmos request failed (connect={}, timeout={}, redirect={})",
+                error.is_connect(),
+                error.is_timeout(),
+                error.is_redirect()
+            );
             if error.is_timeout() {
                 MusicError::ProviderTimeout
             } else {
@@ -190,6 +196,9 @@ pub(super) fn search(
         let url = search_url(provider, query)?;
         let html = page(url).await?;
         let candidates = parse::candidates(provider, &html)?;
+        if candidates.is_empty() {
+            eprintln!("meowwave: {provider:?}: no usable records in provider page");
+        }
         remember(&candidates);
         Ok(candidates
             .into_iter()
@@ -276,8 +285,19 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
             .timeout(Duration::from_secs(10))
             .send()
             .await
-            .map_err(|_| MusicError::ProviderFailed)?;
+            .map_err(|error| {
+                eprintln!(
+                    "meowwave: {provider:?} probe request failed (connect={}, timeout={}, redirect={})",
+                    error.is_connect(), error.is_timeout(), error.is_redirect()
+                );
+                if error.is_timeout() {
+                    MusicError::ProviderTimeout
+                } else {
+                    MusicError::ProviderFailed
+                }
+            })?;
         if !audio_type(&response) {
+            eprintln!("meowwave: {provider:?} probe returned non-audio HTTP {}", response.status());
             return Err(MusicError::ProviderFailed);
         }
         let length = match response.status() {
@@ -294,6 +314,7 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
             _ => None,
         };
         if !length.is_some_and(|size| (3..=40 * 1024 * 1024).contains(&size)) {
+            eprintln!("meowwave: {provider:?} probe rejected HTTP {} or invalid length", response.status());
             return Err(MusicError::ProviderFailed);
         }
         let mut signature = Vec::with_capacity(3);
@@ -308,6 +329,7 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
         if mp3_signature(&signature) {
             Ok(())
         } else {
+            eprintln!("meowwave: {provider:?} probe rejected invalid MP3 signature");
             Err(MusicError::ProviderFailed)
         }
     })

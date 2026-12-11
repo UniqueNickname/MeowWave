@@ -1,5 +1,6 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
+import { reportMusicResolution } from '../../../shared/platform/music'
 import { matchesDiscoveryTrack } from './recordingIdentity'
 import { queueSearch } from './searchQueue'
 
@@ -19,21 +20,36 @@ export async function resolveDiscoveryTrack(
     const key = `${candidate.provider}:${candidate.external_id}`
     if (seen.has(key)) return false
     seen.add(key)
-    if (!await accept(candidate).catch(() => false)) return false
+    if (!await accept(candidate).catch((error: unknown) => {
+      console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
+      return false
+    })) return false
     if (isCurrent()) await rememberDiscoverySource(track, candidate).catch(() => {})
     return isCurrent()
   }
 
-  const hint = await readDiscoverySource(track).catch(() => null)
+  const hint = await readDiscoverySource(track).catch((error: unknown) => {
+    console.warn('[music] source hint unavailable', error)
+    return null
+  })
   if (hint && await tryCandidate(hint)) return true
   for (const provider of discoveryProviders) {
     if (!isCurrent()) return false
-    const candidates = await queueSearch(provider, query, isCurrent).catch(() => undefined)
+    const candidates = await queueSearch(provider, query, isCurrent).catch((error: unknown) => {
+      console.warn('[music] provider search failed', provider, error)
+      return undefined
+    })
     if (!isCurrent()) return false
-    for (const candidate of candidates ?? []) {
+    if (!candidates) continue
+    const matches = candidates.filter(candidate => matchesDiscoveryTrack(track, candidate))
+    for (const candidate of matches) {
       if (!isCurrent()) return false
-      if (await tryCandidate(candidate)) return true
+      if (await tryCandidate(candidate)) {
+        await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
+        return true
+      }
     }
+    await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
   }
   return false
 }

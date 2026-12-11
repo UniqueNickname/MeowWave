@@ -1,10 +1,14 @@
 //! Client-side discovery. No audio or provider credentials go to the server.
+use std::time::Duration;
+
 use tauri::State;
 use tokio::sync::{Mutex, Semaphore};
 
 use crate::auth::{catalog::external::profile_scope, AuthClient};
 
 mod discovery_cache;
+
+const FOREGROUND_WAIT: Duration = Duration::from_secs(35);
 pub(crate) mod source_hints;
 
 #[cfg(windows)]
@@ -66,10 +70,12 @@ pub(crate) async fn search_music(
         None
     } else {
         Some(
-            discovery
-                .search
-                .try_lock()
-                .map_err(|_| MusicError::DiscoveryBusy)?,
+            tokio::time::timeout(FOREGROUND_WAIT, discovery.search.lock())
+                .await
+                .map_err(|_| {
+                    eprintln!("meowwave: music search/probe wait timed out");
+                    MusicError::DiscoveryBusy
+                })?,
         )
     };
     let scope = profile_scope(&auth)
@@ -81,12 +87,26 @@ pub(crate) async fn search_music(
         .await
         .search(&scope, provider, &query)
     {
+        if !background {
+            eprintln!("meowwave: search {provider:?}: cached {} candidates", tracks.len());
+        }
         return Ok(tracks);
+    }
+    if !background {
+        eprintln!("meowwave: search {provider:?}: started");
     }
     let worker_query = query.clone();
     let tracks = tauri::async_runtime::spawn_blocking(move || provider.search(&worker_query))
         .await
-        .map_err(|_| MusicError::ProviderFailed)??;
+        .map_err(|_| MusicError::ProviderFailed)
+        .and_then(|result| result)
+        .map_err(|error| {
+            eprintln!("meowwave: search {provider:?}: {error:?}");
+            error
+        })?;
+    if !background {
+        eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
+    }
     if profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?
@@ -108,6 +128,7 @@ pub(crate) async fn check_music_source(
     auth: State<'_, AuthClient>,
     provider: MusicProvider,
     external_id: String,
+    background: Option<bool>,
 ) -> Result<bool, MusicError> {
     if !provider.valid_id(&external_id) {
         return Err(MusicError::InvalidQuery);
@@ -116,12 +137,21 @@ pub(crate) async fn check_music_source(
     // enforces its request interval. Keep yt-dlp single-flight.
     let direct = matches!(provider, MusicProvider::Hitmoz | MusicProvider::HitmosFm);
     let _direct = if direct {
-        Some(
+        let permit = if background.unwrap_or(false) {
             discovery
                 .direct_probes
                 .try_acquire()
-                .map_err(|_| MusicError::DiscoveryBusy)?,
-        )
+                .map_err(|_| MusicError::DiscoveryBusy)?
+        } else {
+            tokio::time::timeout(FOREGROUND_WAIT, discovery.direct_probes.acquire())
+                .await
+                .map_err(|_| {
+                    eprintln!("meowwave: direct audio probe wait timed out");
+                    MusicError::DiscoveryBusy
+                })?
+                .map_err(|_| MusicError::DiscoveryBusy)?
+        };
+        Some(permit)
     } else {
         None
     };
@@ -129,10 +159,12 @@ pub(crate) async fn check_music_source(
         None
     } else {
         Some(
-            discovery
-                .search
-                .try_lock()
-                .map_err(|_| MusicError::DiscoveryBusy)?,
+            tokio::time::timeout(FOREGROUND_WAIT, discovery.search.lock())
+                .await
+                .map_err(|_| {
+                    eprintln!("meowwave: music search/probe wait timed out");
+                    MusicError::DiscoveryBusy
+                })?,
         )
     };
     let scope = profile_scope(&auth)
@@ -147,10 +179,17 @@ pub(crate) async fn check_music_source(
         return Ok(true);
     }
     let worker_id = external_id.clone();
-    let available = tauri::async_runtime::spawn_blocking(move || provider.probe(&worker_id))
+    let result = tauri::async_runtime::spawn_blocking(move || provider.probe(&worker_id))
         .await
-        .map_err(|_| MusicError::ProviderFailed)?
-        .is_ok();
+        .map_err(|_| MusicError::ProviderFailed)?;
+    let available = result.is_ok();
+    match result {
+        Ok(()) if !background.unwrap_or(false) => {
+            eprintln!("meowwave: probe {provider:?}: available");
+        }
+        Err(error) => eprintln!("meowwave: probe {provider:?}: {error:?}"),
+        _ => {}
+    }
     if profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?
@@ -166,4 +205,16 @@ pub(crate) async fn check_music_source(
             .remember_available(scope, provider, external_id);
     }
     Ok(available)
+}
+
+#[tauri::command]
+pub(crate) fn report_music_resolution(
+    provider: MusicSearchProvider,
+    candidates: u32,
+    matched: u32,
+    accepted: bool,
+) {
+    eprintln!(
+        "meowwave: resolve {provider:?}: candidates={candidates}, metadata_matches={matched}, accepted={accepted}"
+    );
 }

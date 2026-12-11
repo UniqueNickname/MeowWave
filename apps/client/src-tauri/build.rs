@@ -51,6 +51,7 @@ fn main() {
             "player_recording",
             "search_music",
             "check_music_source",
+            "report_music_resolution",
             "discovery_source_hint",
             "remember_discovery_source",
             "download_start",

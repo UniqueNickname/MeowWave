@@ -79,14 +79,19 @@ pub(super) async fn open_provider_audio(
         title: title.clone(),
     });
     let title_hint = title.clone();
+    let provider = source.provider;
+    eprintln!("meowwave: playback {provider:?}: preparing audio");
     let audio = tauri::async_runtime::spawn_blocking(move || {
         source.provider.prepare(&source.external_key, &title_hint)
     })
     .await
     .map_err(|_| AudioError::ExternalAudioUnavailable)?
-    .map_err(|error| match error {
-        MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-        _ => AudioError::ExternalAudioUnavailable,
+    .map_err(|error| {
+        eprintln!("meowwave: playback {provider:?}: {error:?}");
+        match error {
+            MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+            _ => AudioError::ExternalAudioUnavailable,
+        }
     })?;
     let _lease = hold_profile_scope(auth, &scope)
         .await
@@ -104,12 +109,20 @@ pub(super) async fn open_provider_audio(
         recording: recording.unwrap_or_else(Uuid::new_v4),
         source: observation,
     });
-    service
+    let result = service
         .request(Request::OpenExternal {
             audio,
             title,
             generation,
             target,
         })
-        .await
+        .await;
+    match &result {
+        Err(error) => eprintln!("meowwave: playback {provider:?}: {error:?}"),
+        Ok(Some(snapshot)) if snapshot.error.is_some() => {
+            eprintln!("meowwave: playback {provider:?}: {:?}", snapshot.error);
+        }
+        _ => {}
+    }
+    result
 }

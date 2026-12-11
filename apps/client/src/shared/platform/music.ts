@@ -20,8 +20,12 @@ export function prefetchMusic(provider: 'hitmoz' | 'hitmos_fm', query: string): 
   return invoke('search_music', { provider, query, background: true })
 }
 
-export function checkMusicSource(track: ExternalTrack): Promise<boolean> {
-  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id })
+export function checkMusicSource(track: ExternalTrack, background = false): Promise<boolean> {
+  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}) })
+}
+
+export function reportMusicResolution(provider: MusicSearchProvider, candidates: number, matched: number, accepted: boolean): Promise<void> {
+  return invoke('report_music_resolution', { provider, candidates, matched, accepted })
 }
 
 export interface SourceMatch {
