@@ -132,6 +132,7 @@ pub(crate) async fn remember_discovery_source(
     track: ExternalTrack,
     album: Option<String>,
     artwork_url: Option<String>,
+    artist_artwork_url: Option<String>,
 ) -> Result<(), MusicError> {
     let key = candidate.key()?;
     if !valid_track(&track)
@@ -161,6 +162,7 @@ pub(crate) async fn remember_discovery_source(
             album_id: None,
             album,
             artwork_url,
+            artist_artwork_url,
             cover_data: None,
         },
     )

@@ -13,10 +13,10 @@ use crate::auth::{
 };
 
 pub(crate) mod discovery;
+pub(crate) mod files;
 mod shared;
 
 const LIMIT: usize = 262_144;
-const TTL: i64 = 3_600_000;
 const MAX_STALE: i64 = 30 * 86_400_000;
 
 #[derive(Deserialize)]
@@ -118,6 +118,26 @@ async fn get(
         return Err(AuthError::AuthSessionExpired);
     }
     let key = format!("{}/{id}", kind.plural());
+    let scope = super::external::ProfileScope {
+        path: path.clone(),
+        device,
+    };
+    #[cfg(windows)]
+    if let Some(bytes) = crate::auth::local_audio::artwork::read(state, &scope, &key).await {
+        super::external::hold_profile_scope(state, &scope).await?;
+        return Ok(files::data_url(&bytes));
+    }
+    let cache_path = path.clone();
+    let cache_key = key.clone();
+    if let Some(bytes) =
+        tauri::async_runtime::spawn_blocking(move || files::cache_read(&cache_path, &cache_key))
+            .await
+            .ok()
+            .flatten()
+    {
+        persist(state, &scope, &key, &bytes).await?;
+        return Ok(data_url(&bytes));
+    }
     let now = clock()?;
     let mut db = open_database(&path).await?;
     let cached: Option<Cached> = sqlx::query_as(
@@ -140,6 +160,8 @@ async fn get(
         }) {
             return Err(AuthError::AuthSessionExpired);
         }
+        drop(current);
+        persist(state, &scope, &key, &row.bytes).await?;
         return Ok(data_url(&row.bytes));
     }
     let url = endpoint(&origin, &format!("v1/catalog/{key}/artwork"))?;
@@ -158,8 +180,11 @@ async fn get(
     }) {
         return Err(AuthError::AuthSessionExpired);
     }
-    let (bytes, etag) = match outcome {
-        Outcome::Unavailable => return Ok(cached.and_then(|row| data_url(&row.bytes))),
+    let (bytes, _etag) = match outcome {
+        Outcome::Unavailable | Outcome::Unchanged => match cached {
+            Some(row) => (row.bytes, row.etag),
+            None => return Ok(None),
+        },
         Outcome::Denied => return Ok(None),
         Outcome::Missing => {
             let mut db = open_database(&path).await?;
@@ -170,33 +195,45 @@ async fn get(
                 .map_err(|_| AuthError::SyncStorageUnavailable)?;
             return Ok(None);
         }
-        Outcome::Unchanged => match cached {
-            Some(row) => (row.bytes, row.etag),
-            None => return Ok(None),
-        },
         Outcome::Image(bytes, etag) => (bytes, etag),
     };
     let output = data_url(&bytes);
-    let now = clock()?;
-    let mut db = open_database(&path).await?;
-    sqlx::query(
-        "INSERT INTO local_artwork_cache VALUES (?,?,?,?,?)
-        ON CONFLICT(cache_key) DO UPDATE SET bytes=excluded.bytes,etag=excluded.etag,
-        expires_at=excluded.expires_at,observed_at=excluded.observed_at",
-    )
-    .bind(key)
-    .bind(bytes)
-    .bind(etag)
-    .bind(now.saturating_add(TTL))
-    .bind(now)
-    .execute(&mut db)
-    .await
-    .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    // Hard upper bound: 256 entries, each <= 256 KiB.
-    sqlx::query("DELETE FROM local_artwork_cache WHERE cache_key IN
-        (SELECT cache_key FROM local_artwork_cache ORDER BY observed_at DESC,cache_key LIMIT -1 OFFSET 256)")
-        .execute(&mut db).await.map_err(|_|AuthError::SyncStorageUnavailable)?;
+    // New cache entries are files; the legacy table is read-only during migration.
+    drop(current);
+    persist(state, &scope, &key, &bytes).await?;
     Ok(output)
+}
+
+async fn persist(
+    state: &AuthClient,
+    scope: &super::external::ProfileScope,
+    key: &str,
+    bytes: &[u8],
+) -> Result<(), AuthError> {
+    #[cfg(windows)]
+    let saved = crate::auth::local_audio::artwork::save(state, scope, key, bytes).await;
+    #[cfg(not(windows))]
+    let saved = false;
+    let _lease = super::external::hold_profile_scope(state, scope).await?;
+    let persisted = if saved {
+        true
+    } else {
+        let path = scope.path.clone();
+        let key = key.to_owned();
+        let bytes = bytes.to_vec();
+        tauri::async_runtime::spawn_blocking(move || files::cache_write(&path, &key, &bytes))
+            .await
+            .unwrap_or(false)
+    };
+    if persisted {
+        let mut db = open_database(&scope.path).await?;
+        sqlx::query("DELETE FROM local_artwork_cache WHERE cache_key=?")
+            .bind(key)
+            .execute(&mut db)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    }
+    Ok(())
 }
 
 enum Outcome {

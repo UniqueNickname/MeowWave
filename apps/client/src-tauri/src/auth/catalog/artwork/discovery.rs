@@ -8,7 +8,13 @@ use tokio::{
     time::Instant,
 };
 
-use crate::auth::{AuthClient, AuthError};
+use crate::auth::{
+    catalog::external::{hold_profile_scope, profile_scope, ProfileScope},
+    sync_snapshot::open_database,
+    AuthClient, AuthError,
+};
+
+use super::files;
 
 const LIMIT: usize = 512 * 1024;
 const TTL: Duration = Duration::from_secs(3600);
@@ -73,7 +79,7 @@ impl DiscoveryArtwork {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let mime = image_type(&bytes)?;
+        let mime = files::mime(&bytes)?;
         let image = format!("data:{mime};base64,{}", STANDARD.encode(bytes));
         let mut entries = self.entries.lock().await;
         entries.retain(|entry| entry.url != key && entry.expires > Instant::now());
@@ -105,30 +111,85 @@ pub(crate) fn trusted(raw: &str) -> Option<Url> {
     .then_some(url)
 }
 
-fn image_type(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        Some("image/jpeg")
-    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some("image/png")
-    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
-        Some("image/webp")
-    } else {
-        None
-    }
+pub(crate) fn valid_data_url(value: &str) -> bool {
+    files::decode(value).is_some()
 }
 
-pub(crate) fn valid_data_url(value: &str) -> bool {
-    if value.len() > 700_000 {
-        return false;
+impl DiscoveryArtwork {
+    pub(crate) async fn scoped(
+        &self,
+        state: &AuthClient,
+        scope: &ProfileScope,
+        url: Url,
+    ) -> Result<Option<String>, AuthError> {
+        let key = url.as_str().to_owned();
+        #[cfg(windows)]
+        let local = crate::auth::local_audio::artwork::read(state, scope, &key).await;
+        #[cfg(not(windows))]
+        let local: Option<Vec<u8>> = None;
+        let cached = if local.is_some() {
+            local
+        } else {
+            let _lease = hold_profile_scope(state, scope).await?;
+            let path = scope.path.clone();
+            let cache_key = key.clone();
+            tauri::async_runtime::spawn_blocking(move || files::cache_read(&path, &cache_key))
+                .await
+                .ok()
+                .flatten()
+        };
+        let legacy = if cached.is_none() {
+            let _lease = hold_profile_scope(state, scope).await?;
+            let mut db = open_database(&scope.path).await?;
+            let image: Option<String> = sqlx::query_scalar(
+                "SELECT display_cover FROM provider_observations WHERE device_id=?
+                 AND json_extract(display_metadata,'$.artwork_url')=? AND display_cover IS NOT NULL LIMIT 1",
+            )
+            .bind(scope.device.to_string())
+            .bind(&key)
+            .fetch_optional(&mut db)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+            image.and_then(|value| files::decode(&value))
+        } else {
+            None
+        };
+        let bytes = match cached.or(legacy) {
+            Some(bytes) => Some(bytes),
+            None => self.get(url).await.and_then(|image| files::decode(&image)),
+        };
+        let Some(bytes) = bytes else {
+            hold_profile_scope(state, scope).await?;
+            return Ok(None);
+        };
+        #[cfg(windows)]
+        let saved = crate::auth::local_audio::artwork::save(state, scope, &key, &bytes).await;
+        #[cfg(not(windows))]
+        let saved = false;
+        let _lease = hold_profile_scope(state, scope).await?;
+        if saved {
+            // The durable sidecar supersedes the old SQLite image payload.
+            let mut db = open_database(&scope.path).await?;
+            sqlx::query(
+                "UPDATE provider_observations SET display_cover=NULL WHERE device_id=?
+                 AND json_extract(display_metadata,'$.artwork_url')=?",
+            )
+            .bind(scope.device.to_string())
+            .bind(&key)
+            .execute(&mut db)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        } else {
+            let path = scope.path.clone();
+            let cache_key = key;
+            let cache_bytes = bytes.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                files::cache_write(&path, &cache_key, &cache_bytes)
+            })
+            .await;
+        }
+        Ok(files::data_url(&bytes))
     }
-    let Some((prefix, encoded)) = value.split_once(";base64,") else {
-        return false;
-    };
-    let Ok(bytes) = STANDARD.decode(encoded) else {
-        return false;
-    };
-    bytes.len() <= LIMIT
-        && image_type(&bytes).is_some_and(|mime| prefix.strip_prefix("data:") == Some(mime))
 }
 
 #[tauri::command]
@@ -138,19 +199,8 @@ pub(crate) async fn discovery_artwork(
     url: String,
 ) -> Result<Option<String>, AuthError> {
     let url = trusted(&url).ok_or(AuthError::ValidationFailed)?;
-    let (origin, user, device) = {
-        let current = state.session.lock().await;
-        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-        (session.origin.clone(), session.user.id, session.device)
-    };
-    let image = artwork.get(url).await;
-    let current = state.session.lock().await;
-    if !current.as_ref().is_some_and(|session| {
-        session.origin == origin && session.user.id == user && session.device == device
-    }) {
-        return Err(AuthError::AuthSessionExpired);
-    }
-    Ok(image)
+    let scope = profile_scope(&state).await?;
+    artwork.scoped(&state, &scope, url).await
 }
 
 #[cfg(test)]
@@ -169,7 +219,7 @@ mod tests {
         ] {
             assert!(trusted(url).is_none());
         }
-        assert_eq!(image_type(&[0xff, 0xd8, 0xff]), Some("image/jpeg"));
-        assert_eq!(image_type(b"<svg></svg>"), None);
+        assert_eq!(files::mime(&[0xff, 0xd8, 0xff]), Some("image/jpeg"));
+        assert_eq!(files::mime(b"<svg></svg>"), None);
     }
 }

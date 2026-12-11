@@ -50,6 +50,7 @@ pub(crate) struct DownloadItem {
     artist: Option<String>,
     album: Option<String>,
     artwork_key: Option<String>,
+    artist_artwork_url: Option<String>,
     recovery_query: Option<String>,
     identity_keys: Vec<String>,
     discovery_track_id: Option<String>,

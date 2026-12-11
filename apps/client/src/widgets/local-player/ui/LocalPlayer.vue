@@ -258,7 +258,7 @@ async function playerLike() {
     return
   }
   try {
-    await actions.submit('like', artwork.value)
+    await actions.submit('like')
   } catch {
     notify.error(t('likeSaveFailed'))
   }
@@ -277,7 +277,7 @@ async function playerDownload() {
     return
   }
   try {
-    await actions.submit('download', artwork.value)
+    await actions.submit('download')
   } catch {
     notify.error(t('discoveryNoAudio'))
   }

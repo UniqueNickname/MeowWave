@@ -18,6 +18,7 @@ pub(crate) struct DisplayMetadata {
     pub(crate) album_id: Option<String>,
     pub(crate) album: Option<String>,
     pub(crate) artwork_url: Option<String>,
+    pub(crate) artist_artwork_url: Option<String>,
     #[serde(skip_serializing)]
     pub(crate) cover_data: Option<String>,
 }
@@ -40,6 +41,9 @@ impl DisplayMetadata {
         self.album = self.album.filter(|album| valid_text(album, 300));
         self.artwork_url = self
             .artwork_url
+            .filter(|url| super::artwork::discovery::trusted(url).is_some());
+        self.artist_artwork_url = self
+            .artist_artwork_url
             .filter(|url| super::artwork::discovery::trusted(url).is_some());
         self.cover_data = self.cover_data.filter(|image| {
             self.artwork_url.is_some() && super::artwork::discovery::valid_data_url(image)
@@ -181,6 +185,17 @@ pub(crate) async fn recover_search(
             album_id: track["album"]["id"].as_str().map(str::to_owned),
             album: track["album"]["title"].as_str().map(str::to_owned),
             artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
+            artist_artwork_url: track["artist"]["artwork"]
+                .as_str()
+                .or_else(|| {
+                    let id = track["artist"]["id"].as_str()?;
+                    result["artists"]
+                        .as_array()?
+                        .iter()
+                        .find(|artist| artist["id"].as_str() == Some(id))?["artwork"]
+                        .as_str()
+                })
+                .map(str::to_owned),
             cover_data: None,
         })
         .validated() else {
@@ -279,50 +294,19 @@ pub(crate) async fn artwork(
     recording: Uuid,
 ) -> Result<Option<String>, AuthError> {
     let scope = profile_scope(state).await?;
-    let (url, cover) = {
+    let url = {
         let _lease = hold_profile_scope(state, &scope).await?;
         let mut db = open_database(&scope.path).await?;
-        let metadata = read(&mut db, scope.device, &recording.to_string())
+        read(&mut db, scope.device, &recording.to_string())
             .await
-            .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        let Some(url) = metadata.and_then(|value| value.artwork_url) else {
-            return Ok(None);
-        };
-        let cover: Option<String> = sqlx::query_scalar(
-            "SELECT display_cover FROM provider_observations WHERE device_id=? AND recording_id=?
-             AND json_extract(display_metadata,'$.artwork_url')=? AND display_cover IS NOT NULL LIMIT 1",
-        )
-        .bind(scope.device.to_string())
-        .bind(recording.to_string())
-        .bind(&url)
-        .fetch_optional(&mut db)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        (url, cover)
+            .map_err(|_| AuthError::SyncStorageUnavailable)?
+            .and_then(|value| value.artwork_url)
+            .and_then(|url| super::artwork::discovery::trusted(&url))
     };
-    if cover.is_some() {
-        return Ok(cover);
+    match url {
+        Some(url) => images.scoped(state, &scope, url).await,
+        None => Ok(None),
     }
-    let Some(url_parsed) = super::artwork::discovery::trusted(&url) else {
-        return Ok(None);
-    };
-    let cover = images.get(url_parsed).await;
-    let _lease = hold_profile_scope(state, &scope).await?;
-    if let Some(image) = &cover {
-        let mut db = open_database(&scope.path).await?;
-        sqlx::query(
-            "UPDATE provider_observations SET display_cover=? WHERE device_id=? AND recording_id=?
-             AND json_extract(display_metadata,'$.artwork_url')=?",
-        )
-        .bind(image)
-        .bind(scope.device.to_string())
-        .bind(recording.to_string())
-        .bind(url)
-        .execute(&mut db)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    }
-    Ok(cover)
 }
 
 #[cfg(all(test, windows))]
@@ -362,6 +346,7 @@ mod tests {
                 album_id: None,
                 album: Some("Album".into()),
                 artwork_url: Some("https://cdn-images.dzcdn.net/images/cover/a.jpg".into()),
+                artist_artwork_url: None,
                 cover_data: Some("data:image/jpeg;base64,/9j/".into()),
             },
         )
@@ -408,6 +393,7 @@ mod tests {
                 album_id: None,
                 album: None,
                 artwork_url: None,
+                artist_artwork_url: None,
                 cover_data: None,
             },
         )

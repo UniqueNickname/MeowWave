@@ -3,6 +3,8 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { discoverCatalog, readDownloads, readDownloadStatus } from '../../../shared/platform'
+import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { readDownloadQueue } from '../../../shared/platform/downloads'
 
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
@@ -24,13 +26,15 @@ export function useDownloadInventory() {
   let polling = false
   let recovering = false
   const attempted = new Set<string>()
+  const artworkAttempted = new Map<string, number>()
+  let savingArtwork = false
 
   // Backfill older downloaded records in every workspace view, not only
   // while the Downloads panel is mounted. At most one request at a time.
   async function recoverMetadata(items: DownloadItem[]) {
     if (recovering || disposed) return
     const item = items.find(item => !attempted.has(item.recording_id) && (downloadDiscoveryId(item) || item.recovery_query)
-      && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id))
+      && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id || item.artist_artwork_url === null))
     if (!item) return
     const id = downloadDiscoveryId(item)
     attempted.add(item.recording_id)
@@ -46,6 +50,29 @@ export function useDownloadInventory() {
     }
   }
 
+  // Backfill independently of the visible page. Native commands resolve the
+  // registered audio path, reuse local images, and write missing sidecars.
+  async function recoverArtwork(items: DownloadItem[]) {
+    if (disposed || savingArtwork) return
+    const key = (item: DownloadItem) => JSON.stringify([item.recording_id, item.artwork_key, item.artist_artwork_url])
+    const item = items.find(item => (item.artwork_key || item.artist_artwork_url) && (artworkAttempted.get(key(item)) ?? 0) <= Date.now())
+    if (!item) return
+    const attemptKey = key(item)
+    artworkAttempted.set(attemptKey, Date.now() + 300_000)
+    savingArtwork = true
+    try {
+      const cover = item.artwork_key?.startsWith('https://')
+        ? await readDiscoveryArtwork(item.artwork_key)
+        : item.artwork_key ? await readCatalogArtwork('recording', item.recording_id) : true
+      const artist = !disposed && item.artist_artwork_url ? await readDiscoveryArtwork(item.artist_artwork_url) : true
+      if (cover && artist) artworkAttempted.set(attemptKey, Number.POSITIVE_INFINITY)
+    } catch {
+      // Retry after a cooldown; image failure must not invalidate an audio download.
+    } finally {
+      savingArtwork = false
+    }
+  }
+
   async function refresh() {
     const request = ++revision
     try {
@@ -54,6 +81,7 @@ export function useDownloadInventory() {
         downloadItems.value = items
         downloadedIds.value = new Set(items.map(item => item.recording_id))
         void recoverMetadata(items)
+        void recoverArtwork(items)
       }
     } catch {
       // Retain the last successful inventory if the profile is temporarily unavailable.

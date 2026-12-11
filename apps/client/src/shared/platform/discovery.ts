@@ -24,6 +24,7 @@ export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalT
   return invoke('remember_discovery_source', {
     candidate: candidateKey(track),
     track: source,
+    ...(track.artist.artwork ? { artistArtworkUrl: track.artist.artwork } : {}),
     ...(track.album ? { album: track.album.title, artworkUrl: track.album.artwork } : {}),
   })
 }
