@@ -2,7 +2,10 @@ import type { CatalogTrack, DiscoveryTrack, ExternalTrack } from '../../../share
 
 const cyrillicYo = /ё/g
 const punctuation = /[^\p{L}\p{N}]+/gu
-const topicSuffix = /\s+-\s+Topic$/i
+const topicSuffix = /\s+[-–—]\s+Topic$/i
+const vevoSuffix = /vevo$/i
+const benignSuffix = /\s*[[(](?:album version|original mix|soundtrack version|official music video|music video|official video|official audio|lyric video|lyrics|official visualizer|visualizer|m\/v|mv)[\])]\s*$/i
+const compactPunctuation = /['’./\\]/g
 const packagingSuffix = /\s*[[(](?:official (?:music )?video|official audio|lyric video|lyrics|official visualizer)[\])]\s*$/i
 const separator = /\s+[-–—]\s+/
 
@@ -44,11 +47,42 @@ export function explicitRecordingQuery(query: string) {
   return separator.test(query)
 }
 
+// Apply the extra aliases only when resolving a selected catalog track, not
+// when deduplicating general search results or merging catalog identities.
+function comparable(value: string) {
+  return normalize(value.normalize('NFKC').replace(compactPunctuation, ''))
+}
+
+function displayTitle(value: string) {
+  let title = value.trim()
+  let previous: string
+  do {
+    previous = title
+    title = title.replace(benignSuffix, '').trim()
+  } while (title !== previous)
+  return title
+}
+
 export function matchesDiscoveryTrack(target: DiscoveryTrack, candidate: ExternalTrack) {
+  if (!candidate.duration_ms || Math.abs(candidate.duration_ms - target.duration_ms) > 5000) return false
   const match = identity(candidate)
-  return Boolean(match.artist === normalize(target.artist.name)
-    && match.title === normalize(target.title)
-    && match.duration && Math.abs(match.duration - target.duration_ms) <= 5000)
+  if (match.artist === normalize(target.artist.name) && match.title === normalize(target.title)) return true
+  const title = displayTitle(candidate.title)
+  const artist = candidate.channel?.trim().replace(topicSuffix, '') ?? ''
+  const targetArtist = comparable(target.artist.name)
+  const targetTitle = comparable(displayTitle(target.title))
+  if (!targetArtist || !targetTitle) return false
+  const channelMatches = comparable(artist) === targetArtist
+    || (candidate.provider === 'youtube' && vevoSuffix.test(artist)
+      && comparable(artist.replace(vevoSuffix, '')).replaceAll(' ', '') === targetArtist.replaceAll(' ', ''))
+  if (channelMatches && comparable(title) === targetTitle) return true
+  if (candidate.provider === 'youtube' || candidate.provider === 'soundcloud') {
+    const parts = title.split(separator)
+    if (parts.length === 2 && parts[0] && parts[1]) {
+      return comparable(parts[0]) === targetArtist && comparable(parts[1]) === targetTitle
+    }
+  }
+  return false
 }
 
 export function matchesLocalRecording(target: DiscoveryTrack, recording: CatalogTrack) {

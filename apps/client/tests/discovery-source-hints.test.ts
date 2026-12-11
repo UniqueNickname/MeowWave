@@ -2,6 +2,7 @@ import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
+import { matchesDiscoveryTrack } from '../src/features/discover-music/model/recordingIdentity'
 import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -22,6 +23,20 @@ beforeEach(() => {
 })
 
 describe('profile source hints', () => {
+  it('accepts presentation differences but not alternative recordings', () => {
+    const target = { ...track, artist: { ...track.artist, name: 'K/DA' } }
+    const video: ExternalTrack = {
+      ...source, provider: 'youtube', external_id: 'abcdefghijk',
+      title: 'K/DA - Song (M/V)', channel: 'Label',
+    }
+    expect(matchesDiscoveryTrack(target, video)).toBe(true)
+    expect(matchesDiscoveryTrack(target, { ...video, title: 'Song', channel: 'KDAVEVO' })).toBe(true)
+    expect(matchesDiscoveryTrack(target, { ...video, title: 'K/DA - Song (Live)' })).toBe(false)
+    expect(matchesDiscoveryTrack(target, { ...video, title: 'K/DA - Song (Remix)' })).toBe(false)
+    expect(matchesDiscoveryTrack(target, { ...video, title: 'Other - Song (M/V)' })).toBe(false)
+    expect(matchesDiscoveryTrack(target, { ...video, duration_ms: 190000 })).toBe(false)
+  })
+
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)

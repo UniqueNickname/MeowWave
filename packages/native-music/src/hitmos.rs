@@ -76,6 +76,13 @@ fn client(media: bool) -> Result<Client, MusicError> {
             if allowed && attempt.previous().len() < 3 {
                 attempt.follow()
             } else {
+                eprintln!(
+                    "meowwave: Hitmos redirect rejected: host={}, scheme={}, hops={}, allowed_host={}",
+                    attempt.url().host_str().unwrap_or("<none>"),
+                    attempt.url().scheme(),
+                    attempt.previous().len(),
+                    allowed
+                );
                 attempt.error("unapproved provider redirect")
             }
         }))

@@ -5,8 +5,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Deserialize;
-
 use super::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
 
 const RESULT_LIMIT: usize = 10;
@@ -14,79 +12,8 @@ const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
 const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
 
-#[derive(Deserialize)]
-struct SearchResponse {
-    entries: Vec<Option<Entry>>,
-}
-
-#[derive(Deserialize)]
-struct Entry {
-    id: Option<String>,
-    title: Option<String>,
-    channel: Option<String>,
-    uploader: Option<String>,
-    duration: Option<f64>,
-    live_status: Option<String>,
-}
-
-fn clean_label(value: Option<String>, max: usize) -> Option<String> {
-    let value: String = value?
-        .trim()
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(max)
-        .collect();
-    (!value.trim().is_empty()).then_some(value)
-}
-
-fn parse_results(provider: MusicProvider, bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
-    let response: SearchResponse = serde_json::from_slice(bytes).map_err(|error| {
-        eprintln!(
-            "meowwave: yt-dlp invalid search JSON: {:?}",
-            error.classify()
-        );
-        MusicError::ProviderFailed
-    })?;
-    let mut seen = std::collections::HashSet::new();
-    Ok(response
-        .entries
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            let id = entry.id?;
-            let id = if provider == MusicProvider::Soundcloud {
-                id.strip_prefix("soundcloud:tracks:")
-                    .unwrap_or(&id)
-                    .to_owned()
-            } else {
-                id
-            };
-            if !provider.valid_id(&id) {
-                return None;
-            }
-            let title = clean_label(entry.title, 300)?;
-            let seconds = entry.duration?;
-            if !seconds.is_finite()
-                || !(1.0..=MAX_DURATION).contains(&seconds)
-                || matches!(
-                    entry.live_status.as_deref(),
-                    Some("is_live" | "is_upcoming")
-                )
-                || !seen.insert(id.clone())
-            {
-                return None;
-            }
-            Some(ExternalTrack {
-                provider,
-                external_id: id,
-                title,
-                channel: clean_label(entry.channel.or(entry.uploader), 128),
-                duration_ms: Some((seconds * 1000.0).round() as u64),
-            })
-        })
-        .take(RESULT_LIMIT)
-        .collect())
-}
+mod metadata;
+use metadata::parse_results;
 
 fn command() -> Command {
     let mut command =
@@ -263,7 +190,30 @@ pub(super) fn search(
         &target,
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), || true)?;
-    parse_results(provider.source(), &bytes)
+    let mut tracks = parse_results(provider.source(), &bytes)?;
+    if provider == MusicSearchProvider::YoutubeMusic {
+        for id in metadata::incomplete_video_ids(&bytes) {
+            if tracks.iter().any(|track| track.external_id == id) {
+                continue;
+            }
+            let mut lookup = self::command();
+            lookup.args([
+                "--no-playlist",
+                "--skip-download",
+                "--dump-single-json",
+                "--",
+                &format!("https://www.youtube.com/watch?v={id}"),
+            ]);
+            let Ok(bytes) = run(&mut lookup, Duration::from_secs(12), || true) else {
+                continue;
+            };
+            if let Ok(rows) = metadata::parse_video(&bytes) {
+                tracks.extend(rows.into_iter().filter(|track| track.external_id == id));
+            }
+        }
+        tracks.truncate(RESULT_LIMIT);
+    }
+    Ok(tracks)
 }
 
 fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
@@ -475,6 +425,19 @@ mod tests {
         assert_eq!(tracks[0].external_id, "12345678901");
         assert_eq!(tracks[0].duration_ms, Some(180_500));
         assert!(!MusicProvider::Soundcloud.valid_id("12a"));
+    }
+
+    #[test]
+    fn prefers_music_metadata_over_channel_name() {
+        let bytes = br#"{"entries":[
+            {"id":"abcdefghijk","title":"Video name","track":"Song","artist":"Artist",
+             "channel":"Record label","duration":180},
+            {"id":"ABCDEFGHIJK","title":"Song","channel":"Artist"}
+        ]}"#;
+        let tracks = parse_results(MusicProvider::Youtube, bytes).unwrap();
+        assert_eq!(tracks[0].title, "Song");
+        assert_eq!(tracks[0].channel.as_deref(), Some("Artist"));
+        assert_eq!(metadata::incomplete_video_ids(bytes), ["ABCDEFGHIJK"]);
     }
 
     #[test]
