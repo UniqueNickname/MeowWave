@@ -70,7 +70,7 @@ export function usePlayerTrackActions(
   })
   onScopeDispose(clear)
 
-  async function submit(action: 'like' | 'download', artwork?: string | null) {
+  async function submit(action: 'like' | 'download') {
     const track = source.value
     const selected = entry.value
     if (!track || submitting.value) return
@@ -86,7 +86,6 @@ export function usePlayerTrackActions(
         album: selected.track.album?.title ?? null,
         artwork_url: selected.track.album?.artwork ?? null,
         artist_artwork_url: selected.track.artist.artwork ?? null,
-        cover_data: artwork?.startsWith('data:image/') ? artwork : null,
       } : undefined)
       if (current !== revision) return
       if (action === 'like') likedPending.value = true

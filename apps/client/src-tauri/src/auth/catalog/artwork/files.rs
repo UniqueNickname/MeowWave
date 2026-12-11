@@ -18,7 +18,11 @@ pub(crate) fn mime(bytes: &[u8]) -> Option<&'static str> {
         Some("image/jpeg")
     } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
-    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+    } else if bytes.len() >= 12
+        && bytes.starts_with(b"RIFF")
+        && &bytes[8..12] == b"WEBP"
+        && u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize == bytes.len() - 8
+    {
         Some("image/webp")
     } else {
         None
@@ -40,8 +44,9 @@ pub(crate) fn decode(value: &str) -> Option<Vec<u8>> {
     }
     let (prefix, encoded) = value.split_once(";base64,")?;
     let bytes = STANDARD.decode(encoded).ok()?;
-    (bytes.len() <= LIMIT && mime(&bytes).is_some_and(|kind| prefix.strip_prefix("data:") == Some(kind)))
-        .then_some(bytes)
+    (bytes.len() <= LIMIT
+        && mime(&bytes).is_some_and(|kind| prefix.strip_prefix("data:") == Some(kind)))
+    .then_some(bytes)
 }
 
 pub(crate) fn data_url(bytes: &[u8]) -> Option<String> {
@@ -66,9 +71,13 @@ fn ordinary(metadata: &fs::Metadata) -> bool {
 }
 
 fn safe_directory(directory: &Path) -> bool {
-    directory.ancestors().filter(|path| !path.as_os_str().is_empty()).all(|path| {
-        fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir() && ordinary(&metadata))
-    })
+    directory
+        .ancestors()
+        .filter(|path| !path.as_os_str().is_empty())
+        .all(|path| {
+            fs::symlink_metadata(path)
+                .is_ok_and(|metadata| metadata.is_dir() && ordinary(&metadata))
+        })
 }
 
 pub(crate) fn read_named(directory: &Path, stem: &str) -> Option<Vec<u8>> {
@@ -109,10 +118,15 @@ pub(crate) fn write_named(directory: &Path, stem: &str, bytes: &[u8]) -> bool {
     let Ok(mut part) = tempfile::Builder::new().suffix(".part").tempfile_in(directory) else {
         return false;
     };
-    if part.write_all(bytes).and_then(|_| part.as_file().sync_all()).is_err() {
+    if part
+        .write_all(bytes)
+        .and_then(|_| part.as_file().sync_all())
+        .is_err()
+    {
         return false;
     }
-    part.persist_noclobber(directory.join(format!("{stem}.{ext}"))).is_ok()
+    part.persist_noclobber(directory.join(format!("{stem}.{ext}")))
+        .is_ok()
         || read_named(directory, stem).is_some()
 }
 
@@ -120,7 +134,7 @@ fn directory(profile: &Path) -> Option<PathBuf> {
     Some(profile.parent()?.join("artwork-cache"))
 }
 
-fn key_name(key: &str) -> String {
+pub(crate) fn key_name(key: &str) -> String {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
 }
 
@@ -149,15 +163,19 @@ fn prune(directory: &Path) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
-    let mut files: Vec<_> = entries.flatten().filter_map(|entry| {
-        let path = entry.path();
-        let stem = path.file_stem()?.to_str()?;
-        if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?) {
-            return None;
-        }
-        let metadata = fs::symlink_metadata(&path).ok()?;
-        (metadata.is_file() && ordinary(&metadata)).then(|| (metadata.modified().ok(), path))
-    }).collect();
+    let mut files: Vec<_> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let stem = path.file_stem()?.to_str()?;
+            if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?) {
+                return None;
+            }
+            let metadata = fs::symlink_metadata(&path).ok()?;
+            (metadata.is_file() && ordinary(&metadata))
+                .then(|| (metadata.modified().ok(), path))
+        })
+        .collect();
     files.sort_unstable();
     let excess = files.len().saturating_sub(MAX_ENTRIES);
     for (_, path) in files.into_iter().take(excess) {
@@ -175,11 +193,21 @@ mod tests {
         let profile = root.path().join("sync.sqlite");
         let jpg = b"\xff\xd8\xfftest";
         assert!(cache_write(&profile, "first", jpg));
-        assert_eq!(cache_read(&profile, "first").as_deref(), Some(jpg.as_slice()));
-        assert!(root.path().join("artwork-cache").join(format!("{}.jpg", key_name("first"))).is_file());
+        assert_eq!(
+            cache_read(&profile, "first").as_deref(),
+            Some(jpg.as_slice())
+        );
+        assert!(root
+            .path()
+            .join("artwork-cache")
+            .join(format!("{}.jpg", key_name("first")))
+            .is_file());
         assert!(cache_read(&profile, "other").is_none());
         assert!(!cache_write(&profile, "invalid", b"<svg/>"));
-        assert_eq!(decode(&data_url(jpg).unwrap()).as_deref(), Some(jpg.as_slice()));
+        assert_eq!(
+            decode(&data_url(jpg).unwrap()).as_deref(),
+            Some(jpg.as_slice())
+        );
     }
 
     #[test]
@@ -187,7 +215,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(write_named(root.path(), "cover", b"\xff\xd8\xfffirst"));
         assert!(write_named(root.path(), "cover", b"\xff\xd8\xffsecond"));
-        assert_eq!(fs::read(root.path().join("cover.jpg")).unwrap(), b"\xff\xd8\xfffirst");
+        assert_eq!(
+            fs::read(root.path().join("cover.jpg")).unwrap(),
+            b"\xff\xd8\xfffirst"
+        );
         assert!(write_named(root.path(), "artist", b"\x89PNG\r\n\x1a\nfixture"));
         assert!(root.path().join("artist.png").is_file());
     }

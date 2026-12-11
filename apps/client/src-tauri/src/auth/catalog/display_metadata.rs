@@ -185,7 +185,17 @@ pub(crate) async fn recover_search(
             album_id: track["album"]["id"].as_str().map(str::to_owned),
             album: track["album"]["title"].as_str().map(str::to_owned),
             artwork_url: track["album"]["artwork"].as_str().map(str::to_owned),
-            artist_artwork_url: track["artist"]["artwork"].as_str().map(str::to_owned),
+            artist_artwork_url: track["artist"]["artwork"]
+                .as_str()
+                .or_else(|| {
+                    let id = track["artist"]["id"].as_str()?;
+                    result["artists"]
+                        .as_array()?
+                        .iter()
+                        .find(|artist| artist["id"].as_str() == Some(id))?["artwork"]
+                        .as_str()
+                })
+                .map(str::to_owned),
             cover_data: None,
         })
         .validated() else {

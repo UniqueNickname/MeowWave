@@ -39,3 +39,27 @@ DL-SYNC-01 (частично): Windows reconcile каждые 15 секунд; �
 Новые постоянные загрузки хранятся внутри уже выбранного каталога профиля как `Исполнитель/Год - Альбом/Диск-Номер - Название.ext`. Год и номер опускаются, если неизвестны. Используется точная связь с релизом из локальной проекции каталога; при отсутствии — музыкальные теги проверенного аудиофайла, затем известный исполнитель записи. При отсутствии сведений используются `Unknown artist` / `Unknown album`, без выдуманного года или альбома. Имена сохраняют Unicode; запрещённые в Windows символы, зарезервированные имена и слишком длинные компоненты обрабатываются отдельно. При конфликте пути добавляется идентификатор, существующие файлы не перезаписываются.
 
 Изменение схемы 0035 сбрасывает только реестр прежних загрузок и требует непустой относительный путь в managed_audio. UUID, SHA-256, формат и идентичность записи сохраняются для новых загрузок. Старые UUID-файлы не поддерживаются и не перемещаются: на стадии разработки их удаляют вручную и скачивают заново. Остальная локальная база сохраняется. Общий Storage и серверные API не меняются. Очистка и восстановление quarantine используют зарегистрированный путь, а tombstones остаются в корне профиля. Обложка `cover.webp` сохраняется при наличии ответа существующего API релиза/записи; её отсутствие не отменяет загрузку. Уже существующая обложка не перезаписывается, папки и изображения при очистке аудио не удаляются, чтобы не трогать пользовательские файлы. Windows CI и реальная загрузка требуют проверки.
+
+
+### Local artwork files (Windows)
+
+The selected managed music root and existing audio paths are unchanged. Album
+covers and artist portraits are optional raster sidecars: `cover.jpg`,
+`cover.png` or `cover.webp` next to tracks, and `artist.jpg`, `artist.png`
+or `artist.webp` in the artist directory. The extension reflects the actual
+format. In old shared `Unknown artist` / `Unknown album` directories, a
+stable identity suffix prevents mixing unrelated images. Sidecars are never
+overwritten automatically and the audio download remains valid if an image
+is unavailable.
+
+Discovery and catalog thumbnails use a separate profile-local
+`artwork-cache` directory next to `sync.sqlite`. It keeps at most 256
+raster files of at most 512 KiB each, evicting older cache entries without
+touching managed library sidecars. Reads prefer registered local sidecars,
+then the disk cache, then the provider. The frontend download inventory
+backfills missing images for existing registered downloads (including older
+metadata recovered by exact source ID). No audio is downloaded again.
+Legacy SQLite image payloads are migrated on use; new clients transmit
+identifiers and trusted artwork URLs instead of base64 image payloads.
+Canonical catalog artist images require a provider portrait URL; no image
+is fabricated when one is unavailable.

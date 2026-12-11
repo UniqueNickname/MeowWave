@@ -17,18 +17,17 @@ struct Target {
 }
 
 async fn targets(profile: &mut LocalAudioProfile<'_>, key: &str) -> Vec<Target> {
-    // The reverse redirects are the same identity chain used by display metadata.
-    let query = "WITH RECURSIVE linked(asset, id) AS (
-        SELECT recording_id, recording_id FROM managed_audio
-        UNION SELECT l.asset, r.entity_id FROM linked l JOIN cached_entities r
-        ON r.kind='recording_redirect' AND json_extract(r.payload,'$.recording_id')=l.id
+    // Start from matching URLs, not all recordings in the user's library.
+    let query = "WITH RECURSIVE linked(id, stem) AS (
+        SELECT recording_id,'cover' FROM provider_observations
+        WHERE device_id=?2 AND json_extract(display_metadata,'$.artwork_url')=?1
+        UNION SELECT recording_id,'artist' FROM provider_observations
+        WHERE device_id=?2 AND json_extract(display_metadata,'$.artist_artwork_url')=?1
+        UNION SELECT json_extract(r.payload,'$.recording_id'),l.stem
+        FROM linked l JOIN cached_entities r ON r.kind='recording_redirect' AND r.entity_id=l.id
       )
-      SELECT DISTINCT m.extension,m.relative_path,m.size_bytes,
-        CASE WHEN json_extract(o.display_metadata,'$.artist_artwork_url')=?1 THEN 'artist' ELSE 'cover' END AS stem
-      FROM managed_audio m JOIN linked l ON l.asset=m.recording_id
-      JOIN provider_observations o ON o.recording_id=l.id AND o.device_id=?2
-      WHERE json_extract(o.display_metadata,'$.artwork_url')=?1
-         OR json_extract(o.display_metadata,'$.artist_artwork_url')=?1
+      SELECT DISTINCT m.extension,m.relative_path,m.size_bytes,l.stem
+      FROM managed_audio m JOIN linked l ON l.id=m.recording_id
       UNION
       SELECT m.extension,m.relative_path,m.size_bytes,'cover' FROM managed_audio m
       WHERE 'recordings/' || m.recording_id=?1
@@ -43,44 +42,55 @@ async fn targets(profile: &mut LocalAudioProfile<'_>, key: &str) -> Vec<Target> 
         .unwrap_or_default()
 }
 
-async fn directories(
-    state: &AuthClient,
-    scope: &ProfileScope,
-    key: &str,
-) -> Vec<(PathBuf, String)> {
-    let Ok(mut profile) = LocalAudioProfile::open(state, Some(&scope.path)).await else {
-        return Vec::new();
-    };
-    if profile.device != scope.device {
-        return Vec::new();
+fn resolve_target(root: &std::path::Path, target: Target, key: &str) -> Option<(PathBuf, String)> {
+    let path = asset_path(root, &target.extension, &target.relative_path).ok()?;
+    if !fs::symlink_metadata(&path).is_ok_and(|metadata| {
+        metadata.is_file()
+            && metadata.file_attributes() & 0x400 == 0
+            && metadata.len() == target.size_bytes as u64
+    }) {
+        return None;
     }
+    let album = path.parent()?;
+    let directory = if target.stem == "artist" {
+        album.parent()?
+    } else {
+        album
+    };
+    let stem = if directory.file_name()?.to_str()?.starts_with("Unknown ") {
+        format!("{}-{}", target.stem, files::key_name(key))
+    } else {
+        target.stem
+    };
+    layout::check_parents(directory).ok()?;
+    Some((directory.to_owned(), stem))
+}
+
+async fn directories(profile: &mut LocalAudioProfile<'_>, key: &str) -> Vec<(PathBuf, String)> {
     let Ok(root) = profile.managed_directory() else {
         return Vec::new();
     };
-    let targets = targets(&mut profile, key).await;
-    targets.into_iter().filter_map(|target| {
-        let path = asset_path(&root, &target.extension, &target.relative_path).ok()?;
-        if !fs::symlink_metadata(&path).is_ok_and(|metadata| {
-            metadata.is_file() && metadata.file_attributes() & 0x400 == 0
-                && metadata.len() == target.size_bytes as u64
-        }) {
-            return None;
-        }
-        let album = path.parent()?;
-        let directory = if target.stem == "artist" { album.parent()? } else { album };
-        if directory.file_name()?.to_str()?.starts_with("Unknown ") {
-            return None;
-        }
-        layout::check_parents(directory).ok()?;
-        Some((directory.to_owned(), target.stem))
-    }).collect()
+    let targets = targets(profile, key).await;
+    targets
+        .into_iter()
+        .filter_map(|target| resolve_target(&root, target, key))
+        .collect()
 }
 
 pub(crate) async fn read(state: &AuthClient, scope: &ProfileScope, key: &str) -> Option<Vec<u8>> {
-    let directories = directories(state, scope, key).await;
+    let mut profile = LocalAudioProfile::open(state, Some(&scope.path)).await.ok()?;
+    if profile.device != scope.device {
+        return None;
+    }
+    let directories = directories(&mut profile, key).await;
     tauri::async_runtime::spawn_blocking(move || {
-        directories.into_iter().find_map(|(directory, stem)| files::read_named(&directory, &stem))
-    }).await.ok().flatten()
+        directories
+            .into_iter()
+            .find_map(|(directory, stem)| files::read_named(&directory, &stem))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 pub(crate) async fn save(
@@ -89,14 +99,16 @@ pub(crate) async fn save(
     key: &str,
     bytes: &[u8],
 ) -> bool {
-    let directories = directories(state, scope, key).await;
+    let Ok(mut profile) = LocalAudioProfile::open(state, Some(&scope.path)).await else {
+        return false;
+    };
+    if profile.device != scope.device {
+        return false;
+    }
+    let directories = directories(&mut profile, key).await;
     if directories.is_empty() {
         return false;
     }
-    // Hold the profile lease through the short, bounded writes; never across HTTP.
-    let Ok(_lease) = crate::auth::catalog::external::hold_profile_scope(state, scope).await else {
-        return false;
-    };
     let bytes = bytes.to_vec();
     tauri::async_runtime::spawn_blocking(move || {
         let mut saved = true;
@@ -104,5 +116,42 @@ pub(crate) async fn save(
             saved &= files::write_named(&directory, &stem, &bytes);
         }
         saved
-    }).await.unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidecar_paths_follow_existing_audio_and_disambiguate_unknown_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let artist = root.path().join("Unknown artist");
+        let album = artist.join("Album");
+        fs::create_dir_all(&album).unwrap();
+        fs::write(album.join("song.mp3"), b"audio").unwrap();
+        let target = |stem: &str| Target {
+            extension: "mp3".into(),
+            relative_path: "Unknown artist/Album/song.mp3".into(),
+            size_bytes: 5,
+            stem: stem.into(),
+        };
+        let (directory, stem) = resolve_target(root.path(), target("cover"), "album").unwrap();
+        assert_eq!(directory, album);
+        assert_eq!(stem, "cover");
+        let (directory, stem) = resolve_target(root.path(), target("artist"), "artist1").unwrap();
+        assert_eq!(directory, artist);
+        assert_ne!(
+            stem,
+            resolve_target(root.path(), target("artist"), "artist2")
+                .unwrap()
+                .1
+        );
+        assert!(files::write_named(&directory, &stem, b"\xff\xd8\xffphoto"));
+        assert!(files::read_named(&directory, &stem).is_some());
+        fs::remove_file(album.join("song.mp3")).unwrap();
+        assert!(resolve_target(root.path(), target("cover"), "album").is_none());
+    }
 }

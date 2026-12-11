@@ -185,7 +185,8 @@ impl DiscoveryArtwork {
             let cache_bytes = bytes.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || {
                 files::cache_write(&path, &cache_key, &cache_bytes)
-            }).await;
+            })
+            .await;
         }
         Ok(files::data_url(&bytes))
     }

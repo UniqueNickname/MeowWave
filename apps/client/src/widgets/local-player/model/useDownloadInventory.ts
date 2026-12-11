@@ -26,7 +26,7 @@ export function useDownloadInventory() {
   let polling = false
   let recovering = false
   const attempted = new Set<string>()
-  const artworkAttempted = new Set<string>()
+  const artworkAttempted = new Map<string, number>()
   let savingArtwork = false
 
   // Backfill older downloaded records in every workspace view, not only
@@ -55,16 +55,19 @@ export function useDownloadInventory() {
   async function recoverArtwork(items: DownloadItem[]) {
     if (disposed || savingArtwork) return
     const key = (item: DownloadItem) => JSON.stringify([item.recording_id, item.artwork_key, item.artist_artwork_url])
-    const item = items.find(item => (item.artwork_key || item.artist_artwork_url) && !artworkAttempted.has(key(item)))
+    const item = items.find(item => (item.artwork_key || item.artist_artwork_url) && (artworkAttempted.get(key(item)) ?? 0) <= Date.now())
     if (!item) return
-    artworkAttempted.add(key(item))
+    const attemptKey = key(item)
+    artworkAttempted.set(attemptKey, Date.now() + 300_000)
     savingArtwork = true
     try {
-      if (item.artwork_key?.startsWith('https://')) await readDiscoveryArtwork(item.artwork_key)
-      else if (item.artwork_key) await readCatalogArtwork('recording', item.recording_id)
-      if (!disposed && item.artist_artwork_url) await readDiscoveryArtwork(item.artist_artwork_url)
+      const cover = item.artwork_key?.startsWith('https://')
+        ? await readDiscoveryArtwork(item.artwork_key)
+        : item.artwork_key ? await readCatalogArtwork('recording', item.recording_id) : true
+      const artist = !disposed && item.artist_artwork_url ? await readDiscoveryArtwork(item.artist_artwork_url) : true
+      if (cover && artist) artworkAttempted.set(attemptKey, Number.POSITIVE_INFINITY)
     } catch {
-      // Retry next session; image failure must not invalidate an audio download.
+      // Retry after a cooldown; image failure must not invalidate an audio download.
     } finally {
       savingArtwork = false
     }

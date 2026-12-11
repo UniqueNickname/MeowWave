@@ -199,7 +199,9 @@ impl LocalAudioProfile<'_> {
         let discovery_track_id = hint.as_ref().and_then(|value| value.discovery_id.clone());
         let discovery_artist_id = hint.as_ref().and_then(|value| value.artist_id.clone());
         let discovery_album_id = hint.as_ref().and_then(|value| value.album_id.clone());
-        let artist_artwork_url = hint.as_ref().and_then(|value| value.artist_artwork_url.clone());
+        let artist_artwork_url = hint
+            .as_ref()
+            .and_then(|value| value.artist_artwork_url.clone());
         let artwork_key = hint
             .and_then(|value| value.artwork_url)
             .or_else(|| placement.map(|(id, _)| id));

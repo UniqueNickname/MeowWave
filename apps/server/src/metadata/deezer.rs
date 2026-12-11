@@ -339,9 +339,21 @@ impl Deezer {
 
     async fn recording_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
         let data = self.get(&format!("/track/{id}"), None, 0, 1).await?;
-        let primary = track(&data, None).ok_or(MetadataError::InvalidResponse)?;
+        let mut primary = track(&data, None).ok_or(MetadataError::InvalidResponse)?;
         if primary.id != id {
             return Err(MetadataError::InvalidResponse);
+        }
+        if primary.artist.artwork.is_none() {
+            let path = format!("/artist/{}", primary.artist.id);
+            if let Some(detail) = self
+                .get(&path, None, 0, 1)
+                .await
+                .ok()
+                .and_then(|value| artist(&value))
+                .filter(|detail| detail.id == primary.artist.id)
+            {
+                primary.artist = detail;
+            }
         }
         let mut artists = vec![primary.artist.clone()];
         if let Some(contributors) = data.get("contributors").and_then(Value::as_array) {
