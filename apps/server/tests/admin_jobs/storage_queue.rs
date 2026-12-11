@@ -155,11 +155,11 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     assert_eq!(status, StatusCode::CONFLICT);
     lease["fence"] = json!(2);
 
-    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 0, revision = 3")
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled = 0, revision = 5")
         .execute(&database)
         .await
         .unwrap();
-    lease["policy_revision"] = json!(3);
+    lease["policy_revision"] = json!(5);
     let (status, _) = call_key(
         &router,
         Method::POST,

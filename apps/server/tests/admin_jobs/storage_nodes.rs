@@ -199,19 +199,40 @@ async fn connecting_storage_recovers_local_library_without_repeating_every_heart
         )
         .await;
         assert_eq!(status, StatusCode::OK);
-        let queued: Vec<String> =
-            sqlx::query_scalar(
-                "SELECT recording_id FROM storage_jobs WHERE status = 'queued' ORDER BY recording_id",
-            )
-                .fetch_all(&database)
-                .await
-                .unwrap();
+        let queued: Vec<String> = sqlx::query_scalar(
+            "SELECT recording_id FROM storage_jobs WHERE status = 'queued' ORDER BY recording_id",
+        )
+        .fetch_all(&database)
+        .await
+        .unwrap();
         if enabled {
             assert_eq!(queued, ["offline", "track"]);
         } else {
             assert!(queued.is_empty());
         }
     }
+    // A copy becomes missing after the initial catch-up, without a new pairing.
+    sqlx::query("UPDATE storage_jobs SET status = 'completed' WHERE status = 'queued'")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        beat,
+        Some(credential),
+        None,
+        Some(&heartbeat),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let queued: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM storage_jobs WHERE status = 'queued' ORDER BY recording_id",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(queued, ["offline", "track"]);
     sqlx::query("UPDATE storage_jobs SET status = 'failed' WHERE status = 'queued'")
         .execute(&database)
         .await

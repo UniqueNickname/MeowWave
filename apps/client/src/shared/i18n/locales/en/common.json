@@ -432,7 +432,7 @@
   "storageCompleted": "Completed",
   "storageCancelled": "Cancelled",
   "storageScheduleMissing": "Schedule missing objects",
-  "storageQueueHelp": "Missing tracks and artwork are queued automatically when Storage connects. Disabling automatic fill pauses downloads.",
+  "storageQueueHelp": "Missing tracks and artwork are queued automatically when Storage connects. Disabling automatic fill pauses automatic downloads.",
   "storageBatch": "Manual batch",
   "storageBatchJobs": "Active jobs: {count}",
   "storageCancelBatch": "Cancel manual batch",
