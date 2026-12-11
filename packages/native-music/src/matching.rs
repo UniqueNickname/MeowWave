@@ -40,6 +40,67 @@ fn equivalent(left: &str, right: &str) -> bool {
     })
 }
 
+// The discovery catalog may expose only the first artist of a collaboration.
+// Permit a longer, explicitly separated credit only on the candidate side.
+// Do not match a guest alone or a different main artist.
+fn primary_credit(value: &str) -> Option<&str> {
+    let lower = value.to_lowercase();
+    let separators = [",", ";", " & ", " feat. ", " feat ", " ft. ", " featuring ", " × ", " x "];
+    let index = separators.iter().filter_map(|separator| lower.find(separator)).min()?;
+    // Unicode case conversion can change byte lengths. Use a character index
+    // to map the split back to the original string.
+    let prefix_chars = lower.get(..index)?.chars().count();
+    let end = value.char_indices().nth(prefix_chars)?.0;
+    let (main, rest) = value.split_at(end);
+    if main.trim().is_empty() || normalize(rest, false).is_empty() {
+        return None;
+    }
+    Some(main.trim())
+}
+
+fn artist_matches(expected: &str, actual: &str) -> bool {
+    equivalent(expected, actual)
+        || (primary_credit(expected).is_none()
+            && primary_credit(actual).is_some_and(|main| equivalent(expected, main)))
+}
+
+// Strip an explicit guest credit only at the end of a title. Keep all version
+// labels; an extra remix/live/cover marker must not disappear with the credit.
+fn without_guest_credit(title: &str) -> Option<&str> {
+    let (base, credit) = if title.ends_with(')') {
+        title.rsplit_once('(')?
+    } else if title.ends_with(']') {
+        title.rsplit_once('[')?
+    } else {
+        return None;
+    };
+    let credit = normalize(credit, false);
+    let mut words = credit.split_whitespace();
+    if !matches!(words.next(), Some("feat" | "ft" | "featuring")) {
+        return None;
+    }
+    let guests: Vec<_> = words.collect();
+    if guests.is_empty()
+        || guests.iter().any(|word| {
+            matches!(
+                *word,
+                "live" | "cover" | "remix" | "edit" | "acoustic" | "instrumental"
+                    | "karaoke" | "slowed" | "sped" | "demo" | "reverb" | "remaster"
+                    | "clean" | "censored" | "nightcore" | "extended" | "version"
+            )
+        })
+    {
+        return None;
+    }
+    Some(base.trim_end())
+}
+
+fn title_matches(expected: &str, actual: &str) -> bool {
+    equivalent(expected, actual)
+        || (without_guest_credit(expected).is_none()
+            && without_guest_credit(actual).is_some_and(|base| equivalent(expected, base)))
+}
+
 fn split_credit(value: &str) -> Option<(&str, &str)> {
     let separators = [" - ", " – ", " — "];
     let (artist, title) = separators
@@ -115,8 +176,8 @@ pub fn matches_metadata(
     candidate_duration_ms: u64,
 ) -> bool {
     duration_matches(duration_ms, candidate_duration_ms)
-        && equivalent(artist, candidate_artist)
-        && equivalent(display_title(title), display_title(candidate_title))
+        && artist_matches(artist, candidate_artist)
+        && title_matches(display_title(title), display_title(candidate_title))
 }
 
 /// Compare a selected catalog track with an external audio candidate.
@@ -136,8 +197,8 @@ pub fn matches_track(
     let target_title = display_title(title);
     let candidate_title = display_title(&candidate.title);
     let channel = channel_name(candidate.channel.as_deref().unwrap_or_default());
-    if equivalent(target_title, candidate_title) {
-        if equivalent(artist, channel) {
+    if title_matches(target_title, candidate_title) {
+        if artist_matches(artist, channel) {
             return true;
         }
         if candidate.provider == MusicProvider::Youtube {
@@ -154,7 +215,7 @@ pub fn matches_track(
         candidate.provider,
         MusicProvider::Youtube | MusicProvider::Soundcloud
     ) && split_credit(candidate_title)
-        .is_some_and(|(credit, name)| equivalent(artist, credit) && equivalent(target_title, name))
+        .is_some_and(|(credit, name)| artist_matches(artist, credit) && title_matches(target_title, name))
 }
 
 #[cfg(test)]
@@ -195,6 +256,33 @@ mod tests {
             "Song (Remix)",
             180_000,
             &video("K/DA - Song (Remix)", "Label", 180_000)
+        ));
+    }
+
+    #[test]
+    fn primary_artist_matches_explicit_collaboration_not_unrelated_versions() {
+        for track in [
+            video("Demon Mode", "Stileto, AViVA", 130_000),
+            video("Demon Mode", "Stileto & AViVA", 131_000),
+            video("Stileto & AViVA - Demon Mode (Official Audio)", "CloudKid", 131_000),
+            video("Demon Mode (feat. AViVA)", "Stileto", 130_000),
+        ] {
+            assert!(matches_track("Stileto", "Demon Mode", 130_000, &track));
+        }
+        for track in [
+            video("Demon Mode", "Other, Stileto", 130_000),
+            video("Demon Mode (feat. AViVA Remix)", "Stileto", 130_000),
+            video("Demon Mode (feat. AViVA) (Live)", "Stileto", 130_000),
+            video("Demon Mode", "Stileto Tribute", 130_000),
+            video("Demon Mode", "Stileto & AViVA", 140_000),
+        ] {
+            assert!(!matches_track("Stileto", "Demon Mode", 130_000, &track));
+        }
+        assert!(!matches_track(
+            "Stileto & AViVA",
+            "Demon Mode",
+            130_000,
+            &video("Demon Mode", "Stileto & Other", 130_000)
         ));
     }
 

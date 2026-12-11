@@ -131,10 +131,21 @@ pub(crate) fn match_discovery_candidates(
     if tracks.len() > 32 {
         return Err(MusicError::InvalidQuery);
     }
-    Ok(tracks
-        .into_iter()
-        .filter(|track| valid_track(track) && candidate.matches(track))
-        .collect())
+    let mut matches = Vec::new();
+    for track in tracks {
+        if valid_track(&track) && candidate.matches(&track) {
+            matches.push(track);
+        } else {
+            // Metadata only; do not log source URLs, headers or credentials.
+            let title: String = track.title.chars().take(100).collect();
+            let artist: String = track.channel.as_deref().unwrap_or("").chars().take(100).collect();
+            eprintln!(
+                "meowwave: candidate rejected {:?}: title={title:?}, artist={artist:?}, duration_ms={:?}, expected_ms={}",
+                track.provider, track.duration_ms, candidate.duration_ms
+            );
+        }
+    }
+    Ok(matches)
 }
 
 #[tauri::command]

@@ -59,6 +59,8 @@ fn media_host(url: &Url) -> bool {
             host == "ru.hitmoz.org"
                 || numbered_host(host, "dwc", ".hitmos.fm")
                 || numbered_host(host, "cdn", ".deliciousoranges.com")
+                // Observed HTTPS media redirect from the Hitmoz origin.
+                || host == "s4.deliciouspeaches.com"
         })
 }
 
@@ -426,11 +428,19 @@ mod tests {
             "https://dwc1.hitmos.fm.evil.test/a.mp3",
             "https://u:p@dwc1.hitmos.fm/a.mp3",
             "https://127.0.0.1/a.mp3",
+            "http://s4.deliciouspeaches.com/a.mp3",
+            "https://s4.deliciouspeaches.com.evil.test/a.mp3",
+            "https://u:p@s4.deliciouspeaches.com/a.mp3",
+            "https://s4.deliciouspeaches.com:8443/a.mp3",
+            "https://unrelated.deliciouspeaches.com/a.mp3",
         ] {
             assert!(!media_host(&Url::parse(raw).unwrap()));
         }
         assert!(media_host(
             &Url::parse("https://cdn12.deliciousoranges.com/a.mp3").unwrap()
         ));
+        let observed = Url::parse("https://s4.deliciouspeaches.com/a.mp3").unwrap();
+        assert!(media_host(&observed));
+        assert!(!page_host(&observed));
     }
 }
