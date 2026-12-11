@@ -41,7 +41,7 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
   <div :aria-busy="loading">
     <ul v-if="visible.length" :class="[$style.artists, { [$style.compact]: compact }]">
       <li v-for="artist in visible" :key="artist.id">
-        <LibraryArtistItem :artist="artist" :active="selectedId === artist.id || selectedId === artist.discovery_id" :compact="compact" @open="$emit('open', $event)" />
+        <LibraryArtistItem :artist="artist" :active="Boolean(selectedId && (selectedId === artist.id || selectedId === artist.discovery_id))" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
     <template v-if="!compact">

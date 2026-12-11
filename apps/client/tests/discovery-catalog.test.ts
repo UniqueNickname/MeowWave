@@ -198,6 +198,9 @@ describe('metadata-first discovery', () => {
     const page = mount.querySelector('#catalog-discovery')!
     const headings = Array.from(page.querySelectorAll('h2'), heading => heading.textContent?.trim().replace(/\s+/g, ' '))
     expect(headings).toEqual(['Popular tracks', 'Singles and EPs 2', 'Albums 1'])
+    expect(page.querySelector('[aria-label="Play in order"]')).not.toBeNull()
+    expect(page.querySelector('[aria-label="Shuffle play"]')).not.toBeNull()
+    expect(page.querySelector('#artist-follow')).not.toBeNull()
     expect(page.querySelector('[aria-label="Download Example Album"]')).toBeNull()
     expect(page.querySelector('[aria-label="Download Example Single"]')).toBeNull()
     expect(page.querySelectorAll('section[aria-label="Singles and EPs"] button')).toHaveLength(2)

@@ -48,10 +48,7 @@ async fn resolve(
     .map_err(storage_error)
 }
 
-async fn read_state(
-    db: &mut SqliteConnection,
-    id: &str,
-) -> Result<FollowedArtistState, AuthError> {
+async fn read_state(db: &mut SqliteConnection, id: &str) -> Result<FollowedArtistState, AuthError> {
     sqlx::query_as(
         "SELECT coalesce(
             (SELECT json_extract(payload,'$.active') FROM outbox
@@ -136,7 +133,10 @@ pub(crate) async fn set_followed_artist(
     let Some(id) = imported.as_ref().map(|artist| artist.id.clone()).or(known) else {
         return read_state(&mut db, "").await;
     };
-    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+    let mut tx = db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(storage_error)?;
     let existing: Option<(String, String, String)> =
         sqlx::query_as("SELECT kind, entity_id, payload FROM outbox WHERE op_id=?")
             .bind(operation_id.to_string())

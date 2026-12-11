@@ -30,6 +30,7 @@ async fn sync_push_converges_saved_collections() {
     assert_eq!(receipts[0]["current"]["active"], true);
     assert_eq!(receipts[1]["status"], "applied");
     assert_eq!(receipts[1]["version"], 1);
+    assert_eq!(receipts[1]["current"]["artist"]["id"], ARTIST_A);
     assert_eq!(receipts[2]["status"], "duplicate");
     assert_eq!(receipts[3]["status"], "conflict");
     assert_eq!(receipts[3]["code"], "SYNC_CONFLICT");
@@ -58,6 +59,7 @@ async fn sync_push_converges_saved_collections() {
     assert_eq!(page["items"][0]["entity_id"], GROUP_ONE);
     let (_, page) = protected(&router, Method::GET, "/v1/me/artists", Some(owner)).await;
     assert_eq!(page["items"][0]["entity_id"], ARTIST_A);
+    assert_eq!(page["items"][0]["artist"], receipts[1]["current"]["artist"]);
 
     let (_, feed) = protected(&router, Method::GET, "/v1/sync/pull", Some(owner)).await;
     let kinds: Vec<&str> = feed["items"]
@@ -68,6 +70,7 @@ async fn sync_push_converges_saved_collections() {
         .collect();
     assert_eq!(kinds, ["save_album", "follow_artist"]);
     assert_eq!(feed["items"][0]["payload"], receipts[0]["current"]);
+    assert_eq!(feed["items"][1]["payload"], receipts[1]["current"]);
 
     let other = Uuid::new_v4();
     sqlx::query(
