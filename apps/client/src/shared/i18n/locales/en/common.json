@@ -249,6 +249,7 @@
   "downloadPhase": "Download: {phase}",
   "download_syncing": "Registering track in catalog",
   "download_queued": "Waiting to download",
+  "downloadRetry": "Retry download",
   "download_retry": "Failed — waiting to retry",
   "downloadErrorCode": "Error code: {code}",
   "download_resolving": "Resolving source",

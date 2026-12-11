@@ -181,6 +181,22 @@ pub(crate) async fn download_queue(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn download_retry(
+    auth: State<'_, AuthClient>,
+    operation_id: String,
+) -> Result<bool, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::retry(&auth, &operation_id).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, operation_id);
+        Ok(false)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ExternalAction {

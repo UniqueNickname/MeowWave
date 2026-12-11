@@ -10,7 +10,7 @@ use crate::auth::catalog::external::ProfileScope;
 
 mod manual;
 mod policy;
-pub(crate) use manual::{finish_manual, next_manual, queue};
+pub(crate) use manual::{finish_manual, next_manual, queue, retry};
 pub(crate) use policy::{read, write};
 
 const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
@@ -120,9 +120,18 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
     let ready = profile.verified_managed(recording).await?.is_some();
     if ready || !profile.auto_download_allowed(recording).await? {
         let delay = if ready { 86400 } else { 300 };
-        postpone(&mut profile, recording, delay, false).await?;
+        postpone(&mut profile, recording, delay, false, None).await?;
         return Ok(None);
     }
+    sqlx::query(
+        "UPDATE auto_download_intents SET download_error=NULL
+         WHERE device_id=? AND recording_id=?",
+    )
+    .bind(profile.device.to_string())
+    .bind(recording.to_string())
+    .execute(&mut profile.database)
+    .await
+    .map_err(storage_error)?;
     Ok(Some(Candidate {
         scope: ProfileScope {
             path: profile.path.clone(),
@@ -137,13 +146,15 @@ async fn postpone(
     recording: Uuid,
     delay: i64,
     suppressed: bool,
+    error: Option<String>,
 ) -> Result<(), AudioError> {
     sqlx::query(
-        "UPDATE auto_download_intents SET next_attempt_at = unixepoch() + ?, suppressed = max(suppressed, ?)
+        "UPDATE auto_download_intents SET next_attempt_at = unixepoch() + ?, suppressed = max(suppressed, ?), download_error = ?
          WHERE device_id = ? AND recording_id = ?",
     )
     .bind(delay)
     .bind(suppressed)
+    .bind(error)
     .bind(profile.device.to_string())
     .bind(recording.to_string())
     .execute(&mut profile.database)
@@ -171,6 +182,7 @@ pub(crate) async fn finish(
         candidate.recording,
         delay,
         matches!(result, Err(AudioError::DownloadCanceled)),
+        result.as_ref().err().map(crate::downloads::error_code),
     )
     .await
 }

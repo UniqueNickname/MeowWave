@@ -3,6 +3,7 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, ExternalPublication, ExternalTrack, MusicProvider, MusicSearchProvider } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { isPendingDownload } from '../../../shared/platform/downloads'
 import { Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -76,7 +77,7 @@ function downloaded(track: ExternalTrack) {
 
 function pending(track: ExternalTrack) {
   return ['pending', 'queued'].includes(actionStates.value[`${sourceKey(track)}:download`] ?? '')
-    || props.queuedDownloads?.some(item => item.source_key === `external:${sourceKey(track)}`)
+    || props.queuedDownloads?.some(item => isPendingDownload(item) && item.source_key === `external:${sourceKey(track)}`)
 }
 
 watch(() => props.queuedDownloads, (queue) => {

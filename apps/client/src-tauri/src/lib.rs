@@ -154,6 +154,7 @@ pub fn run() {
             downloads::download_list,
             downloads::download_remove,
             downloads::download_queue,
+            downloads::download_retry,
             audio::audio_open_catalog_source,
             audio::audio_open_managed,
             audio::audio_open_external,

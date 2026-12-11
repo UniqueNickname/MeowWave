@@ -3,6 +3,7 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogFilter, CatalogTrack, DiscoveryAlbum, DiscoveryDestination, DiscoveryResult, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { isPendingDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -91,7 +92,7 @@ function downloaded(track: DiscoveryTrack) {
 
 function pending(track: DiscoveryTrack) {
   return resolvingDownload.value === track.id || submitted.value.has(track.id)
-    || props.queuedDownloads?.some(item => item.discovery_id === track.id)
+    || props.queuedDownloads?.some(item => isPendingDownload(item) && item.discovery_id === track.id)
 }
 
 watch(() => props.queuedDownloads, (queue) => {

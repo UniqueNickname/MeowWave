@@ -5,7 +5,7 @@ import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { discoverCatalog, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { readDownloadQueue } from '../../../shared/platform/downloads'
+import { isPendingDownload, readDownloadQueue } from '../../../shared/platform/downloads'
 
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
 
@@ -100,7 +100,7 @@ export function useDownloadInventory() {
         if (next !== undefined) status.value = next
         if (Array.isArray(queue)) {
           queuedDownloads.value = queue
-          queuedIds.value = new Set(queue.flatMap(item => item.recording_id ? [item.recording_id] : []))
+          queuedIds.value = new Set(queue.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
         }
         await refresh()
       }

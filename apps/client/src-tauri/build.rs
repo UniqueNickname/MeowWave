@@ -62,6 +62,7 @@ fn main() {
             "download_list",
             "download_remove",
             "download_queue",
+            "download_retry",
             "audio_open_catalog_source",
             "audio_open_managed",
             "audio_open_external",

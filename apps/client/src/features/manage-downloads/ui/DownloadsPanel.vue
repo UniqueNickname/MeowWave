@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
-import { readDownloadQueue } from '../../../shared/platform/downloads'
+import { readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiTrackList } from '../../../shared/ui'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
@@ -19,6 +19,7 @@ const queue = ref<QueuedDownload[]>([])
 const pending = computed(() => queue.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
 const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
 const error = ref(false)
+const retrying = ref<string>()
 const reported = new Set<string>()
 const recovered = new Set<string>()
 let recovering = false
@@ -82,6 +83,21 @@ async function cancel() {
   }
 }
 
+async function retry(item?: QueuedDownload) {
+  const id = item?.operation_id ?? status.value?.recording_id
+  if (!id || retrying.value) return
+  retrying.value = id
+  try {
+    if (item) await retryDownload(item.operation_id)
+    else await startDownload(id)
+  } catch {
+    notify.error(t('downloadListFailed'))
+  } finally {
+    retrying.value = undefined
+    await refresh()
+  }
+}
+
 function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
@@ -105,12 +121,18 @@ onUnmounted(() => {
       <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
         {{ t('downloadCancel') }}
       </UiButton>
+      <UiButton v-if="visibleStatus.phase === 'failed'" variant="ghost" :disabled="Boolean(retrying) || downloadBusy" @click="retry()">
+        {{ t('downloadRetry') }}
+      </UiButton>
     </div>
     <ul v-if="pending.length" :class="$style.items" aria-live="polite">
       <li v-for="item in pending" :key="item.operation_id" :class="$style.job">
         <strong>{{ item.title }}</strong>
         <span>{{ t(`download_${item.phase}`) }}</span>
         <span v-if="item.error" role="status">{{ t('downloadErrorCode', { code: item.error }) }}</span>
+        <UiButton v-if="item.phase === 'retry'" variant="ghost" :disabled="Boolean(retrying)" @click="retry(item)">
+          {{ t('downloadRetry') }}
+        </UiButton>
       </li>
     </ul>
     <p v-if="error" role="alert">

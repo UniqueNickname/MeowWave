@@ -132,6 +132,24 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
   }, 10000)
 
+  it('allows downloading again after a queued error', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return catalog
+      if (command === 'download_queue') return [{
+        operation_id: 'download-operation', recording_id: 'retry-recording', title: track.title,
+        phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', discovery_id: track.id,
+        source_key: 'external:hitmoz:101',
+      }]
+      if (command === 'download_list') return []
+      return fallback(command, args)
+    })
+    await search()
+    const row = `[data-discovery-track="${track.id}"]`
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(`${row} [aria-label="Download Example Song"]`)?.disabled).toBe(false))
+    expect(mount.querySelector(`${row} [aria-label="Downloading Example Song"]`)).toBeNull()
+  })
+
   it('navigates to external artist and album pages without using their IDs as canonical UUIDs', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

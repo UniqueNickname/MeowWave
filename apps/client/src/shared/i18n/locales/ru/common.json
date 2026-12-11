@@ -249,6 +249,7 @@
   "downloadPhase": "Загрузка: {phase}",
   "download_syncing": "Регистрация трека в каталоге",
   "download_queued": "Ожидает загрузки",
+  "downloadRetry": "Повторить загрузку",
   "download_retry": "Ошибка — ожидает повторной попытки",
   "downloadErrorCode": "Код ошибки: {code}",
   "download_resolving": "Поиск источника",

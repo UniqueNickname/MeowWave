@@ -65,6 +65,7 @@
     "allow-download-list",
     "allow-download-remove",
     "allow-download-queue",
+    "allow-download-retry",
     "allow-audio-open-catalog-source",
     "allow-audio-open-managed",
     "allow-audio-open-external",
