@@ -103,9 +103,8 @@ pub(crate) async fn search_music(
         .await
         .map_err(|_| MusicError::ProviderFailed)
         .and_then(|result| result)
-        .map_err(|error| {
+        .inspect_err(|error| {
             eprintln!("meowwave: search {provider:?}: {error:?}");
-            error
         })?;
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
