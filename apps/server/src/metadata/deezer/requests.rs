@@ -10,7 +10,9 @@ use crate::metadata::{debug_enabled, read_json, transport_reason};
 
 impl Deezer {
     pub(crate) fn ready_for_background(&self) -> bool {
-        self.deezer_gate.try_lock().is_ok_and(|gate| !gate.blocked())
+        self.deezer_gate
+            .try_lock()
+            .is_ok_and(|gate| !gate.blocked())
     }
 
     async fn deezer_failure(&self, reason: &str, retry_after: Option<u64>) {

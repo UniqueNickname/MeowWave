@@ -251,7 +251,8 @@ async fn reads_the_shared_recording_catalog_and_follows_merged_ids() {
         body,
         json!({
             "id": first, "title": "Утро", "duration_ms": 12345, "version_kind": "studio",
-            "explicit": false, "added_at": "1970-01-01T00:00:01Z", "artists": [
+            "explicit": false, "added_at": "1970-01-01T00:00:01Z",
+            "metadata": {"revision": 1, "status": "incomplete"}, "artists": [
                 {"id": lead, "name": "Артист", "country": "RU", "alias_names": ["Artist"]},
                 {"id": guest, "name": "Гость", "alias_names": []}
             ]

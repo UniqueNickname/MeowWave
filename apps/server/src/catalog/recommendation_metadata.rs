@@ -9,7 +9,11 @@ const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
 pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !catalog.discovery.as_ref().is_some_and(|provider| provider.ready_for_background()) {
+    if !catalog
+        .discovery
+        .as_ref()
+        .is_some_and(|provider| provider.ready_for_background())
+    {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;

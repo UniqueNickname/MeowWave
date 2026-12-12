@@ -213,7 +213,10 @@ impl LocalAudioProfile<'_> {
         let artist_artwork_url = current["artists"][0]["artwork"]
             .as_str()
             .map(str::to_owned)
-            .or_else(|| hint.as_ref().and_then(|value| value.artist_artwork_url.clone()));
+            .or_else(|| {
+                hint.as_ref()
+                    .and_then(|value| value.artist_artwork_url.clone())
+            });
         let artwork_key = value("artwork_url")
             .or_else(|| value("release_id"))
             .or_else(|| placement.map(|(id, _)| id))

@@ -15,9 +15,10 @@ fn enabled(catalog: &Catalog) -> bool {
 
 pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailure> {
     if !enabled(catalog)
-        || !catalog.discovery.as_ref().is_some_and(|provider| {
-            provider.ytm_ready() && provider.ready_for_background()
-        })
+        || !catalog
+            .discovery
+            .as_ref()
+            .is_some_and(|provider| provider.ytm_ready() && provider.ready_for_background())
     {
         return Ok(());
     }
@@ -157,8 +158,8 @@ pub(super) async fn refresh(
             .bind(seed)
             .fetch_one(&catalog.database)
             .await?;
-    let next = now_ms().ok_or(AuthFailure::Unavailable)?
-        + if existing >= 8 { DAY_MS } else { RETRY_MS };
+    let next =
+        now_ms().ok_or(AuthFailure::Unavailable)? + if existing >= 8 { DAY_MS } else { RETRY_MS };
     sqlx::query(
         "INSERT INTO recommendation_track_refresh VALUES (?,?)
          ON CONFLICT(recording_id) DO UPDATE SET refresh_after=excluded.refresh_after",
