@@ -7,9 +7,9 @@ import { readCatalogArtwork, releaseDestination } from '../../../shared/platform
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 
-const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean }>()
+const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
 const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : undefined)
@@ -24,6 +24,15 @@ watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
 }, { immediate: true })
 const subtitle = computed(() => {
   if (props.entry.kind !== 'release') return undefined
+  if (props.releaseDate) {
+    const { artists, release_date: date, type } = props.entry.release
+    const day = date ? new Date(`${date  }T00:00:00Z`) : undefined
+    const label = type === 'single' ? 'releaseSingle' : type === 'ep' ? 'releaseEp' : 'trackListAlbum'
+    return [
+      artists.map(artist => artist.name).join(', '), t(label),
+      day && !Number.isNaN(day.getTime()) ? day.toLocaleDateString(locale.value, { dateStyle: 'medium', timeZone: 'UTC' }) : undefined,
+    ].filter(Boolean).join(' · ')
+  }
   if (props.discography) {
     const release = props.entry.release
     const kind = release.type === 'single' ? 'releaseSingle' : release.type === 'ep' ? 'releaseEp' : release.type === 'album' ? 'trackListAlbum' : 'catalogRelease'

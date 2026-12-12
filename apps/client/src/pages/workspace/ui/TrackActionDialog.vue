@@ -2,18 +2,18 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, UserRound, X } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
-import { checkMusicSource, discoverCatalog } from '../../../shared/platform'
+import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[] }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack] }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const dialog = ref<HTMLDialogElement>()
 const resolved = ref<CatalogTrack>()
@@ -26,6 +26,7 @@ const choosing = ref(false)
 const playlistId = ref('')
 const busy = ref(false)
 const track = computed<PlaybackTrack | undefined>(() => props.target.track ?? (resolved.value ? { kind: 'catalog', recording: resolved.value } : undefined))
+const recordingId = computed(() => resolved.value?.id ?? props.target.recordingId ?? (track.value?.kind === 'catalog' ? track.value.recording.id : undefined))
 const artists = computed<TrackDestination[]>(() => {
   if (contributors.value) return contributors.value
   const value = track.value
@@ -54,6 +55,44 @@ function close() {
 }
 function go(destination: TrackDestination) {
   emit('open', destination)
+}
+
+async function radio() {
+  if (recordingId.value) {
+    emit('radio', recordingId.value)
+    return
+  }
+  const entry = track.value
+  if (!entry || entry.kind === 'catalog' || busy.value) return
+  busy.value = true
+  try {
+    let source: ExternalTrack | undefined
+    if (entry.kind === 'external') source = await checkMusicSource(entry.track) ? entry.track : undefined
+    else {
+      await resolveDiscoveryTrack(entry.track, async candidate => {
+        if (!await checkMusicSource(candidate)) return false
+        source = candidate
+        return true
+      }, () => !disposed)
+    }
+    if (disposed) return
+    if (!source) {
+      notify.error(t('recommendationRadioError'))
+      return
+    }
+    const seed = await publishExternalRecording({
+      title: source.title,
+      artists: source.artists ?? (source.channel ? [source.channel] : []),
+      duration_ms: source.duration_ms ?? undefined,
+      version_kind: 'unknown',
+      source: { provider: source.provider, external_key: source.external_id },
+    }, crypto.randomUUID())
+    if (!disposed) emit('radio', seed.id)
+  } catch {
+    if (!disposed) notify.error(t('recommendationRadioError'))
+  } finally {
+    busy.value = false
+  }
 }
 function openArtists() {
   if (artists.value.length === 1) go(artists.value[0]!)
@@ -179,6 +218,12 @@ onUnmounted(() => {
     </div>
     <div v-else :class="$style.menu" role="menu" :aria-label="label">
       <template v-if="mode === 'actions'">
+        <button v-if="radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
+          <Radio :size="20" aria-hidden="true" /> {{ t('recommendationStartRadio') }}
+        </button>
+        <button v-if="radioEnabled && recordingId" type="button" role="menuitem" :disabled="busy" @click="$emit('lessLike', recordingId)">
+          <ThumbsDown :size="20" aria-hidden="true" /> {{ t('recommendationLessLike') }}
+        </button>
         <button v-if="track" type="button" role="menuitem" :aria-label="t('trackPlayNext')" :disabled="busy" @click="$emit('queue', track, true)">
           <ListStart :size="20" aria-hidden="true" /> {{ t('trackPlayNext') }}
         </button>

@@ -21,6 +21,7 @@ export interface ContextItem {
 
 export function usePlaybackContext(manual: () => QueueItem[]) {
   const context = ref<ContextItem[]>([])
+  const revision = ref(0)
   let serial = 0
   const items = computed<ContextItem[]>(() => context.value.length
     ? context.value
@@ -29,6 +30,7 @@ export function usePlaybackContext(manual: () => QueueItem[]) {
 
   function begin(tracks: PlaybackTrack[], index: number) {
     if (!tracks[index]) return undefined
+    revision.value++
     const prefix = `context:${++serial}:`
     context.value = tracks.map((track, offset) => ({ id: prefix + offset, track }))
     const item = context.value[index]!
@@ -47,9 +49,10 @@ export function usePlaybackContext(manual: () => QueueItem[]) {
   }
 
   function leave(id?: string) {
+    revision.value++
     context.value = []
     sequence.select(id)
   }
 
-  return { context, items, sequence, begin, enqueue, leave }
+  return { context, items, sequence, revision, begin, enqueue, leave }
 }

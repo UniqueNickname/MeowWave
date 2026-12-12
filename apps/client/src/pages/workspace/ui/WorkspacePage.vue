@@ -2,6 +2,7 @@
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -10,9 +11,11 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
+import { RecommendationHome } from '../../../features/recommendations'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { UiButton, UiIconButton } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
@@ -33,6 +36,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
+const homeRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
@@ -187,6 +191,13 @@ function enqueue(track: CatalogTrack) {
   queueTab.value = 'queue'
 }
 
+function startRadio(kind: RecommendationSeed, id: string) {
+  if (!localPlayer.value || !player.value) return
+  queueOpen.value = true
+  queueTab.value = 'queue'
+  void player.value.startRadio(kind, id)
+}
+
 const trackMenu = useWorkspaceTrackMenu({
   openCatalog, pickPlaylist,
   enqueue: (track, next) => {
@@ -196,6 +207,16 @@ const trackMenu = useWorkspaceTrackMenu({
     queueTab.value = 'queue'
   },
 })
+
+async function lessLikeThis(id: string) {
+  trackMenu.close()
+  try {
+    await setLessLikeThis(id)
+    notify.success(t('recommendationLessSaved'))
+  } catch {
+    notify.error(t('recommendationLoadError'))
+  }
+}
 
 function search() {
   const term = query.value.trim()
@@ -231,6 +252,7 @@ function openCatalog(destination: CatalogDestination | DiscoveryDestination) {
 }
 
 function home() {
+  homeRevision.value++
   selectedPlaylist.value = undefined
   pendingTrack.value = undefined
   query.value = ''
@@ -334,37 +356,48 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <HomePlaylistShelf
-          v-if="view.kind === 'recent'" :playlists="playlists"
-          @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
-        />
-        <CatalogResults
-          :view="view"
-          :items="items"
-          :cursor="cursor"
-          :cached="cachedCatalog"
-          :loading="loading"
-          :error="error"
-          :like-saving="likeSaving"
-          :likes-pending="likesPending"
-          :like-error="likeError"
-          :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
-          :source-playback="localPlayer"
-          :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-          :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
-          :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
-          :audio-resolving="Boolean(player?.phase)"
-          @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-          @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
-          @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
-          @published="show(view)"
-          @filter="filterResults"
-          @open-catalog="openCatalog"
-          @more="load"
-          @enqueue="enqueue"
-          @add-to-playlist="pickPlaylist"
-          @toggle-like="toggleLike"
-        />
+        <RecommendationHome
+          :key="homeRevision" :visible="view.kind === 'recent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+          :source-playback="localPlayer" :offline="account.network_reauth_required || cachedCatalog" :busy="player?.busy ?? false"
+          :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
+          :like-state="likeState" @play="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)"
+          @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
+        >
+          <CatalogResults
+            :view="view"
+            :items="items"
+            :cursor="cursor"
+            :cached="cachedCatalog"
+            :loading="loading"
+            :error="error"
+            :like-saving="likeSaving"
+            :likes-pending="likesPending"
+            :like-error="likeError"
+            :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+            :source-playback="localPlayer"
+            :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
+            :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
+            :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+            :audio-resolving="Boolean(player?.phase)"
+            @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
+            @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
+            @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
+            @published="show(view)"
+            @filter="filterResults"
+            @open-catalog="openCatalog"
+            @more="load"
+            @enqueue="enqueue"
+            @add-to-playlist="pickPlaylist"
+            @toggle-like="toggleLike"
+            @radio="startRadio('artist', $event)"
+          />
+          <template #library>
+            <HomePlaylistShelf
+              v-if="view.kind === 'recent'" :playlists="playlists"
+              @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
+            />
+          </template>
+        </RecommendationHome>
       </template>
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
@@ -380,7 +413,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
         :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
         :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
-        @queue="trackMenu.queue" @playlist="trackMenu.playlist"
+        :radio-enabled="localPlayer && !account.network_reauth_required"
+        @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="id => { trackMenu.close(); startRadio('recording', id) }"
+        @less-like="lessLikeThis"
       />
     </main>
     <PlaybackPanel
