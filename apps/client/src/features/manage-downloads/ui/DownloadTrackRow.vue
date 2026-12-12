@@ -1,42 +1,47 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
-import { computed, ref, watch } from 'vue'
+import { Pause, Play, Trash2 } from '@lucide/vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TrackMenuButton } from '../../../entities/playback-queue'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
-import { UiTrackRow } from '../../../shared/ui'
-import TrackDownloadButton from './TrackDownloadButton.vue'
+import { UiIconButton } from '../../../shared/ui'
+import DownloadRow from './DownloadRow.vue'
 
-const props = defineProps<{ item: DownloadItem; position: number; active?: boolean; playing?: boolean; audioBusy: boolean; downloadBusy?: boolean }>()
+const props = defineProps<{ item: DownloadItem; active?: boolean; playing?: boolean; audioBusy: boolean; downloadBusy?: boolean }>()
 defineEmits<{ play: []; remove: [] }>()
-const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const artwork = ref<string | null>(null)
+const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const isPlaying = computed(() => Boolean(props.active && props.playing))
+const saved = computed(() => props.item.saved_at ? new Date(props.item.saved_at * 1000) : undefined)
+const date = computed(() => saved.value && new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(saved.value))
+const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
 const duration = computed(() => {
   const seconds = Math.floor(props.item.duration_ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
-watch([() => props.item.recording_id, () => props.item.artwork_key], async ([id, key], _, onCleanup) => {
-  let current = true
-  onCleanup(() => { current = false })
-  artwork.value = null
-  let image = await readCatalogArtwork('recording', id).catch(() => null)
-  if (!image && key && !key.startsWith('https://') && current) {
-    image = await readCatalogArtwork('release', key).catch(() => null)
-  }
-  if (current) artwork.value = image
-}, { immediate: true })
 </script>
 
 <template>
-  <UiTrackRow
-    :title="item.title" :subtitle="item.artist ?? undefined" :album="item.album ?? undefined"
-    :artwork="artwork" :position="position" :active="active" :playing="playing" :duration="duration"
-    :play-label="t('downloadPlayTrack', { title: item.title })" :disabled="audioBusy" @play="$emit('play')"
+  <DownloadRow
+    :title="item.title" :artist="item.artist" :album="item.album" :artwork-key="item.artwork_key"
+    :recording-id="item.recording_id" :status="t('download_ready')" tone="ready" :selected="active"
+    :aria-current="active ? 'true' : undefined"
   >
+    <time v-if="saved" :datetime="saved.toISOString()">{{ date }}</time>
+    <span>{{ duration }}</span>
+    <span>{{ t('downloadBytes', { size }) }}</span>
     <template #actions>
-      <TrackDownloadButton compact :title="item.title" downloaded :disabled="audioBusy || downloadBusy" @download="$emit('remove')" />
+      <UiIconButton
+        compact :label="t(isPlaying ? 'trackPause' : 'downloadPlayTrack', { title: item.title })"
+        :disabled="audioBusy" @click="$emit('play')"
+      >
+        <Pause v-if="isPlaying" :size="17" aria-hidden="true" />
+        <Play v-else :size="17" aria-hidden="true" />
+      </UiIconButton>
+      <UiIconButton compact :label="t('trackRemoveDownload', { title: item.title })" :disabled="audioBusy || downloadBusy" @click="$emit('remove')">
+        <Trash2 :size="17" aria-hidden="true" />
+      </UiIconButton>
       <TrackMenuButton :target="{ title: item.title, recordingId: item.recording_id, artistText: item.artist ?? undefined }" />
     </template>
-  </UiTrackRow>
+  </DownloadRow>
 </template>

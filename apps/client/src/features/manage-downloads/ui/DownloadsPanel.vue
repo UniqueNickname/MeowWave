@@ -2,12 +2,14 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
+import { ArrowDownToLine, CircleCheck, RotateCw, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
 import { readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
-import { notify, UiButton, UiPanel, UiTrackList } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
 const props = defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[] }>()
@@ -25,12 +27,18 @@ const jobs = computed(() => {
   return [...album, ...queue.value.filter(item => !album.some(row => sameTrack(row, item)))]
 })
 const pending = computed(() => jobs.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
-const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && jobs.value.some(item => item.recording_id === status.value?.recording_id)) ? status.value : null)
-const activeTitle = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)?.title
-  ?? items.value.find(item => item.recording_id === status.value?.recording_id)?.title)
+const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
+  ?? items.value.find(item => item.recording_id === status.value?.recording_id))
+const visibleStatus = computed(() => {
+  const job = status.value
+  if (!job || job.phase === 'ready') return null
+  if (job.phase === 'failed' && jobs.value.some(item => item.recording_id === job.recording_id)) return null
+  return job
+})
+const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
 const error = ref(false)
+const loaded = ref(false)
 const retrying = ref<string>()
-const reported = new Set<string>()
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
@@ -63,17 +71,8 @@ async function refresh() {
       items.value = next ?? []
       status.value = job
       queue.value = queued ?? []
-      const failures = queue.value.filter(item => item.error).map(item => ({ id: item.operation_id, title: item.title, code: item.error }))
-      if (job?.error && !failures.some(item => queue.value.some(row => row.operation_id === item.id && row.recording_id === job.recording_id))) failures.push({ id: job.recording_id, title: '', code: job.error })
-      const current = new Set<string>()
-      for (const failure of failures) {
-        const key = `${failure.id}:${failure.code}`
-        current.add(key)
-        if (!reported.has(key)) notify.error([failure.title, t('downloadErrorCode', { code: failure.code })].filter(Boolean).join(' — '))
-      }
-      reported.clear()
-      for (const key of current) reported.add(key)
       error.value = false
+      loaded.value = true
       void recoverMetadata()
     }
   } catch {
@@ -116,6 +115,29 @@ function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
 
+const reasons: Record<string, keyof Messages> = {
+  DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
+  DOWNLOAD_BUSY: 'downloadBusy',
+  DOWNLOAD_CANCELED: 'downloadCanceled',
+  EXTERNAL_SOURCE_MISSING: 'downloadNoSource',
+  EXTERNAL_PROVIDER_UNAVAILABLE: 'downloadProviderUnavailable',
+  EXTERNAL_AUDIO_UNAVAILABLE: 'musicPlaybackUnavailable',
+  AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
+  AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',
+  AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
+  SERVER_UNREACHABLE: 'downloadServerUnavailable',
+}
+const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmoz: 'Hitmoz', hitmos_fm: 'Hitmos.fm' }
+
+function provider(item?: QueuedDownload | DownloadItem) {
+  const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
+  return key ? providers[key] : undefined
+}
+
+function reason(code: string) {
+  return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
+}
+
 onMounted(() => {
   void refresh()
   timer = setInterval(refresh, 1500)
@@ -128,42 +150,89 @@ onUnmounted(() => {
 
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
-    <div v-if="visibleStatus" :class="$style.job" role="status">
-      <strong v-if="activeTitle">{{ activeTitle }}</strong>
-      <strong>{{ t('downloadPhase', { phase: t(`download_${visibleStatus.phase}`) }) }}</strong>
-      <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
-      <span v-if="visibleStatus.error" role="alert">{{ t('downloadErrorCode', { code: visibleStatus.error }) }}</span>
-      <UiButton v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)" id="cancel-active-download" variant="ghost" @click="cancel">
-        {{ t('downloadCancel') }}
-      </UiButton>
-      <UiButton v-if="visibleStatus.phase === 'failed'" variant="ghost" :disabled="Boolean(retrying) || downloadBusy" @click="retry()">
-        {{ t('downloadRetry') }}
+    <div v-if="error" :class="$style.notice" role="alert">
+      <span>{{ t('downloadListFailed') }}</span>
+      <UiButton variant="ghost" @click="refresh">
+        {{ t('downloadsRefresh') }}
       </UiButton>
     </div>
-    <ul v-if="pending.length" :class="$style.items" aria-live="polite">
-      <li v-for="item in pending" :key="item.operation_id" :class="$style.job">
-        <strong>{{ item.title }}</strong>
-        <span>{{ t(`download_${item.phase}`) }}</span>
-        <span v-if="item.error" role="status">{{ t('downloadErrorCode', { code: item.error }) }}</span>
-        <UiButton v-if="item.phase === 'retry'" variant="ghost" :disabled="Boolean(retrying)" @click="retry(item)">
-          {{ t('downloadRetry') }}
-        </UiButton>
-      </li>
-    </ul>
-    <p v-if="error" role="alert">
-      {{ t('downloadListFailed') }}
-    </p>
-    <p v-else-if="!items.length && !pending.length && !status">
-      {{ t('downloadEmpty') }}
-    </p>
-    <UiTrackList v-else-if="items.length">
-      <li v-for="(item, index) in items" :key="item.recording_id">
-        <DownloadTrackRow
-          :item="item" :position="index + 1" :active="activeRecordingId === item.recording_id" :playing="playing"
-          :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
-        />
-      </li>
-    </UiTrackList>
+
+    <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
+      <header :class="$style['group-header']">
+        <ArrowDownToLine :size="19" aria-hidden="true" />
+        <h2 id="download-queue-heading">{{ t('downloadsQueue') }}</h2>
+        <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
+        <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
+      </header>
+      <ul :class="$style.items">
+        <li v-if="visibleStatus">
+          <DownloadRow
+            :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
+            :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id"
+            :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
+          >
+            <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
+            <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
+            <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
+            <template v-if="visibleStatus.error" #feedback>
+              <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
+            </template>
+            <template #actions>
+              <UiIconButton
+                v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)"
+                id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
+              >
+                <X :size="17" aria-hidden="true" />
+              </UiIconButton>
+              <UiIconButton
+                v-if="visibleStatus.phase === 'failed'" compact :label="t('downloadRetry')"
+                :disabled="Boolean(retrying) || downloadBusy" @click="retry()"
+              >
+                <RotateCw :size="17" aria-hidden="true" />
+              </UiIconButton>
+            </template>
+          </DownloadRow>
+        </li>
+        <li v-for="item in pending" :key="item.operation_id">
+          <DownloadRow
+            :title="item.title" :artist="item.artist" :album="item.album"
+            :artwork-key="item.artwork_key" :recording-id="item.recording_id" :status="t(`download_${item.phase}`)"
+            :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
+          >
+            <span v-if="provider(item)">{{ provider(item) }}</span>
+            <template v-if="item.error" #feedback>
+              <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
+            </template>
+            <template v-if="item.phase === 'retry'" #actions>
+              <UiIconButton compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
+                <RotateCw :size="17" aria-hidden="true" />
+              </UiIconButton>
+            </template>
+          </DownloadRow>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="items.length" aria-labelledby="download-saved-heading" :class="$style.group">
+      <header :class="$style['group-header']">
+        <CircleCheck :size="19" aria-hidden="true" />
+        <h2 id="download-saved-heading">{{ t('downloadsSaved') }}</h2>
+        <span :class="$style.count">{{ items.length }}</span>
+      </header>
+      <ul :class="$style.items">
+        <li v-for="item in items" :key="item.recording_id">
+          <DownloadTrackRow
+            :item="item" :active="activeRecordingId === item.recording_id" :playing="playing"
+            :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
+          />
+        </li>
+      </ul>
+    </section>
+
+    <div v-if="!error && !items.length && !pending.length && !visibleStatus" :class="$style.empty">
+      <ArrowDownToLine :size="29" aria-hidden="true" />
+      <p>{{ t(loaded ? 'downloadEmpty' : 'downloadsLoading') }}</p>
+    </div>
   </UiPanel>
 </template>
 
@@ -171,19 +240,86 @@ onUnmounted(() => {
 .panel {
   display: grid;
   gap: var(--space-md);
+  container-type: inline-size;
 }
 
-.job {
-  display: grid;
-  gap: var(--space-xs);
+.group {
+  min-inline-size: 0;
+  padding: var(--space-sm);
+  border: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-panel);
+}
+
+.group-header, .notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.group-header {
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  color: var(--color-accent);
+}
+
+.group-header h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.05rem;
+  font-weight: 780;
+}
+
+.count, .problem-count {
+  padding: 0.125rem var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--color-field);
+  color: var(--color-text-secondary);
+  font-size: 0.79rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.problem-count, .problem {
+  color: var(--color-error);
+}
+
+.problem {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
 
 .items {
   display: grid;
-  gap: var(--space-sm);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
+.items li + li {
+  border-block-start: var(--border-width) solid var(--color-panel-border);
+}
+
+.progress {
+  inline-size: clamp(2.5rem, 11vw, 8rem);
+  block-size: 0.35rem;
+  accent-color: var(--color-accent);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-md);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.empty p {
+  margin: 0;
+}
+
+@media (width <= 38rem) {
+  .panel, .group {
+    padding: var(--space-sm);
+  }
+}
 </style>

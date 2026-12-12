@@ -15,6 +15,7 @@ export interface DownloadItem {
   title: string
   size_bytes: number
   duration_ms: number
+  saved_at?: number
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
@@ -75,6 +76,9 @@ export interface QueuedDownload {
   operation_id: string
   recording_id: string | null
   title: string
+  artist?: string | null
+  album?: string | null
+  artwork_key?: string | null
   phase: 'syncing' | 'queued' | 'resolving' | 'retry'
   error: string | null
   source_key?: string | null

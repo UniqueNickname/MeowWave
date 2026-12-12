@@ -128,7 +128,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
   collectionBusy.value = true
   try {
     if (action === 'download') {
-      const entries = (tracks: CatalogTrack[]) => tracks.map(track => ({ kind: 'catalog' as const, track }))
+      const entries = (tracks: CatalogTrack[]) => tracks.map(track => ({ kind: 'catalog' as const, track, album: view.title }))
       await albumDownloads?.enqueuePages(entries(list), props.cursor, async (cursor) => {
         const page = await readCatalogPage(view, cursor)
         return { entries: entries(page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])), next: page.next_cursor }

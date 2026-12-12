@@ -5,7 +5,7 @@ import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
 import { isPendingDownload, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction } from './submitDiscoveryAction'
 
-type Track = { kind: 'catalog'; track: CatalogTrack } | { kind: 'discovery'; track: DiscoveryTrack }
+type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
 type Job = Track & {
   phase: 'queued' | 'resolving' | 'syncing' | 'retry'
   error: string | null
@@ -170,6 +170,9 @@ export function provideAlbumDownloadQueue(
   const rows = computed<QueuedDownload[]>(() => Array.from(jobs, ([operation_id, job]) => ({
     operation_id,
     title: job.track.title,
+    artist: job.kind === 'discovery' ? job.track.artist.name : job.track.artists.map(artist => artist.name).join(', '),
+    album: job.kind === 'discovery' ? job.track.album?.title : job.album,
+    artwork_key: job.kind === 'discovery' ? job.track.album?.artwork : undefined,
     discovery_id: job.kind === 'discovery' ? job.track.id : null,
     recording_id: job.kind === 'catalog' ? job.track.id : null,
     phase: job.phase,
