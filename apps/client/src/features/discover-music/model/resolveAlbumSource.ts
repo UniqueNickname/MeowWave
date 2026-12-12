@@ -4,17 +4,21 @@ import { queueSearch } from './searchQueue'
 
 type Alias = NonNullable<DiscoveryTrack['search_aliases']>[number]
 
+const nameSeparators = /[^\p{L}\p{N}]/gu
+const versionMarker = /(?:^|[^\p{L}\p{N}])(?:cover|live|remix|karaoke|nightcore|slowed|sped|reverb|demo|acoustic|instrumental|remaster|edit|extended)(?:$|[^\p{L}\p{N}])/iu
+const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
+const topicSuffix = /\s+[-–—]\s+topic$/i
+
 function nameKey(title: string) {
-  return title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  return title.normalize('NFKC').toLowerCase().replace(nameSeparators, '')
 }
 
 function hasVersion(title: string) {
-  return /(?:^|[^\p{L}\p{N}])(?:cover|live|remix|karaoke|nightcore|slowed|sped|reverb|demo|acoustic|instrumental|remaster|edit|extended)(?:$|[^\p{L}\p{N}])/iu.test(title)
+  return versionMarker.test(title)
 }
 
 function localized(left: string, right: string) {
-  const script = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
-  return script.test(left) !== script.test(right)
+  return localizedScript.test(left) !== localizedScript.test(right)
 }
 
 // An official album title is not sufficient by itself. Require the complete
@@ -40,7 +44,7 @@ export function matchAlbumPosition(
   if (anchors < Math.max(2, Math.ceil(reference.length / 4))) return
   const candidate = candidates[index]!
   if (Math.abs((candidate.duration_ms ?? 0) - selected.duration_ms) > 5000) return
-  const artist = candidate.channel?.replace(/\s+[-–—]\s+topic$/i, '').trim()
+  const artist = candidate.channel?.replace(topicSuffix, '').trim()
   if (!artist || Array.from(artist).length > 128 || Array.from(candidate.title).length > 300) return
   const known = [selected.title, ...(selected.search_aliases ?? []).map(alias => alias.title)]
   const exact = known.some(title => nameKey(title) === nameKey(candidate.title))
