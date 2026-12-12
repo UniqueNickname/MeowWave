@@ -9,6 +9,7 @@ import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { isNativeApp, readCatalogPage } from '../../../shared/platform'
 import { readRecommendationItems } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { interleaveRadioStations } from '../model/homeStations'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
 import RadioStationCard from './RadioStationCard.vue'
@@ -44,17 +45,14 @@ const cursor = ref<string>()
 const loadingReleases = ref(false)
 const fetchingTracks = ref(false)
 let request = 0
-const radioKinds = [
-  { kind: 'artist', title: 'recommendationArtistRadio' },
-  { kind: 'recording', title: 'recommendationTrackRadio' },
-] as const
+const homeStations = computed(() => interleaveRadioStations(stations.value))
 const mixOffline = computed(() => Boolean(props.offline || mixCached.value))
 const radioAvailable = computed(() => props.sourcePlayback && !props.offline && !stationsCached.value)
 const mixTracks = computed(() => recommendationTracks(mix.value))
 const playableMix = computed(() => mixTracks.value.filter(track => track.kind === 'catalog'
   && (!mixOffline.value || props.downloaded.has(track.recording.id))))
 const recordings = computed(() => mixTracks.value.flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
-const weeklyReleases = computed(() => releases.value.flatMap(item => item.release ? [item.release] : []))
+const weeklyReleases = computed(() => releases.value.flatMap(item => item.release ? [item.release] : []).slice(0, 10))
 const fullReleases = computed(() => releaseFeed.value.flatMap(item => item.release ? [item.release] : []))
 
 function reset() {
@@ -136,10 +134,6 @@ async function playReleases() {
   }
   if (token === request && tracks.length) emit('play', tracks, 0, false)
 }
-
-function stationsOf(kind: RecommendationSeed) {
-  return stations.value.filter(station => station.seed_kind === kind && station.title).slice(0, 5)
-}
 </script>
 
 <template>
@@ -195,13 +189,12 @@ function stationsOf(kind: RecommendationSeed) {
         <CatalogMediaCard v-for="release in weeklyReleases" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
         <p v-if="!loading && !weeklyReleases.length">{{ t('recommendationEmptyWeekly') }}</p>
       </UiMediaSlider>
-      <UiMediaSlider v-for="{ kind, title } in radioKinds" :key="kind" :title="t(title)" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
-        <UiSkeleton v-if="loading && !stationsOf(kind).length" shape="square" />
+      <UiMediaSlider v-if="loading || homeStations.length" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+        <UiSkeleton v-if="loading && !homeStations.length" shape="square" />
         <RadioStationCard
-          v-for="station in stationsOf(kind)" :key="station.id" :station="station" :enabled="radioAvailable"
-          @play="$emit('radio', kind, station.seed_id, station.title)"
+          v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable"
+          @play="$emit('radio', station.seed_kind, station.seed_id, station.title)"
         />
-        <p v-if="!loading && !stationsOf(kind).length">{{ t('recommendationEmptyRadio') }}</p>
       </UiMediaSlider>
     </template>
     <slot name="library" />
