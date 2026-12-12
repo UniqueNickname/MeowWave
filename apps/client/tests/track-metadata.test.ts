@@ -22,6 +22,8 @@ describe('shared track metadata', () => {
   it('preserves metadata carried by legacy recommendation items', () => {
     const tracks = recommendationTracks([{
       position: 1,
+      provider_source_ids: [],
+      scoring_source: { kind: 'metadata' },
       recording_id: 'song',
       recording: { ...original, artists: [], added_at: '2026-01-01T00:00:00Z' },
       display: { album_title: 'Album', artwork_url: 'https://cdn-images.dzcdn.net/images/cover/test.jpg' },
