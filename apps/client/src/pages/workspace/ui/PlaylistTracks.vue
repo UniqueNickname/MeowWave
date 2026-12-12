@@ -10,6 +10,7 @@ import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, 
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, readCompletePlaylistItems } from '../model/playlistCollection'
 import { saveCoverFile } from '../model/saveCoverFile'
+import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
@@ -47,6 +48,7 @@ const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverBusy = ref(false)
 
+const complete = ref<PlaylistItem[]>()
 let fullRequest: Promise<PlaylistItem[]> | undefined
 
 function completeItems() {
@@ -65,12 +67,14 @@ function completeItems() {
 watch([playlist, items, cursor], (_, __, onCleanup) => {
   const card = playlist.value
   if (!card) return
+  complete.value = undefined
   let active = true
   onCleanup(() => { active = false })
   const count = t('playlistItemCount', { count: card.item_count })
   emit('collectionSubtitle', count)
   void completeItems().then((list) => {
     if (!active) return
+    if (list.length === card.item_count) complete.value = list
     const ms = playlistDuration(list, card.item_count)
     if (ms !== undefined) emit('collectionSubtitle', `${count} · ${t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 })}`)
   }).catch(() => { /* Keep the item count when the remaining pages are unavailable. */ })
@@ -319,6 +323,10 @@ onUnmounted(() => { disposed = true })
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
     <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
+      <PlaylistDownloadAction
+        v-if="sourcePlayback && playlist" :title="playlist.title" :items="items" :complete="complete" :remaining="Boolean(cursor)"
+        :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :load-all="completeItems"
+      />
       <UiIconButton
         v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'"
         id="playlist-options" :label="t('trackActions', { title: playlist.title })" :disabled="editDisabled" @click="openOptions"

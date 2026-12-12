@@ -288,6 +288,7 @@
   "albumDownloadCount": "Скачано: {count}",
   "albumDownloadProgress": "Скачано {count}/{total}",
   "albumDownloadComplete": "Альбом скачан полностью",
+  "playlistDownloadComplete": "Плейлист скачан полностью",
   "downloadCancel": "Отменить загрузку",
   "downloadPlay": "Слушать офлайн",
   "downloadPlayTrack": "Слушать офлайн «{title}»",

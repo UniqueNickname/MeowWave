@@ -288,6 +288,7 @@
   "albumDownloadCount": "Downloaded: {count}",
   "albumDownloadProgress": "Downloaded {count}/{total}",
   "albumDownloadComplete": "Album fully downloaded",
+  "playlistDownloadComplete": "Playlist downloaded",
   "downloadCancel": "Cancel download",
   "downloadPlay": "Play offline",
   "downloadPlayTrack": "Play {title} offline",
