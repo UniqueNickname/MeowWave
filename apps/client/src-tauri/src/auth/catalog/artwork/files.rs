@@ -346,6 +346,125 @@ mod tests {
         );
     }
 
+    fn cached_file(profile: &Path, key: &str) -> PathBuf {
+        directory(profile)
+            .unwrap()
+            .join(format!("{}.jpg", key_name(key)))
+    }
+
+    fn set_modified(path: &Path, time: SystemTime) {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    }
+
+    #[test]
+    fn idle_expiry_uses_last_read_instead_of_download_date() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("sync.sqlite");
+        let jpg = b"\xff\xd8\xfftest";
+        assert!(cache_write(&profile, "recent", jpg));
+        assert!(cache_write(&profile, "expired", jpg));
+        let recent = cached_file(&profile, "recent");
+        let old = cached_file(&profile, "expired");
+        let now = SystemTime::now();
+        set_modified(&recent, now - CACHE_TTL + Duration::from_secs(3600));
+        set_modified(&old, now - CACHE_TTL - Duration::from_secs(3600));
+
+        assert_eq!(
+            cache_read(&profile, "recent").as_deref(),
+            Some(jpg.as_slice())
+        );
+        assert!(
+            fs::metadata(&recent).unwrap().modified().unwrap() > now - Duration::from_secs(60)
+        );
+        assert!(cache_read(&profile, "expired").is_none());
+        assert!(!old.exists());
+
+        // The active file survives beyond its original expiry.
+        let _guard = CACHE_LOCK.lock().unwrap();
+        prune(
+            &directory(&profile).unwrap(),
+            now + Duration::from_secs(7200),
+            CACHE_BUDGET,
+        );
+        assert!(recent.is_file());
+    }
+
+    #[test]
+    fn byte_budget_evicts_least_recently_used_not_file_count() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("sync.sqlite");
+        let jpg = b"\xff\xd8\xfftest";
+        for key in ["old", "new", "active"] {
+            assert!(cache_write(&profile, key, jpg));
+        }
+        let now = SystemTime::now();
+        for (key, age) in [("old", 300), ("active", 200), ("new", 100)] {
+            set_modified(&cached_file(&profile, key), now - Duration::from_secs(age));
+        }
+        assert!(cache_read(&profile, "active").is_some());
+        let _guard = CACHE_LOCK.lock().unwrap();
+        prune(
+            &directory(&profile).unwrap(),
+            SystemTime::now(),
+            (jpg.len() * 2) as u64,
+        );
+        assert!(!cached_file(&profile, "old").exists());
+        assert!(cached_file(&profile, "new").exists());
+        assert!(cached_file(&profile, "active").exists());
+    }
+
+    #[test]
+    fn maintenance_prunes_inactive_profiles_but_not_library_files() {
+        let root = tempfile::tempdir().unwrap();
+        let profiles = root.path().join("profiles");
+        let jpg = b"\xff\xd8\xfftest";
+        let stale = SystemTime::now() - CACHE_TTL - Duration::from_secs(3600);
+        let mut paths = Vec::new();
+        for _ in 0..2 {
+            let folder = profiles.join(Uuid::new_v4().to_string());
+            fs::create_dir_all(&folder).unwrap();
+            let profile = folder.join("sync.sqlite");
+            assert!(cache_write(&profile, "old", jpg));
+            let cache = cached_file(&profile, "old");
+            set_modified(&cache, stale);
+            let permanent = folder.join("cover.jpg");
+            fs::write(&permanent, jpg).unwrap();
+            set_modified(&permanent, stale);
+            let unrelated = directory(&profile).unwrap().join("notes.jpg");
+            fs::write(&unrelated, jpg).unwrap();
+            set_modified(&unrelated, stale);
+            paths.push((cache, permanent, unrelated));
+        }
+        maintain(root.path());
+        for (cache, permanent, unrelated) in paths {
+            assert!(!cache.exists());
+            assert!(permanent.is_file());
+            assert!(unrelated.is_file());
+        }
+    }
+
+    #[test]
+    fn promoted_thumbnail_removal_is_scoped_to_its_cache_key() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("sync.sqlite");
+        let jpg = b"\xff\xd8\xfftest";
+        assert!(cache_write(&profile, "cover", jpg));
+        assert!(cache_write(&profile, "artist", jpg));
+        assert!(write_named(root.path(), "cover", jpg));
+        cache_remove(&profile, "cover");
+        assert!(cache_read(&profile, "cover").is_none());
+        assert!(cache_read(&profile, "artist").is_some());
+        assert_eq!(
+            read_named(root.path(), "cover").as_deref(),
+            Some(jpg.as_slice())
+        );
+    }
+
     #[test]
     fn sidecars_never_overwrite_existing_images() {
         let root = tempfile::tempdir().unwrap();
