@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  clearStorageHistory, createStoragePairing, deleteStorageObject, readStorageOverview,
+  cancelStorageJob, clearStorageHistory, createStoragePairing, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { notify, UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
@@ -23,8 +23,6 @@ const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
 const pairing = ref<StoragePairing>()
-const selectedRemoval = ref<StorageDeleteCandidate>()
-const removalConfirmation = ref('')
 let disposed = false
 let pairingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -87,7 +85,6 @@ async function load() {
     return
   }
   overview.value = next
-  clearRemoval()
   revokeId.value = ''
   applyPolicy(next.policy)
 }
@@ -118,6 +115,13 @@ async function action(operation: () => Promise<unknown>, reload = true) {
   } finally {
     if (!disposed) busy.value = false
   }
+}
+
+function removeJob(id: string) {
+  return action(async () => {
+    await cancelStorageJob(id)
+    if (!disposed) notify.success(t('storageJobRemoved'))
+  })
 }
 
 function refresh() {
@@ -154,42 +158,12 @@ function pair() {
   }, false)
 }
 
-function clearRemoval() {
-  selectedRemoval.value = undefined
-  removalConfirmation.value = ''
-}
-
-function chooseRemoval(item: StorageDeleteCandidate) {
-  selectedRemoval.value = item
-  removalConfirmation.value = ''
-}
-
-function confirmRemoval() {
-  const item = selectedRemoval.value
-  if (!item || dirty.value || removalConfirmation.value !== item.object_key) return
-  return action(async () => {
-    await deleteStorageObject(item)
-    clearRemoval()
-    if (!disposed) notify.success(t('storageRemovalSuccess'))
-  })
-}
-
 function size(bytes: number | null) {
   if (bytes === null) return t('storageUnknownSize')
   if (bytes >= 1e9) return t('storageGb', { size: numberFormat.value.format(bytes / 1e9) })
   if (bytes >= 1e6) return t('storageMb', { size: numberFormat.value.format(bytes / 1e6) })
   if (bytes >= 1e3) return t('storageKb', { size: numberFormat.value.format(bytes / 1e3) })
   return t('storageBytes', { size: numberFormat.value.format(bytes) })
-}
-
-function nodeName(id: string) {
-  return overview.value?.nodes.items.find(node => node.id === id)?.endpoint || t('storageNodeUnknown')
-}
-
-function fileKind(kind?: string) {
-  if (kind === 'mixed') return t('storageMixed')
-  if (kind === 'audio' || kind === 'artwork') return jobKind(kind)
-  return t('storageFile')
 }
 
 function jobStatus(status: string) {
@@ -280,7 +254,7 @@ onUnmounted(() => {
             </div>
           </div>
           <div v-if="dirty" :class="$style.actions">
-            <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">{{ t('storageDeleteCancel') }}</UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">{{ t('storageCancelChanges') }}</UiButton>
             <UiButton id="storage-save-policy" variant="primary" type="submit" :disabled="busy || !canSave">{{ t('storageSave') }}</UiButton>
           </div>
         </form>
@@ -342,13 +316,14 @@ onUnmounted(() => {
       <UiPanel :class="$style.group">
         <h3>{{ t('storageActivity') }}</h3>
         <p :class="$style.muted">{{ t('storageQueueHelp') }}</p>
+        <p :class="$style.muted">{{ t('storageRemoveJobHint') }}</p>
         <div :class="$style.stats">
           <div v-for="item in counts" :key="item.label" :class="$style.stat">
             <strong>{{ item.count }}</strong>
             <span>{{ t(item.label) }}</span>
           </div>
         </div>
-        <details :class="$style.details">
+        <details open :class="$style.details">
           <summary>{{ t('storageHistory') }}</summary>
           <p :class="$style.muted">{{ t('storageRecentJobs') }}</p>
           <div :class="$style.row">
@@ -364,8 +339,9 @@ onUnmounted(() => {
                 <span :class="$style.status">{{ jobStatus(job.status) }}</span>
               </div>
               <p :class="$style.muted">{{ jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}</p>
-              <div v-if="job.status === 'failed'" :class="$style.actions">
-                <UiButton variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">{{ t('storageRetryJob') }}</UiButton>
+              <div :class="$style.actions">
+                <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">{{ t('storageRetryJob') }}</UiButton>
+                <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="busy || dirty" @click="removeJob(job.id)">{{ t('storageRemoveJob') }}</UiButton>
               </div>
               <details :class="$style.details">
                 <summary>{{ t('storageTechnical') }}</summary>
@@ -377,44 +353,6 @@ onUnmounted(() => {
         </details>
       </UiPanel>
 
-      <UiPanel :class="$style.group">
-        <h3>{{ t('storageDeleteHeading') }}</h3>
-        <p :class="$style.muted">{{ t('storageDeleteHelp') }}</p>
-        <p v-if="!overview.queue.deletion_candidates?.length" :class="$style.muted">{{ t('storageNoDeleteCandidates') }}</p>
-        <details v-else :class="$style.details">
-          <summary id="storage-shared-files">{{ t('storageShowFiles') }}</summary>
-          <ul :class="$style.items">
-            <li v-for="item in overview.queue.deletion_candidates" :key="item.node_id + item.object_key">
-              <div :class="$style.row">
-                <div :class="$style.copy">
-                  <strong>{{ item.title || t('storageUnknownFile') }}</strong>
-                  <span :class="$style.muted">{{ fileKind(item.media_kind) }} · {{ nodeName(item.node_id) }}</span>
-                  <span v-if="item.status === 'corrupt'" :class="$style.error">{{ t('storageDamaged') }}</span>
-                </div>
-                <strong>{{ size(item.size_bytes) }}</strong>
-                <UiButton variant="ghost" :disabled="busy || dirty" @click="chooseRemoval(item)">{{ t('storageDeleteChoose') }}</UiButton>
-              </div>
-              <p :class="$style.muted">{{ t('storageDeleteDetails', { count: item.references }) }}</p>
-              <details :class="$style.details">
-                <summary>{{ t('storageTechnical') }}</summary>
-                <code>{{ item.object_key }}</code>
-                <code>{{ item.node_id }}</code>
-              </details>
-              <form v-if="selectedRemoval?.object_key === item.object_key && selectedRemoval.node_id === item.node_id" :class="$style.confirmation" @submit.prevent="confirmRemoval">
-                <strong>{{ t('storageDeleteTarget') }}: {{ item.title || t('storageUnknownFile') }}</strong>
-                <p>{{ t('storageDeleteWarning') }}</p>
-                <p v-if="item.references > 1">{{ t('storageOtherReferences', { count: item.references }) }}</p>
-                <code>{{ item.object_key }}</code>
-                <UiField id="storage-delete-confirm" v-model="removalConfirmation" :label="t('storageDeleteConfirm')" :max-length="64" :disabled="busy" />
-                <div :class="$style.actions">
-                  <UiButton variant="ghost" :disabled="busy" @click="clearRemoval">{{ t('storageDeleteCancel') }}</UiButton>
-                  <UiButton type="submit" :disabled="busy || dirty || removalConfirmation !== item.object_key">{{ t('storageDeleteSubmit') }}</UiButton>
-                </div>
-              </form>
-            </li>
-          </ul>
-        </details>
-      </UiPanel>
     </template>
   </section>
 </template>
