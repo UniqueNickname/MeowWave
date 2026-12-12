@@ -107,6 +107,19 @@ pub(crate) async fn storage_admin_cancel(
 }
 
 #[tauri::command]
+pub(crate) async fn storage_admin_cancel_job(
+    state: State<'_, AuthClient>,
+    job_id: String,
+) -> Result<Value, AuthError> {
+    post(
+        &state,
+        "v1/admin/storage/jobs/cancel",
+        json!({"job_id": job_id}),
+    )
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn storage_admin_clear_history(
     state: State<'_, AuthClient>,
 ) -> Result<Value, AuthError> {
@@ -145,12 +158,21 @@ pub(crate) async fn storage_admin_revoke(
     state: State<'_, AuthClient>,
     node_id: Uuid,
 ) -> Result<(), AuthError> {
+    change_storage_node(&state, &format!("v1/admin/storage/nodes/{node_id}")).await
+}
+
+#[tauri::command]
+pub(crate) async fn storage_admin_forget(
+    state: State<'_, AuthClient>,
+    node_id: Uuid,
+) -> Result<(), AuthError> {
+    change_storage_node(&state, &format!("v1/admin/storage/nodes/{node_id}/forget")).await
+}
+
+async fn change_storage_node(state: &AuthClient, path: &str) -> Result<(), AuthError> {
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    let url = endpoint(
-        &session.origin,
-        &format!("v1/admin/storage/nodes/{node_id}"),
-    )?;
+    let url = endpoint(&session.origin, path)?;
     let key = Uuid::new_v4().to_string();
     let request = |access: &str| {
         state

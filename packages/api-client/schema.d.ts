@@ -1511,6 +1511,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/storage/nodes/{node_id}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Удалить отключённый узел Storage из списка
+         * @description Требуется главный администратор.
+         */
+        delete: operations["forgetStorageNode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/pair": {
         parameters: {
             query?: never;
@@ -1765,6 +1785,26 @@ export interface paths {
          * @description Требуется главный администратор.
          */
         post: operations["retryStorageJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/storage/jobs/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Убрать задачу Storage из очереди
+         * @description Требуется главный администратор.
+         */
+        post: operations["cancelStorageJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3074,6 +3114,7 @@ export interface components {
             next_attempt_at: number;
             error_code: string | null;
             batch_id: string | null;
+            title?: string | null;
         };
         StorageBatch: {
             /** Format: uuid */
@@ -6111,6 +6152,34 @@ export interface operations {
             503: components["responses"]["Error503"];
         };
     };
+    forgetStorageNode: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Успешно, без тела */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
     pairStorageNode: {
         parameters: {
             query?: never;
@@ -6471,6 +6540,39 @@ export interface operations {
         };
     };
     retryStorageJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageRetryInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageQueueChanged"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    cancelStorageJob: {
         parameters: {
             query?: never;
             header: {

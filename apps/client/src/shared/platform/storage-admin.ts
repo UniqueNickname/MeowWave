@@ -30,6 +30,10 @@ export function clearStorageHistory(): Promise<components['schemas']['StorageQue
   return invoke('storage_admin_clear_history')
 }
 
+export function cancelStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_cancel_job', { jobId })
+}
+
 export function retryStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
   return invoke('storage_admin_retry', { jobId })
 }
@@ -40,6 +44,10 @@ export function createStoragePairing(nodeId: string, storageEndpoint: string): P
 
 export function revokeStorageNode(nodeId: string): Promise<void> {
   return invoke('storage_admin_revoke', { nodeId })
+}
+
+export function forgetStorageNode(nodeId: string): Promise<void> {
+  return invoke('storage_admin_forget', { nodeId })
 }
 
 export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']

@@ -252,21 +252,21 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/Cargo.toml": {
-    "mtime": 1797079980.6130965,
-    "seen": 1797080469.6696026,
+    "mtime": 1797086015.9573708,
+    "seen": 1797086053.834553,
     "ast_hash": "ba5be192b61faf1e29269c64a3b6c0af",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/build.rs": {
-    "mtime": 1797083167.749836,
-    "seen": 1797083660.4181142,
-    "ast_hash": "aa02d6f914438ad792354a936b721f72",
+    "mtime": 1797086026.0899293,
+    "seen": 1797086053.8345582,
+    "ast_hash": "1ed0327dc2e65a5e87f2726645b96ea6",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/capabilities/main-runtime.json": {
-    "mtime": 1797083168.1456795,
-    "seen": 1797083660.4181194,
-    "ast_hash": "a0a47c6fdafbf133071463499a1ebc45",
+    "mtime": 1797086026.090432,
+    "seen": 1797086053.8345613,
+    "ast_hash": "1ce99393059ee848cc7a2106fe425f5f",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio.rs": {
@@ -336,8 +336,8 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio.rs": {
-    "mtime": 1797079980.647287,
-    "seen": 1797080469.6696672,
+    "mtime": 1797086015.9578886,
+    "seen": 1797086053.8438506,
     "ast_hash": "b96483c83b4edb82ec9c7a20df6a4df0",
     "semantic_hash": ""
   },
@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/lib.rs": {
-    "mtime": 1797083167.9410372,
-    "seen": 1797083660.4644473,
-    "ast_hash": "c6fc8fd8ec289a523a2ba0272acadb30",
+    "mtime": 1797086026.091436,
+    "seen": 1797086053.8522298,
+    "ast_hash": "bcc6844d80729dd0a7c35c9e9524b1cd",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/main.rs": {
@@ -792,15 +792,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/en/common.json": {
-    "mtime": 1797084708.0598845,
-    "seen": 1797084922.1241505,
-    "ast_hash": "0769269c734fa1889bbfc7627a480f89",
+    "mtime": 1797086026.0934577,
+    "seen": 1797086053.8882499,
+    "ast_hash": "e0cf607c4c93eb66cec14e74efe02afc",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/locales/ru/common.json": {
-    "mtime": 1797084708.0568697,
-    "seen": 1797084922.1241543,
-    "ast_hash": "b43a9a87004fed200caf06170b1b435d",
+    "mtime": 1797086026.0940316,
+    "seen": 1797086053.8882537,
+    "ast_hash": "2f5fed7e29446b028b4380569fcac73f",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/audio.ts": {
@@ -828,9 +828,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/index.ts": {
-    "mtime": 1797079980.7222352,
-    "seen": 1797080469.6699631,
-    "ast_hash": "45140a6edf2e8af26b247deef599f87e",
+    "mtime": 1797086026.0950358,
+    "seen": 1797086053.8907642,
+    "ast_hash": "27a9daf22b66d407124853d67d060d5e",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/likes.ts": {
@@ -1062,9 +1062,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/login.rs": {
-    "mtime": 1797079980.7909174,
-    "seen": 1797080469.6701405,
-    "ast_hash": "6543494ab16cecaa8c2174c5a6ac6440",
+    "mtime": 1797086026.0980504,
+    "seen": 1797086053.912274,
+    "ast_hash": "a376730e8801b65a988b98b3dc980890",
     "semantic_hash": ""
   },
   "apps/server/src/auth/offline_grant.rs": {
@@ -1116,14 +1116,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog.rs": {
-    "mtime": 1797083075.586048,
-    "seen": 1797083660.5884995,
+    "mtime": 1797086015.9599528,
+    "seen": 1797086053.914045,
     "ast_hash": "bc57b496d424e5f467377f60b463956f",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/embeddings.rs": {
-    "mtime": 1797079980.8006911,
-    "seen": 1797080469.670184,
+    "mtime": 1797086015.9604783,
+    "seen": 1797086053.9146545,
     "ast_hash": "7c88f5c56ba7da9bd0e6c0eeef01e3c1",
     "semantic_hash": ""
   },
@@ -1374,14 +1374,14 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/embedding.rs": {
-    "mtime": 1797079980.8293934,
-    "seen": 1797080469.6703062,
+    "mtime": 1797086015.9625232,
+    "seen": 1797086053.9274132,
     "ast_hash": "7b762852ded938e495e52fe4aeda44d7",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/mod.rs": {
-    "mtime": 1797081070.1686504,
-    "seen": 1797081276.0102162,
+    "mtime": 1797086015.9630334,
+    "seen": 1797086053.9274154,
     "ast_hash": "8eab9e9cbd112f915c4e9ae8d3918503",
     "semantic_hash": ""
   },
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/sync/availability.rs": {
-    "mtime": 1797079980.8346517,
-    "seen": 1797080469.6703248,
-    "ast_hash": "ca766f5ccb52335c5a3561374f6f7bae",
+    "mtime": 1797086026.1007216,
+    "seen": 1797086053.9288201,
+    "ast_hash": "3d99429beb6a8f7773b819be6012213d",
     "semantic_hash": ""
   },
   "apps/server/src/sync/listening.rs": {
@@ -1536,8 +1536,8 @@
     "semantic_hash": ""
   },
   "apps/server/tests/catalog_embeddings.rs": {
-    "mtime": 1797079980.8479345,
-    "seen": 1797080469.6703737,
+    "mtime": 1797086015.963542,
+    "seen": 1797086053.9331853,
     "ast_hash": "98ec0c2749ecac7cdfdb071c38f572ab",
     "semantic_hash": ""
   },
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1797083075.954474,
-    "seen": 1797083660.6994274,
-    "ast_hash": "4976092a5e37ff2fef6c16011a6dba11",
+    "mtime": 1797086026.103841,
+    "seen": 1797086053.9441445,
+    "ast_hash": "10c8a3437f02edc522fda727dfb9d0ed",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1797083078.29899,
-    "seen": 1797083660.7010403,
-    "ast_hash": "d675b10a0a80bbfacdb6e7d5ad72d992",
+    "mtime": 1797086046.4859023,
+    "seen": 1797086053.9445152,
+    "ast_hash": "fdcaba5a957ecfd4891f172d8fc6cf22",
     "semantic_hash": ""
   },
   ".agents/skills/api-design/SKILL.md": {
@@ -2820,8 +2820,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/admin_delete_data.rs": {
-    "mtime": 1797080762.9251125,
-    "seen": 1797080924.3960614,
+    "mtime": 1797086015.959434,
+    "seen": 1797086053.9117684,
     "ast_hash": "bd947f53ce0971736cb5019b39558ff7",
     "semantic_hash": ""
   },
@@ -2862,9 +2862,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/candidates.rs": {
-    "mtime": 1797083040.9942553,
-    "seen": 1797083660.618738,
-    "ast_hash": "f48fbd80946c8fb656cf372a781f6389",
+    "mtime": 1797086015.9609945,
+    "seen": 1797086053.9233282,
+    "ast_hash": "b65e9f54098b3d783bedd5686e60c496",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/dates.rs": {
@@ -2874,9 +2874,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/embedding_scoring.rs": {
-    "mtime": 1797082320.1071296,
-    "seen": 1797082524.80321,
-    "ast_hash": "90db5b7b879ef1e17164deac31f00022",
+    "mtime": 1797086015.9615016,
+    "seen": 1797086053.92351,
+    "ast_hash": "5538eaf78de71d24257bfcbe99a977dc",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/history.rs": {
@@ -3144,9 +3144,9 @@
     "semantic_hash": ""
   },
   "docs/SHARED_STORAGE.md": {
-    "mtime": 1797079980.888415,
-    "seen": 1797080469.670639,
-    "ast_hash": "f5748971c32412d4421d2a8385efe831",
+    "mtime": 1797086026.1028016,
+    "seen": 1797086053.9622967,
+    "ast_hash": "7f000a4679969f7a64ab3cd99c917068",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/journal/storage.rs": {
@@ -3300,9 +3300,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/storage_admin.rs": {
-    "mtime": 1797079980.662601,
-    "seen": 1797080469.6697342,
-    "ast_hash": "e2b7b2069224bbdcb0fb1b42ccb153af",
+    "mtime": 1797086026.090432,
+    "seen": 1797086053.850113,
+    "ast_hash": "7aa15c6db5b11e61d820ee9e15bcd0ee",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/sync_snapshot/release_projection.rs": {
@@ -3438,9 +3438,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-storage/ui/StorageAdminPanel.vue": {
-    "mtime": 1797079980.7019327,
-    "seen": 1797080469.669888,
-    "ast_hash": "26ebd75f98764a0857ef3b56b41a87f0",
+    "mtime": 1797086026.0929399,
+    "seen": 1797086053.8795884,
+    "ast_hash": "7da69bd908072e83e1aeaf15d84886a4",
     "semantic_hash": ""
   },
   "apps/client/src/pages/settings/ui/StorageSettingsPage.vue": {
@@ -3522,9 +3522,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/storage-admin.ts": {
-    "mtime": 1797079980.7242508,
-    "seen": 1797080469.6699703,
-    "ast_hash": "7643120423726317c23d2ec031b238ac",
+    "mtime": 1797086026.0950358,
+    "seen": 1797086053.8919218,
+    "ast_hash": "ccc4242ee996408d679338bdd068b8e5",
     "semantic_hash": ""
   },
   "apps/client/src/shared/ui/UiAlbumCard.vue": {
@@ -3756,9 +3756,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/settings-directory.test.ts": {
-    "mtime": 1797079980.7587998,
-    "seen": 1797080469.6701024,
-    "ast_hash": "459ba1a1c7d985094bfceec472fafe06",
+    "mtime": 1797086026.0950358,
+    "seen": 1797086053.909138,
+    "ast_hash": "3ed741f9a6d1e87fc679ff6e5180be67",
     "semantic_hash": ""
   },
   "apps/client/tests/ui-refresh.test.ts": {
@@ -3792,21 +3792,21 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_inventory.rs": {
-    "mtime": 1797079980.7959487,
-    "seen": 1797080469.670161,
-    "ast_hash": "9b2e7f665e886a019d21023145058437",
+    "mtime": 1797086026.0980504,
+    "seen": 1797086053.913673,
+    "ast_hash": "a5940aed64267367fbf5c3396e68d9e6",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_nodes.rs": {
-    "mtime": 1797079980.7959487,
-    "seen": 1797080469.6701627,
-    "ast_hash": "472b2e2116196d62fe752cecc71a8456",
+    "mtime": 1797086026.0986197,
+    "seen": 1797086053.9136746,
+    "ast_hash": "9f6a84a567f5387020c4b87b7b124736",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_plan.rs": {
-    "mtime": 1797079980.7959487,
-    "seen": 1797080469.6701646,
-    "ast_hash": "554a0d2f6ef627a4b8c7707e4195911d",
+    "mtime": 1797086026.099131,
+    "seen": 1797086053.9136755,
+    "ast_hash": "8e595d3d4c9db001bbe668dfa94d9c9b",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_queue.rs": {
@@ -3816,9 +3816,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_queue_admin.rs": {
-    "mtime": 1797079980.7969944,
-    "seen": 1797080469.6701684,
-    "ast_hash": "aaab598a895ca8ca5cdc9041de2eb7ce",
+    "mtime": 1797086026.1001582,
+    "seen": 1797086053.9138057,
+    "ast_hash": "822271ac9e1ba069c2f694d93e1a56b6",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_read.rs": {
@@ -3888,9 +3888,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_nodes.rs": {
-    "mtime": 1797079980.8459215,
-    "seen": 1797080469.6703653,
-    "ast_hash": "54a2def486af13a00529d019e5a51855",
+    "mtime": 1797086026.101249,
+    "seen": 1797086053.9327602,
+    "ast_hash": "5b34a5ab055ba5aebd3d792d51c230cf",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_policy.rs": {
@@ -3900,9 +3900,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_queue.rs": {
-    "mtime": 1797079980.8464239,
-    "seen": 1797080469.670369,
-    "ast_hash": "d10b06d8be1c19cc6fb9f9257c71de1d",
+    "mtime": 1797086026.1017709,
+    "seen": 1797086053.9328952,
+    "ast_hash": "afad78042a1bd8f17efe1de22adfa69e",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_read.rs": {
@@ -3924,9 +3924,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/storage_intents.rs": {
-    "mtime": 1797079980.8661728,
-    "seen": 1797080469.6704586,
-    "ast_hash": "8870c73413a37acb2ba3540f037df2d3",
+    "mtime": 1797086026.1022916,
+    "seen": 1797086053.9411347,
+    "ast_hash": "4ac05d93cd163f8d23c43c2e40217a99",
     "semantic_hash": ""
   },
   "apps/storage/Cargo.toml": {
@@ -4206,9 +4206,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/radio.rs": {
-    "mtime": 1797082319.0074239,
-    "seen": 1797082524.8036742,
-    "ast_hash": "c24927a06e38601a0a573405a953e3b4",
+    "mtime": 1797086015.9620132,
+    "seen": 1797086053.9236526,
+    "ast_hash": "aa8446cc96e79e279933e48f2cf4dc7e",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/queue.rs": {

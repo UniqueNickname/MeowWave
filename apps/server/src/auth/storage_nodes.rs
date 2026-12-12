@@ -178,6 +178,7 @@ pub(super) async fn pair(
          ON CONFLICT(id) DO UPDATE SET credential_hash = excluded.credential_hash,
              endpoint = excluded.endpoint, generation = storage_nodes.generation + 1,
              last_heartbeat = NULL, catchup_revision = NULL, enabled = 1, revoked_at = NULL,
+             forgotten = 0,
              disk_total_bytes = NULL, disk_free_bytes = NULL
          RETURNING generation",
     )
@@ -315,7 +316,7 @@ pub(super) async fn list(
     let nodes: Vec<Node> = sqlx::query_as(
         "SELECT id, endpoint, generation, enabled, disk_total_bytes, disk_free_bytes,
             coalesce(enabled = 1 AND revoked_at IS NULL AND last_heartbeat > ?, 0) AS online
-         FROM storage_nodes ORDER BY id LIMIT 250",
+         FROM storage_nodes WHERE forgotten = 0 ORDER BY id LIMIT 250",
     )
     .bind(now - HEARTBEAT_TTL_MS)
     .fetch_all(&mut *tx)
@@ -330,6 +331,25 @@ pub(super) async fn revoke(
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
+    change_registration(source, state, headers, path, false).await
+}
+
+pub(super) async fn forget(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    change_registration(source, state, headers, path, true).await
+}
+
+async fn change_registration(
+    source: SocketAddr,
+    state: Arc<AuthState>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    forget: bool,
+) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let request_id = idempotency_key(&headers)
         .ok_or(AuthFailure::Validation)?
@@ -339,7 +359,11 @@ pub(super) async fn revoke(
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let (actor, device) = require_owner(&mut tx, &headers).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let action = "storage_node_revoke";
+    let action = if forget {
+        "storage_node_forget"
+    } else {
+        "storage_node_revoke"
+    };
     let body = serde_json::Value::Null;
     let digest = digest_of(action, &node, &body)?;
     if let Some((status, _)) = replay_guard(
@@ -358,18 +382,32 @@ pub(super) async fn revoke(
         tx.commit().await?;
         return Ok(respond(status, None));
     }
+    if forget {
+        let changed = sqlx::query(
+            "UPDATE storage_nodes SET forgotten = 1
+             WHERE id = ? AND enabled = 0 AND revoked_at IS NOT NULL AND forgotten = 0",
+        )
+        .bind(&node)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if changed != 1 {
+            return Err(AuthFailure::SyncConflict);
+        }
+    } else {
+        sqlx::query(
+            "UPDATE storage_nodes SET enabled = 0, revoked_at = coalesce(revoked_at, ?)
+             WHERE id = ?",
+        )
+        .bind(now)
+        .bind(&node)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query("DELETE FROM storage_pairings WHERE node_id = ?")
         .bind(&node)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "UPDATE storage_nodes SET enabled = 0, revoked_at = coalesce(revoked_at, ?)
-         WHERE id = ?",
-    )
-    .bind(now)
-    .bind(&node)
-    .execute(&mut *tx)
-    .await?;
     audit(
         &mut tx,
         &actor,

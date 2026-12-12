@@ -48,10 +48,84 @@ describe('settings directory', () => {
     expect(location.hash).toBe('#/settings/storage')
     expect(mount.textContent).not.toContain('Schedule missing objects')
     expect(mount.textContent).not.toContain('Manual batch')
-    expect(mount.textContent).toContain('queued automatically')
+    expect(mount.textContent).toContain('Listening alone does not queue files')
+    expect(mount.textContent).toContain('Verified files')
+    expect(mount.querySelector('#storage-auto-fill')?.getAttribute('aria-checked')).toBe('false')
+    expect(mount.querySelector('#storage-save-policy')).toBeNull()
+    await click('#storage-auto-fill')
+    await vi.waitFor(() => expect(mount.querySelector('#storage-save-policy')).not.toBeNull())
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_policy', expect.anything())
     expect(invoke).toHaveBeenCalledWith('storage_admin_overview')
     await click('#settings-directory-back')
     expect(location.hash).toBe('#/settings')
+  })
+
+  it('removes a shared task without deleting files', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let removed = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return {
+        policy: { auto_fill_enabled: true, disk_budget_bytes: 80000000000, max_concurrent_jobs: 1, revision: 1 },
+        nodes: { items: [] },
+        queue: {
+          counts: { queued: removed ? 0 : 1, running: 0, retry: 0, failed: 0, completed: 0, cancelled: removed ? 1 : 0 },
+          items: [{ id: 'job', title: 'Moonlit Signal', kind: 'resolve', status: removed ? 'cancelled' : 'queued', attempt: 0, error_code: removed ? 'OWNER_CANCELLED' : null }],
+          batches: [],
+          inventory: [],
+        },
+      }
+      if (command === 'storage_admin_cancel_job') {
+        removed = true
+        return { changed: true }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    await vi.waitFor(() => expect(mount.textContent).toContain('Moonlit Signal'))
+    expect(mount.textContent).not.toContain('Free shared storage space')
+    const button = Array.from(mount.querySelectorAll('button')).find(item => item.textContent?.trim() === 'Remove from queue')!
+    button.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('storage_admin_cancel_job', { jobId: 'job' }))
+    await vi.waitFor(() => expect(mount.textContent).not.toContain('Moonlit Signal'))
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_delete_object', expect.anything())
+  })
+
+  it('removes only a disconnected storage node after confirmation', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const nodeId = '98aa7563-af80-46c9-b3c1-8c72dd31bb30'
+    let removed = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auth_connect') return { ...user, role: 'admin' }
+      if (command === 'storage_admin_overview') return {
+        policy: { auto_fill_enabled: true, disk_budget_bytes: 80000000000, max_concurrent_jobs: 1, revision: 1 },
+        nodes: { items: [
+          ...(!removed ? [{ id: nodeId, endpoint: 'https://old.example', enabled: false, online: false, disk_total_bytes: null, disk_free_bytes: null }] : []),
+          { id: 'active', endpoint: 'https://active.example', enabled: true, online: true, disk_total_bytes: null, disk_free_bytes: null },
+        ] },
+        queue: { counts: { queued: 0, running: 0, retry: 0, failed: 0, completed: 0, cancelled: 0 }, items: [], batches: [], inventory: [] },
+      }
+      if (command === 'storage_admin_forget') {
+        removed = true
+        return null
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-storage-settings')
+    const buttons = () => Array.from(mount.querySelectorAll('button')).filter(item => item.textContent?.trim() === 'Remove device')
+    await vi.waitFor(() => expect(buttons()).toHaveLength(1))
+    buttons()[0]!.click()
+    await vi.waitFor(() => expect(mount.textContent).toContain('Its files remain on disk'))
+    expect(invoke).not.toHaveBeenCalledWith('storage_admin_forget', expect.anything())
+    buttons()[0]!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('storage_admin_forget', { nodeId }))
+    await vi.waitFor(() => expect(mount.textContent).not.toContain('https://old.example'))
+    expect(mount.textContent).toContain('https://active.example')
+    expect(buttons()).toHaveLength(0)
   })
 
   it('opens a menu without navigating and signs out directly from it', async () => {

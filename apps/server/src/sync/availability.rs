@@ -237,6 +237,9 @@ async fn observe_download(
          SELECT lower(hex(randomblob(16))), ?1, 'resolve', ?2, 10
          WHERE NOT EXISTS (
              SELECT 1 FROM storage_jobs WHERE recording_id = ?1
+                 AND status = 'cancelled' AND error_code = 'OWNER_CANCELLED'
+         ) AND NOT EXISTS (
+             SELECT 1 FROM storage_jobs WHERE recording_id = ?1
                  AND kind IN ('resolve', 'audio') AND status IN ('queued', 'running', 'retry')
          ) AND NOT EXISTS (
              SELECT 1 FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
