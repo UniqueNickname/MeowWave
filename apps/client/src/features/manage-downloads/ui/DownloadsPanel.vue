@@ -10,14 +10,24 @@ import { readDownloadQueue, retryDownload, startDownload } from '../../../shared
 import { notify, UiButton, UiPanel, UiTrackList } from '../../../shared/ui'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
-defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean }>()
-const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem] }>()
+const props = defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[] }>()
+const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
 const queue = ref<QueuedDownload[]>([])
-const pending = computed(() => queue.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
-const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && queue.value.some(item => item.recording_id === status.value?.recording_id && item.error)) ? status.value : null)
+function sameTrack(a: QueuedDownload, b: QueuedDownload) {
+  return (a.recording_id && a.recording_id === b.recording_id) || (a.discovery_id && a.discovery_id === b.discovery_id)
+}
+const jobs = computed(() => {
+  const album = (props.albumQueue ?? []).filter(row => row.phase !== 'syncing'
+    || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key))
+  return [...album, ...queue.value.filter(item => !album.some(row => sameTrack(row, item)))]
+})
+const pending = computed(() => jobs.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const visibleStatus = computed(() => status.value && !(status.value.phase === 'failed' && jobs.value.some(item => item.recording_id === status.value?.recording_id)) ? status.value : null)
+const activeTitle = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)?.title
+  ?? items.value.find(item => item.recording_id === status.value?.recording_id)?.title)
 const error = ref(false)
 const retrying = ref<string>()
 const reported = new Set<string>()
@@ -50,7 +60,7 @@ async function refresh() {
   try {
     const [next, job, queued] = await Promise.all([readDownloads(), readDownloadStatus(), readDownloadQueue()])
     if (!disposed) {
-      items.value = next
+      items.value = next ?? []
       status.value = job
       queue.value = queued ?? []
       const failures = queue.value.filter(item => item.error).map(item => ({ id: item.operation_id, title: item.title, code: item.error }))
@@ -84,6 +94,10 @@ async function cancel() {
 }
 
 async function retry(item?: QueuedDownload) {
+  if (item && props.albumQueue?.some(row => row.operation_id === item.operation_id)) {
+    emit('retryAlbum', item.operation_id)
+    return
+  }
   const id = item?.operation_id ?? status.value?.recording_id
   if (!id || retrying.value) return
   retrying.value = id
@@ -115,6 +129,7 @@ onUnmounted(() => {
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
     <div v-if="visibleStatus" :class="$style.job" role="status">
+      <strong v-if="activeTitle">{{ activeTitle }}</strong>
       <strong>{{ t('downloadPhase', { phase: t(`download_${visibleStatus.phase}`) }) }}</strong>
       <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
       <span v-if="visibleStatus.error" role="alert">{{ t('downloadErrorCode', { code: visibleStatus.error }) }}</span>

@@ -8,7 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
-import { DiscoveryResults, ExternalSearchPanel, useCatalogDiscovery } from '../../../features/discover-music'
+import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
@@ -41,8 +41,9 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; downloadCollection: [tracks: CatalogTrack[]]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: [] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
@@ -126,6 +127,14 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
   const list = [...albumTracks.value]
   collectionBusy.value = true
   try {
+    if (action === 'download') {
+      const entries = (tracks: CatalogTrack[]) => tracks.map(track => ({ kind: 'catalog' as const, track }))
+      await albumDownloads?.enqueuePages(entries(list), props.cursor, async (cursor) => {
+        const page = await readCatalogPage(view, cursor)
+        return { entries: entries(page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])), next: page.next_cursor }
+      }, () => notify.error(t('catalogUnavailable')))
+      return
+    }
     let next = props.cursor
     const seen = new Set<string>()
     while (next) {
@@ -137,8 +146,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
       next = page.next_cursor
     }
     if (props.view !== view || !list.length) return
-    if (action === 'download') emit('downloadCollection', list)
-    else emit('playContext', list.map(recording => ({ kind: 'catalog', recording })), 0, action === 'shuffle')
+    emit('playContext', list.map(recording => ({ kind: 'catalog', recording })), 0, action === 'shuffle')
   } catch {
     notify.error(t('catalogUnavailable'))
   } finally {

@@ -284,15 +284,7 @@ async function playerDownload() {
   }
 }
 
-async function downloadCollection(tracks: CatalogTrack[]) {
-  if (busy.value || downloading.value || removing.value || disposed) return
-  for (const track of new Map(tracks.map(track => [track.id, track])).values()) {
-    if (disposed) return
-    if (!downloadedIds.value.has(track.id) && !pendingIds.value.has(track.id)) await downloadRecording(track, false)
-  }
-}
-
-async function downloadRecording(recording: CatalogTrack, alternatives = true) {
+async function downloadRecording(recording: CatalogTrack) {
   if (downloadedIds.value.has(recording.id)) {
     requestRemove(recording)
     return
@@ -307,7 +299,7 @@ async function downloadRecording(recording: CatalogTrack, alternatives = true) {
     }
   } catch (reason) {
     if (!disposed) {
-      if (alternatives && exhaustedSources(reason)) emit('alternatives', recording)
+      if (exhaustedSources(reason)) emit('alternatives', recording)
       const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
@@ -368,7 +360,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, downloadCollection, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

@@ -1,3 +1,4 @@
+export { provideAlbumDownloadQueue, useAlbumDownloadQueue } from './model/albumDownloadQueue'
 export { resolveDiscoveryTrack } from './model/resolveDiscoveryTrack'
 export { useCatalogDiscovery } from './model/useCatalogDiscovery'
 export { default as DiscoveryResults } from './ui/DiscoveryResults.vue'

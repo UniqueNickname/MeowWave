@@ -21,6 +21,63 @@ async function search() {
 }
 
 describe('metadata-first discovery', () => {
+  it('shows the entire album in Downloads before the first source search finishes', async () => {
+    const second = { ...track, id: '790', title: 'Second queued song' }
+    const activeId = 'active-album-recording'
+    let transferring = false
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let finishSearch!: (tracks: unknown[]) => void
+    const firstSearch = new Promise<unknown[]>((resolve) => { finishSearch = resolve })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { ...catalog, tracks: [track, second] }
+      if (command === 'search_music') {
+        const { provider, query } = args as { provider: string; query: string }
+        if (provider === 'hitmoz' && query.endsWith(track.title)) return firstSearch
+        if (provider === 'hitmoz') return [{ provider, external_id: '102', title: second.title, channel: artist.name, duration_ms: second.duration_ms }]
+        return []
+      }
+      if (command === 'check_music_source') return true
+      if (command === 'request_external_action') {
+        if ((args as { externalId: string }).externalId === '101') transferring = true
+        return null
+      }
+      if (command === 'download_list') return []
+      if (command === 'download_status' && transferring) {
+        return { recording_id: activeId, phase: 'downloading', bytes: 1048576, error: null }
+      }
+      if (command === 'download_queue') return transferring ? [{
+        operation_id: 'active-album-job', recording_id: activeId, title: track.title,
+        phase: 'queued', error: null, source_key: 'external:hitmoz:101', discovery_id: track.id,
+      }] : []
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
+    const button = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Album"]')
+    await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+    button()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: `${artist.name} ${track.title}` }))
+    mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+    try {
+      await vi.waitFor(() => {
+        const panel = mount.querySelector('#downloads-panel')?.textContent
+        expect(panel).toContain(track.title)
+        expect(panel).toContain('Resolving source')
+        expect(panel).toContain(second.title)
+        expect(panel).toContain('Waiting to download')
+      })
+    } finally {
+      finishSearch([{ provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }])
+    }
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action',
+      expect.objectContaining({ externalId: '102', action: 'download' })))
+    await vi.waitFor(() => {
+      const progress = mount.querySelector('#downloads-panel [role="status"]')?.textContent
+      expect(progress).toContain(track.title)
+      expect(progress).toContain('1.0')
+    }, { timeout: 3500 })
+  })
+
   it('renders the catalog without probing audio, then tries compatible sources on demand', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {

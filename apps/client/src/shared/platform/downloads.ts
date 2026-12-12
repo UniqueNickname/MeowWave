@@ -75,7 +75,7 @@ export interface QueuedDownload {
   operation_id: string
   recording_id: string | null
   title: string
-  phase: 'syncing' | 'queued' | 'retry'
+  phase: 'syncing' | 'queued' | 'resolving' | 'retry'
   error: string | null
   source_key?: string | null
   discovery_id?: string | null
