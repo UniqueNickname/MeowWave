@@ -88,7 +88,7 @@ export function useRadioPlayback(
       active.operationId = undefined
       const queued = new Set(context.value.map(item => playbackTrackKey(item.track)))
       const tracks = recommendationTracks(batch.items).filter(track => !queued.has(playbackTrackKey(track)))
-      exhausted.value = batch.state !== 'ready' || tracks.length === 0
+      exhausted.value = batch.state === 'exhausted' || tracks.length === 0
       status.value = 'ready'
       for (const track of tracks) playback.enqueue(track, false)
       settle()

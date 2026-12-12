@@ -257,11 +257,110 @@ async fn refresh_discovers_tracks_for_a_followed_artist_without_a_provider_ident
     .fetch_all(&database)
     .await
     .unwrap();
-    assert_eq!(neighbor_tracks, ["Album track", "Neighbor track", "Top track"]);
+    assert_eq!(
+        neighbor_tracks,
+        ["Album track", "Neighbor track", "Top track"]
+    );
     let downloaded: i64 = sqlx::query_scalar("SELECT count(*) FROM device_availability")
         .fetch_one(&database)
         .await
         .unwrap();
     assert_eq!(downloaded, 0);
+    provider.abort();
+}
+
+#[tokio::test]
+async fn local_radio_imports_new_tracks_before_its_first_batch() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("radio.sqlite"))
+        .await
+        .unwrap();
+    let password = "password-for-local-radio-test";
+    crate::auth::bootstrap_admin(&database, "Owner", password)
+        .await
+        .unwrap();
+    let account_api = crate::auth::auth_router(database.clone(), &directory.path().join("key.pem"))
+        .await
+        .unwrap();
+    let device = Uuid::new_v4();
+    let login = post_json(
+        &account_api,
+        "/v1/auth/login",
+        None,
+        json!({
+            "username": "Owner", "password": password,
+            "device": {"id": device, "name": "Test", "platform": "windows"}
+        }),
+        StatusCode::OK,
+    )
+    .await;
+    let token = login["access_token"].as_str().unwrap();
+    let artist = Uuid::new_v4();
+    let recording = Uuid::new_v4();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO artists (id, name, sort_key, created_at)
+         VALUES ('{artist}', 'Seed', 'seed', 0);
+         INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, added_at, revision)
+         VALUES ('{recording}', 'Local track', 'local track', 120000, 'master', 0, 1);
+         INSERT INTO recording_credits VALUES ('{recording}', 1, '{artist}', 'credited');
+         INSERT INTO likes SELECT id, '{recording}', 1, 1, 0 FROM users;
+         INSERT INTO device_availability
+         SELECT id, '{device}', '{recording}', 'available', 1, 0 FROM users;"
+    )))
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
+    let provider =
+        tokio::spawn(async move { axum::serve(listener, provider_routes()).await.unwrap() });
+    let catalog = Arc::new(test_catalog(database.clone(), discovery));
+    let api = crate::recommendations::router(
+        database.clone(),
+        XChaCha20Poly1305::new(&[0; 32].into()),
+        catalog,
+    );
+    let batch = post_json(
+        &api,
+        "/v1/me/recommendations/streams",
+        Some(token),
+        json!({"kind": "radio", "seed_kind": "recording", "seed_id": recording}),
+        StatusCode::CREATED,
+    )
+    .await;
+    let items = batch["items"].as_array().unwrap();
+    assert_eq!(items[0]["recording_id"], json!(recording));
+    for title in ["Top track", "Album track", "Neighbor track"] {
+        assert!(items.iter().any(|item| item["recording"]["title"] == title));
+    }
+
+    let user_id: String = sqlx::query_scalar("SELECT id FROM users")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    crate::recommendations::ensure_runs(
+        &mut tx,
+        &crate::auth::ActiveAccount {
+            user_id,
+            device_id: device.to_string(),
+            role: "admin".to_owned(),
+        },
+        Some(crate::recommendations::CollectionKind::DailyMix),
+        now_ms().unwrap(),
+    )
+    .await
+    .unwrap();
+    let new_tracks: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM recommendation_run_items i JOIN recommendation_runs r ON r.id = i.run_id
+         WHERE r.kind = 'daily_mix' AND i.recording_id <> ?",
+    )
+    .bind(recording.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert!(new_tracks > 0);
+    tx.commit().await.unwrap();
     provider.abort();
 }

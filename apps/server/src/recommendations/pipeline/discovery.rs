@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
@@ -26,4 +28,25 @@ pub(super) async fn sample(
     .bind(limit)
     .fetch_all(database)
     .await?)
+}
+
+// Likes and listening are useful seeds before the taste profile is materialized.
+pub(super) async fn add_familiar_artists(
+    database: &mut SqliteConnection,
+    familiar: &HashSet<String>,
+    affinity: &mut HashMap<String, f64>,
+) -> Result<(), AuthFailure> {
+    let ids = serde_json::to_string(familiar).map_err(|_| AuthFailure::Unavailable)?;
+    let artists: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT c.artist_id FROM json_each(?) j
+         JOIN recording_credits c ON c.recording_id = j.value
+         WHERE c.role = 'credited'",
+    )
+    .bind(ids)
+    .fetch_all(database)
+    .await?;
+    for artist in artists {
+        affinity.entry(artist).or_insert(0.25);
+    }
+    Ok(())
 }

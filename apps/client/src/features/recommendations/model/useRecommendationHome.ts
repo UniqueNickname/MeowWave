@@ -4,7 +4,7 @@ import { readRecommendationCollections, readRecommendationItems, readRecommendat
 
 export function useRecommendationHome(
   scope: () => string | undefined,
-  awaitingDiscovery: (mix: RecommendationItem[], cached: boolean) => boolean,
+  canRefresh: () => boolean,
 ) {
   const daily = ref<RecommendationCollection>()
   const weekly = ref<RecommendationCollection>()
@@ -35,7 +35,9 @@ export function useRecommendationHome(
     async function collection(kind: 'daily_mix' | 'weekly_releases') {
       const { items } = await readRecommendationCollections(kind)
       const current = items.find(item => item.state === 'ready' || item.state === 'partial')
-      if (!current) return
+      if (!current || !active) return
+      if (kind === 'daily_mix' && daily.value?.id === current.id
+        && daily.value.published_at === current.published_at && !mixCached.value) return
       const page = await readRecommendationItems(current.id, kind === 'weekly_releases')
       if (!active) return
       if (kind === 'daily_mix') {
@@ -58,7 +60,7 @@ export function useRecommendationHome(
     })
     let refreshing = false
     refresh = setInterval(async () => {
-      if (!active || loading.value || refreshing || !awaitingDiscovery(mix.value, mixCached.value)) return
+      if (!active || loading.value || refreshing || !canRefresh()) return
       refreshing = true
       try {
         await collection('daily_mix')

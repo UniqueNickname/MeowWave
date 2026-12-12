@@ -202,20 +202,7 @@ async fn build(
             *penalty = penalty.max(recent);
         }
     }
-    // Likes and listening are useful seeds even before the taste profile has
-    // been materialized by the scheduler.
-    let familiar_json = serde_json::to_string(&familiar).map_err(|_| AuthFailure::Unavailable)?;
-    let familiar_artists: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT c.artist_id FROM json_each(?) j
-         JOIN recording_credits c ON c.recording_id = j.value
-         WHERE c.role = 'credited'",
-    )
-    .bind(familiar_json)
-    .fetch_all(&mut *database)
-    .await?;
-    for artist in familiar_artists {
-        affinity.entry(artist).or_insert(0.25);
-    }
+    super::discovery::add_familiar_artists(database, &familiar, &mut affinity).await?;
     let max_affinity = affinity.values().copied().fold(0.0, f64::max);
     if max_affinity > 0.0 {
         affinity

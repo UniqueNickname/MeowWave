@@ -29,7 +29,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 function play(id: string) {
   const tracks: PlaybackTrack[] = props.tracks.filter(track => !props.offline || props.downloaded.has(track.id))
-    .map(recording => ({ kind: 'catalog', recording }))
+    .map(recording => ({ kind: 'catalog', recording, searchUnregistered: true }))
   const index = tracks.findIndex(track => track.kind === 'catalog' && track.recording.id === id)
   if (index >= 0) emit('play', tracks, index)
 }
@@ -56,7 +56,7 @@ function play(id: string) {
             v-if="enabled" :title="track.title" :downloaded="downloaded.has(track.id)" compact
             :disabled="offline && !downloaded.has(track.id)" @download="$emit('download', track)"
           />
-          <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track })" />
+          <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />
         </template>
       </CatalogRow>
     </li>

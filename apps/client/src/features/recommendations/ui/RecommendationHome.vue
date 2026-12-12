@@ -36,8 +36,7 @@ const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const native = isNativeApp()
 const { daily, weekly, mix, releases, stations, stationsCached, mixCached, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
-  (items, cached) => props.sourcePlayback && !props.offline
-    && (cached || items.every(item => !item.recording || props.downloaded.has(item.recording.id))),
+  () => props.sourcePlayback && !props.offline,
 )
 const detail = ref<'mix' | 'weekly'>()
 const releaseFeed = ref<RecommendationItem[]>([])
