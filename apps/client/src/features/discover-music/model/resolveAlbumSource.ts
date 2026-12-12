@@ -21,28 +21,55 @@ function localized(left: string, right: string) {
   return localizedScript.test(left) !== localizedScript.test(right)
 }
 
-// An official album title is not sufficient by itself. Require the complete
-// ordered tracklist, compatible durations and independent matching titles.
-// Never infer a different-language title from an isolated duration match.
+// Align the ordered tracklists. A single missing/extra track can be caused
+// by storefront availability. Only accept such an alignment when it is unique
+// and at least three quarters of its rows have independently matching titles.
+function alignAlbum(reference: readonly DiscoveryTrack[], candidates: readonly ExternalTrack[]): number[] | undefined {
+  const difference = candidates.length - reference.length
+  if (Math.abs(difference) > 1 || (difference !== 0 && Math.min(reference.length, candidates.length) < 8)) return undefined
+  const alignments: number[][] = []
+  const slots = difference === 0 ? 1 : Math.max(reference.length, candidates.length)
+  for (let gap = 0; gap < slots; gap++) {
+    const mapping = reference.map((_, index) => {
+      if (difference === 1) return index >= gap ? index + 1 : index
+      if (difference === -1) return index === gap ? -1 : index > gap ? index - 1 : index
+      return index
+    })
+    let anchors = 0
+    let compatible = true
+    for (const [index, row] of reference.entries()) {
+      if (mapping[index] === -1) continue
+      const candidate = candidates[mapping[index]!]
+      if (!candidate || candidate.provider !== 'youtube' || !candidate.duration_ms
+        || Math.abs(candidate.duration_ms - row.duration_ms) > 5000) {
+        compatible = false
+        break
+      }
+      const name = nameKey(row.title)
+      if (name && name === nameKey(candidate.title)) anchors++
+    }
+    const minimum = difference === 0
+      ? Math.max(2, Math.ceil(reference.length / 4))
+      : Math.ceil(Math.min(reference.length, candidates.length) * 0.75)
+    if (compatible && anchors >= minimum) alignments.push(mapping)
+  }
+  return alignments.length === 1 ? alignments[0] : undefined
+}
+
+// An official album title alone is not evidence. Require a verified alignment
+// rather than inferring a translated title from an isolated duration match.
 export function matchAlbumPosition(
   selected: DiscoveryTrack,
   reference: readonly DiscoveryTrack[],
   candidates: readonly ExternalTrack[],
 ): { candidate: ExternalTrack; alias: Alias } | undefined {
-  if (reference.length < 3 || reference.length > 100 || candidates.length !== reference.length) return
+  if (reference.length < 3 || reference.length > 100 || candidates.length > 100) return
   const index = reference.findIndex(item => item.id === selected.id)
   if (index < 0 || new Set(reference.map(item => item.id)).size !== reference.length
     || new Set(candidates.map(item => item.external_id)).size !== candidates.length) return
-  let anchors = 0
-  for (const [position, row] of reference.entries()) {
-    const candidate = candidates[position]
-    if (!candidate || candidate.provider !== 'youtube' || !candidate.duration_ms
-      || Math.abs(candidate.duration_ms - row.duration_ms) > 5000) return
-    const name = nameKey(row.title)
-    if (name && name === nameKey(candidate.title)) anchors++
-  }
-  if (anchors < Math.max(2, Math.ceil(reference.length / 4))) return
-  const candidate = candidates[index]!
+  const mapping = alignAlbum(reference, candidates)
+  if (!mapping || mapping[index] === undefined || mapping[index] === -1) return
+  const candidate = candidates[mapping[index]!]!
   if (Math.abs((candidate.duration_ms ?? 0) - selected.duration_ms) > 5000) return
   const artist = candidate.channel?.replace(topicSuffix, '').trim()
   if (!artist || Array.from(artist).length > 128 || Array.from(candidate.title).length > 300) return
@@ -90,7 +117,7 @@ export async function resolveAlbumSource(
     if (!reference) return false
     const match = matchAlbumPosition(track, reference, candidates)
     if (!match) {
-      console.warn('[music] official album track order could not be verified', track.id)
+      console.warn('[music] official album track order could not be verified', track.id, { reference: reference.length, candidates: candidates.length })
       continue
     }
     const evidence = { ...track, search_aliases: [match.alias, ...(track.search_aliases ?? [])].slice(0, 6) }

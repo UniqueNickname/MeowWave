@@ -128,6 +128,23 @@ describe('profile source hints', () => {
     expect(accept).toHaveBeenCalledExactlyOnceWith(uploads[1])
   })
 
+  it('aligns a localized album with one extra recording only when the alignment is unique', () => {
+    const reference: DiscoveryTrack[] = Array.from({ length: 8 }, (_, index) => ({
+      ...track, id: String(index + 1), title: `Track ${index}`, duration_ms: 40000 + index * 10000,
+    }))
+    reference[4] = { ...reference[4]!, title: 'Normal -jingle-' }
+    const uploads: ExternalTrack[] = reference.map((row, index) => ({
+      ...source, provider: 'youtube', external_id: String(index).padStart(11, '0'),
+      title: index === 4 ? '通常 -jingle-' : row.title, duration_ms: row.duration_ms,
+    }))
+    const extra = { ...uploads[0]!, external_id: 'abcdefghijk', title: 'Bonus', duration_ms: 182000 }
+    const expanded = [...uploads.slice(0, 2), extra, ...uploads.slice(2)]
+    expect(matchAlbumPosition(reference[4]!, reference, expanded)?.candidate).toEqual(uploads[4])
+    const ambiguous = [...uploads.slice(0, 2), { ...uploads[2]!, external_id: 'abcdefghijk' }, ...uploads.slice(2)]
+    expect(matchAlbumPosition(reference[4]!, reference, ambiguous)).toBeUndefined()
+    expect(matchAlbumPosition(reference[4]!, reference, [...expanded, { ...extra, external_id: 'ABCDEFGHIJK' }])).toBeUndefined()
+  })
+
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)
