@@ -178,6 +178,7 @@
   "libraryCollapse": "Свернуть медиатеку",
   "libraryCategories": "Разделы медиатеки",
   "libraryAll": "Все",
+  "libraryNoItems": "Здесь пока ничего нет.",
   "librarySearchItems": "Поиск в медиатеке",
   "libraryNoMatchingAlbums": "Нет подходящих альбомов.",
   "libraryNoMatchingPlaylists": "Нет подходящих плейлистов.",

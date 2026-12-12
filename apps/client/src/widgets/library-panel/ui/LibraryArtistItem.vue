@@ -3,9 +3,9 @@ import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '.
 import { UserRound } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiMediaListItem } from '../../../shared/ui'
+import { UiArtistCard, UiMediaListItem } from '../../../shared/ui'
 
-const props = defineProps<{ artist: ArtistIdentity; active?: boolean; compact?: boolean }>()
+const props = defineProps<{ artist: ArtistIdentity; active?: boolean; compact?: boolean; grid?: boolean }>()
 const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const artwork = ref<string | null>(null)
 watch(() => props.artist.artwork, (url, _, onCleanup) => {
@@ -26,7 +26,8 @@ function open() {
 </script>
 
 <template>
-  <UiMediaListItem :title="artist.name" :artwork="artwork" :active="active" :compact="compact" circle @open="open">
+  <UiArtistCard v-if="grid" :title="artist.name" :artwork="artwork" @open="open" />
+  <UiMediaListItem v-else :title="artist.name" :artwork="artwork" :active="active" :compact="compact" circle @open="open">
     <template #fallback>
       <UserRound :size="18" aria-hidden="true" />
     </template>

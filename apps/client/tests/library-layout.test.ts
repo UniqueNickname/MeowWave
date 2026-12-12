@@ -18,7 +18,11 @@ describe('library layout', () => {
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
     expect(mount.querySelector(`${library} section`)).toBeNull()
     expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
-    expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()
+    expect(mount.querySelector('main #library-new-playlist')).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('main #library-new-playlist')).not.toBeNull())
+    expect(location.hash).toBe('#/library')
+    expect(mount.querySelector('#local-player')).not.toBeNull()
 
     mount.querySelector<HTMLButtonElement>(toggle)!.click()
     await nextTick()

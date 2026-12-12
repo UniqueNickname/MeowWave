@@ -178,6 +178,7 @@
   "libraryCollapse": "Collapse your library",
   "libraryCategories": "Library categories",
   "libraryAll": "All",
+  "libraryNoItems": "Nothing here yet.",
   "librarySearchItems": "Search your library",
   "libraryNoMatchingAlbums": "No albums match the search.",
   "libraryNoMatchingPlaylists": "No playlists match the search.",

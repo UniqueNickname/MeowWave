@@ -34,6 +34,10 @@ const canManageStorage = computed(() => account.value?.status === 'active' && ac
 const settingsChild = computed(() => ['general-settings', 'storage-settings', 'account', 'import'].includes(section.value))
 const sectionHashes: Record<WorkspaceSection, string> = {
   catalog: '#/',
+  library: '#/library',
+  'library-playlists': '#/library/playlists',
+  'library-albums': '#/library/albums',
+  'library-artists': '#/library/artists',
   settings: '#/settings',
   'general-settings': '#/settings/general',
   'storage-settings': '#/settings/storage',
@@ -52,6 +56,10 @@ function readSection(): WorkspaceSection {
     case '#/settings/storage': return 'storage-settings'
     case '#/import':
     case '#/settings/transfer': return 'import'
+    case '#/library': return 'library'
+    case '#/library/playlists': return 'library-playlists'
+    case '#/library/albums': return 'library-albums'
+    case '#/library/artists': return 'library-artists'
     case '#/downloads': return 'downloads'
     case '#/radio': return 'radio'
     default: return 'catalog'

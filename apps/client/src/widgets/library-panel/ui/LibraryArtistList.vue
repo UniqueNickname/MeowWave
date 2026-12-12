@@ -5,10 +5,10 @@ import { UserRound } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readFollowedArtists } from '../../../shared/platform'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiMediaGrid } from '../../../shared/ui'
 import LibraryArtistItem from './LibraryArtistItem.vue'
 
-const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean }>()
+const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean; grid?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<ArtistIdentity[]>([])
@@ -39,7 +39,10 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
 </script>
 
 <template>
-  <section v-if="visible.length" :aria-label="t('libraryArtists')" :aria-busy="loading">
+  <UiMediaGrid v-if="grid && visible.length" :title="t('libraryArtists')" :count="visible.length">
+    <LibraryArtistItem v-for="artist in visible" :key="artist.id" :artist="artist" grid @open="$emit('open', $event)" />
+  </UiMediaGrid>
+  <section v-else-if="visible.length" :aria-label="t('libraryArtists')" :aria-busy="loading">
     <h3 v-if="!compact" id="library-artists">
       <UserRound :size="17" aria-hidden="true" /> {{ t('libraryArtists') }}
     </h3>
@@ -49,6 +52,7 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
       </li>
     </ul>
   </section>
+  <p v-if="grid && !loading && !failed && !visible.length">{{ t('libraryNoItems') }}</p>
   <UiButton v-if="failed && !compact" variant="ghost" @click="load">
     {{ t('authRetry') }}
   </UiButton>

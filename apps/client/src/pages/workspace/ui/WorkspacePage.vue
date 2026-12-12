@@ -20,11 +20,13 @@ import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
+import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
+import LibraryBrowse from './LibraryBrowse.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
@@ -404,12 +406,21 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           />
           <template #library>
             <HomePlaylistShelf
-              v-if="view.kind === 'recent'" :playlists="playlists"
+              v-if="view.kind === 'recent'" :playlists="playlists" :artwork="libraryPlaylistArtwork"
               @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
             />
           </template>
         </RecommendationHome>
       </template>
+      <LibraryBrowse
+        v-else-if="isLibrarySection(section) && account.status === 'active'" :section="section"
+        :album-revision="libraryRevision + albumRevision" :artist-revision="libraryRevision + artistRevision"
+        @navigate="$emit('navigate', $event)" @open="openCatalog" @liked="openLikedTracks()"
+      >
+        <template #default="{ query: libraryQuery }">
+          <HomePlaylistShelf :playlists="playlists" :query="libraryQuery" :artwork="libraryPlaylistArtwork" manage @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" />
+        </template>
+      </LibraryBrowse>
       <RadioPage
         v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"
         :downloads="player?.downloadItems"

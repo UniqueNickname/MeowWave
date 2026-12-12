@@ -4,11 +4,12 @@ import type { CatalogDestination, DiscoveryDestination } from '../../../shared/p
 import { Disc3 } from '@lucide/vue'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton } from '../../../shared/ui'
+import { CatalogMediaCard } from '../../../entities/catalog-entry'
+import { UiButton, UiMediaGrid } from '../../../shared/ui'
 import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 
-const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean }>()
+const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean; grid?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; openAll: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, loading, failed, hasMore, load } = useSavedAlbums(() => true, () => props.revision)
@@ -22,7 +23,10 @@ watch([() => props.query, () => props.compact, hasMore, loading, failed], ([quer
 </script>
 
 <template>
-  <section v-if="visible.length" :aria-label="t('libraryAlbums')" :aria-busy="loading">
+  <UiMediaGrid v-if="grid && visible.length" :title="t('libraryAlbums')" :count="visible.length">
+    <CatalogMediaCard v-for="item in visible" :key="item.release.id" :entry="item" @open="$emit('open', $event)" />
+  </UiMediaGrid>
+  <section v-else-if="visible.length" :aria-label="t('libraryAlbums')" :aria-busy="loading">
     <h3 v-if="!compact" id="library-albums">
       <Disc3 :size="17" aria-hidden="true" /> {{ t('libraryAlbums') }}
     </h3>
@@ -35,6 +39,7 @@ watch([() => props.query, () => props.compact, hasMore, loading, failed], ([quer
       {{ t('libraryAlbums') }}
     </UiButton>
   </section>
+  <p v-if="grid && !loading && !failed && !visible.length">{{ t('libraryNoItems') }}</p>
   <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
     {{ t(failed ? 'authRetry' : 'catalogMore') }}
   </UiButton>

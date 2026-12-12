@@ -23,6 +23,10 @@ const featured = computed(() => props.section === 'catalog' && (Boolean(props.pl
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.section === 'radio') return t('radioTitle')
+  if (props.section === 'library') return t('library')
+  if (props.section === 'library-playlists') return t('libraryPlaylists')
+  if (props.section === 'library-albums') return t('libraryAlbums')
+  if (props.section === 'library-artists') return t('libraryArtists')
   if (props.section === 'catalog') {
     if (props.playlist) return props.playlist.title
     if (props.view.kind === 'recent' && props.username) return t(greeting.value, { username: props.username })
