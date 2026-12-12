@@ -266,13 +266,13 @@ function nextTrack() {
 
 function previousTrack() {
   if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) void apply({ kind: 'seek', position_ms: 0 })
-  else if (previousItem.value) void playContextItem(previousItem.value)
+  else if (previousItem.value) void radio.play(previousItem.value)
 }
 
 watch(() => snapshot.value?.state, (state, previous) => {
   if (state !== 'ended' || previous === 'ended' || busy.value) return
   if (repeat.value === 'one') void apply({ kind: 'play' })
-  else nextTrack()
+  else void radio.next(true)
 })
 
 async function playerLike() {
@@ -353,7 +353,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -422,7 +422,8 @@ onUnmounted(() => {
       <template #transport>
         <PlayerTransport
           :playing="snapshot?.state === 'playing'" :busy="busy" :can-play="Boolean(!phase && snapshot?.title && snapshot.state !== 'error' && snapshot.state !== 'loading')"
-          :can-next="Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
+          :can-next="radio.active.value ? radio.canNext.value : Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
+          :radio="radio.active.value"
           :shuffle="shuffle" :repeat="repeat" @toggle-play="apply({ kind: snapshot?.state === 'playing' ? 'pause' : 'play' })"
           @previous="previousTrack" @next="nextTrack" @toggle-shuffle="sequence.toggleShuffle" @cycle-repeat="sequence.cycleRepeat"
         />

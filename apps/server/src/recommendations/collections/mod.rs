@@ -27,7 +27,7 @@ pub(crate) async fn ensure_runs(
     let daily = slots.daily;
     let weekly = slots.weekly;
     let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
-        && !has_run(transaction, user, "daily_mix", &daily, None).await?;
+        && !daily::current_run(transaction, user, &daily).await?;
     let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
         && !weekly::current_run(transaction, user, &weekly).await?;
     let mut missing_templates = Vec::new();

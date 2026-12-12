@@ -20,7 +20,7 @@ async fn collections_are_published_once_and_paginated() {
     let first = collections(&router, &token, "").await;
     let daily = kind_of(&first, "daily_mix");
     assert_eq!(daily["state"], json!("partial"));
-    assert_eq!(daily["config_version"], json!("recommendations-v3"));
+    assert_eq!(daily["config_version"], json!("recommendations-v4"));
     Uuid::parse_str(daily["id"].as_str().unwrap()).unwrap();
     let thematic: Vec<&Value> = first["items"]
         .as_array()
@@ -104,6 +104,58 @@ async fn collections_are_published_once_and_paginated() {
 }
 
 #[tokio::test]
+async fn daily_mix_replaces_old_snapshot_and_discovers_unsaved_tracks_from_a_new_artist() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let listing = collections(&router, &token, "?kind=daily_mix").await;
+    let daily = kind_of(&listing, "daily_mix");
+    let id = daily["id"].as_str().unwrap();
+    sqlx::query(
+        "UPDATE recommendation_runs SET config_version = 'recommendations-v3' WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let updated = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(
+        kind_of(&updated, "daily_mix")["config_version"],
+        "recommendations-v4"
+    );
+
+    let external = Uuid::new_v4();
+    let artist = Uuid::new_v4();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE recommendation_runs SET published_at = published_at - 1000 WHERE kind = 'daily_mix';
+         INSERT INTO artists (id, name, sort_key, created_at) VALUES ('{artist}', 'New artist', 'new artist', 0);
+         INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, added_at, revision)
+         VALUES ('{external}', 'New track', 'new track', 180000, 'master', CAST(unixepoch('subsec') * 1000 AS INTEGER), 1);
+         INSERT INTO recording_credits VALUES ('{external}', 1, '{artist}', 'credited');",
+    )))
+    .execute(&database)
+    .await
+    .unwrap();
+    let refreshed = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(kind_of(&refreshed, "daily_mix")["id"], id);
+    let items = all_items(&router, &token, id, 50).await;
+    let ids: Vec<_> = items
+        .iter()
+        .map(|item| item["recording_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.first().copied(), Some(REC_FRESH_ONE));
+    assert!(ids.contains(&external.to_string().as_str()));
+    assert_eq!(
+        refreshed,
+        collections(&router, &token, "?kind=daily_mix").await
+    );
+}
+
+#[tokio::test]
 async fn daily_mix_keeps_the_previous_snapshot_when_publication_fails() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
@@ -132,8 +184,8 @@ async fn daily_mix_keeps_the_previous_snapshot_when_publication_fails() {
          INSERT INTO artists (id,name,sort_key,created_at)
              SELECT printf('artist-%02d',i), printf('Artist %02d',i), printf('artist %02d',i), 0 FROM seq;
          WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<14)
-         INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
-             SELECT printf('recording-%02d',i), 'Track', 'track', 'original', 0, 1 FROM seq;
+         INSERT INTO recordings (id,title,sort_key,duration_ms,version_kind,added_at,revision)
+             SELECT printf('recording-%02d',i), 'Track', 'track', 180000, 'master', 0, 1 FROM seq;
          INSERT INTO recording_credits
              SELECT replace(id,'artist-','recording-'), 1, id, 'credited' FROM artists WHERE id LIKE 'artist-%';
          DELETE FROM taste_profiles;

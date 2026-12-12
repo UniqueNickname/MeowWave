@@ -10,6 +10,30 @@ use crate::recommendations::Candidate;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 
+pub(super) async fn current_run(
+    db: &mut SqliteConnection,
+    user: &str,
+    slot: &str,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_runs run
+         WHERE run.user_id = ?1 AND run.kind = 'daily_mix' AND run.slot = ?2 AND run.config_version = ?3
+           AND (NOT EXISTS (SELECT 1 FROM recordings r
+                     WHERE r.merged_to IS NULL AND r.added_at > run.published_at)
+                OR EXISTS (SELECT 1 FROM recommendation_run_items i WHERE i.run_id = run.id
+                     AND NOT EXISTS (SELECT 1 FROM device_availability a
+                         JOIN devices d ON d.user_id = a.user_id AND d.id = a.device_id
+                         WHERE a.user_id = ?1 AND a.recording_id = i.recording_id
+                           AND a.state = 'available' AND d.revoked_at IS NULL)
+                     AND NOT EXISTS (SELECT 1 FROM likes l
+                         WHERE l.user_id = ?1 AND l.entity_id = i.recording_id AND l.active = 1)
+                     AND NOT EXISTS (SELECT 1 FROM playback_attempts p
+                         WHERE p.user_id = ?1 AND p.recording_id = i.recording_id
+                           AND p.qualified = 1 AND p.terminal IS NOT 'skip'))))",
+    )
+    .bind(user).bind(slot).bind(pipeline::CONFIG_VERSION).fetch_one(db).await?)
+}
+
 pub(crate) async fn publish_daily(
     transaction: &mut SqliteConnection,
     account: &ActiveAccount,
@@ -17,7 +41,13 @@ pub(crate) async fn publish_daily(
     slot: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
-    let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
+    let replacing =
+        super::storage::has_run(transaction, &account.user_id, "daily_mix", slot, None).await?;
+    let cooldown = if replacing {
+        HashSet::new()
+    } else {
+        pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?
+    };
     let scores = score_map(pool, &pool.candidates, &account.user_id, slot, now);
     let mix = select(pool, &scores, &cooldown);
     let has_previous: bool = sqlx::query_scalar(
@@ -27,8 +57,20 @@ pub(crate) async fn publish_daily(
     .bind(&account.user_id)
     .fetch_one(&mut *transaction)
     .await?;
-    if mix.len() < pipeline::DAILY_MINIMUM && has_previous {
+    let has_discovery = mix.iter().any(|c| !c.familiar && !c.downloaded);
+    if has_previous
+        && (mix.is_empty() || (!replacing && mix.len() < pipeline::DAILY_MINIMUM && !has_discovery))
+    {
         return Ok(());
+    }
+    if replacing {
+        sqlx::query(
+            "DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'daily_mix' AND slot = ?",
+        )
+        .bind(&account.user_id)
+        .bind(slot)
+        .execute(&mut *transaction)
+        .await?;
     }
     let state = match mix.len() {
         DAILY_TARGET => "ready",
@@ -72,19 +114,23 @@ fn select(
             .filter(|candidate| !avoid_recent || !cooldown.contains(&candidate.id))
             .cloned()
             .collect();
-        let known_count = selected
-            .iter()
-            .filter(|candidate: &&Candidate| candidate.familiar)
-            .count();
-        let fresh_count = selected.len() - known_count;
-        for (familiar, remaining) in [
-            (true, DAILY_FAMILIAR.saturating_sub(known_count)),
-            (false, DAILY_FRESH.saturating_sub(fresh_count)),
-        ] {
+        type Segment = (bool, fn(&Candidate) -> bool, usize);
+        let segments: [Segment; 4] = [
+            (true, |candidate| candidate.liked, DAILY_FAMILIAR),
+            (false, |candidate| !candidate.downloaded, DAILY_FRESH),
+            (true, |_| true, DAILY_FAMILIAR),
+            (false, |_| true, DAILY_FRESH),
+        ];
+        for (familiar, eligible_in_segment, quota) in segments {
+            let used = selected
+                .iter()
+                .filter(|candidate: &&Candidate| candidate.familiar == familiar)
+                .count();
+            let remaining = quota.saturating_sub(used);
             selected.extend(diversify_more(
                 eligible
                     .iter()
-                    .filter(|c| c.familiar == familiar)
+                    .filter(|c| c.familiar == familiar && eligible_in_segment(c))
                     .cloned()
                     .collect(),
                 scores,

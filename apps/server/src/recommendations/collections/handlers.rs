@@ -157,7 +157,8 @@ pub(crate) async fn list_collection_items(
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let (kind, release_revision): (String, Option<i64>) = sqlx::query_as(
-        "SELECT kind, release_catalog_revision FROM recommendation_runs WHERE id = ? AND user_id = ?",
+        "SELECT kind, CASE WHEN kind = 'daily_mix' THEN published_at ELSE release_catalog_revision END
+         FROM recommendation_runs WHERE id = ? AND user_id = ?",
     )
     .bind(&collection_id)
     .bind(&account.user_id)

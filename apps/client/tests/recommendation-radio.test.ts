@@ -1,13 +1,18 @@
 import type { RecommendationStream } from '../src/shared/platform/recommendations'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { createApp, effectScope, h, nextTick } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
-import { useRadioPlayback } from '../src/features/recommendations'
-import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../src/shared/platform/recommendations'
+import { RadioPage, useRadioPlayback } from '../src/features/recommendations'
+import { useRecommendationHome } from '../src/features/recommendations/model/useRecommendationHome'
+import { createAppI18n } from '../src/shared/i18n'
+import { nextRecommendationRadio, prepareDiscoveryRadioArtist, readRecommendationCollections, readRecommendationItems, readRecommendationStations, startRecommendationRadio } from '../src/shared/platform/recommendations'
 
 vi.mock('../src/shared/platform/recommendations', () => ({
   nextRecommendationRadio: vi.fn(),
   prepareDiscoveryRadioArtist: vi.fn(),
+  readRecommendationCollections: vi.fn(),
+  readRecommendationItems: vi.fn(),
+  readRecommendationStations: vi.fn(),
   startRecommendationRadio: vi.fn(),
 }))
 
@@ -31,13 +36,13 @@ function batch(id: string, revision: number, ids: string[]): RecommendationStrea
   }
 }
 
-function setup() {
+function setup(unavailable: string[] = []) {
   const scope = effectScope()
   const model = scope.run(() => {
     const playback = usePlaybackContext(() => [])
     const play = vi.fn(async (item) => {
       playback.sequence.select(item.id)
-      return true
+      return item.track.kind !== 'catalog' || !unavailable.includes(item.track.recording.id)
     })
     return { playback, radio: useRadioPlayback(playback, play, vi.fn()) }
   })!
@@ -120,4 +125,85 @@ describe('recommendation radio', () => {
     expect(keys()).toEqual(['a', 'b', 'c', 'd'])
     dispose()
   })
+
+  it('refills a one-track launch and separates actual plays from unavailable and upcoming tracks', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue({
+      ...batch('station-one', 1, ['seed']),
+      state: 'partial',
+    })
+    vi.mocked(nextRecommendationRadio).mockResolvedValue({
+      ...batch('station-one', 2, ['unavailable', 'next', 'later']),
+      state: 'partial',
+    })
+    const { radio, dispose } = setup(['unavailable'])
+    await radio.start('recording', 'seed', 'Station')
+    await nextTick()
+    expect(radio.view.value.title).toBe('Station')
+    expect(radio.view.value.played).toEqual([])
+    expect(radio.view.value.upcoming).toHaveLength(3)
+
+    expect(await radio.next(true)).toBe(true)
+    expect(radio.view.value.current?.track).toMatchObject({ recording: { id: 'next' } })
+    expect(radio.view.value.played.map(item => item.track)).toEqual([
+      expect.objectContaining({ recording: expect.objectContaining({ id: 'seed' }) }),
+    ])
+    expect(radio.view.value.upcoming).toHaveLength(1)
+    expect(await radio.next(true)).toBe(true)
+    expect(await radio.next(true)).toBe(false)
+    expect(radio.view.value.played).toHaveLength(3)
+    expect(radio.view.value.status).toBe('ended')
+    expect(nextRecommendationRadio).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
+  it('renders the station, currently playing track and both ordered lists on the radio page', () => {
+    const item = (id: string) => ({ id, track: { kind: 'catalog' as const, recording: recording(id) } })
+    const current = item('Current song')
+    const next = item('Next song')
+    const played = item('Earlier song')
+    const play = vi.fn()
+    const advance = vi.fn()
+    const element = document.createElement('div')
+    const app = createApp({
+      render: () => h(RadioPage, {
+        station: { title: 'Test station', status: 'ready', current, played: [played], upcoming: [next] },
+        canNext: true, playing: true, onPlay: play, onNext: advance,
+      }),
+    }).use(createAppI18n('en'))
+    app.mount(element)
+    try {
+      const sections = [...element.querySelectorAll('#radio-page section')]
+      expect(sections.map(section => section.querySelector('h2')?.textContent)).toEqual([
+        'Test station', 'Up next', 'Played',
+      ])
+      expect(sections.map(section => section.querySelector('strong')?.textContent)).toEqual([
+        'Current song', 'Next song', 'Earlier song',
+      ])
+      element.querySelector<HTMLButtonElement>('button[aria-label="Next track"]')?.click()
+      sections[1]?.querySelector('button')?.click()
+      expect(advance).toHaveBeenCalledOnce()
+      expect(play).toHaveBeenCalledExactlyOnceWith(next)
+    } finally {
+      app.unmount()
+    }
+  })
+})
+
+it('keeps new mix tracks playable when only the collection list was served from cache', async () => {
+  vi.mocked(readRecommendationCollections).mockImplementation(async kind => ({
+    items: [{ id: kind, kind, slot: '2026-12-13', state: 'ready', published_at: '2026-12-13T00:00:00Z', config_version: 'recommendations-v4' }],
+    has_more: false, cached: true,
+  }))
+  vi.mocked(readRecommendationItems).mockResolvedValue({
+    items: batch('source', 1, ['online']).items, has_more: false,
+  })
+  vi.mocked(readRecommendationStations).mockResolvedValue({ items: [], has_more: false })
+  const scope = effectScope()
+  const model = scope.run(() => useRecommendationHome(() => 'profile', () => false))!
+  try {
+    await vi.waitFor(() => expect(model.mix.value).toHaveLength(1))
+    expect(model.mixCached.value).toBe(false)
+  } finally {
+    scope.stop()
+  }
 })

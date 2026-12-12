@@ -2,29 +2,38 @@ import type { RecommendationCollection, RecommendationItem, RecommendationStatio
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
 
-export function useRecommendationHome(scope: () => string | undefined) {
+export function useRecommendationHome(
+  scope: () => string | undefined,
+  awaitingDiscovery: (mix: RecommendationItem[], cached: boolean) => boolean,
+) {
   const daily = ref<RecommendationCollection>()
   const weekly = ref<RecommendationCollection>()
   const mix = ref<RecommendationItem[]>([])
   const releases = ref<RecommendationItem[]>([])
   const stations = ref<RecommendationStation[]>([])
+  const stationsCached = ref(false)
   const mixCached = ref(false)
   const loading = ref(false)
 
   watch(scope, (identity, _, onCleanup) => {
     let active = true
-    onCleanup(() => { active = false })
+    let refresh: ReturnType<typeof setInterval> | undefined
+    onCleanup(() => {
+      active = false
+      clearInterval(refresh)
+    })
     daily.value = undefined
     weekly.value = undefined
     mix.value = []
     releases.value = []
     stations.value = []
+    stationsCached.value = false
     mixCached.value = false
     loading.value = Boolean(identity)
     if (!identity) return
 
     async function collection(kind: 'daily_mix' | 'weekly_releases') {
-      const { items, cached } = await readRecommendationCollections(kind)
+      const { items } = await readRecommendationCollections(kind)
       const current = items.find(item => item.state === 'ready' || item.state === 'partial')
       if (!current) return
       const page = await readRecommendationItems(current.id, kind === 'weekly_releases')
@@ -32,20 +41,34 @@ export function useRecommendationHome(scope: () => string | undefined) {
       if (kind === 'daily_mix') {
         daily.value = current
         mix.value = page.items
-        mixCached.value = Boolean(cached || page.cached)
+        mixCached.value = page.cached === true
       } else {
         weekly.value = current
         releases.value = page.items
       }
     }
 
-    const radio = readRecommendationStations().then(({ items }) => {
-      if (active) stations.value = items
+    const radio = readRecommendationStations().then(({ items, cached }) => {
+      if (!active) return
+      stations.value = items
+      stationsCached.value = cached === true
     })
     void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio]).then(() => {
       if (active) loading.value = false
     })
+    let refreshing = false
+    refresh = setInterval(async () => {
+      if (!active || loading.value || refreshing || !awaitingDiscovery(mix.value, mixCached.value)) return
+      refreshing = true
+      try {
+        await collection('daily_mix')
+      } catch {
+        // Keep the last published mix available during a temporary request failure.
+      } finally {
+        refreshing = false
+      }
+    }, 30_000)
   }, { immediate: true })
 
-  return { daily, weekly, mix, releases, stations, mixCached, loading }
+  return { daily, weekly, mix, releases, stations, stationsCached, mixCached, loading }
 }

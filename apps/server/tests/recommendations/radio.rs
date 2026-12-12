@@ -230,3 +230,53 @@ async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_agai
         .iter()
         .all(|id| !first.contains(id) && id != REC_FRESH_ONE));
 }
+
+#[tokio::test]
+async fn recording_radio_continues_when_the_seed_has_no_metadata_neighbors() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    sqlx::query("DELETE FROM recording_credits WHERE recording_id = ?")
+        .bind(recording_id(32))
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM device_availability")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (status, stream) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"kind": "radio", "seed_kind": "recording", "seed_id": REC_FRESH_ONE})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{stream}");
+    let initial = item_ids(stream["items"].as_array().unwrap());
+    assert_eq!(initial.len(), 8);
+    assert_eq!(initial[0], REC_FRESH_ONE);
+    let url = format!(
+        "/v1/me/recommendations/streams/{}/next",
+        stream["id"].as_str().unwrap()
+    );
+    let (status, next) = call(
+        &router,
+        Method::POST,
+        &url,
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"expected_revision": 1, "count": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+    let refill = item_ids(next["items"].as_array().unwrap());
+    assert_eq!(refill.len(), 5);
+    assert!(refill.iter().all(|id| !initial.contains(id)));
+}

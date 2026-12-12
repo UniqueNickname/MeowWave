@@ -13,7 +13,7 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let seed: Option<(String, String)> = sqlx::query_as(
+    let seed: Option<(String, String, Option<String>)> = sqlx::query_as(
         "WITH interest(artist_id) AS (
             SELECT entity_id FROM followed_artists WHERE active = 1
             UNION
@@ -23,22 +23,29 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
             UNION
             SELECT json_extract(a.value, '$.id') FROM taste_profiles p,
                 json_each(p.profile, '$.short.artists') a
-            WHERE p.valid_until > ?
+            WHERE p.valid_until > ?1
+            UNION
+            SELECT s.seed_id FROM radio_stations s
+            WHERE s.source = 'user' AND s.seed_kind = 'artist' AND s.updated_at > ?1 - 86400000
+            UNION
+            SELECT c.artist_id FROM radio_stations s JOIN recording_credits c ON c.recording_id = s.seed_id
+            WHERE s.source = 'user' AND s.seed_kind = 'recording' AND s.updated_at > ?1 - 86400000
+              AND c.role = 'credited'
          )
-         SELECT d.artist_id, d.discovery_id FROM interest i
-         JOIN discovery_artist_identities d ON d.artist_id = i.artist_id
+         SELECT a.id, a.name, d.discovery_id FROM interest i
+         JOIN artists a ON a.id = i.artist_id
+         LEFT JOIN discovery_artist_identities d ON d.artist_id = i.artist_id
          LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = i.artist_id
-         WHERE coalesce(f.refresh_after, 0) <= ?
-         ORDER BY f.refresh_after, d.artist_id LIMIT 1",
+         WHERE coalesce(f.refresh_after, 0) <= ?1
+         ORDER BY f.refresh_after, a.id LIMIT 1",
     )
-    .bind(now)
     .bind(now)
     .fetch_optional(&catalog.database)
     .await?;
-    let Some((id, discovery_id)) = seed else {
+    let Some((id, name, discovery_id)) = seed else {
         return Ok(());
     };
-    super::recommendation_artists::refresh(catalog, &id, &discovery_id, now).await
+    super::recommendation_artists::refresh(catalog, &id, &name, discovery_id.as_deref(), now).await
 }
 
 pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
@@ -77,6 +84,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     };
     let mbid = Uuid::parse_str(&mbid).map_err(|_| AuthFailure::Unavailable)?;
     let (recordings, tags) = fetch(provider, mbid).await;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let next = now
         + if recordings.is_some() && tags.is_some() {
             DAY_MS

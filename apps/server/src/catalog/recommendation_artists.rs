@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::{artist_identity, release_import, search_key, Catalog};
 use crate::auth::{now_ms, require_active, AuthFailure};
-use crate::metadata::deezer::{ArtistRadioMetadata, DiscoveryTrack};
+use crate::metadata::deezer::{ArtistRadioMetadata, Deezer, DiscoveryQuery, DiscoveryTrack, Scope};
 
 #[cfg(test)]
 mod tests;
@@ -46,7 +46,7 @@ pub(super) async fn prepare(
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, headers).await?;
     let identity = match result {
-        Some(data) => store(&mut tx, data, now).await?,
+        Some(data) => store(&mut tx, data, now_ms().ok_or(AuthFailure::Unavailable)?).await?,
         None => existing.ok_or(AuthFailure::Unavailable)?,
     };
     tx.commit().await?;
@@ -56,22 +56,59 @@ pub(super) async fn prepare(
 pub(super) async fn refresh(
     catalog: &Catalog,
     id: &str,
-    provider_id: &str,
+    artist: &str,
+    provider_id: Option<&str>,
     now: i64,
 ) -> Result<(), AuthFailure> {
     let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(());
     };
-    let result = provider.artist_radio(provider_id).await;
+    let discovered;
+    let provider_id = match provider_id {
+        Some(id) => Some(id),
+        None => {
+            discovered = search_artist(provider, artist).await;
+            discovered.as_deref()
+        }
+    };
+    let result = match provider_id {
+        Some(provider_id) => provider.artist_radio(provider_id).await.ok(),
+        None => None,
+    };
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     match result {
-        Ok(data) => {
-            store(&mut tx, data, now).await?;
+        Some(data) => {
+            let stored_at = now_ms().ok_or(AuthFailure::Unavailable)?;
+            let next = stored_at + if data.partial { RETRY_MS } else { DAY_MS };
+            let discovered = store(&mut tx, data, stored_at).await?;
+            if discovered.id != id {
+                schedule(&mut tx, id, next).await?;
+            }
         }
-        Err(_) => schedule(&mut tx, id, now + RETRY_MS).await?,
+        None => schedule(&mut tx, id, now + RETRY_MS).await?,
     }
     tx.commit().await?;
     Ok(())
+}
+
+async fn search_artist(provider: &Deezer, artist: &str) -> Option<String> {
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: Some(artist.chars().take(200).collect()),
+            scope: Scope::Artist,
+            id: None,
+            offset: 0,
+        })
+        .await
+        .ok()?;
+    let key = search_key(artist);
+    let mut exact = result
+        .artists
+        .into_iter()
+        .filter(|hit| search_key(&hit.name) == key);
+    let first = exact.next()?;
+    // Use this only to find candidates. A matching name cannot merge artist identities.
+    exact.next().is_none().then_some(first.id)
 }
 
 async fn schedule(db: &mut SqliteConnection, artist: &str, at: i64) -> Result<(), AuthFailure> {

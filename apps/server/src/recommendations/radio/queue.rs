@@ -127,6 +127,23 @@ pub(crate) async fn radio_batch(
         picked_fresh,
         100 - RADIO_FAMILIAR_PCT,
     ));
+    if prefix.len() < request.limit {
+        let fallback = pipeline::build_pool(db, request.user, request.device, request.now).await?;
+        let candidates: Vec<_> = fallback
+            .candidates
+            .iter()
+            .filter(|c| {
+                !request.seen.contains(&c.id)
+                    && !history.contains(&c.id)
+                    && !prefix.iter().any(|picked| picked.id == c.id)
+            })
+            .cloned()
+            .collect();
+        let missing = request.limit - prefix.len();
+        let recent = pipeline::soft_candidates(&candidates, &heard, &relaxed, missing);
+        let scores = score_map(&fallback, &recent, request.user, request.seed, request.now);
+        prefix.extend(diversify_after(recent, &scores, missing, limits, &prefix));
+    }
     Ok(prefix)
 }
 

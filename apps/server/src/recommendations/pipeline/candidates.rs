@@ -54,6 +54,9 @@ type RecordingRow = (
     Option<String>,
     bool,
     bool,
+    bool,
+    bool,
+    bool,
 );
 
 pub(crate) async fn build_pool(
@@ -266,10 +269,15 @@ async fn build(
                     EXISTS(SELECT 1 FROM audio_assets a
                       JOIN storage_audio_objects ao ON ao.asset_id = a.id
                       JOIN storage_objects o ON o.node_id = ao.node_id AND o.object_key = ao.object_key
-                      WHERE a.recording_id = r.id AND a.verification_state = 'verified' AND o.status = 'ready')
+                      WHERE a.recording_id = r.id AND a.verification_state = 'verified' AND o.status = 'ready'),
+                    EXISTS(SELECT 1 FROM likes l WHERE l.user_id = ? AND l.entity_id = r.id AND l.active = 1),
+                    EXISTS(SELECT 1 FROM playback_attempts p
+                        WHERE p.user_id = ? AND p.recording_id = r.id AND p.qualified = 1 AND p.terminal IS NOT 'skip'),
+                    (coalesce(r.duration_ms, 0) BETWEEN 1 AND 1205000 AND r.version_kind IN ('master', 'unknown'))
              FROM recordings r
              WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
         )));
+        query = query.bind(user).bind(user);
         for id in chunk {
             query = query.bind(id);
         }
@@ -284,17 +292,26 @@ async fn build(
             first_date,
             known_source,
             shared_copy,
+            liked,
+            listened,
+            searchable,
         ) in rows
         {
             let artists: Vec<String> = artists
                 .map(|list| list.split(',').map(str::to_owned).collect())
                 .unwrap_or_default();
             // Credited metadata supports a lazy lookup by title and artist at playback.
-            if !available.contains(&id) && !known_source && !shared_copy && artists.is_empty() {
+            if !available.contains(&id)
+                && !known_source
+                && !shared_copy
+                && (!searchable || artists.is_empty())
+            {
                 continue;
             }
             candidates.push(Candidate {
-                familiar: familiar.contains(&id),
+                familiar: familiar.contains(&id) || liked || listened,
+                liked,
+                downloaded: available.contains(&id),
                 work_id: work_id.unwrap_or_else(|| id.clone()),
                 lead_artist: artists.first().cloned(),
                 artists,
@@ -428,28 +445,13 @@ async fn catalog_ids(
     .fetch_all(&mut *database)
     .await?;
     ids.extend(related);
-    if seeds.is_empty() {
-        // Take a bounded slice of the catalog and spread it across lead artists.
-        let starter: Vec<String> = sqlx::query_scalar(
-            "WITH recent AS (
-                SELECT id, added_at FROM recordings
-                WHERE merged_to IS NULL ORDER BY added_at DESC, id DESC LIMIT ?
-             ), credited AS (
-                SELECT r.id, r.added_at,
-                    (SELECT artist_id FROM recording_credits c
-                     WHERE c.recording_id = r.id AND c.role = 'credited'
-                     ORDER BY c.position LIMIT 1) AS artist
-                FROM recent r
-             )
-             SELECT id FROM credited ORDER BY
-                row_number() OVER (PARTITION BY artist ORDER BY added_at DESC, id), id LIMIT ?",
-        )
-        .bind(TOTAL_LIMIT as i64)
-        .bind(SOURCE_LIMIT as i64)
-        .fetch_all(&mut *database)
-        .await?;
-        ids.extend(starter);
-    }
+    let starter =
+        super::discovery::sample(database, SOURCE_LIMIT as i64, TOTAL_LIMIT as i64).await?;
+    // Reserve room for catalog discovery even for users with many favorite artists.
+    let mut seen: HashSet<_> = starter.iter().cloned().collect();
+    ids.retain(|id| seen.insert(id.clone()));
+    ids.truncate(TOTAL_LIMIT - starter.len());
+    ids.extend(starter);
     Ok(ids)
 }
 

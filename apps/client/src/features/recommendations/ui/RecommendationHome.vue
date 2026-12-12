@@ -27,14 +27,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   play: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]
-  radio: [kind: RecommendationSeed, id: string]
+  radio: [kind: RecommendationSeed, id: string, title?: string]
   open: [destination: CatalogDestination | DiscoveryDestination]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
 }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const native = isNativeApp()
-const { daily, weekly, mix, releases, stations, mixCached, loading } = useRecommendationHome(() => props.visible && native ? props.profile : undefined)
+const { daily, weekly, mix, releases, stations, stationsCached, mixCached, loading } = useRecommendationHome(
+  () => props.visible && native ? props.profile : undefined,
+  (items, cached) => props.sourcePlayback && !props.offline
+    && (cached || items.every(item => !item.recording || props.downloaded.has(item.recording.id))),
+)
 const detail = ref<'mix' | 'weekly'>()
 const releaseFeed = ref<RecommendationItem[]>([])
 const cursor = ref<string>()
@@ -46,6 +50,7 @@ const radioKinds = [
   { kind: 'recording', title: 'recommendationTrackRadio' },
 ] as const
 const mixOffline = computed(() => Boolean(props.offline || mixCached.value))
+const radioAvailable = computed(() => props.sourcePlayback && !props.offline && !stationsCached.value)
 const mixTracks = computed(() => recommendationTracks(mix.value))
 const playableMix = computed(() => mixTracks.value.filter(track => track.kind === 'catalog'
   && (!mixOffline.value || props.downloaded.has(track.recording.id))))
@@ -194,9 +199,9 @@ function stationsOf(kind: RecommendationSeed) {
       <UiMediaSlider v-for="{ kind, title } in radioKinds" :key="kind" :title="t(title)" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <UiSkeleton v-if="loading && !stationsOf(kind).length" shape="square" />
         <UiAlbumCard
-          v-for="station in stationsOf(kind)" :key="station.id" :title="station.title ?? ''" :interactive="sourcePlayback && !offline"
-          :play-label="sourcePlayback && !offline ? t('recommendationStartRadio') : undefined"
-          @open="$emit('radio', kind, station.seed_id)" @play="$emit('radio', kind, station.seed_id)"
+          v-for="station in stationsOf(kind)" :key="station.id" :title="station.title ?? ''" :interactive="radioAvailable"
+          :play-label="radioAvailable ? t('recommendationStartRadio') : undefined"
+          @open="$emit('radio', kind, station.seed_id, station.title)" @play="$emit('radio', kind, station.seed_id, station.title)"
         >
           <template #fallback><Radio :size="30" aria-hidden="true" /></template>
         </UiAlbumCard>

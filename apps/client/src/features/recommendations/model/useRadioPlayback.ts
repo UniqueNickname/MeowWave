@@ -1,9 +1,17 @@
 import type { ContextItem, usePlaybackContext } from '../../../entities/playback-queue'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
-import { onScopeDispose, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
 import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../../../shared/platform/recommendations'
 import { recommendationTracks } from './tracks'
+
+export interface RadioView {
+  title?: string
+  status: 'idle' | 'starting' | 'ready' | 'refilling' | 'ended' | 'error'
+  current?: ContextItem
+  played: ContextItem[]
+  upcoming: ContextItem[]
+}
 
 export function useRadioPlayback(
   playback: ReturnType<typeof usePlaybackContext>,
@@ -11,36 +19,82 @@ export function useRadioPlayback(
   failed: () => void,
 ) {
   let generation = 0
-  let station: { id: string; revision: number; context: number; exhausted: boolean } | undefined
+  let selection = 0
+  const station = shallowRef<{ id: string; revision: number; context: number; operationId?: string }>()
+  const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string }>()
+  const status = ref<RadioView['status']>('idle')
+  const exhausted = ref(false)
+  const played = shallowRef<ContextItem[]>([])
+  const audible = shallowRef<ContextItem>()
+  const skipped = shallowRef(new Set<string>())
   let refill: Promise<void> | undefined
   const { sequence, context, revision } = playback
 
   function stop() {
     generation++
-    station = undefined
+    selection++
+    station.value = undefined
+    launch.value = undefined
+    status.value = 'idle'
+    exhausted.value = false
+    played.value = []
+    audible.value = undefined
+    skipped.value = new Set()
     refill = undefined
   }
 
   function current() {
-    return station?.context === revision.value ? station : undefined
+    return station.value?.context === revision.value ? station.value : undefined
+  }
+
+  const upcoming = computed(() => {
+    if (!current()) return []
+    const index = context.value.findIndex(item => item.id === sequence.currentId.value)
+    const completed = new Set(played.value.map(item => item.id))
+    return context.value.slice(index + 1).filter(item => !skipped.value.has(item.id)
+      && !completed.has(item.id) && item.id !== audible.value?.id)
+  })
+  const view = computed<RadioView>(() => ({
+    title: launch.value?.title,
+    status: status.value,
+    current: audible.value,
+    played: played.value.filter(item => item.id !== audible.value?.id),
+    upcoming: upcoming.value,
+  }))
+  const active = computed(() => Boolean(current()))
+  const canNext = computed(() => Boolean(upcoming.value.length || (active.value && !exhausted.value && status.value !== 'error')))
+
+  function finishTrack() {
+    const item = audible.value
+    if (!item) return
+    played.value = [...played.value.filter(entry => entry.id !== item.id), item]
+    audible.value = undefined
+  }
+
+  function settle() {
+    if (!audible.value && !upcoming.value.length && exhausted.value && status.value !== 'error') status.value = 'ended'
   }
 
   function fill(): Promise<void> | undefined {
     const active = current()
-    if (!active || active.exhausted) return undefined
+    if (!active || exhausted.value || status.value === 'error') return undefined
     if (refill) return refill
     const token = generation
-    const operationId = crypto.randomUUID()
-    const pending = nextRecommendationRadio(active.id, active.revision, operationId).then((batch) => {
+    active.operationId ??= crypto.randomUUID()
+    status.value = 'refilling'
+    const pending = nextRecommendationRadio(active.id, active.revision, active.operationId).then((batch) => {
       if (token !== generation || current() !== active) return
       active.revision = batch.revision
+      active.operationId = undefined
       const queued = new Set(context.value.map(item => playbackTrackKey(item.track)))
       const tracks = recommendationTracks(batch.items).filter(track => !queued.has(playbackTrackKey(track)))
-      active.exhausted = batch.state !== 'ready' || tracks.length === 0
+      exhausted.value = batch.state !== 'ready' || tracks.length === 0
+      status.value = 'ready'
       for (const track of tracks) playback.enqueue(track, false)
+      settle()
     }).catch(() => {
       if (token !== generation || current() !== active) return
-      active.exhausted = true
+      status.value = 'error'
       failed()
     }).finally(() => {
       if (refill === pending) refill = undefined
@@ -52,27 +106,47 @@ export function useRadioPlayback(
   async function play(item: ContextItem) {
     const active = current()
     if (!active) return playOne(item)
-    const attempted = new Set<string>()
+    const operation = ++selection
+    if (audible.value?.id !== item.id) finishTrack()
     let next: ContextItem | undefined = item
-    while (next && current() === active && !attempted.has(next.id)) {
-      attempted.add(next.id)
-      if (await playOne(next)) return true
-      if (current() !== active) break
-      if (!sequence.nextItem.value) await fill()
-      next = sequence.nextItem.value
+    while (next) {
+      if (current() !== active || operation !== selection) return false
+      sequence.select(next.id)
+      const playing = await playOne(next)
+      if (current() !== active || operation !== selection) return false
+      if (playing) {
+        skipped.value = new Set([...skipped.value].filter(id => id !== next?.id))
+        audible.value = next
+        if (status.value === 'ended') status.value = 'ready'
+        if (upcoming.value.length < 3) void fill()
+        return true
+      }
+      skipped.value = new Set([...skipped.value, next.id])
+      if (audible.value?.id === next.id) finishTrack()
+      if (!upcoming.value.length) await fill()
+      next = upcoming.value[0]
     }
+    if (current() === active && operation === selection) settle()
     return false
   }
 
-  async function next() {
+  async function next(ended = false) {
+    if (status.value === 'starting') return false
     const active = current()
-    if (!sequence.nextItem.value && active) await fill()
-    if (current() === active && sequence.nextItem.value) return play(sequence.nextItem.value)
+    if (!active) return sequence.nextItem.value ? playOne(sequence.nextItem.value) : false
+    if (ended) finishTrack()
+    const operation = selection
+    if (!upcoming.value.length) await fill()
+    if (current() !== active || operation !== selection) return false
+    if (upcoming.value[0]) return play(upcoming.value[0])
+    settle()
     return false
   }
 
-  async function start(kind: RadioLaunchSeed, id: string) {
+  async function start(kind: RadioLaunchSeed, id: string, title?: string) {
     stop()
+    launch.value = { kind, id, title }
+    status.value = 'starting'
     const token = generation
     const previous = revision.value
     try {
@@ -85,24 +159,41 @@ export function useRadioPlayback(
       if (token !== generation || previous !== revision.value) return
       const tracks = recommendationTracks(batch.items)
       if (!tracks.length) {
-        failed()
+        status.value = 'ended'
         return
       }
       if (sequence.shuffle.value) sequence.toggleShuffle()
+      sequence.repeat.value = 'off'
       const first = playback.begin(tracks, 0)
       if (!first) return
-      station = { id: batch.id, revision: batch.revision, context: revision.value, exhausted: false }
-      void play(first)
+      station.value = { id: batch.id, revision: batch.revision, context: revision.value }
+      status.value = 'ready'
+      await play(first)
     } catch {
-      if (token === generation && previous === revision.value) failed()
+      if (token === generation && previous === revision.value) {
+        status.value = 'error'
+        failed()
+      }
     }
   }
 
-  watch([sequence.currentId, () => context.value.length], ([active]) => {
-    const index = context.value.findIndex(item => item.id === active)
-    if (index >= 0 && context.value.length - index - 1 < 3) void fill()
+  function retry() {
+    if (status.value !== 'error' && status.value !== 'ended') return
+    if (current()) {
+      exhausted.value = false
+      status.value = 'ready'
+      if (audible.value) void fill()
+      else void next()
+    } else if (launch.value) {
+      const { kind, id, title } = launch.value
+      void start(kind, id, title)
+    }
+  }
+
+  watch(revision, () => {
+    if (status.value === 'starting' || (station.value && !current())) stop()
   })
   onScopeDispose(stop)
 
-  return { start, stop, next, play }
+  return { start, stop, next, play, retry, view, active, canNext }
 }

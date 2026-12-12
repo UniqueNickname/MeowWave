@@ -11,7 +11,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { RecommendationHome } from '../../../features/recommendations'
+import { RadioPage, RecommendationHome } from '../../../features/recommendations'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -191,11 +191,13 @@ function enqueue(track: CatalogTrack) {
   queueTab.value = 'queue'
 }
 
-function startRadio(kind: RadioLaunchSeed, id: string) {
+function startRadio(kind: RadioLaunchSeed, id: string, title?: string) {
   if (!localPlayer.value || !player.value) return
-  queueOpen.value = true
-  queueTab.value = 'queue'
-  void player.value.startRadio(kind, id)
+  queueOpen.value = false
+  pendingTrack.value = undefined
+  emit('navigate', 'radio')
+  void player.value.startRadio(kind, id, title)
+  void nextTick(() => workspaceHeading.value?.focus())
 }
 
 const trackMenu = useWorkspaceTrackMenu({
@@ -207,6 +209,12 @@ const trackMenu = useWorkspaceTrackMenu({
     queueTab.value = 'queue'
   },
 })
+
+function startTrackRadio(id: string) {
+  const title = trackMenu.target.value?.title
+  trackMenu.close()
+  startRadio('recording', id, title)
+}
 
 async function lessLikeThis(id: string) {
   trackMenu.close()
@@ -358,7 +366,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <RecommendationHome
           :key="homeRevision" :visible="view.kind === 'recent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
-          :source-playback="localPlayer" :offline="account.network_reauth_required || cachedCatalog" :busy="player?.busy ?? false"
+          :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
           :like-state="likeState" @play="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
@@ -389,8 +397,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             @enqueue="enqueue"
             @add-to-playlist="pickPlaylist"
             @toggle-like="toggleLike"
-            @radio="startRadio('artist', $event)"
-            @discovery-radio="startRadio('discovery_artist', $event)"
+            @radio="startRadio('artist', $event, 'title' in view ? view.title : undefined)"
+            @discovery-radio="startRadio('discovery_artist', $event, 'title' in view ? view.title : undefined)"
           />
           <template #library>
             <HomePlaylistShelf
@@ -400,6 +408,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           </template>
         </RecommendationHome>
       </template>
+      <RadioPage
+        v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"
+        :playing="player?.playing" :waiting="Boolean(player?.busy || player?.phase)"
+        @home="openHome" @next="player?.nextTrack()" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
+      />
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
         :history-profile="JSON.stringify([session.serverUrl.value, account.id])"
@@ -415,7 +428,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
         :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
         :radio-enabled="localPlayer && !account.network_reauth_required"
-        @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="id => { trackMenu.close(); startRadio('recording', id) }"
+        @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="startTrackRadio"
         @less-like="lessLikeThis"
       />
     </main>

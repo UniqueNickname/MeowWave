@@ -73,37 +73,11 @@ async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
     .await;
     let token = login["access_token"].as_str().unwrap();
 
-    let source = Router::new()
-        .route("/artist/101", get(|| async { Json(json!({"id":101,"name":"Seed"})) }))
-        .route("/artist/101/top", get(|| async {
-            Json(json!({"data": [track(11, "Top track", 101, "Seed"), track(11, "Top track", 101, "Seed")]}))
-        }))
-        .route("/artist/101/albums", get(|| async {
-            Json(json!({"data": [{"id":500,"title":"Seed album","record_type":"album"}]}))
-        }))
-        .route("/album/500/tracks", get(|| async {
-            Json(json!({"data": [track(12, "Album track", 101, "Seed")]}))
-        }))
-        .route("/artist/101/related", get(|| async {
-            Json(json!({"data": [{"id":202,"name":"Neighbor"}]}))
-        }))
-        .route("/artist/202/top", get(|| async {
-            Json(json!({"data": [track(21, "Neighbor track", 202, "Neighbor")]}))
-        }));
+    let source = provider_routes();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
     let provider = tokio::spawn(async move { axum::serve(listener, source).await.unwrap() });
-    let catalog = Arc::new(Catalog {
-        database: database.clone(),
-        cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
-        embedding_attempts: Default::default(),
-        metadata_attempts: Default::default(),
-        discovery_recording_attempts: Default::default(),
-        discovery_artwork_attempts: Default::default(),
-        metadata: None,
-        discovery: Some(discovery),
-        artwork: None,
-    });
+    let catalog = Arc::new(test_catalog(database.clone(), discovery));
     let import_api = Router::new()
         .route(
             "/v1/catalog/discovery/artists/{provider_id}/import",
@@ -144,4 +118,78 @@ async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
         .await
         .unwrap();
     assert_eq!(count, 3);
+}
+
+fn provider_routes() -> Router {
+    Router::new()
+        .route("/search/artist", get(|| async { Json(json!({"data":[{"id":101,"name":"Seed"}]})) }))
+        .route("/artist/101", get(|| async { Json(json!({"id":101,"name":"Seed"})) }))
+        .route("/artist/101/top", get(|| async {
+            Json(json!({"data": [track(11, "Top track", 101, "Seed"), track(11, "Top track", 101, "Seed")]}))
+        }))
+        .route("/artist/101/albums", get(|| async {
+            Json(json!({"data": [{"id":500,"title":"Seed album","record_type":"album"}]}))
+        }))
+        .route("/album/500/tracks", get(|| async {
+            Json(json!({"data": [track(12, "Album track", 101, "Seed")]}))
+        }))
+        .route("/artist/101/related", get(|| async {
+            Json(json!({"data": [{"id":202,"name":"Neighbor"}]}))
+        }))
+        .route("/artist/202/top", get(|| async {
+            Json(json!({"data": [track(21, "Neighbor track", 202, "Neighbor")]}))
+        }))
+}
+
+fn test_catalog(database: sqlx::SqlitePool, discovery: Deezer) -> Catalog {
+    Catalog {
+        database,
+        cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        embedding_attempts: Default::default(),
+        metadata_attempts: Default::default(),
+        discovery_recording_attempts: Default::default(),
+        discovery_artwork_attempts: Default::default(),
+        metadata: None,
+        discovery: Some(discovery),
+        artwork: None,
+    }
+}
+
+#[tokio::test]
+async fn refresh_discovers_tracks_for_a_followed_artist_without_a_provider_identity() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("catalog.sqlite"))
+        .await
+        .unwrap();
+    crate::auth::bootstrap_admin(&database, "Owner", "password-for-mix-test")
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO artists (id, name, sort_key, created_at) VALUES ('local', 'Seed', 'seed', 0);
+         INSERT INTO followed_artists SELECT id, 'local', 1, 1, 0 FROM users;",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
+    let provider =
+        tokio::spawn(async move { axum::serve(listener, provider_routes()).await.unwrap() });
+    let catalog = test_catalog(database.clone(), discovery);
+    super::super::recommendation_metadata::refresh_relations(&catalog)
+        .await
+        .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM discovery_artist_identities WHERE artist_id = 'local')",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert!(!linked);
+    provider.abort();
 }

@@ -40,6 +40,7 @@ const sectionHashes: Record<WorkspaceSection, string> = {
   account: '#/settings/account',
   import: '#/settings/transfer',
   downloads: '#/downloads',
+  radio: '#/radio',
 }
 
 function readSection(): WorkspaceSection {
@@ -52,6 +53,7 @@ function readSection(): WorkspaceSection {
     case '#/import':
     case '#/settings/transfer': return 'import'
     case '#/downloads': return 'downloads'
+    case '#/radio': return 'radio'
     default: return 'catalog'
   }
 }

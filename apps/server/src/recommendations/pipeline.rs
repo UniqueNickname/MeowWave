@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 
 mod candidates;
 mod dates;
+mod discovery;
 mod embedding_scoring;
 mod history;
 mod radio;
@@ -33,7 +34,7 @@ pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
 pub(crate) use templates::{matches, templates};
 
-pub(crate) const CONFIG_VERSION: &str = "recommendations-v3";
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v4";
 use crate::sync::TASTE_CONFIG_VERSION;
 pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
@@ -68,6 +69,8 @@ pub(crate) struct Candidate {
     pub(crate) release_group_id: Option<String>,
     pub(crate) first_date: Option<String>,
     pub(crate) familiar: bool,
+    pub(crate) liked: bool,
+    pub(crate) downloaded: bool,
     source_quality: f64,
     tags: HashMap<String, f64>,
     pub(crate) embedding_cosine: Option<f64>,
