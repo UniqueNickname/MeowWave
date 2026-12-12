@@ -2,17 +2,18 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { ArrowDownToLine, CircleCheck, RotateCw, X } from '@lucide/vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { ArrowDownToLine, CircleCheck, RotateCw, Trash2, X } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
 import { readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
-const props = defineProps<{ audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
@@ -26,16 +27,19 @@ const jobs = computed(() => {
     || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key))
   return [...album, ...queue.value.filter(item => !album.some(row => sameTrack(row, item)))]
 })
-const pending = computed(() => jobs.value.filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
+const history = useDownloadHistory(() => props.historyProfile)
+const visibleItems = computed(() => history.visibleSaved(items.value))
+const pending = computed(() => history.visibleJobs(jobs.value).filter(item => !item.recording_id || item.recording_id !== status.value?.recording_id || ['failed', 'canceled', 'ready'].includes(status.value.phase)))
 const statusTrack = computed(() => jobs.value.find(item => item.recording_id === status.value?.recording_id)
   ?? items.value.find(item => item.recording_id === status.value?.recording_id))
 const visibleStatus = computed(() => {
-  const job = status.value
+  const job = history.visibleStatus(status.value)
   if (!job || job.phase === 'ready') return null
   if (job.phase === 'failed' && jobs.value.some(item => item.recording_id === job.recording_id)) return null
   return job
 })
 const failedCount = computed(() => pending.value.filter(item => item.error).length + (visibleStatus.value?.error ? 1 : 0))
+const canClearHistory = computed(() => visibleItems.value.length > 0 || failedCount.value > 0 || visibleStatus.value?.phase === 'canceled' || visibleStatus.value?.phase === 'failed')
 const error = ref(false)
 const loaded = ref(false)
 const retrying = ref<string>()
@@ -44,6 +48,14 @@ let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
+
+watch(() => props.albumQueue, () => {
+  if (loaded.value && !refreshing) history.observe(items.value, jobs.value, status.value)
+})
+
+function clearHistory() {
+  if (!history.clear(items.value, jobs.value, status.value)) notify.error(t('downloadsClearHistoryFailed'))
+}
 
 // Older downloads may have only the exact source hint. Recover their display
 // data without opening audio, and never retry the same item on every poll.
@@ -73,6 +85,7 @@ async function refresh() {
       queue.value = queued ?? []
       error.value = false
       loaded.value = true
+      history.observe(items.value, jobs.value, status.value)
       void recoverMetadata()
     }
   } catch {
@@ -157,6 +170,13 @@ onUnmounted(() => {
       </UiButton>
     </div>
 
+    <div v-if="canClearHistory" :class="$style.toolbar">
+      <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
+        <Trash2 :size="17" aria-hidden="true" />
+        {{ t('downloadsClearHistory') }}
+      </UiButton>
+    </div>
+
     <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
       <header :class="$style['group-header']">
         <ArrowDownToLine :size="19" aria-hidden="true" />
@@ -213,14 +233,14 @@ onUnmounted(() => {
       </ul>
     </section>
 
-    <section v-if="items.length" aria-labelledby="download-saved-heading" :class="$style.group">
+    <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
       <header :class="$style['group-header']">
         <CircleCheck :size="19" aria-hidden="true" />
         <h2 id="download-saved-heading">{{ t('downloadsSaved') }}</h2>
-        <span :class="$style.count">{{ items.length }}</span>
+        <span :class="$style.count">{{ visibleItems.length }}</span>
       </header>
       <ul :class="$style.items">
-        <li v-for="item in items" :key="item.recording_id">
+        <li v-for="item in visibleItems" :key="item.recording_id">
           <DownloadTrackRow
             :item="item" :active="activeRecordingId === item.recording_id" :playing="playing"
             :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
@@ -229,9 +249,9 @@ onUnmounted(() => {
       </ul>
     </section>
 
-    <div v-if="!error && !items.length && !pending.length && !visibleStatus" :class="$style.empty">
+    <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus" :class="$style.empty">
       <ArrowDownToLine :size="29" aria-hidden="true" />
-      <p>{{ t(loaded ? 'downloadEmpty' : 'downloadsLoading') }}</p>
+      <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
     </div>
   </UiPanel>
 </template>
@@ -241,6 +261,11 @@ onUnmounted(() => {
   display: grid;
   gap: var(--space-md);
   container-type: inline-size;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .group {

@@ -36,3 +36,44 @@ it('shows actionable download errors beside the affected track and the timestamp
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_retry', { operationId: 'needs-retry' }))
 })
+
+it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const saved = { recording_id: 'saved', title: 'Saved track', size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000 }
+  const queued = { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null }
+  const failed = { operation_id: 'failed', recording_id: 'failed', title: 'Failed track', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
+  let downloads = [saved]
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return downloads
+    if (command === 'download_queue') return [queued, failed]
+    if (command === 'download_status') return { recording_id: 'active', phase: 'downloading', bytes: 1024, error: null }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const panel = () => mount.querySelector('#downloads-panel')
+  await vi.waitFor(() => {
+    expect(panel()?.textContent).toContain('Saved track')
+    expect(panel()?.textContent).toContain('Failed track')
+    expect(panel()?.textContent).toContain('Queued track')
+    expect(panel()?.querySelector('#cancel-active-download')).not.toBeNull()
+  })
+  mount.querySelector<HTMLButtonElement>('#clear-download-history')!.click()
+  function expectCleared() {
+    expect(panel()?.textContent).not.toContain('Saved track')
+    expect(panel()?.textContent).not.toContain('Failed track')
+    expect(panel()?.textContent).toContain('Queued track')
+    expect(panel()?.querySelector('#cancel-active-download')).not.toBeNull()
+  }
+  await vi.waitFor(expectCleared)
+  expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
+  expect(invoke).not.toHaveBeenCalledWith('download_cancel', expect.anything())
+  mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
+  await vi.waitFor(() => expect(panel()).toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  await vi.waitFor(expectCleared)
+  downloads = [saved, { ...saved, recording_id: 'new', title: 'New track', saved_at: 1700000001 }]
+  await vi.waitFor(() => expect(panel()?.textContent).toContain('New track'), { timeout: 4000 })
+  expectCleared()
+})
