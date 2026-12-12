@@ -1,8 +1,8 @@
 # Документация MeowWave
 
-MeowWave — частный музыкальный сервис. Сервер хранит общий каталог, аккаунты и персональные подборки. Клиенты Windows и Android получают, сохраняют и воспроизводят аудио локально. По ADR-23/24 добавляется отдельное накопительное Storage на ПК; центральный сервер на телефоне хранит БД и миниатюры, не аудио. Этот комплект — техническое задание для самостоятельной разработки.
+MeowWave — частный музыкальный сервис. Сервер хранит общий каталог, аккаунты и персональные подборки. Windows-клиент получает, сохраняет и воспроизводит аудио. Отдельный Storage хранит и раздаёт общие копии. Server и Storage могут размещаться совместно или раздельно (ADR-23…28). Android описан целевыми требованиями.
 
-Начните с [PRODUCT.md](PRODUCT.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md) и [ROADMAP.md](ROADMAP.md). Для реализации отдельной функции используйте [матрицу требований](TRACEABILITY.md) и [критерии приёмки](ACCEPTANCE_CRITERIA.md).
+Для текущего состояния начните с [хода реализации](IMPLEMENTATION_PROGRESS.md) и [ближайших шагов](ROADMAP.md#ближайшие-шаги). Для требований начните с [PRODUCT.md](PRODUCT.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [ARCHITECTURE.md](ARCHITECTURE.md) и [ROADMAP.md](ROADMAP.md). Для реализации отдельной функции используйте [матрицу требований](TRACEABILITY.md) и [критерии приёмки](ACCEPTANCE_CRITERIA.md).
 
 | Тема | Документы |
 |---|---|
@@ -14,8 +14,8 @@ MeowWave — частный музыкальный сервис. Сервер х
 | Персонализация | [LISTENING_STATS](LISTENING_STATS.md), [TASTE_PROFILE](TASTE_PROFILE.md), [EMBEDDINGS](EMBEDDINGS.md), [RECOMMENDATIONS](RECOMMENDATIONS.md), [MY_WAVE](MY_WAVE.md), [DAILY_MIX](DAILY_MIX.md), [WEEKLY_RELEASES](WEEKLY_RELEASES.md), [RADIO](RADIO.md), [THEMATIC_PLAYLISTS](THEMATIC_PLAYLISTS.md) |
 | Интерфейс | [FRONTEND_ARCHITECTURE](FRONTEND_ARCHITECTURE.md), [UI_KIT](UI_KIT.md), [UI_GUIDELINES](UI_GUIDELINES.md), [UI_DESKTOP](UI_DESKTOP.md), [UI_MOBILE](UI_MOBILE.md) |
 | Эксплуатация | [SCHEDULER](SCHEDULER.md), [ADMIN](ADMIN.md), [DEPLOYMENT](DEPLOYMENT.md), [TESTING](TESTING.md) |
-| Управление разработкой | [DECISIONS](DECISIONS.md), [CATALOG_STORAGE_PLAN](CATALOG_STORAGE_PLAN.md), [OPEN_QUESTIONS](OPEN_QUESTIONS.md), [AGENTS](AGENTS.md) |
-| Служебные результаты | [Итог и аудит](REPORT.md), [Наблюдения](research/OBSERVATIONS.md), [Проверка лицензий](research/LICENSES.md), [Источники исследования](research/PROVIDERS.md) |
+| Управление разработкой | [IMPLEMENTATION_PROGRESS](IMPLEMENTATION_PROGRESS.md), [ROADMAP](ROADMAP.md), [DECISIONS](DECISIONS.md), [CATALOG_STORAGE_PLAN](CATALOG_STORAGE_PLAN.md), [OPEN_QUESTIONS](OPEN_QUESTIONS.md), [AGENTS](AGENTS.md) |
+| Служебные результаты | [Исторический итог и аудит спецификации](REPORT.md), [Наблюдения](research/OBSERVATIONS.md), [Проверка лицензий](research/LICENSES.md), [Источники исследования](research/PROVIDERS.md) |
 
 Требования со статусом REQUIRED обязательны. Формулы, схемы и численные параметры со статусом PROPOSED — исходное решение для реализации и измерения. Нерешённые вопросы имеют владельца по этапу дорожной карты. Служебные наблюдения не переопределяют спецификацию.
 

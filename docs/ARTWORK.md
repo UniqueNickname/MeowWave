@@ -10,10 +10,10 @@
 
 ADR-26: физический хост выбирается конфигурацией. Все примеры ПК/телефон выше описывают раздельное размещение, но не требуют его.
 
-## Первый серверный срез (проверяется)
+## Текущая реализация
 
-GET /v1/catalog/releases/{release_id}/artwork: CAA release → release-group по типизированным MBID, 256px WebP, MIME decode, ограничение размеров и разрешённых HTTPS redirects, SHA-256, ETag, negative TTL. Файлы в MEOWWAVE_ARTWORK_DIR или рядом с ключом сервера (*.artwork), SQLite refs, квота 512 МиБ. При отсутствии обложки 204. Не сохраняет full-size на телефоне. Клиентский cache/placeholder и перенос оригиналов в Storage ещё не реализованы. Квота пока hard cap; GC и восстановление orphan cache — следующие срезы. Реальная сеть не проверена.
+GET /v1/catalog/releases/{release_id}/artwork: CAA release → release-group по типизированным MBID, 256px WebP, MIME decode, ограничение размеров и разрешённых HTTPS redirects, SHA-256, ETag, negative TTL. Файлы в MEOWWAVE_ARTWORK_DIR или рядом с ключом сервера (*.artwork), SQLite refs, квота 512 МиБ. При отсутствии обложки 204. Не сохраняет full-size на телефоне. Оригиналы обслуживаются отдельным Storage при наличии готового объекта. Проверка реальной сети входит в AC-23.
 
-Windows/Android Tauri: новый 0022 local_artwork_cache с ограничением 256 объектов × 256 КиБ, scoped profile, ETag и offline fallback до 30 дней; каталог запрашивает только фиксированные release/recording routes, изображения WebP передаются как data URL, CSP разрешает data только для img. Не передаём токены в WebView. Recording artwork выбирает подтверждённый релиз, не review-кандидат. Placeholder при отказе. Реальный M51 и внешний CAA ещё не тестировались; оригиналы ждут Storage.
+Windows Tauri: кеш миниатюр профиля с ETag и офлайн-доступом; каталог запрашивает только фиксированные release/recording routes, изображения WebP передаются как data URL, CSP разрешает data только для img. Не передаём токены в WebView. Recording artwork выбирает подтверждённый релиз, не review-кандидат. Placeholder при отказе. Сценарий M51 и живой CAA остаются на приёмке.
 
 Storage: отдельный artwork job по MusicBrainz release/release-group MBID при наличии разрешения на общее хранение оригинала, декодирование JPEG/PNG/WebP с лимитами, digest, completion и scoped artwork ticket. Полный файл запрашивается на странице релиза, при отказе — существующий cache/thumbnail. Для списков сохраняются компактные миниатюры. Живой CAA и реальные права на оригиналы не подтверждены; внешний произвольный descriptor не даёт права скачивания.

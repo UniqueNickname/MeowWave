@@ -1,6 +1,6 @@
 # Общее хранилище MeowWave (ADR-23/24)
 
-Статус: REQUIRED для архитектуры и сценариев владельца; конкретные схемы/протоколы ниже PROPOSED до реализации. Telegram исключён. Не путать центральный сервер и отдельный Storage.
+Архитектура и сценарии владельца определены в ADR-23/24/26. Реализованные маршруты описаны в [OpenAPI](openapi.yaml), текущие режимы пополнения — в разделе [автоматической сверки](#автоматическая-сверка-библиотеки), запуск — в [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Распределение ответственности
 
@@ -16,13 +16,13 @@ B ищет ту же запись: сначала точный канон кат
 
 ## Управление пополнением (REQUIRED)
 
-Главный аккаунт переключает persistent auto_fill_enabled на телефоне в admin UI. Значение действует и при offline узле. Выключено — не брать новые автоматические задачи, очередь накапливается, существующие файлы раздаются. Включено — при online worker обрабатывает очередь с лимитами. Ручное действие «Скачать всё недостающее» создаёт batch с явным scope, может запланироваться при offline, не меняет auto_fill_enabled. PROPOSED: false при первом запуске; выключение останавливает активную автоматическую работу на безопасной точке; повторный ручной batch дедуплицируется; ручная отмена отдельна от auto_fill. Отсутствие свежей политики/аренды — не начинать новую загрузку. Смена настройки versioned/CAS, role+owner проверка сервером, аудит.
+Главный аккаунт управляет постоянной политикой `auto_fill_enabled`, в том числе при недоступном узле. Выключение ставит пополнение на паузу, существующие файлы остаются доступны. Текущая панель использует автоматическую сверку и отдельный повтор ошибки. Ручной batch из исходного сценария ADR-24 и AC-25 сохранён как API совместимости, его кнопка удалена из панели. Смена настройки использует CAS, проверку роли владельца и аудит.
 
 PROPOSED очередь: успешное получение/прослушивание, лайк, пользовательский download, добавление в личный плейлист, сохранённый альбом (известные треки) создают один intent на канон. Простой поиск, рекомендации, просмотр альбома и импорт каталога не ставят все результаты на загрузку. Если у track ещё нет проверенного источника — resolve job, не ложное ready. Снятие лайка не удаляет общий объект. Политика триггеров и максимальный размер диска конфигурируемы; автоматическое улучшение качества не включать без решения.
 
-## Модель данных (PROPOSED)
+## Модель данных
 
-Существующие recordings, recording_sources, releases, release_tracks остаются каноном. Новые поля/таблицы — проект, не текущий SQL:
+Существующие recordings, recording_sources, releases, release_tracks остаются каноном. Ниже приведена логическая модель. Фактическая схема находится в [миграциях Server](../apps/server/migrations).
 
 | Сущность | Поля и ограничения |
 |---|---|
@@ -35,7 +35,7 @@ PROPOSED очередь: успешное получение/прослушив�
 
 Отделить состояние файла ready/missing/corrupt от состояния узла online/stale/revoked. Истёкший heartbeat не стирает inventory. Merge канона сохраняет asset/source links и объединяет pending intents без потери истории. Восстановление центрального backup не доверяет старой ready-карточке до сверки node generation/inventory.
 
-## Протокол (PROPOSED, API ещё не существует)
+## Протокол
 
 Регистрация узла через одноразовое административное pairing; отдельная от пользовательской сессии отзывная credential, least privilege: heartbeat, claim/renew/complete собственных jobs, scoped inventory. Сервер фиксирует trusted endpoint, проверяет identity узла и не принимает arbitrary URLs от обычных клиентов. Heartbeat сообщает instance generation, состояние worker, ёмкость и адрес; stale threshold и reconnect конфигурируемы. Job claim транзакционный, lease+fence; старый worker не завершает задачу после переаренды. Backoff с jitter/Retry-After, bounded attempts, явные retry/failed. Состояние persisted; после reboot недокачанные файлы reconciled, не ready.
 
@@ -62,33 +62,7 @@ AC-22…26; задачи [CATALOG_STORAGE_PLAN.md](CATALOG_STORAGE_PLAN.md). Р�
 ## Переносимость (ADR-26, приоритет над предыдущими примерами)
 Server и Storage могут работать на одном телефоне/ПК или раздельно. Упоминания «телефон выдаёт, ПК раздаёт» — вариант размещения, не ограничение. При совместном размещении аудио в корне Storage, не в БД/API Server. При переезде остановить исходный writer, перенести и проверить snapshot, server_id/node_id, ключи авторизации, deletion journal, политику/очередь, миниатюры, storage.sqlite и объекты с digest; конфигурируемые пути/endpoint, reconcile, rollback. Не запускать две копии с одинаковым ID. Смена адреса клиента сохраняет профиль по ADR-22. M51: 6 ГБ RAM, 128 ГБ, 105,2 ГБ свободно после сброса по измерению владельца. PROPOSED: лимит 80 ГБ и резерв места. Проверить ARM64 Termux и Windows на реальных хостах, не считать Linux ARM64 бинарник доказательством Android-совместимости. Storage не выполняет inference даже на ПК.
 
-### Блок 3: начальный срез STORAGE-02 (частично)
-
-Миграция `0051_shared_storage.sql`: отдельные таблицы политики, pairing, узлов, assets, физических объектов, связей, batches и очереди. Auto-fill выключен по умолчанию, heartbeat не меняет физический inventory, активные jobs дедуплицируются. Тест `shared_storage.rs` проверяет upgrade с версии 50, ограничения и повторное открытие. API, авторизация, worker, reconciliation и UI ещё не реализованы; CI не подтверждён. AC-25/26 открыты.
-
-STORAGE-04 (частично): `0052_storage_intents.sql` сохраняет общие намерения пополнения транзакционно при лайке, доступной локальной копии, плейлисте, сохранении альбома и положительном playback; backfill существующей коллекции. Наличие provider descriptor само по себе не создаёт job и не разрешает раздачу. Resolve и artwork jobs ещё не исполняются; lease/claim, источники, manual batch и worker остаются открыты. `storage_intents.rs` проверяет дедупликацию, сохранение после reopen, upgrade и отсутствие job от простой публикации. CI не проверен.
-
-STORAGE-03 (частично): `apps/storage` — отдельный workspace binary и локальный реестр, стабильный node_id, эксклюзивная блокировка корня, лимит/резерв диска, проверка SHA-256 и атомарное сохранение `.blob`, сверка после restart, отказ от symlink/reparse и перезаписи corrupt объекта. `check`/`stage` — локальные диагностические команды; `verified_bytes` не означает проверку формата, версии или прав и не публикуется в центральный реестр. Heartbeat, pairing, MIME/codec validation, cleanup orphan .part, перенос и HTTP остаются открыты. Rust CI и реальные хосты не проверены.
-
-STORAGE-02/05 (частично): `GET/PUT /v1/admin/storage/policy` — чтение и CAS-изменение auto-fill, disk budget и concurrency только исходным bootstrap-admin с активной ролью admin; нет зависимости от online Storage. Используются текущие Idempotency-Key receipts и audit; повтор не меняет revision. При утрате owner доступ закрыт до отдельного решения о передаче владения. OpenAPI и типы обновлены; тесты добавлены, но не запущены в этом окружении. Pairing/heartbeat, admin UI и worker не закрыты.
-
-STORAGE-02 (протокол, частично): owner выдаёт одноразовый pairing на 5 минут для конкретного node_id и доверенного endpoint (HTTPS или loopback HTTP); отдельная credential хранится в виде hash, повторный pairing меняет generation и credential. Heartbeat обновляет disk summary и возвращает политику; stale через 60 секунд, отзыв не удаляет inventory. Endpoint может измениться только через повторное pairing владельцем. OpenAPI/types и тесты добавлены. Клиент Storage ещё не вызывает эти API; restart generation, scoped read tickets, claim/fence и реальная сеть не подтверждены.
-
-STORAGE-03 (продолжение): CI 48333365758 для 2853af6 прошёл. Нативные `pair` и `run` в `apps/storage`: pairing через скрытый ввод, credential в отдельном локальном файле `node-credential.json` (корень должен принадлежать выделенному пользователю; на Windows ACL наследуются), HTTPS/loopback HTTP, запрет redirects, ограничение тела/timeout, heartbeat 15 секунд и reconnect с backoff до 30 секунд. При 401/403 необходим повторный pairing. `run` пока только heartbeat, не HTTP-раздача и не worker; реальные Windows/Termux и новый CI ещё открыты.
-
-STORAGE-04 (серверная аренда, частично): `0054_storage_job_leases.sql`, `storage_queue.rs` — transactional claim по kind и актуальной policy revision, heartbeat/disk/concurrency gates, lease 60 секунд, generation/fence, восстановление просроченных/отозванных leases с backoff+jitter, максимум 6 попыток. `renew` прекращается при отключении auto-fill (исключение — действующий manual batch). `fail` сохраняет receipt, повтор ACK не меняет состояние; старый fence не может изменить текущий job. OpenAPI/types и integration fixture добавлены. Success completion и получение/валидация файлов, manual batch/UI ещё не подключены. Новый CI не подтверждён.
-
-STORAGE-04/05 (manual batch и мониторинг, частично): `0055_storage_batch_receipts.sql`, `storage_queue_admin.rs` — owner API `GET /v1/admin/storage/queue` (counts, последние 100 приоритетных задач и 50 batches), `POST /v1/admin/storage/batches` с scope `all_intents`, отдельные cancel/retry, idempotency и audit. Batch не включает auto-fill, сохраняется offline, дедуплицирует активные задачи и не перезагружает ready при offline node; отмена отзывает running lease, оставляет автоматические намерения. Тесты/контракты добавлены; UI и полноценная загрузка ещё открыты, CI не подтверждён.
-
-STORAGE-05 (клиентский admin-срез): `features/manage-storage` в AccountPage, нативные Tauri commands с действующей сессией, запрет доступа владельца проверяется на сервере; 403 скрывает панель без выдачи node credential. Политика, лимиты, узлы и диск, выдача одноразового pairing, отзыв, counts, batch/cancel/retry и явное обновление. RU/EN, UI-kit, семантические токены. Успешный worker ещё не подключён, поэтому ручная кнопка планирует, а не обещает скачанные файлы; инвентарь объектов и реальная UI-приёмка остаются открыты. Новый CI не подтверждён.
-
-STORAGE-06 (начальный срез): CI 48338767576 для 862fe14 зелёный. Server выдаёт подписанный Ed25519 ticket на 60 секунд только для verified/ready, свежего узла и актуальной generation, точного digest/size, поддерживаемого codec/container. В ticket scope, issuer (ключ Server), node, asset, account/device/session; отдельный node API проверяет подпись и текущий отзыв/состояние. Pairing передаёт публичный ключ для pinning. Нет аудиобайтов в Server. Пока не подключены HTTP-раздача Storage, клиентский fallback и публикация ready из worker; новый CI не подтверждён.
-
-STORAGE-06 (direct HTTP): отдельная команда `serve` слушает loopback; локально проверяет подпись Ed25519, scope/issuer/audience/expiry, затем live authorization Server перед каждым GET/HEAD. Только известный digest и локальный verified_bytes с повторной SHA-256 проверкой; размер до 40 MiB, поток 64 KiB, до 4 одновременных read, Range/If-Range/ETag/206/416. При отказе Server fail-closed; HTTPS завершается доверенным туннелем. Старые pairing без read_public_key требуют повторного pairing. Фактическая публикация, client fallback и новый CI ещё открыты.
-
-STORAGE-06 (Windows client): нативный fetch scoped ticket, прямой HTTPS/loopback GET с коротким connect timeout, без redirect/proxy; сверка Content-Length/MIME/ETag/SHA-256, временный файл, WinRT duration check и profile scope. Playback пробует Storage после managed local, затем существующий external source; download также пробует Storage, но managed persistence пока только M4A/AAC (другие форматы не переименовываются). При неудаче временный файл удаляется, без склеивания байтов. Server integration fixture проверяет unauthorized, digest scope, tamper, stale node, logout; локальный range test и URL validation добавлены. Worker публикации, fallback между всеми провайдерами, Android и живой сквозной тест остаются открыты; CI нового среза не подтверждён.
-
-### Блок 3: worker, публикация, сверка и эксплуатация (текущий статус)
+## Реализованные сценарии и оставшаяся приёмка
 
 - STORAGE-02: pairing, node credentials/generation, owner-only политика, миграции 0051–0056, claim/renew/fail/describe/complete/inventory, scoped audio/artwork tickets; OpenAPI и generated types.
 - STORAGE-03/04: отдельный Storage, защищённый root и стабильный node ID, автоматический worker (одна задача за цикл) по устойчивым дескрипторам центрального каталога через общие нативные адаптеры. Проверка SHA-256, формата, длительности (ffprobe), декодирование изображений, disk budget/reserve, атомарная запись; completion receipt с fence, повтор ACK, manual batch, retry. Неизвестные права не означают разрешение на общее хранение.
@@ -97,7 +71,7 @@ STORAGE-06 (Windows client): нативный fetch scoped ticket, прямой 
 - STORAGE-07: сверка известных digest по страницам, CAS по observed_at, восстановление lost/missing/corrupt, карантин вместо перезаписи повреждённого объекта; отдельная политика retention, SHA-256 не служит доказательством идентичности разных записей.
 - STORAGE-08: scripts/storage/install-windows.ps1 (Task Scheduler, при входе пользователя) и install-termux.sh (Termux:Boot), конфиг путей и узлов, инструкции [DEPLOYMENT.md](DEPLOYMENT.md).
 
-**Не закрыто:** автоматический поиск и подтверждение идентичности ранее неизвестного источника; более широкий поиск по версии после исчерпания известных источников; сквозные проверки реального телефона, ПК, двух клиентов, переезда, внешней сети, reboot, производительности. Один последовательный worker не обещает параллельность выше 1. Реальные AC-24…26 не считаются пройденными по fixture. Полный CI текущей версии ещё не подтверждён; Graphify AST rebuild требуется в рабочем checkout.
+**Открыто:** подбор нового источника самим узлом после исчерпания известных совместимых дескрипторов и сквозные проверки на телефоне, ПК и двух клиентах. Один worker обрабатывает задачи последовательно. Работы по AC-24…26/29 отражены в [дорожной карте](ROADMAP.md#ближайшие-шаги).
 
 STORAGE-07: owner-only удаление физической копии добавлено (0057_storage_deletions). UI показывает до 50 крупнейших готовых/повреждённых объектов, количество связей и подтверждение полным SHA-256. Сервер сверяет размер и число ссылок, запрещает действие при активной задаче на узле или связанной записи/релизе, пишет audit и idempotency receipt, сразу блокирует чтение и publication на узле до завершения удаления. Узел получает намерение по credential, ждёт освобождения всех read slots, удаляет только зарегистрированный регулярный файл внутри управляемого корня, ACK повторяемый; stale inventory не восстанавливает ready. После ACK физические связи удаляются, audio/artwork assets, запись, коллекции и история остаются; ручной batch может снова получить допустимую копию. При недоступном узле операция остаётся pending, при утрате локального реестра неизвестный файл не удаляется. Тесты: ссылка/lease conflict, revoke read, ACK replay, metadata preservation, отказ от незарегистрированного пути. CI базового коммита 7b01162 (48368602345) прошёл; новый CI не подтверждён.
 
