@@ -30,6 +30,10 @@ export function clearStorageHistory(): Promise<components['schemas']['StorageQue
   return invoke('storage_admin_clear_history')
 }
 
+export function cancelStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
+  return invoke('storage_admin_cancel_job', { jobId })
+}
+
 export function retryStorageJob(jobId: string): Promise<components['schemas']['StorageQueueChanged']> {
   return invoke('storage_admin_retry', { jobId })
 }

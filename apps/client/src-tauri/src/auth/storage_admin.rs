@@ -107,6 +107,19 @@ pub(crate) async fn storage_admin_cancel(
 }
 
 #[tauri::command]
+pub(crate) async fn storage_admin_cancel_job(
+    state: State<'_, AuthClient>,
+    job_id: String,
+) -> Result<Value, AuthError> {
+    post(
+        &state,
+        "v1/admin/storage/jobs/cancel",
+        json!({"job_id": job_id}),
+    )
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn storage_admin_clear_history(
     state: State<'_, AuthClient>,
 ) -> Result<Value, AuthError> {

@@ -2952,6 +2952,40 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/jobs/cancel":
+    "post":
+      "operationId": "cancelStorageJob"
+      "summary": "Убрать задачу Storage из очереди"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageRetryInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageQueueChanged"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/admin/storage/queue/clear":
     "post":
       "operationId": "clearStorageHistory"
@@ -4877,7 +4911,7 @@
     "StorageRetryInput": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"}},"required":["job_id"]}
     "StorageQueueChanged": {"type":"object","additionalProperties":false,"properties":{"changed":{"type":"boolean"}},"required":["changed"]}
     "StorageDeleteInput": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"references":{"type":"integer"}},"required":["node_id","object_key","size_bytes","references"]}
-    "StorageDeleteCandidate": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"references":{"type":"integer"},"status":{"type":"string"},"title":{"type":["string","null"]},"media_kind":{"type":"string"}},"required":["node_id","object_key","size_bytes","references","status"]}
+    "StorageDeleteCandidate": {"type":"object","additionalProperties":false,"properties":{"node_id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"references":{"type":"integer"},"status":{"type":"string"}},"required":["node_id","object_key","size_bytes","references","status"]}
     "StorageDeletionPoll": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"completed_id":{"type":["string","null"],"format":"uuid"}},"required":["generation","completed_id"]}
     "StorageDeletion": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"audio":{"type":"boolean"},"artwork":{"type":"boolean"}},"required":["id","object_key","size_bytes","audio","artwork"]}
     "StorageDeletionResult": {"type":"object","additionalProperties":false,"properties":{"removal":{"anyOf":[{"$ref":"#/components/schemas/StorageDeletion"},{"type":"null"}]}},"required":["removal"]}
