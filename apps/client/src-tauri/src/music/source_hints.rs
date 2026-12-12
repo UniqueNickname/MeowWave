@@ -11,27 +11,41 @@ const MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SearchAlias {
+    title: String,
+    artist: String,
+    album: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct CandidateKey {
     id: String,
     artist: String,
     title: String,
     duration_ms: u64,
     album: Option<String>,
+    #[serde(default)]
+    search_aliases: Vec<SearchAlias>,
 }
 
 impl CandidateKey {
     fn matches(&self, track: &ExternalTrack) -> bool {
         use meowwave_native_music::matching::{matches_release_track, matches_track};
 
-        self.album
-            .as_deref()
-            .filter(|album| valid_text(album, 300))
-            .map_or_else(
-                || matches_track(&self.artist, &self.title, self.duration_ms, track),
-                |album| {
-                    matches_release_track(&self.artist, &self.title, album, self.duration_ms, track)
-                },
+        let matches = |artist: &str, title: &str, album: Option<&str>| {
+            album.filter(|album| valid_text(album, 300)).map_or_else(
+                || matches_track(artist, title, self.duration_ms, track),
+                |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
+        };
+        matches(&self.artist, &self.title, self.album.as_deref())
+            || self.search_aliases.iter().any(|alias| {
+                let album = alias.album.as_deref().or(self.album.as_deref());
+                matches(&alias.artist, &alias.title, album)
+                    || matches(&self.artist, &alias.title, album)
+                    || matches(&alias.artist, &alias.title, self.album.as_deref())
+            })
     }
 
     fn key(&self) -> Result<String, MusicError> {
@@ -41,6 +55,12 @@ impl CandidateKey {
             || !valid_text(&self.artist, 128)
             || !valid_text(&self.title, 300)
             || !(1000..=1200000).contains(&self.duration_ms)
+            || self.search_aliases.len() > 6
+            || self.search_aliases.iter().any(|alias| {
+                !valid_text(&alias.artist, 128)
+                    || !valid_text(&alias.title, 300)
+                    || alias.album.as_deref().is_some_and(|album| !valid_text(album, 300))
+            })
         {
             return Err(MusicError::InvalidQuery);
         }

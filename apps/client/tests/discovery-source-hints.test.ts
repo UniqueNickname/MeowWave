@@ -44,6 +44,32 @@ describe('profile source hints', () => {
     })
   })
 
+  it('automatically retries a localized ATLUS soundtrack title without changing display metadata', async () => {
+    const selected: DiscoveryTrack = { ...track, title: 'Normal -jingle-', artist: { ...track.artist, name: 'ATLUS Sound Team' }, duration_ms: 49000 }
+    const aliases = [{ title: '通常 -jingle-', artist: 'ATLUS Sound Team' }]
+    const upload: ExternalTrack = { provider: 'youtube', external_id: 'abcdefghijk', title: '通常 -jingle-', channel: 'ATLUS Sound Team', duration_ms: 49000 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { tracks: [{ ...selected, search_aliases: aliases }] }
+      if (command === 'search_music') {
+        return (args as { query: string; provider: string }).query === 'ATLUS Sound Team 通常 -jingle-'
+          && (args as { provider: string }).provider === 'youtube' ? [upload] : []
+      }
+      if (command === 'match_discovery_candidates') {
+        const { candidate, tracks } = args as { candidate: { search_aliases?: typeof aliases }; tracks: ExternalTrack[] }
+        return candidate.search_aliases?.some(alias => alias.title === upload.title) ? tracks : []
+      }
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(upload)
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'recording_aliases', id: selected.id, offset: 0 } })
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', {
+      candidate: { id: selected.id, title: selected.title, artist: selected.artist.name, duration_ms: selected.duration_ms, search_aliases: aliases },
+      track: upload,
+    })
+  })
+
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)

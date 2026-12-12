@@ -1,6 +1,6 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
-import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
+import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { reportMusicResolution } from '../../../shared/platform/music'
 import { queueSearch } from './searchQueue'
 
@@ -16,7 +16,7 @@ export async function resolveDiscoveryTrack(
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
-  async function tryCandidate(candidate: ExternalTrack) {
+  async function tryCandidate(candidate: ExternalTrack, evidence = track) {
     if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
     if (seen.has(key)) return false
@@ -25,7 +25,7 @@ export async function resolveDiscoveryTrack(
       console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
       return false
     })) return false
-    if (isCurrent()) await rememberDiscoverySource(track, candidate).catch(() => {})
+    if (isCurrent()) await rememberDiscoverySource(evidence, candidate).catch(() => {})
     return isCurrent()
   }
 
@@ -35,7 +35,7 @@ export async function resolveDiscoveryTrack(
   })
   // Native hint reads validate identity using the same Rust matcher.
   if (hint && await tryCandidate(hint)) return true
-  async function search(provider: MusicSearchProvider, query: string) {
+  async function search(provider: MusicSearchProvider, query: string, evidence = track) {
     if (!isCurrent()) return false
     const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
       console.warn('[music] provider search failed', provider, error)
@@ -43,13 +43,13 @@ export async function resolveDiscoveryTrack(
     })
     if (!isCurrent()) return false
     if (!candidates) return false
-    const matches = await matchDiscoveryCandidates(track, candidates).catch((error: unknown) => {
+    const matches = await matchDiscoveryCandidates(evidence, candidates).catch((error: unknown) => {
       console.warn('[music] native candidate matching failed', error)
       return []
     })
     for (const candidate of matches) {
       if (!isCurrent()) return false
-      if (await tryCandidate(candidate)) {
+      if (await tryCandidate(candidate, evidence)) {
         await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
         return true
       }
@@ -62,7 +62,43 @@ export async function resolveDiscoveryTrack(
     if (!isCurrent()) return false
     if (await search(provider, query)) return true
   }
-  if (!track.album?.title || !isCurrent()) return false
-  const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
-  return releaseQuery !== query && await search('youtube', releaseQuery)
+  if (track.album?.title && isCurrent()) {
+    const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
+    if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
+  }
+  if (!isCurrent()) return false
+  const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch((error: unknown) => {
+    console.warn('[music] alternate metadata unavailable', error)
+    return undefined
+  })
+  if (!isCurrent()) return false
+  const exact = result?.tracks?.find(item => item.id === track.id)
+  if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) return false
+  const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
+  const alternateHint = await readDiscoverySource(evidence).catch(() => null)
+  if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
+
+  // Keep the display title, source identity and duration unchanged. Try the
+  // verified alternate titles first on international music/video providers.
+  const queries = new Set<string>([query])
+  for (const alias of evidence.search_aliases) {
+    for (const name of [alias.artist, track.artist.name]) {
+      const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
+      if (queries.has(alternate)) continue
+      queries.add(alternate)
+      for (const provider of ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm'] as const) {
+        if (!isCurrent()) return false
+        if (await search(provider, alternate, evidence)) return true
+      }
+    }
+    const album = alias.album ?? track.album?.title
+    if (album) {
+      const alternate = Array.from(`${alias.title} ${album}`).slice(0, 200).join('')
+      if (!queries.has(alternate)) {
+        queries.add(alternate)
+        if (await search('youtube', alternate, evidence)) return true
+      }
+    }
+  }
+  return false
 }
