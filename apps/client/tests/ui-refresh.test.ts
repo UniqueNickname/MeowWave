@@ -160,6 +160,8 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     const album = '#media-library [title="Moon Album"]'
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
     expect(mount.querySelector('#library-albums')).not.toBeNull()
@@ -192,6 +194,8 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     const card = '#media-library [title="Meadow Lines"]'
     await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
     const search = mount.querySelector('#library-search')!

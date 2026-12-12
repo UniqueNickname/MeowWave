@@ -9,7 +9,7 @@ const collection: RecommendationCollection = {
 }
 
 function track(id: string, artist: string): CatalogTrack {
-  return { id, title: id, version_kind: 'unknown', added_at: '2026-12-12T00:00:00Z', artists: [{ id: artist, name: artist, alias_names: [] }] }
+  return { id, title: id, version_kind: 'unknown', artists: [{ id: artist, name: artist }] }
 }
 
 describe('daily mix summary', () => {

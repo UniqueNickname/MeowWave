@@ -12,6 +12,10 @@ describe('catalog and playback', () => {
     const toggle = '#toggle-media-library'
     expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
     expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
+    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
+    expect(mount.querySelector('[data-library-layout]')?.getAttribute('data-library-layout')).toBe('compact')
+    mount.querySelector<HTMLButtonElement>(toggle)!.click()
+    await nextTick()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
     expect(mount.querySelector(`${library} section`)).toBeNull()
     expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
