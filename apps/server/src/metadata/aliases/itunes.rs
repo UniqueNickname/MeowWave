@@ -70,9 +70,10 @@ fn localized_row<'a>(
             && row.get("collectionId").and_then(Value::as_u64) == Some(album_id)
             && same_recording_length(row, evidence)
             && ["discNumber", "trackNumber"].into_iter().all(|field| {
-                original.get(field).and_then(Value::as_u64).is_some_and(|number| {
-                    row.get(field).and_then(Value::as_u64) == Some(number)
-                })
+                original
+                    .get(field)
+                    .and_then(Value::as_u64)
+                    .is_some_and(|number| row.get(field).and_then(Value::as_u64) == Some(number))
             })
     });
     let row = matching.next()?;
@@ -150,7 +151,10 @@ pub(super) async fn search_localized(
     )
     .await?;
     let Some(original) = original_row(&data, evidence) else {
-        eprintln!("iTunes alias: no unique English track for {}", evidence.track.id);
+        eprintln!(
+            "iTunes alias: no unique English track for {}",
+            evidence.track.id
+        );
         return Ok(Vec::new());
     };
     let Some(id) = original.get("trackId").and_then(Value::as_u64) else {

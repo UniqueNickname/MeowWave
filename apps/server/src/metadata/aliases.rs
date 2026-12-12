@@ -304,7 +304,10 @@ pub(crate) async fn resolve(
             }
         }
     }
-    if !aliases.iter().any(|alias| alias.title != evidence.track.title) {
+    if !aliases
+        .iter()
+        .any(|alias| alias.title != evidence.track.title)
+    {
         match itunes::search_localized(deezer, &evidence).await {
             Ok(values) => {
                 // Prefer a verified localized title to artist-only aliases.
