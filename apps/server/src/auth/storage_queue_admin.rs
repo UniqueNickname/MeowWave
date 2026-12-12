@@ -27,6 +27,7 @@ pub(super) fn router() -> Router<Arc<AuthState>> {
         .route("/v1/admin/storage/batches", post(create_batch))
         .route("/v1/admin/storage/batches/cancel", post(cancel_batch))
         .route("/v1/admin/storage/jobs/retry", post(retry_job))
+        .route("/v1/admin/storage/jobs/cancel", post(cancel_job))
         .route("/v1/admin/storage/queue/clear", post(clear_history))
 }
 
@@ -70,8 +71,6 @@ struct DeleteCandidate {
     size_bytes: i64,
     references: i64,
     status: String,
-    title: Option<String>,
-    media_kind: String,
 }
 
 async fn queue(
@@ -132,38 +131,6 @@ async fn queue(
     .await?;
     let deletion_candidates: Vec<DeleteCandidate> = sqlx::query_as(
         "SELECT o.node_id, o.object_key, o.size_bytes, o.status,
-                coalesce(
-                    (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM recording_credits c
-                     JOIN artists ar ON ar.id = c.artist_id
-                     WHERE c.recording_id = r.id ORDER BY c.position LIMIT 1), '')
-                     || r.title, 1, 200) FROM storage_audio_objects x
-                     JOIN audio_assets a ON a.id = x.asset_id
-                     JOIN recordings r ON r.id = a.recording_id
-                     WHERE x.node_id = o.node_id AND x.object_key = o.object_key
-                     ORDER BY x.asset_id LIMIT 1),
-                    (SELECT substr(coalesce(r.title, p.title, ar.name), 1, 200)
-                     FROM storage_artwork_objects x
-                     JOIN artwork_assets a ON a.id = x.asset_id
-                     LEFT JOIN releases r ON r.id = a.release_id
-                     LEFT JOIN recordings p ON p.id = a.recording_id
-                     LEFT JOIN artists ar ON ar.id = a.artist_id
-                     WHERE x.node_id = o.node_id AND x.object_key = o.object_key
-                     ORDER BY x.asset_id LIMIT 1)
-                ) AS title,
-                CASE
-                    WHEN EXISTS (SELECT 1 FROM storage_audio_objects x
-                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
-                    AND EXISTS (SELECT 1 FROM storage_artwork_objects x
-                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
-                    THEN 'mixed'
-                    WHEN EXISTS (SELECT 1 FROM storage_audio_objects x
-                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
-                    THEN 'audio'
-                    WHEN EXISTS (SELECT 1 FROM storage_artwork_objects x
-                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
-                    THEN 'artwork'
-                    ELSE 'unknown'
-                END AS media_kind,
                 (SELECT count(*) FROM storage_audio_objects a
                     WHERE a.node_id = o.node_id AND a.object_key = o.object_key)
                 + (SELECT count(*) FROM storage_artwork_objects a
@@ -269,6 +236,32 @@ async fn retry_job(
     .await
 }
 
+async fn cancel_job(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<RetryInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    if !(1..=64).contains(&input.job_id.len())
+        || !input
+            .job_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Err(AuthFailure::Validation);
+    }
+    mutate(
+        &state,
+        &headers,
+        "storage_job_cancel",
+        &input.job_id,
+        json!({"job_id": input.job_id}),
+    )
+    .await
+}
+
 async fn clear_history(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<AuthState>>,
@@ -319,6 +312,7 @@ async fn mutate(
         "storage_batch_create" => enqueue_batch(&mut tx, now).await?,
         "storage_batch_cancel" => cancel(&mut tx, target, now).await?,
         "storage_job_retry" => retry(&mut tx, target).await?,
+        "storage_job_cancel" => cancel_job_target(&mut tx, target).await?,
         "storage_history_clear" => hide_history(&mut tx).await?,
         _ => return Err(AuthFailure::Validation),
     };
@@ -421,11 +415,32 @@ async fn cancel(
     Ok(json!({"changed": true}))
 }
 
+async fn cancel_job_target(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
+    let changed = sqlx::query(
+        "UPDATE storage_jobs AS j SET status = 'cancelled', error_code = 'OWNER_CANCELLED',
+             node_id = NULL, lease_until = NULL, lease_generation = NULL, next_attempt_at = 0
+         WHERE j.status IN ('queued', 'running', 'retry', 'failed')
+           AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?1
+             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id)
+           AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?1
+             AND k.status IN ('queued', 'running', 'retry', 'failed', 'cancelled'))",
+    )
+    .bind(job)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Err(AuthFailure::SyncConflict);
+    }
+    Ok(json!({"changed": true}))
+}
+
 async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
     let changed = sqlx::query(
         "UPDATE storage_jobs AS j SET status = 'queued', attempt = 0,
              error_code = NULL, next_attempt_at = 0, history_hidden = 0
-         WHERE j.id = ? AND j.status = 'failed' AND NOT EXISTS (
+         WHERE j.id = ? AND (j.status = 'failed'
+             OR (j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')) AND NOT EXISTS (
              SELECT 1 FROM storage_jobs k WHERE k.id <> j.id
              AND k.kind = j.kind AND k.quality_profile = j.quality_profile
              AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id
@@ -439,6 +454,15 @@ async fn retry(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, Aut
     if changed == 0 {
         return Err(AuthFailure::SyncConflict);
     }
+    sqlx::query(
+        "UPDATE storage_jobs AS j SET error_code = NULL
+         WHERE j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED'
+           AND EXISTS (SELECT 1 FROM storage_jobs k WHERE k.id = ?
+             AND k.recording_id IS j.recording_id AND k.release_id IS j.release_id)",
+    )
+    .bind(job)
+    .execute(&mut **tx)
+    .await?;
     Ok(json!({"changed": true}))
 }
 
