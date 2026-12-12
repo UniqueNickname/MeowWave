@@ -8,7 +8,9 @@ async fn provider_radio_imports_artists_absent_from_related_list() {
         .unwrap();
     let app = provider_routes().route(
         "/artist/101/radio",
-        get(|| async { Json(json!({"data": [track(31, "Outside library", 303, "Radio artist")]})) }),
+        get(|| async {
+            Json(json!({"data": [track(31, "Outside library", 303, "Radio artist")]}))
+        }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let discovery = Deezer::for_local_test(listener.local_addr().unwrap());

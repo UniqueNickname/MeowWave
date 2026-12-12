@@ -80,9 +80,14 @@ impl Deezer {
     }
 
     async fn radio_tracks(&self, id: &str) -> Result<Vec<DiscoveryTrack>, MetadataError> {
-        let data = self.get(&format!("/artist/{id}/radio"), None, 0, 50).await?;
+        let data = self
+            .get(&format!("/artist/{id}/radio"), None, 0, 50)
+            .await?;
         Ok(unique(
-            rows(&data)?.iter().take(50).filter_map(|row| track(row, None)),
+            rows(&data)?
+                .iter()
+                .take(50)
+                .filter_map(|row| track(row, None)),
             |track| &track.id,
         ))
     }
