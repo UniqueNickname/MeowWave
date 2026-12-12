@@ -20,6 +20,7 @@ pub enum MusicProvider {
 pub enum MusicSearchProvider {
     Youtube,
     YoutubeMusic,
+    YoutubeMusicAlbum,
     Soundcloud,
     Hitmoz,
     HitmosFm,
@@ -67,7 +68,7 @@ impl MusicSearchProvider {
 
     pub fn source(self) -> MusicProvider {
         match self {
-            Self::Youtube | Self::YoutubeMusic => MusicProvider::Youtube,
+            Self::Youtube | Self::YoutubeMusic | Self::YoutubeMusicAlbum => MusicProvider::Youtube,
             Self::Soundcloud => MusicProvider::Soundcloud,
             Self::Hitmoz => MusicProvider::Hitmoz,
             Self::HitmosFm => MusicProvider::HitmosFm,

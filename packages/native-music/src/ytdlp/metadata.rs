@@ -63,6 +63,14 @@ pub(super) fn parse_results(
     provider: MusicProvider,
     bytes: &[u8],
 ) -> Result<Vec<ExternalTrack>, MusicError> {
+    parse_results_with_limit(provider, bytes, RESULT_LIMIT)
+}
+
+pub(super) fn parse_results_with_limit(
+    provider: MusicProvider,
+    bytes: &[u8],
+    limit: usize,
+) -> Result<Vec<ExternalTrack>, MusicError> {
     let response: SearchResponse = serde_json::from_slice(bytes).map_err(|error| {
         eprintln!(
             "meowwave: yt-dlp invalid search JSON: {:?}",
@@ -120,7 +128,7 @@ pub(super) fn parse_results(
                 duration_ms: Some((seconds * 1000.0).round() as u64),
             })
         })
-        .take(RESULT_LIMIT)
+        .take(limit)
         .collect())
 }
 

@@ -12,6 +12,7 @@ const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
 const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
 
+mod albums;
 mod metadata;
 use metadata::parse_results;
 
@@ -159,7 +160,9 @@ fn run(
 
 fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
     match provider {
-        MusicSearchProvider::Hitmoz | MusicSearchProvider::HitmosFm => {
+        MusicSearchProvider::Hitmoz
+        | MusicSearchProvider::HitmosFm
+        | MusicSearchProvider::YoutubeMusicAlbum => {
             Err(MusicError::ProviderUnavailable)
         }
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
@@ -179,6 +182,9 @@ pub(super) fn search(
     query: &str,
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
+    if provider == MusicSearchProvider::YoutubeMusicAlbum {
+        return albums::search(query, current);
+    }
     let target = search_target(provider, query)?;
     let mut command = command();
     command.args([

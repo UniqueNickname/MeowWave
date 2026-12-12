@@ -78,11 +78,16 @@ impl DiscoveryCache {
         query: String,
         tracks: Vec<ExternalTrack>,
     ) {
+        let ttl = if provider == MusicSearchProvider::YoutubeMusicAlbum && !tracks.is_empty() {
+            Duration::from_secs(600)
+        } else {
+            SEARCH_TTL
+        };
         self.searches.put(
             (scope, provider, query),
             tracks,
             Instant::now(),
-            SEARCH_TTL,
+            ttl,
             SEARCH_LIMIT,
         );
     }

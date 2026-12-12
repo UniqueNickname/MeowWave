@@ -3,7 +3,7 @@ import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
 export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmoz' | 'hitmos_fm'
-export type MusicSearchProvider = MusicProvider | 'youtube_music'
+export type MusicSearchProvider = MusicProvider | 'youtube_music' | 'youtube_music_album'
 export interface ExternalTrack {
   provider: MusicProvider
   external_id: string
