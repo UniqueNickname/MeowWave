@@ -3049,6 +3049,7 @@ export interface components {
             next_attempt_at: number;
             error_code: string | null;
             batch_id: string | null;
+            title?: string | null;
         };
         StorageBatch: {
             /** Format: uuid */
@@ -3115,6 +3116,8 @@ export interface components {
             size_bytes: number;
             references: number;
             status: string;
+            title?: string | null;
+            media_kind?: string;
         };
         StorageDeletionPoll: {
             generation: number;

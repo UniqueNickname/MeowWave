@@ -41,6 +41,7 @@ struct JobRow {
     next_attempt_at: i64,
     error_code: Option<String>,
     batch_id: Option<String>,
+    title: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -69,6 +70,8 @@ struct DeleteCandidate {
     size_bytes: i64,
     references: i64,
     status: String,
+    title: Option<String>,
+    media_kind: String,
 }
 
 async fn queue(
@@ -86,7 +89,13 @@ async fn queue(
     .await?;
     let items: Vec<JobRow> = sqlx::query_as(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
-                error_code, batch_id
+                error_code, batch_id,
+                coalesce(
+                    (SELECT substr(r.title, 1, 200) FROM recordings r
+                     WHERE r.id = storage_jobs.recording_id),
+                    (SELECT substr(r.title, 1, 200) FROM releases r
+                     WHERE r.id = storage_jobs.release_id)
+                ) AS title
          FROM storage_jobs WHERE history_hidden = 0
          ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'failed' THEN 1
                   WHEN 'retry' THEN 2 WHEN 'queued' THEN 3 ELSE 4 END,
@@ -120,6 +129,35 @@ async fn queue(
     .await?;
     let deletion_candidates: Vec<DeleteCandidate> = sqlx::query_as(
         "SELECT o.node_id, o.object_key, o.size_bytes, o.status,
+                coalesce(
+                    (SELECT substr(r.title, 1, 200) FROM storage_audio_objects x
+                     JOIN audio_assets a ON a.id = x.asset_id
+                     JOIN recordings r ON r.id = a.recording_id
+                     WHERE x.node_id = o.node_id AND x.object_key = o.object_key
+                     ORDER BY x.asset_id LIMIT 1),
+                    (SELECT substr(coalesce(r.title, p.title, ar.name), 1, 200)
+                     FROM storage_artwork_objects x
+                     JOIN artwork_assets a ON a.id = x.asset_id
+                     LEFT JOIN releases r ON r.id = a.release_id
+                     LEFT JOIN recordings p ON p.id = a.recording_id
+                     LEFT JOIN artists ar ON ar.id = a.artist_id
+                     WHERE x.node_id = o.node_id AND x.object_key = o.object_key
+                     ORDER BY x.asset_id LIMIT 1)
+                ) AS title,
+                CASE
+                    WHEN EXISTS (SELECT 1 FROM storage_audio_objects x
+                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
+                    AND EXISTS (SELECT 1 FROM storage_artwork_objects x
+                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
+                    THEN 'mixed'
+                    WHEN EXISTS (SELECT 1 FROM storage_audio_objects x
+                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
+                    THEN 'audio'
+                    WHEN EXISTS (SELECT 1 FROM storage_artwork_objects x
+                        WHERE x.node_id = o.node_id AND x.object_key = o.object_key)
+                    THEN 'artwork'
+                    ELSE 'unknown'
+                END AS media_kind,
                 (SELECT count(*) FROM storage_audio_objects a
                     WHERE a.node_id = o.node_id AND a.object_key = o.object_key)
                 + (SELECT count(*) FROM storage_artwork_objects a

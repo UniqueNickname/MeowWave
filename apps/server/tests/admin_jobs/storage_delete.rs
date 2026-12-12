@@ -80,6 +80,19 @@ async fn owner_removal_blocks_reads_and_preserves_catalog_on_ack_replay() {
     .await
     .unwrap();
 
+    let (status, queue) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/queue",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(queue["deletion_candidates"][0]["title"], "Track");
+    assert_eq!(queue["deletion_candidates"][0]["media_kind"], "audio");
+
     let issue = "/v1/storage/read-ticket";
     let request = json!({"recording_id": recording});
     let (status, reply) = call_key(
