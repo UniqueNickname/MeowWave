@@ -2,7 +2,7 @@
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
-import type { RecommendationSeed } from '../../../shared/platform/recommendations'
+import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -191,7 +191,7 @@ function enqueue(track: CatalogTrack) {
   queueTab.value = 'queue'
 }
 
-function startRadio(kind: RecommendationSeed, id: string) {
+function startRadio(kind: RadioLaunchSeed, id: string) {
   if (!localPlayer.value || !player.value) return
   queueOpen.value = true
   queueTab.value = 'queue'
@@ -390,6 +390,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             @add-to-playlist="pickPlaylist"
             @toggle-like="toggleLike"
             @radio="startRadio('artist', $event)"
+            @discovery-radio="startRadio('discovery_artist', $event)"
           />
           <template #library>
             <HomePlaylistShelf

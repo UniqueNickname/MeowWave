@@ -33,6 +33,7 @@ mod embeddings;
 mod enrichment;
 mod metadata_api;
 mod proposals;
+mod recommendation_artists;
 mod recommendation_metadata;
 mod recommendation_releases;
 pub(crate) use recommendation_views::{recommendation_release_cards, recommendation_tracks};

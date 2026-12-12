@@ -9,9 +9,9 @@ const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
 pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog.discovery.as_ref() else {
+    if catalog.discovery.is_none() {
         return Ok(());
-    };
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
         "WITH interest(artist_id) AS (
@@ -38,42 +38,7 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
     let Some((id, discovery_id)) = seed else {
         return Ok(());
     };
-    let related = provider.related_artists(&discovery_id).await;
-    let next = now
-        + if related.is_ok() {
-            7 * DAY_MS
-        } else {
-            RETRY_MS
-        };
-    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
-    sqlx::query(
-        "INSERT INTO recommendation_artist_relation_refresh VALUES (?, ?)
-         ON CONFLICT(artist_id) DO UPDATE SET refresh_after = excluded.refresh_after",
-    )
-    .bind(&id)
-    .bind(next)
-    .execute(&mut *tx)
-    .await?;
-    if let Ok(related) = related {
-        sqlx::query("DELETE FROM recommendation_artist_relations WHERE artist_id = ?")
-            .bind(&id)
-            .execute(&mut *tx)
-            .await?;
-        for artist in related {
-            sqlx::query(
-                "INSERT OR IGNORE INTO recommendation_artist_relations
-                 SELECT ?, d.artist_id FROM discovery_artist_identities d
-                 WHERE d.discovery_id = ? AND d.artist_id <> ?",
-            )
-            .bind(&id)
-            .bind(artist.id)
-            .bind(&id)
-            .execute(&mut *tx)
-            .await?;
-        }
-    }
-    tx.commit().await?;
-    Ok(())
+    super::recommendation_artists::refresh(catalog, &id, &discovery_id, now).await
 }
 
 pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {

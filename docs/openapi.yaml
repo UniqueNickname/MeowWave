@@ -422,7 +422,9 @@
     "post":
       "operationId": "importDiscoveryArtist"
       "summary": "Импорт проверенной личности исполнителя"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "parameters":
+        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}
+        - {"name":"radio","in":"query","description":"Подготовить кандидатов для радио по исполнителю","schema":{"type":"boolean","default":false}}
       "responses":
         "200":
           "description": "Канонический исполнитель и внешняя идентичность"

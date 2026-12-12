@@ -34,7 +34,9 @@ use super::{
     journal::{Journal, Meter, Target},
     Action, AudioError, AudioSnapshot, PlaybackState,
 };
-use crate::auth::{catalog::external::resolve_sources, local_audio::LocalAudioProfile, AuthClient};
+use crate::auth::{
+    catalog::external::load_playback_sources, local_audio::LocalAudioProfile, AuthClient,
+};
 
 const TICKS_PER_MS: u64 = 10_000;
 
@@ -305,6 +307,7 @@ pub(super) async fn open_catalog_source(
     auth: &AuthClient,
     recording: Uuid,
     generation: Option<u64>,
+    search_app: Option<&tauri::AppHandle>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let mut current = service.playback_generation();
     let generation = generation.unwrap_or(*current.borrow());
@@ -342,7 +345,7 @@ pub(super) async fn open_catalog_source(
                 return result;
             }
         }
-        let sources = resolve_sources(auth, recording)
+        let (sources, search) = load_playback_sources(auth, recording)
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         let mut last_error = AudioError::ExternalSourceMissing;
@@ -388,6 +391,12 @@ pub(super) async fn open_catalog_source(
                 ) => last_error = error,
                 Err(error) => return Err(error),
             }
+        }
+        if let Some((app, target)) = search_app.zip(search) {
+            return catalog_search::open_discovered(
+                app, service, auth, target, generation, last_error,
+            )
+            .await;
         }
         Err(last_error)
     };
@@ -446,6 +455,7 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 #[cfg(test)]
 mod tests;
 
+mod catalog_search;
 mod engine;
 mod maintenance;
 mod provider;

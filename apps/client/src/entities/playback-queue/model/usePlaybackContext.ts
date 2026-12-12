@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { usePlaybackSequence } from './usePlaybackSequence'
 
 export type PlaybackTrack =
-  | { kind: 'catalog'; recording: CatalogTrack }
+  | { kind: 'catalog'; recording: CatalogTrack; searchUnregistered?: boolean }
   | { kind: 'discovery'; track: DiscoveryTrack; artwork?: string }
   | { kind: 'external'; track: ExternalTrack }
 

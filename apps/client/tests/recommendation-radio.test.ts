@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
 import { useRadioPlayback } from '../src/features/recommendations'
-import { nextRecommendationRadio, startRecommendationRadio } from '../src/shared/platform/recommendations'
+import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../src/shared/platform/recommendations'
 
 vi.mock('../src/shared/platform/recommendations', () => ({
   nextRecommendationRadio: vi.fn(),
+  prepareDiscoveryRadioArtist: vi.fn(),
   startRecommendationRadio: vi.fn(),
 }))
 
@@ -106,6 +107,17 @@ describe('recommendation radio', () => {
     await old
     expect(keys()).toEqual(['j', 'k', 'l', 'm'])
     expect(nextRecommendationRadio).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('starts a station with the canonical ID of the external artist', async () => {
+    vi.mocked(prepareDiscoveryRadioArtist).mockResolvedValue('catalog-artist')
+    vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c', 'd']))
+    const { radio, keys, dispose } = setup()
+    await radio.start('discovery_artist', '101')
+    expect(prepareDiscoveryRadioArtist).toHaveBeenCalledExactlyOnceWith('101')
+    expect(startRecommendationRadio).toHaveBeenCalledExactlyOnceWith('artist', 'catalog-artist', expect.any(String))
+    expect(keys()).toEqual(['a', 'b', 'c', 'd'])
     dispose()
   })
 })

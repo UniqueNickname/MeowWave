@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio.rs": {
-    "mtime": 1797079980.6315901,
-    "seen": 1797080469.669608,
-    "ast_hash": "bedd2e2bd6c8b5e1c47dc0cde91d4eaf",
+    "mtime": 1797099103.9968548,
+    "seen": 1797099192.6717436,
+    "ast_hash": "572783d7a34b3656f83cb3d784ca0d29",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/journal.rs": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/windows.rs": {
-    "mtime": 1797079980.6341434,
-    "seen": 1797080469.669614,
-    "ast_hash": "b7284e902e9d2fd897ba91f43226df4b",
+    "mtime": 1797099103.9948547,
+    "seen": 1797099192.6720316,
+    "ast_hash": "f1d1ea86be91f51d2a6f80024022daa1",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth.rs": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/CatalogResults.vue": {
-    "mtime": 1797084836.0724485,
-    "seen": 1797084922.1203864,
-    "ast_hash": "7e117977d96f3a13a91a58a68ef17090",
+    "mtime": 1797098763.7535336,
+    "seen": 1797099192.7412157,
+    "ast_hash": "cedee768880485e0c1a96139d5c23eb0",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/PlaylistTracks.vue": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/WorkspacePage.vue": {
-    "mtime": 1797084872.8351285,
-    "seen": 1797084922.1231916,
-    "ast_hash": "c07cc20dde7e20d55e4a863e53cb2ba3",
+    "mtime": 1797098788.542593,
+    "seen": 1797099192.7434237,
+    "ast_hash": "81d313e0c5c85bd2e1340691ad6911c3",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/index.ts": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog.rs": {
-    "mtime": 1797086117.8279672,
-    "seen": 1797086286.529065,
-    "ast_hash": "e57e72fc08e22221b96378dd48e8f955",
+    "mtime": 1797098734.0858004,
+    "seen": 1797099192.767707,
+    "ast_hash": "f68c71e77ef4bc4183deb573548c7d47",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/embeddings.rs": {
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1797086172.0447533,
-    "seen": 1797086286.6149225,
-    "ast_hash": "5bded596261c245bf09e10f105a7acdf",
+    "mtime": 1797098788.694934,
+    "seen": 1797099192.8110187,
+    "ast_hash": "d4d818ee0f1f6d15f4bbd66ca4d05e67",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1797086186.5963433,
-    "seen": 1797086286.61579,
-    "ast_hash": "0eb8daad6743d09fee7de095ec7d6d5b",
+    "mtime": 1797098854.7055986,
+    "seen": 1797099192.811267,
+    "ast_hash": "17f7dccf8ab4fdad36223f3a21536231",
     "semantic_hash": ""
   },
   ".agents/skills/api-design/SKILL.md": {
@@ -2298,9 +2298,9 @@
     "semantic_hash": ""
   },
   "docs/RADIO.md": {
-    "mtime": 1797079980.8831055,
-    "seen": 1797080469.6706252,
-    "ast_hash": "8fdea5ca86104a79ba584fa2b7dc10dc",
+    "mtime": 1797098788.8467612,
+    "seen": 1797099192.8288538,
+    "ast_hash": "8d3602bf4262b6757b0c0a5c99344449",
     "semantic_hash": ""
   },
   "docs/README.md": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1797080875.4099066,
-    "seen": 1797080924.5418193,
-    "ast_hash": "0bddd9e1edf7d86316597c2d67ef59e0",
+    "mtime": 1797099085.1677067,
+    "seen": 1797099192.8344676,
+    "ast_hash": "f81025e2362b547848ee50992bf2eb49",
     "semantic_hash": ""
   },
   "docs/TRACK_IDENTIFICATION.md": {
@@ -2520,9 +2520,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/external.rs": {
-    "mtime": 1797079980.6396692,
-    "seen": 1797080469.6696415,
-    "ast_hash": "d604b55286cd3df5104bfd2004d33589",
+    "mtime": 1797099104.0127978,
+    "seen": 1797099192.6740754,
+    "ast_hash": "09fb8d6bb08e33b5902d73728d1ea5ab",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/tests.rs": {
@@ -2754,9 +2754,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/music.ts": {
-    "mtime": 1797079980.723248,
-    "seen": 1797080469.6699662,
-    "ast_hash": "6c30ecd8bdc992344dd61a27a81567c4",
+    "mtime": 1797099072.9779186,
+    "seen": 1797099192.7454672,
+    "ast_hash": "2b485b79df21a9f374066b0a8dd9c508",
     "semantic_hash": ""
   },
   "apps/client/tests/catalog-player.test.ts": {
@@ -3072,15 +3072,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/metadata_api.rs": {
-    "mtime": 1797079980.8011966,
-    "seen": 1797080469.6701872,
-    "ast_hash": "e31f933b54cd4a4ff069bf9e117b121d",
+    "mtime": 1797098857.3116558,
+    "seen": 1797099192.7694492,
+    "ast_hash": "1a216df48d6ef4827cc4774cd83c422f",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/release_import.rs": {
-    "mtime": 1797080314.3642623,
-    "seen": 1797080469.6701927,
-    "ast_hash": "0dffc98242f5c1fcc6d739efeee899b8",
+    "mtime": 1797098734.2858996,
+    "seen": 1797099192.770547,
+    "ast_hash": "247eb3f4df76850ab7da7ebcd0680e33",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/release_import/tests.rs": {
@@ -3348,9 +3348,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/entities/playback-queue/model/usePlaybackContext.ts": {
-    "mtime": 1797084072.1092696,
-    "seen": 1797084922.099952,
-    "ast_hash": "12c80cf4e590849a5a0d587917a45f3a",
+    "mtime": 1797099062.840076,
+    "seen": 1797099192.7168288,
+    "ast_hash": "d3bef4fb745eee59520c45100192c9d9",
     "semantic_hash": ""
   },
   "apps/client/src/entities/playback-queue/model/usePlaybackSequence.ts": {
@@ -3852,9 +3852,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/metadata/deezer.rs": {
-    "mtime": 1797080453.5222027,
-    "seen": 1797080469.6702282,
-    "ast_hash": "111b2bd3d601b350a91be60f27048876",
+    "mtime": 1797098857.3657315,
+    "seen": 1797099192.7784598,
+    "ast_hash": "631f991469ea3a05c5181244e5117c2f",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/deezer/mapping.rs": {
@@ -3864,9 +3864,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/metadata/deezer/tests.rs": {
-    "mtime": 1797079980.8119535,
-    "seen": 1797080469.6702325,
-    "ast_hash": "aee04927940b471990644ecc25c19240",
+    "mtime": 1797098842.7876666,
+    "seen": 1797099192.7792263,
+    "ast_hash": "40169a7d132177755e29b2a3193738c9",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_batches.rs": {
@@ -4098,9 +4098,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/model/openPlaybackAudio.ts": {
-    "mtime": 1797079980.7416253,
-    "seen": 1797080469.6700392,
-    "ast_hash": "ca7891420d51be2e6a3a152d864077b5",
+    "mtime": 1797099063.3352234,
+    "seen": 1797099192.752893,
+    "ast_hash": "59f4f900fd097ad53443f4c36e5204c6",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/model/resolveAlbumSource.ts": {
@@ -4158,9 +4158,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_metadata.rs": {
-    "mtime": 1797098436.7636602,
-    "seen": 1797098580.7951608,
-    "ast_hash": "6cfde5e2f33721f601018f1dc1c88815",
+    "mtime": 1797098734.6026735,
+    "seen": 1797099192.7698357,
+    "ast_hash": "2e1292508670492491d4f8b3ca03ae14",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/backoff.rs": {
@@ -4224,15 +4224,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/recommendations.rs": {
-    "mtime": 1797098544.6117837,
-    "seen": 1797098580.6781719,
-    "ast_hash": "afd612dd6decb790843b701a0366c082",
+    "mtime": 1797098763.2972624,
+    "seen": 1797099192.697806,
+    "ast_hash": "2ecdcb974742e3f25ca14790a2e6c1fb",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/recommendations.ts": {
-    "mtime": 1797083168.5201454,
-    "seen": 1797083660.5236251,
-    "ast_hash": "7d1148e677e94d434bf33f8208bcec07",
+    "mtime": 1797098788.235498,
+    "seen": 1797099192.7456276,
+    "ast_hash": "1fa7ef7a7ed59b8b465cfbd9fe23bb80",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_views.rs": {
@@ -4248,15 +4248,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendations/model/tracks.ts": {
-    "mtime": 1797084072.594136,
-    "seen": 1797084922.1107907,
-    "ast_hash": "1186e41ef8225c93e1f6eba013a72788",
+    "mtime": 1797099062.9940746,
+    "seen": 1797099192.7372794,
+    "ast_hash": "405ec157ec0cb0c4c8c52fb4eb7d5782",
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendations/model/useRadioPlayback.ts": {
-    "mtime": 1797084909.3571706,
-    "seen": 1797084922.110793,
-    "ast_hash": "5f026914e9cdd7073836f23cd17df1fc",
+    "mtime": 1797098788.395944,
+    "seen": 1797099192.7372816,
+    "ast_hash": "7e2d79faddf0a2ce941d096c4c439028",
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendations/model/useRecommendationHome.ts": {
@@ -4266,9 +4266,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendations/ui/RecommendationHome.vue": {
-    "mtime": 1797084873.164112,
-    "seen": 1797084922.1107976,
-    "ast_hash": "1723b818a37f96efb8f495a971131d87",
+    "mtime": 1797099084.6468155,
+    "seen": 1797099192.7375062,
+    "ast_hash": "f2b576f6c146d5dcd97f25dac9083494",
     "semantic_hash": ""
   },
   "apps/client/src/features/recommendations/ui/RecommendationMix.vue": {
@@ -4284,9 +4284,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/recommendation-radio.test.ts": {
-    "mtime": 1797098302.8498013,
-    "seen": 1797098580.7728238,
-    "ast_hash": "9d46fd0198387b4d6e6c8176fbf12cab",
+    "mtime": 1797098843.593419,
+    "seen": 1797099192.760138,
+    "ast_hash": "0b3ee0831d0f5ad30f39730edf1cd47f",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio/analysis.rs": {
@@ -4323,6 +4323,30 @@
     "mtime": 1797086763.7723925,
     "seen": 1797088114.7905684,
     "ast_hash": "16706cbcac25b9966facc88231693fcf",
+    "semantic_hash": ""
+  },
+  "apps/client/src-tauri/src/audio/windows/catalog_search.rs": {
+    "mtime": 1797099103.9856136,
+    "seen": 1797099192.6720338,
+    "ast_hash": "ac916c39a1ac84e611a356a84f9a945f",
+    "semantic_hash": ""
+  },
+  "apps/server/src/catalog/recommendation_artists.rs": {
+    "mtime": 1797098857.315171,
+    "seen": 1797099192.76983,
+    "ast_hash": "5a4d0859795e771d8dfc1c04d394cfc2",
+    "semantic_hash": ""
+  },
+  "apps/server/src/catalog/recommendation_artists/tests.rs": {
+    "mtime": 1797098857.315171,
+    "seen": 1797099192.7698326,
+    "ast_hash": "9b1427caea809b12e8576fdc941ce62c",
+    "semantic_hash": ""
+  },
+  "apps/server/src/metadata/deezer/radio.rs": {
+    "mtime": 1797098868.463114,
+    "seen": 1797099192.7792227,
+    "ast_hash": "124971eb2bbe0d686b74eae57036ec34",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

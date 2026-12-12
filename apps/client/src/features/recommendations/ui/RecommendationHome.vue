@@ -120,7 +120,7 @@ async function playReleases() {
         for (const recording of releaseTracks) {
           if (seen.has(recording.id)) continue
           seen.add(recording.id)
-          tracks.push({ kind: 'catalog', recording })
+          tracks.push({ kind: 'catalog', recording, searchUnregistered: true })
         }
       }
       feedCursor = feed.next_cursor

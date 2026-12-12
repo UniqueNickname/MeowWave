@@ -6,6 +6,6 @@ export function recommendationTracks(items: RecommendationItem[]): PlaybackTrack
   return items.flatMap(({ recording }): PlaybackTrack[] => {
     if (!recording || seen.has(recording.id)) return []
     seen.add(recording.id)
-    return [{ kind: 'catalog', recording }]
+    return [{ kind: 'catalog', recording, searchUnregistered: true }]
   })
 }

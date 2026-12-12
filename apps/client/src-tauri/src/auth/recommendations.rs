@@ -40,6 +40,9 @@ pub(crate) enum Action {
     Radios {
         cursor: Option<String>,
     },
+    PrepareDiscoveryArtist {
+        provider_id: String,
+    },
     Start {
         seed_kind: SeedKind,
         seed_id: Uuid,
@@ -93,6 +96,17 @@ impl Request {
             Action::Radios { cursor } => {
                 set_cursor(&mut query, cursor)?;
                 format!("{BASE}/radios")
+            }
+            Action::PrepareDiscoveryArtist { provider_id } => {
+                if !(1..=20).contains(&provider_id.len())
+                    || provider_id.starts_with('0')
+                    || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    return Err(AuthError::ValidationFailed);
+                }
+                method = Method::POST;
+                query.push(("radio", "true".to_owned()));
+                format!("v1/catalog/discovery/artists/{provider_id}/import")
             }
             Action::Start {
                 seed_kind,

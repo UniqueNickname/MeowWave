@@ -16,8 +16,10 @@ use super::{aliases::SearchAlias, read_json, MetadataError};
 
 mod alias_evidence;
 mod mapping;
+mod radio;
 pub(crate) use alias_evidence::AliasEvidence;
 use mapping::{album, artist, track};
+pub(crate) use radio::ArtistRadioMetadata;
 
 const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;
@@ -309,22 +311,6 @@ impl Deezer {
             return Err(MetadataError::InvalidResponse);
         }
         Ok(result)
-    }
-
-    pub(crate) async fn related_artists(
-        &self,
-        id: &str,
-    ) -> Result<Vec<DiscoveryArtist>, MetadataError> {
-        if !mapping::valid_id(id) {
-            return Err(MetadataError::Invalid);
-        }
-        let data = self
-            .get(&format!("/artist/{id}/related"), None, 0, 20)
-            .await?;
-        Ok(unique(
-            rows(&data)?.iter().take(20).filter_map(artist),
-            |artist| &artist.id,
-        ))
     }
 
     async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {

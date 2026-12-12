@@ -1,8 +1,8 @@
 import type { ContextItem, usePlaybackContext } from '../../../entities/playback-queue'
-import type { RecommendationSeed } from '../../../shared/platform/recommendations'
+import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import { onScopeDispose, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
-import { nextRecommendationRadio, startRecommendationRadio } from '../../../shared/platform/recommendations'
+import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../../../shared/platform/recommendations'
 import { recommendationTracks } from './tracks'
 
 export function useRadioPlayback(
@@ -71,11 +71,16 @@ export function useRadioPlayback(
     return false
   }
 
-  async function start(kind: RecommendationSeed, id: string) {
+  async function start(kind: RadioLaunchSeed, id: string) {
     stop()
     const token = generation
     const previous = revision.value
     try {
+      if (kind === 'discovery_artist') {
+        id = await prepareDiscoveryRadioArtist(id)
+        if (token !== generation || previous !== revision.value) return
+        kind = 'artist'
+      }
       const batch = await startRecommendationRadio(kind, id, crypto.randomUUID())
       if (token !== generation || previous !== revision.value) return
       const tracks = recommendationTracks(batch.items)

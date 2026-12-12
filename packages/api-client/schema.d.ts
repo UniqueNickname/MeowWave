@@ -3983,7 +3983,10 @@ export interface operations {
     };
     importDiscoveryArtist: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Подготовить кандидатов для радио по исполнителю */
+                radio?: boolean;
+            };
             header?: never;
             path: {
                 provider_id: string;

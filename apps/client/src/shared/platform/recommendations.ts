@@ -6,6 +6,7 @@ export type RecommendationItem = components['schemas']['CollectionItem']
 export type RecommendationStation = components['schemas']['Station']
 export type RecommendationStream = components['schemas']['StreamBatch']
 export type RecommendationSeed = RecommendationStation['seed_kind']
+export type RadioLaunchSeed = RecommendationSeed | 'discovery_artist'
 
 export interface RecommendationPage<Item> {
   items: Item[]
@@ -24,6 +25,13 @@ export function readRecommendationItems(collectionId: string, home = false, curs
 
 export function readRecommendationStations(cursor?: string): Promise<RecommendationPage<RecommendationStation>> {
   return invoke('recommendations', { action: { operation: 'radios', cursor } })
+}
+
+export async function prepareDiscoveryRadioArtist(providerId: string): Promise<string> {
+  const artist = await invoke<components['schemas']['ArtistIdentity']>('recommendations', {
+    action: { operation: 'prepare_discovery_artist', provider_id: providerId },
+  })
+  return artist.id
 }
 
 export function startRecommendationRadio(seedKind: RecommendationSeed, seedId: string, operationId: string): Promise<RecommendationStream> {

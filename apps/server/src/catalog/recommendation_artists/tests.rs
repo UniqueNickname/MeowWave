@@ -1,0 +1,147 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::{
+    body::{to_bytes, Body},
+    extract::ConnectInfo,
+    http::{header, Request, StatusCode},
+    routing::{get, post},
+    Json, Router,
+};
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+use serde_json::Value;
+use tower::ServiceExt;
+
+use super::*;
+use crate::metadata::deezer::Deezer;
+
+fn track(id: u32, title: &str, artist: u32, name: &str) -> Value {
+    json!({"id": id, "title": title, "duration": 120, "artist": {"id": artist, "name": name}})
+}
+
+async fn post_json(
+    app: &Router,
+    path: &str,
+    token: Option<&str>,
+    body: Value,
+    status: StatusCode,
+) -> Value {
+    let mut request = Request::post(path)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("idempotency-key", Uuid::new_v4().to_string())
+        .extension(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
+        .await
+        .unwrap();
+    let actual = response.status();
+    let body = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let value: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(actual, status, "{value}");
+    value
+}
+
+#[tokio::test]
+async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("radio.sqlite"))
+        .await
+        .unwrap();
+    let password = "password-for-radio-test";
+    crate::auth::bootstrap_admin(&database, "Owner", password)
+        .await
+        .unwrap();
+    let account_api = crate::auth::auth_router(database.clone(), &directory.path().join("key.pem"))
+        .await
+        .unwrap();
+    let login = post_json(
+        &account_api,
+        "/v1/auth/login",
+        None,
+        json!({
+            "username": "Owner", "password": password,
+            "device": {"id": Uuid::new_v4(), "name": "Test", "platform": "windows"}
+        }),
+        StatusCode::OK,
+    )
+    .await;
+    let token = login["access_token"].as_str().unwrap();
+
+    let source = Router::new()
+        .route("/artist/101", get(|| async { Json(json!({"id":101,"name":"Seed"})) }))
+        .route("/artist/101/top", get(|| async {
+            Json(json!({"data": [track(11, "Top track", 101, "Seed"), track(11, "Top track", 101, "Seed")]}))
+        }))
+        .route("/artist/101/albums", get(|| async {
+            Json(json!({"data": [{"id":500,"title":"Seed album","record_type":"album"}]}))
+        }))
+        .route("/album/500/tracks", get(|| async {
+            Json(json!({"data": [track(12, "Album track", 101, "Seed")]}))
+        }))
+        .route("/artist/101/related", get(|| async {
+            Json(json!({"data": [{"id":202,"name":"Neighbor"}]}))
+        }))
+        .route("/artist/202/top", get(|| async {
+            Json(json!({"data": [track(21, "Neighbor track", 202, "Neighbor")]}))
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
+    let provider = tokio::spawn(async move { axum::serve(listener, source).await.unwrap() });
+    let catalog = Arc::new(Catalog {
+        database: database.clone(),
+        cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+        embedding_attempts: Default::default(),
+        metadata_attempts: Default::default(),
+        discovery_recording_attempts: Default::default(),
+        discovery_artwork_attempts: Default::default(),
+        metadata: None,
+        discovery: Some(discovery),
+        artwork: None,
+    });
+    let import_api = Router::new()
+        .route(
+            "/v1/catalog/discovery/artists/{provider_id}/import",
+            post(super::super::metadata_api::import_artist),
+        )
+        .with_state(catalog);
+    let path = "/v1/catalog/discovery/artists/101/import?radio=true";
+    let seed = post_json(&import_api, path, Some(token), Value::Null, StatusCode::OK).await;
+    assert_eq!(seed["discovery_id"], "101");
+    provider.abort();
+    assert_eq!(
+        post_json(&import_api, path, Some(token), Value::Null, StatusCode::OK).await,
+        seed
+    );
+
+    let first = post_json(
+        &account_api,
+        "/v1/me/recommendations/streams",
+        Some(token),
+        json!({
+            "kind": "radio", "seed_kind": "artist", "seed_id": seed["id"],
+        }),
+        StatusCode::CREATED,
+    )
+    .await;
+    let items = first["items"].as_array().unwrap();
+    let mut titles: Vec<_> = items
+        .iter()
+        .map(|item| item["recording"]["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Album track", "Neighbor track", "Top track"]);
+    assert!(items
+        .iter()
+        .all(|item| item["provider_source_ids"] == json!([])));
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM recordings")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(count, 3);
+}
