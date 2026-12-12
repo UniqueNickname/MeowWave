@@ -125,6 +125,7 @@ async fn queue(
                 coalesce(sum(CASE WHEN o.status = 'ready' AND o.generation = n.generation
                     THEN o.size_bytes ELSE 0 END), 0) AS ready_bytes
          FROM storage_nodes n LEFT JOIN storage_objects o ON o.node_id = n.id
+         WHERE n.forgotten = 0
          GROUP BY n.id ORDER BY n.id LIMIT 100",
     )
     .fetch_all(&mut *tx)
