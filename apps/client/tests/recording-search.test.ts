@@ -7,7 +7,7 @@ import { enter, mount, signIn, submit } from './support/authHarness'
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 const original: ExternalTrack = { provider: 'youtube', external_id: 'abcdefghijk', title: 'Artist - Song (Official Audio)', channel: 'Artist - Topic', duration_ms: 180000 }
-const copy: ExternalTrack = { provider: 'hitmoz', external_id: '123', title: 'Song', channel: 'Artist', duration_ms: 182000 }
+const copy: ExternalTrack = { provider: 'hitmos_fm', external_id: '123', title: 'Song', channel: 'Artist', duration_ms: 182000 }
 
 describe('recording-first discovery', () => {
   it('only groups compatible artist, title and duration without erasing versions', () => {
@@ -27,11 +27,10 @@ describe('recording-first discovery', () => {
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
         if (provider === 'youtube_music' || provider === 'youtube') return [original, { ...original, external_id: 'ABCDEFGHIJK', title: 'Unrelated' }]
-        if (provider === 'hitmoz') return [copy, { ...copy, external_id: '124', title: 'Unrelated' }]
-        if (provider === 'hitmos_fm') return [{ ...copy, provider: 'hitmos_fm', external_id: '125' }]
+        if (provider === 'hitmos_fm') return [copy, { ...copy, external_id: '124', title: 'Unrelated' }, { ...copy, external_id: '125' }]
         return []
       }
-      if (command === 'check_music_source') return (args as { provider: string }).provider === 'hitmos_fm'
+      if (command === 'check_music_source') return (args as { externalId: string }).externalId === '125'
       return fallback(command, args)
     })
     await signIn()
@@ -42,7 +41,7 @@ describe('recording-first discovery', () => {
     expect(mount.querySelector('#external-search')?.textContent).not.toContain('Official Audio')
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'Artist - Song' })
     expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'youtube', query: 'Artist - Song' })
-    expect(invoke).not.toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '124' })
+    expect(invoke).not.toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '124' })
     expect(invoke).not.toHaveBeenCalledWith('check_music_source', { provider: 'youtube', externalId: 'ABCDEFGHIJK' })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'check_music_source')).toHaveLength(2)
   })
@@ -53,7 +52,7 @@ describe('recording-first discovery', () => {
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
         if (provider === 'youtube_music') return [original]
-        if (provider === 'hitmoz') return [copy, { ...copy, external_id: '124', title: 'Song (Live)' }]
+        if (provider === 'hitmos_fm') return [copy, { ...copy, external_id: '124', title: 'Song (Live)' }]
         return []
       }
       return fallback(command, args)
@@ -71,7 +70,7 @@ describe('recording-first discovery', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        if (provider === 'hitmoz') return [copy]
+        if (provider === 'hitmos_fm') return [copy]
         if (provider === 'youtube') return [original]
         return []
       }
@@ -84,7 +83,7 @@ describe('recording-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelector('#external-search [aria-label="Play Artist - Song (Official Audio) from YouTube"]')).not.toBeNull()
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual([
-      'hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube',
+      'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube',
     ])
   })
 })

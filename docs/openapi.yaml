@@ -380,7 +380,7 @@
       "operationId": "discoverExternalCatalog"
       "summary": "Поиск внешнего каталога метаданных"
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
+      "parameters": [{"name":"q","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":200}},{"name":"scope","in":"query","required":false,"schema":{"type":"string","enum":["all","artist","release","recording","recording_aliases"]}},{"name":"id","in":"query","required":false,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0,"maximum":500}}]
       "responses":
         "200":
           "description": "Кандидаты внешнего каталога без аудио"
@@ -616,7 +616,7 @@
       "summary": "Поиск канонических записей по источникам"
       "description": "Точное сопоставление provider и external_key (до 50 ключей через запятую). Не создаёт записей, неизвестные ключи пропускаются."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmoz","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
+      "parameters": [{"name":"provider","in":"query","required":true,"schema":{"type":"string","enum":["youtube","soundcloud","hitmos_fm"]}},{"name":"external_keys","in":"query","required":true,"schema":{"type":"string","maxLength":1049}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -3523,7 +3523,7 @@
     "ReleaseProjection": {"type":"object","required":["release","tracks"],"properties":{"release":{"$ref":"#/components/schemas/Release"},"tracks":{"type":"array","maxItems":500,"items":{"type":"object","required":["disc","position","recording_id","title","number"],"properties":{"disc":{"type":"integer","minimum":1},"position":{"type":"integer","minimum":1},"recording_id":{"type":"string","format":"uuid"},"title":{"type":["string","null"]},"number":{"type":["string","null"]}}}}}}
     "DiscoveryArtist": {"type":"object","required":["id","name","artwork"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_count":{"type":"integer","minimum":0}}}
     "DiscoveryAlbum": {"type":"object","required":["id","title","artist","artwork"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryArtist"},{"type":"null"}]},"artwork":{"anyOf":[{"type":"string"},{"type":"null"}]},"release_date":{"type":"string"},"release_type":{"type":"string"}}}
-    "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"contributors":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]}}}
+    "DiscoveryTrack": {"type":"object","required":["id","title","artist","album","duration_ms","explicit"],"properties":{"id":{"type":"string"},"title":{"type":"string"},"artist":{"$ref":"#/components/schemas/DiscoveryArtist"},"contributors":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"album":{"anyOf":[{"$ref":"#/components/schemas/DiscoveryAlbum"},{"type":"null"}]},"duration_ms":{"type":"integer","minimum":1000,"maximum":1200000},"explicit":{"anyOf":[{"type":"boolean"},{"type":"null"}]},"search_aliases":{"type":"array","items":{"type":"object","required":["title","artist"],"properties":{"title":{"type":"string"},"artist":{"type":"string"},"album":{"type":"string"}}}}}}
     "DiscoveryResult": {"type":"object","required":["artists","albums","tracks","partial","next_offset"],"properties":{"artists":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryArtist"}},"albums":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryAlbum"}},"tracks":{"type":"array","items":{"$ref":"#/components/schemas/DiscoveryTrack"}},"partial":{"type":"boolean"},"next_offset":{"anyOf":[{"type":"integer","minimum":0,"maximum":500},{"type":"null"}]}}}
     "MusicBrainzAlias": {"type":"object","required":["name","locale"],"properties":{"name":{"type":"string"},"locale":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
@@ -3943,7 +3943,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmoz","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm"]
             "external_key":
               "type": "string"
               "pattern": "^(?:[A-Za-z0-9_-]{11}|[1-9][0-9]{0,19})$"
@@ -5127,7 +5127,7 @@
           "properties":
             "provider":
               "type": "string"
-              "enum": ["youtube","soundcloud","hitmoz","hitmos_fm"]
+              "enum": ["youtube","soundcloud","hitmos_fm"]
             "external_key":
               "type": "string"
             "duration_ms":

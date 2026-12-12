@@ -78,11 +78,16 @@ impl DiscoveryCache {
         query: String,
         tracks: Vec<ExternalTrack>,
     ) {
+        let ttl = if provider == MusicSearchProvider::YoutubeMusicAlbum && !tracks.is_empty() {
+            Duration::from_secs(600)
+        } else {
+            SEARCH_TTL
+        };
         self.searches.put(
             (scope, provider, query),
             tracks,
             Instant::now(),
-            SEARCH_TTL,
+            ttl,
             SEARCH_LIMIT,
         );
     }
@@ -143,9 +148,9 @@ mod tests {
             path: "second".into(),
             device: uuid::Uuid::nil(),
         };
-        cache.remember_available(first.clone(), MusicProvider::Hitmoz, "123".into());
-        assert!(cache.available(&first, MusicProvider::Hitmoz, "123"));
-        assert!(!cache.available(&second, MusicProvider::Hitmoz, "123"));
-        assert!(!cache.available(&first, MusicProvider::HitmosFm, "123"));
+        cache.remember_available(first.clone(), MusicProvider::HitmosFm, "123".into());
+        assert!(cache.available(&first, MusicProvider::HitmosFm, "123"));
+        assert!(!cache.available(&second, MusicProvider::HitmosFm, "123"));
+        assert!(!cache.available(&first, MusicProvider::Soundcloud, "123"));
     }
 }

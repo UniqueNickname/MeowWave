@@ -165,6 +165,7 @@ mod tests {
             }),
             duration_ms: 180000,
             explicit: None,
+            search_aliases: None,
         };
         assert!(select_cover(&evidence, std::slice::from_ref(&track)).is_some());
         let mut wrong = track.clone();

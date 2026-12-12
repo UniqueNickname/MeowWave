@@ -2,20 +2,21 @@ import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
+import { matchAlbumPosition } from '../src/features/discover-music/model/resolveAlbumSource'
 import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 const track: DiscoveryTrack = { id: '123', title: 'Song', artist: { id: '456', name: 'Artist', artwork: null }, album: null, duration_ms: 180000, explicit: false }
-const source: ExternalTrack = { provider: 'hitmoz', external_id: '789', title: 'Song', channel: 'Artist', duration_ms: 180000 }
-const fallback: ExternalTrack = { ...source, provider: 'hitmos_fm', external_id: '987' }
+const source: ExternalTrack = { provider: 'hitmos_fm', external_id: '789', title: 'Song', channel: 'Artist', duration_ms: 180000 }
+const fallback: ExternalTrack = { ...source, provider: 'soundcloud', external_id: '987' }
 const key = { id: '123', artist: 'Artist', title: 'Song', duration_ms: 180000 }
 
 beforeEach(() => {
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'discovery_source_hint') return null
-    if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? [source] : [fallback]
+    if (command === 'search_music') return (args as { provider: string }).provider === 'hitmos_fm' ? [source] : [fallback]
     if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
     if (command === 'check_music_source') return true
     return null
@@ -44,6 +45,106 @@ describe('profile source hints', () => {
     })
   })
 
+  it('automatically retries a localized ATLUS soundtrack title without changing display metadata', async () => {
+    const selected: DiscoveryTrack = { ...track, title: 'Normal -jingle-', artist: { ...track.artist, name: 'ATLUS Sound Team' }, duration_ms: 49000 }
+    const aliases = [{ title: '通常 -jingle-', artist: 'ATLUS Sound Team' }]
+    const upload: ExternalTrack = { provider: 'youtube', external_id: 'abcdefghijk', title: '通常 -jingle-', channel: 'ATLUS Sound Team', duration_ms: 49000 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { tracks: [{ ...selected, search_aliases: aliases }] }
+      if (command === 'search_music') {
+        return (args as { query: string; provider: string }).query === 'ATLUS Sound Team 通常 -jingle-'
+          && (args as { provider: string }).provider === 'youtube' ? [upload] : []
+      }
+      if (command === 'match_discovery_candidates') {
+        const { candidate, tracks } = args as { candidate: { search_aliases?: typeof aliases }; tracks: ExternalTrack[] }
+        return candidate.search_aliases?.some(alias => alias.title === upload.title) ? tracks : []
+      }
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(upload)
+    expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'recording_aliases', id: selected.id, offset: 0 } })
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', {
+      candidate: { id: selected.id, title: selected.title, artist: selected.artist.name, duration_ms: selected.duration_ms, search_aliases: aliases },
+      track: upload,
+    })
+  })
+
+  it('uses the entire verified Japanese title as an exact search phrase', async () => {
+    const selected = { ...track, title: 'Normal -jingle-', duration_ms: 48000 }
+    const aliases = [{ title: '通常 -jingle-', artist: track.artist.name }]
+    const upload = { ...source, provider: 'youtube', external_id: 'VnQSyO0m_2Y', title: aliases[0]!.title, duration_ms: 48000 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { tracks: [{ ...selected, search_aliases: aliases }] }
+      if (command === 'search_music') {
+        return (args as { query: string }).query === '"通常 -jingle-" Artist' ? [upload] : []
+      }
+      if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(upload)
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: '"通常 -jingle-" Artist' })
+  })
+
+  it('verifies a complete official soundtrack before using localized titles or different artist credits', async () => {
+    const album = { id: '52', title: 'Shin Megami Tensei: Devil Survivor Overclocked Original SoundTrack', artist: track.artist, artwork: null }
+    const reference: DiscoveryTrack[] = [
+      { ...track, id: '101', title: 'Reset', duration_ms: 182000, album },
+      { ...track, id: '102', title: 'Normal -jingle-', duration_ms: 49000, album },
+      { ...track, id: '103', title: 'Opening', duration_ms: 65000, album },
+      { ...track, id: '104', title: 'Ending', duration_ms: 132000, album },
+    ]
+    const uploads: ExternalTrack[] = [
+      { ...source, provider: 'youtube', external_id: '0kwzs0N2cAY', title: 'Reset', channel: 'Different official credit', duration_ms: 182000 },
+      { ...source, provider: 'youtube', external_id: 'VnQSyO0m_2Y', title: '通常 -jingle-', channel: 'ATLUS GAME MUSIC - Topic', duration_ms: 48000 },
+      { ...source, provider: 'youtube', external_id: 'abcdefghijk', title: 'Opening', duration_ms: 65000 },
+      { ...source, provider: 'youtube', external_id: 'ABCDEFGHIJK', title: 'Ending', duration_ms: 132000 },
+    ]
+    const selected = reference[1]!
+    expect(matchAlbumPosition(selected, reference, uploads)?.candidate).toEqual(uploads[1])
+    expect(matchAlbumPosition(reference[0]!, reference, uploads)?.candidate).toEqual(uploads[0])
+    expect(matchAlbumPosition(selected, reference, uploads.slice(1))).toBeUndefined()
+    expect(matchAlbumPosition(selected, reference, [uploads[1]!, uploads[0]!, ...uploads.slice(2)])).toBeUndefined()
+    expect(matchAlbumPosition(selected, reference, [uploads[0]!, { ...uploads[1]!, title: '通常 -jingle- (Remix)' }, ...uploads.slice(2)])).toBeUndefined()
+
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        return (args as { request: { scope: string } }).request.scope === 'release'
+          ? { tracks: reference, albums: [album], partial: false, next_offset: null }
+          : { tracks: [selected] }
+      }
+      if (command === 'search_music') return (args as { provider: string }).provider === 'youtube_music_album' ? uploads : []
+      if (command === 'match_discovery_candidates') {
+        const { candidate, tracks } = args as { candidate: { search_aliases?: { title: string }[] }; tracks: ExternalTrack[] }
+        return tracks.filter(row => candidate.search_aliases?.some(alias => alias.title === row.title))
+      }
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(uploads[1])
+  })
+
+  it('aligns a localized album with one extra recording only when the alignment is unique', () => {
+    const reference: DiscoveryTrack[] = Array.from({ length: 8 }, (_, index) => ({
+      ...track, id: String(index + 1), title: `Track ${index}`, duration_ms: 40000 + index * 10000,
+    }))
+    reference[4] = { ...reference[4]!, title: 'Normal -jingle-' }
+    const uploads: ExternalTrack[] = reference.map((row, index) => ({
+      ...source, provider: 'youtube', external_id: String(index).padStart(11, '0'),
+      title: index === 4 ? '通常 -jingle-' : row.title, duration_ms: row.duration_ms,
+    }))
+    const extra = { ...uploads[0]!, external_id: 'abcdefghijk', title: 'Bonus', duration_ms: 182000 }
+    const expanded = [...uploads.slice(0, 2), extra, ...uploads.slice(2)]
+    expect(matchAlbumPosition(reference[4]!, reference, expanded)?.candidate).toEqual(uploads[4])
+    const ambiguous = [...uploads.slice(0, 2), { ...uploads[2]!, external_id: 'abcdefghijk' }, ...uploads.slice(2)]
+    expect(matchAlbumPosition(reference[4]!, reference, ambiguous)).toBeUndefined()
+    expect(matchAlbumPosition(reference[4]!, reference, [...expanded, { ...extra, external_id: 'ABCDEFGHIJK' }])).toBeUndefined()
+  })
+
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)
@@ -55,7 +156,7 @@ describe('profile source hints', () => {
 
   it('falls back from a stale hint, without trying the same source twice', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
-    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'hitmos_fm')
+    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'soundcloud')
     expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
     expect(accept.mock.calls.map(([candidate]) => candidate)).toEqual([source, fallback])
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: fallback })
@@ -64,7 +165,7 @@ describe('profile source hints', () => {
   it('reports the difference between unmatched metadata and failed audio', async () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
-        return (args as { provider: string }).provider === 'hitmoz'
+        return (args as { provider: string }).provider === 'hitmos_fm'
           ? [{ ...source, title: 'Different song' }]
           : [fallback]
       }
@@ -76,17 +177,17 @@ describe('profile source hints', () => {
     const accept = vi.fn(async () => false)
     expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(false)
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
-      provider: 'hitmoz', candidates: 1, matched: 0, accepted: false,
+      provider: 'hitmos_fm', candidates: 1, matched: 0, accepted: false,
     })
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
-      provider: 'hitmos_fm', candidates: 1, matched: 1, accepted: false,
+      provider: 'soundcloud', candidates: 1, matched: 1, accepted: false,
     })
   })
 
   it('prefetches only direct HTTP audio candidates and remembers a successful probe', async () => {
     await prefetchDiscoveryTrack(track, () => true)
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: 'Artist Song', background: true })
-    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789', background: true })
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'Artist Song', background: true })
+    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '789', background: true })
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
     expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
       'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',

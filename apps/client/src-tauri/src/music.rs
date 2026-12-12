@@ -50,12 +50,7 @@ pub(crate) async fn search_music(
         return Err(MusicError::InvalidQuery);
     }
     let background = background.unwrap_or(false);
-    if background
-        && !matches!(
-            provider,
-            MusicSearchProvider::Hitmoz | MusicSearchProvider::HitmosFm
-        )
-    {
+    if background && provider != MusicSearchProvider::HitmosFm {
         return Err(MusicError::InvalidQuery);
     }
     // A speculative direct HTTP request must not occupy the foreground search
@@ -111,14 +106,14 @@ pub(crate) async fn search_music(
     {
         if !background {
             eprintln!(
-                "meowwave: search {provider:?}: cached {} candidates",
+                "meowwave: search {provider:?} query={query:?}: cached {} candidates",
                 tracks.len()
             );
         }
         return Ok(tracks);
     }
     if !background {
-        eprintln!("meowwave: search {provider:?}: started");
+        eprintln!("meowwave: search {provider:?} query={query:?}: started");
     }
     let worker_query = query.clone();
     let tracks =
@@ -160,7 +155,7 @@ pub(crate) async fn check_music_source(
     }
     // Direct HTTP probes have a bounded lane of their own; the adapter still
     // enforces its request interval. Keep yt-dlp single-flight.
-    let direct = matches!(provider, MusicProvider::Hitmoz | MusicProvider::HitmosFm);
+    let direct = provider == MusicProvider::HitmosFm;
     let _direct = if direct {
         let permit = if background.unwrap_or(false) {
             discovery

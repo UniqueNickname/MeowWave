@@ -12,7 +12,7 @@ export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: (
     return
   }
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
-  for (const provider of ['hitmoz', 'hitmos_fm'] as const) {
+  for (const provider of ['hitmos_fm'] as const) {
     if (!isCurrent()) return
     const candidates = await prefetchMusic(provider, query).catch(() => [])
     if (!isCurrent()) return

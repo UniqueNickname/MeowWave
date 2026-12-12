@@ -60,8 +60,8 @@ describe('metadata-first discovery', () => {
       if (command === 'catalog_discovery') return { ...catalog, tracks: [track, second] }
       if (command === 'search_music') {
         const { provider, query } = args as { provider: string; query: string }
-        if (provider === 'hitmoz' && query.endsWith(track.title)) return firstSearch
-        if (provider === 'hitmoz') return [{ provider, external_id: '102', title: second.title, channel: artist.name, duration_ms: second.duration_ms }]
+        if (provider === 'hitmos_fm' && query.endsWith(track.title)) return firstSearch
+        if (provider === 'hitmos_fm') return [{ provider, external_id: '102', title: second.title, channel: artist.name, duration_ms: second.duration_ms }]
         return []
       }
       if (command === 'check_music_source') return true
@@ -75,7 +75,7 @@ describe('metadata-first discovery', () => {
       }
       if (command === 'download_queue') return transferring ? [{
         operation_id: 'active-album-job', recording_id: activeId, title: track.title,
-        phase: 'queued', error: null, source_key: 'external:hitmoz:101', discovery_id: track.id,
+        phase: 'queued', error: null, source_key: 'external:hitmos_fm:101', discovery_id: track.id,
       }] : []
       return fallback(command, args)
     })
@@ -84,7 +84,7 @@ describe('metadata-first discovery', () => {
     const button = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Album"]')
     await vi.waitFor(() => expect(button()?.disabled).toBe(false))
     button()!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: `${artist.name} ${track.title}` }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: `${artist.name} ${track.title}` }))
     mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     try {
       await vi.waitFor(() => {
@@ -95,7 +95,7 @@ describe('metadata-first discovery', () => {
         expect(panel).toContain('Waiting to download')
       })
     } finally {
-      finishSearch([{ provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }])
+      finishSearch([{ provider: 'hitmos_fm', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }])
     }
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action',
       expect.objectContaining({ externalId: '102', action: 'download' })))
@@ -113,11 +113,11 @@ describe('metadata-first discovery', () => {
       if (command === 'discovery_artwork') return thumbnail
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        if (provider === 'hitmoz') return [
+        if (provider === 'hitmos_fm') return [
           { provider, external_id: '100', title: 'Example Song (Live)', channel: artist.name, duration_ms: 180000 },
           { provider, external_id: '101', title: track.title, channel: artist.name, duration_ms: 180000 },
         ]
-        if (provider === 'hitmos_fm') return [{ provider, external_id: '102', title: track.title, channel: artist.name, duration_ms: 180000 }]
+        if (provider === 'soundcloud') return [{ provider, external_id: '102', title: track.title, channel: artist.name, duration_ms: 180000 }]
         return []
       }
       if (command === 'audio_open_external') {
@@ -140,15 +140,15 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     expect(mount.querySelector('#local-player img')?.getAttribute('src')).toBe(thumbnail)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'audio_open_external').map(([, args]) => (args as { externalId: string }).externalId)).toEqual(['101', '102'])
-    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmoz', 'hitmos_fm'])
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => (args as { provider: string }).provider)).toEqual(['hitmos_fm', 'soundcloud'])
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-like')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#player-like')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'hitmos_fm', externalId: '102', action: 'like' })))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({ provider: 'soundcloud', externalId: '102', action: 'like' })))
     await vi.waitFor(() => expect(mount.querySelector('#player-like')?.getAttribute('aria-pressed')).toBe('true'))
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#player-download')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#player-download')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({
-      provider: 'hitmos_fm', externalId: '102', action: 'download', metadata: expect.objectContaining({ album: album.title }),
+      provider: 'soundcloud', externalId: '102', action: 'download', metadata: expect.objectContaining({ album: album.title }),
     })))
   })
 
@@ -157,7 +157,7 @@ describe('metadata-first discovery', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_discovery') return catalog
       if (command === 'discovery_artwork') return thumbnail
-      if (command === 'search_music') return [{ provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: 180000 }]
+      if (command === 'search_music') return [{ provider: 'hitmos_fm', external_id: '101', title: track.title, channel: artist.name, duration_ms: 180000 }]
       if (command === 'check_music_source') return true
       if (command === 'request_external_action') return null
       return fallback(command, args)
@@ -168,7 +168,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(button)?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>(button)!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', {
-      provider: 'hitmoz',
+      provider: 'hitmos_fm',
       externalId: '101',
       title: track.title,
       durationMs: track.duration_ms,
@@ -188,8 +188,8 @@ describe('metadata-first discovery', () => {
 
   it('queues known tracks from a partial album and uses a different source after a transfer fails', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
-    const bad = { provider: 'hitmoz', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }
-    const good = { ...bad, provider: 'hitmos_fm', external_id: '102' }
+    const bad = { provider: 'hitmos_fm', external_id: '101', title: track.title, channel: artist.name, duration_ms: track.duration_ms }
+    const good = { ...bad, provider: 'soundcloud', external_id: '102' }
     let queued = false
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_discovery') {
@@ -199,7 +199,7 @@ describe('metadata-first discovery', () => {
       }
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        return provider === 'hitmoz' ? [bad] : provider === 'hitmos_fm' ? [good] : []
+        return provider === 'hitmos_fm' ? [bad] : provider === 'soundcloud' ? [good] : []
       }
       if (command === 'check_music_source') return true
       if (command === 'discovery_source_hint' && queued) return bad
@@ -209,7 +209,7 @@ describe('metadata-first discovery', () => {
       }
       if (command === 'download_queue') return queued ? [{
         operation_id: 'failed-operation', recording_id: 'failed-recording', title: track.title,
-        phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', source_key: 'external:hitmoz:101', discovery_id: track.id,
+        phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', source_key: 'external:hitmos_fm:101', discovery_id: track.id,
       }] : []
       return fallback(command, args)
     })
@@ -233,12 +233,12 @@ describe('metadata-first discovery', () => {
       if (command === 'catalog_discovery') return catalog
       if (command === 'download_queue') return completed ? [] : [{
         operation_id: 'download-operation', recording_id: recordingId, title: track.title,
-        phase: 'queued', error: null, discovery_id: track.id, source_key: 'external:hitmoz:101',
+        phase: 'queued', error: null, discovery_id: track.id, source_key: 'external:hitmos_fm:101',
       }]
       if (command === 'download_list') return completed ? [{
         recording_id: recordingId, title: track.title, artist: artist.name,
         album: album.title, duration_ms: track.duration_ms, size_bytes: 4096,
-        identity_keys: [`discovery:${track.id}`, 'external:hitmoz:101'],
+        identity_keys: [`discovery:${track.id}`, 'external:hitmos_fm:101'],
       }] : []
       return fallback(command, args)
     })
@@ -263,7 +263,7 @@ describe('metadata-first discovery', () => {
       if (command === 'download_queue') return [{
         operation_id: 'download-operation', recording_id: 'retry-recording', title: track.title,
         phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', discovery_id: track.id,
-        source_key: 'external:hitmoz:101',
+        source_key: 'external:hitmos_fm:101',
       }]
       if (command === 'download_list') return []
       return fallback(command, args)
@@ -453,7 +453,7 @@ describe('metadata-first discovery', () => {
     await search()
     await vi.waitFor(() => expect(mount.querySelector('#search-audio-files')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#search-audio-files')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: artist.name }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: artist.name }))
     expect(mount.querySelector('#catalog-discovery')?.textContent).not.toContain(track.title)
   })
 })

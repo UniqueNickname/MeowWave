@@ -2092,6 +2092,11 @@ export interface components {
             album: components["schemas"]["DiscoveryAlbum"] | null;
             duration_ms: number;
             explicit: boolean | null;
+            search_aliases?: {
+                title: string;
+                artist: string;
+                album?: string;
+            }[];
         };
         DiscoveryResult: {
             artists: components["schemas"]["DiscoveryArtist"][];
@@ -2347,7 +2352,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_key: string;
             };
         };
@@ -3273,7 +3278,7 @@ export interface components {
             state: "available" | "missing" | "removed";
             download?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_key: string;
                 duration_ms: number;
                 placement?: components["schemas"]["StorageJobPlacement"];
@@ -3786,7 +3791,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                scope?: "all" | "artist" | "release" | "recording";
+                scope?: "all" | "artist" | "release" | "recording" | "recording_aliases";
                 id?: string;
                 offset?: number;
             };
@@ -4058,7 +4063,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_keys: string;
             };
             header?: never;

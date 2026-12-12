@@ -28,6 +28,22 @@ async fn provider_upgrade_preserves_audio_asset_and_storage_link() {
     .execute(&mut previous)
     .await
     .unwrap();
+    sqlx::migrate!().run_to(67, &mut previous).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO recording_sources VALUES ('retired', 'track', 'hitmoz', '456');
+         INSERT INTO storage_source_observations VALUES ('retired', 1000, 1, NULL);
+         INSERT INTO storage_source_observations VALUES ('source', 1000, 1, NULL);
+         INSERT INTO audio_assets
+         (id, recording_id, originating_source_id, sha256, size_bytes, container, codec,
+          duration_ms, verification_state)
+         VALUES ('retired-asset', 'track', 'retired', lower(hex(randomblob(32))), 3,
+                 'mp3', 'mp3', 1000, 'verified');
+         INSERT INTO storage_audio_objects
+         VALUES ('retired-asset', 'node', lower(hex(zeroblob(32))));",
+    )
+    .execute(&mut previous)
+    .await
+    .unwrap();
     previous.close().await.unwrap();
 
     let database = open_database(&path).await.unwrap();
@@ -44,16 +60,12 @@ async fn provider_upgrade_preserves_audio_asset_and_storage_link() {
         existing,
         ("source".into(), "node".into(), "Synthetic fixture".into())
     );
-    for provider in ["hitmoz", "hitmos_fm"] {
-        sqlx::query("INSERT INTO recording_sources VALUES (?, 'track', ?, '123')")
-            .bind(provider)
-            .bind(provider)
-            .execute(&database)
-            .await
-            .unwrap();
-    }
+    sqlx::query("INSERT INTO recording_sources VALUES ('hitmos_fm', 'track', 'hitmos_fm', '123')")
+        .execute(&database)
+        .await
+        .unwrap();
     assert!(sqlx::query(
-        "INSERT INTO recording_sources VALUES ('invalid', 'track', 'hitmoz', '../123')"
+        "INSERT INTO recording_sources VALUES ('invalid', 'track', 'hitmos_fm', '../123')"
     )
     .execute(&database)
     .await
@@ -62,7 +74,28 @@ async fn provider_upgrade_preserves_audio_asset_and_storage_link() {
         .fetch_one(&database)
         .await
         .unwrap();
-    assert_eq!(count, 3);
+    assert_eq!(count, 2);
+    let observations: Vec<String> =
+        sqlx::query_scalar("SELECT source_id FROM storage_source_observations")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(observations, vec!["source".to_owned()]);
+    let retired_asset: (Option<String>, String) = sqlx::query_as(
+        "SELECT a.originating_source_id, l.node_id
+         FROM audio_assets a JOIN storage_audio_objects l ON l.asset_id = a.id
+         WHERE a.id = 'retired-asset'",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(retired_asset, (None, "node".into()));
+    assert!(sqlx::query(
+        "INSERT INTO recording_sources VALUES ('retired', 'track', 'hitmoz', '123')"
+    )
+    .execute(&database)
+    .await
+    .is_err());
     assert!(sqlx::query("PRAGMA foreign_key_check")
         .fetch_all(&database)
         .await

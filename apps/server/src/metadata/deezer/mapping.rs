@@ -116,5 +116,6 @@ pub(super) fn track(value: &Value, fallback: Option<&DiscoveryAlbum>) -> Option<
             .or_else(|| fallback.cloned()),
         duration_ms: duration * 1000,
         explicit: value.get("explicit_lyrics").and_then(Value::as_bool),
+        search_aliases: None,
     })
 }

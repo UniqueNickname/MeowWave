@@ -19,6 +19,7 @@ function candidateKey(track: DiscoveryTrack) {
     title: track.title,
     duration_ms: track.duration_ms,
     ...(track.album?.title ? { album: track.album.title } : {}),
+    ...(track.search_aliases?.length ? { search_aliases: track.search_aliases } : {}),
   }
 }
 

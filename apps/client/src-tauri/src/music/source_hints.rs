@@ -11,27 +11,41 @@ const MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SearchAlias {
+    title: String,
+    artist: String,
+    album: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct CandidateKey {
     id: String,
     artist: String,
     title: String,
     duration_ms: u64,
     album: Option<String>,
+    #[serde(default)]
+    search_aliases: Vec<SearchAlias>,
 }
 
 impl CandidateKey {
     fn matches(&self, track: &ExternalTrack) -> bool {
         use meowwave_native_music::matching::{matches_release_track, matches_track};
 
-        self.album
-            .as_deref()
-            .filter(|album| valid_text(album, 300))
-            .map_or_else(
-                || matches_track(&self.artist, &self.title, self.duration_ms, track),
-                |album| {
-                    matches_release_track(&self.artist, &self.title, album, self.duration_ms, track)
-                },
+        let matches = |artist: &str, title: &str, album: Option<&str>| {
+            album.filter(|album| valid_text(album, 300)).map_or_else(
+                || matches_track(artist, title, self.duration_ms, track),
+                |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
+        };
+        matches(&self.artist, &self.title, self.album.as_deref())
+            || self.search_aliases.iter().any(|alias| {
+                let album = alias.album.as_deref().or(self.album.as_deref());
+                matches(&alias.artist, &alias.title, album)
+                    || matches(&self.artist, &alias.title, album)
+                    || matches(&alias.artist, &alias.title, self.album.as_deref())
+            })
     }
 
     fn key(&self) -> Result<String, MusicError> {
@@ -41,6 +55,15 @@ impl CandidateKey {
             || !valid_text(&self.artist, 128)
             || !valid_text(&self.title, 300)
             || !(1000..=1200000).contains(&self.duration_ms)
+            || self.search_aliases.len() > 6
+            || self.search_aliases.iter().any(|alias| {
+                !valid_text(&alias.artist, 128)
+                    || !valid_text(&alias.title, 300)
+                    || alias
+                        .album
+                        .as_deref()
+                        .is_some_and(|album| !valid_text(album, 300))
+            })
         {
             return Err(MusicError::InvalidQuery);
         }
@@ -56,6 +79,8 @@ fn valid_text(value: &str, max: usize) -> bool {
 fn valid_track(track: &ExternalTrack) -> bool {
     track.provider.valid_id(&track.external_id)
         && valid_text(&track.title, 300)
+        && track.artists.len() <= 20
+        && track.artists.iter().all(|artist| valid_text(artist, 128))
         && track
             .channel
             .as_ref()
@@ -220,16 +245,49 @@ mod tests {
     use super::*;
     use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
 
+    #[test]
+    fn localized_title_matches_only_the_verified_alias_and_correct_version() {
+        let mut candidate: CandidateKey = serde_json::from_value(serde_json::json!({
+            "id": "123", "artist": "ATLUS Sound Team", "title": "Normal -jingle-",
+            "duration_ms": 49000
+        }))
+        .unwrap();
+        let mut track = ExternalTrack {
+            provider: MusicProvider::Youtube,
+            external_id: "abcdefghijk".into(),
+            title: "通常 -jingle-".into(),
+            channel: Some("ATLUS Sound Team - Topic".into()),
+            artists: Vec::new(),
+            duration_ms: Some(48_000),
+        };
+        assert!(!candidate.matches(&track));
+        candidate.search_aliases.push(SearchAlias {
+            title: track.title.clone(),
+            artist: "アトラスサウンドチーム".into(),
+            album: None,
+        });
+        assert!(candidate.matches(&track));
+        track.title = "通常 -jingle- (Live)".into();
+        assert!(!candidate.matches(&track));
+        track.title = "通常 -jingle-".into();
+        track.duration_ms = Some(60_000);
+        assert!(!candidate.matches(&track));
+        track.duration_ms = Some(48_000);
+        track.channel = Some("Other Artist".into());
+        assert!(!candidate.matches(&track));
+    }
+
     #[tokio::test]
     async fn hints_survive_reopen_expire_and_remain_profile_local() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("first.sqlite");
         let mut db = open_database(&path).await.unwrap();
         let track = ExternalTrack {
-            provider: MusicProvider::Hitmoz,
+            provider: MusicProvider::HitmosFm,
             external_id: "123".into(),
             title: "Song".into(),
             channel: Some("Artist".into()),
+            artists: Vec::new(),
             duration_ms: Some(180000),
         };
         let now = MAX_AGE_MS + 100;
