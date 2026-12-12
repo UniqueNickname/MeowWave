@@ -24,6 +24,7 @@ const props = defineProps<{
   revision: number
   localTracks: CatalogTrack[]
   audioBusy: boolean
+  audioResolving?: boolean
   sourcePlayback: boolean
   loading: boolean
   hideTracks?: boolean
@@ -85,7 +86,7 @@ function releaseSubtitle(album: DiscoveryAlbum) {
 useDiscoveryPrefetch(
   () => discoveryRoot.value,
   () => visibleTracks.value,
-  () => props.sourcePlayback && !props.audioBusy && !busy.value && !props.loading && !props.hideTracks,
+  () => props.sourcePlayback && !props.audioBusy && !props.audioResolving && !busy.value && !props.loading && !props.hideTracks,
   () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
 )
 
@@ -251,6 +252,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
           <UiTrackRow
             :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+            :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
             :title="track.title" :subtitle="credits.label(track)" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"

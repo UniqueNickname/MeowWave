@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; position?: number; album?: string; download?: DownloadItem }>()
+const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; album?: string; download?: DownloadItem }>()
 const emit = defineEmits<{ openArtist: [artist: { id: string; name: string }]; play: [] }>()
 const artwork = ref<string | null>(null)
 const artworkKind = computed(() => props.entry.kind)
@@ -50,7 +50,7 @@ function duration(milliseconds: number) {
     v-if="entry.kind === 'recording'"
     :title="entry.recording.title" :artwork="artwork" :position="position" :album="album ?? download?.album ?? undefined" :playing="playing"
     :duration="entry.recording.duration_ms != null ? duration(entry.recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
-    :play-label="playLabel" :disabled="disabled" :active="active" @play="$emit('play')"
+    :play-label="playLabel" :disabled="disabled" :active="active" :resolving="resolving" @play="$emit('play')"
   >
     <template #title>
       <span v-if="entry.recording.disc && entry.recording.position" :class="$style.duration">{{ entry.recording.disc }}.{{ entry.recording.track_number ?? entry.recording.position }} · </span>{{ entry.recording.title }}

@@ -353,6 +353,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
           :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
           :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+          :audio-resolving="Boolean(player?.phase)"
           @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
           @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
           @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"

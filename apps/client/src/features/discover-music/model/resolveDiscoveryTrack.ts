@@ -12,6 +12,7 @@ export async function resolveDiscoveryTrack(
   track: DiscoveryTrack,
   accept: (candidate: ExternalTrack) => Promise<boolean>,
   isCurrent: () => boolean,
+  generation?: number,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -36,7 +37,7 @@ export async function resolveDiscoveryTrack(
   if (hint && await tryCandidate(hint)) return true
   async function search(provider: MusicSearchProvider, query: string) {
     if (!isCurrent()) return false
-    const candidates = await queueSearch(provider, query, isCurrent).catch((error: unknown) => {
+    const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
       console.warn('[music] provider search failed', provider, error)
       return undefined
     })

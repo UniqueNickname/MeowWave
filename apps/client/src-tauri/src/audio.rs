@@ -55,6 +55,7 @@ enum PlaybackState {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct AudioSnapshot {
+    generation: u64,
     title: Option<String>,
     state: PlaybackState,
     position_ms: u64,
@@ -105,8 +106,9 @@ pub(crate) async fn audio_open_external(
     provider: crate::music::MusicProvider,
     external_id: String,
     title: String,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_external(&service, &auth, provider, external_id, title).await
+    windows::open_external(&service, &auth, provider, external_id, title, generation).await
 }
 
 #[cfg(not(windows))]
@@ -121,8 +123,9 @@ pub(crate) async fn audio_open_catalog_source(
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,
     recording_id: uuid::Uuid,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_catalog_source(&service, &auth, recording_id).await
+    windows::open_catalog_source(&service, &auth, recording_id, generation).await
 }
 
 #[cfg(not(windows))]
@@ -137,8 +140,9 @@ pub(crate) async fn audio_open_managed(
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,
     recording_id: uuid::Uuid,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_managed(&service, &auth, recording_id).await
+    windows::open_managed(&service, &auth, recording_id, generation).await
 }
 
 #[cfg(not(windows))]

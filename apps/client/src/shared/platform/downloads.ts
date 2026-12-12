@@ -47,8 +47,8 @@ export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }
 
-export function openManagedAudio(recordingId: string): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_managed', { recordingId })
+export function openManagedAudio(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }) })
 }
 
 export interface AutoDownloadPolicy {

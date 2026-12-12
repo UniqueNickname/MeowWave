@@ -30,6 +30,7 @@ const props = defineProps<{
   playlists?: { id: string; title: string }[]
   sourcePlayback: boolean
   audioBusy: boolean
+  audioResolving?: boolean
   activeRecordingId?: string
   activeTrackKey?: string
   playing?: boolean
@@ -235,6 +236,7 @@ const filters = [
       <li v-for="(item, index) in visibleTracks" :key="view.kind === 'release' ? index : item.recording.id">
         <CatalogRow
           :entry="item" :position="index + 1" :album="view.kind === 'release' ? view.title : undefined" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+          :resolving="audioResolving && activeRecordingId === item.recording.id"
           @play="play(index)" @open-artist="artist => $emit('openCatalog', { kind: 'artist', id: artist.id, title: artist.name })">
           <template #actions>
             <UiIconButton
@@ -277,6 +279,7 @@ const filters = [
       v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
+      :audio-resolving="audioResolving"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="$emit('collectionSubtitle', $event)"
     >

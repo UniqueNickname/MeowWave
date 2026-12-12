@@ -20,7 +20,7 @@ impl AudioService {
     }
 
     pub(crate) async fn maintain(&self, auth: &AuthClient) -> Result<(), AudioError> {
-        // Serialize against all native opens, including manual file selection.
+        // Serialize against local file opens, including manual file selection.
         let _picker = self
             .picker
             .try_lock()

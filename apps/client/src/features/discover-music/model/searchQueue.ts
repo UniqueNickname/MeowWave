@@ -5,8 +5,8 @@ import { checkMusicSource, searchMusic } from '../../../shared/platform'
 // obsolete queued requests must not start a process for a superseded query.
 let tail = Promise.resolve()
 
-export function queueSearch(provider: MusicSearchProvider, query: string, isCurrent: () => boolean) {
-  const result = tail.then(() => isCurrent() ? searchMusic(provider, query) : undefined)
+export function queueSearch(provider: MusicSearchProvider, query: string, isCurrent: () => boolean, generation?: number) {
+  const result = tail.then(() => isCurrent() ? searchMusic(provider, query, generation) : undefined)
   tail = result.then(() => {}, () => {})
   return result
 }

@@ -24,6 +24,30 @@ fn stopping_invalidates_a_file_picker_completion() {
 }
 
 #[test]
+fn a_new_selection_invalidates_an_older_external_open() {
+    tauri::async_runtime::block_on(async {
+        let service = AudioService::new().unwrap();
+        let first = service.control(Action::Stop).await.unwrap();
+        let second = service.control(Action::Stop).await.unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let result = service
+            .request(Request::OpenExternal {
+                audio: crate::music::PreparedAudio {
+                    path: directory.path().join("not-opened.mp3"),
+                    directory,
+                },
+                title: "Superseded".into(),
+                generation: first.generation,
+                target: None,
+            })
+            .await
+            .unwrap();
+        assert!(result.is_none());
+        assert_eq!(*service.playback_generation().borrow(), second.generation);
+    });
+}
+
+#[test]
 fn missing_linked_file_is_reported_by_the_native_engine() {
     tauri::async_runtime::block_on(async {
         let directory = tempfile::tempdir().unwrap();

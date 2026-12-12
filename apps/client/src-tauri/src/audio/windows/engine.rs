@@ -113,7 +113,7 @@ impl Engine {
         let (Some(track), Some((target, meter))) = (&self.track, &mut self.meter) else {
             return;
         };
-        let Ok(snapshot) = track.snapshot(self.volume) else {
+        let Ok(snapshot) = track.snapshot(self.volume, self.generation) else {
             meter.reset_clock();
             return;
         };
@@ -140,8 +140,9 @@ impl Engine {
 
     pub(super) fn snapshot(&self) -> Result<AudioSnapshot, AudioError> {
         match &self.track {
-            Some(track) => track.snapshot(self.volume),
+            Some(track) => track.snapshot(self.volume, self.generation),
             None => Ok(AudioSnapshot {
+                generation: self.generation,
                 title: None,
                 state: PlaybackState::Idle,
                 position_ms: 0,
@@ -276,7 +277,7 @@ impl Track {
         Ok(())
     }
 
-    fn snapshot(&self, volume: f64) -> Result<AudioSnapshot, AudioError> {
+    fn snapshot(&self, volume: f64, generation: u64) -> Result<AudioSnapshot, AudioError> {
         let event = self.event.load(Ordering::Relaxed);
         let error = match event {
             event if event == TrackEvent::Unsupported as u8 => {
@@ -308,6 +309,7 @@ impl Track {
             )
         };
         Ok(AudioSnapshot {
+            generation,
             title: Some(self.title.clone()),
             state,
             position_ms,

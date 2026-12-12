@@ -1,6 +1,8 @@
 //! Client-side discovery. No audio or provider credentials go to the server.
 use std::time::Duration;
 
+#[cfg(windows)]
+use tauri::Manager;
 use tauri::State;
 use tokio::sync::{Mutex, Semaphore};
 
@@ -35,11 +37,13 @@ impl Default for DiscoveryService {
 
 #[tauri::command]
 pub(crate) async fn search_music(
+    app: tauri::AppHandle,
     discovery: State<'_, DiscoveryService>,
     auth: State<'_, AuthClient>,
     provider: MusicSearchProvider,
     query: String,
     background: Option<bool>,
+    playback_generation: Option<u64>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -78,6 +82,24 @@ pub(crate) async fn search_music(
                 })?,
         )
     };
+    #[cfg(windows)]
+    let epoch = app
+        .try_state::<crate::audio::AudioService>()
+        .map(|service| service.playback_generation());
+    #[cfg(not(windows))]
+    let _ = (app, playback_generation);
+    let current = move || {
+        #[cfg(windows)]
+        if let Some(expected) = playback_generation {
+            return epoch
+                .as_ref()
+                .is_some_and(|epoch| *epoch.borrow() == expected);
+        }
+        true
+    };
+    if !current() {
+        return Ok(Vec::new());
+    }
     let scope = profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
@@ -99,13 +121,14 @@ pub(crate) async fn search_music(
         eprintln!("meowwave: search {provider:?}: started");
     }
     let worker_query = query.clone();
-    let tracks = tauri::async_runtime::spawn_blocking(move || provider.search(&worker_query))
-        .await
-        .map_err(|_| MusicError::ProviderFailed)
-        .and_then(|result| result)
-        .inspect_err(|error| {
-            eprintln!("meowwave: search {provider:?}: {error:?}");
-        })?;
+    let tracks =
+        tauri::async_runtime::spawn_blocking(move || provider.search(&worker_query, current))
+            .await
+            .map_err(|_| MusicError::ProviderFailed)
+            .and_then(|result| result)
+            .inspect_err(|error| {
+                eprintln!("meowwave: search {provider:?}: {error:?}");
+            })?;
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
     }
