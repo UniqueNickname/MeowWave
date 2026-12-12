@@ -4,7 +4,7 @@ import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../sh
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  cancelStorageJob, clearStorageHistory, createStoragePairing, readStorageOverview,
+  cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
 import { notify, UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
@@ -19,6 +19,7 @@ const budget = ref('')
 const concurrency = ref('')
 const enabled = ref(false)
 const revokeId = ref('')
+const forgetId = ref('')
 const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
@@ -86,6 +87,7 @@ async function load() {
   }
   overview.value = next
   revokeId.value = ''
+  forgetId.value = ''
   applyPolicy(next.policy)
 }
 
@@ -115,6 +117,14 @@ async function action(operation: () => Promise<unknown>, reload = true) {
   } finally {
     if (!disposed) busy.value = false
   }
+}
+
+function forgetNode(id: string) {
+  return action(async () => {
+    await forgetStorageNode(id)
+    forgetId.value = ''
+    if (!disposed) notify.success(t('storageNodeForgotten'))
+  })
 }
 
 function removeJob(id: string) {
@@ -282,6 +292,14 @@ onUnmounted(() => {
                 {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
               </p>
               <p v-else :class="$style.muted">{{ t('storageHealthy') }}</p>
+            </div>
+            <div v-if="!node.enabled" :class="$style.actions">
+              <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">{{ t('storageForgetNode') }}</UiButton>
+              <template v-else>
+                <p :class="$style.muted">{{ t('storageForgetConfirm') }}</p>
+                <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">{{ t('storageCancelChanges') }}</UiButton>
+                <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">{{ t('storageForgetNode') }}</UiButton>
+              </template>
             </div>
             <details :class="$style.details">
               <summary>{{ t('storageTechnical') }}</summary>
