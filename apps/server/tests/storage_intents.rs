@@ -109,11 +109,12 @@ async fn playback_only_intents_are_removed_on_upgrade_and_not_recreated() {
     .execute(&database)
     .await
     .unwrap();
-    let intents: Vec<String> =
-        sqlx::query_scalar("SELECT recording_id FROM storage_recording_intents ORDER BY recording_id")
-            .fetch_all(&database)
-            .await
-            .unwrap();
+    let intents: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM storage_recording_intents ORDER BY recording_id",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
     assert_eq!(intents, ["liked"]);
     let status: String =
         sqlx::query_scalar("SELECT status FROM storage_jobs WHERE recording_id = 'played'")
