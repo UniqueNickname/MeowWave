@@ -38,11 +38,14 @@ pub(super) struct Manifest {
 struct Windows {
     runner_sha256: String,
     onnxruntime_sha256: String,
+    #[serde(default)]
+    directml: bool,
 }
 
 pub(super) struct Package {
     directory: PathBuf,
     _verified: Vec<File>,
+    directml: bool,
 }
 
 impl Package {
@@ -76,16 +79,25 @@ impl Package {
         Ok(Self {
             directory,
             _verified: verified,
+            directml: manifest.windows.directml,
         })
     }
 
     pub(super) fn launch(&self, input: &Path, gpu: bool) -> io::Result<AnalysisProcess> {
         let job = job_object()?;
-        let provider = if gpu { "directml" } else { "cpu" };
+        let provider = if gpu && self.directml {
+            "directml"
+        } else {
+            "cpu"
+        };
+        // Media Foundation uses the Windows system directory to locate codecs.
+        let system_root = std::env::var_os("SystemRoot").ok_or_else(invalid)?;
         let mut child = Command::new(self.directory.join("meowwave-analyzer.exe"))
             .current_dir(&self.directory)
             .creation_flags(BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW)
             .env_clear()
+            .env("SystemRoot", &system_root)
+            .env("WINDIR", system_root)
             .arg("--model")
             .arg(self.directory.join("audio.onnx"))
             .arg("--audio")
@@ -260,11 +272,66 @@ mod tests {
             windows: Windows {
                 runner_sha256: hex(&Sha256::digest(runner)),
                 onnxruntime_sha256: hex(&Sha256::digest(dll)),
+                directml: false,
             },
         };
         let digest = hex(&Sha256::digest(model));
         assert!(Package::load(package.path(), &digest, &manifest).is_ok());
         fs::write(package.path().join("onnxruntime.dll"), b"modified").unwrap();
         assert!(Package::load(package.path(), &digest, &manifest).is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the built Windows CLAP package and three local audio fixtures"]
+    async fn real_clap_package_runs_inside_the_worker_job_object() {
+        #[derive(Deserialize)]
+        struct Definition {
+            artifact_digest: String,
+            dim: usize,
+            manifest: Manifest,
+        }
+
+        let bundle = PathBuf::from(std::env::var_os("MEOWWAVE_CLAP_TEST_BUNDLE").unwrap());
+        let definition: Definition =
+            serde_json::from_slice(&fs::read(bundle.join("model.json")).unwrap()).unwrap();
+        let fixture_directory =
+            PathBuf::from(std::env::var_os("MEOWWAVE_CLAP_TEST_AUDIO").unwrap());
+        let package = Package::load(
+            &bundle.join("analysis").join(&definition.artifact_digest),
+            &definition.artifact_digest,
+            &definition.manifest,
+        )
+        .unwrap();
+        assert_eq!(definition.dim, 512);
+
+        let timer = tokio::time::Instant::now();
+        let mut vectors = Vec::new();
+        for name in ["tone.mp3", "tone.m4a", "noise.flac"] {
+            let path = fixture_directory.join(name).canonicalize().unwrap();
+            let _lease = open_read_lease(&path).unwrap();
+            // A GPU preference must not prevent a CPU-only package from running.
+            let mut process = package.launch(&path, true).unwrap();
+            let vector = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                loop {
+                    if let Some(vector) = process.result(definition.dim).await.unwrap() {
+                        break vector;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let norm: f32 = vector.iter().map(|value| value * value).sum();
+            assert!((norm - 1.0).abs() < 0.00001);
+            vectors.push(vector);
+        }
+        let cosine = |a: usize, b: usize| -> f32 {
+            vectors[a].iter().zip(&vectors[b]).map(|(x, y)| x * y).sum()
+        };
+        println!(
+            "CLAP package: three tracks in {:.2}s, cross-encoding similarity {:.4}, tone-to-noise {:.4}",
+            timer.elapsed().as_secs_f64(), cosine(0, 1), cosine(0, 2)
+        );
+        assert!(cosine(0, 1) > cosine(0, 2) + 0.10);
     }
 }

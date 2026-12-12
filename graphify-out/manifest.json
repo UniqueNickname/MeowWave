@@ -2208,9 +2208,9 @@
     "semantic_hash": ""
   },
   "docs/EMBEDDINGS.md": {
-    "mtime": 1797086172.5566719,
-    "seen": 1797086286.6423478,
-    "ast_hash": "ea8f60a062c4eb7ab6eb240761dbb0ef",
+    "mtime": 1797099788.1699462,
+    "seen": 1797099858.285556,
+    "ast_hash": "f215016b1dbd6790e435ef9a0332d2b3",
     "semantic_hash": ""
   },
   "docs/FEATURES.md": {
@@ -4290,15 +4290,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio/analysis.rs": {
-    "mtime": 1797086279.8347454,
-    "seen": 1797086286.4286025,
-    "ast_hash": "cc12cf56305d5503c97c72d0436ed0dd",
+    "mtime": 1797099739.353091,
+    "seen": 1797099858.0648394,
+    "ast_hash": "fc73dd0ea4bcf65725c5782166b20e3f",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio/analysis/runtime.rs": {
-    "mtime": 1797086234.4892263,
-    "seen": 1797086286.428605,
-    "ast_hash": "63d2c4a769f7421b07746e7c04a4c16c",
+    "mtime": 1797099819.7711372,
+    "seen": 1797099858.064844,
+    "ast_hash": "8c44dba031c419b2163c2c542b6afb53",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/embedding_analysis.rs": {
@@ -4347,6 +4347,36 @@
     "mtime": 1797098868.463114,
     "seen": 1797099192.7792227,
     "ast_hash": "124971eb2bbe0d686b74eae57036ec34",
+    "semantic_hash": ""
+  },
+  "apps/client/src-tauri/src/auth/local_audio/analysis/tests.rs": {
+    "mtime": 1797099878.84069,
+    "seen": 1797099901.5532131,
+    "ast_hash": "020b174495bba5e4b66dd40a6fab8d07",
+    "semantic_hash": ""
+  },
+  "scripts/windows-analyzer/analyzer.cpp": {
+    "mtime": 1797099437.8929405,
+    "seen": 1797099858.2617402,
+    "ast_hash": "91fadf8356ac747c75c87653b2ee6bfe",
+    "semantic_hash": ""
+  },
+  "scripts/windows-analyzer/build-package.ps1": {
+    "mtime": 1797099614.7369516,
+    "seen": 1797099858.2617435,
+    "ast_hash": "8eda089b34af90f9a6270546d28066f4",
+    "semantic_hash": ""
+  },
+  "scripts/windows-analyzer/test-package.ps1": {
+    "mtime": 1797099787.9669702,
+    "seen": 1797099858.261746,
+    "ast_hash": "884a58fcccbc8cc385fe1c03d6683770",
+    "semantic_hash": ""
+  },
+  "scripts/windows-analyzer/CMakeLists.txt": {
+    "mtime": 1797099362.485322,
+    "seen": 1797099858.3015203,
+    "ast_hash": "665ce650fa249a2b92d1e511d8e8128d",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

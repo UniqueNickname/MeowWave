@@ -15,6 +15,8 @@ use super::{AuthClient, LocalAudioProfile};
 use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
 
 mod runtime;
+#[cfg(test)]
+mod tests;
 
 const BASE: &str = "v1/me/embedding-analysis";
 const SCAN: Duration = Duration::from_secs(8);

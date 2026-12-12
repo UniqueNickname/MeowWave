@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(meowwave-analyzer LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "The analyzer requires an x64 MSVC toolchain")
+endif()
+
+add_executable(meowwave-analyzer analyzer.cpp)
+set_property(TARGET meowwave-analyzer PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_features(meowwave-analyzer PRIVATE cxx_std_20)
+target_compile_definitions(meowwave-analyzer PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN ORT_API_MANUAL_INIT)
+target_compile_options(meowwave-analyzer PRIVATE /W4 /WX /permissive- /utf-8)
+target_link_options(meowwave-analyzer PRIVATE /DEPENDENTLOADFLAG:0x800)
+target_include_directories(meowwave-analyzer SYSTEM PRIVATE "${ONNXRUNTIME_DIR}/include")
+target_link_libraries(meowwave-analyzer PRIVATE mfplat mfreadwrite mfuuid ole32)
