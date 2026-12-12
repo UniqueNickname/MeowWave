@@ -10,7 +10,7 @@ import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '..
 import { discoverCatalog } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { TrackDownloadButton } from '../../manage-downloads'
+import { AlbumDownloadBadge, TrackDownloadButton } from '../../manage-downloads'
 import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -90,7 +90,7 @@ useDiscoveryPrefetch(
 )
 
 function downloaded(track: DiscoveryTrack) {
-  return props.downloadItems?.find(item => item.identity_keys?.includes(`discovery:${track.id}`)
+  return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
     || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
 }
 
@@ -110,7 +110,9 @@ function download(track: DiscoveryTrack) {
   else if (!pending(track)) void act(track, 'download')
 }
 
-const albumDownloaded = computed(() => !props.result.partial && props.result.next_offset === null && tracks.value.length > 0 && tracks.value.every(track => downloaded(track)))
+const albumDownloadCount = computed(() => tracks.value.filter(track => downloaded(track)).length)
+const albumTrackTotal = computed(() => !props.result.partial && props.result.next_offset === null ? tracks.value.length : undefined)
+const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
 
 watch([() => props.destination, () => props.result], () => {
   if (props.destination?.scope === 'artist') {
@@ -241,6 +243,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="albumDownloaded || audioBusy || loading || Boolean(busy)"
         @download="albumAction('download')"
       />
+      <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>
     <template v-if="tracks.length">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>

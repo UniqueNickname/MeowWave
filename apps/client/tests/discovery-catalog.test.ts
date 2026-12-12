@@ -21,6 +21,34 @@ async function search() {
 }
 
 describe('metadata-first discovery', () => {
+  it('updates the album badge from partial to complete using local files, not queued tracks', async () => {
+    const second = { ...track, id: '790', title: 'Second album song' }
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let saved = 0
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { ...catalog, tracks: [track, second] }
+      if (command === 'download_list') return [track, second].slice(0, saved).map(item => ({
+        recording_id: item.id, title: item.title, size_bytes: 4096, duration_ms: item.duration_ms,
+        discovery_track_id: item.id,
+      }))
+      if (command === 'download_queue') return [{
+        operation_id: 'pending', discovery_id: second.id, phase: 'queued', error: null,
+      }]
+      return fallback(command, args)
+    })
+    await search()
+    mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
+    const badge = () => mount.querySelector('[data-album-download-status]')
+    expect(badge()).toBeNull()
+    saved = 1
+    await vi.waitFor(() => expect(badge()?.textContent?.trim()).toBe('Downloaded 1/2'), { timeout: 3500 })
+    saved = 2
+    await vi.waitFor(() => expect(badge()?.textContent?.trim()).toBe('Album fully downloaded'), { timeout: 3500 })
+    saved = 0
+    await vi.waitFor(() => expect(badge()).toBeNull(), { timeout: 3500 })
+  }, 12000)
+
   it('shows the entire album in Downloads before the first source search finishes', async () => {
     const second = { ...track, id: '790', title: 'Second queued song' }
     const activeId = 'active-album-recording'

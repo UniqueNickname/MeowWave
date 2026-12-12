@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
-import { TrackDownloadButton } from '../../../features/manage-downloads'
+import { AlbumDownloadBadge, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import FollowArtistButton from './FollowArtistButton.vue'
@@ -102,7 +102,9 @@ const artistReleaseGroups = computed(() => {
 })
 const collectionBusy = ref(false)
 const albumTracks = computed(() => trackEntries.value.map(item => item.recording))
-const albumDownloaded = computed(() => !props.cursor && albumTracks.value.length > 0 && albumTracks.value.every(track => props.downloadedIds?.has(track.id)))
+const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
+const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
+const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
 
 watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () => {
   if (props.view.kind === 'release') {
@@ -201,6 +203,7 @@ const filters = [
         :downloading="collectionBusy || downloadBusy || albumTracks.some(track => pendingIds?.has(track.id))"
         :disabled="albumDownloaded || audioBusy || loading" @download="albumAction('download')"
       />
+      <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
