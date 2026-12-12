@@ -226,28 +226,38 @@ async fn youtube_outage_is_shared_by_seeds_without_blocking_deezer() {
     let app = Router::new()
         .route("/youtubei/v1/next", post(unavailable))
         .route("/youtubei/v1/search", post(unavailable))
-        .route("/search/track", get(|| async { Json(serde_json::json!({"data": []})) }))
+        .route(
+            "/search/track",
+            get(|| async { Json(serde_json::json!({"data": []})) }),
+        )
         .with_state(calls.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let provider = Deezer::for_local_test(listener.local_addr().unwrap());
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
     assert!(matches!(
-        provider.ytm_radio(Some("abcdefghijk"), Some("Artist"), "First", None).await,
+        provider
+            .ytm_radio(Some("abcdefghijk"), Some("Artist"), "First", None)
+            .await,
         Err(MetadataError::Unavailable)
     ));
     assert!(!provider.ytm_ready());
     assert!(matches!(
-        provider.ytm_radio(Some("zyxwvutsrqp"), Some("Other"), "Second", None).await,
+        provider
+            .ytm_radio(Some("zyxwvutsrqp"), Some("Other"), "Second", None)
+            .await,
         Err(MetadataError::RateLimited)
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    let result = provider.discover(DiscoveryQuery {
-        q: Some("Other".into()),
-        scope: Scope::Recording,
-        id: None,
-        offset: 0,
-    }).await.unwrap();
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: Some("Other".into()),
+            scope: Scope::Recording,
+            id: None,
+            offset: 0,
+        })
+        .await
+        .unwrap();
     assert!(!result.partial);
     assert!(provider.ready_for_background());
     task.abort();
@@ -258,15 +268,22 @@ async fn deezer_endpoint_error_does_not_open_provider_circuit() {
     use axum::{routing::get, Json, Router};
 
     let app = Router::new()
-        .route("/artist/1/radio", get(|| async {
-            Json(serde_json::json!({"error":{"code":800}}))
-        }))
-        .route("/search/track", get(|| async { Json(serde_json::json!({"data": []})) }));
+        .route(
+            "/artist/1/radio",
+            get(|| async { Json(serde_json::json!({"error":{"code":800}})) }),
+        )
+        .route(
+            "/search/track",
+            get(|| async { Json(serde_json::json!({"data": []})) }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let provider = Deezer::for_local_test(listener.local_addr().unwrap());
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     assert!(provider.get("/artist/1/radio", None, 0, 10).await.is_err());
     assert!(provider.ready_for_background());
-    assert!(provider.get("/search/track", Some("Song"), 0, 10).await.is_ok());
+    assert!(provider
+        .get("/search/track", Some("Song"), 0, 10)
+        .await
+        .is_ok());
     task.abort();
 }
