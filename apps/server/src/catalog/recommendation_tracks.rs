@@ -129,31 +129,9 @@ pub(super) async fn refresh(
     // A source-only recording can lack server credits. A recognized artist
     // from its registered video's metadata can still seed Deezer radio.
     // These are recommendation edges only, not canonical artist claims.
-    if fallback_artist.is_some() && artist_missing(catalog, seed).await? {
+    if artist_missing(catalog, seed).await? {
         if let Some(name) = fallback_artist.as_deref() {
-            if let Some(id) = recommendation_artists::search_artist(provider, name).await {
-                if let Ok(data) = provider.artist_radio(&id).await {
-                    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
-                    for (position, track) in data.tracks.into_iter().enumerate() {
-                        let id = recommendation_artists::discovery_recording_id(&track.id);
-                        if id == seed {
-                            continue;
-                        }
-                        recommendation_artists::import_recording(&mut tx, track, now).await?;
-                        sqlx::query(
-                            "INSERT INTO recommendation_track_relations VALUES (?,?,?)
-                                     ON CONFLICT(seed_id,candidate_id) DO NOTHING",
-                        )
-                        .bind(seed)
-                        .bind(id)
-                        .bind(100 + position as i64)
-                        .execute(&mut *tx)
-                        .await?;
-                    }
-                    tx.commit().await?;
-                    eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
-                }
-            }
+            link_artist_radio(catalog, provider, seed, name, now).await?;
         }
     }
     let existing: i64 =
@@ -188,4 +166,39 @@ async fn artist_missing(catalog: &Catalog, seed: &str) -> Result<bool, AuthFailu
     .bind(seed)
     .fetch_one(&catalog.database)
     .await?)
+}
+
+async fn link_artist_radio(
+    catalog: &Catalog,
+    provider: &crate::metadata::deezer::Deezer,
+    seed: &str,
+    name: &str,
+    now: i64,
+) -> Result<(), AuthFailure> {
+    let Some(artist) = recommendation_artists::search_artist(provider, name).await else {
+        return Ok(());
+    };
+    let Ok(data) = provider.artist_radio(&artist).await else {
+        return Ok(());
+    };
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    for (position, track) in data.tracks.into_iter().enumerate() {
+        let id = recommendation_artists::discovery_recording_id(&track.id);
+        if id == seed {
+            continue;
+        }
+        recommendation_artists::import_recording(&mut tx, track, now).await?;
+        sqlx::query(
+            "INSERT INTO recommendation_track_relations VALUES (?,?,?)
+             ON CONFLICT(seed_id,candidate_id) DO NOTHING",
+        )
+        .bind(seed)
+        .bind(id)
+        .bind(100 + position as i64)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
+    Ok(())
 }

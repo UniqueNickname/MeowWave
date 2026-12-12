@@ -459,3 +459,5 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
 }
 
 mod direct_radio;
+
+mod song_radio;

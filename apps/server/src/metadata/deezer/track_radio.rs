@@ -291,7 +291,10 @@ impl Deezer {
             .into_iter()
             .filter(|track| {
                 search_key(&track.title) == search_key(&hit.title)
-                    && search_key(&track.artist.name) == search_key(&hit.artist)
+                    && (search_key(&track.artist.name) == search_key(&hit.artist)
+                        || track.contributors.as_ref().is_some_and(|artists| {
+                            artists.iter().any(|artist| search_key(&artist.name) == search_key(&hit.artist))
+                        }))
                     && hit
                         .duration_ms
                         .is_none_or(|ms| track.duration_ms.abs_diff(ms) <= 5000)
