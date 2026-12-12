@@ -7,11 +7,6 @@
   display: flex;
 }
 
-.description {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 .rename-form {
   display: grid;
   gap: var(--space-sm);

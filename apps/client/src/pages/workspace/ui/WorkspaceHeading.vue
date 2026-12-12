@@ -37,7 +37,11 @@ const label = computed(() => {
   if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('trackListAlbum')
   return t('library')
 })
-const subtitle = computed(() => props.section === 'catalog' ? props.collectionSubtitle || (props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined) : undefined)
+const subtitle = computed(() => {
+  if (props.section !== 'catalog') return undefined
+  if (!props.playlist) return props.collectionSubtitle
+  return [props.username, props.collectionSubtitle || t('playlistItemCount', { count: props.playlist.item_count })].filter(Boolean).join(' · ')
+})
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
@@ -60,5 +64,17 @@ watch(releaseId, (id, _, onCleanup) => {
     <h1 id="workspace-heading" ref="heading" tabindex="-1">
       {{ title }}
     </h1>
+    <p v-if="playlist?.description && section === 'catalog'" id="playlist-current-description" :class="$style.description">
+      {{ playlist.description }}
+    </p>
   </UiCollectionHeader>
 </template>
+
+<style module lang="scss">
+.description {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+}
+</style>
