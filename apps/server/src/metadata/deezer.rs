@@ -17,6 +17,8 @@ use super::{aliases::SearchAlias, read_json, MetadataError};
 mod alias_evidence;
 mod mapping;
 mod radio;
+mod track_radio;
+pub(crate) use track_radio::RadioHit;
 pub(crate) use alias_evidence::AliasEvidence;
 use mapping::{album, artist, track};
 pub(crate) use radio::ArtistRadioMetadata;
@@ -123,6 +125,8 @@ struct Cached {
 pub struct Deezer {
     http: Client,
     base: String,
+    ytm_base: String,
+    ytm_admission: Semaphore,
     cache: Mutex<HashMap<String, Cached>>,
     admission: Semaphore,
     next_request: Mutex<Instant>,
@@ -141,6 +145,8 @@ impl Deezer {
         Ok(Self {
             http,
             base: BASE.into(),
+            ytm_base: "https://music.youtube.com".into(),
+            ytm_admission: Semaphore::new(2),
             cache: Mutex::default(),
             admission: Semaphore::new(6),
             next_request: Mutex::new(Instant::now()),

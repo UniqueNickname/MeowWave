@@ -374,6 +374,7 @@ async fn catalog_ids(
     // (по профилю и отслеживаемым), свежие релизы. До 200 на источник, до 1000 всего.
     let mut ids: Vec<String> = familiar.iter().cloned().collect();
     ids.sort();
+    ids.extend(super::discovery::track_neighbors(database, familiar).await?);
     let mut interest: Vec<(&String, &f64)> = affinity.iter().collect();
     interest.sort_by(|(id_a, left), (id_b, right)| {
         right

@@ -5,6 +5,7 @@ impl Deezer {
         assert!(address.ip().is_loopback());
         let mut provider = Self::new().unwrap();
         provider.base = format!("http://{address}");
+        provider.ytm_base = provider.base.clone();
         provider.http = Client::builder()
             .redirect(Policy::none())
             .timeout(Duration::from_secs(5))

@@ -1,0 +1,222 @@
+//! Metadata-only YouTube Music radio. No audio URLs or playback credentials.
+use std::collections::HashSet;
+
+use serde_json::{json, Value};
+
+use super::{Deezer, DiscoveryQuery, DiscoveryTrack, Scope};
+use crate::{catalog::search_key, metadata::MetadataError};
+
+const CLIENT_VERSION: &str = "1.20260707.12.00";
+const SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
+
+#[derive(Clone, Debug)]
+pub(crate) struct RadioHit {
+    video: String,
+    artist: String,
+    title: String,
+    duration_ms: u64,
+}
+
+fn video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+fn text(value: &Value) -> String {
+    value["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|run| run["text"].as_str())
+        .collect::<String>()
+}
+
+fn artist_names(value: &Value) -> Vec<String> {
+    value["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|run| {
+            run.pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+                .and_then(Value::as_str)
+                == Some("MUSIC_PAGE_TYPE_ARTIST")
+        })
+        .filter_map(|run| run["text"].as_str())
+        .filter(|name| !name.trim().is_empty() && name.chars().count() <= 128)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn duration(value: &str) -> Option<u64> {
+    let mut parts = value.split(':');
+    let minutes = parts.next()?.parse::<u64>().ok()?;
+    let seconds = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() || seconds >= 60 || minutes > 20 {
+        return None;
+    }
+    let ms = (minutes * 60 + seconds) * 1000;
+    (1..=1_200_000).contains(&ms).then_some(ms)
+}
+
+fn renderers<'a>(value: &'a Value, key: &str) -> Vec<&'a Value> {
+    let mut rows = Vec::new();
+    let mut stack = vec![value];
+    while let Some(value) = stack.pop() {
+        if let Some(row) = value.get(key) {
+            rows.push(row);
+        } else if let Some(object) = value.as_object() {
+            stack.extend(object.values().rev());
+        } else if let Some(array) = value.as_array() {
+            stack.extend(array.iter().rev());
+        }
+        if rows.len() >= 100 {
+            break;
+        }
+    }
+    rows
+}
+
+fn valid_label(value: &str, max: usize) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
+}
+
+fn radio_rows(value: &Value, seed: &str) -> Vec<RadioHit> {
+    let mut seen = HashSet::new();
+    renderers(value, "playlistPanelVideoRenderer")
+        .into_iter()
+        .filter_map(|row| {
+            let video = row["videoId"].as_str()?;
+            if !video_id(video) || video == seed || !seen.insert(video) {
+                return None;
+            }
+            let title = text(&row["title"]);
+            let artist = artist_names(&row["longBylineText"])
+                .into_iter()
+                .next()?;
+            let duration_ms = duration(&text(&row["lengthText"]))?;
+            (valid_label(&title, 300) && valid_label(&artist, 128)).then_some(RadioHit {
+                video: video.to_owned(),
+                artist,
+                title,
+                duration_ms,
+            })
+        })
+        .take(30)
+        .collect()
+}
+
+fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<String> {
+    let mut matches = Vec::new();
+    for row in renderers(value, "musicResponsiveListItemRenderer").into_iter().take(10) {
+        let Some(id) = row["playlistItemData"]["videoId"].as_str().filter(|id| video_id(id)) else {
+            continue;
+        };
+        let Some(columns) = row["flexColumns"].as_array() else {
+            continue;
+        };
+        let columns: Vec<_> = columns.iter().map(|col| &col["musicResponsiveListItemFlexColumnRenderer"]["text"]).collect();
+        let [name, byline, ..] = columns.as_slice() else {
+            continue;
+        };
+        if search_key(&text(name)) != search_key(title)
+            || !artist_names(byline).iter().any(|name| search_key(name) == search_key(artist))
+        {
+            continue;
+        }
+        let length = text(byline).split('•').next_back().and_then(|part| duration(part.trim()));
+        if let Some(length) = length.filter(|length| length.abs_diff(ms) <= 5000) {
+            matches.push((length.abs_diff(ms), id));
+        }
+    }
+    matches.sort_unstable();
+    matches.first().map(|(_, id)| (*id).to_owned())
+}
+
+impl Deezer {
+    async fn ytm_request(&self, path: &str, mut payload: Value) -> Result<Value, MetadataError> {
+        let _permit = self.ytm_admission.try_acquire().map_err(|_| MetadataError::Busy)?;
+        let version = std::env::var("MEOWWAVE_YTM_CLIENT_VERSION").unwrap_or_else(|_| CLIENT_VERSION.into());
+        payload["context"] = json!({"client": {"clientName":"WEB_REMIX","clientVersion":version,"hl":"en"}});
+        let response = self.http.post(format!("{}{path}?prettyPrint=false", self.ytm_base))
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", &version)
+            .header("Origin", "https://music.youtube.com")
+            .json(&payload)
+            .send().await.map_err(|_| MetadataError::Unavailable)?;
+        if !response.status().is_success() {
+            eprintln!("YouTube Music radio: upstream HTTP {}", response.status());
+            return Err(MetadataError::Unavailable);
+        }
+        super::super::read_json(response).await
+    }
+
+    pub(crate) async fn ytm_radio(
+        &self,
+        source: Option<&str>,
+        artist: Option<&str>,
+        title: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<Vec<RadioHit>, MetadataError> {
+        let seed = if let Some(source) = source.filter(|source| video_id(source)) {
+            source.to_owned()
+        } else {
+            let (Some(artist), Some(ms)) = (artist, duration_ms) else {
+                return Ok(Vec::new());
+            };
+            let query = format!("{artist} - {title}");
+            let value = self.ytm_request(
+                "/youtubei/v1/search",
+                json!({"query":query,"params":SONGS_PARAMS}),
+            ).await?;
+            let Some(seed) = search_seed(&value, artist, title, ms) else {
+                return Ok(Vec::new());
+            };
+            seed
+        };
+        let value = self.ytm_request(
+            "/youtubei/v1/next",
+            json!({"videoId":seed,"playlistId":format!("RDAMVM{seed}"),"isAudioOnly":true,"enablePersistentPlaylistPanel":true}),
+        ).await?;
+        Ok(radio_rows(&value, &seed))
+    }
+
+    pub(crate) async fn resolve_radio_hit(&self, hit: &RadioHit) -> Option<DiscoveryTrack> {
+        let query = format!("{} {}", hit.artist, hit.title).chars().take(200).collect();
+        let result = self.discover(DiscoveryQuery {
+            q: Some(query),
+            scope: Scope::Recording,
+            id: None,
+            offset: 0,
+        }).await.ok()?;
+        let mut matches: Vec<_> = result.tracks.into_iter().filter(|track| {
+            search_key(&track.title) == search_key(&hit.title)
+                && search_key(&track.artist.name) == search_key(&hit.artist)
+                && track.duration_ms.abs_diff(hit.duration_ms) <= 5000
+        }).collect();
+        matches.sort_by_key(|track| (track.duration_ms.abs_diff(hit.duration_ms), track.id.clone()));
+        matches.into_iter().next()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_music_rows_with_credited_artist_and_duration_are_used() {
+        let row = json!({
+            "videoId":"abcdefghijk",
+            "title":{"runs":[{"text":"Song"}]},
+            "longBylineText":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{"browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}]},
+            "lengthText":{"runs":[{"text":"3:05"}]}
+        });
+        let value = json!([{"playlistPanelVideoRenderer":row.clone()}, {"playlistPanelVideoRenderer":row}]);
+        let hits = radio_rows(&value, "zzzzzzzzzzz");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].video, "abcdefghijk");
+        assert_eq!(hits[0].duration_ms, 185000);
+        assert!(radio_rows(&value, "abcdefghijk").is_empty());
+    }
+}

@@ -37,6 +37,7 @@ mod recommendation_artists;
 mod recommendation_hints;
 mod recommendation_metadata;
 mod recommendation_releases;
+mod recommendation_tracks;
 pub(crate) use recommendation_views::{
     recommendation_display, recommendation_release_cards, recommendation_tracks,
 };
@@ -103,7 +104,16 @@ impl Catalog {
         seed: &str,
         recording: bool,
     ) -> Result<(), AuthFailure> {
-        recommendation_artists::refresh_for_radio(self, seed, recording).await
+        if recording {
+            let (artists, tracks) = tokio::join!(
+                recommendation_artists::refresh_for_radio(self, seed, true),
+                recommendation_tracks::refresh(self, seed),
+            );
+            artists?;
+            tracks
+        } else {
+            recommendation_artists::refresh_for_radio(self, seed, false).await
+        }
     }
 
     /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только

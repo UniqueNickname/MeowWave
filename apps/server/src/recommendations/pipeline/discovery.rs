@@ -102,3 +102,18 @@ pub(super) async fn deduplicate(
     });
     Ok(())
 }
+
+pub(super) async fn track_neighbors(
+    db: &mut SqliteConnection,
+    familiar: &HashSet<String>,
+) -> Result<Vec<String>, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT e.candidate_id FROM json_each(?) j
+         JOIN recommendation_track_relations e ON e.seed_id = j.value
+         JOIN recordings r ON r.id = e.candidate_id AND r.merged_to IS NULL
+         GROUP BY e.candidate_id ORDER BY min(e.position), e.candidate_id LIMIT 200",
+    )
+    .bind(serde_json::to_string(familiar).map_err(|_| AuthFailure::Unavailable)?)
+    .fetch_all(db)
+    .await?)
+}

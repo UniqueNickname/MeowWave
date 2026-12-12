@@ -213,13 +213,17 @@ async fn store(
     Ok(seed)
 }
 
-async fn import_recording(
+pub(super) fn discovery_recording_id(provider_id: &str) -> String {
+    let key = format!("meowwave/discovery/deezer/recording/{provider_id}");
+    Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
+}
+
+pub(super) async fn import_recording(
     db: &mut SqliteConnection,
     track: DiscoveryTrack,
     now: i64,
 ) -> Result<(), AuthFailure> {
-    let key = format!("meowwave/discovery/deezer/recording/{}", track.id);
-    let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string();
+    let id = discovery_recording_id(&track.id);
     let artist = artist_identity::import(db, track.artist).await?;
     let inserted = sqlx::query(
         "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)

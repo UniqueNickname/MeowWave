@@ -40,11 +40,15 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
                 let Some(catalog) = discovery_catalog.upgrade() else {
                     break;
                 };
-                if super::recommendation_metadata::refresh_relations(&catalog)
-                    .await
-                    .is_err()
-                {
+                let (artists, tracks) = tokio::join!(
+                    super::recommendation_metadata::refresh_relations(&catalog),
+                    super::recommendation_tracks::refresh_interest(&catalog),
+                );
+                if artists.is_err() {
                     eprintln!("Recommendation artist relations refresh failed");
+                }
+                if tracks.is_err() {
+                    eprintln!("Recommendation track relations refresh failed");
                 }
             }
         });

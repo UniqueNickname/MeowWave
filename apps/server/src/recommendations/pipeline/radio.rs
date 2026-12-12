@@ -12,6 +12,7 @@ pub(super) struct Neighborhood {
     pub(super) seed_id: String,
     pub(super) artists: Vec<String>,
     pub(super) neighbors: HashSet<String>,
+    pub(super) external_tracks: Vec<String>,
     pub(super) tags: tags::Tags,
 }
 
@@ -42,6 +43,17 @@ impl Neighborhood {
         .bind(&ids)
         .fetch_all(&mut *db)
         .await?;
+        let external_tracks = if matches!(kind, SeedKind::Recording) {
+            sqlx::query_scalar(
+                "SELECT candidate_id FROM recommendation_track_relations
+                 WHERE seed_id = ? ORDER BY position, candidate_id LIMIT 100",
+            )
+            .bind(seed_id)
+            .fetch_all(&mut *db)
+            .await?
+        } else {
+            Vec::new()
+        };
         let tags = sqlx::query_as(
             "SELECT tag, max(weight) FROM (
                 SELECT t.tag, t.weight FROM json_each(?) j JOIN artist_tags t ON t.artist_id = j.value
@@ -56,6 +68,7 @@ impl Neighborhood {
             seed_id: seed_id.to_owned(),
             artists,
             neighbors: neighbors.into_iter().collect(),
+            external_tracks,
             tags,
         })
     }
@@ -68,6 +81,7 @@ impl Neighborhood {
         if matches!(self.kind, SeedKind::Recording) {
             ids.push(self.seed_id.clone());
         }
+        ids.extend(self.external_tracks.iter().cloned());
         ids.extend(artist_tracks(db, &self.artists, 100).await?);
         let mut related: Vec<_> = self.neighbors.iter().cloned().collect();
         related.sort();
@@ -97,10 +111,11 @@ impl Neighborhood {
     }
 
     pub(super) fn has_relation(&self, candidate: &Candidate) -> bool {
-        candidate
-            .artists
-            .iter()
-            .any(|artist| self.neighbors.contains(artist))
+        self.external_tracks.contains(&candidate.id)
+            || candidate
+                .artists
+                .iter()
+                .any(|artist| self.neighbors.contains(artist))
     }
 }
 
