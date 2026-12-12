@@ -59,15 +59,17 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
     .bind(now)
     .fetch_optional(&catalog.database)
     .await?;
-    let Some((title,duration,artist,source)) = row else {
+    let Some((title, duration, artist, source)) = row else {
         return Ok(());
     };
-    let hits = provider.ytm_radio(
-        source.as_deref(),
-        artist.as_deref(),
-        &title,
-        duration.and_then(|ms| u64::try_from(ms).ok()),
-    ).await;
+    let hits = provider
+        .ytm_radio(
+            source.as_deref(),
+            artist.as_deref(),
+            &title,
+            duration.and_then(|ms| u64::try_from(ms).ok()),
+        )
+        .await;
     let mut count = 0;
     if let Ok(hits) = hits {
         // Resolve in bounded groups, committing each group before fetching the next.
@@ -102,12 +104,11 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
             tx.commit().await?;
         }
     }
-    let existing: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM recommendation_track_relations WHERE seed_id=?",
-    )
-    .bind(seed)
-    .fetch_one(&catalog.database)
-    .await?;
+    let existing: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM recommendation_track_relations WHERE seed_id=?")
+            .bind(seed)
+            .fetch_one(&catalog.database)
+            .await?;
     let next = now + if existing >= 8 { DAY_MS } else { RETRY_MS };
     sqlx::query(
         "INSERT INTO recommendation_track_refresh VALUES (?,?)

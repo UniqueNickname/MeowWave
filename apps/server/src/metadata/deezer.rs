@@ -18,10 +18,10 @@ mod alias_evidence;
 mod mapping;
 mod radio;
 mod track_radio;
-pub(crate) use track_radio::RadioHit;
 pub(crate) use alias_evidence::AliasEvidence;
 use mapping::{album, artist, track};
 pub(crate) use radio::ArtistRadioMetadata;
+pub(crate) use track_radio::RadioHit;
 
 const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;

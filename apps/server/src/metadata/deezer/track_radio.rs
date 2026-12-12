@@ -11,7 +11,6 @@ const SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
 
 #[derive(Clone, Debug)]
 pub(crate) struct RadioHit {
-    video: String,
     artist: String,
     title: String,
     duration_ms: u64,
@@ -92,12 +91,9 @@ fn radio_rows(value: &Value, seed: &str) -> Vec<RadioHit> {
                 return None;
             }
             let title = text(&row["title"]);
-            let artist = artist_names(&row["longBylineText"])
-                .into_iter()
-                .next()?;
+            let artist = artist_names(&row["longBylineText"]).into_iter().next()?;
             let duration_ms = duration(&text(&row["lengthText"]))?;
             (valid_label(&title, 300) && valid_label(&artist, 128)).then_some(RadioHit {
-                video: video.to_owned(),
                 artist,
                 title,
                 duration_ms,
@@ -109,23 +105,37 @@ fn radio_rows(value: &Value, seed: &str) -> Vec<RadioHit> {
 
 fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<String> {
     let mut matches = Vec::new();
-    for row in renderers(value, "musicResponsiveListItemRenderer").into_iter().take(10) {
-        let Some(id) = row["playlistItemData"]["videoId"].as_str().filter(|id| video_id(id)) else {
+    for row in renderers(value, "musicResponsiveListItemRenderer")
+        .into_iter()
+        .take(10)
+    {
+        let Some(id) = row["playlistItemData"]["videoId"]
+            .as_str()
+            .filter(|id| video_id(id))
+        else {
             continue;
         };
         let Some(columns) = row["flexColumns"].as_array() else {
             continue;
         };
-        let columns: Vec<_> = columns.iter().map(|col| &col["musicResponsiveListItemFlexColumnRenderer"]["text"]).collect();
+        let columns: Vec<_> = columns
+            .iter()
+            .map(|col| &col["musicResponsiveListItemFlexColumnRenderer"]["text"])
+            .collect();
         let [name, byline, ..] = columns.as_slice() else {
             continue;
         };
         if search_key(&text(name)) != search_key(title)
-            || !artist_names(byline).iter().any(|name| search_key(name) == search_key(artist))
+            || !artist_names(byline)
+                .iter()
+                .any(|name| search_key(name) == search_key(artist))
         {
             continue;
         }
-        let length = text(byline).split('•').next_back().and_then(|part| duration(part.trim()));
+        let length = text(byline)
+            .split('•')
+            .next_back()
+            .and_then(|part| duration(part.trim()));
         if let Some(length) = length.filter(|length| length.abs_diff(ms) <= 5000) {
             matches.push((length.abs_diff(ms), id));
         }
@@ -136,15 +146,24 @@ fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<Stri
 
 impl Deezer {
     async fn ytm_request(&self, path: &str, mut payload: Value) -> Result<Value, MetadataError> {
-        let _permit = self.ytm_admission.try_acquire().map_err(|_| MetadataError::Busy)?;
-        let version = std::env::var("MEOWWAVE_YTM_CLIENT_VERSION").unwrap_or_else(|_| CLIENT_VERSION.into());
-        payload["context"] = json!({"client": {"clientName":"WEB_REMIX","clientVersion":version,"hl":"en"}});
-        let response = self.http.post(format!("{}{path}?prettyPrint=false", self.ytm_base))
+        let _permit = self
+            .ytm_admission
+            .try_acquire()
+            .map_err(|_| MetadataError::Busy)?;
+        let version =
+            std::env::var("MEOWWAVE_YTM_CLIENT_VERSION").unwrap_or_else(|_| CLIENT_VERSION.into());
+        payload["context"] =
+            json!({"client": {"clientName":"WEB_REMIX","clientVersion":version,"hl":"en"}});
+        let response = self
+            .http
+            .post(format!("{}{path}?prettyPrint=false", self.ytm_base))
             .header("X-YouTube-Client-Name", "67")
             .header("X-YouTube-Client-Version", &version)
             .header("Origin", "https://music.youtube.com")
             .json(&payload)
-            .send().await.map_err(|_| MetadataError::Unavailable)?;
+            .send()
+            .await
+            .map_err(|_| MetadataError::Unavailable)?;
         if !response.status().is_success() {
             eprintln!("YouTube Music radio: upstream HTTP {}", response.status());
             return Err(MetadataError::Unavailable);
@@ -166,10 +185,12 @@ impl Deezer {
                 return Ok(Vec::new());
             };
             let query = format!("{artist} - {title}");
-            let value = self.ytm_request(
-                "/youtubei/v1/search",
-                json!({"query":query,"params":SONGS_PARAMS}),
-            ).await?;
+            let value = self
+                .ytm_request(
+                    "/youtubei/v1/search",
+                    json!({"query":query,"params":SONGS_PARAMS}),
+                )
+                .await?;
             let Some(seed) = search_seed(&value, artist, title, ms) else {
                 return Ok(Vec::new());
             };
@@ -183,19 +204,34 @@ impl Deezer {
     }
 
     pub(crate) async fn resolve_radio_hit(&self, hit: &RadioHit) -> Option<DiscoveryTrack> {
-        let query = format!("{} {}", hit.artist, hit.title).chars().take(200).collect();
-        let result = self.discover(DiscoveryQuery {
-            q: Some(query),
-            scope: Scope::Recording,
-            id: None,
-            offset: 0,
-        }).await.ok()?;
-        let mut matches: Vec<_> = result.tracks.into_iter().filter(|track| {
-            search_key(&track.title) == search_key(&hit.title)
-                && search_key(&track.artist.name) == search_key(&hit.artist)
-                && track.duration_ms.abs_diff(hit.duration_ms) <= 5000
-        }).collect();
-        matches.sort_by_key(|track| (track.duration_ms.abs_diff(hit.duration_ms), track.id.clone()));
+        let query = format!("{} {}", hit.artist, hit.title)
+            .chars()
+            .take(200)
+            .collect();
+        let result = self
+            .discover(DiscoveryQuery {
+                q: Some(query),
+                scope: Scope::Recording,
+                id: None,
+                offset: 0,
+            })
+            .await
+            .ok()?;
+        let mut matches: Vec<_> = result
+            .tracks
+            .into_iter()
+            .filter(|track| {
+                search_key(&track.title) == search_key(&hit.title)
+                    && search_key(&track.artist.name) == search_key(&hit.artist)
+                    && track.duration_ms.abs_diff(hit.duration_ms) <= 5000
+            })
+            .collect();
+        matches.sort_by_key(|track| {
+            (
+                track.duration_ms.abs_diff(hit.duration_ms),
+                track.id.clone(),
+            )
+        });
         matches.into_iter().next()
     }
 }
@@ -212,10 +248,10 @@ mod tests {
             "longBylineText":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{"browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}]},
             "lengthText":{"runs":[{"text":"3:05"}]}
         });
-        let value = json!([{"playlistPanelVideoRenderer":row.clone()}, {"playlistPanelVideoRenderer":row}]);
+        let value =
+            json!([{"playlistPanelVideoRenderer":row.clone()}, {"playlistPanelVideoRenderer":row}]);
         let hits = radio_rows(&value, "zzzzzzzzzzz");
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].video, "abcdefghijk");
         assert_eq!(hits[0].duration_ms, 185000);
         assert!(radio_rows(&value, "abcdefghijk").is_empty());
     }
