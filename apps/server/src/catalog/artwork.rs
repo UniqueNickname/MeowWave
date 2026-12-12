@@ -286,13 +286,12 @@ async fn serve_artwork(
     account: &str,
 ) -> Result<Response, AuthFailure> {
     let (release_mbid, group_mbid) = source(catalog, id).await?;
-    let known: Option<String> = sqlx::query_scalar(
-        "SELECT artwork FROM discovery_album_identities WHERE release_id=?",
-    )
-    .bind(id)
-    .fetch_optional(&catalog.database)
-    .await?
-    .flatten();
+    let known: Option<String> =
+        sqlx::query_scalar("SELECT artwork FROM discovery_album_identities WHERE release_id=?")
+            .bind(id)
+            .fetch_optional(&catalog.database)
+            .await?
+            .flatten();
     if let Some(url) = known {
         return discovery::known_cover(catalog, headers, &url, account).await;
     }
