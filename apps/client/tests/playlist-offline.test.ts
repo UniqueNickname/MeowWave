@@ -336,6 +336,8 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     mount.querySelector<HTMLButtonElement>('#open-library')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()

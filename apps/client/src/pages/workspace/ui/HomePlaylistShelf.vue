@@ -3,7 +3,7 @@ import type { usePlaylists } from '../../../features/manage-playlists'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Playlist } from '../../../shared/platform'
 import { Heart, ListMusic, Plus } from '@lucide/vue'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiAlbumCard, UiButton, UiField, UiMediaGrid, UiMediaSlider } from '../../../shared/ui'
 
@@ -12,6 +12,9 @@ defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, cached, load, loading, cursor, loadFailed, create, creating, createFailed } = props.playlists
 const visible = computed(() => items.value.filter(item => !props.query?.trim() || item.title.toLocaleLowerCase().includes(props.query.trim().toLocaleLowerCase())))
+watch([() => props.manage, () => props.query, cursor, loading, loadFailed], ([manage, query, next, busy, failed]) => {
+  if (manage && query?.trim() && next && !busy && !failed) void load()
+})
 const formOpen = ref(false)
 const title = ref('')
 const shelf = ref<HTMLElement>()
