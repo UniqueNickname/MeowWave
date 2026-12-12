@@ -100,13 +100,12 @@ async fn source_only_song_radio_imports_external_candidates() {
     assert!(items
         .iter()
         .any(|item| item["recording"]["title"] == "Outside library"));
-    let links: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM recommendation_track_relations WHERE seed_id=?",
-    )
-    .bind(recording)
-    .fetch_one(&database)
-    .await
-    .unwrap();
+    let links: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM recommendation_track_relations WHERE seed_id=?")
+            .bind(recording)
+            .fetch_one(&database)
+            .await
+            .unwrap();
     assert_eq!(links, 1);
     provider.abort();
 }
