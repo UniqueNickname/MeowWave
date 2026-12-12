@@ -47,7 +47,9 @@ pub fn run() {
     });
     builder
         .setup(|app| {
-            app.manage(auth::AuthClient::new(app.path().app_data_dir()?)?);
+            let data_root = app.path().app_data_dir()?;
+            app.manage(auth::AuthClient::new(data_root.clone())?);
+            auth::catalog::artwork::files::start_maintenance(data_root);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
             app.manage(auth::catalog::artwork::discovery::DiscoveryArtwork::new()?);
