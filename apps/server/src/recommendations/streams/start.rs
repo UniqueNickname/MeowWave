@@ -35,13 +35,15 @@ pub(crate) async fn start_stream(
         _ => return Err(AuthFailure::Validation),
     };
     let has_hint = input.seed_discovery_id.is_some() || input.seed_artist.is_some();
-    if has_hint && !matches!(seed, Some((SeedKind::Recording, _)))
+    if (has_hint && !matches!(seed, Some((SeedKind::Recording, _))))
         || input.seed_discovery_id.as_ref().is_some_and(|id| {
-            !(1..=20).contains(&id.len()) || id.starts_with('0')
+            !(1..=20).contains(&id.len())
+                || id.starts_with('0')
                 || !id.bytes().all(|byte| byte.is_ascii_digit())
         })
         || input.seed_artist.as_ref().is_some_and(|name| {
-            name.trim().is_empty() || name.chars().count() > 128
+            name.trim().is_empty()
+                || name.chars().count() > 128
                 || name.chars().any(char::is_control)
         })
     {

@@ -109,7 +109,9 @@ impl Catalog {
         user: &str,
     ) -> Result<(), AuthFailure> {
         if recording {
-            if let Err(error) = recommendation_seed::recover(self, seed, discovery_id, artist, user).await {
+            if let Err(error) =
+                recommendation_seed::recover(self, seed, discovery_id, artist, user).await
+            {
                 eprintln!("Recommendation seed recovery failed: {error:?}");
             }
             let (artists, tracks) = tokio::join!(

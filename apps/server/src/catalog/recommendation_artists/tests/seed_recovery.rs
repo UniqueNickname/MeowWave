@@ -43,17 +43,15 @@ async fn song_radio_recovers_artist_when_youtube_music_is_unavailable() {
     .execute(&database)
     .await
     .unwrap();
-    sqlx::query(
-        "INSERT INTO device_availability SELECT id,?,?,'available',1,0 FROM users",
-    )
-    .bind(device.to_string())
-    .bind(&recording)
-    .execute(&database)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO device_availability SELECT id,?,?,'available',1,0 FROM users")
+        .bind(device.to_string())
+        .bind(&recording)
+        .execute(&database)
+        .await
+        .unwrap();
     let api = crate::recommendations::router(
         database.clone(),
-        XChaCha20Poly1305::new(&[0;32].into()),
+        XChaCha20Poly1305::new(&[0; 32].into()),
         catalog,
     );
     let batch = post_json(
@@ -69,7 +67,9 @@ async fn song_radio_recovers_artist_when_youtube_music_is_unavailable() {
     .await;
     let items = batch["items"].as_array().unwrap();
     assert_eq!(items[0]["recording_id"], recording);
-    assert!(items.iter().any(|item| item["recording"]["title"] == "Neighbor track"));
+    assert!(items
+        .iter()
+        .any(|item| item["recording"]["title"] == "Neighbor track"));
     let artist: String = sqlx::query_scalar(
         "SELECT a.name FROM recommendation_credits c JOIN artists a ON a.id=c.artist_id
          WHERE c.recording_id=?",

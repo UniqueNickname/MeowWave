@@ -17,8 +17,9 @@ pub(super) async fn recover(
     };
     let row: Option<(String, Option<i64>)> = sqlx::query_as(
         "SELECT title,duration_ms FROM recordings r WHERE id=?
-         AND NOT EXISTS(SELECT 1 FROM recommendation_credits c
-                        WHERE c.recording_id=r.id AND c.role='credited')",
+         AND NOT EXISTS(SELECT 1 FROM recording_credits c
+                        WHERE c.recording_id=r.id AND c.role='credited')
+         AND NOT EXISTS(SELECT 1 FROM recommendation_recording_hints h WHERE h.recording_id=r.id)",
     )
     .bind(seed)
     .fetch_optional(&catalog.database)
@@ -40,7 +41,7 @@ pub(super) async fn recover(
         }
     } else {
         let Some(name) = artist else {
-            return recover_cached(catalog, seed, &title, duration, user).await;
+            return recover_cached(catalog, seed, &title, duration).await;
         };
         DiscoveryQuery {
             q: Some(format!("{name} {title}").chars().take(200).collect()),
@@ -49,12 +50,22 @@ pub(super) async fn recover(
             offset: 0,
         }
     };
-    let result = tokio::time::timeout(std::time::Duration::from_secs(3), provider.discover(query)).await;
+    let result =
+        tokio::time::timeout(std::time::Duration::from_secs(3), provider.discover(query)).await;
     if let Ok(Ok(result)) = result {
-        let tracks: Vec<_> = result.tracks.into_iter().filter(|track| {
-            discovery_id.is_none_or(|id| track.id == id)
-                && matches(track, &title, duration, artist)
-        }).collect();
+        let tracks: Vec<_> = result
+            .tracks
+            .into_iter()
+            .filter(|track| {
+                discovery_id.is_none_or(|id| track.id == id)
+                    && matches(
+                        track,
+                        &title,
+                        duration,
+                        if discovery_id.is_some() { None } else { artist },
+                    )
+            })
+            .collect();
         if let Some(track) = unambiguous(tracks) {
             let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
             recommendation_hints::store(&mut tx, seed, track, user).await?;
@@ -63,7 +74,8 @@ pub(super) async fn recover(
             return Ok(());
         }
     }
-    recover_cached(catalog, seed, &title, duration, user).await
+    eprintln!("Recommendation seed: Deezer hint could not be verified for {seed}");
+    Ok(())
 }
 
 fn matches(track: &DiscoveryTrack, title: &str, duration: u64, artist: Option<&str>) -> bool {
@@ -72,14 +84,19 @@ fn matches(track: &DiscoveryTrack, title: &str, duration: u64, artist: Option<&s
         && artist.is_none_or(|name| {
             search_key(&track.artist.name) == search_key(name)
                 || track.contributors.as_ref().is_some_and(|artists| {
-                    artists.iter().any(|a| search_key(&a.name) == search_key(name))
+                    artists
+                        .iter()
+                        .any(|a| search_key(&a.name) == search_key(name))
                 })
         })
 }
 
 fn unambiguous(mut tracks: Vec<DiscoveryTrack>) -> Option<DiscoveryTrack> {
     let first = tracks.pop()?;
-    tracks.iter().all(|track| track.artist.id == first.artist.id).then_some(first)
+    tracks
+        .iter()
+        .all(|track| track.artist.id == first.artist.id)
+        .then_some(first)
 }
 
 // A conservative recommendation-only fallback for legacy records with no
@@ -90,10 +107,9 @@ async fn recover_cached(
     seed: &str,
     title: &str,
     duration: u64,
-    user: &str,
 ) -> Result<(), AuthFailure> {
-    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT DISTINCT json_extract(e.value,'$.discovery_id'), a.id, a.name, d.discovery_id
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT a.id
          FROM recordings r JOIN recording_credits c ON c.recording_id=r.id AND c.role='credited'
          JOIN artists a ON a.id=c.artist_id
          JOIN discovery_artist_identities d ON d.artist_id=a.id
@@ -101,7 +117,7 @@ async fn recover_cached(
              AND e.origin='deezer' AND e.field='metadata'
          WHERE r.id<>? AND r.merged_to IS NULL AND r.sort_key=?
            AND abs(r.duration_ms-?)<=2000 AND json_type(e.value,'$.discovery_id')='text'
-         ORDER BY d.discovery_id, r.id LIMIT 30",
+         ORDER BY a.id LIMIT 2",
     )
     .bind(seed)
     .bind(search_key(title))
@@ -112,29 +128,20 @@ async fn recover_cached(
         eprintln!("Recommendation seed: no usable metadata for {seed}");
         return Ok(());
     };
-    if rows.iter().any(|row| row.1 != first.1) {
+    if rows.len() != 1 {
         eprintln!("Recommendation seed: ambiguous catalog match for {seed}");
         return Ok(());
     }
-    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
-    // This is a recommendation hint, not a canonical credit or identity merge.
-    let track = DiscoveryTrack {
-        id: first.0.clone(),
-        title: title.to_owned(),
-        artist: crate::metadata::deezer::DiscoveryArtist {
-            id: first.3.clone(),
-            name: first.2.clone(),
-            artwork: None,
-            release_count: None,
-        },
-        contributors: None,
-        album: None,
-        duration_ms: duration,
-        explicit: None,
-        search_aliases: None,
-    };
-    recommendation_hints::store(&mut tx, seed, track, user).await?;
-    tx.commit().await?;
+    // Do not assign a Deezer recording identity based only on title and duration.
+    // The provisional artist is superseded by verified or canonical credits.
+    sqlx::query(
+        "INSERT INTO recommendation_seed_artist_hints VALUES (?, ?)
+         ON CONFLICT(recording_id) DO UPDATE SET artist_id=excluded.artist_id",
+    )
+    .bind(seed)
+    .bind(first)
+    .execute(&catalog.database)
+    .await?;
     eprintln!("Recommendation seed: unambiguous cached artist recovered for {seed}");
     Ok(())
 }
