@@ -93,7 +93,10 @@ pub(super) async fn deduplicate(
             *entry = candidate;
         }
     }
-    let keep: HashSet<_> = best.values().map(|candidate| candidate.id.clone()).collect();
+    let keep: HashSet<_> = best
+        .values()
+        .map(|candidate| candidate.id.clone())
+        .collect();
     candidates.retain(|candidate| {
         !identities.contains_key(&candidate.id) || keep.contains(&candidate.id)
     });
