@@ -1,6 +1,6 @@
 // Сборка кандидатов, признаки и ранжирование рекомендательного конвейера.
-// Используются только собственные данные сервера: профиль вкуса, лайки, попытки
-// прослушивания, сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
+// Используются профиль вкуса, каталог, лайки, попытки прослушивания,
+// сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
 // формуле [RECOMMENDATIONS.md] допускаются при допущенной модели; при отсутствии
 // совместимого вектора или допущенной модели — теговй скор сохраняется без
 // изменений (фолбэк на теги, OQ-03). Результаты разных версий моделей не
@@ -16,23 +16,26 @@ use std::collections::{HashMap, HashSet};
 
 mod candidates;
 mod dates;
+mod discovery;
 mod embedding_scoring;
 mod history;
+mod radio;
 mod ranking;
 mod scoring;
+mod tags;
 mod templates;
 
 #[cfg(test)]
 mod tests;
 
-pub(crate) use candidates::build_pool;
+pub(crate) use candidates::{build_pool, build_radio_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
-pub(crate) use ranking::{diversify, seed_hash, soft_candidates};
+pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
 pub(crate) use templates::{matches, templates};
 
-pub(crate) const CONFIG_VERSION: &str = "recommendations-v2";
-pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v4";
+use crate::sync::TASTE_CONFIG_VERSION;
 pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
 pub(crate) const DAILY_MINIMUM: usize = 12;
@@ -44,10 +47,16 @@ const EMBEDDING_BLOCK: usize = 250; // ≤250 для подсчёта cosine [RE
 // Источник скоринга: теги (фолбэк при отсутствии вектора) или эмбеддинг
 // (косинусная близость при допущенной модели и совместимом векторе).
 // Версии скорятся раздельно — результаты разных версий не смешиваются.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum ScoringSource {
+    #[default]
+    Metadata,
     Tags,
-    Embedding { model_id: String, version: String },
+    Embedding {
+        model_id: String,
+        version: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -57,8 +66,13 @@ pub(crate) struct Candidate {
     pub(crate) artists: Vec<String>,
     pub(crate) lead_artist: Option<String>,
     pub(crate) release_id: Option<String>,
+    pub(crate) release_group_id: Option<String>,
     pub(crate) first_date: Option<String>,
     pub(crate) familiar: bool,
+    pub(crate) liked: bool,
+    pub(crate) downloaded: bool,
+    source_quality: f64,
+    tags: HashMap<String, f64>,
     pub(crate) embedding_cosine: Option<f64>,
     pub(crate) embedding_version: Option<(String, String)>,
     pub(crate) scoring_source: ScoringSource,
@@ -68,13 +82,6 @@ pub(crate) struct Candidate {
     pub(crate) embedding_vector: Option<Vec<f32>>,
 }
 
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Boost {
-    pub(crate) artist: Option<f64>,
-    pub(crate) novelty: Option<f64>,
-    pub(crate) affinity_floor: f64,
-}
-
 pub(crate) struct Pool {
     pub(crate) candidates: Vec<Candidate>,
     pub(crate) profile_version: Option<i64>,
@@ -82,6 +89,9 @@ pub(crate) struct Pool {
     affinity: HashMap<String, f64>,
     negative: HashMap<String, f64>,
     last_attempt: HashMap<String, i64>,
+    tags: HashMap<String, f64>,
+    negative_tags: HashMap<String, f64>,
+    radio: Option<radio::Neighborhood>,
 }
 
 pub(crate) struct Template {

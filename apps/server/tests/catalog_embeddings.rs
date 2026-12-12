@@ -28,6 +28,9 @@ const COMET_DUP: &str = "4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e23";
 const LOCAL_PEER: &str = "127.0.0.1:1234";
 const REMOTE_PEER: &str = "8.8.8.8:53";
 
+#[path = "catalog_embeddings/leases.rs"]
+mod leases;
+
 async fn setup(path: &Path) -> (SqlitePool, Router) {
     let database = open_database(&path.join("server.sqlite")).await.unwrap();
     bootstrap_admin(&database, "owner", PASSWORD).await.unwrap();

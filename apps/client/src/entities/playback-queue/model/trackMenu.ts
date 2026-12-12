@@ -3,6 +3,7 @@ import type { CatalogDestination, DiscoveryDestination, DownloadItem } from '../
 import type { PlaybackTrack } from './usePlaybackContext'
 import { inject, provide } from 'vue'
 import { discoverCatalog } from '../../../shared/platform'
+import { artistDestination, trackAlbumDestination } from '../../catalog-entry'
 
 export type TrackDestination = CatalogDestination | DiscoveryDestination
 export interface TrackMenuTarget {
@@ -27,7 +28,12 @@ export function useTrackMenu() {
 
 export function trackMenuTarget(track: PlaybackTrack, album?: TrackDestination): TrackMenuTarget {
   if (track.kind === 'catalog') {
-    return { title: track.recording.title, track, recordingId: track.recording.id, artistText: track.recording.artists.map(artist => artist.name).join(', '), album }
+    return {
+      title: track.recording.title, track, recordingId: track.recording.id,
+      artistText: track.recording.artists.map(artist => artist.name).join(', ') || track.recording.metadata?.artist_label,
+      artists: track.recording.artists.length ? track.recording.artists.map(artistDestination) : undefined,
+      album: album ?? trackAlbumDestination(track.recording),
+    }
   }
   return { title: track.track.title, track, artistText: track.kind === 'discovery' ? track.track.artist.name : track.track.channel ?? undefined, album }
 }

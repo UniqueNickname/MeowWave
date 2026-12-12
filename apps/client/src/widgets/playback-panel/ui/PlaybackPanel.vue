@@ -43,6 +43,7 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
             <li v-for="(item, index) in contextItems" :key="item.id">
               <CatalogRow
                 v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
+                :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
               >

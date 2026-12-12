@@ -23,6 +23,8 @@
     "allow-storage-admin-forget",
     "allow-storage-admin-delete-object",
     "allow-catalog-page",
+    "allow-catalog-metadata",
+    "allow-recommendations",
     "allow-catalog-discovery",
     "allow-metadata-search",
     "allow-metadata-import-release",

@@ -20,6 +20,8 @@ fn main() {
             "storage_admin_forget",
             "storage_admin_delete_object",
             "catalog_page",
+            "catalog_metadata",
+            "recommendations",
             "catalog_discovery",
             "metadata_search",
             "metadata_import_release",

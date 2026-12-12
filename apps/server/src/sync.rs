@@ -23,6 +23,7 @@ mod taste;
 
 pub(crate) use listening::{backfill_listening_daily, backfill_playback_attempts};
 pub use taste::run_taste_refresh;
+pub(crate) use taste::CONFIG_VERSION as TASTE_CONFIG_VERSION;
 
 struct SyncState {
     database: SqlitePool,
@@ -41,6 +42,10 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
         .route("/v1/me/listening/stats", get(listening::list_stats))
         .route("/v1/me/listening/recent", get(listening::list_recent))
         .route("/v1/me/taste/profile", get(taste::get_profile))
+        .route(
+            "/v1/me/taste/less-like-this/{recording_id}",
+            axum::routing::put(taste::record_less_like_this).delete(taste::undo_less_like_this),
+        )
         .route("/v1/sync/snapshots", post(snapshots::create))
         .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))
         .with_state(Arc::new(SyncState { database, cursor }))

@@ -57,7 +57,7 @@ pub(super) async fn recording_cover(
         "WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT r.merged_to FROM recordings r
            JOIN chain ON chain.id=r.id WHERE r.merged_to IS NOT NULL)
          SELECT r.title,r.duration_ms,r.version_kind,
-           (SELECT json_group_array(a.name ORDER BY c.position) FROM recording_credits c
+           (SELECT json_group_array(a.name ORDER BY c.position) FROM catalog_display_credits c
               JOIN artists a ON a.id=c.artist_id WHERE c.recording_id=r.id) AS artists
          FROM recordings r WHERE r.id IN (SELECT id FROM chain)
            AND r.merged_to IS NULL AND r.duration_ms IS NOT NULL",
@@ -95,7 +95,41 @@ pub(super) async fn recording_cover(
     let Some(url) = select_cover(&evidence, &result.tracks) else {
         return Ok(response(None, headers));
     };
-    // Only the adapter's allowlisted, validated CDN URL is used; no redirects.
+    download_url(&url, headers).await
+}
+
+pub(super) async fn known_cover(
+    catalog: &Catalog,
+    headers: &HeaderMap,
+    url: &str,
+    account: &str,
+) -> Result<Response, AuthFailure> {
+    catalog
+        .discovery_artwork_attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .consume(account.to_owned(), 10, Duration::from_secs(60))
+        .map_err(AuthFailure::RateLimited)?;
+    download_url(url, headers).await
+}
+
+fn trusted_url(value: &str) -> Option<reqwest::Url> {
+    let url = reqwest::Url::parse(value).ok()?;
+    (url.scheme() == "https"
+        && url.host_str() == Some("cdn-images.dzcdn.net")
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path().starts_with("/images/")
+        && url.query().is_none()
+        && url.fragment().is_none())
+    .then_some(url)
+}
+
+async fn download_url(url: &str, headers: &HeaderMap) -> Result<Response, AuthFailure> {
+    let Some(url) = trusted_url(url) else {
+        return Ok(response(None, headers));
+    };
     let mut upstream = Client::builder()
         .https_only(true)
         .redirect(Policy::none())
@@ -135,6 +169,14 @@ pub(super) async fn recording_cover(
 mod tests {
     use super::*;
     use crate::metadata::deezer::{DiscoveryAlbum, DiscoveryArtist};
+
+    #[test]
+    fn known_cover_accepts_only_the_provider_cdn() {
+        assert!(trusted_url("https://cdn-images.dzcdn.net/images/cover/a.jpg").is_some());
+        assert!(trusted_url("https://cdn-images.dzcdn.net.evil.example/images/a.jpg").is_none());
+        assert!(trusted_url("http://cdn-images.dzcdn.net/images/a.jpg").is_none());
+        assert!(trusted_url("https://cdn-images.dzcdn.net:8443/images/a.jpg").is_none());
+    }
 
     #[test]
     fn cover_requires_matching_artist_title_duration_and_unambiguous_edition() {

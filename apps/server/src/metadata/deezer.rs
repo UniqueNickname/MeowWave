@@ -4,20 +4,25 @@ use std::{
     time::Duration,
 };
 
-use reqwest::{redirect::Policy, Client, StatusCode, Url};
+use reqwest::{redirect::Policy, Client};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::{
     sync::{Mutex, Semaphore},
-    time::{sleep_until, Instant},
+    time::Instant,
 };
 
-use super::{aliases::SearchAlias, read_json, MetadataError};
+use super::{aliases::SearchAlias, backoff::RequestGate, MetadataError};
 
 mod alias_evidence;
 mod mapping;
+mod radio;
+mod requests;
+mod track_radio;
 pub(crate) use alias_evidence::AliasEvidence;
 use mapping::{album, artist, track};
+pub(crate) use radio::ArtistRadioMetadata;
+pub(crate) use track_radio::RadioHit;
 
 const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;
@@ -121,6 +126,9 @@ struct Cached {
 pub struct Deezer {
     http: Client,
     base: String,
+    ytm_base: String,
+    ytm_gate: Mutex<RequestGate>,
+    deezer_gate: Mutex<RequestGate>,
     cache: Mutex<HashMap<String, Cached>>,
     admission: Semaphore,
     next_request: Mutex<Instant>,
@@ -139,6 +147,9 @@ impl Deezer {
         Ok(Self {
             http,
             base: BASE.into(),
+            ytm_base: "https://music.youtube.com".into(),
+            ytm_gate: Mutex::new(RequestGate::for_provider("YouTube Music radio")),
+            deezer_gate: Mutex::new(RequestGate::for_provider("Deezer")),
             cache: Mutex::default(),
             admission: Semaphore::new(6),
             next_request: Mutex::new(Instant::now()),
@@ -188,65 +199,6 @@ impl Deezer {
             );
         }
         Ok(result)
-    }
-
-    async fn get(
-        &self,
-        path: &str,
-        query: Option<&str>,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Value, MetadataError> {
-        let _permit = self
-            .admission
-            .try_acquire()
-            .map_err(|_| MetadataError::Busy)?;
-        {
-            let mut next = self.next_request.lock().await;
-            if *next > Instant::now() + Duration::from_secs(2) {
-                return Err(MetadataError::RateLimited);
-            }
-            sleep_until(*next).await;
-            *next = Instant::now() + Duration::from_millis(300);
-        }
-        let url =
-            Url::parse(&format!("{}{path}", self.base)).map_err(|_| MetadataError::Invalid)?;
-        let mut request = self
-            .http
-            .get(url)
-            .query(&[("index", offset), ("limit", limit)]);
-        if let Some(query) = query {
-            request = request.query(&[("q", query)]);
-        }
-        let response = request.send().await.map_err(|error| {
-            super::log_transport("Deezer", &error);
-            MetadataError::Unavailable
-        })?;
-        if response.status() == StatusCode::TOO_MANY_REQUESTS {
-            eprintln!("Deezer: upstream HTTP 429");
-            self.cooldown().await;
-            return Err(MetadataError::RateLimited);
-        }
-        if !response.status().is_success() {
-            eprintln!("Deezer: upstream HTTP {}", response.status());
-            return Err(MetadataError::Unavailable);
-        }
-        let data: Value = read_json(response).await?;
-        if let Some(error) = data.get("error") {
-            let code = error.get("code").and_then(Value::as_u64);
-            eprintln!("Deezer: upstream API error code {code:?}");
-            if matches!(code, Some(4 | 700)) {
-                self.cooldown().await;
-                return Err(MetadataError::RateLimited);
-            }
-            return Err(MetadataError::Unavailable);
-        }
-        Ok(data)
-    }
-
-    async fn cooldown(&self) {
-        let mut next = self.next_request.lock().await;
-        *next = Instant::now() + Duration::from_secs(5);
     }
 
     async fn search(&self, query: &DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {

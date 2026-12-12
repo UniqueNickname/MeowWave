@@ -89,7 +89,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
     let catalog_cursor = grant.receipt_cipher(b"meowwave/catalog-cursor/v1")?;
-    let catalog = crate::catalog::router(database.clone(), catalog_cursor);
+    let (catalog, catalog_state) = crate::catalog::router(database.clone(), catalog_cursor);
     let playlist_cursor = grant.receipt_cipher(b"meowwave/playlist-cursor/v1")?;
     let playlists = crate::playlists::router(database.clone(), playlist_cursor);
     let imports = crate::imports::router(database.clone());
@@ -98,7 +98,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
     let recommendation_cursor = grant.receipt_cipher(b"meowwave/recommendation-cursor/v1")?;
-    let recommendations = crate::recommendations::router(database.clone(), recommendation_cursor);
+    let recommendations =
+        crate::recommendations::router(database.clone(), recommendation_cursor, catalog_state);
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
     let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;

@@ -1,25 +1,32 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogEntry, DownloadItem } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
 import { Disc3, UserRound } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiTrackRow } from '../../../shared/ui'
+import { artistDestination } from '../model/destinations'
+import { useTrackMetadata } from '../model/metadataStore'
 
-const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; album?: string; download?: DownloadItem }>()
-const emit = defineEmits<{ openArtist: [artist: { id: string; name: string }]; play: [] }>()
+const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; album?: string; download?: DownloadItem; discoveryArtwork?: string }>()
+const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
+const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
 const artworkKind = computed(() => props.entry.kind)
-const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.artist.id : props.entry.kind === 'release' ? props.entry.release.id : props.entry.recording.id)
-watch([artworkKind, artworkId], ([kind, id], _, onCleanup) => {
+const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.artist.id : props.entry.kind === 'release' ? props.entry.release.id : recording.value?.id ?? props.entry.recording.id)
+const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.artist.artwork
+  : props.entry.kind === 'release' ? props.entry.release.discovery_artwork
+    : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
+watch([artworkKind, artworkId, artworkUrl, () => recording.value?.metadata?.revision], async ([kind, id, url], _, onCleanup) => {
   artwork.value = null
-  if (kind === 'artist') return
   let active = true
   onCleanup(() => { active = false })
-  void readCatalogArtwork(kind, id).then((value) => {
-    if (active) artwork.value = value
-  }).catch(() => { /* retain the existing icon fallback */ })
+  const discovery = url ? await readDiscoveryArtwork(url).catch(() => null) : null
+  if (!active) return
+  const value = discovery ?? (kind === 'artist' ? null : await readCatalogArtwork(kind, id).catch(() => null))
+  if (active) artwork.value = value
 }, { immediate: true })
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const versions: Record<string, keyof Messages> = {
@@ -47,23 +54,26 @@ function duration(milliseconds: number) {
 
 <template>
   <UiTrackRow
-    v-if="entry.kind === 'recording'"
-    :title="entry.recording.title" :artwork="artwork" :position="position" :album="album ?? download?.album ?? undefined" :playing="playing"
-    :duration="entry.recording.duration_ms != null ? duration(entry.recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
+    v-if="entry.kind === 'recording' && recording"
+    :title="recording.title" :artwork="artwork" :position="position" :album="album ?? recording.metadata?.album_title ?? download?.album ?? undefined" :playing="playing"
+    :duration="recording.duration_ms != null ? duration(recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
     :play-label="playLabel" :disabled="disabled" :active="active" :resolving="resolving" @play="$emit('play')"
   >
     <template #title>
-      <span v-if="entry.recording.disc && entry.recording.position" :class="$style.duration">{{ entry.recording.disc }}.{{ entry.recording.track_number ?? entry.recording.position }} · </span>{{ entry.recording.title }}
-      <span v-if="Object.hasOwn(versions, entry.recording.version_kind)" :class="$style.version">{{ t(versions[entry.recording.version_kind]!) }}</span>
+      <span v-if="recording.disc && recording.position" :class="$style.duration">{{ recording.disc }}.{{ recording.track_number ?? recording.position }} · </span>{{ recording.title }}
+      <span v-if="Object.hasOwn(versions, recording.version_kind)" :class="$style.version">{{ t(versions[recording.version_kind]!) }}</span>
     </template>
     <template #subtitle>
-      <span v-if="!entry.recording.artists.length">{{ download?.artist }}</span>
+      <button v-if="!recording.artists.length && navigable && recording.metadata?.discovery_artist_id && recording.metadata.artist_label" type="button" :class="$style['artist-link']" @click="emit('openArtist', { kind: 'discovery', scope: 'artist', id: recording.metadata.discovery_artist_id, title: recording.metadata.artist_label })">
+        {{ recording.metadata.artist_label }}
+      </button>
+      <span v-else-if="!recording.artists.length">{{ recording.metadata?.artist_label ?? download?.artist }}</span>
       <span v-else-if="navigable" :class="$style.artists">
-        <button v-for="artist in entry.recording.artists" :key="artist.id" type="button" @click="emit('openArtist', artist)">
+        <button v-for="artist in recording.artists" :key="artist.id" type="button" @click="emit('openArtist', artistDestination(artist))">
           {{ artist.name }}
         </button>
       </span>
-      <span v-else>{{ entry.recording.artists.map(artist => artist.name).join(', ') }}</span>
+      <span v-else>{{ recording.artists.map(artist => artist.name).join(', ') }}</span>
     </template>
     <template v-if="entry.device_reports?.length" #details>
       <details :class="$style.reports">
@@ -86,7 +96,7 @@ function duration(milliseconds: number) {
       <slot name="feedback" />
     </template>
   </UiTrackRow>
-  <div v-else :class="$style['catalog-row']">
+  <div v-else-if="entry.kind !== 'recording'" :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
       <img v-if="artwork" :src="artwork" alt="" :class="$style.cover" @error="artwork = null">
       <Disc3 v-else-if="entry.kind === 'release'" :size="18" />
@@ -95,7 +105,7 @@ function duration(milliseconds: number) {
     <div v-if="entry.kind === 'release'" :class="$style.details">
       <strong>{{ entry.release.title }}</strong>
       <span v-if="navigable" :class="$style.artists">
-        <button v-for="artist in entry.release.artists" :key="artist.id" type="button" @click="emit('openArtist', artist)">{{ artist.name }}</button>
+        <button v-for="artist in entry.release.artists" :key="artist.id" type="button" @click="emit('openArtist', artistDestination(artist))">{{ artist.name }}</button>
       </span>
       <span v-else>{{ entry.release.artists.map(artist => artist.name).join(', ') }}</span>
       <span>{{ entry.release.release_date ? `${entry.release.release_date} · ` : '' }}{{ t('catalogRelease') }}</span>
@@ -161,7 +171,7 @@ function duration(milliseconds: number) {
   gap: var(--space-xs);
 }
 
-.artists button {
+.artist-link, .artists button {
   padding: 0;
   border: 0;
   color: inherit;

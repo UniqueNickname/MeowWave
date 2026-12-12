@@ -21,7 +21,8 @@ mod aggregate;
 #[cfg(test)]
 mod analyzer;
 mod backup;
-mod embedding;
+pub(crate) mod embedding;
+mod maintenance;
 mod queue;
 mod recommendations;
 
@@ -63,6 +64,7 @@ async fn poll(
             queue::retry(database, &job, clock()?, aggregate::AGGREGATE_ERROR).await?;
         }
     }
+    recommendations::enqueue(database, clock()?).await?;
     for _ in 0..4 {
         let Some(job) = queue::claim(database, clock()?).await? else {
             break;
@@ -96,6 +98,7 @@ async fn poll(
     // Until a real audio backend is configured, only reconcile cached results.
     // Missing vectors remain queued for an independent worker; never fabricate them.
     embedding::reconcile_cached(database, clock()?).await?;
+    maintenance::poll(database, clock()?).await?;
     Ok(())
 }
 

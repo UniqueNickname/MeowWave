@@ -3,18 +3,11 @@
 // порядка выборки из базы.
 
 use super::pipeline;
-use super::{Boost, Candidate};
+use super::Candidate;
 use std::collections::HashMap;
 
-fn jittered(
-    pool: &pipeline::Pool,
-    candidate: &Candidate,
-    user: &str,
-    slot: &str,
-    now: i64,
-    boost: Boost,
-) -> f64 {
-    let base = pool.score(candidate, now, boost);
+fn jittered(pool: &pipeline::Pool, candidate: &Candidate, user: &str, slot: &str, now: i64) -> f64 {
+    let base = pool.score(candidate, now);
     let hash = pipeline::seed_hash(user, slot, &candidate.id);
     let jitter = f64::from(u16::from_be_bytes([hash[0], hash[1]])) / f64::from(u16::MAX) * 1e-3;
     base + jitter
@@ -26,14 +19,13 @@ pub(crate) fn score_map(
     user: &str,
     slot: &str,
     now: i64,
-    boost: Boost,
 ) -> HashMap<String, f64> {
     candidates
         .iter()
         .map(|candidate| {
             (
                 candidate.id.clone(),
-                jittered(pool, candidate, user, slot, now, boost),
+                jittered(pool, candidate, user, slot, now),
             )
         })
         .collect()

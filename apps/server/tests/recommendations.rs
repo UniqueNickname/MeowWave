@@ -19,6 +19,8 @@ mod radio;
 mod streams;
 #[path = "recommendations/support.rs"]
 mod support;
+#[path = "recommendations/taste.rs"]
+mod taste;
 #[path = "recommendations/thematic.rs"]
 mod thematic;
 #[path = "recommendations/wave.rs"]

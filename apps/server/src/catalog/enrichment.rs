@@ -26,20 +26,58 @@ pub(super) async fn enqueue(db: &mut SqliteConnection, id: &str) -> Result<(), s
 }
 
 pub(super) fn start(catalog: &Arc<Catalog>) {
-    if catalog.metadata.is_none() {
+    if catalog.metadata.is_none() && catalog.discovery.is_none() {
         return;
+    }
+    // Deezer discovery must not wait behind slow MusicBrainz enrichment.
+    if catalog.discovery.is_some() {
+        let discovery_catalog = Arc::downgrade(catalog);
+        tokio::spawn(async move {
+            let period = Duration::from_secs(30);
+            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                ticks.tick().await;
+                let Some(catalog) = discovery_catalog.upgrade() else {
+                    break;
+                };
+                let (artists, tracks) = tokio::join!(
+                    super::recommendation_metadata::refresh_relations(&catalog),
+                    super::recommendation_tracks::refresh_interest(&catalog),
+                );
+                if artists.is_err() {
+                    eprintln!("Recommendation artist relations refresh failed");
+                }
+                if tracks.is_err() {
+                    eprintln!("Recommendation track relations refresh failed");
+                }
+            }
+        });
     }
     let catalog = Arc::downgrade(catalog);
     tokio::spawn(async move {
-        let mut ticks = tokio::time::interval(Duration::from_secs(15));
+        let period = Duration::from_secs(30);
+        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;
             let Some(catalog) = catalog.upgrade() else {
                 break;
             };
-            if process(&catalog).await.is_err() {
+            if catalog.metadata.is_some() && process(&catalog).await.is_err() {
                 eprintln!("Metadata enrichment attempt failed");
+            }
+            if super::recommendation_metadata::refresh(&catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation metadata refresh failed");
+            }
+            if super::recommendation_releases::refresh(&catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation release discovery failed");
             }
         }
     });

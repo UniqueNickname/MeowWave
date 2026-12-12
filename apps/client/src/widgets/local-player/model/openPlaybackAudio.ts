@@ -28,7 +28,7 @@ export async function openPlaybackAudio(
   },
 ): Promise<AudioSnapshot | null> {
   const { current, generation, phase } = options
-  if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id, generation)
+  if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id, generation, entry.searchUnregistered)
   if (options.savedId) {
     phase('opening')
     const saved = await openManagedAudio(options.savedId, generation).catch(() => null)

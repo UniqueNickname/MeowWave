@@ -57,8 +57,12 @@ export function publishExternalRecording(input: ExternalPublication, operationId
   return invoke('publish_external_recording', { input, operationId })
 }
 
-export function openCatalogSource(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_catalog_source', { recordingId, ...(generation === undefined ? {} : { generation }) })
+export function openCatalogSource(recordingId: string, generation?: number, searchUnregistered?: boolean): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_catalog_source', {
+    recordingId,
+    ...(generation === undefined ? {} : { generation }),
+    ...(searchUnregistered ? { searchUnregistered: true } : {}),
+  })
 }
 
 export interface ExternalDisplayMetadata {

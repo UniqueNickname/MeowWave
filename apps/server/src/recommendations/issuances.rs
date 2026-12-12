@@ -4,7 +4,6 @@
 
 use super::config::ISSUANCE_RETENTION_DAYS;
 use super::pipeline;
-use super::Candidate;
 use crate::auth::AuthFailure;
 use sqlx::SqliteConnection;
 
@@ -12,11 +11,11 @@ pub(crate) async fn record_issuances(
     transaction: &mut SqliteConnection,
     user: &str,
     mechanism: &str,
-    items: &[Candidate],
+    recordings: &[&str],
     now: i64,
 ) -> Result<(), AuthFailure> {
     let day = pipeline::date_string(now);
-    for item in items {
+    for recording in recordings {
         sqlx::query(
             "INSERT INTO recommendation_issuances (user_id, mechanism, day, recording_id, issued_at)
              VALUES (?, ?, ?, ?, ?)
@@ -25,7 +24,7 @@ pub(crate) async fn record_issuances(
         .bind(user)
         .bind(mechanism)
         .bind(&day)
-        .bind(&item.id)
+        .bind(recording)
         .bind(now)
         .execute(&mut *transaction)
         .await?;

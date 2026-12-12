@@ -45,7 +45,7 @@ impl EmbeddingInput {
     }
 }
 
-fn valid_digest(value: &str) -> bool {
+pub(super) fn valid_digest(value: &str) -> bool {
     value.len() == 64
         && value
             .bytes()
@@ -55,7 +55,7 @@ fn valid_digest(value: &str) -> bool {
 /// L2-нормализация в float32 little-endian. Масштаб выносится до суммирования
 /// квадратов, чтобы не было ни переполнения, ни обнуления на векторах с очень
 /// малыми или очень большими компонентами; нулевая норма отклоняется.
-fn normalized_vector(values: &[f64]) -> Option<Vec<u8>> {
+pub(super) fn normalized_vector(values: &[f64]) -> Option<Vec<u8>> {
     let scale = values
         .iter()
         .fold(0.0_f64, |acc, value| acc.max(value.abs()));
@@ -75,7 +75,7 @@ fn normalized_vector(values: &[f64]) -> Option<Vec<u8>> {
     Some(vector)
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .fold(String::new(), |mut acc, byte| {

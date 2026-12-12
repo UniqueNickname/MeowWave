@@ -19,7 +19,7 @@ pub(crate) async fn recent_run_ids(
         "SELECT recording_id FROM recommendation_run_items
          WHERE run_id IN (
              SELECT id FROM recommendation_runs
-             WHERE user_id = ? AND kind = ?
+             WHERE user_id = ? AND kind = ? AND state IN ('ready', 'partial')
              ORDER BY slot DESC LIMIT ?
          )",
     )

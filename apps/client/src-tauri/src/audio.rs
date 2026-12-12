@@ -120,12 +120,21 @@ pub(crate) async fn audio_open_external() -> Result<Option<AudioSnapshot>, Audio
 #[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn audio_open_catalog_source(
+    app: tauri::AppHandle,
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,
     recording_id: uuid::Uuid,
     generation: Option<u64>,
+    search_unregistered: Option<bool>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_catalog_source(&service, &auth, recording_id, generation).await
+    windows::open_catalog_source(
+        &service,
+        &auth,
+        recording_id,
+        generation,
+        search_unregistered.unwrap_or(false).then_some(&app),
+    )
+    .await
 }
 
 #[cfg(not(windows))]

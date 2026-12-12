@@ -76,6 +76,8 @@ pub struct Release {
     pub title: String,
     pub date: Option<String>,
     pub country: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
     #[serde(rename = "release-group")]
     pub release_group: Option<ReleaseGroup>,
     #[serde(rename = "artist-credit", default)]

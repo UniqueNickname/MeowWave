@@ -7,11 +7,14 @@ export function usePlayerArtwork(recording: () => CatalogTrack | undefined) {
   const artwork = ref<string | null>(null)
   let generation = 0
 
-  watch(() => recording()?.id, (id) => {
+  watch([() => recording()?.id, () => recording()?.metadata?.revision, () => recording()?.metadata?.artwork_url], ([id, , url]) => {
     const request = ++generation
     artwork.value = null
     if (!id) return
-    void readCatalogArtwork('recording', id).then((value) => {
+    void (async () => {
+      const image = url ? await readDiscoveryArtwork(url).catch(() => null) : null
+      return image ?? await readCatalogArtwork('recording', id)
+    })().then((value) => {
       if (request === generation) artwork.value = value
     }).catch(() => {})
   }, { flush: 'sync' })

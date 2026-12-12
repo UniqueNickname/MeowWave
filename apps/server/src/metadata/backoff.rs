@@ -1,17 +1,23 @@
-//! One circuit shared by all MusicBrainz requests.
+//! Independent provider circuits shared across foreground and background requests.
 use std::time::Duration;
 use tokio::time::Instant;
 
 pub(super) struct RequestGate {
     pub(super) next: Instant,
+    provider: &'static str,
     retry_until: Option<Instant>,
     failures: u32,
 }
 
 impl RequestGate {
     pub(super) fn new() -> Self {
+        Self::for_provider("MusicBrainz")
+    }
+
+    pub(super) fn for_provider(provider: &'static str) -> Self {
         Self {
             next: Instant::now(),
+            provider,
             retry_until: None,
             failures: 0,
         }
@@ -26,12 +32,15 @@ impl RequestGate {
         let backoff = (30_u64 << self.failures.saturating_sub(1).min(4)).min(300);
         let delay = backoff.max(retry_after.unwrap_or(0));
         self.retry_until = Some(Instant::now() + Duration::from_secs(delay));
-        eprintln!("MusicBrainz: {reason}; retry in {delay}s");
+        // One warning per outage, not one warning per seed or retry.
+        if self.failures == 1 || super::debug_enabled() {
+            eprintln!("{}: {reason}; retry in {delay}s", self.provider);
+        }
     }
 
     pub(super) fn success(&mut self) {
         if self.failures != 0 {
-            eprintln!("MusicBrainz: connection restored");
+            eprintln!("{}: connection restored", self.provider);
         }
         self.failures = 0;
         self.retry_until = None;

@@ -164,6 +164,31 @@ impl Metadata {
                     metadata.artist = hint.artist;
                 }
             }
+            if let Some(current) = crate::auth::catalog::projection::read_display(
+                &mut db,
+                scope.device,
+                &recording.to_string(),
+            )
+            .await
+            {
+                if release.is_none() {
+                    if let Some(name) = current["artists"][0]["name"]
+                        .as_str()
+                        .or_else(|| current["metadata"]["artist_label"].as_str())
+                    {
+                        metadata.artist = name.to_owned();
+                    }
+                    if let Some(album) = current["metadata"]["album_title"].as_str() {
+                        metadata.album = album.to_owned();
+                    }
+                }
+                if let Some(url) = current["metadata"]["artwork_url"].as_str() {
+                    metadata.artwork_url = Some(url.to_owned());
+                }
+                if let Some(url) = current["artists"][0]["artwork"].as_str() {
+                    metadata.artist_artwork_url = Some(url.to_owned());
+                }
+            }
         }
         if metadata.artist.trim().is_empty() {
             metadata.artist = artist.unwrap_or_default().to_owned();

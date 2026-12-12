@@ -120,6 +120,25 @@ pub(crate) async fn resolve_sources(
     state: &AuthClient,
     recording: Uuid,
 ) -> Result<Vec<ResolvedSource>, AuthError> {
+    load_playback_sources(state, recording)
+        .await
+        .map(|(sources, _)| sources)
+}
+
+#[cfg(windows)]
+pub(crate) struct PlaybackSearch {
+    pub(crate) recording: Uuid,
+    pub(crate) title: String,
+    pub(crate) artist: String,
+    pub(crate) duration_ms: u64,
+    pub(crate) scope: ProfileScope,
+}
+
+#[cfg(windows)]
+pub(crate) async fn load_playback_sources(
+    state: &AuthClient,
+    recording: Uuid,
+) -> Result<(Vec<ResolvedSource>, Option<PlaybackSearch>), AuthError> {
     let mut current = state.session.lock().await;
     let session = current
         .as_mut()
@@ -137,7 +156,19 @@ pub(crate) async fn resolve_sources(
     let page: SourcePage = session
         .request_json(state, &path, 128 * 1024, |url| state.http.get(url))
         .await?;
-    Ok(page
+    let search = track
+        .artists
+        .first()
+        .zip(track.duration_ms)
+        .filter(|_| matches!(track.version_kind.as_str(), "unknown" | "master"))
+        .map(|(artist, duration_ms)| PlaybackSearch {
+            recording: track.id,
+            title: track.title.clone(),
+            artist: artist.name.clone(),
+            duration_ms,
+            scope: scope.clone(),
+        });
+    let sources = page
         .items
         .into_iter()
         .filter_map(|source| {
@@ -162,7 +193,8 @@ pub(crate) async fn resolve_sources(
             })
         })
         .take(8)
-        .collect())
+        .collect();
+    Ok((sources, search))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -274,12 +306,18 @@ pub(crate) async fn player_recording(
            SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=l.id
          ) LIMIT 1",
     )
-    .bind(id)
+    .bind(&id)
     .fetch_optional(&mut db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    let Some(payload) = payload else {
-        return Ok(None);
+    let payload = match payload {
+        Some(payload) => payload,
+        None => {
+            match super::projection::observation_recording(&mut db, session.device, &id).await? {
+                Some(payload) => payload,
+                None => return Ok(None),
+            }
+        }
     };
     let recording = serde_json::from_str::<Recording>(&payload)
         .map_err(|_| AuthError::SyncStorageUnavailable)?;

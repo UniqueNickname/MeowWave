@@ -28,10 +28,21 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+mod embedding_analysis;
 mod embeddings;
 mod enrichment;
 mod metadata_api;
+mod projection;
 mod proposals;
+mod recommendation_artists;
+mod recommendation_hints;
+mod recommendation_metadata;
+mod recommendation_releases;
+mod recommendation_seed;
+mod recommendation_tracks;
+pub(crate) use recommendation_views::{
+    recommendation_display, recommendation_release_cards, recommendation_tracks,
+};
 mod release_import;
 pub(crate) mod release_sync;
 mod releases;
@@ -44,17 +55,20 @@ macro_rules! track_select {
             "SELECT ",
             $prefix,
             "r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
+           (SELECT metadata FROM catalog_track_metadata WHERE recording_id=r.id) AS metadata,
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
                    'name', a.name,
                    'country', a.country,
+                   'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
+                   'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'alias_names', json((
                        SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
                        FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
                    ))
                ) ORDER BY c.position)
-               FROM recording_credits c
+               FROM catalog_display_credits c
                JOIN artists a ON a.id = c.artist_id
                WHERE c.recording_id = r.id
            ) AS artists
@@ -62,6 +76,8 @@ macro_rules! track_select {
         )
     };
 }
+
+mod recommendation_views;
 
 pub(crate) const SELECT_TRACK: &str = track_select!("");
 pub(crate) const SELECT_PLACED_TRACK: &str = track_select!(
@@ -75,7 +91,7 @@ const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
 const EMBEDDING_WRITES_PER_WINDOW: u8 = 30;
 const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 
-struct Catalog {
+pub(crate) struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
@@ -88,6 +104,31 @@ struct Catalog {
 }
 
 impl Catalog {
+    pub(crate) async fn refresh_radio_discovery(
+        &self,
+        seed: &str,
+        recording: bool,
+        discovery_id: Option<&str>,
+        artist: Option<&str>,
+        user: &str,
+    ) -> Result<(), AuthFailure> {
+        if recording {
+            if let Err(error) =
+                recommendation_seed::recover(self, seed, discovery_id, artist, user).await
+            {
+                eprintln!("Recommendation seed recovery failed: {error:?}");
+            }
+            let (artists, tracks) = tokio::join!(
+                recommendation_artists::refresh_for_radio(self, seed, true),
+                recommendation_tracks::refresh(self, seed, true),
+            );
+            artists?;
+            tracks
+        } else {
+            recommendation_artists::refresh_for_radio(self, seed, false).await
+        }
+    }
+
     /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только
     /// для записи, которой ещё нет в квитанции.
     fn charge_embedding(&self, user_id: &str) -> Result<(), AuthFailure> {
@@ -103,7 +144,10 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor_cipher: XChaCha20Poly1305,
+) -> (Router, Arc<Catalog>) {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
     let metadata = match contact.as_deref() {
         Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
@@ -151,7 +195,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
         artwork,
     });
     enrichment::start(&catalog);
-    Router::new()
+    let router = Router::new()
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
             get(artwork::recording_artwork),
@@ -189,6 +233,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             "/v1/catalog/recordings/{recording_id}/embedding",
             put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
         )
+        .merge(embedding_analysis::routes())
         .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
         .route(
             "/v1/catalog/artists/{artist_id}/releases",
@@ -203,7 +248,8 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(releases::list_release_recordings),
         )
         .layer(DefaultBodyLimit::max(48 * 1024))
-        .with_state(catalog)
+        .with_state(Arc::clone(&catalog));
+    (router, catalog)
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
@@ -260,6 +306,7 @@ pub(crate) struct RecordingRow {
     explicit: Option<bool>,
     added_at: i64,
     artists: String,
+    metadata: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -269,6 +316,10 @@ struct Artist {
     #[serde(skip_serializing_if = "Option::is_none")]
     country: Option<String>,
     alias_names: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -288,6 +339,7 @@ pub(crate) struct Track {
     position: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     track_number: Option<String>,
+    metadata: projection::TrackMetadata,
 }
 
 impl TryFrom<RecordingRow> for Track {
@@ -305,6 +357,7 @@ impl TryFrom<RecordingRow> for Track {
             disc: None,
             position: None,
             track_number: None,
+            metadata: serde_json::from_str(&row.metadata).map_err(|_| AuthFailure::Unavailable)?,
         })
     }
 }

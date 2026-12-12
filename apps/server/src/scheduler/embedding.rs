@@ -6,10 +6,17 @@ use uuid::Uuid;
 use super::{clock, queue};
 use crate::config::ServerConfig;
 
-pub(super) const EMBEDDING_JOB_KIND: &str = "embedding_analysis";
+pub(crate) const EMBEDDING_JOB_KIND: &str = "embedding_analysis";
 
-fn slot(model: &str, version: &str) -> String {
+pub(crate) fn slot(model: &str, version: &str) -> String {
     format!("{}:{}:{}:{}", model.len(), model, version.len(), version)
+}
+
+pub(crate) fn job_id(recording: &str, slot: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("{EMBEDDING_JOB_KIND}:{recording}:{slot}").as_bytes(),
+    )
 }
 
 pub(super) async fn enqueue(
@@ -35,6 +42,15 @@ pub(super) async fn enqueue(
         "SELECT r.id, m.id, m.version FROM recordings r
          CROSS JOIN embedding_models m
          WHERE r.merged_to IS NULL AND m.status = 'allowed'
+           AND (json_extract(m.manifest, '$.runtime') IS NOT 'onnxruntime' OR EXISTS (
+               SELECT 1 FROM device_availability a
+               JOIN embedding_analysis_trusted_devices trust
+                 ON (trust.user_id, trust.device_id) = (a.user_id, a.device_id)
+               JOIN devices d ON (d.user_id, d.id) = (a.user_id, a.device_id)
+               JOIN users u ON u.id = a.user_id
+               WHERE a.recording_id = r.id AND a.state = 'available' AND d.platform = 'windows'
+                 AND d.revoked_at IS NULL AND u.status = 'active'
+           ))
            AND NOT EXISTS (
                SELECT 1 FROM embeddings e
                WHERE e.recording_id = r.id AND e.model_id = m.id
@@ -54,11 +70,7 @@ pub(super) async fn enqueue(
     .await?;
     for (recording, model, version) in pairs {
         let slot = slot(&model, &version);
-        let id = Uuid::new_v5(
-            &Uuid::NAMESPACE_URL,
-            format!("{EMBEDDING_JOB_KIND}:{recording}:{slot}").as_bytes(),
-        )
-        .to_string();
+        let id = job_id(&recording, &slot).to_string();
         sqlx::query(
             "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
              VALUES (?, ?, ?, ?, 'queued', ?, ?)
