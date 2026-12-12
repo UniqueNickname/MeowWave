@@ -109,7 +109,7 @@ describe('playback from visible results', () => {
       await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
       expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
       expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
-      expect(mount.querySelector('#local-player [role="alert"], #local-player [role="status"]')).toBeNull()
+      await vi.waitFor(() => expect(mount.querySelector('#local-player [role="status"]')?.textContent).toContain('Could not play audio.'))
       await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Could not play audio."))
       expect(toast).toHaveBeenCalledTimes(1)
       await click(next)

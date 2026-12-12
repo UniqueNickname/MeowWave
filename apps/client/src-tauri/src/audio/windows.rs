@@ -10,7 +10,7 @@ use std::{
 };
 
 use tauri::WebviewWindow;
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use uuid::Uuid;
 use windows::{
     core::{HSTRING, PCWSTR, PWSTR},
@@ -81,11 +81,13 @@ enum JobRequest {
 pub(crate) struct AudioService {
     jobs: mpsc::Sender<Job>,
     picker: Mutex<()>,
+    playback_generation: watch::Receiver<u64>,
 }
 
 impl AudioService {
     pub(crate) fn new() -> std::io::Result<Self> {
         let (jobs, mut pending) = mpsc::channel::<Job>(16);
+        let (playback_epoch, playback_generation) = watch::channel(0);
         std::thread::Builder::new()
             .name("meowwave-windows-audio".into())
             .spawn(move || {
@@ -124,6 +126,11 @@ impl AudioService {
                             JobRequest::BeginPick => Ok(Reply::Generation(engine.generation)),
                             JobRequest::LoadedPath => Ok(Reply::LoadedPath(engine.loaded_path())),
                         };
+                        playback_epoch.send_if_modified(|generation| {
+                            let changed = *generation != engine.generation;
+                            *generation = engine.generation;
+                            changed
+                        });
                         engine.journal.flush().await;
                         let _ = reply.send(result);
                     }
@@ -135,6 +142,7 @@ impl AudioService {
         Ok(Self {
             jobs,
             picker: Mutex::new(()),
+            playback_generation,
         })
     }
 
@@ -162,6 +170,10 @@ impl AudioService {
 
     pub(crate) async fn checkpoint(&self) {
         let _ = self.request(Request::Checkpoint).await;
+    }
+
+    pub(crate) fn playback_generation(&self) -> watch::Receiver<u64> {
+        self.playback_generation.clone()
     }
 }
 
@@ -258,19 +270,20 @@ pub(super) async fn open_managed(
     service: &AudioService,
     auth: &AuthClient,
     recording: Uuid,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    let _picker = service
-        .picker
-        .try_lock()
-        .map_err(|_| AudioError::AudioUnavailable)?;
+    let current = service.playback_generation();
+    let generation = generation.unwrap_or(*current.borrow());
+    // Keep local opens serialized with file removal and retention.
+    let _picker = service.picker.lock().await;
+    if *current.borrow() != generation {
+        return Ok(None);
+    }
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let (asset, path) = profile
         .verified_managed(recording)
         .await?
         .ok_or(AudioError::FileMissing)?;
-    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
-        return Err(AudioError::AudioUnavailable);
-    };
     service
         .request(Request::OpenManaged {
             path: path.as_os_str().encode_wide().collect(),
@@ -291,41 +304,15 @@ pub(super) async fn open_catalog_source(
     service: &AudioService,
     auth: &AuthClient,
     recording: Uuid,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    {
-        let _picker = service
-            .picker
-            .try_lock()
-            .map_err(|_| AudioError::AudioUnavailable)?;
-        let mut profile = LocalAudioProfile::open(auth, None).await?;
-        if let Some((asset, path)) = profile.verified_managed(recording).await? {
-            let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
-                return Err(AudioError::AudioUnavailable);
-            };
-            return service
-                .request(Request::OpenManaged {
-                    path: path.as_os_str().encode_wide().collect(),
-                    title: asset.title,
-                    generation,
-                    target: Target {
-                        path: profile.path.clone(),
-                        device: profile.device,
-                        recording,
-                        source: None,
-                    },
-                    autoplay: true,
-                })
-                .await;
+    let mut current = service.playback_generation();
+    let generation = generation.unwrap_or(*current.borrow());
+    let play = async {
+        match open_managed(service, auth, recording, Some(generation)).await {
+            Err(AudioError::FileMissing) => {}
+            result => return result,
         }
-    }
-    {
-        let _picker = service
-            .picker
-            .try_lock()
-            .map_err(|_| AudioError::AudioUnavailable)?;
-        let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
-            return Err(AudioError::AudioUnavailable);
-        };
         if let Some(shared) =
             crate::auth::catalog::storage::fetch(auth, recording, |_| true).await?
         {
@@ -355,54 +342,60 @@ pub(super) async fn open_catalog_source(
                 return result;
             }
         }
-    }
-    let sources = resolve_sources(auth, recording)
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    let mut last_error = AudioError::ExternalSourceMissing;
-    for resolved in sources {
-        let provider = resolved.source.provider;
-        let key = resolved.source.external_key.clone();
-        let title = resolved.title.clone();
-        let scope = resolved.scope.clone();
-        let result = open_provider_audio(
-            service,
-            auth,
-            resolved.source,
-            resolved.title,
-            resolved.scope,
-            Some(resolved.recording),
-        )
-        .await;
-        match result {
-            Ok(Some(snapshot)) if snapshot.error.is_none() => {
-                let _ = crate::auth::catalog::observations::enqueue(
-                    auth,
-                    &scope,
-                    provider,
-                    &key,
-                    &title,
-                    snapshot.duration_ms,
-                )
-                .await;
-                return Ok(Some(snapshot));
+        let sources = resolve_sources(auth, recording)
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        let mut last_error = AudioError::ExternalSourceMissing;
+        for resolved in sources {
+            let provider = resolved.source.provider;
+            let key = resolved.source.external_key.clone();
+            let title = resolved.title.clone();
+            let scope = resolved.scope.clone();
+            let result = open_provider_audio(
+                service,
+                auth,
+                resolved.source,
+                resolved.title,
+                resolved.scope,
+                Some(resolved.recording),
+                generation,
+            )
+            .await;
+            match result {
+                Ok(Some(snapshot)) if snapshot.error.is_none() => {
+                    let _ = crate::auth::catalog::observations::enqueue(
+                        auth,
+                        &scope,
+                        provider,
+                        &key,
+                        &title,
+                        snapshot.duration_ms,
+                    )
+                    .await;
+                    return Ok(Some(snapshot));
+                }
+                Ok(Some(snapshot)) => {
+                    last_error = snapshot
+                        .error
+                        .unwrap_or(AudioError::ExternalAudioUnavailable);
+                }
+                Ok(None) => return Ok(None),
+                Err(
+                    error @ (AudioError::ExternalAudioUnavailable
+                    | AudioError::ExternalProviderUnavailable
+                    | AudioError::AudioFormatUnsupported
+                    | AudioError::AudioPlaybackFailed),
+                ) => last_error = error,
+                Err(error) => return Err(error),
             }
-            Ok(Some(snapshot)) => {
-                last_error = snapshot
-                    .error
-                    .unwrap_or(AudioError::ExternalAudioUnavailable);
-            }
-            Ok(None) => return Ok(None),
-            Err(
-                error @ (AudioError::ExternalAudioUnavailable
-                | AudioError::ExternalProviderUnavailable
-                | AudioError::AudioFormatUnsupported
-                | AudioError::AudioPlaybackFailed),
-            ) => last_error = error,
-            Err(error) => return Err(error),
         }
+        Err(last_error)
+    };
+    tokio::select! {
+        biased;
+        _ = current.wait_for(|epoch| *epoch != generation) => Ok(None),
+        result = play => result,
     }
-    Err(last_error)
 }
 
 async fn select_file(window: WebviewWindow) -> Result<Option<Vec<u16>>, AudioError> {

@@ -12,6 +12,7 @@ export async function resolveDiscoveryTrack(
   track: DiscoveryTrack,
   accept: (candidate: ExternalTrack) => Promise<boolean>,
   isCurrent: () => boolean,
+  generation?: number,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -34,14 +35,14 @@ export async function resolveDiscoveryTrack(
   })
   // Native hint reads validate identity using the same Rust matcher.
   if (hint && await tryCandidate(hint)) return true
-  for (const provider of discoveryProviders) {
+  async function search(provider: MusicSearchProvider, query: string) {
     if (!isCurrent()) return false
-    const candidates = await queueSearch(provider, query, isCurrent).catch((error: unknown) => {
+    const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
       console.warn('[music] provider search failed', provider, error)
       return undefined
     })
     if (!isCurrent()) return false
-    if (!candidates) continue
+    if (!candidates) return false
     const matches = await matchDiscoveryCandidates(track, candidates).catch((error: unknown) => {
       console.warn('[music] native candidate matching failed', error)
       return []
@@ -54,6 +55,14 @@ export async function resolveDiscoveryTrack(
       }
     }
     await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
+    return false
   }
-  return false
+
+  for (const provider of discoveryProviders) {
+    if (!isCurrent()) return false
+    if (await search(provider, query)) return true
+  }
+  if (!track.album?.title || !isCurrent()) return false
+  const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
+  return releaseQuery !== query && await search('youtube', releaseQuery)
 }

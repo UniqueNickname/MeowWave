@@ -68,8 +68,19 @@ pub(crate) async fn queue(
     auth: &AuthClient,
 ) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
+    queue_rows(&mut profile.database, profile.device).await
+}
+
+async fn queue_rows(
+    db: &mut SqliteConnection,
+    device: Uuid,
+) -> Result<Vec<crate::downloads::QueuedDownload>, AudioError> {
     sqlx::query_as(
-        "SELECT operation_id, recording_id, json_extract(payload,'$.title') AS title,
+        "SELECT operation_id, recording_id,
+         coalesce(json_extract(display_metadata,'$.title'), json_extract(payload,'$.title')) AS title,
+         json_extract(display_metadata,'$.artist') AS artist,
+         json_extract(display_metadata,'$.album') AS album,
+         json_extract(display_metadata,'$.artwork_url') AS artwork_key,
          CASE WHEN download_error IS NOT NULL THEN 'retry'
               WHEN recording_id IS NULL THEN 'syncing' ELSE 'queued' END AS phase,
          download_error AS error, 'external:' || provider || ':' || external_key AS source_key,
@@ -83,6 +94,7 @@ pub(crate) async fn queue(
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
                 coalesce(json_extract(c.payload,'$.title'), l.recording_id),
+                json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
                 CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
                 i.download_error, NULL, NULL
          FROM auto_download_likes l
@@ -95,8 +107,8 @@ pub(crate) async fn queue(
                AND o.recording_id=l.recording_id AND o.download_requested=1)
          ORDER BY operation_id",
     )
-    .bind(profile.device.to_string())
-    .fetch_all(&mut profile.database)
+    .bind(device.to_string())
+    .fetch_all(db)
     .await
     .map_err(storage_error)
 }
@@ -128,4 +140,41 @@ pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, Au
     .map_err(storage_error)?
     .rows_affected();
     Ok(changed != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::sync_snapshot::open_database;
+
+    #[tokio::test]
+    async fn queue_exposes_display_metadata_even_before_catalog_registration() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO provider_observations
+             (device_id,provider,external_key,operation_id,payload,download_requested,display_metadata)
+             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Provider title'),1,
+                     json_object('title','Album track','artist','Artist','album','Album',
+                                 'artwork_url','https://cdn-images.dzcdn.net/cover','discovery_id','123'))",
+        )
+        .bind(device.to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+        let jobs = queue_rows(&mut db, device).await.unwrap();
+        let rows = serde_json::to_value(jobs).unwrap();
+        assert_eq!(rows[0]["title"], "Album track");
+        assert_eq!(rows[0]["artist"], "Artist");
+        assert_eq!(rows[0]["album"], "Album");
+        assert_eq!(rows[0]["artwork_key"], "https://cdn-images.dzcdn.net/cover");
+        assert_eq!(rows[0]["phase"], "syncing");
+        assert!(queue_rows(&mut db, Uuid::new_v4())
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

@@ -14,6 +14,59 @@ const audio = (title: string, duration_ms: number): AudioSnapshot => ({ title, s
 const idle: AudioSnapshot = { title: null, state: 'idle', position_ms: 0, duration_ms: null, can_seek: false, volume: 0.6 }
 
 describe('track transition', () => {
+  it('switches to a saved track while another source is being searched', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const release = { id: '36', title: 'Test Album', artist: tracks[0].artist, artwork: null }
+    let current = idle
+    let generation = 0
+    let finish!: (value: unknown[]) => void
+    const search = new Promise<unknown[]>(resolve => { finish = resolve })
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return {
+        artists: [], albums: [release], tracks: tracks.map(track => ({ ...track, album: release })), partial: false, next_offset: null,
+      }
+      if (command === 'download_list') return [{
+        recording_id: 'saved-second', title: tracks[1].title, size_bytes: 4096,
+        duration_ms: tracks[1].duration_ms, discovery_track_id: tracks[1].id,
+      }]
+      if (command === 'search_music') return search
+      if (command === 'audio_control') {
+        if ((args as { action: { kind: string } }).action.kind === 'stop') current = { ...idle, generation: ++generation }
+        return current
+      }
+      if (command === 'audio_open_managed') {
+        current = audio(tracks[1].title, tracks[1].duration_ms)
+        return current
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'songs')
+    submit('#catalog-search')
+    const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Test Album"])')
+    await vi.waitFor(() => expect(album()).not.toBeNull())
+    album()!.click()
+    const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+    await vi.waitFor(() => expect(start()?.disabled).toBe(false))
+    start()!.click()
+    try {
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({
+        query: 'First Artist First Song', playbackGeneration: 1,
+      })))
+      expect(mount.querySelector('#local-player')?.textContent).toContain('Finding audio…')
+      expect(mount.querySelector('#catalog-discovery [aria-label="Play First Song"]')?.getAttribute('aria-busy')).toBe('true')
+      const second = mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Second Song"]')
+      expect(second?.disabled).toBe(false)
+      second!.click()
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: 'saved-second', generation: 2 }))
+      await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
+    } finally {
+      finish([{ provider: 'hitmoz', external_id: '10', title: tracks[0].title, channel: tracks[0].artist.name, duration_ms: tracks[0].duration_ms }])
+    }
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Second Song'))
+    expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.anything())
+  })
+
   it('immediately presents the next track and stops the previous audio before waiting for a source', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let current: AudioSnapshot = idle
@@ -54,11 +107,11 @@ describe('track transition', () => {
       expect(player.textContent).toContain('Second Song')
       expect(player.textContent).toContain('Second Artist')
       expect(player.textContent).not.toContain('First Song')
-      expect(player.querySelector('[role="status"]')).toBeNull()
+      expect(player.querySelector('[role="status"]')?.textContent).toContain('Preparing audio…')
       expect(player.querySelector('[role="alert"]')).toBeNull()
-      expect(player.textContent).not.toContain('Preparing audio')
-      expect(player.getAttribute('aria-busy')).toBe('true')
       const progress = player.querySelector<HTMLInputElement>('#audio-position')!
+      expect(progress.getAttribute('aria-busy')).toBe('true')
+      expect(player.querySelector<HTMLButtonElement>('[aria-label="Previous track"]')?.disabled).toBe(false)
       expect(progress.value).toBe('0')
       expect(progress.max).toBe('210000')
       expect(progress.disabled).toBe(true)
@@ -84,10 +137,10 @@ describe('track transition', () => {
     }
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     expect(mount.querySelector('#local-player')?.textContent).toContain('Second Song')
-    expect(mount.querySelector('#local-player')?.hasAttribute('aria-busy')).toBe(false)
+    expect(mount.querySelector('#audio-position')?.hasAttribute('aria-busy')).toBe(false)
   })
 
-  it('reports playback failures outside the player without adding a status row', async () => {
+  it('keeps the failed track and its error visible in the player', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const toast = vi.spyOn(notify, 'error').mockImplementation(() => {})
     vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -106,8 +159,7 @@ describe('track transition', () => {
       await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Could not obtain supported audio from the source.'))
       const player = mount.querySelector('#local-player')!
       expect(player.textContent).toContain('First Song')
-      expect(player.textContent).not.toContain('Could not obtain supported audio')
-      expect(player.querySelector('[role="status"], [role="alert"]')).toBeNull()
+      expect(player.querySelector('[role="status"]')?.textContent).toContain('Could not obtain supported audio')
       expect(toast).toHaveBeenCalledTimes(1)
     } finally {
       toast.mockRestore()

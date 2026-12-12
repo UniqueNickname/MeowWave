@@ -16,16 +16,22 @@ pub(crate) struct CandidateKey {
     artist: String,
     title: String,
     duration_ms: u64,
+    album: Option<String>,
 }
 
 impl CandidateKey {
     fn matches(&self, track: &ExternalTrack) -> bool {
-        meowwave_native_music::matching::matches_track(
-            &self.artist,
-            &self.title,
-            self.duration_ms,
-            track,
-        )
+        use meowwave_native_music::matching::{matches_release_track, matches_track};
+
+        self.album
+            .as_deref()
+            .filter(|album| valid_text(album, 300))
+            .map_or_else(
+                || matches_track(&self.artist, &self.title, self.duration_ms, track),
+                |album| {
+                    matches_release_track(&self.artist, &self.title, album, self.duration_ms, track)
+                },
+            )
     }
 
     fn key(&self) -> Result<String, MusicError> {

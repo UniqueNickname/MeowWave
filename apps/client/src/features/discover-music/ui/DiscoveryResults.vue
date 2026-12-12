@@ -7,13 +7,13 @@ import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
-import { discoverCatalog, requestExternalAction } from '../../../shared/platform'
+import { discoverCatalog } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { TrackDownloadButton } from '../../manage-downloads'
+import { AlbumDownloadBadge, TrackDownloadButton } from '../../manage-downloads'
+import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
-import { resolveDiscoveryTrack } from '../model/resolveDiscoveryTrack'
-import { queueSourceCheck } from '../model/searchQueue'
+import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useDiscoveryPrefetch } from '../model/useDiscoveryPrefetch'
 
@@ -24,6 +24,7 @@ const props = defineProps<{
   revision: number
   localTracks: CatalogTrack[]
   audioBusy: boolean
+  audioResolving?: boolean
   sourcePlayback: boolean
   loading: boolean
   hideTracks?: boolean
@@ -41,10 +42,13 @@ const discoveryRoot = ref<HTMLElement>()
 const submitted = ref<Set<string>>(new Set())
 const liked = ref<Set<string>>(new Set())
 const resolvingDownload = ref<string>()
+const collectionBusy = ref(false)
+const albumDownloads = useAlbumDownloadQueue()
 let generation = 0
 
 watch([() => props.revision, () => props.destination?.id], () => {
   generation++
+  collectionBusy.value = false
   busy.value = undefined
   resolvingDownload.value = undefined
   submitted.value = new Set()
@@ -82,17 +86,18 @@ function releaseSubtitle(album: DiscoveryAlbum) {
 useDiscoveryPrefetch(
   () => discoveryRoot.value,
   () => visibleTracks.value,
-  () => props.sourcePlayback && !props.audioBusy && !busy.value && !props.loading && !props.hideTracks,
+  () => props.sourcePlayback && !props.audioBusy && !props.audioResolving && !busy.value && !props.loading && !props.hideTracks,
   () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
 )
 
 function downloaded(track: DiscoveryTrack) {
-  return props.downloadItems?.find(item => item.identity_keys?.includes(`discovery:${track.id}`)
+  return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
     || props.localTracks.some(local => local.id === item.recording_id && matchesLocalRecording(track, local)))
 }
 
 function pending(track: DiscoveryTrack) {
   return resolvingDownload.value === track.id || submitted.value.has(track.id)
+    || albumDownloads?.pending({ kind: 'discovery', track })
     || props.queuedDownloads?.some(item => isPendingDownload(item) && item.discovery_id === track.id)
 }
 
@@ -106,8 +111,9 @@ function download(track: DiscoveryTrack) {
   else if (!pending(track)) void act(track, 'download')
 }
 
-const collectionBusy = ref(false)
-const albumDownloaded = computed(() => !props.result.partial && props.result.next_offset === null && tracks.value.length > 0 && tracks.value.every(track => downloaded(track)))
+const albumDownloadCount = computed(() => tracks.value.filter(track => downloaded(track)).length)
+const albumTrackTotal = computed(() => !props.result.partial && props.result.next_offset === null ? tracks.value.length : undefined)
+const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
 
 watch([() => props.destination, () => props.result], () => {
   if (props.destination?.scope === 'artist') {
@@ -129,10 +135,21 @@ watch([() => props.destination, () => props.result], () => {
 
 async function albumAction(action: 'play' | 'shuffle' | 'download') {
   const destination = props.destination
-  if (destination?.scope !== 'release' || collectionBusy.value || busy.value) return
+  if (destination?.scope !== 'release' || collectionBusy.value || busy.value || props.audioBusy) return
   const attempt = generation
   collectionBusy.value = true
   try {
+    if (action === 'download') {
+      const entries = (rows: DiscoveryTrack[]) => rows.filter(track => !downloaded(track) && !pending(track))
+        .map(track => ({ kind: 'discovery' as const, track }))
+      if (props.result.partial) notify.error(t('discoveryPartial'))
+      await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset) => {
+        const page = await discoverCatalog({ scope: 'release', id: destination.id, offset })
+        if (page.partial && generation === attempt) notify.error(t('discoveryPartial'))
+        return { entries: page.tracks.map(track => ({ kind: 'discovery' as const, track })), next: page.next_offset }
+      }, () => notify.error(t('catalogUnavailable')))
+      return
+    }
     const list = [...tracks.value]
     const seen = new Set<number>()
     let next = props.result.next_offset
@@ -144,22 +161,13 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
       list.push(...page.tracks)
       next = page.next_offset
     }
-    if (action === 'download') {
-      if (props.result.partial) {
-        notify.error(t('discoveryPartial'))
-        return
-      }
-      for (const track of new Map(list.map(track => [track.id, track])).values()) {
-        if (attempt !== generation) return
-        if (!downloaded(track) && !pending(track)) await act(track, 'download')
-      }
-    } else if (list.length) {
+    if (list.length) {
       emit('playContext', list.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
     }
   } catch {
     if (attempt === generation) notify.error(t('catalogUnavailable'))
   } finally {
-    collectionBusy.value = false
+    if (attempt === generation) collectionBusy.value = false
   }
 }
 
@@ -174,34 +182,22 @@ function play(index: number) {
 }
 
 async function act(track: DiscoveryTrack, action: 'like' | 'download') {
-  if (busy.value || props.audioBusy || !props.sourcePlayback) return
+  if (busy.value || !props.sourcePlayback) return false
   const attempt = generation
   const current = () => attempt === generation
+  const failed = action === 'download' ? failedDiscoverySources(track, props.queuedDownloads ?? []) : []
   busy.value = track.id
   if (action === 'download') resolvingDownload.value = track.id
   try {
-    const success = await resolveDiscoveryTrack(track, async candidate => {
-      if (!current()) return false
-      if (await queueSourceCheck(candidate, current) !== true || !current()) return false
-      await requestExternalAction(candidate, action, {
-        title: track.title,
-        artist: track.artist.name,
-        discovery_id: track.id,
-        artist_id: track.artist.id,
-        album_id: track.album?.id ?? null,
-        album: track.album?.title ?? null,
-        artwork_url: track.album?.artwork ?? null,
-        artist_artwork_url: track.artist.artwork ?? null,
-      })
-      return true
-    }, current)
-    if (!current()) return
+    const success = await submitDiscoveryAction(track, action, current, new Set(failed))
+    if (!current()) return false
     if (!success) notify.error(t('discoveryNoAudio'))
     else {
       if (action === 'download') submitted.value.add(track.id)
       if (action === 'like') liked.value.add(track.id)
       emit('saved')
     }
+    return Boolean(success)
   } finally {
     if (current()) {
       busy.value = undefined
@@ -248,6 +244,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="albumDownloaded || audioBusy || loading || Boolean(busy)"
         @download="albumAction('download')"
       />
+      <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>
     <template v-if="tracks.length">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
@@ -255,6 +252,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
           <UiTrackRow
             :data-discovery-track="track.id" :position="index + 1" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"
+            :resolving="audioResolving && activeTrackKey === `discovery:${track.id}`"
             :title="track.title" :subtitle="credits.label(track)" :album="track.album?.title"
             :artwork="artwork(track.album?.artwork)" :duration="duration(track.duration_ms)"
             :disabled="audioBusy || Boolean(busy)" :play-label="sourcePlayback ? t('trackPlay', { title: track.title }) : undefined"

@@ -10,43 +10,54 @@ pub(in crate::audio) async fn open_external(
     provider: crate::music::MusicProvider,
     external_id: String,
     title: String,
+    generation: Option<u64>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
     {
         return Err(AudioError::ExternalAudioUnavailable);
     }
-    let scope = profile_scope(auth)
-        .await
-        .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    let result = open_provider_audio(
-        service,
-        auth,
-        SourceInput {
-            provider,
-            external_key: external_id.clone(),
-        },
-        title.clone(),
-        scope.clone(),
-        None,
-    )
-    .await;
-    if let Some(snapshot) = result
-        .as_ref()
-        .ok()
-        .and_then(Option::as_ref)
-        .filter(|snapshot| snapshot.error.is_none())
-    {
-        let _ = crate::auth::catalog::observations::enqueue(
+    let mut current = service.playback_generation();
+    let generation = generation.unwrap_or(*current.borrow());
+    let play = async {
+        let scope = profile_scope(auth)
+            .await
+            .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        let result = open_provider_audio(
+            service,
             auth,
-            &scope,
-            provider,
-            &external_id,
-            &title,
-            snapshot.duration_ms,
+            SourceInput {
+                provider,
+                external_key: external_id.clone(),
+            },
+            title.clone(),
+            scope.clone(),
+            None,
+            generation,
         )
         .await;
+        if let Some(snapshot) = result
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .filter(|snapshot| snapshot.error.is_none())
+        {
+            let _ = crate::auth::catalog::observations::enqueue(
+                auth,
+                &scope,
+                provider,
+                &external_id,
+                &title,
+                snapshot.duration_ms,
+            )
+            .await;
+        }
+        result
+    };
+    tokio::select! {
+        biased;
+        _ = current.wait_for(|epoch| *epoch != generation) => Ok(None),
+        result = play => result,
     }
-    result
 }
 
 pub(super) async fn open_provider_audio(
@@ -56,16 +67,14 @@ pub(super) async fn open_provider_audio(
     title: String,
     scope: ProfileScope,
     recording: Option<Uuid>,
+    generation: u64,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     use crate::music::MusicError;
 
-    let _picker = service
-        .picker
-        .try_lock()
-        .map_err(|_| AudioError::AudioUnavailable)?;
-    let Reply::Generation(generation) = service.call(JobRequest::BeginPick).await? else {
-        return Err(AudioError::AudioUnavailable);
-    };
+    let current = service.playback_generation();
+    if *current.borrow() != generation {
+        return Ok(None);
+    }
     if profile_scope(auth)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?
@@ -82,7 +91,11 @@ pub(super) async fn open_provider_audio(
     let provider = source.provider;
     eprintln!("meowwave: playback {provider:?}: preparing audio");
     let audio = tauri::async_runtime::spawn_blocking(move || {
-        source.provider.prepare(&source.external_key, &title_hint)
+        source
+            .provider
+            .prepare_playback(&source.external_key, &title_hint, |_| {
+                *current.borrow() == generation
+            })
     })
     .await
     .map_err(|_| AudioError::ExternalAudioUnavailable)?

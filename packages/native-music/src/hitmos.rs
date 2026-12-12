@@ -200,10 +200,20 @@ fn search_url(provider: MusicProvider, query: &str) -> Result<Url, MusicError> {
 pub(super) fn search(
     provider: MusicProvider,
     query: &str,
+    current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     block_on(async {
         let url = search_url(provider, query)?;
-        let html = page(url).await?;
+        let changed = async {
+            while current() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        let html = tokio::select! {
+            biased;
+            _ = changed => return Err(MusicError::ProviderFailed),
+            result = page(url) => result?,
+        };
         let candidates = parse::candidates(provider, &html)?;
         if candidates.is_empty() {
             eprintln!("meowwave: {provider:?}: no usable records in provider page");

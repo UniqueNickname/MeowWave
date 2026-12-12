@@ -15,6 +15,7 @@ export interface DownloadItem {
   title: string
   size_bytes: number
   duration_ms: number
+  saved_at?: number
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
@@ -46,8 +47,8 @@ export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }
 
-export function openManagedAudio(recordingId: string): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_managed', { recordingId })
+export function openManagedAudio(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }) })
 }
 
 export interface AutoDownloadPolicy {
@@ -75,7 +76,10 @@ export interface QueuedDownload {
   operation_id: string
   recording_id: string | null
   title: string
-  phase: 'syncing' | 'queued' | 'retry'
+  artist?: string | null
+  album?: string | null
+  artwork_key?: string | null
+  phase: 'syncing' | 'queued' | 'resolving' | 'retry'
   error: string | null
   source_key?: string | null
   discovery_id?: string | null

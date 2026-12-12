@@ -12,8 +12,8 @@ export interface ExternalTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicSearchProvider, query: string): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query })
+export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }) })
 }
 
 export function prefetchMusic(provider: 'hitmoz' | 'hitmos_fm', query: string): Promise<ExternalTrack[]> {
@@ -37,8 +37,11 @@ export function lookupMusicSources(provider: MusicProvider, externalKeys: string
   return invoke('lookup_music_sources', { provider, externalKeys })
 }
 
-export function openExternalAudio(track: ExternalTrack): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_external', { provider: track.provider, externalId: track.external_id, title: track.title })
+export function openExternalAudio(track: ExternalTrack, generation?: number): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_external', {
+    provider: track.provider, externalId: track.external_id, title: track.title,
+    ...(generation === undefined ? {} : { generation }),
+  })
 }
 
 export interface ExternalPublication {
@@ -53,8 +56,8 @@ export function publishExternalRecording(input: ExternalPublication, operationId
   return invoke('publish_external_recording', { input, operationId })
 }
 
-export function openCatalogSource(recordingId: string): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_catalog_source', { recordingId })
+export function openCatalogSource(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_catalog_source', { recordingId, ...(generation === undefined ? {} : { generation }) })
 }
 
 export interface ExternalDisplayMetadata {

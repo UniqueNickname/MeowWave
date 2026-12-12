@@ -177,6 +177,7 @@ fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, M
 pub(super) fn search(
     provider: MusicSearchProvider,
     query: &str,
+    current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let target = search_target(provider, query)?;
     let mut command = command();
@@ -189,10 +190,13 @@ pub(super) fn search(
         "--",
         &target,
     ]);
-    let bytes = run(&mut command, Duration::from_secs(30), || true)?;
+    let bytes = run(&mut command, Duration::from_secs(30), &current)?;
     let mut tracks = parse_results(provider.source(), &bytes)?;
     if provider == MusicSearchProvider::YoutubeMusic {
         for id in metadata::incomplete_video_ids(&bytes) {
+            if !current() {
+                return Err(MusicError::ProviderFailed);
+            }
             if tracks
                 .iter()
                 .any(|track| track.external_id == id && track.channel.is_some())
@@ -207,7 +211,7 @@ pub(super) fn search(
                 "--",
                 &format!("https://www.youtube.com/watch?v={id}"),
             ]);
-            let Ok(bytes) = run(&mut lookup, Duration::from_secs(12), || true) else {
+            let Ok(bytes) = run(&mut lookup, Duration::from_secs(12), &current) else {
                 continue;
             };
             if let Ok(rows) = metadata::parse_video(&bytes) {

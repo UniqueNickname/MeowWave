@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../i18n'
-import { Music2, Pause, Play } from '@lucide/vue'
+import { LoaderCircle, Music2, Pause, Play } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -15,6 +15,7 @@ const props = defineProps<{
   disabled?: boolean
   active?: boolean
   playing?: boolean
+  resolving?: boolean
 }>()
 defineEmits<{ play: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -29,11 +30,14 @@ watch(() => props.artwork, () => { failed.value = false })
     <component
       :is="playLabel ? 'button' : 'span'" :type="playLabel ? 'button' : undefined"
       :disabled="playLabel ? disabled : undefined" :aria-label="label" :title="label"
-      :class="$style.position" @click="playLabel && $emit('play')"
+      :class="$style.position" :aria-busy="resolving || undefined" @click="playLabel && $emit('play')"
     >
-      <span :class="$style.number">{{ position ?? '—' }}</span>
-      <Pause v-if="playLabel && isPlaying" :class="$style.control" :size="16" aria-hidden="true" />
-      <Play v-else-if="playLabel" :class="$style.control" :size="16" aria-hidden="true" />
+      <LoaderCircle v-if="resolving" :class="$style.spinner" :size="16" aria-hidden="true" />
+      <template v-else>
+        <span :class="$style.number">{{ position ?? '—' }}</span>
+        <Pause v-if="playLabel && isPlaying" :class="$style.control" :size="16" aria-hidden="true" />
+        <Play v-else-if="playLabel" :class="$style.control" :size="16" aria-hidden="true" />
+      </template>
     </component>
     <div :class="$style.track">
       <span :class="$style.artwork">
@@ -95,6 +99,23 @@ button.position {
 button.position:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.spinner {
+  color: var(--color-accent);
+  animation: track-spinner 1s linear infinite;
+}
+
+@keyframes track-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 
 .control, .number {

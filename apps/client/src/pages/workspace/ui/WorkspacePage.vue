@@ -7,6 +7,7 @@ import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
+import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
@@ -37,6 +38,17 @@ const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
+const albumDownloads = provideAlbumDownloadQueue(
+  () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
+  () => player.value?.queuedDownloads ?? [],
+  () => player.value?.downloadItems ?? [],
+  () => player.value?.downloading ?? false,
+)
+const albumRows = albumDownloads.rows
+const pendingDownloadIds = computed(() => new Set([
+  ...(player.value?.pendingIds ?? []),
+  ...albumRows.value.flatMap(row => row.recording_id && row.phase !== 'retry' ? [row.recording_id] : []),
+]))
 const libraryPreference = 'meowwave.library-compact'
 const artistRevision = ref(0)
 const albumRevision = ref(0)
@@ -316,7 +328,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision" :save-cover="savePlaylistCover"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-        :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
+        :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
         :like-state="likeState" :like-saving="likeSaving"
         @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist"
@@ -339,11 +351,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
           :source-playback="localPlayer"
           :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-          :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems"
+          :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
           :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+          :audio-resolving="Boolean(player?.phase)"
           @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
           @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
-          @download-collection="tracks => player?.downloadCollection(tracks)"
           @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
           @published="show(view)"
           @filter="filterResults"
@@ -356,6 +368,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </template>
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
+        :album-queue="albumRows" @retry-album="albumDownloads.retry"
         :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing" @play="item => player?.openManagedTrack(item)"
         @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
       />
@@ -377,7 +390,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :save-failed="saveFailed"
       :local-audio="localPlayer"
       :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
-      :downloaded-ids="player?.downloadedIds" :pending-ids="player?.pendingIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
+      :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
       @download="recording => player?.downloadRecording(recording)"
       @close="queueOpen = false" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove"

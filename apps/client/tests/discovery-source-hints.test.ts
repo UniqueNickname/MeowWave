@@ -23,6 +23,27 @@ beforeEach(() => {
 })
 
 describe('profile source hints', () => {
+  it('uses the release title to find a soundtrack upload after ordinary searches fail', async () => {
+    const release = { ...track, album: { id: '52', title: 'Example Game Original Soundtrack', artist: track.artist, artwork: null } }
+    const upload = { ...source, provider: 'youtube', external_id: 'abcdefghijk', title: 'Example Game Original Soundtrack - Song', channel: 'Game music archive' }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'search_music') {
+        return (args as { query: string }).query === 'Song Example Game Original Soundtrack' ? [upload] : []
+      }
+      if (command === 'match_discovery_candidates') {
+        const { candidate, tracks } = args as { candidate: { album?: string }; tracks: ExternalTrack[] }
+        return candidate.album === release.album.title ? tracks : []
+      }
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(release, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledWith(upload)
+    expect(invoke).toHaveBeenCalledWith('search_music', {
+      provider: 'youtube', query: 'Song Example Game Original Soundtrack',
+    })
+  })
+
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)

@@ -3,16 +3,17 @@ import type { ContextItem, PlaybackTrack, QueueItem, TrackMenuTarget } from '../
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../../../shared/platform'
+import type { PlaybackPhase } from '../model/openPlaybackAudio'
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
-import { controlAudio, getNativeRuntime, openAudioFile, openCatalogSource, openExternalAudio, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
+import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
-import { openDiscoveryAudio } from '../model/openDiscoveryAudio'
+import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
 import { exhaustedSources, message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
@@ -29,8 +30,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
 const snapshot = ref<AudioSnapshot>()
 const busy = ref(false)
+const phase = ref<PlaybackPhase>()
 const error = ref<keyof Messages>()
 const playbackError = computed(() => error.value ?? (snapshot.value?.error ? message(snapshot.value.error) : snapshot.value?.state === 'error' ? 'audioPlaybackFailed' : undefined))
+const playbackStatus = computed<keyof Messages | undefined>(() => phase.value === 'searching' ? 'audioSearching'
+  : phase.value ? 'audioPreparing' : snapshot.value?.state === 'loading' ? 'audioBuffering' : playbackError.value)
 // Polling can repeat the same failure. Notify only when the error changes.
 watch(playbackError, (key) => {
   if (key) notify.error(t(key))
@@ -105,14 +109,19 @@ let generation = 0
 let polling = false
 let disposed = false
 let timer: ReturnType<typeof setInterval> | undefined
+const stopPlayback = createPlaybackStop()
 
-async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
+async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
   if (busy.value) return false
   const request = ++generation
   busy.value = true
   error.value = undefined
+  const switching = Boolean(phase.value)
+  phase.value = undefined
   try {
-    const next = await run()
+    const stopped = switching ? await stopPlayback() : undefined
+    if (request !== generation) return false
+    const next = await run(stopped?.generation)
     if (request === generation && next) {
       snapshot.value = next
       opened?.(next)
@@ -137,7 +146,7 @@ async function update(run: () => Promise<AudioSnapshot | null>, opened?: (next: 
 }
 
 async function poll() {
-  if (busy.value || polling || !snapshot.value?.title || snapshot.value.state === 'error') return
+  if (busy.value || phase.value || polling || !snapshot.value?.title || snapshot.value.state === 'error') return
   const request = generation
   polling = true
   try {
@@ -151,6 +160,7 @@ async function poll() {
 }
 
 function apply(action: AudioAction) {
+  if (phase.value) return Promise.resolve(false)
   return update(() => controlAudio(action))
 }
 
@@ -172,37 +182,44 @@ function openRecording(recording: CatalogTrack, queueId?: string) {
 
 async function playContextItem(item: ContextItem) {
   if (busy.value || disposed) return false
+  const request = ++generation
+  const current = () => !disposed && request === generation
   const entry = item.track
   const pending = pendingTrack(entry, snapshot.value?.volume ?? 1)
-  const success = await update(async () => {
-    // Change the visible selection before any asynchronous work. Stop the
-    // native engine before resolving or opening another audio source.
-    openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
-    activeTrackKey.value = playbackTrackKey(entry)
-    actions.select(entry)
-    if (entry.kind === 'discovery') {
-      activeArtist.value = entry.track.artist.name
-      setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
-    } else if (entry.kind === 'external') {
-      activeArtist.value = entry.track.channel ?? ''
-    }
-    seekPreview.value = undefined
-    snapshot.value = pending
-    await controlAudio({ kind: 'stop' })
-    if (disposed) return null
-    if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id)
-    if (entry.kind === 'external') return openExternalAudio(entry.track)
-    return openDiscoveryAudio(entry.track, () => !disposed, source => { actions.source.value = source })
-  })
-  if (!disposed) {
-    if (!success) {
-      // Keep the selected metadata and do not poll a stopped engine into
-      // replacing it with the previous title or an empty snapshot.
-      snapshot.value = { ...pending, state: 'error' }
-      error.value ??= 'musicPlaybackUnavailable'
-    }
+  openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
+  activeTrackKey.value = playbackTrackKey(entry)
+  actions.select(entry)
+  if (entry.kind === 'discovery') {
+    activeArtist.value = entry.track.artist.name
+    setExternalArtwork(entry.artwork ?? entry.track.album?.artwork ?? undefined)
+  } else if (entry.kind === 'external') {
+    activeArtist.value = entry.track.channel ?? ''
   }
-  return success
+  seekPreview.value = undefined
+  error.value = undefined
+  phase.value = entry.kind === 'external' ? 'opening' : 'searching'
+  snapshot.value = pending
+  try {
+    const stopped = await stopPlayback()
+    if (!current()) return false
+    const next = await openPlaybackAudio(entry, {
+      current, generation: stopped?.generation, savedId: actions.saved.value?.recording_id,
+      phase: value => { phase.value = value },
+      source: value => { actions.source.value = value },
+    })
+    if (!current()) return false
+    if (next?.title && !next.error && next.state !== 'error') {
+      snapshot.value = next
+      return true
+    }
+    error.value = next?.error ? message(next.error) : 'musicPlaybackUnavailable'
+  } catch (reason) {
+    if (current()) error.value = message(reason)
+  } finally {
+    if (current()) phase.value = undefined
+  }
+  if (current()) snapshot.value = { ...pending, state: 'error' }
+  return false
 }
 
 function toggleCurrent() {
@@ -284,15 +301,7 @@ async function playerDownload() {
   }
 }
 
-async function downloadCollection(tracks: CatalogTrack[]) {
-  if (busy.value || downloading.value || removing.value || disposed) return
-  for (const track of new Map(tracks.map(track => [track.id, track])).values()) {
-    if (disposed) return
-    if (!downloadedIds.value.has(track.id) && !pendingIds.value.has(track.id)) await downloadRecording(track, false)
-  }
-}
-
-async function downloadRecording(recording: CatalogTrack, alternatives = true) {
+async function downloadRecording(recording: CatalogTrack) {
   if (downloadedIds.value.has(recording.id)) {
     requestRemove(recording)
     return
@@ -307,7 +316,7 @@ async function downloadRecording(recording: CatalogTrack, alternatives = true) {
     }
   } catch (reason) {
     if (!disposed) {
-      if (alternatives && exhaustedSources(reason)) emit('alternatives', recording)
+      if (exhaustedSources(reason)) emit('alternatives', recording)
       const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
@@ -352,7 +361,7 @@ function openManagedTrack(item: DownloadItem) {
   if (busy.value) return
   if (activeRecordingId.value === item.recording_id && toggleCurrent()) return
   playback.leave()
-  return update(() => openManagedAudio(item.recording_id), next => {
+  return update(nativeGeneration => openManagedAudio(item.recording_id, nativeGeneration), next => {
     openedTrack()
     if (next.title && !next.error) {
       activeTrackKey.value = `catalog:${item.recording_id}`
@@ -368,7 +377,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, downloadCollection, busy, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -407,12 +416,12 @@ onUnmounted(() => {
   generation++
   clearInterval(timer)
   emit('available', false)
-  if (supported.value) void controlAudio({ kind: 'stop' }).catch(() => undefined)
+  if (supported.value) void stopPlayback().catch(() => undefined)
 })
 </script>
 
 <template>
-  <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')" :aria-busy="snapshot?.state === 'loading' || undefined">
+  <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')">
     <UiPlayerBar>
       <template #track>
         <span :class="$style.artwork" aria-hidden="true">
@@ -423,10 +432,11 @@ onUnmounted(() => {
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
           <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
+          <span v-if="playbackStatus && snapshot?.title" :title="t(playbackStatus)" role="status">{{ t(playbackStatus) }}</span>
         </div>
         <UiIconButton
           v-if="snapshot?.title && canLike" id="player-like" compact :label="t('trackLike', { title: snapshot.title })"
-          :pressed="liked" :disabled="busy || likeSaving || currentLike?.conflict || Boolean(actions.submitting.value) || actions.likedPending.value" :class="$style.like"
+          :pressed="liked" :disabled="busy || Boolean(phase) || likeSaving || currentLike?.conflict || Boolean(actions.submitting.value) || actions.likedPending.value" :class="$style.like"
           @click="playerLike"
         >
           <Heart :size="18" aria-hidden="true" />
@@ -435,7 +445,7 @@ onUnmounted(() => {
       </template>
       <template #transport>
         <PlayerTransport
-          :playing="snapshot?.state === 'playing'" :busy="busy" :can-play="Boolean(snapshot?.title && snapshot.state !== 'error')"
+          :playing="snapshot?.state === 'playing'" :busy="busy" :can-play="Boolean(!phase && snapshot?.title && snapshot.state !== 'error' && snapshot.state !== 'loading')"
           :can-next="Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
           :shuffle="shuffle" :repeat="repeat" @toggle-play="apply({ kind: snapshot?.state === 'playing' ? 'pause' : 'play' })"
           @previous="previousTrack" @next="nextTrack" @toggle-shuffle="sequence.toggleShuffle" @cycle-repeat="sequence.cycleRepeat"
@@ -446,6 +456,7 @@ onUnmounted(() => {
         <input
           id="audio-position" :class="$style.position" :style="{ '--range-fill': `${Math.min(100, 100 * (seekPreview ?? snapshot?.position_ms ?? 0) / Math.max(1, snapshot?.duration_ms ?? 0))}%` }" type="range" min="0" :max="snapshot?.duration_ms ?? 0"
           :value="seekPreview ?? snapshot?.position_ms ?? 0" :disabled="busy || !snapshot?.can_seek" :aria-label="t('audioPosition')"
+          :aria-busy="snapshot?.state === 'loading' || undefined"
           @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined"
         >
         <span :class="$style.time">{{ snapshot?.duration_ms == null ? '—' : time(snapshot.duration_ms) }}</span>
@@ -453,7 +464,7 @@ onUnmounted(() => {
       <template #actions>
         <TrackDownloadButton
           v-if="snapshot?.title && canDownload" id="player-download" compact :title="snapshot.title" :downloaded="actions.downloaded.value"
-          :downloading="actions.downloading.value" :disabled="busy || downloading || removing || Boolean(actions.submitting.value)"
+          :downloading="actions.downloading.value" :disabled="busy || Boolean(phase) || downloading || removing || Boolean(actions.submitting.value)"
           @download="playerDownload"
         />
         <UiIconButton v-if="lyricsQuery" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="lyricsOpen" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
@@ -465,7 +476,7 @@ onUnmounted(() => {
         <div v-if="snapshot?.title" :class="$style.volume">
           <Volume2 :size="17" aria-hidden="true" />
           <input
-            type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy"
+            type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy || Boolean(phase)"
             :aria-label="t('audioVolume')" @change="changeVolume"
           >
         </div>

@@ -244,6 +244,56 @@ pub fn matches_track(
     })
 }
 
+/// A YouTube soundtrack upload can identify the recording through its release
+/// and track title when the channel is the uploader rather than the composer.
+pub fn matches_release_track(
+    artist: &str,
+    title: &str,
+    album: &str,
+    duration_ms: u64,
+    candidate: &ExternalTrack,
+) -> bool {
+    if matches_track(artist, title, duration_ms, candidate) {
+        return true;
+    }
+    if candidate.provider != MusicProvider::Youtube
+        || !candidate.provider.valid_id(&candidate.external_id)
+        || !candidate
+            .duration_ms
+            .is_some_and(|actual| duration_matches(duration_ms, actual))
+    {
+        return false;
+    }
+    let album = normalize(album, true);
+    let Some(release) = soundtrack_name(&album) else {
+        return false;
+    };
+    let title = display_title(title);
+    let upload = display_title(&candidate.title);
+    let same_release = |credit: &str| {
+        let credit = normalize(credit, true);
+        soundtrack_name(&credit) == Some(release)
+    };
+    if split_credit(upload).is_some_and(|(left, right)| {
+        (same_release(left) && title_matches(title, right))
+            || (same_release(right) && title_matches(title, left))
+    }) {
+        return true;
+    }
+    [('(', ')'), ('[', ']')].into_iter().any(|(open, close)| {
+        upload
+            .strip_suffix(close)
+            .and_then(|upload| upload.rsplit_once(open))
+            .is_some_and(|(name, credit)| title_matches(title, name) && same_release(credit))
+    })
+}
+
+fn soundtrack_name(label: &str) -> Option<&str> {
+    [" original soundtrack", " soundtrack", " ost"]
+        .into_iter()
+        .find_map(|suffix| label.strip_suffix(suffix))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +305,40 @@ mod tests {
             title: title.into(),
             channel: Some(channel.into()),
             duration_ms: Some(duration),
+        }
+    }
+
+    #[test]
+    fn soundtrack_upload_requires_the_track_release_and_duration() {
+        let album = "Example Game Original Soundtrack";
+        for title in [
+            "Example Game Original Soundtrack - Reset",
+            "Reset (Example Game Original Soundtrack)",
+            "Reset - Example Game OST",
+        ] {
+            assert!(matches_release_track(
+                "Composer",
+                "Reset",
+                album,
+                182_000,
+                &video(title, "Game music archive", 182_000),
+            ));
+        }
+        for (title, duration) in [
+            ("Reset", 182_000),
+            ("Example Game 2 Original Soundtrack - Reset", 182_000),
+            ("Example Game Original Soundtrack - Reset (Cover)", 182_000),
+            ("Example Game Original Soundtrack - Reset (Live)", 182_000),
+            ("Example Game Original Soundtrack - Reset inst", 182_000),
+            ("Example Game Original Soundtrack - Reset", 188_000),
+        ] {
+            assert!(!matches_release_track(
+                "Composer",
+                "Reset",
+                album,
+                182_000,
+                &video(title, "Game music archive", duration),
+            ));
         }
     }
 

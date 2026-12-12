@@ -417,6 +417,7 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
             title: display.title.unwrap_or(asset.title),
             size_bytes: asset.size_bytes,
             duration_ms: asset.duration_ms,
+            saved_at: asset.saved_at,
             artist: display.artist,
             album: display.album,
             artwork_key: display.artwork_key,

@@ -6,6 +6,7 @@ export type AudioAction =
   | { kind: 'volume'; value: number }
 
 export interface AudioSnapshot {
+  generation?: number
   title: string | null
   state: 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
   position_ms: number

@@ -51,10 +51,17 @@ pub struct PreparedAudio {
 }
 
 impl MusicSearchProvider {
-    pub fn search(self, query: &str) -> Result<Vec<ExternalTrack>, MusicError> {
+    pub fn search(
+        self,
+        query: &str,
+        current: impl Fn() -> bool,
+    ) -> Result<Vec<ExternalTrack>, MusicError> {
+        if !current() {
+            return Err(MusicError::ProviderFailed);
+        }
         match self {
-            Self::Hitmoz | Self::HitmosFm => hitmos::search(self.source(), query),
-            _ => ytdlp::search(self, query),
+            Self::Hitmoz | Self::HitmosFm => hitmos::search(self.source(), query, current),
+            _ => ytdlp::search(self, query, current),
         }
     }
 
@@ -111,12 +118,20 @@ impl MusicProvider {
         }
     }
 
-    pub fn prepare(self, external_id: &str, title_hint: &str) -> Result<PreparedAudio, MusicError> {
+    pub fn prepare_playback(
+        self,
+        external_id: &str,
+        title_hint: &str,
+        progress: impl Fn(u64) -> bool,
+    ) -> Result<PreparedAudio, MusicError> {
+        if !progress(0) {
+            return Err(MusicError::ProviderFailed);
+        }
         match self {
             Self::Hitmoz | Self::HitmosFm => {
-                hitmos::prepare(self, external_id, title_hint, None, |_| true)
+                hitmos::prepare(self, external_id, title_hint, None, progress)
             }
-            _ => ytdlp::prepare(self, external_id, None, |_| true),
+            _ => ytdlp::prepare(self, external_id, None, progress),
         }
     }
 
