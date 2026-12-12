@@ -57,7 +57,7 @@ const pendingDownloadIds = computed(() => new Set([
 const libraryPreference = 'meowwave.library-compact'
 const artistRevision = ref(0)
 const albumRevision = ref(0)
-const libraryCompact = ref(readPreference(libraryPreference) === 'true')
+const libraryCompact = ref(readPreference(libraryPreference) !== 'false')
 provideDiscoveryCredits()
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
@@ -331,7 +331,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main :class="$style.main">
-      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
+      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
