@@ -144,7 +144,10 @@ pub(crate) async fn radio_batch(
         request.seed,
         candidates.len(),
         prefix.len(),
-        prefix.iter().filter(|candidate| !candidate.downloaded).count()
+        prefix
+            .iter()
+            .filter(|candidate| !candidate.downloaded)
+            .count()
     );
     Ok(prefix)
 }

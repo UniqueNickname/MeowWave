@@ -231,7 +231,10 @@ impl Deezer {
         }
         let Some(artist) = artist else {
             eprintln!("YouTube Music radio: no registered video or artist metadata");
-            return Ok(TrackRadio { artist: None, hits: Vec::new() });
+            return Ok(TrackRadio {
+                artist: None,
+                hits: Vec::new(),
+            });
         };
         let query = format!("{artist} - {title}");
         let value = self
@@ -242,7 +245,10 @@ impl Deezer {
             .await?;
         let Some(seed) = search_seed(&value, artist, title, duration_ms) else {
             eprintln!("YouTube Music radio: no matching seed in search results");
-            return Ok(TrackRadio { artist: Some(artist.to_owned()), hits: Vec::new() });
+            return Ok(TrackRadio {
+                artist: Some(artist.to_owned()),
+                hits: Vec::new(),
+            });
         };
         self.radio_for_video(&seed).await
     }
@@ -253,11 +259,16 @@ impl Deezer {
             json!({"videoId":seed,"playlistId":format!("RDAMVM{seed}"),"isAudioOnly":true,"enablePersistentPlaylistPanel":true}),
         ).await?;
         let rows = renderers(&value, "playlistPanelVideoRenderer");
-        let artist = rows.iter()
+        let artist = rows
+            .iter()
             .find(|row| row["videoId"].as_str() == Some(seed))
             .and_then(|row| byline_artists(&row["longBylineText"]).into_iter().next());
         let hits = radio_rows(&value, seed);
-        eprintln!("YouTube Music radio: queue rows={}, usable={}", rows.len(), hits.len());
+        eprintln!(
+            "YouTube Music radio: queue rows={}, usable={}",
+            rows.len(),
+            hits.len()
+        );
         Ok(TrackRadio { artist, hits })
     }
 
@@ -281,12 +292,15 @@ impl Deezer {
             .filter(|track| {
                 search_key(&track.title) == search_key(&hit.title)
                     && search_key(&track.artist.name) == search_key(&hit.artist)
-                    && hit.duration_ms.is_none_or(|ms| track.duration_ms.abs_diff(ms) <= 5000)
+                    && hit
+                        .duration_ms
+                        .is_none_or(|ms| track.duration_ms.abs_diff(ms) <= 5000)
             })
             .collect();
         matches.sort_by_key(|track| {
             (
-                hit.duration_ms.map_or(0, |ms| track.duration_ms.abs_diff(ms)),
+                hit.duration_ms
+                    .map_or(0, |ms| track.duration_ms.abs_diff(ms)),
                 track.id.clone(),
             )
         });

@@ -2,6 +2,8 @@
 use super::{recommendation_artists, Catalog};
 use crate::auth::{now_ms, AuthFailure};
 
+type SeedMetadata = (String, Option<i64>, Option<String>, Option<String>);
+
 const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 60_000;
 
@@ -38,7 +40,11 @@ pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailur
     Ok(())
 }
 
-pub(super) async fn refresh(catalog: &Catalog, seed: &str, manual: bool) -> Result<(), AuthFailure> {
+pub(super) async fn refresh(
+    catalog: &Catalog,
+    seed: &str,
+    manual: bool,
+) -> Result<(), AuthFailure> {
     if !enabled(catalog) {
         return Ok(());
     }
@@ -46,7 +52,7 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str, manual: bool) -> Resu
         return Ok(());
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let row: Option<(String, Option<i64>, Option<String>, Option<String>)> = sqlx::query_as(
+    let row: Option<SeedMetadata> = sqlx::query_as(
         "SELECT r.title,r.duration_ms,
             (SELECT a.name FROM recommendation_credits c JOIN artists a ON a.id=c.artist_id
              WHERE c.recording_id=r.id AND c.role='credited' ORDER BY c.position LIMIT 1),
@@ -82,41 +88,43 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str, manual: bool) -> Resu
             let hits = result.hits;
             let offered = hits.len();
             let mut matched = 0;
-        // Resolve in bounded groups, committing each group before fetching the next.
-        // If foreground discovery times out, already imported candidates survive.
-        for (group, hits) in hits.chunks(3).take(6).enumerate() {
-            let (first, second, third) = tokio::join!(
-                resolve(provider, hits.first()),
-                resolve(provider, hits.get(1)),
-                resolve(provider, hits.get(2)),
-            );
-            let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
-            for (index, track) in [first, second, third].into_iter().enumerate() {
-                let Some(track) = track else {
-                    continue;
-                };
-                matched += 1;
-                let id = recommendation_artists::discovery_recording_id(&track.id);
-                if id == seed {
-                    continue;
-                }
-                recommendation_artists::import_recording(&mut tx, track, now).await?;
-                let result = sqlx::query(
-                    "INSERT INTO recommendation_track_relations VALUES (?,?,?)
+            // Resolve in bounded groups, committing each group before fetching the next.
+            // If foreground discovery times out, already imported candidates survive.
+            for (group, hits) in hits.chunks(3).take(6).enumerate() {
+                let (first, second, third) = tokio::join!(
+                    resolve(provider, hits.first()),
+                    resolve(provider, hits.get(1)),
+                    resolve(provider, hits.get(2)),
+                );
+                let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+                for (index, track) in [first, second, third].into_iter().enumerate() {
+                    let Some(track) = track else {
+                        continue;
+                    };
+                    matched += 1;
+                    let id = recommendation_artists::discovery_recording_id(&track.id);
+                    if id == seed {
+                        continue;
+                    }
+                    recommendation_artists::import_recording(&mut tx, track, now).await?;
+                    let result = sqlx::query(
+                        "INSERT INTO recommendation_track_relations VALUES (?,?,?)
                      ON CONFLICT(seed_id,candidate_id) DO NOTHING",
-                )
-                .bind(seed)
-                .bind(id)
-                .bind((group * 3 + index) as i64)
-                .execute(&mut *tx)
-                .await?;
-                count += result.rows_affected();
+                    )
+                    .bind(seed)
+                    .bind(id)
+                    .bind((group * 3 + index) as i64)
+                    .execute(&mut *tx)
+                    .await?;
+                    count += result.rows_affected();
+                }
+                tx.commit().await?;
             }
-            tx.commit().await?;
-        }
             eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
         }
-        Err(error) => eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}"),
+        Err(error) => {
+            eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}")
+        }
     }
     // A source-only recording can lack server credits. A recognized artist
     // from its registered video's metadata can still seed Deezer radio.
@@ -132,13 +140,15 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str, manual: bool) -> Resu
                             continue;
                         }
                         recommendation_artists::import_recording(&mut tx, track, now).await?;
-                        sqlx::query("INSERT INTO recommendation_track_relations VALUES (?,?,?)
-                                     ON CONFLICT(seed_id,candidate_id) DO NOTHING")
-                            .bind(seed)
-                            .bind(id)
-                            .bind(100 + position as i64)
-                            .execute(&mut *tx)
-                            .await?;
+                        sqlx::query(
+                            "INSERT INTO recommendation_track_relations VALUES (?,?,?)
+                                     ON CONFLICT(seed_id,candidate_id) DO NOTHING",
+                        )
+                        .bind(seed)
+                        .bind(id)
+                        .bind(100 + position as i64)
+                        .execute(&mut *tx)
+                        .await?;
                     }
                     tx.commit().await?;
                     eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
