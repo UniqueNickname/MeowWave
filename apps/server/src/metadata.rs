@@ -11,6 +11,7 @@ use tokio::{
 use uuid::Uuid;
 
 pub mod aliases;
+mod backoff;
 pub mod deezer;
 mod dto;
 pub mod resolver;
@@ -61,7 +62,7 @@ pub struct MusicBrainz {
     database: SqlitePool,
     http: Client,
     base: String,
-    next_request: Mutex<Instant>,
+    gate: Mutex<backoff::RequestGate>,
     admission: Semaphore,
 }
 
@@ -88,9 +89,13 @@ impl MusicBrainz {
             database,
             http,
             base: BASE.into(),
-            next_request: Mutex::new(Instant::now()),
+            gate: Mutex::new(backoff::RequestGate::new()),
             admission: Semaphore::new(8),
         })
+    }
+
+    pub(crate) fn ready_for_background(&self) -> bool {
+        self.gate.try_lock().is_ok_and(|gate| !gate.blocked())
     }
 
     pub async fn search_recordings(
@@ -187,20 +192,20 @@ impl MusicBrainz {
             .admission
             .try_acquire()
             .map_err(|_| MetadataError::Busy)?;
-        let mut next = tokio::time::timeout(Duration::from_secs(20), self.next_request.lock())
+        let mut gate = tokio::time::timeout(Duration::from_secs(20), self.gate.lock())
             .await
             .map_err(|_| MetadataError::Busy)?;
         if let Some(entry) = self.cached(&key, false).await? {
             return Ok(entry);
         }
-        if *next > Instant::now() + Duration::from_secs(2) {
+        if gate.blocked() || gate.next > Instant::now() + Duration::from_secs(2) {
             return self
                 .cached(&key, true)
                 .await?
                 .ok_or(MetadataError::RateLimited);
         }
-        sleep_until(*next).await;
-        *next = Instant::now() + Duration::from_secs(1);
+        sleep_until(gate.next).await;
+        gate.next = Instant::now() + Duration::from_secs(1);
         let response = self
             .http
             .get(format!("{}/{path}", self.base))
@@ -223,22 +228,28 @@ impl MusicBrainz {
                     .and_then(|value| value.parse::<u64>().ok())
                     .unwrap_or(60)
                     .clamp(1, 86_400);
-                eprintln!("MusicBrainz: HTTP {}; retry in {delay}s", response.status());
-                *next = Instant::now() + Duration::from_secs(delay);
+                gate.failure(&format!("HTTP {}", response.status()), Some(delay));
                 Err(MetadataError::RateLimited)
             }
-            Ok(response) if response.status().is_success() => read_json(response).await.map(Some),
+            Ok(response) if response.status().is_success() => {
+                let result = read_json(response).await.map(Some);
+                if let Err(error) = &result {
+                    gate.failure(&error.to_string(), None);
+                }
+                result
+            }
             Ok(response) => {
-                eprintln!("MusicBrainz: upstream HTTP {}", response.status());
+                gate.failure(&format!("upstream HTTP {}", response.status()), None);
                 Err(MetadataError::Unavailable)
             }
             Err(error) => {
-                log_transport("MusicBrainz", &error);
+                gate.failure(transport_reason(&error), None);
                 Err(MetadataError::Unavailable)
             }
         };
         match result {
             Ok(data) => {
+                gate.success();
                 let empty = data.as_ref().is_some_and(|value| {
                     serde_json::to_value(value).ok().and_then(|value| {
                         value
@@ -255,10 +266,7 @@ impl MusicBrainz {
                 self.store(&key, &data, ttl).await?;
                 Ok(MetadataResult { data, stale: false })
             }
-            Err(error) => {
-                eprintln!("MusicBrainz: {error}");
-                self.cached(&key, true).await?.ok_or(error)
-            }
+            Err(error) => self.cached(&key, true).await?.ok_or(error),
         }
     }
 
@@ -333,15 +341,18 @@ impl MusicBrainz {
     }
 }
 
-fn log_transport(provider: &str, error: &reqwest::Error) {
-    let reason = if error.is_timeout() {
+fn transport_reason(error: &reqwest::Error) -> &'static str {
+    if error.is_timeout() {
         "timeout"
     } else if error.is_connect() {
         "connection failed (DNS, TLS or network)"
     } else {
         "request failed"
-    };
-    eprintln!("{provider}: {reason}");
+    }
+}
+
+fn log_transport(provider: &str, error: &reqwest::Error) {
+    eprintln!("{provider}: {}", transport_reason(error));
 }
 
 fn check_identity<T>(

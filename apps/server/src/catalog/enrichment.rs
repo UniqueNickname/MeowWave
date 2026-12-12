@@ -57,6 +57,10 @@ struct Pending {
 }
 
 async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
+    let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
+    if !provider.ready_for_background() {
+        return Ok(());
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let pending: Option<Pending> = sqlx::query_as(
         "SELECT r.id,r.title,r.duration_ms,r.version_kind,r.revision,q.attempt,
@@ -75,7 +79,6 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
     let artists: Vec<String> =
         serde_json::from_str(&pending.artists).map_err(|_| AuthFailure::Unavailable)?;
     let title = resolver::title_key(&pending.title);
-    let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = provider
         .search_recordings(&title, artists.first().map(String::as_str), 0)
         .await;
@@ -115,6 +118,12 @@ async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
                 ("review", Some(payload))
             }
         }
+        Ok(_) => return Ok(()),
+        Err(
+            crate::metadata::MetadataError::Busy
+            | crate::metadata::MetadataError::RateLimited
+            | crate::metadata::MetadataError::Unavailable,
+        ) => return Ok(()),
         Err(crate::metadata::MetadataError::Invalid) => ("unmatched", None),
         _ if pending.attempt >= 7 => ("failed", None),
         _ => ("pending", None),
