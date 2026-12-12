@@ -194,3 +194,123 @@ async fn replace_tags(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    use axum::{http::StatusCode, routing::get, Json, Router};
+    use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
+    use serde_json::json;
+
+    use super::*;
+    use crate::{auth::ActiveAccount, recommendations::ensure_runs};
+
+    #[tokio::test]
+    async fn imported_provider_track_still_reaches_the_mix_during_an_outage() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = crate::open_database(&directory.path().join("metadata.sqlite"))
+            .await
+            .unwrap();
+        crate::auth::bootstrap_admin(&database, "Owner", "password-for-metadata-test")
+            .await
+            .unwrap();
+        let user_id: String = sqlx::query_scalar("SELECT id FROM users")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        let artist = Uuid::new_v4();
+        let canonical_artist = Uuid::new_v4();
+        let track = Uuid::new_v4();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO artists (id, name, sort_key, created_at) VALUES ('{canonical_artist}', 'Artist', 'artist', 1);
+             INSERT INTO catalog_external_ids (provider, entity_kind, external_id, artist_id)
+             VALUES ('musicbrainz', 'artist', '{artist}', '{canonical_artist}');
+             INSERT INTO followed_artists VALUES ('{user_id}', '{canonical_artist}', 1, 1, 1);",
+        )))
+        .execute(&database)
+        .await
+        .unwrap();
+
+        let outage = Arc::new(AtomicBool::new(false));
+        let offline = Arc::clone(&outage);
+        let app = Router::new()
+            .route("/recording", get(move || {
+                let offline = Arc::clone(&offline);
+                async move {
+                    if offline.load(Ordering::SeqCst) {
+                        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({})));
+                    }
+                    (StatusCode::OK, Json(json!({"recordings": [{
+                        "id": track, "title": "New provider track", "length": 120000,
+                        "artist-credit": [{"name": "Artist", "artist": {"id": artist, "name": "Artist"}}]
+                    }]})))
+                }
+            }))
+            .route("/artist/{id}", get(move || async move {
+                Json(json!({"id": artist, "tags": [{"name": "Ambient", "count": 3}]}))
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let provider =
+            MusicBrainz::for_local_test(database.clone(), listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let catalog = Catalog {
+            database: database.clone(),
+            cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
+            embedding_attempts: Default::default(),
+            metadata_attempts: Default::default(),
+            discovery_recording_attempts: Default::default(),
+            discovery_artwork_attempts: Default::default(),
+            metadata: Some(provider),
+            discovery: None,
+            artwork: None,
+        };
+        refresh(&catalog).await.unwrap();
+        let imported: String = sqlx::query_scalar(
+            "SELECT recording_id FROM catalog_external_ids WHERE entity_kind = 'recording' AND external_id = ?",
+        )
+        .bind(track.to_string())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+
+        outage.store(true, Ordering::SeqCst);
+        sqlx::raw_sql(
+            "UPDATE metadata_provider_cache SET expires_at = observed_at;
+             UPDATE recommendation_artist_metadata SET refresh_after = 0;",
+        )
+        .execute(&database)
+        .await
+        .unwrap();
+        refresh(&catalog).await.unwrap();
+        let now = now_ms().unwrap();
+        let retry_at: i64 =
+            sqlx::query_scalar("SELECT refresh_after FROM recommendation_artist_metadata")
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert!((now..=now + RETRY_MS).contains(&retry_at));
+        let account = ActiveAccount {
+            user_id,
+            device_id: Uuid::nil().to_string(),
+            role: "admin".to_owned(),
+        };
+        let mut transaction = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        ensure_runs(&mut transaction, &account, None, now)
+            .await
+            .unwrap();
+        let mix: Vec<String> = sqlx::query_scalar(
+            "SELECT i.recording_id FROM recommendation_run_items i JOIN recommendation_runs r ON r.id = i.run_id
+             WHERE r.kind = 'daily_mix' AND r.user_id = ?",
+        )
+        .bind(&account.user_id)
+        .fetch_all(&mut *transaction)
+        .await
+        .unwrap();
+        assert_eq!(mix, [imported]);
+        server.abort();
+    }
+}

@@ -1,5 +1,19 @@
 use super::*;
 
+impl MusicBrainz {
+    pub(crate) fn for_local_test(database: SqlitePool, address: std::net::SocketAddr) -> Self {
+        assert!(address.ip().is_loopback());
+        let mut provider = Self::new(database, "test@example.invalid").unwrap();
+        provider.base = format!("http://{address}");
+        provider.http = Client::builder()
+            .redirect(Policy::none())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        provider
+    }
+}
+
 #[test]
 fn escapes_query_and_bounds_pagination() {
     assert_eq!(
@@ -108,12 +122,7 @@ async fn identical_concurrent_queries_share_one_request_and_503_uses_stale_cache
     let task = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let mut provider = MusicBrainz::new(database.clone(), "test@example.invalid").unwrap();
-    provider.base = format!("http://{address}");
-    provider.http = Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build()
-        .unwrap();
+    let provider = MusicBrainz::for_local_test(database.clone(), address);
     let (a, b) = tokio::join!(
         provider.search_recordings("Track", None, 0),
         provider.search_recordings("Track", None, 0)

@@ -1722,9 +1722,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/availability.rs": {
-    "mtime": 1797083077.2509735,
-    "seen": 1797083660.6852493,
-    "ast_hash": "d8a3b140dd30ca777431003e633f5489",
+    "mtime": 1797098303.0050719,
+    "seen": 1797098580.8619037,
+    "ast_hash": "cc2be3137c422cff38b0f5432374cc65",
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/collections.rs": {
@@ -2334,9 +2334,9 @@
     "semantic_hash": ""
   },
   "docs/SCHEDULER.md": {
-    "mtime": 1797079980.8863952,
-    "seen": 1797080469.6706336,
-    "ast_hash": "fe146da2eafdf791ae93ed85d68de744",
+    "mtime": 1797088140.4622633,
+    "seen": 1797098580.9153605,
+    "ast_hash": "dfa5a405bf5d881ba4e6f4b5e8bea3a4",
     "semantic_hash": ""
   },
   "docs/SECURITY.md": {
@@ -2496,9 +2496,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/embeddings.rs": {
-    "mtime": 1797083192.5339518,
-    "seen": 1797083660.686161,
-    "ast_hash": "45e75f8a7790ab791cb754447970db88",
+    "mtime": 1797098310.9716442,
+    "seen": 1797098580.8623295,
+    "ast_hash": "d071ec0dad7dd4b9497409f153ec9e8a",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/windows/engine.rs": {
@@ -3096,8 +3096,8 @@
     "semantic_hash": ""
   },
   "apps/server/src/metadata.rs": {
-    "mtime": 1797081560.7565205,
-    "seen": 1797081706.5172186,
+    "mtime": 1797098495.8187764,
+    "seen": 1797098580.801093,
     "ast_hash": "d8c7ffce0c69d7c0af4f3681147c5209",
     "semantic_hash": ""
   },
@@ -3114,9 +3114,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/metadata/tests.rs": {
-    "mtime": 1797079980.8134553,
-    "seen": 1797080469.6702378,
-    "ast_hash": "023fd10d4164584269f53b08f10ac080",
+    "mtime": 1797098496.1730394,
+    "seen": 1797098580.8061311,
+    "ast_hash": "d3b13f61e86046d5f7ff2bed15241157",
     "semantic_hash": ""
   },
   "apps/server/tests/catalog_releases/sync.rs": {
@@ -4158,9 +4158,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog/recommendation_metadata.rs": {
-    "mtime": 1797080453.4770288,
-    "seen": 1797080469.6701906,
-    "ast_hash": "a46b2acc89f67a3e1ba3e3f25baae676",
+    "mtime": 1797098436.7636602,
+    "seen": 1797098580.7951608,
+    "ast_hash": "6cfde5e2f33721f601018f1dc1c88815",
     "semantic_hash": ""
   },
   "apps/server/src/metadata/backoff.rs": {
@@ -4224,9 +4224,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/recommendations.rs": {
-    "mtime": 1797083192.3641727,
-    "seen": 1797083660.4556737,
-    "ast_hash": "c3cd15a010eb1cae92d8f7f79b365d11",
+    "mtime": 1797098544.6117837,
+    "seen": 1797098580.6781719,
+    "ast_hash": "afd612dd6decb790843b701a0366c082",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/recommendations.ts": {
@@ -4284,9 +4284,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/recommendation-radio.test.ts": {
-    "mtime": 1797084909.512244,
-    "seen": 1797084922.1475742,
-    "ast_hash": "5c8a4cfe166b46656fa307b3199609c5",
+    "mtime": 1797098302.8498013,
+    "seen": 1797098580.7728238,
+    "ast_hash": "9d46fd0198387b4d6e6c8176fbf12cab",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio/analysis.rs": {

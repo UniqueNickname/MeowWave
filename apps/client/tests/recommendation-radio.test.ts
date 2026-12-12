@@ -58,6 +58,25 @@ describe('recommendation radio', () => {
     dispose()
   })
 
+  it('plays the remaining tracks and stops requesting after a partial refill', async () => {
+    vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
+    vi.mocked(nextRecommendationRadio).mockResolvedValue({
+      ...batch('station-one', 2, ['b', 'd']),
+      state: 'partial',
+    })
+    const { radio, keys, dispose } = setup()
+    await radio.start('recording', 'a')
+    await nextTick()
+    expect(keys()).toEqual(['a', 'b', 'c', 'd'])
+    expect(await radio.next()).toBe(true)
+    expect(await radio.next()).toBe(true)
+    expect(await radio.next()).toBe(true)
+    expect(await radio.next()).toBe(false)
+    expect(await radio.next()).toBe(false)
+    expect(nextRecommendationRadio).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
   it('discards a late refill after manual playback replaces the context', async () => {
     let resolve!: (batch: RecommendationStream) => void
     const delayed = new Promise<RecommendationStream>(done => { resolve = done })

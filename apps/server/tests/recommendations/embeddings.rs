@@ -10,7 +10,7 @@ use serde_json::json;
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use super::fixtures::{seed_catalog, REC_EXPLICIT, REC_FRESH_ONE};
+use super::fixtures::{recording_id, seed_catalog, REC_EXPLICIT, REC_FRESH_ONE};
 use super::support::{call, login, setup, user_id};
 
 // Допущенная модель с фиксированной версией и размерностью.
@@ -98,6 +98,60 @@ async fn embedding_scoring_source_visible_with_vectors() {
     assert_eq!(scoring_source["kind"].as_str().unwrap(), "embedding");
     assert_eq!(scoring_source["model_id"].as_str().unwrap(), MODEL_ID);
     assert_eq!(scoring_source["version"].as_str().unwrap(), MODEL_VERSION);
+}
+
+#[tokio::test]
+async fn recording_radio_retrieves_acoustic_neighbors_across_artists() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let seed = recording_id(40);
+    let neighbor = recording_id(50);
+    seed_embedding(&database, &seed, &vector_blob()).await;
+    let orthogonal: Vec<u8> = [0.0_f32, 1.0, 0.0, 0.0]
+        .into_iter()
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    for (recording, vector) in [
+        (neighbor.as_str(), vector_blob_b()),
+        (REC_FRESH_ONE, orthogonal),
+    ] {
+        sqlx::query(
+            "INSERT INTO embeddings (recording_id, model_id, version, dim, vector, checksum, provenance, created_at, trust)
+             SELECT ?, model_id, version, dim, ?, checksum, provenance, created_at, trust
+             FROM embeddings WHERE recording_id = ?",
+        )
+        .bind(recording)
+        .bind(vector)
+        .bind(&seed)
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+
+    let (status, batch) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"kind": "radio", "seed_kind": "recording", "seed_id": seed})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{batch}");
+    let items = batch["items"].as_array().unwrap();
+    assert_eq!(items[0]["recording_id"], seed);
+    let match_item = items
+        .iter()
+        .find(|item| item["recording_id"] == neighbor)
+        .expect("radio should retrieve the close acoustic match from another artist");
+    assert_eq!(match_item["scoring_source"]["kind"], "embedding");
+    assert!(items
+        .iter()
+        .all(|item| item["recording_id"] != REC_FRESH_ONE));
 }
 
 #[tokio::test]

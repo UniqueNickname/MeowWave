@@ -279,3 +279,70 @@ async fn read_cache(state: &AuthClient, session: &Session, key: &str) -> Result<
     payload["cached"] = json!(true);
     Ok(payload)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn radio_refill_carries_stream_revision_and_retry_identity() {
+        let origin = Url::parse("https://server.example/").unwrap();
+        let stream_id = Uuid::new_v4();
+        let operation_id = Uuid::new_v4();
+        let request = Request::new(
+            &origin,
+            Action::Next {
+                stream_id,
+                revision: 3,
+                operation_id,
+            },
+        )
+        .unwrap();
+        assert_eq!(request.method, Method::POST);
+        assert_eq!(
+            request.url.path(),
+            format!("/v1/me/recommendations/streams/{stream_id}/next")
+        );
+        assert_eq!(
+            request.body,
+            Some(json!({"expected_revision": 3, "count": 5}))
+        );
+        assert_eq!(request.operation_id, Some(operation_id));
+        assert!(matches!(
+            Request::new(
+                &origin,
+                Action::Next {
+                    stream_id,
+                    revision: 0,
+                    operation_id
+                }
+            ),
+            Err(AuthError::ValidationFailed)
+        ));
+    }
+
+    #[test]
+    fn collection_cursor_is_opaque_and_scoped_to_the_requested_view() {
+        let origin = Url::parse("https://server.example/").unwrap();
+        let collection_id = Uuid::new_v4();
+        let cursor = "sealed&view=other";
+        let request = Request::new(
+            &origin,
+            Action::Items {
+                collection_id,
+                home: true,
+                cursor: Some(cursor.into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(
+            request.url.path(),
+            format!("/v1/me/recommendations/collections/{collection_id}/items")
+        );
+        let parameters: Vec<_> = request.url.query_pairs().collect();
+        assert_eq!(parameters.len(), 2);
+        assert_eq!((&*parameters[0].0, &*parameters[0].1), ("view", "home"));
+        assert_eq!((&*parameters[1].0, &*parameters[1].1), ("cursor", cursor));
+    }
+}
