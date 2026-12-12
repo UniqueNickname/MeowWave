@@ -12,6 +12,7 @@ import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSk
 import { interleaveRadioStations } from '../model/homeStations'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
+import DailyMixCard from './DailyMixCard.vue'
 import RadioStationCard from './RadioStationCard.vue'
 import RecommendationMix from './RecommendationMix.vue'
 
@@ -167,17 +168,9 @@ async function playReleases() {
     <UiButton v-if="cursor" variant="ghost" :disabled="loadingReleases" @click="loadReleases()">{{ t('recommendationMore') }}</UiButton>
   </template>
   <template v-else>
-    <section v-if="visible && native" :class="$style.mix" :aria-busy="loading">
-      <h2>{{ t('recommendationDailyMix') }}</h2>
+    <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
       <UiSkeleton v-if="loading && !daily" />
-      <template v-else-if="daily">
-        <p>{{ t('recommendationTrackCount', { count: recordings.length }) }}</p>
-        <div :class="$style.buttons">
-          <UiButton v-if="sourcePlayback" :disabled="busy || !playableMix.length" @click="playMix()">{{ t('collectionPlay') }}</UiButton>
-          <UiButton variant="ghost" @click="detail = 'mix'">{{ t('recommendationOpenMix') }}</UiButton>
-        </div>
-      </template>
-      <p v-else>{{ t('recommendationEmptyMix') }}</p>
+      <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="detail = 'mix'" />
     </section>
     <slot />
     <template v-if="visible && native">
@@ -203,16 +196,7 @@ async function playReleases() {
 
 <style module lang="scss">
 .mix {
-  padding: var(--space-lg);
-  margin-block-end: var(--space-lg);
-  border: 1px solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-elevated);
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
+  padding: var(--space-md);
+  margin-block-end: var(--space-sm);
 }
 </style>

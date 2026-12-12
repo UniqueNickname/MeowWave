@@ -60,6 +60,10 @@ async fn collections_are_published_once_and_paginated() {
     // The three release groups each contribute two tracks across both segments.
     let daily_items = all_items(&router, &token, daily["id"].as_str().unwrap(), 2).await;
     assert_eq!(daily_items.len(), 6);
+    let familiar = daily["title_vars"]["familiar_count"].as_u64().unwrap();
+    let fresh = daily["title_vars"]["new_count"].as_u64().unwrap();
+    assert_eq!(familiar + fresh, daily_items.len() as u64);
+    assert!(familiar >= 1);
     let positions: Vec<i64> = daily_items
         .iter()
         .map(|item| item["position"].as_i64().unwrap())

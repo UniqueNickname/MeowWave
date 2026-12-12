@@ -86,6 +86,11 @@ pub(crate) async fn publish_daily(
         0 => "stale",
         _ => "partial",
     };
+    let familiar_count = mix.iter().filter(|candidate| candidate.familiar).count();
+    let title_vars = serde_json::json!({
+        "familiar_count": familiar_count,
+        "new_count": mix.len() - familiar_count,
+    });
     insert_run(
         transaction,
         account,
@@ -93,7 +98,7 @@ pub(crate) async fn publish_daily(
         "daily_mix",
         slot,
         None,
-        None,
+        Some(title_vars),
         state,
         &mix.iter().map(RunItem::from).collect::<Vec<_>>(),
         now,
