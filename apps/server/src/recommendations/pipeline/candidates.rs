@@ -255,7 +255,7 @@ async fn build(
         let placeholders = vec!["?"; chunk.len()].join(", ");
         let mut query = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.work_id,
-                    (SELECT group_concat(c.artist_id ORDER BY c.position) FROM recording_credits c
+                    (SELECT group_concat(c.artist_id ORDER BY c.position) FROM recommendation_credits c
                       WHERE c.recording_id = r.id AND c.role = 'credited') AS artists,
                     (SELECT t.release_id FROM release_tracks t
                       WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_id,
@@ -397,7 +397,7 @@ async fn catalog_ids(
     });
     for artist in seeds.iter().take(TOP_ARTISTS) {
         let pool: Vec<String> = sqlx::query_scalar(
-            "SELECT c.recording_id FROM recording_credits c
+            "SELECT c.recording_id FROM recommendation_credits c
              JOIN recordings r ON r.id = c.recording_id
              WHERE c.role = 'credited' AND c.artist_id = ? AND r.merged_to IS NULL
              ORDER BY r.added_at DESC, r.id LIMIT ?",
@@ -434,7 +434,7 @@ async fn catalog_ids(
             SELECT c.recording_id, row_number() OVER (
                 PARTITION BY c.artist_id ORDER BY r.added_at DESC, r.id
             ) AS position
-            FROM artists a JOIN recording_credits c ON c.artist_id = a.related_artist_id
+            FROM artists a JOIN recommendation_credits c ON c.artist_id = a.related_artist_id
             JOIN recordings r ON r.id = c.recording_id AND r.merged_to IS NULL
             WHERE c.role = 'credited'
          )

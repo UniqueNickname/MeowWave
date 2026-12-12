@@ -3,16 +3,16 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
 import type { RecommendationItem, RecommendationSeed } from '../../../shared/platform/recommendations'
-import { Radio } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { isNativeApp, readCatalogPage } from '../../../shared/platform'
 import { readRecommendationItems } from '../../../shared/platform/recommendations'
-import { notify, UiAlbumCard, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
 import RecommendationMix from './RecommendationMix.vue'
+import RadioStationCard from './RadioStationCard.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -197,13 +197,10 @@ function stationsOf(kind: RecommendationSeed) {
       </UiMediaSlider>
       <UiMediaSlider v-for="{ kind, title } in radioKinds" :key="kind" :title="t(title)" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <UiSkeleton v-if="loading && !stationsOf(kind).length" shape="square" />
-        <UiAlbumCard
-          v-for="station in stationsOf(kind)" :key="station.id" :title="station.title ?? ''" :interactive="radioAvailable"
-          :play-label="radioAvailable ? t('recommendationStartRadio') : undefined"
-          @open="$emit('radio', kind, station.seed_id, station.title)" @play="$emit('radio', kind, station.seed_id, station.title)"
-        >
-          <template #fallback><Radio :size="30" aria-hidden="true" /></template>
-        </UiAlbumCard>
+        <RadioStationCard
+          v-for="station in stationsOf(kind)" :key="station.id" :station="station" :enabled="radioAvailable"
+          @play="$emit('radio', kind, station.seed_id, station.title)"
+        />
         <p v-if="!loading && !stationsOf(kind).length">{{ t('recommendationEmptyRadio') }}</p>
       </UiMediaSlider>
     </template>

@@ -49,7 +49,7 @@ pub(crate) async fn refresh_radio_seeds(
             UNION SELECT entity_id FROM likes WHERE user_id = ?1 AND active = 1
          )
          SELECT c.recording_id, c.artist_id FROM activity a
-         JOIN recording_credits c ON c.recording_id = a.recording_id
+         JOIN recommendation_credits c ON c.recording_id = a.recording_id
          WHERE c.role = 'credited' ORDER BY c.recording_id, c.position",
     )
     .bind(user)

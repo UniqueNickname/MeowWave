@@ -18,7 +18,7 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
             SELECT entity_id FROM followed_artists WHERE active = 1
             UNION
             SELECT c.artist_id FROM likes l
-            JOIN recording_credits c ON c.recording_id = l.entity_id
+            JOIN recommendation_credits c ON c.recording_id = l.entity_id
             WHERE l.active = 1 AND c.role = 'credited'
             UNION
             SELECT json_extract(a.value, '$.id') FROM taste_profiles p,
@@ -30,20 +30,20 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
             WHERE p.valid_until > ?1
             UNION
             SELECT c.artist_id FROM playback_attempts p
-            JOIN recording_credits c ON c.recording_id = p.recording_id
+            JOIN recommendation_credits c ON c.recording_id = p.recording_id
             WHERE p.qualified = 1 AND p.terminal IS NOT 'skip'
               AND p.started_at > ?1 - 7776000000 AND c.role = 'credited'
             UNION
             SELECT c.artist_id FROM saved_albums s
             JOIN releases r ON r.group_id = s.entity_id
             JOIN release_tracks t ON t.release_id = r.id
-            JOIN recording_credits c ON c.recording_id = t.recording_id
+            JOIN recommendation_credits c ON c.recording_id = t.recording_id
             WHERE s.active = 1 AND c.role = 'credited'
             UNION
             SELECT s.seed_id FROM radio_stations s
             WHERE s.source = 'user' AND s.seed_kind = 'artist' AND s.updated_at > ?1 - 86400000
             UNION
-            SELECT c.artist_id FROM radio_stations s JOIN recording_credits c ON c.recording_id = s.seed_id
+            SELECT c.artist_id FROM radio_stations s JOIN recommendation_credits c ON c.recording_id = s.seed_id
             WHERE s.source = 'user' AND s.seed_kind = 'recording' AND s.updated_at > ?1 - 86400000
               AND c.role = 'credited'
          )
@@ -77,7 +77,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
              SELECT entity_id FROM followed_artists WHERE active = 1
              UNION
              SELECT c.artist_id FROM likes l
-             JOIN recording_credits c ON c.recording_id = l.entity_id
+             JOIN recommendation_credits c ON c.recording_id = l.entity_id
              WHERE l.active = 1 AND c.role = 'credited'
              UNION
              SELECT json_extract(a.value, '$.id') FROM taste_profiles p,

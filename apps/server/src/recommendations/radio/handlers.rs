@@ -24,6 +24,7 @@ struct StationRow {
     updated_at: i64,
     source: String,
     title: Option<String>,
+    artwork_url: Option<String>,
 }
 
 pub(crate) async fn list_radios(
@@ -49,7 +50,15 @@ pub(crate) async fn list_radios(
                 CASE s.seed_kind
                   WHEN 'artist' THEN (SELECT name FROM artists WHERE id = s.seed_id)
                   ELSE (SELECT title FROM recordings WHERE id = s.seed_id)
-                END AS title
+                END AS title,
+                CASE s.seed_kind
+                  WHEN 'artist' THEN (SELECT artwork FROM discovery_artist_identities
+                                      WHERE artist_id = s.seed_id)
+                  ELSE (SELECT json_extract(value, '$.artwork_url') FROM metadata_evidence
+                        WHERE entity_id = s.seed_id AND kind = 'recording'
+                          AND field = 'metadata' AND origin = 'deezer'
+                        ORDER BY observed_at DESC LIMIT 1)
+                END AS artwork_url
          FROM radio_stations s
          WHERE user_id = ? AND (updated_at, id) < (?, ?)
          ORDER BY updated_at DESC, id DESC LIMIT ?",
@@ -82,6 +91,9 @@ pub(crate) async fn list_radios(
             });
             if let Some(title) = station.title {
                 row["title"] = json!(title);
+            }
+            if let Some(artwork) = station.artwork_url {
+                row["artwork_url"] = json!(artwork);
             }
             Ok(row)
         })

@@ -24,7 +24,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
             WHERE f.active = 1 AND u.status = 'active'
             UNION
             SELECT c.artist_id FROM likes l JOIN users u ON u.id = l.user_id
-            JOIN recording_credits c ON c.recording_id = l.entity_id
+            JOIN recommendation_credits c ON c.recording_id = l.entity_id
             WHERE l.active = 1 AND c.role = 'credited' AND u.status = 'active'
             UNION
             SELECT json_extract(a.value, '$.id') FROM taste_profiles p

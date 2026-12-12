@@ -24,7 +24,7 @@ pub(super) async fn apply(
             SELECT s.id, t.tag, t.weight FROM selected s JOIN recording_tags t ON t.recording_id = s.id
             UNION ALL
             SELECT s.id, t.tag, t.weight FROM selected s
-            JOIN recording_credits c ON c.recording_id = s.id AND c.role = 'credited'
+            JOIN recommendation_credits c ON c.recording_id = s.id AND c.role = 'credited'
             JOIN artist_tags t ON t.artist_id = c.artist_id
             ORDER BY 1, 2");
         let mut rows: HashMap<String, Tags> = HashMap::new();
@@ -97,7 +97,7 @@ pub(super) async fn neighbors(
              GROUP BY t.artist_id ORDER BY overlap DESC, t.artist_id LIMIT 40
          ), tracks AS (
              SELECT c.recording_id, max(a.overlap) AS overlap
-             FROM nearest_artists a JOIN recording_credits c ON c.artist_id = a.artist_id
+             FROM nearest_artists a JOIN recommendation_credits c ON c.artist_id = a.artist_id
              JOIN recordings r ON r.id = c.recording_id AND r.merged_to IS NULL
              WHERE c.role = 'credited' GROUP BY c.recording_id
          )

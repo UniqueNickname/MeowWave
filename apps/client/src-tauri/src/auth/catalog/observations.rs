@@ -4,6 +4,7 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 mod actions;
+mod recommendation_hints;
 mod playlists;
 pub(crate) use actions::request_external_action;
 pub(crate) use playlists::request;
@@ -115,7 +116,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     .await
     .map_err(storage_error)?;
     let Some((operation, payload)) = pending else {
-        return Ok(());
+        return recommendation_hints::flush(state, &scope, &mut db).await;
     };
     let payload: serde_json::Value =
         serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;

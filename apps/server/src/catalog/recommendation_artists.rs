@@ -128,7 +128,7 @@ pub(super) async fn refresh_for_radio(
          LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = a.id
          WHERE coalesce(f.refresh_after, 0) <= ?1 AND (
              (NOT ?2 AND a.id = ?3) OR
-             (?2 AND EXISTS (SELECT 1 FROM recording_credits c
+             (?2 AND EXISTS (SELECT 1 FROM recommendation_credits c
               WHERE c.recording_id = ?3 AND c.artist_id = a.id AND c.role = 'credited'))
          )
          ORDER BY f.refresh_after, a.id LIMIT 1",

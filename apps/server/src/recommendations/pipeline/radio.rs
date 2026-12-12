@@ -25,7 +25,7 @@ impl Neighborhood {
             SeedKind::Artist => vec![seed_id.to_owned()],
             SeedKind::Recording => {
                 sqlx::query_scalar(
-                    "SELECT artist_id FROM recording_credits
+                    "SELECT artist_id FROM recommendation_credits
                  WHERE recording_id = ? AND role = 'credited' ORDER BY position",
                 )
                 .bind(seed_id)
@@ -117,7 +117,7 @@ pub(super) async fn artist_tracks(
             SELECT c.recording_id, row_number() OVER (
                 PARTITION BY c.artist_id ORDER BY r.added_at DESC, r.id
             ) AS position
-            FROM json_each(?) j JOIN recording_credits c ON c.artist_id = j.value
+            FROM json_each(?) j JOIN recommendation_credits c ON c.artist_id = j.value
             JOIN recordings r ON r.id = c.recording_id AND r.merged_to IS NULL
             WHERE c.role = 'credited'
          )

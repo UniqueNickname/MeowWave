@@ -2459,6 +2459,7 @@ export interface components {
                 mbid?: string;
                 isrc?: string;
             };
+            discovery_id?: string;
             /** @enum {string} */
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
@@ -2764,6 +2765,7 @@ export interface components {
         };
         Station: {
             title?: string;
+            artwork_url?: string;
             /** Format: uuid */
             id: string;
             /** @enum {string} */

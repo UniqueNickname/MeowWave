@@ -50,12 +50,13 @@ export function useRecommendationHome(
       }
     }
 
-    const radio = readRecommendationStations().then(({ items, cached }) => {
+    async function radio() {
+      const { items, cached } = await readRecommendationStations()
       if (!active) return
       stations.value = items
       stationsCached.value = cached === true
-    })
-    void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio]).then(() => {
+    }
+    void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio()]).then(() => {
       if (active) loading.value = false
     })
     let refreshing = false
@@ -63,7 +64,7 @@ export function useRecommendationHome(
       if (!active || loading.value || refreshing || !canRefresh()) return
       refreshing = true
       try {
-        await collection('daily_mix')
+        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio()])
       } catch {
         // Keep the last published mix available during a temporary request failure.
       } finally {

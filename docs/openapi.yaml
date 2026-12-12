@@ -4117,6 +4117,9 @@
             "isrc":
               "type": "string"
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
+        "discovery_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]{0,19}$"
         "provenance":
           "type": "string"
           "enum": ["manual","embedded_tags","neutral_export","provider_observation"]
@@ -4767,6 +4770,8 @@
       "additionalProperties": false
       "properties":
         "title":
+          "type": "string"
+        "artwork_url":
           "type": "string"
         "id":
           "type": "string"

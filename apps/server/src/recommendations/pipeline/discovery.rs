@@ -15,7 +15,7 @@ pub(super) async fn sample(
             WHERE merged_to IS NULL ORDER BY added_at DESC, id DESC LIMIT ?
          ), credited AS (
             SELECT r.id, r.added_at,
-                (SELECT artist_id FROM recording_credits c
+                (SELECT artist_id FROM recommendation_credits c
                  WHERE c.recording_id = r.id AND c.role = 'credited'
                  ORDER BY c.position LIMIT 1) AS artist
             FROM recent r
@@ -39,7 +39,7 @@ pub(super) async fn add_familiar_artists(
     let ids = serde_json::to_string(familiar).map_err(|_| AuthFailure::Unavailable)?;
     let artists: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT c.artist_id FROM json_each(?) j
-         JOIN recording_credits c ON c.recording_id = j.value
+         JOIN recommendation_credits c ON c.recording_id = j.value
          WHERE c.role = 'credited'",
     )
     .bind(ids)
