@@ -2784,6 +2784,8 @@ export interface components {
             seed_kind?: "recording" | "artist";
             /** Format: uuid */
             seed_id?: string;
+            seed_discovery_id?: string;
+            seed_artist?: string;
         };
         AnalysisModel: {
             id: string;

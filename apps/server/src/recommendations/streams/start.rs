@@ -34,6 +34,19 @@ pub(crate) async fn start_stream(
         (StreamKind::Wave, None, None) => None,
         _ => return Err(AuthFailure::Validation),
     };
+    let has_hint = input.seed_discovery_id.is_some() || input.seed_artist.is_some();
+    if has_hint && !matches!(seed, Some((SeedKind::Recording, _)))
+        || input.seed_discovery_id.as_ref().is_some_and(|id| {
+            !(1..=20).contains(&id.len()) || id.starts_with('0')
+                || !id.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        || input.seed_artist.as_ref().is_some_and(|name| {
+            name.trim().is_empty() || name.chars().count() > 128
+                || name.chars().any(char::is_control)
+        })
+    {
+        return Err(AuthFailure::Validation);
+    }
     let request_id = idempotency_key(&headers)
         .ok_or(AuthFailure::Validation)?
         .to_string();
@@ -69,7 +82,13 @@ pub(crate) async fn start_stream(
         if !matches!(
             tokio::time::timeout(
                 std::time::Duration::from_secs(8),
-                state.catalog.refresh_radio_discovery(&canonical, recording),
+                state.catalog.refresh_radio_discovery(
+                    &canonical,
+                    recording,
+                    input.seed_discovery_id.as_deref(),
+                    input.seed_artist.as_deref(),
+                    &account.user_id,
+                ),
             )
             .await,
             Ok(Ok(()))

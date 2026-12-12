@@ -98,6 +98,10 @@ pub(crate) struct StreamCreate {
     pub(crate) kind: StreamKind,
     pub(crate) seed_kind: Option<SeedKind>,
     pub(crate) seed_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) seed_discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) seed_artist: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

@@ -9,6 +9,8 @@ use super::{
     api::send_json_bounded, endpoint, send_empty, sync_snapshot, AuthClient, AuthError, Session,
 };
 
+mod seed_hint;
+
 const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
 const BASE: &str = "v1/me/recommendations";
 
@@ -214,7 +216,23 @@ pub(crate) async fn recommendations(
             access: session.access.clone(),
         }
     };
-    let request = Request::new(&profile.origin, action)?;
+    let recording = match &action {
+        Action::Start { seed_kind: SeedKind::Recording, seed_id, .. } => Some(*seed_id),
+        _ => None,
+    };
+    let mut request = Request::new(&profile.origin, action)?;
+    if let Some(recording) = recording {
+        if let Some(hint) = seed_hint::read(&state, &profile, recording).await {
+            if let Some(body) = request.body.as_mut() {
+                if let Some(id) = hint.0 {
+                    body["seed_discovery_id"] = json!(id);
+                }
+                if let Some(artist) = hint.1 {
+                    body["seed_artist"] = json!(artist);
+                }
+            }
+        }
+    }
     let mut result = request.execute(&state, &profile.access).await;
     if result == Err(AuthError::AuthSessionExpired) {
         let current_access = {

@@ -37,6 +37,7 @@ mod recommendation_artists;
 mod recommendation_hints;
 mod recommendation_metadata;
 mod recommendation_releases;
+mod recommendation_seed;
 mod recommendation_tracks;
 pub(crate) use recommendation_views::{
     recommendation_display, recommendation_release_cards, recommendation_tracks,
@@ -103,8 +104,14 @@ impl Catalog {
         &self,
         seed: &str,
         recording: bool,
+        discovery_id: Option<&str>,
+        artist: Option<&str>,
+        user: &str,
     ) -> Result<(), AuthFailure> {
         if recording {
+            if let Err(error) = recommendation_seed::recover(self, seed, discovery_id, artist, user).await {
+                eprintln!("Recommendation seed recovery failed: {error:?}");
+            }
             let (artists, tracks) = tokio::join!(
                 recommendation_artists::refresh_for_radio(self, seed, true),
                 recommendation_tracks::refresh(self, seed, true),

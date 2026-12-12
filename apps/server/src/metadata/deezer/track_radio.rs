@@ -192,6 +192,7 @@ impl Deezer {
         let response = self
             .http
             .post(format!("{}{path}?prettyPrint=false", self.ytm_base))
+            .timeout(std::time::Duration::from_secs(3))
             .header("X-YouTube-Client-Name", "67")
             .header("X-YouTube-Client-Version", &version)
             .header("Origin", "https://music.youtube.com")

@@ -4802,10 +4802,17 @@
         "seed_id":
           "type": "string"
           "format": "uuid"
+        "seed_discovery_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]{0,19}$"
+        "seed_artist":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 128
       "required": ["kind"]
       "if": {"properties":{"kind":{"const":"radio"}}}
       "then": {"required":["seed_kind","seed_id"]}
-      "else": {"properties":{"seed_kind":false,"seed_id":false}}
+      "else": {"properties":{"seed_kind":false,"seed_id":false,"seed_discovery_id":false,"seed_artist":false}}
     "AnalysisModel":
       "type": "object"
       "required": ["id","version","dim","artifact_digest","manifest"]
