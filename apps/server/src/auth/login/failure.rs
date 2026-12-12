@@ -47,7 +47,13 @@ pub(crate) enum AuthFailure {
 }
 
 impl From<sqlx::Error> for AuthFailure {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        // Do not log request payloads, query parameters or credentials.
+        if let sqlx::Error::Database(database) = &error {
+            eprintln!("Database operation failed: code={:?}", database.code());
+        } else {
+            eprintln!("Database operation failed: {error}");
+        }
         Self::Unavailable
     }
 }

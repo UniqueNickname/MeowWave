@@ -139,6 +139,13 @@ pub(crate) async fn radio_batch(
     ));
     // Do not turn a seed-specific station into the same generic library
     // shuffle when its external and related candidates run out.
+    eprintln!(
+        "Recommendation radio: seed={}, candidates={}, selected={}, not_downloaded={}",
+        request.seed,
+        candidates.len(),
+        prefix.len(),
+        prefix.iter().filter(|candidate| !candidate.downloaded).count()
+    );
     Ok(prefix)
 }
 

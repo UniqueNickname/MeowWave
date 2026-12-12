@@ -107,7 +107,7 @@ impl Catalog {
         if recording {
             let (artists, tracks) = tokio::join!(
                 recommendation_artists::refresh_for_radio(self, seed, true),
-                recommendation_tracks::refresh(self, seed),
+                recommendation_tracks::refresh(self, seed, true),
             );
             artists?;
             tracks

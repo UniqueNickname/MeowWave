@@ -144,7 +144,7 @@ pub(super) async fn refresh_for_radio(
     Ok(())
 }
 
-async fn search_artist(provider: &Deezer, artist: &str) -> Option<String> {
+pub(super) async fn search_artist(provider: &Deezer, artist: &str) -> Option<String> {
     let result = provider
         .discover(DiscoveryQuery {
             q: Some(artist.chars().take(200).collect()),

@@ -3,7 +3,7 @@ use super::{recommendation_artists, Catalog};
 use crate::auth::{now_ms, AuthFailure};
 
 const DAY_MS: i64 = 86_400_000;
-const RETRY_MS: i64 = 900_000;
+const RETRY_MS: i64 = 60_000;
 
 fn enabled(catalog: &Catalog) -> bool {
     catalog.discovery.is_some()
@@ -33,12 +33,12 @@ pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailur
     .fetch_optional(&catalog.database)
     .await?;
     if let Some(seed) = seed {
-        refresh(catalog, &seed).await?;
+        refresh(catalog, &seed, false).await?;
     }
     Ok(())
 }
 
-pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFailure> {
+pub(super) async fn refresh(catalog: &Catalog, seed: &str, manual: bool) -> Result<(), AuthFailure> {
     if !enabled(catalog) {
         return Ok(());
     }
@@ -53,10 +53,12 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
             (SELECT external_key FROM recording_sources s WHERE s.recording_id=r.id
              AND s.provider='youtube' ORDER BY s.id LIMIT 1)
          FROM recordings r LEFT JOIN recommendation_track_refresh f ON f.recording_id=r.id
-         WHERE r.id=?1 AND r.merged_to IS NULL AND coalesce(f.refresh_after,0)<=?2",
+         WHERE r.id=?1 AND r.merged_to IS NULL AND (coalesce(f.refresh_after,0)<=?2
+             OR (?3 AND NOT EXISTS (SELECT 1 FROM recommendation_track_relations e WHERE e.seed_id=r.id)))",
     )
     .bind(seed)
     .bind(now)
+    .bind(manual)
     .fetch_optional(&catalog.database)
     .await?;
     let Some((title, duration, artist, source)) = row else {
@@ -71,7 +73,15 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
         )
         .await;
     let mut count = 0;
-    if let Ok(hits) = hits {
+    let mut fallback_artist = artist;
+    match hits {
+        Ok(result) => {
+            if fallback_artist.is_none() {
+                fallback_artist = result.artist;
+            }
+            let hits = result.hits;
+            let offered = hits.len();
+            let mut matched = 0;
         // Resolve in bounded groups, committing each group before fetching the next.
         // If foreground discovery times out, already imported candidates survive.
         for (group, hits) in hits.chunks(3).take(6).enumerate() {
@@ -85,6 +95,7 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
                 let Some(track) = track else {
                     continue;
                 };
+                matched += 1;
                 let id = recommendation_artists::discovery_recording_id(&track.id);
                 if id == seed {
                     continue;
@@ -102,6 +113,37 @@ pub(super) async fn refresh(catalog: &Catalog, seed: &str) -> Result<(), AuthFai
                 count += result.rows_affected();
             }
             tx.commit().await?;
+        }
+            eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
+        }
+        Err(error) => eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}"),
+    }
+    // A source-only recording can lack server credits. A recognized artist
+    // from its registered video's metadata can still seed Deezer radio.
+    // These are recommendation edges only, not canonical artist claims.
+    if fallback_artist.is_some() && artist_missing(catalog, seed).await? {
+        if let Some(name) = fallback_artist.as_deref() {
+            if let Some(id) = recommendation_artists::search_artist(provider, name).await {
+                if let Ok(data) = provider.artist_radio(&id).await {
+                    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+                    for (position, track) in data.tracks.into_iter().enumerate() {
+                        let id = recommendation_artists::discovery_recording_id(&track.id);
+                        if id == seed {
+                            continue;
+                        }
+                        recommendation_artists::import_recording(&mut tx, track, now).await?;
+                        sqlx::query("INSERT INTO recommendation_track_relations VALUES (?,?,?)
+                                     ON CONFLICT(seed_id,candidate_id) DO NOTHING")
+                            .bind(seed)
+                            .bind(id)
+                            .bind(100 + position as i64)
+                            .execute(&mut *tx)
+                            .await?;
+                    }
+                    tx.commit().await?;
+                    eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
+                }
+            }
         }
     }
     let existing: i64 =
@@ -127,4 +169,13 @@ async fn resolve(
     hit: Option<&crate::metadata::deezer::RadioHit>,
 ) -> Option<crate::metadata::deezer::DiscoveryTrack> {
     provider.resolve_radio_hit(hit?).await
+}
+
+async fn artist_missing(catalog: &Catalog, seed: &str) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM recommendation_credits WHERE recording_id=? AND role='credited')",
+    )
+    .bind(seed)
+    .fetch_one(&catalog.database)
+    .await?)
 }

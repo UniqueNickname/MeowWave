@@ -13,7 +13,12 @@ const SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
 pub(crate) struct RadioHit {
     artist: String,
     title: String,
-    duration_ms: u64,
+    duration_ms: Option<u64>,
+}
+
+pub(crate) struct TrackRadio {
+    pub(crate) artist: Option<String>,
+    pub(crate) hits: Vec<RadioHit>,
 }
 
 fn video_id(id: &str) -> bool {
@@ -45,6 +50,31 @@ fn artist_names(value: &Value) -> Vec<String> {
         .filter_map(|run| run["text"].as_str())
         .filter(|name| !name.trim().is_empty() && name.chars().count() <= 128)
         .map(str::to_owned)
+        .collect()
+}
+
+// Plain-text bylines are also used by WEB_REMIX. Do not treat an
+// explicitly identified video channel or album as an artist.
+fn byline_artists(value: &Value) -> Vec<String> {
+    let names = artist_names(value);
+    if !names.is_empty() {
+        return names;
+    }
+    let linked = value["runs"].as_array().into_iter().flatten().any(|run| {
+        run.pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+            .and_then(Value::as_str)
+            .is_some()
+    });
+    if linked {
+        return Vec::new();
+    }
+    text(value)
+        .split('•')
+        .next()
+        .map(str::trim)
+        .filter(|name| valid_label(name, 128))
+        .map(str::to_owned)
+        .into_iter()
         .collect()
 }
 
@@ -91,8 +121,8 @@ fn radio_rows(value: &Value, seed: &str) -> Vec<RadioHit> {
                 return None;
             }
             let title = text(&row["title"]);
-            let artist = artist_names(&row["longBylineText"]).into_iter().next()?;
-            let duration_ms = duration(&text(&row["lengthText"]))?;
+            let artist = byline_artists(&row["longBylineText"]).into_iter().next()?;
+            let duration_ms = duration(&text(&row["lengthText"]));
             (valid_label(&title, 300) && valid_label(&artist, 128)).then_some(RadioHit {
                 artist,
                 title,
@@ -103,7 +133,7 @@ fn radio_rows(value: &Value, seed: &str) -> Vec<RadioHit> {
         .collect()
 }
 
-fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<String> {
+fn search_seed(value: &Value, artist: &str, title: &str, ms: Option<u64>) -> Option<String> {
     let mut matches = Vec::new();
     for row in renderers(value, "musicResponsiveListItemRenderer")
         .into_iter()
@@ -126,7 +156,7 @@ fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<Stri
             continue;
         };
         if search_key(&text(name)) != search_key(title)
-            || !artist_names(byline)
+            || !byline_artists(byline)
                 .iter()
                 .any(|name| search_key(name) == search_key(artist))
         {
@@ -136,9 +166,14 @@ fn search_seed(value: &Value, artist: &str, title: &str, ms: u64) -> Option<Stri
             .split('•')
             .next_back()
             .and_then(|part| duration(part.trim()));
-        if let Some(length) = length.filter(|length| length.abs_diff(ms) <= 5000) {
-            matches.push((length.abs_diff(ms), id));
-        }
+        let difference = match (ms, length) {
+            (Some(expected), Some(actual)) if expected.abs_diff(actual) <= 5000 => {
+                expected.abs_diff(actual)
+            }
+            (Some(_), Some(_)) => continue,
+            _ => 5001,
+        };
+        matches.push((difference, id));
     }
     matches.sort_unstable();
     matches.first().map(|(_, id)| (*id).to_owned())
@@ -163,7 +198,10 @@ impl Deezer {
             .json(&payload)
             .send()
             .await
-            .map_err(|_| MetadataError::Unavailable)?;
+            .map_err(|error| {
+                super::super::log_transport("YouTube Music radio", &error);
+                MetadataError::Unavailable
+            })?;
         if !response.status().is_success() {
             eprintln!("YouTube Music radio: upstream HTTP {}", response.status());
             return Err(MetadataError::Unavailable);
@@ -177,30 +215,50 @@ impl Deezer {
         artist: Option<&str>,
         title: &str,
         duration_ms: Option<u64>,
-    ) -> Result<Vec<RadioHit>, MetadataError> {
-        let seed = if let Some(source) = source.filter(|source| video_id(source)) {
-            source.to_owned()
-        } else {
-            let (Some(artist), Some(ms)) = (artist, duration_ms) else {
-                return Ok(Vec::new());
-            };
-            let query = format!("{artist} - {title}");
-            let value = self
-                .ytm_request(
-                    "/youtubei/v1/search",
-                    json!({"query":query,"params":SONGS_PARAMS}),
-                )
-                .await?;
-            let Some(seed) = search_seed(&value, artist, title, ms) else {
-                return Ok(Vec::new());
-            };
-            seed
+    ) -> Result<TrackRadio, MetadataError> {
+        if let Some(source) = source.filter(|source| video_id(source)) {
+            match self.radio_for_video(source).await {
+                Ok(result) if !result.hits.is_empty() => return Ok(result),
+                Ok(result) if artist.is_none() => return Ok(result),
+                Ok(_) => eprintln!("YouTube Music radio: registered video has no usable queue"),
+                Err(error) => {
+                    eprintln!("YouTube Music radio: registered video failed: {error}");
+                    if artist.is_none() {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        let Some(artist) = artist else {
+            eprintln!("YouTube Music radio: no registered video or artist metadata");
+            return Ok(TrackRadio { artist: None, hits: Vec::new() });
         };
+        let query = format!("{artist} - {title}");
+        let value = self
+            .ytm_request(
+                "/youtubei/v1/search",
+                json!({"query":query,"params":SONGS_PARAMS}),
+            )
+            .await?;
+        let Some(seed) = search_seed(&value, artist, title, duration_ms) else {
+            eprintln!("YouTube Music radio: no matching seed in search results");
+            return Ok(TrackRadio { artist: Some(artist.to_owned()), hits: Vec::new() });
+        };
+        self.radio_for_video(&seed).await
+    }
+
+    async fn radio_for_video(&self, seed: &str) -> Result<TrackRadio, MetadataError> {
         let value = self.ytm_request(
             "/youtubei/v1/next",
             json!({"videoId":seed,"playlistId":format!("RDAMVM{seed}"),"isAudioOnly":true,"enablePersistentPlaylistPanel":true}),
         ).await?;
-        Ok(radio_rows(&value, &seed))
+        let rows = renderers(&value, "playlistPanelVideoRenderer");
+        let artist = rows.iter()
+            .find(|row| row["videoId"].as_str() == Some(seed))
+            .and_then(|row| byline_artists(&row["longBylineText"]).into_iter().next());
+        let hits = radio_rows(&value, seed);
+        eprintln!("YouTube Music radio: queue rows={}, usable={}", rows.len(), hits.len());
+        Ok(TrackRadio { artist, hits })
     }
 
     pub(crate) async fn resolve_radio_hit(&self, hit: &RadioHit) -> Option<DiscoveryTrack> {
@@ -223,12 +281,12 @@ impl Deezer {
             .filter(|track| {
                 search_key(&track.title) == search_key(&hit.title)
                     && search_key(&track.artist.name) == search_key(&hit.artist)
-                    && track.duration_ms.abs_diff(hit.duration_ms) <= 5000
+                    && hit.duration_ms.is_none_or(|ms| track.duration_ms.abs_diff(ms) <= 5000)
             })
             .collect();
         matches.sort_by_key(|track| {
             (
-                track.duration_ms.abs_diff(hit.duration_ms),
+                hit.duration_ms.map_or(0, |ms| track.duration_ms.abs_diff(ms)),
                 track.id.clone(),
             )
         });
@@ -252,7 +310,7 @@ mod tests {
             json!([{"playlistPanelVideoRenderer":row.clone()}, {"playlistPanelVideoRenderer":row}]);
         let hits = radio_rows(&value, "zzzzzzzzzzz");
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].duration_ms, 185000);
+        assert_eq!(hits[0].duration_ms, Some(185000));
         assert!(radio_rows(&value, "abcdefghijk").is_empty());
     }
 }
