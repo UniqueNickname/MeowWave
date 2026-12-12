@@ -18,8 +18,12 @@ pub(super) async fn current_run(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs run
          WHERE run.user_id = ?1 AND run.kind = 'daily_mix' AND run.slot = ?2 AND run.config_version = ?3
-           AND (NOT EXISTS (SELECT 1 FROM recordings r
+           AND ((NOT EXISTS (SELECT 1 FROM recordings r
                      WHERE r.merged_to IS NULL AND r.added_at > run.published_at)
+                 AND NOT EXISTS (SELECT 1 FROM recommendation_recording_hints h
+                     WHERE h.observed_at > run.published_at AND EXISTS (
+                         SELECT 1 FROM likes l WHERE l.user_id = ?1
+                           AND l.entity_id = h.recording_id AND l.active = 1)))
                 OR (SELECT count(*) FROM recommendation_run_items i WHERE i.run_id = run.id
                      AND NOT EXISTS (SELECT 1 FROM device_availability a
                          JOIN devices d ON d.user_id = a.user_id AND d.id = a.device_id

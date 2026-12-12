@@ -20,7 +20,17 @@ pub(super) async fn fetch(
 ) -> Result<Option<DiscoveryTrack>, AuthFailure> {
     let mut tx = catalog.database.begin().await?;
     let account = require_active(&mut *tx, headers).await?;
-    let recording = source.find(&mut tx).await?.ok_or(AuthFailure::Validation)?;
+    let source_recording = source.find(&mut tx).await?.ok_or(AuthFailure::Validation)?;
+    let recording = super::resolve_track(&mut tx, &source_recording)
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?
+        .id
+        .to_string();
+    let stored_duration: Option<i64> =
+        sqlx::query_scalar("SELECT duration_ms FROM recordings WHERE id = ?")
+            .bind(&recording)
+            .fetch_one(&mut *tx)
+            .await?;
     let previous: Option<String> = sqlx::query_scalar(
         "SELECT discovery_id FROM recommendation_recording_hints WHERE recording_id = ?",
     )
@@ -55,7 +65,11 @@ pub(super) async fn fetch(
         .into_iter()
         .find(|track| track.id == id)
         .ok_or(AuthFailure::Validation)?;
-    if !matches_observation(&track, title, duration) {
+    if !matches_observation(&track, title, duration)
+        || stored_duration.is_some_and(|ms| {
+            u64::try_from(ms).is_ok_and(|ms| ms.abs_diff(track.duration_ms) > 5000)
+        })
+    {
         return Err(AuthFailure::Validation);
     }
     Ok(Some(track))

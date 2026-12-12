@@ -124,21 +124,20 @@ pub(super) async fn propose_recording(
     let digest =
         Sha256::digest(serde_json::to_vec(&proposal).map_err(|_| AuthFailure::Unavailable)?);
 
-    let hint = if let (Some(discovery_id), Some(source)) =
-        (&proposal.discovery_id, &proposal.source)
-    {
-        super::recommendation_hints::fetch(
-            &catalog,
-            &headers,
-            source,
-            discovery_id,
-            &proposal.title,
-            proposal.duration_ms,
-        )
-        .await?
-    } else {
-        None
-    };
+    let hint =
+        if let (Some(discovery_id), Some(source)) = (&proposal.discovery_id, &proposal.source) {
+            super::recommendation_hints::fetch(
+                &catalog,
+                &headers,
+                source,
+                discovery_id,
+                &proposal.title,
+                proposal.duration_ms,
+            )
+            .await?
+        } else {
+            None
+        };
     let mut transaction = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
@@ -199,8 +198,7 @@ pub(super) async fn propose_recording(
         (id, body)
     };
     if let Some(hint) = hint {
-        super::recommendation_hints::store(&mut transaction, &id, hint, &account.user_id)
-            .await?;
+        super::recommendation_hints::store(&mut transaction, &id, hint, &account.user_id).await?;
     }
     if proposal.source.is_some() {
         super::enrichment::enqueue(&mut transaction, &id).await?;

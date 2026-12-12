@@ -11,8 +11,8 @@ import { readRecommendationItems } from '../../../shared/platform/recommendation
 import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
-import RecommendationMix from './RecommendationMix.vue'
 import RadioStationCard from './RadioStationCard.vue'
+import RecommendationMix from './RecommendationMix.vue'
 
 const props = defineProps<{
   visible: boolean

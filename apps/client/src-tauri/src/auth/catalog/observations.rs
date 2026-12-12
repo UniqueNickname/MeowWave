@@ -4,8 +4,8 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 mod actions;
-mod recommendation_hints;
 mod playlists;
+mod recommendation_hints;
 pub(crate) use actions::request_external_action;
 pub(crate) use playlists::request;
 

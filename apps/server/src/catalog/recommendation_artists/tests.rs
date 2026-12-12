@@ -179,6 +179,12 @@ async fn refreshing_a_provider_recording_adds_missing_display_metadata() {
 
 fn provider_routes() -> Router {
     Router::new()
+        .route("/track/99", get(|| async {
+            let mut item = track(99, "Local track", 101, "Seed");
+            item["artist"]["picture_medium"] = json!(COVER);
+            item["album"] = json!({"id":500,"title":"Seed album","cover_medium":COVER});
+            Json(item)
+        }))
         .route("/search/artist", get(|| async { Json(json!({"data":[{"id":101,"name":"Seed"}]})) }))
         .route("/artist/101", get(|| async { Json(json!({"id":101,"name":"Seed"})) }))
         .route("/artist/101/top", get(|| async {
@@ -295,15 +301,34 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
     )
     .await;
     let token = login["access_token"].as_str().unwrap();
-    let artist = Uuid::new_v4();
-    let recording = Uuid::new_v4();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
+    let provider =
+        tokio::spawn(async move { axum::serve(listener, provider_routes()).await.unwrap() });
+    let catalog = Arc::new(test_catalog(database.clone(), discovery));
+    let proposal_api = Router::new()
+        .route(
+            "/v1/catalog/recordings",
+            post(super::super::proposals::propose_recording),
+        )
+        .with_state(Arc::clone(&catalog));
+    let observation = json!({
+        "title": "Local track", "artists": [], "duration_ms": 120000,
+        "version_kind": "unknown", "provenance": "provider_observation",
+        "source": {"provider": "youtube", "external_key": "abcdefghijk"}
+    });
+    let local = post_json(
+        &proposal_api,
+        "/v1/catalog/recordings",
+        Some(token),
+        observation.clone(),
+        StatusCode::CREATED,
+    )
+    .await;
+    let recording = local["id"].as_str().unwrap();
+    assert_eq!(local["artists"], json!([]));
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO artists (id, name, sort_key, created_at)
-         VALUES ('{artist}', 'Seed', 'seed', 0);
-         INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, added_at, revision)
-         VALUES ('{recording}', 'Local track', 'local track', 120000, 'master', 0, 1);
-         INSERT INTO recording_credits VALUES ('{recording}', 1, '{artist}', 'credited');
-         INSERT INTO likes SELECT id, '{recording}', 1, 1, 0 FROM users;
+        "INSERT INTO likes SELECT id, '{recording}', 1, 1, 0 FROM users;
          INSERT INTO device_availability
          SELECT id, '{device}', '{recording}', 'available', 1, 0 FROM users;"
     )))
@@ -311,11 +336,39 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
     .await
     .unwrap();
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let discovery = Deezer::for_local_test(listener.local_addr().unwrap());
-    let provider =
-        tokio::spawn(async move { axum::serve(listener, provider_routes()).await.unwrap() });
-    let catalog = Arc::new(test_catalog(database.clone(), discovery));
+    let mut hint = observation;
+    hint["discovery_id"] = json!("99");
+    let mut wrong = hint.clone();
+    wrong["duration_ms"] = json!(300000);
+    post_json(
+        &proposal_api,
+        "/v1/catalog/recordings",
+        Some(token),
+        wrong,
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+    let recovered = post_json(
+        &proposal_api,
+        "/v1/catalog/recordings",
+        Some(token),
+        hint.clone(),
+        StatusCode::CREATED,
+    )
+    .await;
+    assert_eq!(recovered, local);
+    assert_eq!(
+        post_json(
+            &proposal_api,
+            "/v1/catalog/recordings",
+            Some(token),
+            hint,
+            StatusCode::CREATED,
+        )
+        .await,
+        local
+    );
+
     let api = crate::recommendations::router(
         database.clone(),
         XChaCha20Poly1305::new(&[0; 32].into()),
@@ -356,11 +409,28 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
         "SELECT count(*) FROM recommendation_run_items i JOIN recommendation_runs r ON r.id = i.run_id
          WHERE r.kind = 'daily_mix' AND i.recording_id <> ?",
     )
-    .bind(recording.to_string())
+    .bind(recording)
     .fetch_one(&mut *tx)
     .await
     .unwrap();
     assert!(new_tracks > 0);
+    let user: String = sqlx::query_scalar("SELECT id FROM users")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    crate::recommendations::refresh_radio_seeds(&mut tx, &user, now_ms().unwrap())
+        .await
+        .unwrap();
+    let artwork: String = sqlx::query_scalar(
+        "SELECT d.artwork FROM radio_stations s
+         JOIN discovery_artist_identities d ON d.artist_id = s.seed_id
+         WHERE s.user_id = ? AND s.seed_kind = 'artist'",
+    )
+    .bind(user)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(artwork, COVER);
     tx.commit().await.unwrap();
     provider.abort();
 }
