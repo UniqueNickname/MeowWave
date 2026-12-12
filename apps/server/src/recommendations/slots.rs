@@ -1,4 +1,4 @@
-use jiff::{civil::Time, tz::TimeZone, Span, Timestamp};
+use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use sqlx::SqliteConnection;
 
 pub(crate) struct Slots {
@@ -32,11 +32,9 @@ fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
     } else {
         today
     };
-    let monday = publication_date
-        .checked_sub(Span::new().days(publication_date.weekday().to_monday_zero_offset()))?;
     Ok(Slots {
         daily: publication_date.to_string(),
-        weekly: monday.to_string(),
+        weekly: today.to_string(),
     })
 }
 
@@ -80,5 +78,22 @@ mod tests {
             slot("2026-11-01T06:00:00Z", "America/New_York", "01:30"),
             "2026-11-01"
         );
+    }
+
+    #[test]
+    fn weekly_release_window_advances_each_local_calendar_day() {
+        let zone = TimeZone::get("Asia/Omsk").unwrap();
+        let midnight = "2026-12-11T18:00:00Z"
+            .parse::<Timestamp>()
+            .unwrap()
+            .as_millisecond();
+        let time = Time::constant(5, 0, 0, 0);
+        assert_eq!(
+            slots(midnight - 1, &zone, time).unwrap().weekly,
+            "2026-12-11"
+        );
+        let next = slots(midnight, &zone, time).unwrap();
+        assert_eq!(next.weekly, "2026-12-12");
+        assert_eq!(next.daily, "2026-12-11");
     }
 }

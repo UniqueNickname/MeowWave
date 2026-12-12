@@ -2652,6 +2652,8 @@ export interface components {
             recording_id?: string;
             /** Format: uuid */
             release_id?: string;
+            /** Format: uuid */
+            release_group_id?: string;
             provider_source_ids: string[];
             scoring_source: {
                 /** @enum {string} */
@@ -5147,6 +5149,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Дневная выборка до 10 релизов для главной страницы. Только для новинок недели. */
+                view?: "home";
             };
             header?: never;
             path: {

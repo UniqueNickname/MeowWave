@@ -1,5 +1,5 @@
 use crate::auth::{ActiveAccount, AuthFailure};
-use crate::recommendations::collections::storage::insert_run;
+use crate::recommendations::collections::storage::{insert_run, RunItem};
 use crate::recommendations::config::{
     PER_ARTIST, PER_RELEASE, PER_WORK, THEMATIC_FAMILIAR_PCT, THEMATIC_PENALTY_DAYS,
     THEMATIC_PENALTY_FACTOR,
@@ -111,7 +111,7 @@ pub(crate) async fn publish_thematic(
         Some(&template.id),
         Some(title_vars),
         state,
-        &selected,
+        &selected.iter().map(RunItem::from).collect::<Vec<_>>(),
         now,
     )
     .await?;

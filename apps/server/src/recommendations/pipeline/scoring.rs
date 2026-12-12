@@ -3,6 +3,19 @@
 use super::{days_from_date, embedding_scoring, tags, Boost, Candidate, Pool, DAY_MS};
 
 impl Pool {
+    pub(crate) fn release_affinity(&self, artist: Option<&String>) -> Option<f64> {
+        let artist = artist?;
+        (!self.affinity.is_empty() || !self.followed.is_empty())
+            .then(|| self.artist_affinity(Some(artist), Boost::default()))
+    }
+
+    pub(crate) fn release_similarity(
+        &self,
+        artist_tags: &std::collections::HashMap<String, f64>,
+    ) -> Option<f64> {
+        tags::similarity(&self.tags, artist_tags)
+    }
+
     fn artist_affinity(&self, artist: Option<&String>, boost: Boost) -> f64 {
         let Some(artist) = artist else {
             return boost.affinity_floor;

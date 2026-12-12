@@ -2,12 +2,11 @@
 
 use crate::auth::{iso_time, local_peer, now_ms, require_active, seal, AuthFailure};
 use crate::recommendations::collections::ensure_runs;
-use crate::recommendations::models::{CollectionKind, CollectionPage, PageQuery};
+use crate::recommendations::models::{CollectionItemQuery, CollectionKind, CollectionPage};
 use crate::recommendations::pagination::decode_cursor;
 use crate::recommendations::pipeline::ScoringSource;
 use crate::recommendations::responses::{item_json, page};
 use crate::recommendations::Recommendations;
-use crate::recommendations::CONFIG_VERSION;
 use axum::extract::rejection::PathRejection;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::ConnectInfo;
@@ -33,6 +32,7 @@ pub(crate) type CollectionRow = (
     i64,
     Option<String>,
     Option<String>,
+    String,
 );
 
 pub(crate) async fn list_collections(
@@ -83,7 +83,7 @@ pub(crate) async fn list_collections(
             .unwrap_or((i64::MAX, String::new()));
     let kind = kind.map(CollectionKind::as_str);
     let mut rows: Vec<CollectionRow> = sqlx::query_as(
-        "SELECT id, kind, slot, state, published_at, template_id, title_vars
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
              FROM recommendation_runs
              WHERE user_id = ? AND (kind = ? OR ? IS NULL) AND (published_at, id) < (?, ?)
              ORDER BY published_at DESC, id DESC LIMIT ?",
@@ -108,14 +108,14 @@ pub(crate) async fn list_collections(
     transaction.commit().await?;
     let items = rows
         .into_iter()
-        .map(|(id, kind, slot, state, published_at, template_id, title_vars)| -> Result<Value, AuthFailure> {
+        .map(|(id, kind, slot, state, published_at, template_id, title_vars, config_version)| -> Result<Value, AuthFailure> {
             let mut item = json!({
                 "id": id,
                 "kind": kind,
                 "slot": slot,
                 "published_at": iso_time(published_at)?,
                 "state": state,
-                "config_version": CONFIG_VERSION,
+                "config_version": config_version,
             });
             if let Some(template_id) = template_id {
                 item["template_id"] = json!(template_id);
@@ -135,7 +135,7 @@ pub(crate) async fn list_collection_items(
     State(state): State<Arc<Recommendations>>,
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    query: Result<Query<CollectionItemQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Path(collection_id) = path.map_err(|_| AuthFailure::Validation)?;
@@ -147,30 +147,55 @@ pub(crate) async fn list_collection_items(
     }
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let owned: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM recommendation_runs WHERE id = ? AND user_id = ?)",
-    )
-    .bind(&collection_id)
-    .bind(&account.user_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-    if !owned {
-        return Err(AuthFailure::RecommendationNotFound);
+    let kind: Option<String> =
+        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?")
+            .bind(&collection_id)
+            .bind(&account.user_id)
+            .fetch_optional(&mut *transaction)
+            .await?;
+    let kind = kind.ok_or(AuthFailure::RecommendationNotFound)?;
+    let home = query.view.is_some();
+    let weekly = kind == "weekly_releases";
+    if home && !weekly {
+        return Err(AuthFailure::Validation);
     }
-    let context = format!("recommendation-items/{}/{}", account.user_id, collection_id);
+    let scope = if home {
+        "recommendation-home-items"
+    } else {
+        "recommendation-items"
+    };
+    let context = format!("{scope}/{}/{}", account.user_id, collection_id);
     let before =
         decode_cursor::<i64>(&state.cursor, query.cursor.as_deref(), &context)?.unwrap_or(-1);
-    let mut rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT position, recording_id,
-                (SELECT t.release_id FROM release_tracks t
-                  WHERE t.recording_id = recommendation_run_items.recording_id
-                  ORDER BY t.release_id LIMIT 1) AS release_id
-         FROM recommendation_run_items
-         WHERE run_id = ? AND position > ?
-         ORDER BY position LIMIT ?",
+    let (from, today) = if weekly {
+        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+        let slot = crate::recommendations::current_slots(&mut transaction, now)
+            .await?
+            .weekly;
+        super::weekly::window(&slot)?
+    } else {
+        (String::new(), String::new())
+    };
+    let mut rows: Vec<(i64, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "WITH items AS (
+            SELECT CASE WHEN ?1 THEN i.home_position ELSE i.position END AS rank, i.recording_id,
+                coalesce(i.release_id,
+                    (SELECT t.release_id FROM release_tracks t
+                     WHERE t.recording_id = i.recording_id ORDER BY t.release_id LIMIT 1)) AS release_id
+            FROM recommendation_run_items i WHERE i.run_id = ?2
+         )
+         SELECT i.rank, i.recording_id, i.release_id, g.id
+         FROM items i LEFT JOIN releases r ON r.id = i.release_id
+         LEFT JOIN release_groups g ON g.id = r.group_id
+         WHERE i.rank > ?3 AND (NOT ?4 OR (g.date_precision = 'day' AND g.first_date BETWEEN ?5 AND ?6))
+         ORDER BY i.rank LIMIT ?7",
     )
+    .bind(home)
     .bind(&collection_id)
     .bind(before)
+    .bind(weekly)
+    .bind(&from)
+    .bind(&today)
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *transaction)
     .await?;
@@ -186,8 +211,12 @@ pub(crate) async fn list_collection_items(
     transaction.commit().await?;
     let items = rows
         .into_iter()
-        .map(|(position, recording_id, release_id)| {
-            item_json(position, recording_id, release_id, &ScoringSource::Tags)
+        .map(|(position, recording_id, release_id, group_id)| {
+            let mut item = item_json(position, recording_id, release_id, &ScoringSource::Tags);
+            if let Some(group) = group_id {
+                item["release_group_id"] = json!(group);
+            }
+            item
         })
         .collect();
     Ok(page(StatusCode::OK, items, next, has_more))

@@ -1684,7 +1684,7 @@
       "summary": "Упорядоченные записи или релизы подборки"
       "description": "Доступ в пределах описанного сценария."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"view","in":"query","required":false,"description":"Дневная выборка до 10 релизов для главной страницы. Только для новинок недели.","schema":{"type":"string","enum":["home"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -4578,6 +4578,9 @@
           "type": "string"
           "format": "uuid"
         "release_id":
+          "type": "string"
+          "format": "uuid"
+        "release_group_id":
           "type": "string"
           "format": "uuid"
         "provider_source_ids":

@@ -182,7 +182,17 @@ pub(crate) async fn next_batch(
         &known_picked,
     );
     let items = interleave(known_picked, fresh_picked, 100 - familiar_pct);
-    record_issuances(&mut transaction, &account.user_id, &kind, &items, now).await?;
+    record_issuances(
+        &mut transaction,
+        &account.user_id,
+        &kind,
+        &items
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
+        now,
+    )
+    .await?;
     let revision = revision.checked_add(1).ok_or(AuthFailure::Unavailable)?;
     let expires_at = now
         .checked_add(SESSION_TTL_MS)

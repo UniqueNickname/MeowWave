@@ -12,19 +12,20 @@ use super::{clock, queue, queue::Claimed};
 
 pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx::Error> {
     let mut connection = database.acquire().await?;
-    let slot = current_slots(&mut connection, now).await?.daily;
+    let slots = current_slots(&mut connection, now).await?;
     sqlx::query(
         "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
-         SELECT lower(hex(randomblob(16))), 'daily_mix', u.id, ?, 'queued', ?, ?
-         FROM users u WHERE u.status = 'active'
+         SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
+         FROM users u CROSS JOIN (
+             SELECT 'daily_mix' AS kind, ?1 AS slot UNION ALL SELECT 'weekly_releases', ?2
+         ) r WHERE u.status = 'active'
            AND NOT EXISTS (SELECT 1 FROM jobs j
-               WHERE j.kind = 'daily_mix' AND j.scope = u.id AND j.slot = ?)
+               WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
          ON CONFLICT(kind, scope, slot) DO NOTHING",
     )
-    .bind(&slot)
+    .bind(&slots.daily)
+    .bind(&slots.weekly)
     .bind(now)
-    .bind(now)
-    .bind(&slot)
     .execute(&mut *connection)
     .await?;
     Ok(())

@@ -53,6 +53,12 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
             {
                 eprintln!("Recommendation artist relations refresh failed");
             }
+            if super::recommendation_releases::refresh(&catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation release discovery failed");
+            }
         }
     });
 }

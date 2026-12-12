@@ -180,7 +180,17 @@ pub(crate) async fn start_stream(
         &previous,
     );
     items.extend(interleave(known_picked, fresh_picked, 100 - familiar_pct));
-    record_issuances(&mut transaction, &account.user_id, kind, &items, now).await?;
+    record_issuances(
+        &mut transaction,
+        &account.user_id,
+        kind,
+        &items
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
+        now,
+    )
+    .await?;
     let stream_id = Uuid::new_v4().to_string();
     let expires_at = now
         .checked_add(SESSION_TTL_MS)

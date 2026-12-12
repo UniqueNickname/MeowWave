@@ -6,6 +6,22 @@ use serde_json::Value;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
+pub(super) struct RunItem<'a> {
+    pub(super) recording_id: &'a str,
+    pub(super) release_id: Option<&'a str>,
+    pub(super) home_position: Option<i64>,
+}
+
+impl<'a> From<&'a Candidate> for RunItem<'a> {
+    fn from(candidate: &'a Candidate) -> Self {
+        Self {
+            recording_id: &candidate.id,
+            release_id: candidate.release_id.as_deref(),
+            home_position: None,
+        }
+    }
+}
+
 pub(crate) async fn has_run(
     transaction: &mut SqliteConnection,
     user: &str,
@@ -35,7 +51,7 @@ pub(crate) async fn insert_run(
     template_id: Option<&str>,
     title_vars: Option<Value>,
     state: &str,
-    items: &[Candidate],
+    items: &[RunItem<'_>],
     now: i64,
 ) -> Result<(), AuthFailure> {
     // Детерминированный id снимка: повторная публикация того же слота — та же строка.
@@ -70,13 +86,26 @@ pub(crate) async fn insert_run(
     }
     for (position, item) in items.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO recommendation_run_items (run_id, position, recording_id) VALUES (?, ?, ?)",
+            "INSERT INTO recommendation_run_items (run_id, position, recording_id, release_id, home_position)
+             VALUES (?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?)
-        .bind(&item.id)
+        .bind(item.recording_id)
+        .bind(item.release_id)
+        .bind(item.home_position)
         .execute(&mut *transaction)
         .await?;
     }
-    record_issuances(transaction, &account.user_id, kind, items, now).await
+    record_issuances(
+        transaction,
+        &account.user_id,
+        kind,
+        &items
+            .iter()
+            .map(|item| item.recording_id)
+            .collect::<Vec<_>>(),
+        now,
+    )
+    .await
 }

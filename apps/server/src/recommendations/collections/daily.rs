@@ -1,5 +1,5 @@
 use crate::auth::{ActiveAccount, AuthFailure};
-use crate::recommendations::collections::storage::insert_run;
+use crate::recommendations::collections::storage::{insert_run, RunItem};
 use crate::recommendations::config::{
     DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH, DAILY_PER_ARTIST, DAILY_PER_RELEASE,
     PER_ARTIST_RELAX, PER_WORK,
@@ -51,7 +51,7 @@ pub(crate) async fn publish_daily(
         None,
         None,
         state,
-        &mix,
+        &mix.iter().map(RunItem::from).collect::<Vec<_>>(),
         now,
     )
     .await

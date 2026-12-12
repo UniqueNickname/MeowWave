@@ -82,7 +82,17 @@ pub(crate) async fn rebuild_daily_carousels(
             .bind(&station_id)
             .execute(&mut *transaction)
             .await?;
-        record_issuances(transaction, user, "radio", &items, now).await?;
+        record_issuances(
+            transaction,
+            user,
+            "radio",
+            &items
+                .iter()
+                .map(|item| item.id.as_str())
+                .collect::<Vec<_>>(),
+            now,
+        )
+        .await?;
     }
     Ok(())
 }

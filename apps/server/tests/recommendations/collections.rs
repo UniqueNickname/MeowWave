@@ -149,3 +149,78 @@ async fn daily_mix_keeps_the_previous_snapshot_when_publication_fails() {
     let published = collections(&router, &token, "?kind=daily_mix").await;
     assert_ne!(kind_of(&published, "daily_mix")["id"], previous_id);
 }
+
+#[tokio::test]
+async fn weekly_releases_use_the_first_confirmed_day_and_canonical_group() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let boundary = Uuid::new_v4();
+    let outside = Uuid::new_v4();
+    let reissue = Uuid::new_v4();
+    let incomplete = Uuid::new_v4();
+    for (id, offset, precision) in [
+        (boundary, "-6 days", "day"),
+        (outside, "-7 days", "day"),
+        (incomplete, "-1 day", "month"),
+    ] {
+        let group = Uuid::new_v4();
+        sqlx::query("INSERT INTO release_groups (id, title, sort_key, type, first_date, date_precision, created_at)
+            VALUES (?, 'Single', 'single', 'single', date('now', ?), ?, 0)")
+            .bind(group.to_string()).bind(offset).bind(precision).execute(&database).await.unwrap();
+        sqlx::query(
+            "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
+            VALUES (?, ?, 'Single', date('now', ?), ?, 1)",
+        )
+        .bind(id.to_string())
+        .bind(group.to_string())
+        .bind(offset)
+        .bind(precision)
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO release_tracks VALUES (?, 1, 1, ?)")
+            .bind(id.to_string())
+            .bind(REC_FRESH_ONE)
+            .execute(&database)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
+        SELECT ?, group_id, 'Reissue', date('now'), 'day', 1 FROM releases WHERE id = ?",
+    )
+    .bind(reissue.to_string())
+    .bind(RELEASE_NEW)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO release_tracks VALUES (?, 1, 1, ?)")
+        .bind(reissue.to_string())
+        .bind(REC_FRESH_ONE)
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let listing = collections(&router, &token, "?kind=weekly_releases").await;
+    let weekly = kind_of(&listing, "weekly_releases");
+    let id = weekly["id"].as_str().unwrap();
+    let items = all_items(&router, &token, id, 1).await;
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["release_id"], RELEASE_NEW);
+    assert_eq!(items[1]["release_id"], boundary.to_string());
+    assert_ne!(items[0]["release_group_id"], items[1]["release_group_id"]);
+    let url = format!("/v1/me/recommendations/collections/{id}/items?view=home");
+    let (status, home) = call(&router, Method::GET, &url, Some(&token), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(home["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        home,
+        call(&router, Method::GET, &url, Some(&token), None, None)
+            .await
+            .1
+    );
+}

@@ -14,6 +14,7 @@ pub mod aliases;
 mod backoff;
 pub mod deezer;
 mod dto;
+pub(crate) mod release_discovery;
 pub mod resolver;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,
