@@ -499,7 +499,7 @@
   "storageHistory": "Task history",
   "storageRevokeConfirm": "Disconnect this storage device? It will need to be paired again. Files on its disk are not deleted.",
   "storageRevokeCancel": "Keep connected",
-  "storageClearHistoryHint": "Hides completed, failed and cancelled tasks from the list; does not delete files.",
+  "storageClearHistoryHint": "Clear completed and failed tasks from history. Manually removed tasks remain available for retry.",
   "storageMb": "{size} MB",
   "storageGb": "{size} GB",
   "storageBytes": "{size} B",

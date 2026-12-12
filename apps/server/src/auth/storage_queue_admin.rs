@@ -415,7 +415,10 @@ async fn cancel(
     Ok(json!({"changed": true}))
 }
 
-async fn cancel_job_target(tx: &mut Transaction<'_, Sqlite>, job: &str) -> Result<Value, AuthFailure> {
+async fn cancel_job_target(
+    tx: &mut Transaction<'_, Sqlite>,
+    job: &str,
+) -> Result<Value, AuthFailure> {
     let changed = sqlx::query(
         "UPDATE storage_jobs AS j SET status = 'cancelled', error_code = 'OWNER_CANCELLED',
              node_id = NULL, lease_until = NULL, lease_generation = NULL, next_attempt_at = 0
@@ -470,7 +473,8 @@ async fn hide_history(tx: &mut Transaction<'_, Sqlite>) -> Result<Value, AuthFai
     // Keep lease/completion receipts and durable collection intents intact.
     let jobs = sqlx::query(
         "UPDATE storage_jobs SET history_hidden = 1
-         WHERE history_hidden = 0 AND status IN ('failed', 'completed', 'cancelled')",
+         WHERE history_hidden = 0 AND status IN ('failed', 'completed', 'cancelled')
+           AND error_code IS NOT 'OWNER_CANCELLED'",
     )
     .execute(&mut **tx)
     .await?

@@ -219,3 +219,75 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn owner_can_remove_job_and_retry_explicitly() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id, title, sort_key, version_kind, added_at, revision)
+         VALUES ('track', 'Track', 'track', 'studio', 0, 1);
+         INSERT INTO storage_recording_intents VALUES ('track', 0);",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let id: String = sqlx::query_scalar("SELECT id FROM storage_jobs")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let body = json!({"job_id": id});
+    let path = "/v1/admin/storage/jobs/cancel";
+    let key = Uuid::new_v4();
+    let (status, _) = call_key(&router, Method::POST, path, None, Some(key), Some(&body)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for _ in 0..2 {
+        let (status, _) = call_key(
+            &router,
+            Method::POST,
+            path,
+            Some(&owner),
+            Some(key),
+            Some(&body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(status, "cancelled");
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/batches",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"scope": "all_intents"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let active: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'queued'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(active, 0);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/jobs/retry",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(status, "queued");
+}
