@@ -19,6 +19,22 @@ struct Release {
     verified: bool,
 }
 
+pub(super) async fn current_run(
+    db: &mut SqliteConnection,
+    user: &str,
+    slot: &str,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_runs run JOIN recommendation_release_revision r
+            ON r.singleton = 1 AND r.revision = run.release_catalog_revision
+         WHERE run.user_id = ? AND run.kind = 'weekly_releases' AND run.slot = ?)",
+    )
+    .bind(user)
+    .bind(slot)
+    .fetch_one(db)
+    .await?)
+}
+
 pub(super) fn window(slot: &str) -> Result<(String, String), AuthFailure> {
     let today: Date = slot.parse().map_err(|_| AuthFailure::Unavailable)?;
     let from = today
@@ -117,7 +133,13 @@ pub(crate) async fn publish_weekly(
         &items,
         now,
     )
-    .await
+    .await?;
+    sqlx::query(
+        "UPDATE recommendation_runs SET release_catalog_revision = (SELECT revision FROM recommendation_release_revision WHERE singleton = 1)
+         WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?",
+    )
+    .bind(&account.user_id).bind(slot).execute(db).await?;
+    Ok(())
 }
 
 fn home_positions(ranked: &[(Release, f64)], user: &str, slot: &str) -> HashMap<usize, i64> {

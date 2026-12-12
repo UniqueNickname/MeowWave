@@ -42,6 +42,15 @@ pub(super) async fn enqueue(
         "SELECT r.id, m.id, m.version FROM recordings r
          CROSS JOIN embedding_models m
          WHERE r.merged_to IS NULL AND m.status = 'allowed'
+           AND (json_extract(m.manifest, '$.runtime') IS NOT 'onnxruntime' OR EXISTS (
+               SELECT 1 FROM device_availability a
+               JOIN embedding_analysis_trusted_devices trust
+                 ON (trust.user_id, trust.device_id) = (a.user_id, a.device_id)
+               JOIN devices d ON (d.user_id, d.id) = (a.user_id, a.device_id)
+               JOIN users u ON u.id = a.user_id
+               WHERE a.recording_id = r.id AND a.state = 'available' AND d.platform = 'windows'
+                 AND d.revoked_at IS NULL AND u.status = 'active'
+           ))
            AND NOT EXISTS (
                SELECT 1 FROM embeddings e
                WHERE e.recording_id = r.id AND e.model_id = m.id

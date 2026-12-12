@@ -1212,15 +1212,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/handlers.rs": {
-    "mtime": 1797083262.2397761,
-    "seen": 1797083660.6148493,
-    "ast_hash": "14ff30e315dad933ba1bcd6da3ee75e5",
+    "mtime": 1797088075.6094286,
+    "seen": 1797088114.7744322,
+    "ast_hash": "4bef4f9cc87dddb0c7b13ba463a3e45f",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/mod.rs": {
-    "mtime": 1797081069.66883,
-    "seen": 1797081275.9961572,
-    "ast_hash": "17f94271850f9a5eb93e355dd4e35b05",
+    "mtime": 1797086762.1137815,
+    "seen": 1797088114.774437,
+    "ast_hash": "40bef4b07e46d6e8cf3f4eaf788904b1",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/storage.rs": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/weekly.rs": {
-    "mtime": 1797083039.2554252,
-    "seen": 1797083660.6161892,
-    "ast_hash": "3d06a5aba3957a63586d8a791e085b28",
+    "mtime": 1797086763.741681,
+    "seen": 1797088114.7752397,
+    "ast_hash": "a0f7ac8815a32e3898e4ec6cd15325b7",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/config.rs": {
@@ -1374,15 +1374,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/embedding.rs": {
-    "mtime": 1797086117.830476,
-    "seen": 1797086286.5635931,
-    "ast_hash": "d6adc3b91685b5907dc75bc1316db189",
+    "mtime": 1797086762.6075125,
+    "seen": 1797088114.790564,
+    "ast_hash": "500c800acfcfb860c1a9038a285b7ec6",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/mod.rs": {
-    "mtime": 1797086117.8314803,
-    "seen": 1797086286.563598,
-    "ast_hash": "d82e367b1658dbd5ca64bb02a9b07d73",
+    "mtime": 1797086762.7653942,
+    "seen": 1797088114.7905715,
+    "ast_hash": "80216d5bfef7b61763973c5c22aba7f6",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/queue.rs": {
@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/recommendations.rs": {
-    "mtime": 1797082274.154405,
-    "seen": 1797082524.8096719,
-    "ast_hash": "eafbaa37ca724d0ed013621bb53b1407",
+    "mtime": 1797086762.4468493,
+    "seen": 1797088114.790943,
+    "ast_hash": "561a60e8d8a8b4cc3b9527ca8604f5ff",
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/aggregate.rs": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/scheduler/tests/recommendations.rs": {
-    "mtime": 1797082452.1530702,
-    "seen": 1797082524.8105664,
-    "ast_hash": "e2586e4be77cf9c23d5bb834aefecf60",
+    "mtime": 1797088075.9350786,
+    "seen": 1797088114.7934964,
+    "ast_hash": "dfe9b2986d4588cc81d24f90f27ff5f2",
     "semantic_hash": ""
   },
   "apps/server/src/sync.rs": {
@@ -4317,6 +4317,12 @@
     "mtime": 1797086117.8918023,
     "seen": 1797086286.58437,
     "ast_hash": "830105ef75fdf42411c85e45f9f09103",
+    "semantic_hash": ""
+  },
+  "apps/server/src/scheduler/maintenance.rs": {
+    "mtime": 1797086763.7723925,
+    "seen": 1797088114.7905684,
+    "ast_hash": "16706cbcac25b9966facc88231693fcf",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

@@ -156,13 +156,14 @@ pub(crate) async fn list_collection_items(
     }
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let kind: Option<String> =
-        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?")
-            .bind(&collection_id)
-            .bind(&account.user_id)
-            .fetch_optional(&mut *transaction)
-            .await?;
-    let kind = kind.ok_or(AuthFailure::RecommendationNotFound)?;
+    let (kind, release_revision): (String, Option<i64>) = sqlx::query_as(
+        "SELECT kind, release_catalog_revision FROM recommendation_runs WHERE id = ? AND user_id = ?",
+    )
+    .bind(&collection_id)
+    .bind(&account.user_id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(AuthFailure::RecommendationNotFound)?;
     let home = query.view.is_some();
     let weekly = kind == "weekly_releases";
     if home && !weekly {
@@ -173,7 +174,11 @@ pub(crate) async fn list_collection_items(
     } else {
         "recommendation-items"
     };
-    let context = format!("{scope}/{}/{}", account.user_id, collection_id);
+    let mut context = format!("{scope}/{}/{}", account.user_id, collection_id);
+    if let Some(revision) = release_revision {
+        context.push('/');
+        context.push_str(&revision.to_string());
+    }
     let before =
         decode_cursor::<i64>(&state.cursor, query.cursor.as_deref(), &context)?.unwrap_or(-1);
     let (from, today) = if weekly {

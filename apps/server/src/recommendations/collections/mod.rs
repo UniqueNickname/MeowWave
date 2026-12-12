@@ -29,7 +29,7 @@ pub(crate) async fn ensure_runs(
     let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
         && !has_run(transaction, user, "daily_mix", &daily, None).await?;
     let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
-        && !has_run(transaction, user, "weekly_releases", &weekly, None).await?;
+        && !weekly::current_run(transaction, user, &weekly).await?;
     let mut missing_templates = Vec::new();
     if kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
         for template in pipeline::templates(&mut *transaction).await? {
@@ -46,6 +46,8 @@ pub(crate) async fn ensure_runs(
         publish_daily(transaction, account, &pool, &daily, now).await?;
     }
     if need_weekly {
+        sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
+            .bind(user).bind(&weekly).execute(&mut *transaction).await?;
         publish_weekly(transaction, account, &pool, &weekly, now).await?;
     }
     let mut published = 0usize;

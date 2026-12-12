@@ -20,10 +20,18 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
              SELECT 'daily_mix' AS kind, ?1 AS slot
              UNION ALL SELECT 'weekly_releases', ?2
              UNION ALL SELECT 'radio_seeds', ?1
-         ) r WHERE u.status = 'active'
-           AND NOT EXISTS (SELECT 1 FROM jobs j
-               WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
-         ON CONFLICT(kind, scope, slot) DO NOTHING",
+         ) r WHERE u.status = 'active' AND (
+           NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
+           OR (r.kind = 'weekly_releases' AND NOT EXISTS (
+                SELECT 1 FROM recommendation_runs w JOIN recommendation_release_revision revision
+                  ON revision.singleton = 1 AND revision.revision = w.release_catalog_revision
+                WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+           ))
+         )
+         ON CONFLICT(kind, scope, slot) DO UPDATE SET
+           status = 'queued', attempt = 0, error_code = NULL,
+           scheduled_at = excluded.scheduled_at, next_attempt_at = excluded.next_attempt_at
+         WHERE jobs.kind = 'weekly_releases' AND jobs.status = 'succeeded'",
     )
     .bind(&slots.daily)
     .bind(&slots.weekly)

@@ -22,6 +22,7 @@ mod aggregate;
 mod analyzer;
 mod backup;
 pub(crate) mod embedding;
+mod maintenance;
 mod queue;
 mod recommendations;
 
@@ -97,6 +98,7 @@ async fn poll(
     // Until a real audio backend is configured, only reconcile cached results.
     // Missing vectors remain queued for an independent worker; never fabricate them.
     embedding::reconcile_cached(database, clock()?).await?;
+    maintenance::poll(database, clock()?).await?;
     Ok(())
 }
 

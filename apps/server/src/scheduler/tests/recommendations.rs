@@ -49,6 +49,54 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
 }
 
 #[tokio::test]
+async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+        .await
+        .unwrap();
+    add_user(&database, "alice").await;
+    let now = clock().unwrap();
+    let day = {
+        let mut connection = database.acquire().await.unwrap();
+        current_slots(&mut connection, now).await.unwrap().weekly
+    };
+    let config = ServerConfig::from_env().unwrap();
+    poll(&database, &config).await.unwrap();
+
+    add_radio_seed_fixture(&database, &day).await;
+    sqlx::query(
+        "INSERT INTO recommendation_streams
+         (id, user_id, device_id, kind, config_version, revision, issued, last_activity_at, expires_at)
+         VALUES ('expired', 'carol', 'dev-carol', 'wave', 'v1', 1, '[]', 0, 0),
+                ('live', 'carol', 'dev-carol', 'wave', 'v1', 1, '[]', ?1, ?1 + 10000000)",
+    )
+    .bind(now)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    // The full poll remains idempotent inside the hour. Advance cleanup independently.
+    crate::scheduler::maintenance::poll(&database, now + 3_600_000)
+        .await
+        .unwrap();
+    poll(&database, &config).await.unwrap();
+    let items: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM recommendation_run_items i JOIN recommendation_runs r ON r.id = i.run_id
+         WHERE r.user_id = 'alice' AND r.kind = 'weekly_releases' AND r.slot = ?",
+    )
+    .bind(&day)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(items, 4);
+    let streams: Vec<String> = sqlx::query_scalar("SELECT id FROM recommendation_streams")
+        .fetch_all(&database)
+        .await
+        .unwrap();
+    assert_eq!(streams, ["live"]);
+}
+
+#[tokio::test]
 async fn radio_seeds_materializes_daily_station_carousels() {
     let directory = tempfile::tempdir().unwrap();
     let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
