@@ -94,6 +94,20 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
     )
     .await;
     assert_eq!(nodes["items"][0]["online"], false);
+    let forget = format!("/v1/admin/storage/nodes/{node}/forget");
+    assert_eq!(
+        call_key(
+            &router,
+            Method::DELETE,
+            &forget,
+            Some(&owner),
+            Some(Uuid::new_v4()),
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
     let path = format!("/v1/admin/storage/nodes/{node}");
     assert_eq!(
         call_key(
@@ -121,6 +135,72 @@ async fn storage_pairing_is_single_use_and_revocation_preserves_inventory() {
         .0,
         StatusCode::UNAUTHORIZED
     );
+    let request = Uuid::new_v4();
+    for _ in 0..2 {
+        assert_eq!(
+            call_key(
+                &router,
+                Method::DELETE,
+                &forget,
+                Some(&owner),
+                Some(request),
+                None
+            )
+            .await
+            .0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(nodes["items"], json!([]));
+    let (_, queue) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/queue",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(queue["inventory"], json!([]));
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (status, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(paired["generation"], 2);
+    let (_, nodes) = call_key(
+        &router,
+        Method::GET,
+        "/v1/admin/storage/nodes",
+        Some(&owner),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(nodes["items"][0]["enabled"], true);
 }
 
 #[tokio::test]

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { StorageDeleteCandidate, StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
+import type { StorageOverview, StoragePairing, StoragePolicy } from '../../../shared/platform'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  clearStorageHistory, createStoragePairing, deleteStorageObject, readStorageOverview,
+  cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
-import { UiButton, UiField } from '../../../shared/ui'
+import { notify, UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -17,11 +17,13 @@ const busy = ref(false)
 const error = ref<keyof Messages>()
 const budget = ref('')
 const concurrency = ref('')
+const enabled = ref(false)
+const revokeId = ref('')
+const forgetId = ref('')
+const showHistory = ref(false)
 const nodeId = ref('')
 const endpoint = ref('')
 const pairing = ref<StoragePairing>()
-const selectedRemoval = ref<StorageDeleteCandidate>()
-const removalConfirmation = ref('')
 let disposed = false
 let pairingTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -43,16 +45,33 @@ const canClearHistory = computed(() => {
     || queue.batches.some(batch => batch.active_jobs === 0))
 })
 const canSave = computed(() => {
-  const bytes = Number(budget.value) * 1e9
+  const bytes = Math.round(Number(budget.value) * 1e9)
   const jobs = Number(concurrency.value)
   return Number.isSafeInteger(bytes) && bytes > 0 && Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
 })
+const dirty = computed(() => {
+  const policy = overview.value?.policy
+  return !!policy && (enabled.value !== policy.auto_fill_enabled
+    || Math.round(Number(budget.value) * 1e9) !== policy.disk_budget_bytes
+    || Number(concurrency.value) !== policy.max_concurrent_jobs)
+})
+const inventory = computed(() => overview.value?.queue.inventory ?? [])
+const stored = computed(() => inventory.value.reduce((sum, item) => sum + item.ready_bytes, 0))
+const verified = computed(() => inventory.value.reduce((sum, item) => sum + item.ready, 0))
+const online = computed(() => overview.value?.nodes.items.filter(node => node.enabled && node.online).length ?? 0)
+const activeJobs = computed(() => {
+  const queue = overview.value?.queue.counts
+  return queue ? queue.queued + queue.running + queue.retry : 0
+})
+const visibleJobs = computed(() => (overview.value?.queue.items ?? []).filter(job =>
+  showHistory.value || !['completed', 'cancelled'].includes(job.status)))
 const nodeIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const canPair = computed(() => nodeIdPattern.test(nodeId.value.trim()) && !!endpoint.value.trim())
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }))
 const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }))
 
 function applyPolicy(policy: StoragePolicy) {
+  enabled.value = policy.auto_fill_enabled
   budget.value = String(policy.disk_budget_bytes / 1e9)
   concurrency.value = String(policy.max_concurrent_jobs)
 }
@@ -67,7 +86,8 @@ async function load() {
     return
   }
   overview.value = next
-  clearRemoval()
+  revokeId.value = ''
+  forgetId.value = ''
   applyPolicy(next.policy)
 }
 
@@ -79,7 +99,9 @@ function fail(reason: unknown) {
     overview.value = undefined
     clearPairing()
   } else {
-    error.value = reason === 'SYNC_CONFLICT' ? 'storageConflict' : 'storageActionFailed'
+    const message = reason === 'SYNC_CONFLICT' ? 'storageConflict' : 'storageActionFailed'
+    if (overview.value) notify.error(t(message))
+    else error.value = message
   }
 }
 
@@ -97,24 +119,37 @@ async function action(operation: () => Promise<unknown>, reload = true) {
   }
 }
 
+function forgetNode(id: string) {
+  return action(async () => {
+    await forgetStorageNode(id)
+    forgetId.value = ''
+    if (!disposed) notify.success(t('storageNodeForgotten'))
+  })
+}
+
+function removeJob(id: string) {
+  return action(async () => {
+    await cancelStorageJob(id)
+    if (!disposed) notify.success(t('storageJobRemoved'))
+  })
+}
+
 function refresh() {
   return action(load, false)
 }
 
-function setPolicy(enabled: boolean) {
-  if (!overview.value) return
-  const policy = { ...overview.value.policy, auto_fill_enabled: enabled }
-  return action(() => updateStoragePolicy(policy))
-}
-
 function saveLimits() {
-  if (!overview.value || !canSave.value) return
+  if (!overview.value || !canSave.value || !dirty.value) return
   const policy = {
     ...overview.value.policy,
-    disk_budget_bytes: Number(budget.value) * 1e9,
+    auto_fill_enabled: enabled.value,
+    disk_budget_bytes: Math.round(Number(budget.value) * 1e9),
     max_concurrent_jobs: Number(concurrency.value),
   }
-  return action(() => updateStoragePolicy(policy))
+  return action(async () => {
+    await updateStoragePolicy(policy)
+    if (!disposed) notify.success(t('storagePolicySaved'))
+  })
 }
 
 function clearPairing() {
@@ -133,27 +168,12 @@ function pair() {
   }, false)
 }
 
-function clearRemoval() {
-  selectedRemoval.value = undefined
-  removalConfirmation.value = ''
-}
-
-function chooseRemoval(item: StorageDeleteCandidate) {
-  selectedRemoval.value = item
-  removalConfirmation.value = ''
-}
-
-function confirmRemoval() {
-  const item = selectedRemoval.value
-  if (!item || removalConfirmation.value !== item.object_key) return
-  return action(async () => {
-    await deleteStorageObject(item)
-    clearRemoval()
-  })
-}
-
 function size(bytes: number | null) {
-  return bytes === null ? '—' : numberFormat.value.format(bytes / 1e9)
+  if (bytes === null) return t('storageUnknownSize')
+  if (bytes >= 1e9) return t('storageGb', { size: numberFormat.value.format(bytes / 1e9) })
+  if (bytes >= 1e6) return t('storageMb', { size: numberFormat.value.format(bytes / 1e6) })
+  if (bytes >= 1e3) return t('storageKb', { size: numberFormat.value.format(bytes / 1e3) })
+  return t('storageBytes', { size: numberFormat.value.format(bytes) })
 }
 
 function jobStatus(status: string) {
@@ -189,184 +209,170 @@ onUnmounted(() => {
     {{ t('storageAccessDenied') }}
   </p>
   <section v-else :class="$style.storage" :aria-label="t('storageHeading')" :aria-busy="busy">
-    <UiButton :disabled="busy" @click="refresh">
-      {{ t('storageRefresh') }}
-    </UiButton>
-    <p v-if="error" role="alert" :class="$style.error">
-      {{ t(error) }}
-    </p>
-    <p v-if="busy" role="status" :class="$style.muted">
-      {{ t('storageLoading') }}
-    </p>
+    <div :class="$style.row">
+      <div :class="$style.copy">
+        <h2>{{ t('storageHeading') }}</h2>
+        <p :class="$style.muted">{{ t('storageDescription') }}</p>
+      </div>
+      <UiButton :disabled="busy || dirty" @click="refresh">{{ t('storageRefresh') }}</UiButton>
+    </div>
+    <p v-if="error" role="alert" :class="$style.error">{{ t(error) }}</p>
+    <p v-if="busy && !overview" role="status" :class="$style.muted">{{ t('storageLoading') }}</p>
     <template v-if="overview">
-      <section :class="$style.group">
-        <strong>{{ t('storageAutoFill') }}: {{ t(overview.policy.auto_fill_enabled ? 'storageEnabled' : 'storageDisabled') }}</strong>
-        <UiButton :disabled="busy" @click="setPolicy(!overview.policy.auto_fill_enabled)">
-          {{ t(overview.policy.auto_fill_enabled ? 'storageDisable' : 'storageEnable') }}
-        </UiButton>
+      <UiPanel :class="$style.group">
+        <h3>{{ t('storageOverview') }}</h3>
+        <div :class="$style.stats">
+          <div :class="$style.stat">
+            <strong>{{ size(stored) }}</strong>
+            <span>{{ t('storageRegisteredUsage') }}</span>
+          </div>
+          <div :class="$style.stat">
+            <strong>{{ verified }}</strong>
+            <span>{{ t('storageStored') }}</span>
+          </div>
+          <div :class="$style.stat">
+            <strong>{{ online }} / {{ overview.nodes.items.filter(node => node.enabled).length }}</strong>
+            <span>{{ t('storageAvailableNodes') }}</span>
+          </div>
+          <div :class="$style.stat">
+            <strong>{{ activeJobs }}</strong>
+            <span>{{ t('storageActiveJobs') }}</span>
+          </div>
+        </div>
+        <p v-if="!online" :class="$style.muted">{{ t('storageNoConnected') }}</p>
+        <p v-if="overview.queue.counts.failed" :class="$style.error">{{ t('storageFailedHint') }}</p>
+      </UiPanel>
+
+      <UiPanel :class="$style.group">
+        <h3>{{ t('storagePolicyHeading') }}</h3>
         <form :class="$style.group" @submit.prevent="saveLimits">
-          <UiField id="storage-budget" v-model="budget" :label="t('storageBudget')" :disabled="busy" />
-          <UiField id="storage-concurrency" v-model="concurrency" :label="t('storageConcurrency')" :disabled="busy" />
-          <UiButton type="submit" :disabled="busy || !canSave">
-            {{ t('storageSave') }}
-          </UiButton>
+          <div :class="$style.row">
+            <div :class="$style.copy">
+              <strong>{{ t('storageAutoFill') }}</strong>
+              <p :class="$style.muted">{{ t('storageAutoFillHint') }}</p>
+            </div>
+            <UiSwitch id="storage-auto-fill" v-model="enabled" :label="t('storageAutoFill')" :disabled="busy" />
+          </div>
+          <div :class="$style.fields">
+            <div :class="$style.copy">
+              <UiField id="storage-budget" v-model="budget" :label="t('storageBudget')" :disabled="busy" />
+              <p :class="$style.muted">{{ t('storageBudgetHint') }}</p>
+            </div>
+            <div :class="$style.copy">
+              <UiField id="storage-concurrency" v-model="concurrency" :label="t('storageConcurrency')" :disabled="busy" />
+              <p :class="$style.muted">{{ t('storageConcurrencyHint') }}</p>
+            </div>
+          </div>
+          <div v-if="dirty" :class="$style.actions">
+            <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">{{ t('storageCancelChanges') }}</UiButton>
+            <UiButton id="storage-save-policy" variant="primary" type="submit" :disabled="busy || !canSave">{{ t('storageSave') }}</UiButton>
+          </div>
         </form>
-      </section>
-      <section :class="$style.group">
-        <h4>{{ t('storageNodes') }}</h4>
-        <p v-if="!overview.nodes.items.length" :class="$style.muted">
-          {{ t('storageNoNodes') }}
-        </p>
-        <ul :class="$style.items">
+      </UiPanel>
+
+      <UiPanel :class="$style.group">
+        <h3>{{ t('storageNodes') }}</h3>
+        <p :class="$style.muted">{{ t('storageNodesHint') }}</p>
+        <p v-if="!overview.nodes.items.length" :class="$style.muted">{{ t('storageNoNodes') }}</p>
+        <ul v-else :class="$style.items">
           <li v-for="node in overview.nodes.items" :key="node.id">
-            <strong>{{ node.endpoint }}</strong>
-            <span>{{ node.id }}</span>
-            <span>{{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}</span>
-            <span>{{ t('storageDisk', { free: size(node.disk_free_bytes), total: size(node.disk_total_bytes) }) }}</span>
-            <UiButton v-if="node.enabled" variant="ghost" :disabled="busy" @click="action(() => revokeStorageNode(node.id))">
-              {{ t('storageRevoke') }}
-            </UiButton>
+            <div :class="$style.row">
+              <strong :class="$style.copy">{{ node.endpoint }}</strong>
+              <span :class="[$style.status, node.enabled && node.online && $style.online]">
+                {{ t(node.enabled ? (node.online ? 'storageOnline' : 'storageOffline') : 'storageRevoked') }}
+              </span>
+            </div>
+            <template v-if="node.disk_free_bytes !== null && node.disk_total_bytes !== null">
+              <p :class="$style.muted">{{ t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) }) }}</p>
+              <progress v-if="node.disk_total_bytes > 0" :class="$style.progress" :value="node.disk_total_bytes - node.disk_free_bytes" :max="node.disk_total_bytes" :aria-label="t('storageDisk', { free: numberFormat.format(node.disk_free_bytes / 1e9), total: numberFormat.format(node.disk_total_bytes / 1e9) })" />
+            </template>
+            <div v-for="item in inventory.filter(item => item.node_id === node.id)" :key="item.node_id" :class="$style.copy">
+              <p>{{ t('storageReadyFiles', { count: item.ready }) }} · {{ size(item.ready_bytes) }}</p>
+              <p v-if="item.pending || item.missing || item.corrupt" :class="$style.muted">
+                {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
+              </p>
+              <p v-else :class="$style.muted">{{ t('storageHealthy') }}</p>
+            </div>
+            <div v-if="!node.enabled" :class="$style.actions">
+              <UiButton v-if="forgetId !== node.id" variant="ghost" :disabled="busy || dirty" @click="forgetId = node.id">{{ t('storageForgetNode') }}</UiButton>
+              <template v-else>
+                <p :class="$style.muted">{{ t('storageForgetConfirm') }}</p>
+                <UiButton variant="ghost" :disabled="busy" @click="forgetId = ''">{{ t('storageCancelChanges') }}</UiButton>
+                <UiButton :disabled="busy || dirty" @click="forgetNode(node.id)">{{ t('storageForgetNode') }}</UiButton>
+              </template>
+            </div>
+            <details :class="$style.details">
+              <summary>{{ t('storageTechnical') }}</summary>
+              <code>{{ node.id }}</code>
+              <div v-if="node.enabled" :class="$style.actions">
+                <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">{{ t('storageRevoke') }}</UiButton>
+                <template v-else>
+                  <p :class="$style.error">{{ t('storageRevokeConfirm') }}</p>
+                  <UiButton variant="ghost" :disabled="busy" @click="revokeId = ''">{{ t('storageRevokeCancel') }}</UiButton>
+                  <UiButton :disabled="busy || dirty" @click="action(() => revokeStorageNode(node.id))">{{ t('storageRevoke') }}</UiButton>
+                </template>
+              </div>
+            </details>
           </li>
         </ul>
-        <form :class="$style.group" @submit.prevent="pair">
-          <UiField id="storage-node-id" v-model="nodeId" :label="t('storageNodeId')" :disabled="busy" :max-length="36" />
-          <UiField id="storage-endpoint" v-model="endpoint" :label="t('storageEndpoint')" type="url" :disabled="busy" :max-length="2048" />
-          <UiButton type="submit" :disabled="busy || !canPair">
-            {{ t('storageCreatePairing') }}
-          </UiButton>
-        </form>
-        <div v-if="pairing" :class="$style.group" role="status">
-          <span>{{ t('storagePairingExpires', { time: dateFormat.format(pairing.expires_at_ms) }) }}</span>
-          <code>{{ pairing.token }}</code>
-          <UiButton variant="ghost" @click="clearPairing">
-            {{ t('storageHideToken') }}
-          </UiButton>
+        <details :class="$style.details">
+          <summary>{{ t('storagePairHeading') }}</summary>
+          <p :class="$style.muted">{{ t('storagePairHelp') }}</p>
+          <form :class="$style.group" @submit.prevent="pair">
+            <UiField id="storage-node-id" v-model="nodeId" :label="t('storageNodeId')" :disabled="busy" :max-length="36" />
+            <UiField id="storage-endpoint" v-model="endpoint" :label="t('storageEndpoint')" type="url" :disabled="busy" :max-length="2048" />
+            <UiButton type="submit" :disabled="busy || !canPair">{{ t('storageCreatePairing') }}</UiButton>
+          </form>
+          <div v-if="pairing" :class="$style.group" role="status">
+            <span>{{ t('storagePairingExpires', { time: dateFormat.format(pairing.expires_at_ms) }) }}</span>
+            <code>{{ pairing.token }}</code>
+            <UiButton variant="ghost" @click="clearPairing">{{ t('storageHideToken') }}</UiButton>
+          </div>
+        </details>
+      </UiPanel>
+
+      <UiPanel :class="$style.group">
+        <h3>{{ t('storageActivity') }}</h3>
+        <p :class="$style.muted">{{ t('storageQueueHelp') }}</p>
+        <p :class="$style.muted">{{ t('storageRemoveJobHint') }}</p>
+        <div :class="$style.stats">
+          <div v-for="item in counts" :key="item.label" :class="$style.stat">
+            <strong>{{ item.count }}</strong>
+            <span>{{ t(item.label) }}</span>
+          </div>
         </div>
-      </section>
-      <section :class="$style.group">
-        <h4>{{ t('storageInventory') }}</h4>
-        <p v-if="!overview.queue.inventory?.length" :class="$style.muted">
-          {{ t('storageNoNodes') }}
-        </p>
-        <ul :class="$style.items">
-          <li v-for="item in overview.queue.inventory" :key="item.node_id">
-            <strong>{{ item.node_id }}</strong>
-            <span>{{ t('storageInventoryReady', { count: item.ready, size: size(item.ready_bytes) }) }}</span>
-            <span>{{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}</span>
-          </li>
-        </ul>
-      </section>
-      <section v-if="overview.queue.deletion_candidates?.length" :class="$style.group">
-        <h4>{{ t('storageDeleteHeading') }}</h4>
-        <p :class="$style.muted">{{ t('storageDeleteHelp') }}</p>
-        <ul :class="$style.items">
-          <li v-for="item in overview.queue.deletion_candidates" :key="item.node_id + item.object_key">
-            <code>{{ item.object_key }}</code>
-            <span>{{ item.node_id }}</span>
-            <span>{{ t('storageDeleteDetails', { count: item.references, size: numberFormat.format(item.size_bytes / 1e6) }) }}</span>
-            <UiButton variant="ghost" :disabled="busy" @click="chooseRemoval(item)">
-              {{ t('storageDeleteChoose') }}
-            </UiButton>
-          </li>
-        </ul>
-        <form v-if="selectedRemoval" :class="$style.group" @submit.prevent="confirmRemoval">
-          <code>{{ selectedRemoval.object_key }}</code>
-          <p>{{ t('storageDeleteWarning', { count: selectedRemoval.references }) }}</p>
-          <UiField id="storage-delete-confirm" v-model="removalConfirmation" :label="t('storageDeleteConfirm')" :max-length="64" :disabled="busy" />
-          <UiButton type="submit" :disabled="busy || removalConfirmation !== selectedRemoval.object_key">
-            {{ t('storageDeleteSubmit') }}
-          </UiButton>
-          <UiButton variant="ghost" :disabled="busy" @click="clearRemoval">
-            {{ t('storageDeleteCancel') }}
-          </UiButton>
-        </form>
-      </section>
-      <section :class="$style.group">
-        <h4>{{ t('storageQueue') }}</h4>
-        <div :class="$style.counts">
-          <span v-for="item in counts" :key="item.label">{{ t(item.label) }}: {{ item.count }}</span>
-        </div>
-        <p :class="$style.muted">
-          {{ t('storageQueueHelp') }}
-        </p>
-        <div :class="$style['history-header']">
-          <p :class="$style.muted">
-            {{ t('storageRecentJobs') }}
-          </p>
-          <UiButton variant="ghost" :disabled="busy || !canClearHistory" @click="action(clearStorageHistory)">
-            {{ t('storageClearHistory') }}
-          </UiButton>
-        </div>
-        <ul :class="$style.items">
-          <li v-for="job in overview.queue.items" :key="job.id">
-            <strong>{{ jobKind(job.kind) }} · {{ jobStatus(job.status) }}</strong>
-            <span>{{ job.recording_id || job.release_id }}</span>
-            <span>{{ t('storageAttempts', { count: job.attempt }) }}</span>
-            <code v-if="job.error_code">{{ job.error_code }}</code>
-            <UiButton v-if="job.status === 'failed'" variant="ghost" :disabled="busy" @click="action(() => retryStorageJob(job.id))">
-              {{ t('storageRetryJob') }}
-            </UiButton>
-          </li>
-        </ul>
-      </section>
+        <details open :class="$style.details">
+          <summary>{{ t('storageHistory') }}</summary>
+          <p :class="$style.muted">{{ t('storageRecentJobs') }}</p>
+          <div :class="$style.row">
+            <UiButton variant="ghost" @click="showHistory = !showHistory">{{ t(showHistory ? 'storageFilterActive' : 'storageFilterAll') }}</UiButton>
+            <UiButton variant="ghost" :disabled="busy || dirty || !canClearHistory" @click="action(clearStorageHistory)">{{ t('storageClearHistory') }}</UiButton>
+          </div>
+          <p :class="$style.muted">{{ t('storageClearHistoryHint') }}</p>
+          <p v-if="!visibleJobs.length" :class="$style.muted">{{ t('storageNoJobs') }}</p>
+          <ul v-else :class="$style.items">
+            <li v-for="job in visibleJobs" :key="job.id">
+              <div :class="$style.row">
+                <strong :class="$style.copy">{{ job.title || t('storageUnknownTarget') }}</strong>
+                <span :class="$style.status">{{ jobStatus(job.status) }}</span>
+              </div>
+              <p :class="$style.muted">{{ jobKind(job.kind) }} · {{ t('storageAttempts', { count: job.attempt }) }}</p>
+              <div :class="$style.actions">
+                <UiButton v-if="job.status === 'failed' || (job.status === 'cancelled' && job.error_code === 'OWNER_CANCELLED')" variant="ghost" :disabled="busy || dirty" @click="action(() => retryStorageJob(job.id))">{{ t('storageRetryJob') }}</UiButton>
+                <UiButton v-if="['queued', 'running', 'retry', 'failed'].includes(job.status)" variant="ghost" :disabled="busy || dirty" @click="removeJob(job.id)">{{ t('storageRemoveJob') }}</UiButton>
+              </div>
+              <details :class="$style.details">
+                <summary>{{ t('storageTechnical') }}</summary>
+                <code>{{ job.recording_id || job.release_id }}</code>
+                <code v-if="job.error_code">{{ job.error_code }}</code>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </UiPanel>
+
     </template>
   </section>
 </template>
 
-<style module lang="scss">
-.storage,
-.group {
-  display: grid;
-  gap: var(--space-sm);
-  min-inline-size: 0;
-}
-
-.storage h3,
-.storage h4,
-.storage p {
-  margin: 0;
-}
-
-.group {
-  padding-block: var(--space-sm);
-}
-
-.items {
-  display: grid;
-  gap: var(--space-xs);
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.items li {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  border-radius: var(--radius-control);
-  overflow-wrap: anywhere;
-  background: var(--color-elevated);
-}
-
-.history-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.muted {
-  color: var(--color-text-secondary);
-}
-
-.error {
-  color: var(--color-error);
-}
-</style>
+<style module lang="scss" src="./StorageAdminPanel.module.scss"></style>

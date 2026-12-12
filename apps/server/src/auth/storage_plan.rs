@@ -20,6 +20,8 @@ pub(super) async fn enqueue_missing(
                 ) THEN 10 ELSE 0 END
          FROM storage_recording_intents i JOIN recordings r ON r.id = i.recording_id
          WHERE r.merged_to IS NULL
+           AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = i.recording_id
+             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
            AND (?3 OR coalesce((
              SELECT j.status FROM storage_jobs j WHERE j.recording_id = i.recording_id
              AND j.kind IN ('resolve', 'audio') ORDER BY j.created_at DESC, j.id DESC LIMIT 1
@@ -54,7 +56,9 @@ pub(super) async fn enqueue_missing(
         "INSERT INTO storage_jobs (id, release_id, kind, created_at, batch_id)
          SELECT lower(hex(randomblob(16))), i.release_id, 'artwork', ?1, ?2
          FROM storage_release_intents i
-         WHERE (?3 OR coalesce((
+         WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.release_id = i.release_id
+             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
+         AND (?3 OR coalesce((
              SELECT j.status FROM storage_jobs j WHERE j.release_id = i.release_id
              AND j.kind = 'artwork' ORDER BY j.created_at DESC, j.id DESC LIMIT 1
          ), '') NOT IN ('failed', 'cancelled'))

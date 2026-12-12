@@ -137,6 +137,10 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
             "/v1/admin/storage/nodes/{node_id}",
             delete(storage_nodes::revoke),
         )
+        .route(
+            "/v1/admin/storage/nodes/{node_id}/forget",
+            delete(storage_nodes::forget),
+        )
         .route("/v1/storage/pair", post(storage_nodes::pair))
         .route("/v1/storage/heartbeat", post(storage_nodes::heartbeat))
         .route(

@@ -68,6 +68,8 @@ async fn enqueue_repair(
          FROM storage_audio_objects x JOIN audio_assets a ON a.id = x.asset_id
          JOIN recordings r ON r.id = a.recording_id
          WHERE x.node_id = ?1 AND x.object_key = ?2 AND r.merged_to IS NULL
+         AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id = a.recording_id
+             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
          AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.recording_id = a.recording_id
              AND j.kind IN ('resolve', 'audio') AND j.status IN ('queued', 'running', 'retry')
@@ -91,6 +93,8 @@ async fn enqueue_repair(
          SELECT lower(hex(randomblob(16))), a.release_id, 'artwork', ?3
          FROM storage_artwork_objects x JOIN artwork_assets a ON a.id = x.asset_id
          WHERE x.node_id = ?1 AND x.object_key = ?2 AND a.release_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.release_id = a.release_id
+             AND j.status = 'cancelled' AND j.error_code = 'OWNER_CANCELLED')
          AND NOT EXISTS (
              SELECT 1 FROM storage_jobs j WHERE j.release_id = a.release_id
              AND j.kind = 'artwork' AND j.status IN ('queued', 'running', 'retry')
