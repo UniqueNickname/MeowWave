@@ -2552,6 +2552,28 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/admin/storage/nodes/{node_id}/forget":
+    "delete":
+      "operationId": "forgetStorageNode"
+      "summary": "Удалить отключённый узел Storage из списка"
+      "description": "Требуется главный администратор."
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"node_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "responses":
+        "204":
+          "description": "Успешно, без тела"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/pair":
     "post":
       "operationId": "pairStorageNode"

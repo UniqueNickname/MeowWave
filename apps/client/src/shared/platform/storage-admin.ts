@@ -46,6 +46,10 @@ export function revokeStorageNode(nodeId: string): Promise<void> {
   return invoke('storage_admin_revoke', { nodeId })
 }
 
+export function forgetStorageNode(nodeId: string): Promise<void> {
+  return invoke('storage_admin_forget', { nodeId })
+}
+
 export type StorageDeleteCandidate = components['schemas']['StorageDeleteCandidate']
 
 export function deleteStorageObject(item: StorageDeleteCandidate): Promise<components['schemas']['StorageQueueChanged']> {
