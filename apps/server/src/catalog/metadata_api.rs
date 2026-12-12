@@ -137,8 +137,8 @@ pub(super) async fn discover(
     query: Result<Query<DiscoveryQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let recording_details = query.id.is_some()
-        && matches!(query.scope, Scope::Recording | Scope::RecordingAliases);
+    let recording_details =
+        query.id.is_some() && matches!(query.scope, Scope::Recording | Scope::RecordingAliases);
     charge_metadata(&catalog, source, &headers, recording_details).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let result = if matches!(query.scope, Scope::RecordingAliases) {

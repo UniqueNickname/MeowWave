@@ -58,7 +58,10 @@ fn localized_release_requires_the_exact_collection_position_and_duration() {
     });
     let data = serde_json::json!({"results":[album,track]});
     let mut evidence = evidence();
-    assert_eq!(itunes_alias(&data, &evidence).unwrap().title, "通常 -jingle-");
+    assert_eq!(
+        itunes_alias(&data, &evidence).unwrap().title,
+        "通常 -jingle-"
+    );
     evidence.position = Some(9);
     assert!(itunes_alias(&data, &evidence).is_none());
     evidence.position = Some(5);

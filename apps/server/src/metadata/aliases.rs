@@ -126,9 +126,8 @@ async fn from_musicbrainz(
     if let Some(releases) = releases {
         // Prefer Japanese releases; only a matching recording MBID may supply a title.
         let mut releases: Vec<_> = releases.iter().collect();
-        releases.sort_by_key(|release| {
-            release.get("country").and_then(Value::as_str) != Some("JP")
-        });
+        releases
+            .sort_by_key(|release| release.get("country").and_then(Value::as_str) != Some("JP"));
         for release in releases.into_iter().take(2) {
             let Some(id) = text(release, "id", 36).and_then(|id| uuid::Uuid::parse_str(&id).ok())
             else {
@@ -319,15 +318,17 @@ pub(crate) async fn resolve(
             serde_json::to_string(&evidence.track).map_err(|_| MetadataError::InvalidResponse)?;
         if payload.len() <= 65_536 {
             let mut tx = database.begin().await?;
-            sqlx::query("INSERT INTO discovery_search_aliases VALUES (?,?,?,?)
+            sqlx::query(
+                "INSERT INTO discovery_search_aliases VALUES (?,?,?,?)
                          ON CONFLICT(discovery_id) DO UPDATE SET payload=excluded.payload,
-                         observed_at=excluded.observed_at,expires_at=excluded.expires_at")
-                .bind(id)
-                .bind(payload)
-                .bind(now)
-                .bind(now.saturating_add(ttl))
-                .execute(&mut *tx)
-                .await?;
+                         observed_at=excluded.observed_at,expires_at=excluded.expires_at",
+            )
+            .bind(id)
+            .bind(payload)
+            .bind(now)
+            .bind(now.saturating_add(ttl))
+            .execute(&mut *tx)
+            .await?;
             sqlx::query("DELETE FROM discovery_search_aliases WHERE expires_at<? OR observed_at>?")
                 .bind(now)
                 .bind(now)

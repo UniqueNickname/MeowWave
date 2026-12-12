@@ -107,10 +107,7 @@ impl DiscoveryQuery {
                 None,
                 Some(id),
                 Scope::Artist | Scope::Release | Scope::Recording | Scope::RecordingAliases,
-            ) if self.offset == 0 && mapping::valid_id(id) =>
-            {
-                Ok(())
-            }
+            ) if self.offset == 0 && mapping::valid_id(id) => Ok(()),
             _ => Err(MetadataError::Invalid),
         }
     }
