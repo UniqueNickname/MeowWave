@@ -32,7 +32,7 @@ impl Deezer {
                         .get("upc")
                         .and_then(Value::as_str)
                         .filter(|value| {
-                            matches!(value.len(), 12 | 13 | 14)
+                            matches!(value.len(), 12..=14)
                                 && value.bytes().all(|byte| byte.is_ascii_digit())
                         })
                         .map(str::to_owned);

@@ -73,7 +73,11 @@ export async function resolveDiscoveryTrack(
   })
   if (!isCurrent()) return false
   const exact = result?.tracks?.find(item => item.id === track.id)
-  if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) return false
+  if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) {
+    console.warn('[music] no verified alternate metadata', track.id)
+    return false
+  }
+  console.info('[music] verified alternate metadata', track.id, exact.search_aliases)
   const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
   const alternateHint = await readDiscoverySource(evidence).catch(() => null)
   if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
@@ -100,5 +104,6 @@ export async function resolveDiscoveryTrack(
       }
     }
   }
+  console.warn('[music] all alternate searches exhausted', track.id)
   return false
 }

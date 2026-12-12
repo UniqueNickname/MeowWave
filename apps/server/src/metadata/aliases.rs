@@ -8,6 +8,8 @@ use super::{
     MetadataError, MusicBrainz,
 };
 
+mod itunes;
+
 const DAY: i64 = 86_400_000;
 const LIMIT: usize = 6;
 
@@ -212,7 +214,7 @@ fn itunes_alias(data: &Value, evidence: &AliasEvidence) -> Option<SearchAlias> {
     }
     Some(SearchAlias {
         title: text(row, "trackName", 300)?,
-        artist: text(row, "artistName", 128)?,
+        artist: text(row, "artistName", 300)?,
         album: text(row, "collectionName", 300),
     })
 }
@@ -294,15 +296,7 @@ pub(crate) async fn resolve(
             break;
         }
         match from_itunes(deezer, &evidence, country).await {
-            Ok(Some(alias)) => {
-                add_alias(
-                    &mut aliases,
-                    &evidence.track,
-                    alias.title,
-                    alias.artist,
-                    alias.album,
-                );
-            }
+            Ok(Some(alias)) => itunes::row_aliases(&alias, &evidence, &mut aliases),
             Ok(None) => {}
             Err(error) => {
                 eprintln!("iTunes alias lookup: {error}");
@@ -310,6 +304,43 @@ pub(crate) async fn resolve(
             }
         }
     }
+    if aliases.len() < LIMIT {
+        match itunes::search_localized(deezer, &evidence).await {
+            Ok(values) => {
+                for alias in values {
+                    add_alias(
+                        &mut aliases,
+                        &evidence.track,
+                        alias.title,
+                        alias.artist,
+                        alias.album,
+                    );
+                }
+            }
+            Err(error) => {
+                eprintln!("iTunes title lookup: {error}");
+                complete = false;
+            }
+        }
+    }
+    if let Some(artists) = &evidence.track.contributors {
+        for artist in artists {
+            add_alias(
+                &mut aliases,
+                &evidence.track,
+                evidence.track.title.clone(),
+                artist.name.clone(),
+                evidence.track.album.as_ref().map(|album| album.title.clone()),
+            );
+        }
+    }
+    eprintln!(
+        "Discovery alias lookup: track={id}, isrc={}, upc={}, position={:?}, aliases={}",
+        isrc.is_some(),
+        evidence.upc.is_some(),
+        evidence.position,
+        aliases.len()
+    );
     let empty = aliases.is_empty();
     evidence.track.search_aliases = Some(aliases);
     if complete || !empty {

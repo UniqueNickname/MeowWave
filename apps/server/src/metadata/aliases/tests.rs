@@ -1,7 +1,7 @@
 use super::*;
 use crate::metadata::deezer::DiscoveryArtist;
 
-fn evidence() -> AliasEvidence {
+pub(super) fn evidence() -> AliasEvidence {
     AliasEvidence {
         track: DiscoveryTrack {
             id: "123".into(),
