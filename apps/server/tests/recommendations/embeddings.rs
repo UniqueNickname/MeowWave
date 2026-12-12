@@ -125,9 +125,9 @@ async fn tag_fallback_without_vectors_identical_behavior() {
     let items = batch["items"].as_array().unwrap();
     for item in items {
         let scoring_source = item["scoring_source"].as_object().unwrap();
-        assert_eq!(scoring_source["kind"].as_str().unwrap(), "tags");
-        assert!(scoring_source["model_id"].is_null());
-        assert!(scoring_source["version"].is_null());
+        assert_eq!(scoring_source["kind"].as_str().unwrap(), "metadata");
+        assert!(scoring_source.get("model_id").is_none());
+        assert!(scoring_source.get("version").is_none());
     }
 }
 
@@ -255,5 +255,5 @@ async fn unverified_embeddings_do_not_influence_recommendations() {
         .any(|item| item["recording_id"] == REC_FRESH_ONE));
     assert!(items
         .iter()
-        .all(|item| item["scoring_source"]["kind"] == "tags"));
+        .all(|item| item["scoring_source"]["kind"] == "metadata"));
 }

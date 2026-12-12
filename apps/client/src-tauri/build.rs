@@ -18,6 +18,7 @@ fn main() {
             "storage_admin_revoke",
             "storage_admin_delete_object",
             "catalog_page",
+            "recommendations",
             "catalog_discovery",
             "metadata_search",
             "metadata_import_release",

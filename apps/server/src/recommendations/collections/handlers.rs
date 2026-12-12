@@ -35,6 +35,15 @@ pub(crate) type CollectionRow = (
     String,
 );
 
+#[derive(sqlx::FromRow)]
+struct CollectionTrackRow {
+    rank: i64,
+    recording_id: String,
+    release_id: Option<String>,
+    group_id: Option<String>,
+    scoring_source: Option<String>,
+}
+
 pub(crate) async fn list_collections(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<Recommendations>>,
@@ -176,15 +185,15 @@ pub(crate) async fn list_collection_items(
     } else {
         (String::new(), String::new())
     };
-    let mut rows: Vec<(i64, String, Option<String>, Option<String>)> = sqlx::query_as(
+    let mut rows: Vec<CollectionTrackRow> = sqlx::query_as(
         "WITH items AS (
-            SELECT CASE WHEN ?1 THEN i.home_position ELSE i.position END AS rank, i.recording_id,
+            SELECT CASE WHEN ?1 THEN i.home_position ELSE i.position END AS rank, i.recording_id, i.scoring_source,
                 coalesce(i.release_id,
                     (SELECT t.release_id FROM release_tracks t
                      WHERE t.recording_id = i.recording_id ORDER BY t.release_id LIMIT 1)) AS release_id
             FROM recommendation_run_items i WHERE i.run_id = ?2
          )
-         SELECT i.rank, i.recording_id, i.release_id, g.id
+         SELECT i.rank, i.recording_id, i.release_id, g.id AS group_id, i.scoring_source
          FROM items i LEFT JOIN releases r ON r.id = i.release_id
          LEFT JOIN release_groups g ON g.id = r.group_id
          WHERE i.rank > ?3 AND (NOT ?4 OR (g.date_precision = 'day' AND g.first_date BETWEEN ?5 AND ?6))
@@ -202,22 +211,30 @@ pub(crate) async fn list_collection_items(
     let has_more = rows.len() > usize::from(limit);
     rows.truncate(usize::from(limit));
     let next = if has_more {
-        let position = rows.last().ok_or(AuthFailure::Unavailable)?.0;
+        let position = rows.last().ok_or(AuthFailure::Unavailable)?.rank;
         let payload = json!(position);
         Some(URL_SAFE_NO_PAD.encode(seal(&state.cursor, &payload, context.as_bytes())?))
     } else {
         None
     };
-    transaction.commit().await?;
-    let items = rows
+    let mut items = rows
         .into_iter()
-        .map(|(position, recording_id, release_id, group_id)| {
-            let mut item = item_json(position, recording_id, release_id, &ScoringSource::Tags);
-            if let Some(group) = group_id {
+        .map(|row| {
+            let scoring = row
+                .scoring_source
+                .as_deref()
+                .map(serde_json::from_str::<ScoringSource>)
+                .transpose()
+                .map_err(|_| AuthFailure::Unavailable)?
+                .unwrap_or_default();
+            let mut item = item_json(row.rank, row.recording_id, row.release_id, &scoring);
+            if let Some(group) = row.group_id {
                 item["release_group_id"] = json!(group);
             }
-            item
+            Ok(item)
         })
-        .collect();
+        .collect::<Result<Vec<_>, AuthFailure>>()?;
+    super::super::responses::hydrate_items(&mut transaction, &mut items).await?;
+    transaction.commit().await?;
     Ok(page(StatusCode::OK, items, next, has_more))
 }

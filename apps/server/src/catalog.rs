@@ -34,6 +34,7 @@ mod metadata_api;
 mod proposals;
 mod recommendation_metadata;
 mod recommendation_releases;
+pub(crate) use recommendation_views::{recommendation_release_cards, recommendation_tracks};
 mod release_import;
 pub(crate) mod release_sync;
 mod releases;
@@ -64,6 +65,8 @@ macro_rules! track_select {
         )
     };
 }
+
+mod recommendation_views;
 
 pub(crate) const SELECT_TRACK: &str = track_select!("");
 pub(crate) const SELECT_PLACED_TRACK: &str = track_select!(

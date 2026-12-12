@@ -16,6 +16,16 @@ use serde_json::Value;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+#[derive(sqlx::FromRow)]
+struct StationRow {
+    id: String,
+    seed_kind: String,
+    seed_id: String,
+    updated_at: i64,
+    source: String,
+    title: Option<String>,
+}
+
 pub(crate) async fn list_radios(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<Recommendations>>,
@@ -34,8 +44,13 @@ pub(crate) async fn list_radios(
     let (before, before_id): (i64, String) =
         decode_cursor(&state.cursor, query.cursor.as_deref(), &context)?
             .unwrap_or((i64::MAX, String::new()));
-    let mut rows: Vec<(String, String, String, i64, String)> = sqlx::query_as(
-        "SELECT id, seed_kind, seed_id, updated_at, source FROM radio_stations
+    let mut rows: Vec<StationRow> = sqlx::query_as(
+        "SELECT s.id, s.seed_kind, s.seed_id, s.updated_at, s.source,
+                CASE s.seed_kind
+                  WHEN 'artist' THEN (SELECT name FROM artists WHERE id = s.seed_id)
+                  ELSE (SELECT title FROM recordings WHERE id = s.seed_id)
+                END AS title
+         FROM radio_stations s
          WHERE user_id = ? AND (updated_at, id) < (?, ?)
          ORDER BY updated_at DESC, id DESC LIMIT ?",
     )
@@ -49,7 +64,7 @@ pub(crate) async fn list_radios(
     rows.truncate(usize::from(limit));
     let next = if has_more {
         let last = rows.last().ok_or(AuthFailure::Unavailable)?;
-        let payload = json!([last.3, last.0]);
+        let payload = json!([last.updated_at, last.id]);
         Some(URL_SAFE_NO_PAD.encode(seal(&state.cursor, &payload, context.as_bytes())?))
     } else {
         None
@@ -57,17 +72,19 @@ pub(crate) async fn list_radios(
     transaction.commit().await?;
     let items = rows
         .into_iter()
-        .map(
-            |(id, seed_kind, seed_id, updated_at, source)| -> Result<Value, AuthFailure> {
-                Ok(json!({
-                    "id": id,
-                    "seed_kind": seed_kind,
-                    "seed_id": seed_id,
-                    "source": source,
-                    "updated_at": iso_time(updated_at)?,
-                }))
-            },
-        )
+        .map(|station| -> Result<Value, AuthFailure> {
+            let mut row = json!({
+                "id": station.id,
+                "seed_kind": station.seed_kind,
+                "seed_id": station.seed_id,
+                "source": station.source,
+                "updated_at": iso_time(station.updated_at)?,
+            });
+            if let Some(title) = station.title {
+                row["title"] = json!(title);
+            }
+            Ok(row)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(page(StatusCode::OK, items, next, has_more))
 }

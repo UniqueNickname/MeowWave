@@ -46,10 +46,16 @@ const EMBEDDING_BLOCK: usize = 250; // ≤250 для подсчёта cosine [RE
 // Источник скоринга: теги (фолбэк при отсутствии вектора) или эмбеддинг
 // (косинусная близость при допущенной модели и совместимом векторе).
 // Версии скорятся раздельно — результаты разных версий не смешиваются.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum ScoringSource {
+    #[default]
+    Metadata,
     Tags,
-    Embedding { model_id: String, version: String },
+    Embedding {
+        model_id: String,
+        version: String,
+    },
 }
 
 #[derive(Clone, Debug)]

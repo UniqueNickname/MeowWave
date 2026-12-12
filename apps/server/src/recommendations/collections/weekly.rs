@@ -6,7 +6,7 @@ use sqlx::SqliteConnection;
 use super::storage::{insert_run, RunItem};
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::config::WEEKLY_WINDOW_DAYS;
-use crate::recommendations::pipeline::{self, Pool, WEEKLY_TARGET};
+use crate::recommendations::pipeline::{self, Pool, ScoringSource, WEEKLY_TARGET};
 
 #[derive(sqlx::FromRow)]
 struct Release {
@@ -97,6 +97,7 @@ pub(crate) async fn publish_weekly(
             recording_id: &release.recording_id,
             release_id: Some(&release.release_id),
             home_position: selected.get(&index).copied(),
+            scoring_source: &ScoringSource::Metadata,
         })
         .collect::<Vec<_>>();
     let state = match items.len() {

@@ -258,15 +258,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/build.rs": {
-    "mtime": 1797079980.6137922,
-    "seen": 1797080469.669604,
-    "ast_hash": "f7f27e482c3907ed89ace811ac19c5c6",
+    "mtime": 1797083167.749836,
+    "seen": 1797083660.4181142,
+    "ast_hash": "aa02d6f914438ad792354a936b721f72",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/capabilities/main-runtime.json": {
-    "mtime": 1797079980.6137922,
-    "seen": 1797080469.6696062,
-    "ast_hash": "ab7c5ba3bf7e5ed2dde876c8207953a8",
+    "mtime": 1797083168.1456795,
+    "seen": 1797083660.4181194,
+    "ast_hash": "a0a47c6fdafbf133071463499a1ebc45",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio.rs": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth.rs": {
-    "mtime": 1797079980.6361432,
-    "seen": 1797080469.6696239,
-    "ast_hash": "492e74470ff2960f01bee932cc313ae6",
+    "mtime": 1797083167.495257,
+    "seen": 1797083660.4226072,
+    "ast_hash": "47e9cd58017e496a8906d5c08d59aa97",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/api.rs": {
@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/lib.rs": {
-    "mtime": 1797079980.6693003,
-    "seen": 1797080469.6697595,
-    "ast_hash": "83eccb7b2ee11cb7cf1ccf88fc3bb850",
+    "mtime": 1797083167.9410372,
+    "seen": 1797083660.4644473,
+    "ast_hash": "c6fc8fd8ec289a523a2ba0272acadb30",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/main.rs": {
@@ -1116,9 +1116,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/catalog.rs": {
-    "mtime": 1797081521.064592,
-    "seen": 1797081706.507896,
-    "ast_hash": "1b26d5d0cdab9fbb4aa7529301ec2764",
+    "mtime": 1797083075.586048,
+    "seen": 1797083660.5884995,
+    "ast_hash": "bc57b496d424e5f467377f60b463956f",
     "semantic_hash": ""
   },
   "apps/server/src/catalog/embeddings.rs": {
@@ -1212,9 +1212,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/handlers.rs": {
-    "mtime": 1797081560.768617,
-    "seen": 1797081706.522095,
-    "ast_hash": "ab16a38fcc1a2807ad770a2b9b1de98f",
+    "mtime": 1797083262.2397761,
+    "seen": 1797083660.6148493,
+    "ast_hash": "14ff30e315dad933ba1bcd6da3ee75e5",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/mod.rs": {
@@ -1224,9 +1224,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/storage.rs": {
-    "mtime": 1797081583.546354,
-    "seen": 1797081706.5224338,
-    "ast_hash": "3c4253a79debbf947dc378a64e66c1f4",
+    "mtime": 1797083039.0914094,
+    "seen": 1797083660.6156821,
+    "ast_hash": "5cb85f290a0bf889ec54ec9bb549ec3c",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/thematic.rs": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/collections/weekly.rs": {
-    "mtime": 1797081560.771631,
-    "seen": 1797081706.5224388,
-    "ast_hash": "e80ef9682d4fd231db1969ddbedf4dc9",
+    "mtime": 1797083039.2554252,
+    "seen": 1797083660.6161892,
+    "ast_hash": "3d06a5aba3957a63586d8a791e085b28",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/config.rs": {
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline.rs": {
-    "mtime": 1797082393.6401858,
-    "seen": 1797082524.803043,
-    "ast_hash": "8b2de079387dfd7b6409c3c772028ea9",
+    "mtime": 1797083041.0038376,
+    "seen": 1797083660.6187334,
+    "ast_hash": "a5ec85c18912a4d8c621ffdee720b958",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/carousel.rs": {
@@ -1284,9 +1284,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/handlers.rs": {
-    "mtime": 1797079980.8230488,
-    "seen": 1797080469.6702805,
-    "ast_hash": "efb6d8271778f660eb4cd891f8aa783b",
+    "mtime": 1797083077.0718522,
+    "seen": 1797083660.6246028,
+    "ast_hash": "05d7ee0e8b68cfb474463b70108f13e3",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/mod.rs": {
@@ -1314,9 +1314,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/responses.rs": {
-    "mtime": 1797079980.825482,
-    "seen": 1797080469.6702878,
-    "ast_hash": "dd334c8691da6787d85ee3a0fbdfeeb4",
+    "mtime": 1797083041.0094287,
+    "seen": 1797083660.6280267,
+    "ast_hash": "7e24b0e8b13b6193a08e96c2bc87fefb",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/selection.rs": {
@@ -1338,9 +1338,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/streams/next.rs": {
-    "mtime": 1797081923.4498854,
-    "seen": 1797082524.8062427,
-    "ast_hash": "c92b3f02c99aebcd6336863eafd134e1",
+    "mtime": 1797083041.0119586,
+    "seen": 1797083660.6298542,
+    "ast_hash": "72d4dd4bda0cbbf5525099e7e72c374f",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/streams/receipts.rs": {
@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/streams/start.rs": {
-    "mtime": 1797081923.4508903,
-    "seen": 1797082524.8066535,
-    "ast_hash": "62119d06047f569c2f9792d8c301841f",
+    "mtime": 1797083041.0149753,
+    "seen": 1797083660.6305132,
+    "ast_hash": "67cb12ddb9bd9ba2eeae16fc49a713ce",
     "semantic_hash": ""
   },
   "apps/server/src/restore.rs": {
@@ -1722,9 +1722,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/availability.rs": {
-    "mtime": 1797081150.5048628,
-    "seen": 1797081276.0493746,
-    "ast_hash": "34eb8ee3b04178a738c83ba25503736b",
+    "mtime": 1797083077.2509735,
+    "seen": 1797083660.6852493,
+    "ast_hash": "d8a3b140dd30ca777431003e633f5489",
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/collections.rs": {
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1797081560.0281878,
-    "seen": 1797081706.5699139,
-    "ast_hash": "598d26198f9b298b73047c1e8fe63461",
+    "mtime": 1797083075.954474,
+    "seen": 1797083660.6994274,
+    "ast_hash": "4976092a5e37ff2fef6c16011a6dba11",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1797081562.0346034,
-    "seen": 1797081706.5706306,
-    "ast_hash": "8f078a58da7838e2f2728525f12b3cca",
+    "mtime": 1797083078.29899,
+    "seen": 1797083660.7010403,
+    "ast_hash": "d675b10a0a80bbfacdb6e7d5ad72d992",
     "semantic_hash": ""
   },
   ".agents/skills/api-design/SKILL.md": {
@@ -2496,9 +2496,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/embeddings.rs": {
-    "mtime": 1797079980.8616352,
-    "seen": 1797080469.6704402,
-    "ast_hash": "6881f2ccc9df2fefbf93d41b8d2cc07c",
+    "mtime": 1797083192.5339518,
+    "seen": 1797083660.686161,
+    "ast_hash": "45e75f8a7790ab791cb754447970db88",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/audio/windows/engine.rs": {
@@ -2862,9 +2862,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/candidates.rs": {
-    "mtime": 1797082319.1847446,
-    "seen": 1797082524.8030453,
-    "ast_hash": "7ec0c8f3c962ece9da12d17ea3b755af",
+    "mtime": 1797083040.9942553,
+    "seen": 1797083660.618738,
+    "ast_hash": "f48fbd80946c8fb656cf372a781f6389",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/dates.rs": {
@@ -4221,6 +4221,24 @@
     "mtime": 1797082395.3492668,
     "seen": 1797082524.8066568,
     "ast_hash": "599779b8cc9efc278ea33f17b6e2fadb",
+    "semantic_hash": ""
+  },
+  "apps/client/src-tauri/src/auth/recommendations.rs": {
+    "mtime": 1797083192.3641727,
+    "seen": 1797083660.4556737,
+    "ast_hash": "c3cd15a010eb1cae92d8f7f79b365d11",
+    "semantic_hash": ""
+  },
+  "apps/client/src/shared/platform/recommendations.ts": {
+    "mtime": 1797083168.5201454,
+    "seen": 1797083660.5236251,
+    "ast_hash": "7d1148e677e94d434bf33f8208bcec07",
+    "semantic_hash": ""
+  },
+  "apps/server/src/catalog/recommendation_views.rs": {
+    "mtime": 1797083040.9240935,
+    "seen": 1797083660.5955522,
+    "ast_hash": "e7148fcd4d8904149f0103d067beed06",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

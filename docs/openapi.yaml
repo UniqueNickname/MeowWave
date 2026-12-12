@@ -4583,6 +4583,10 @@
         "release_group_id":
           "type": "string"
           "format": "uuid"
+        "recording":
+          "$ref": "#/components/schemas/Track"
+        "release":
+          "$ref": "#/components/schemas/Release"
         "provider_source_ids":
           "type": "array"
           "items":
@@ -4594,7 +4598,7 @@
           "properties":
             "kind":
               "type": "string"
-              "enum": ["tags","embedding"]
+              "enum": ["metadata","tags","embedding"]
             "model_id":
               "type": "string"
               "format": "uuid"
@@ -4606,6 +4610,8 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "title":
+          "type": "string"
         "id":
           "type": "string"
           "format": "uuid"

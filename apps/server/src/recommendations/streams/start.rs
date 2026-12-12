@@ -142,12 +142,14 @@ pub(crate) async fn start_stream(
             .await?;
     }
     let body = batch_json(
+        &mut transaction,
         &stream_id,
         1,
         batch_state(items.len(), wanted),
         expires_at,
         &items,
-    )?;
+    )
+    .await?;
     persist_batch(
         &mut transaction,
         &account,

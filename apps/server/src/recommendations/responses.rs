@@ -9,6 +9,7 @@ use axum::response::Response;
 use serde::Serialize;
 use serde_json::json;
 use serde_json::Value;
+use sqlx::SqliteConnection;
 
 pub(crate) fn page(
     status: StatusCode,
@@ -37,20 +38,7 @@ pub(crate) fn item_json(
         "position": position,
         "recording_id": recording_id,
         "provider_source_ids": [],
-        "scoring_source": {
-            "kind": match scoring_source {
-                ScoringSource::Tags => json!("tags"),
-                ScoringSource::Embedding { .. } => json!("embedding"),
-            },
-            "model_id": match scoring_source {
-                ScoringSource::Tags => serde_json::Value::Null,
-                ScoringSource::Embedding { model_id, .. } => json!(model_id),
-            },
-            "version": match scoring_source {
-                ScoringSource::Tags => serde_json::Value::Null,
-                ScoringSource::Embedding { version, .. } => json!(version),
-            },
-        },
+        "scoring_source": scoring_source,
     });
     if let Some(release_id) = release_id {
         item["release_id"] = json!(release_id);
@@ -58,7 +46,8 @@ pub(crate) fn item_json(
     item
 }
 
-pub(crate) fn batch_json(
+pub(crate) async fn batch_json(
+    database: &mut SqliteConnection,
     stream_id: &str,
     revision: i64,
     state: &str,
@@ -74,6 +63,7 @@ pub(crate) fn batch_json(
             &candidate.scoring_source,
         ));
     }
+    hydrate_items(database, &mut entries).await?;
     Ok(json!({
         "id": stream_id,
         "revision": revision,
@@ -81,6 +71,53 @@ pub(crate) fn batch_json(
         "expires_at": iso_time(expires_at)?,
         "items": entries,
     }))
+}
+
+pub(super) async fn hydrate_items(
+    db: &mut SqliteConnection,
+    items: &mut [Value],
+) -> Result<(), AuthFailure> {
+    let ids = items
+        .iter()
+        .filter_map(|item| item["recording_id"].as_str())
+        .collect::<Vec<_>>();
+    let tracks = crate::catalog::recommendation_tracks(db, &ids).await?;
+    let release_ids = items
+        .iter()
+        .filter_map(|item| item["release_id"].as_str())
+        .collect::<Vec<_>>();
+    let releases = crate::catalog::recommendation_release_cards(db, &release_ids).await?;
+    let mut ids = tracks
+        .values()
+        .map(|track| track.id.to_string())
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids.dedup();
+    let ids_json = serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable)?;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT s.recording_id, json_group_array(s.id ORDER BY s.id)
+         FROM json_each(?) j JOIN recording_sources s ON s.recording_id = j.value
+         GROUP BY s.recording_id",
+    )
+    .bind(ids_json)
+    .fetch_all(db)
+    .await?;
+    let sources: std::collections::HashMap<_, _> = rows.into_iter().collect();
+    for item in items {
+        if let Some(track) = item["recording_id"].as_str().and_then(|id| tracks.get(id)) {
+            let canonical = track.id.to_string();
+            item["recording_id"] = json!(canonical);
+            item["recording"] = json!(track);
+            if let Some(ids) = sources.get(&canonical) {
+                item["provider_source_ids"] =
+                    serde_json::from_str(ids).map_err(|_| AuthFailure::Unavailable)?;
+            }
+        }
+        if let Some(release) = item["release_id"].as_str().and_then(|id| releases.get(id)) {
+            item["release"] = release.clone();
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn batch_state(selected: usize, wanted: usize) -> &'static str {

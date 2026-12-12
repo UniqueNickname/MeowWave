@@ -285,7 +285,7 @@ async fn build(
                 tags: HashMap::new(),
                 embedding_cosine: None,
                 embedding_version: None,
-                scoring_source: ScoringSource::Tags,
+                scoring_source: ScoringSource::Metadata,
                 embedding_vector: None,
             });
         }
@@ -309,6 +309,15 @@ async fn build(
     embedding_scoring::apply(database, &mut candidates, &references).await?;
     tags::apply(database, &mut candidates).await?;
     let (tags, negative_tags) = tags::profile(&candidates, &recording_affinity, &negative);
+    let reference_tags = radio.as_ref().map_or(&tags, |station| &station.tags);
+    for candidate in &mut candidates {
+        if candidate.scoring_source == ScoringSource::Metadata
+            && !reference_tags.is_empty()
+            && !candidate.tags.is_empty()
+        {
+            candidate.scoring_source = ScoringSource::Tags;
+        }
+    }
 
     Ok(Pool {
         candidates,

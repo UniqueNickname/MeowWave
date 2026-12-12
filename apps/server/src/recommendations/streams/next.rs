@@ -134,12 +134,14 @@ pub(crate) async fn next_batch(
         serde_json::to_string(&ordered).map_err(|_| AuthFailure::Unavailable)?
     };
     let body = batch_json(
+        &mut transaction,
         &stream_id,
         revision,
         batch_state(items.len(), wanted),
         expires_at,
         &items,
-    )?;
+    )
+    .await?;
     sqlx::query(
         "UPDATE recommendation_streams
          SET revision = ?, issued = ?, last_activity_at = ?, expires_at = ? WHERE id = ?",

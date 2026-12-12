@@ -2654,16 +2654,19 @@ export interface components {
             release_id?: string;
             /** Format: uuid */
             release_group_id?: string;
+            recording?: components["schemas"]["Track"];
+            release?: components["schemas"]["Release"];
             provider_source_ids: string[];
             scoring_source: {
                 /** @enum {string} */
-                kind: "tags" | "embedding";
+                kind: "metadata" | "tags" | "embedding";
                 /** Format: uuid */
                 model_id?: string;
                 version?: string;
             };
         };
         Station: {
+            title?: string;
             /** Format: uuid */
             id: string;
             /** @enum {string} */
