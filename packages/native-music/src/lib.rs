@@ -10,7 +10,6 @@ mod ytdlp;
 pub enum MusicProvider {
     Youtube,
     Soundcloud,
-    Hitmoz,
     HitmosFm,
 }
 
@@ -22,7 +21,6 @@ pub enum MusicSearchProvider {
     YoutubeMusic,
     YoutubeMusicAlbum,
     Soundcloud,
-    Hitmoz,
     HitmosFm,
 }
 
@@ -61,8 +59,6 @@ impl MusicSearchProvider {
             return Err(MusicError::ProviderFailed);
         }
         match self {
-            // Retain the legacy source namespace for existing library records.
-            Self::Hitmoz => Err(MusicError::ProviderUnavailable),
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, current),
         }
@@ -72,7 +68,6 @@ impl MusicSearchProvider {
         match self {
             Self::Youtube | Self::YoutubeMusic | Self::YoutubeMusicAlbum => MusicProvider::Youtube,
             Self::Soundcloud => MusicProvider::Soundcloud,
-            Self::Hitmoz => MusicProvider::Hitmoz,
             Self::HitmosFm => MusicProvider::HitmosFm,
         }
     }
@@ -83,7 +78,6 @@ impl MusicProvider {
         match self {
             Self::Youtube => "youtube",
             Self::Soundcloud => "soundcloud",
-            Self::Hitmoz => "hitmoz",
             Self::HitmosFm => "hitmos_fm",
         }
     }
@@ -92,7 +86,6 @@ impl MusicProvider {
         match name {
             "youtube" => Some(Self::Youtube),
             "soundcloud" => Some(Self::Soundcloud),
-            "hitmoz" => Some(Self::Hitmoz),
             "hitmos_fm" => Some(Self::HitmosFm),
             _ => None,
         }
@@ -106,7 +99,7 @@ impl MusicProvider {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
             }
-            Self::Soundcloud | Self::Hitmoz | Self::HitmosFm => {
+            Self::Soundcloud | Self::HitmosFm => {
                 (1..=20).contains(&id.len())
                     && !id.starts_with('0')
                     && id.bytes().all(|byte| byte.is_ascii_digit())
@@ -116,7 +109,7 @@ impl MusicProvider {
 
     pub fn probe(self, external_id: &str) -> Result<(), MusicError> {
         match self {
-            Self::Hitmoz | Self::HitmosFm => hitmos::probe(self, external_id),
+            Self::HitmosFm => hitmos::probe(self, external_id),
             _ => ytdlp::probe(self, external_id),
         }
     }
@@ -131,7 +124,7 @@ impl MusicProvider {
             return Err(MusicError::ProviderFailed);
         }
         match self {
-            Self::Hitmoz | Self::HitmosFm => {
+            Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, None, progress)
             }
             _ => ytdlp::prepare(self, external_id, None, progress),
@@ -146,7 +139,7 @@ impl MusicProvider {
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
         match self {
-            Self::Hitmoz | Self::HitmosFm => {
+            Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }
             _ => ytdlp::prepare(self, external_id, Some(directory), progress),

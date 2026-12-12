@@ -280,7 +280,7 @@ mod tests {
         let path = root.path().join("first.sqlite");
         let mut db = open_database(&path).await.unwrap();
         let track = ExternalTrack {
-            provider: MusicProvider::Hitmoz,
+            provider: MusicProvider::HitmosFm,
             external_id: "123".into(),
             title: "Song".into(),
             channel: Some("Artist".into()),

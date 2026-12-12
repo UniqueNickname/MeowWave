@@ -325,7 +325,7 @@ mod tests {
             observations::insert(
                 &mut db,
                 device,
-                MusicProvider::Hitmoz,
+                MusicProvider::HitmosFm,
                 key,
                 "Song",
                 Some(180_000),
@@ -336,7 +336,7 @@ mod tests {
         save(
             &mut db,
             device,
-            MusicProvider::Hitmoz,
+            MusicProvider::HitmosFm,
             "123",
             DisplayMetadata {
                 title: "Song".into(),
@@ -378,12 +378,12 @@ mod tests {
         recover_known_id(&mut db, device, &metadata).await.unwrap();
         let keys = identity_keys(&mut db, device, &recording).await.unwrap();
         assert!(keys.contains(&"discovery:789".to_owned()));
-        assert!(keys.contains(&"external:hitmoz:123".to_owned()));
-        assert!(!keys.contains(&"external:hitmoz:456".to_owned()));
+        assert!(keys.contains(&"external:hitmos_fm:123".to_owned()));
+        assert!(!keys.contains(&"external:hitmos_fm:456".to_owned()));
         save(
             &mut db,
             device,
-            MusicProvider::Hitmoz,
+            MusicProvider::HitmosFm,
             "123",
             DisplayMetadata {
                 title: "Song".into(),

@@ -179,7 +179,7 @@ mod tests {
             insert(
                 &mut db,
                 device,
-                MusicProvider::Hitmoz,
+                MusicProvider::HitmosFm,
                 key,
                 "Song",
                 Some(180_000),
@@ -199,7 +199,7 @@ mod tests {
             .await
             .unwrap();
         }
-        retire_failed_sources(&mut db, device, "123", MusicProvider::Hitmoz, "102")
+        retire_failed_sources(&mut db, device, "123", MusicProvider::HitmosFm, "102")
             .await
             .unwrap();
         let rows: Vec<(String, bool)> = sqlx::query_as(

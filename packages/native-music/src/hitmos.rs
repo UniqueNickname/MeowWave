@@ -26,7 +26,6 @@ static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn origin(provider: MusicProvider) -> Result<Url, MusicError> {
     let site = match provider {
-        MusicProvider::Hitmoz => "https://ru.hitmoz.org",
         MusicProvider::HitmosFm => "https://rus.hitmos.fm",
         _ => return Err(MusicError::ProviderUnavailable),
     };
@@ -42,7 +41,7 @@ fn secure(url: &Url) -> bool {
 }
 
 fn page_host(url: &Url) -> bool {
-    secure(url) && matches!(url.host_str(), Some("ru.hitmoz.org" | "rus.hitmos.fm"))
+    secure(url) && url.host_str() == Some("rus.hitmos.fm")
 }
 
 fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
@@ -56,11 +55,8 @@ fn numbered_host(host: &str, prefix: &str, suffix: &str) -> bool {
 fn media_host(url: &Url) -> bool {
     secure(url)
         && url.host_str().is_some_and(|host| {
-            host == "ru.hitmoz.org"
-                || numbered_host(host, "dwc", ".hitmos.fm")
+            numbered_host(host, "dwc", ".hitmos.fm")
                 || numbered_host(host, "cdn", ".deliciousoranges.com")
-                // Observed HTTPS media redirect from the Hitmoz origin.
-                || host == "s4.deliciouspeaches.com"
         })
 }
 
@@ -450,7 +446,7 @@ mod tests {
             &Url::parse("https://cdn12.deliciousoranges.com/a.mp3").unwrap()
         ));
         let observed = Url::parse("https://s4.deliciouspeaches.com/a.mp3").unwrap();
-        assert!(media_host(&observed));
+        assert!(!media_host(&observed));
         assert!(!page_host(&observed));
     }
 }
