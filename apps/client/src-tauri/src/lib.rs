@@ -57,6 +57,7 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
+                auth::local_audio::analysis::start(app.handle().clone());
                 let observer = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));

@@ -6,10 +6,17 @@ use uuid::Uuid;
 use super::{clock, queue};
 use crate::config::ServerConfig;
 
-pub(super) const EMBEDDING_JOB_KIND: &str = "embedding_analysis";
+pub(crate) const EMBEDDING_JOB_KIND: &str = "embedding_analysis";
 
-fn slot(model: &str, version: &str) -> String {
+pub(crate) fn slot(model: &str, version: &str) -> String {
     format!("{}:{}:{}:{}", model.len(), model, version.len(), version)
+}
+
+pub(crate) fn job_id(recording: &str, slot: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("{EMBEDDING_JOB_KIND}:{recording}:{slot}").as_bytes(),
+    )
 }
 
 pub(super) async fn enqueue(
@@ -54,11 +61,7 @@ pub(super) async fn enqueue(
     .await?;
     for (recording, model, version) in pairs {
         let slot = slot(&model, &version);
-        let id = Uuid::new_v5(
-            &Uuid::NAMESPACE_URL,
-            format!("{EMBEDDING_JOB_KIND}:{recording}:{slot}").as_bytes(),
-        )
-        .to_string();
+        let id = job_id(&recording, &slot).to_string();
         sqlx::query(
             "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
              VALUES (?, ?, ?, ?, 'queued', ?, ?)

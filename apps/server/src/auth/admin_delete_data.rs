@@ -88,6 +88,10 @@ const PURGE_STATEMENTS: &[&str] = &[
     "DELETE FROM recommendation_runs WHERE user_id = ?1",
     "DELETE FROM recommendation_issuances WHERE user_id = ?1",
     "DELETE FROM device_availability WHERE user_id = ?1",
+    "UPDATE jobs SET status = 'queued', lease_until = NULL
+     WHERE status = 'running' AND id IN (SELECT job_id FROM embedding_analysis_leases WHERE user_id = ?1)",
+    "DELETE FROM embedding_analysis_leases WHERE user_id = ?1",
+    "DELETE FROM embedding_analysis_trusted_devices WHERE user_id = ?1",
     "DELETE FROM sync_snapshots WHERE user_id = ?1",
     "DELETE FROM operation_receipts WHERE user_id = ?1",
     "DELETE FROM recording_receipts WHERE user_id = ?1",

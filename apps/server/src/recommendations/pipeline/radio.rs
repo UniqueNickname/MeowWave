@@ -67,7 +67,6 @@ impl Neighborhood {
         let mut ids = Vec::new();
         if matches!(self.kind, SeedKind::Recording) {
             ids.push(self.seed_id.clone());
-            ids.extend(super::embedding_scoring::nearest_to_recording(db, &self.seed_id).await?);
         }
         ids.extend(artist_tracks(db, &self.artists, 100).await?);
         let mut related: Vec<_> = self.neighbors.iter().cloned().collect();
@@ -105,7 +104,7 @@ impl Neighborhood {
     }
 }
 
-async fn artist_tracks(
+pub(super) async fn artist_tracks(
     db: &mut SqliteConnection,
     artists: &[String],
     limit: i64,

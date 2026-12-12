@@ -28,6 +28,7 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+mod embedding_analysis;
 mod embeddings;
 mod enrichment;
 mod metadata_api;
@@ -194,6 +195,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             "/v1/catalog/recordings/{recording_id}/embedding",
             put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
         )
+        .merge(embedding_analysis::routes())
         .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
         .route(
             "/v1/catalog/artists/{artist_id}/releases",

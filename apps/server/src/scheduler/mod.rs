@@ -21,7 +21,7 @@ mod aggregate;
 #[cfg(test)]
 mod analyzer;
 mod backup;
-mod embedding;
+pub(crate) mod embedding;
 mod queue;
 mod recommendations;
 

@@ -1,0 +1,342 @@
+//! Windows-only analysis of verified permanent downloads.
+
+use std::{
+    fs::File,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
+use uuid::Uuid;
+
+use super::{AuthClient, LocalAudioProfile};
+use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
+
+mod runtime;
+
+const BASE: &str = "v1/me/embedding-analysis";
+const SCAN: Duration = Duration::from_secs(8);
+const MAX_RUNTIME: Duration = Duration::from_secs(300);
+const RESP_LIMIT: usize = 96 * 1024;
+
+#[derive(Deserialize)]
+struct ActiveModel {
+    model: Option<Model>,
+}
+
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    version: String,
+    dim: usize,
+    artifact_digest: String,
+    manifest: runtime::Manifest,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+enum Claim {
+    Leased { id: Uuid, fence: i64 },
+    Cached,
+    Busy,
+}
+
+struct Scope {
+    path: PathBuf,
+    device: Uuid,
+}
+
+impl Scope {
+    async fn read(auth: &AuthClient) -> Option<Self> {
+        let current = auth.session.lock().await;
+        let session = current.as_ref().filter(|s| s.can_read_offline())?;
+        Some(Self {
+            path: sync_snapshot::profile_path(&auth.data_root, &session.origin, session.user.id),
+            device: session.device,
+        })
+    }
+
+    async fn current(&self, auth: &AuthClient) -> bool {
+        Self::read(auth)
+            .await
+            .is_some_and(|s| self.device == s.device && self.path == s.path)
+    }
+
+    async fn request<T: serde::de::DeserializeOwned>(
+        &self,
+        auth: &AuthClient,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T, AuthError> {
+        let (origin, access) = {
+            let current = auth.session.lock().await;
+            let session = current
+                .as_ref()
+                .filter(|s| {
+                    s.device == self.device
+                        && s.can_read_offline()
+                        && sync_snapshot::profile_path(&auth.data_root, &s.origin, s.user.id)
+                            == self.path
+                })
+                .ok_or(AuthError::AuthSessionExpired)?;
+            (session.origin.clone(), session.access.clone())
+        };
+        let url = endpoint(&origin, path)?;
+        let request = match body {
+            None => auth.http.get(url),
+            Some(body) => auth.http.post(url).json(&body),
+        };
+        send_json_bounded(
+            request
+                .bearer_auth(access.as_str())
+                .timeout(Duration::from_secs(8)),
+            RESP_LIMIT,
+        )
+        .await
+    }
+}
+
+pub(crate) fn start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut ticks = tokio::time::interval(SCAN);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticks.tick().await;
+            let auth = app.state::<AuthClient>();
+            let _ = analyze_next(&auth).await;
+        }
+    });
+}
+
+fn paused(auth: &AuthClient) -> bool {
+    auth.data_root.join("analysis").join("paused").exists()
+}
+
+async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
+    let root = auth.data_root.join("analysis");
+    if !root.is_dir() || paused(auth) {
+        return Ok(());
+    }
+    let Some(scope) = Scope::read(auth).await else {
+        return Ok(());
+    };
+    let model: ActiveModel = scope
+        .request(auth, &format!("{BASE}/model"), None)
+        .await
+        .map_err(|_| ())?;
+    let Some(model) = model
+        .model
+        .filter(|m| (1..=2048).contains(&m.dim) && runtime::digest_format(&m.artifact_digest))
+    else {
+        return Ok(());
+    };
+    let package_dir = root.join(&model.artifact_digest);
+    if !package_dir.is_dir() {
+        return Ok(());
+    }
+    let key = serde_json::to_string(&(&model.id, &model.version, &model.artifact_digest))
+        .map_err(|_| ())?;
+    let Some(file) = next_file(auth, &scope, &key).await? else {
+        return Ok(());
+    };
+    let digest = model.artifact_digest.clone();
+    let package = tauri::async_runtime::spawn_blocking(move || {
+        runtime::Package::load(&package_dir, &digest, &model.manifest)
+    })
+    .await
+    .map_err(|_| ())?
+    .map_err(|_| ())?;
+    if paused(auth) || !scope.current(auth).await {
+        return Ok(());
+    }
+    let claim: Claim = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
+        "recording_id": file.recording, "model_id": model.id, "model_version": model.version,
+        "artifact_digest": model.artifact_digest, "file_digest": file.digest,
+    }))).await.map_err(|_| ())?;
+    let complete = match claim {
+        Claim::Cached => true,
+        Claim::Busy => false,
+        Claim::Leased { id, fence } => {
+            process(auth, &scope, &file, package, id, fence, model.dim).await
+        }
+    };
+    if complete {
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
+            .await
+            .map_err(|_| ())?;
+        sqlx::query(
+            "UPDATE local_embedding_analysis SET complete = 1
+            WHERE device_id = ? AND recording_id = ? AND asset_id = ? AND model_key = ?",
+        )
+        .bind(scope.device.to_string())
+        .bind(file.recording.to_string())
+        .bind(&file.asset_id)
+        .bind(key)
+        .execute(&mut profile.database)
+        .await
+        .map_err(|_| ())?;
+    }
+    Ok(())
+}
+
+struct VerifiedFile {
+    recording: Uuid,
+    path: PathBuf,
+    asset_id: String,
+    digest: String,
+    _read_lease: File,
+}
+
+async fn next_file(
+    auth: &AuthClient,
+    scope: &Scope,
+    model: &str,
+) -> Result<Option<VerifiedFile>, ()> {
+    let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
+        .await
+        .map_err(|_| ())?;
+    let device = scope.device.to_string();
+    let row: Option<(String, String)> = sqlx::query_as(
+        "SELECT a.recording_id, a.asset_id FROM managed_audio a
+         LEFT JOIN local_embedding_analysis j
+           ON j.device_id = ?1 AND j.model_key = ?2 AND j.recording_id = a.recording_id AND j.asset_id = a.asset_id
+         WHERE j.recording_id IS NULL OR (j.complete = 0 AND j.retry_after <= unixepoch())
+         ORDER BY a.saved_at DESC, a.recording_id LIMIT 1",
+    )
+    .bind(&device).bind(model).fetch_optional(&mut profile.database).await.map_err(|_| ())?;
+    let Some((id, asset_id)) = row else {
+        return Ok(None);
+    };
+    sqlx::query(
+        "INSERT INTO local_embedding_analysis VALUES (?1, ?2, ?3, ?4, 0, unixepoch() + 300)
+         ON CONFLICT(device_id, recording_id, model_key) DO UPDATE SET asset_id = excluded.asset_id,
+            complete = 0, retry_after = excluded.retry_after",
+    )
+    .bind(device)
+    .bind(&id)
+    .bind(&asset_id)
+    .bind(model)
+    .execute(&mut profile.database)
+    .await
+    .map_err(|_| ())?;
+    let recording = Uuid::parse_str(&id).map_err(|_| ())?;
+    let Some(asset) = profile.managed(recording).await.map_err(|_| ())? else {
+        return Ok(None);
+    };
+    let directory = profile.managed_directory().map_err(|_| ())?;
+    let path = super::managed::asset_path(&directory, &asset.extension, &asset.relative_path)
+        .map_err(|_| ())?;
+    drop(profile);
+    let read = runtime::open_read_lease(&path).map_err(|_| ())?;
+    if read.metadata().map_err(|_| ())?.len() != asset.size_bytes as u64 {
+        return Ok(None);
+    }
+    let hash = file_digest(&read).await?;
+    if hash.as_slice() != asset.sha256 {
+        return Ok(None);
+    }
+    Ok(Some(VerifiedFile {
+        recording,
+        path,
+        asset_id,
+        digest: runtime::hex(&hash),
+        _read_lease: read,
+    }))
+}
+
+async fn file_digest(file: &File) -> Result<[u8; 32], ()> {
+    let mut check = file.try_clone().map_err(|_| ())?;
+    tauri::async_runtime::spawn_blocking(move || runtime::hash(&mut check, 40 * 1024 * 1024))
+        .await
+        .map_err(|_| ())?
+        .map_err(|_| ())
+}
+
+async fn process(
+    auth: &AuthClient,
+    scope: &Scope,
+    file: &VerifiedFile,
+    package: runtime::Package,
+    id: Uuid,
+    fence: i64,
+    dim: usize,
+) -> bool {
+    let mut result = run(auth, scope, file, &package, id, fence, dim).await;
+    if result.is_ok() {
+        let still_ready = match LocalAudioProfile::open(auth, Some(&scope.path)).await {
+            Ok(mut profile) => profile
+                .managed(file.recording)
+                .await
+                .is_ok_and(|asset| asset.is_some_and(|asset| asset.asset_id == file.asset_id)),
+            Err(_) => false,
+        };
+        let unchanged = if still_ready && !paused(auth) {
+            match runtime::open_read_lease(&file.path) {
+                Ok(read) => file_digest(&read)
+                    .await
+                    .is_ok_and(|hash| runtime::hex(&hash) == file.digest),
+                Err(_) => false,
+            }
+        } else {
+            false
+        };
+        if !unchanged {
+            result = Err(true);
+        }
+    }
+    let (action, vector) = match result {
+        Ok(vector) => ("complete", Some(vector)),
+        Err(true) => ("release", None),
+        Err(false) => ("fail", None),
+    };
+    let mut body = json!({ "fence": fence });
+    if let Some(vector) = vector {
+        body["vector"] = json!(vector);
+    }
+    let response: Result<Value, _> = scope
+        .request(auth, &format!("{BASE}/claims/{id}/{action}"), Some(body))
+        .await;
+    response.is_ok_and(|value| value["state"] == "complete")
+}
+
+async fn run(
+    auth: &AuthClient,
+    scope: &Scope,
+    file: &VerifiedFile,
+    package: &runtime::Package,
+    id: Uuid,
+    fence: i64,
+    dim: usize,
+) -> Result<Vec<f32>, bool> {
+    let gpu = auth.data_root.join("analysis").join("directml").is_file();
+    let mut process = package.launch(&file.path, gpu).map_err(|_| false)?;
+    let start = Instant::now();
+    let mut renewed = start;
+    loop {
+        if paused(auth) || !file.path.is_file() || !scope.current(auth).await {
+            return Err(true);
+        }
+        if start.elapsed() >= MAX_RUNTIME {
+            return Err(false);
+        }
+        if let Some(result) = process.result(dim).await.map_err(|_| false)? {
+            return Ok(result);
+        }
+        if renewed.elapsed() >= Duration::from_secs(27) {
+            let response: Result<Value, _> = scope
+                .request(
+                    auth,
+                    &format!("{BASE}/claims/{id}/renew"),
+                    Some(json!({"fence": fence})),
+                )
+                .await;
+            if !response.is_ok_and(|value| value["state"] == "leased") {
+                return Err(true);
+            }
+            renewed = Instant::now();
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}

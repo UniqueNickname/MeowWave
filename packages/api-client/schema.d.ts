@@ -1027,6 +1027,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/embedding-analysis/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Активная модель для доверенного Windows-устройства */
+        get: operations["getActiveAnalysisModel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/embedding-analysis/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Получить аренду для анализа готовой локальной записи */
+        post: operations["claimEmbeddingAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/embedding-analysis/claims/{id}/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Продлить, завершить, отклонить или освободить аренду */
+        post: operations["updateEmbeddingAnalysisLease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/streams": {
         parameters: {
             query?: never;
@@ -2725,6 +2776,26 @@ export interface components {
             seed_kind?: "recording" | "artist";
             /** Format: uuid */
             seed_id?: string;
+        };
+        AnalysisModel: {
+            id: string;
+            version: string;
+            dim: number;
+            artifact_digest: string;
+            manifest: {
+                [key: string]: unknown;
+            };
+        };
+        AnalysisLease: {
+            /** @enum {string} */
+            state: "leased" | "cached" | "busy" | "complete" | "failed" | "released";
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            recording_id?: string;
+            fence?: number;
+            /** Format: int64 */
+            lease_until_ms?: number;
         };
         StreamBatch: {
             /** Format: uuid */
@@ -5254,6 +5325,105 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    getActiveAnalysisModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Активная модель или null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        model: null | components["schemas"]["AnalysisModel"];
+                    };
+                };
+            };
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    claimEmbeddingAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    recording_id: string;
+                    model_id: string;
+                    model_version: string;
+                    artifact_digest: string;
+                    file_digest: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Получена аренда, запись занята либо вектор уже опубликован */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisLease"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    updateEmbeddingAnalysisLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                operation: "renew" | "complete" | "fail" | "release";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fence: number;
+                    /** @description Обязателен для complete, запрещён для остальных операций. */
+                    vector?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description Текущее состояние аренды */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisLease"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
             503: components["responses"]["Error503"];
         };
     };

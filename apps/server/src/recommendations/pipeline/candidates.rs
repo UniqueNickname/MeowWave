@@ -206,10 +206,37 @@ async fn build(
             .for_each(|weight| *weight /= max_affinity);
     }
 
-    let ids = match &radio {
+    let mut ids = match &radio {
         Some(neighborhood) => neighborhood.recordings(database).await?,
         None => catalog_ids(database, &familiar, &affinity, &followed, now).await?,
     };
+    let mut references: Vec<(String, f64)> = match &radio {
+        Some(station) if matches!(station.kind, SeedKind::Recording) => {
+            vec![(station.seed_id.clone(), 1.0)]
+        }
+        Some(station) => super::radio::artist_tracks(database, &station.artists, 3)
+            .await?
+            .into_iter()
+            .map(|id| (id, 1.0))
+            .collect(),
+        None => familiar
+            .iter()
+            .filter_map(|id| {
+                let weight = recording_affinity.get(id).copied().unwrap_or(0.25)
+                    * (1.0 - negative.get(id).copied().unwrap_or_default());
+                (weight > 0.0).then(|| (id.clone(), weight))
+            })
+            .collect(),
+    };
+    references.sort_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)));
+    let embedding_profiles = embedding_scoring::profiles(database, &references).await?;
+    if let Some(profile) = embedding_profiles.first() {
+        let excluded = ids.iter().map(String::as_str).collect::<HashSet<_>>();
+        let neighbors = embedding_scoring::nearest(database, profile, &excluded).await?;
+        // Keep room for acoustic matches even when the metadata sources filled their budgets.
+        ids.truncate(TOTAL_LIMIT - neighbors.len());
+        ids.extend(neighbors);
+    }
 
     let unique: Vec<String> = {
         let mut seen = HashSet::new();
@@ -291,22 +318,7 @@ async fn build(
         }
     }
 
-    // Only positive, owner-specific reference recordings. The bounded metadata
-    // pool is selected before any candidate BLOB is fetched.
-    let mut references: Vec<String> = familiar
-        .iter()
-        .filter(|id| negative.get(*id).copied().unwrap_or(0.0) <= 0.0)
-        .cloned()
-        .collect();
-    references.sort();
-    if let Some(neighborhood) = radio
-        .as_ref()
-        .filter(|n| matches!(n.kind, SeedKind::Recording))
-    {
-        references.clear();
-        references.push(neighborhood.seed_id.clone());
-    }
-    embedding_scoring::apply(database, &mut candidates, &references).await?;
+    embedding_scoring::apply(database, &mut candidates, &embedding_profiles).await?;
     tags::apply(database, &mut candidates).await?;
     let (tags, negative_tags) = tags::profile(&candidates, &recording_affinity, &negative);
     let reference_tags = radio.as_ref().map_or(&tags, |station| &station.tags);
