@@ -128,7 +128,7 @@ pub(crate) fn diversify_more(
         for artist in &candidate.artists {
             *artists.entry(artist.clone()).or_insert(0) += 1;
         }
-        if let Some(release) = &candidate.release_id {
+        if let Some(release) = release(candidate) {
             *releases.entry(release.clone()).or_insert(0) += 1;
         }
         *works.entry(candidate.work_id.clone()).or_insert(0) += 1;
@@ -143,7 +143,7 @@ pub(crate) fn diversify_more(
             {
                 continue;
             }
-            if candidate.release_id.as_ref().is_some_and(|release| {
+            if release(candidate).is_some_and(|release| {
                 releases.get(release).copied().unwrap_or(0) >= limits.release
             }) {
                 continue;
@@ -168,13 +168,20 @@ pub(crate) fn diversify_more(
         for artist in &candidate.artists {
             *artists.entry(artist.clone()).or_insert(0) += 1;
         }
-        if let Some(release) = &candidate.release_id {
+        if let Some(release) = release(&candidate) {
             *releases.entry(release.clone()).or_insert(0) += 1;
         }
         *works.entry(candidate.work_id.clone()).or_insert(0) += 1;
         selected.push(candidate);
     }
     selected
+}
+
+fn release(candidate: &Candidate) -> Option<&String> {
+    candidate
+        .release_group_id
+        .as_ref()
+        .or(candidate.release_id.as_ref())
 }
 
 // Мягкое временное исключение (RADIO.md, MY_WAVE.md): строгое окно действует,

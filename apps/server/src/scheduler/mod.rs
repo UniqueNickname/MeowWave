@@ -63,6 +63,7 @@ async fn poll(
             queue::retry(database, &job, clock()?, aggregate::AGGREGATE_ERROR).await?;
         }
     }
+    recommendations::enqueue(database, clock()?).await?;
     for _ in 0..4 {
         let Some(job) = queue::claim(database, clock()?).await? else {
             break;

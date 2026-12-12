@@ -1,19 +1,19 @@
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::collections::storage::insert_run;
 use crate::recommendations::config::{
-    DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH, PER_ARTIST, PER_ARTIST_RELAX, PER_RELEASE,
-    PER_WORK,
+    DAILY_FAMILIAR, DAILY_FAMILIAR_PCT, DAILY_FRESH, DAILY_PER_ARTIST, DAILY_PER_RELEASE,
+    PER_ARTIST_RELAX, PER_WORK,
 };
-use crate::recommendations::pipeline;
+use crate::recommendations::pipeline::{self, diversify_more, Limits, Pool, DAILY_TARGET};
 use crate::recommendations::selection::{interleave, score_map};
 use crate::recommendations::{Boost, Candidate};
 use sqlx::SqliteConnection;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) async fn publish_daily(
     transaction: &mut SqliteConnection,
     account: &ActiveAccount,
-    pool: &pipeline::Pool,
+    pool: &Pool,
     slot: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
@@ -26,82 +26,21 @@ pub(crate) async fn publish_daily(
         now,
         Boost::default(),
     );
-    let mut familiar = Vec::new();
-    let mut fresh = Vec::new();
-    for candidate in &pool.candidates {
-        if candidate.familiar {
-            familiar.push(candidate.clone());
-        } else {
-            fresh.push(candidate.clone());
-        }
+    let mix = select(pool, &scores, &cooldown);
+    let has_previous: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_runs
+         WHERE user_id = ? AND kind = 'daily_mix' AND state IN ('ready', 'partial'))",
+    )
+    .bind(&account.user_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if mix.len() < pipeline::DAILY_MINIMUM && has_previous {
+        return Ok(());
     }
-    // Отказ от записей последних дневных миксов действует, только если
-    // остальных кандидатов хватает на полную цель.
-    if familiar.len() + fresh.len() >= pipeline::DAILY_TARGET {
-        familiar.retain(|candidate| !cooldown.contains(&candidate.id));
-        fresh.retain(|candidate| !cooldown.contains(&candidate.id));
-    }
-    let known = pipeline::diversify(
-        familiar,
-        &scores,
-        DAILY_FAMILIAR,
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        None,
-        pool,
-    );
-    let mut taken: HashSet<&str> = known.iter().map(|c| c.id.as_str()).collect();
-    let mut discovery = pipeline::diversify_after(
-        fresh
-            .into_iter()
-            .filter(|c| !taken.contains(c.id.as_str()))
-            .collect(),
-        &scores,
-        DAILY_FRESH,
-        pipeline::Limits {
-            artist: PER_ARTIST,
-            release: PER_RELEASE,
-            work: PER_WORK,
-        },
-        None,
-        pool,
-        &known,
-    );
-    // Недобор одной половины квоты 30/20 добирается остатком всего пула.
-    if known.len() + discovery.len() < pipeline::DAILY_TARGET {
-        taken.extend(discovery.iter().map(|c| c.id.as_str()));
-        let rest: Vec<Candidate> = pool
-            .candidates
-            .iter()
-            .filter(|c| !taken.contains(c.id.as_str()))
-            .cloned()
-            .collect();
-        let extra = pipeline::DAILY_TARGET - known.len() - discovery.len();
-        // Недобор ослабляет мягкие ограничения: отказ прошлых миксов уже снят
-        // выше, лимит артиста поднимается до 4 (DAILY_MIX.md).
-        let previous: Vec<_> = known.iter().chain(&discovery).cloned().collect();
-        discovery.extend(pipeline::diversify_after(
-            rest,
-            &scores,
-            extra,
-            pipeline::Limits {
-                artist: PER_ARTIST_RELAX,
-                release: PER_RELEASE,
-                work: PER_WORK,
-            },
-            None,
-            pool,
-            &previous,
-        ));
-    }
-    let mix = interleave(known, discovery, 100 - DAILY_FAMILIAR_PCT);
-    let state = if mix.len() >= pipeline::DAILY_TARGET {
-        "ready"
-    } else if mix.len() >= pipeline::DAILY_MINIMUM {
-        "partial"
-    } else {
-        "stale"
+    let state = match mix.len() {
+        DAILY_TARGET => "ready",
+        0 => "stale",
+        _ => "partial",
     };
     insert_run(
         transaction,
@@ -116,4 +55,105 @@ pub(crate) async fn publish_daily(
         now,
     )
     .await
+}
+
+fn select(
+    pool: &Pool,
+    scores: &HashMap<String, f64>,
+    cooldown: &HashSet<String>,
+) -> Vec<Candidate> {
+    let mut selected = Vec::new();
+    for (avoid_recent, artist) in [
+        (true, DAILY_PER_ARTIST),
+        (false, DAILY_PER_ARTIST),
+        (false, PER_ARTIST_RELAX),
+    ] {
+        let limits = Limits {
+            artist,
+            release: DAILY_PER_RELEASE,
+            work: PER_WORK,
+        };
+        let eligible: Vec<_> = pool
+            .candidates
+            .iter()
+            .filter(|candidate| !avoid_recent || !cooldown.contains(&candidate.id))
+            .cloned()
+            .collect();
+        let known_count = selected
+            .iter()
+            .filter(|candidate: &&Candidate| candidate.familiar)
+            .count();
+        let fresh_count = selected.len() - known_count;
+        for (familiar, remaining) in [
+            (true, DAILY_FAMILIAR.saturating_sub(known_count)),
+            (false, DAILY_FRESH.saturating_sub(fresh_count)),
+        ] {
+            selected.extend(diversify_more(
+                eligible
+                    .iter()
+                    .filter(|c| c.familiar == familiar)
+                    .cloned()
+                    .collect(),
+                scores,
+                remaining.min(DAILY_TARGET - selected.len()),
+                limits,
+                None,
+                pool,
+                &selected,
+            ));
+        }
+        selected.extend(diversify_more(
+            eligible,
+            scores,
+            DAILY_TARGET - selected.len(),
+            limits,
+            None,
+            pool,
+            &selected,
+        ));
+        if selected.len() == DAILY_TARGET {
+            break;
+        }
+    }
+    let (known, fresh) = selected
+        .into_iter()
+        .partition(|candidate| candidate.familiar);
+    separate_artists(interleave(known, fresh, 100 - DAILY_FAMILIAR_PCT))
+}
+
+fn separate_artists(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+    let mut ordered: Vec<Candidate> = Vec::with_capacity(candidates.len());
+    while !candidates.is_empty() {
+        let mut counts = HashMap::new();
+        for candidate in &candidates {
+            for artist in &candidate.artists {
+                *counts.entry(artist).or_insert(0) += 1;
+            }
+        }
+        let needs_separator = |candidate: &Candidate| {
+            candidate.artists.iter().any(|artist| {
+                counts.get(artist).copied().unwrap_or_default() * 2 > candidates.len()
+            })
+        };
+        let mut compatible = candidates.iter().enumerate().filter(|(_, candidate)| {
+            ordered.last().is_none_or(|last| {
+                !candidate
+                    .artists
+                    .iter()
+                    .any(|artist| last.artists.contains(artist))
+            })
+        });
+        let Some(first) = compatible.next() else {
+            break;
+        };
+        let next = if needs_separator(first.1) {
+            first.0
+        } else {
+            compatible
+                .find(|(_, candidate)| needs_separator(candidate))
+                .map_or(first.0, |(i, _)| i)
+        };
+        ordered.push(candidates.remove(next));
+    }
+    ordered
 }

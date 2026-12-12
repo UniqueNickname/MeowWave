@@ -20,6 +20,7 @@ use axum::response::Response;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::json;
 use serde_json::Value;
+use sqlx::Acquire;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -57,7 +58,25 @@ pub(crate) async fn list_collections(
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    ensure_runs(&mut transaction, &account, kind, now).await?;
+    let mut generation = transaction.begin().await?;
+    match ensure_runs(&mut generation, &account, kind, now).await {
+        Ok(()) => generation.commit().await?,
+        Err(error) => {
+            generation.rollback().await?;
+            let previous: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM recommendation_runs
+                 WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)
+                   AND state IN ('ready', 'partial'))",
+            )
+            .bind(&account.user_id)
+            .bind(kind.map(CollectionKind::as_str))
+            .fetch_one(&mut *transaction)
+            .await?;
+            if !previous {
+                return Err(error);
+            }
+        }
+    }
     let context = format!("recommendation-collections/{}", account.user_id);
     let (before, before_id): (i64, String) =
         decode_cursor(&state.cursor, query.cursor.as_deref(), &context)?

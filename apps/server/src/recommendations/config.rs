@@ -1,4 +1,3 @@
-pub(super) const SLOT_HOUR_MS: i64 = 5 * 3_600_000;
 pub(super) const WEEKLY_WINDOW_DAYS: i64 = 6;
 pub(super) const SESSION_TTL_MS: i64 = 86_400_000;
 pub(super) const WAVE_INITIAL: usize = 8;
@@ -12,6 +11,8 @@ pub(super) const WAVE_FAMILIAR_PCT: usize = 50;
 pub(super) const RADIO_FAMILIAR_PCT: usize = 30;
 pub(super) const THEMATIC_FAMILIAR_PCT: usize = 10;
 pub(super) const PER_ARTIST: usize = 2;
+pub(super) const DAILY_PER_ARTIST: usize = 3;
+pub(super) const DAILY_PER_RELEASE: usize = 2;
 // Недобор дневного микса ослабляет лимит артиста до 4 (DAILY_MIX.md).
 pub(super) const PER_ARTIST_RELAX: usize = 4;
 pub(super) const PER_RELEASE: usize = 1;

@@ -11,7 +11,7 @@ use crate::recommendations::collections::thematic::publish_thematic;
 use crate::recommendations::collections::weekly::publish_weekly;
 use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
-use crate::recommendations::slots::{daily_slot, slot_hour_ms, weekly_slot};
+use crate::recommendations::slots::current_slots;
 pub(crate) use handlers::{list_collection_items, list_collections};
 use sqlx::SqliteConnection;
 
@@ -23,9 +23,9 @@ pub(crate) async fn ensure_runs(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let user = &account.user_id;
-    let hour_ms = slot_hour_ms(transaction).await?;
-    let daily = daily_slot(now, hour_ms);
-    let weekly = weekly_slot(now, hour_ms);
+    let slots = current_slots(transaction, now).await?;
+    let daily = slots.daily;
+    let weekly = slots.weekly;
     let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
         && !has_run(transaction, user, "daily_mix", &daily, None).await?;
     let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))

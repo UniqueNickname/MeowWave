@@ -2,7 +2,7 @@
 // закрываются как superseded, карусели daily-станций строятся из истории.
 
 use crate::config::ServerConfig;
-use crate::recommendations::{daily_slot, slot_hour_ms, weekly_slot};
+use crate::recommendations::current_slots;
 use crate::scheduler::{clock, poll};
 
 use super::fixtures::{add_job, add_radio_seed_fixture, add_user, daily_seed_rows, job_status};
@@ -14,18 +14,11 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     let database = database.unwrap();
     add_user(&database, "alice").await;
     let now = clock().unwrap();
-    let hour_ms = {
+    let slots = {
         let mut connection = database.acquire().await.unwrap();
-        slot_hour_ms(&mut connection).await.unwrap()
+        current_slots(&mut connection, now).await.unwrap()
     };
-    add_job(&database, "daily_mix", "alice", &daily_slot(now, hour_ms)).await;
-    add_job(
-        &database,
-        "weekly_releases",
-        "alice",
-        &weekly_slot(now, hour_ms),
-    )
-    .await;
+    add_job(&database, "weekly_releases", "alice", &slots.weekly).await;
     add_job(&database, "thematic", "alice", "2000-01-01").await;
     add_job(&database, "taste_refresh", "alice", "current").await;
     let config = ServerConfig::from_env().unwrap();
@@ -49,8 +42,8 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     assert_eq!(
         runs,
         [
-            ("daily_mix".to_owned(), daily_slot(now, hour_ms)),
-            ("weekly_releases".to_owned(), weekly_slot(now, hour_ms)),
+            ("daily_mix".to_owned(), slots.daily.clone()),
+            ("weekly_releases".to_owned(), slots.weekly.clone()),
         ]
     );
 }
@@ -62,7 +55,10 @@ async fn radio_seeds_materializes_daily_station_carousels() {
         .await
         .unwrap();
     let now = clock().unwrap();
-    let day = daily_slot(now, 0);
+    let day = {
+        let mut connection = database.acquire().await.unwrap();
+        current_slots(&mut connection, now).await.unwrap().daily
+    };
     add_radio_seed_fixture(&database, &day).await;
     // Станция, запущенная пользователем, остаётся независимо от семян;
     // устаревшая daily-станция (rec-4 без истории) будет удалена.
@@ -74,11 +70,11 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     .execute(&database)
     .await
     .unwrap();
-    let hour_ms = {
+    let slots = {
         let mut connection = database.acquire().await.unwrap();
-        slot_hour_ms(&mut connection).await.unwrap()
+        current_slots(&mut connection, now).await.unwrap()
     };
-    add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
+    add_job(&database, "radio_seeds", "carol", &slots.daily).await;
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
 
@@ -175,9 +171,9 @@ async fn radio_seeds_without_history_and_stale_slot() {
         .unwrap();
     add_user(&database, "carol").await;
     let now = clock().unwrap();
-    let hour_ms = {
+    let slots = {
         let mut connection = database.acquire().await.unwrap();
-        slot_hour_ms(&mut connection).await.unwrap()
+        current_slots(&mut connection, now).await.unwrap()
     };
     // Устаревший слот закрывается как superseded, текущий — без семян:
     // карусель пуста, доступен ручной старт (docs/RADIO.md).
@@ -185,7 +181,7 @@ async fn radio_seeds_without_history_and_stale_slot() {
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
     assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
-    add_job(&database, "radio_seeds", "carol", &daily_slot(now, hour_ms)).await;
+    add_job(&database, "radio_seeds", "carol", &slots.daily).await;
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
     assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");

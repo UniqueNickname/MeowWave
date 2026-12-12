@@ -34,7 +34,7 @@ use streams::{next_batch, start_stream};
 pub(crate) use collections::ensure_runs;
 pub(crate) use models::CollectionKind;
 pub(crate) use radio::refresh_radio_seeds;
-pub(crate) use slots::{daily_slot, slot_hour_ms, weekly_slot};
+pub(crate) use slots::current_slots;
 
 struct Recommendations {
     database: SqlitePool,

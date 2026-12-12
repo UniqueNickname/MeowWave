@@ -50,6 +50,7 @@ type RecordingRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
     bool,
     bool,
 );
@@ -285,6 +286,8 @@ pub(crate) async fn build_pool(
                       WHERE c.recording_id = r.id AND c.role = 'credited') AS artists,
                     (SELECT t.release_id FROM release_tracks t
                       WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_id,
+                    (SELECT rel.group_id FROM release_tracks t JOIN releases rel ON rel.id = t.release_id
+                      WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_group_id,
                     (SELECT g.first_date FROM release_tracks t2
                       JOIN releases rel2 ON rel2.id = t2.release_id
                       JOIN release_groups g ON g.id = rel2.group_id
@@ -303,7 +306,17 @@ pub(crate) async fn build_pool(
         }
         let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
 
-        for (id, work_id, artists, release_id, first_date, known_source, shared_copy) in rows {
+        for (
+            id,
+            work_id,
+            artists,
+            release_id,
+            release_group_id,
+            first_date,
+            known_source,
+            shared_copy,
+        ) in rows
+        {
             let artists: Vec<String> = artists
                 .map(|list| list.split(',').map(str::to_owned).collect())
                 .unwrap_or_default();
@@ -318,6 +331,7 @@ pub(crate) async fn build_pool(
                 artists,
                 id,
                 release_id,
+                release_group_id,
                 first_date,
                 source_quality: if shared_copy {
                     1.0

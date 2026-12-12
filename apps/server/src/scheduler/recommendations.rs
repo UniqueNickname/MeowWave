@@ -6,9 +6,29 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 use crate::auth::ActiveAccount;
-use crate::recommendations::{daily_slot, slot_hour_ms, weekly_slot, CollectionKind};
+use crate::recommendations::{current_slots, CollectionKind};
 
 use super::{clock, queue, queue::Claimed};
+
+pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx::Error> {
+    let mut connection = database.acquire().await?;
+    let slot = current_slots(&mut connection, now).await?.daily;
+    sqlx::query(
+        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
+         SELECT lower(hex(randomblob(16))), 'daily_mix', u.id, ?, 'queued', ?, ?
+         FROM users u WHERE u.status = 'active'
+           AND NOT EXISTS (SELECT 1 FROM jobs j
+               WHERE j.kind = 'daily_mix' AND j.scope = u.id AND j.slot = ?)
+         ON CONFLICT(kind, scope, slot) DO NOTHING",
+    )
+    .bind(&slot)
+    .bind(now)
+    .bind(now)
+    .bind(&slot)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
 
 pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
@@ -18,11 +38,11 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         return transaction.commit().await;
     }
 
+    let slots = current_slots(&mut transaction, now).await?;
     if job.kind == "radio_seeds" {
         // Семена радио живут дневным слотом, как daily_mix: пропущенный слот
         // не выполняется задним числом (docs/SCHEDULER.md).
-        let hour_ms = slot_hour_ms(&mut transaction).await?;
-        if daily_slot(now, hour_ms) != job.slot {
+        if slots.daily != job.slot {
             queue::supersede(&mut transaction, job).await?;
             return transaction.commit().await;
         }
@@ -37,10 +57,9 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         .kind
         .parse()
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
-    let hour_ms = slot_hour_ms(&mut transaction).await?;
     let current = match kind {
-        CollectionKind::WeeklyReleases => weekly_slot(now, hour_ms),
-        _ => daily_slot(now, hour_ms),
+        CollectionKind::WeeklyReleases => slots.weekly,
+        _ => slots.daily,
     };
     if current != job.slot {
         // Пропущенный слот не публикуется задним числом (docs/SCHEDULER.md).

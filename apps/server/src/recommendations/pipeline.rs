@@ -29,7 +29,9 @@ mod tests;
 pub(crate) use candidates::build_pool;
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
-pub(crate) use ranking::{diversify, diversify_after, seed_hash, soft_candidates, Limits};
+pub(crate) use ranking::{
+    diversify, diversify_after, diversify_more, seed_hash, soft_candidates, Limits,
+};
 pub(crate) use templates::{matches, templates};
 
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v3";
@@ -58,6 +60,7 @@ pub(crate) struct Candidate {
     pub(crate) artists: Vec<String>,
     pub(crate) lead_artist: Option<String>,
     pub(crate) release_id: Option<String>,
+    pub(crate) release_group_id: Option<String>,
     pub(crate) first_date: Option<String>,
     pub(crate) familiar: bool,
     source_quality: f64,
