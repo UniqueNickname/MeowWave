@@ -44,16 +44,12 @@ async fn provider_upgrade_preserves_audio_asset_and_storage_link() {
         existing,
         ("source".into(), "node".into(), "Synthetic fixture".into())
     );
-    for provider in ["hitmoz", "hitmos_fm"] {
-        sqlx::query("INSERT INTO recording_sources VALUES (?, 'track', ?, '123')")
-            .bind(provider)
-            .bind(provider)
-            .execute(&database)
-            .await
-            .unwrap();
-    }
+    sqlx::query("INSERT INTO recording_sources VALUES ('hitmos_fm', 'track', 'hitmos_fm', '123')")
+        .execute(&database)
+        .await
+        .unwrap();
     assert!(sqlx::query(
-        "INSERT INTO recording_sources VALUES ('invalid', 'track', 'hitmoz', '../123')"
+        "INSERT INTO recording_sources VALUES ('invalid', 'track', 'hitmos_fm', '../123')"
     )
     .execute(&database)
     .await
@@ -62,7 +58,13 @@ async fn provider_upgrade_preserves_audio_asset_and_storage_link() {
         .fetch_one(&database)
         .await
         .unwrap();
-    assert_eq!(count, 3);
+    assert_eq!(count, 2);
+    assert!(sqlx::query(
+        "INSERT INTO recording_sources VALUES ('retired', 'track', 'hitmoz', '123')"
+    )
+    .execute(&database)
+    .await
+    .is_err());
     assert!(sqlx::query("PRAGMA foreign_key_check")
         .fetch_all(&database)
         .await
