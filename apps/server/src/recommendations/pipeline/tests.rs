@@ -1,6 +1,5 @@
 // Scoring regression tests: embedding term, tag fallback and version separation.
 
-use super::Boost;
 use super::Candidate;
 use super::Pool;
 use super::ScoringSource;
@@ -17,6 +16,7 @@ fn empty_pool() -> Pool {
         last_attempt: HashMap::new(),
         tags: HashMap::new(),
         negative_tags: HashMap::new(),
+        radio: None,
     }
 }
 
@@ -60,12 +60,11 @@ fn make_candidate(
 fn score_changes_predictably_with_vector() {
     let pool = empty_pool();
     let now = 0_i64;
-    let boost = Boost::default();
 
     // Кандидат без вектора: terms [(0.12, 1.0), (0.10, 0.0)], total=0.22,
     // positive=0.12, score = 0.12/0.22 ≈ 0.54545454.
     let without = make_candidate("rec-a", Some("artist-a"), None, None);
-    let score_without = pool.score(&without, now, boost);
+    let score_without = pool.score(&without, now);
 
     // Кандидат с вектором: cosine=0.64 → E-терм (0.25, (1+0.64)/2 = 0.82).
     // terms [(0.12, 1.0), (0.10, 0.0), (0.25, 0.82)], total=0.47,
@@ -76,7 +75,7 @@ fn score_changes_predictably_with_vector() {
         Some(0.64),
         Some(("model".to_string(), "clap-v1".to_string())),
     );
-    let score_with = pool.score(&with, now, boost);
+    let score_with = pool.score(&with, now);
 
     // С векторами скор выше — предсказуемо растёт при добавлении E-терма.
     assert!(
@@ -98,11 +97,10 @@ fn score_changes_predictably_with_vector() {
 fn tag_fallback_identical_behavior_without_vectors() {
     let pool = empty_pool();
     let now = 0_i64;
-    let boost = Boost::default();
 
     // Кандидат без вектора: score = 0.12/0.22 ≈ 0.54545454 (фолбэк на теги).
     let rec = make_candidate("rec-a", Some("artist-a"), None, None);
-    let score = pool.score(&rec, now, boost);
+    let score = pool.score(&rec, now);
     let expected = 0.12_f64 / 0.22_f64;
     assert!(
         (score - expected).abs() < 1e-6,

@@ -76,6 +76,14 @@ pub(crate) enum SeedKind {
 }
 
 impl SeedKind {
+    pub(crate) fn from_storage(kind: &str) -> Self {
+        if kind == "artist" {
+            Self::Artist
+        } else {
+            Self::Recording
+        }
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Recording => "recording",

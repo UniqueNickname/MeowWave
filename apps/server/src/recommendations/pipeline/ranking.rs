@@ -25,39 +25,11 @@ pub(crate) fn seed_hash(user: &str, slot: &str, id: &str) -> [u8; 32] {
 // Жадный отбор с коррекцией разнообразия score' = score - .18*max(sim_to_selected)
 // по формуле [RECOMMENDATIONS.md]: берём лучший по скорректированному весу,
 // при невыполнении лимитов — следующий кандидат, лимиты ослабляются по очереди.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn diversify(
-    candidates: Vec<Candidate>,
-    scores: &HashMap<String, f64>,
-    limit: usize,
-    per_artist: usize,
-    per_release: usize,
-    per_work: usize,
-    seed: Option<&str>,
-    pool: &Pool,
-) -> Vec<Candidate> {
-    diversify_after(
-        candidates,
-        scores,
-        limit,
-        Limits {
-            artist: per_artist,
-            release: per_release,
-            work: per_work,
-        },
-        seed,
-        pool,
-        &[],
-    )
-}
-
 pub(crate) fn diversify_after(
     candidates: Vec<Candidate>,
     scores: &HashMap<String, f64>,
     limit: usize,
     limits: Limits,
-    seed: Option<&str>,
-    pool: &Pool,
     previous: &[Candidate],
 ) -> Vec<Candidate> {
     let mut selected = previous.to_vec();
@@ -76,8 +48,6 @@ pub(crate) fn diversify_after(
                 release,
                 work: limits.work,
             },
-            seed,
-            pool,
             &selected,
         ));
         if selected.len() >= target {
@@ -92,8 +62,6 @@ pub(crate) fn diversify_more(
     scores: &HashMap<String, f64>,
     limit: usize,
     limits: Limits,
-    seed: Option<&str>,
-    pool: &Pool,
     previous: &[Candidate],
 ) -> Vec<Candidate> {
     if limit == 0 {
@@ -117,7 +85,7 @@ pub(crate) fn diversify_more(
             previous
                 .iter()
                 .map(|other| Pool::similarity(candidate, other))
-                .fold(pool.seed_similarity(seed, candidate).max(0.0), f64::max)
+                .fold(0.0, f64::max)
         })
         .collect();
     let mut selected: Vec<Candidate> = Vec::with_capacity(limit.min(candidates.len()));

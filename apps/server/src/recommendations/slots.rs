@@ -4,6 +4,7 @@ use sqlx::SqliteConnection;
 pub(crate) struct Slots {
     pub(crate) daily: String,
     pub(crate) weekly: String,
+    pub(crate) daily_started_at: i64,
 }
 
 pub(crate) async fn current_slots(
@@ -35,6 +36,9 @@ fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
     Ok(Slots {
         daily: publication_date.to_string(),
         weekly: today.to_string(),
+        daily_started_at: zone
+            .to_timestamp(publication_date.to_datetime(time))?
+            .as_millisecond(),
     })
 }
 

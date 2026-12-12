@@ -1,16 +1,12 @@
+use super::wave::wave_batch;
 use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
-use crate::recommendations::config::{
-    PER_ARTIST, PER_RELEASE, PER_WORK, RADIO_FAMILIAR_PCT, RADIO_HEARD_MS, RADIO_HEARD_RELAX_MS,
-    SESSION_TTL_MS, WAVE_COOLDOWN_DAYS, WAVE_COOLDOWN_RELAX_DAYS, WAVE_FAMILIAR_PCT,
-};
+use crate::recommendations::config::SESSION_TTL_MS;
 use crate::recommendations::issuances::record_issuances;
-use crate::recommendations::models::StreamNext;
-use crate::recommendations::pipeline;
+use crate::recommendations::models::{SeedKind, StreamNext};
+use crate::recommendations::radio::{radio_batch, RadioBatch};
 use crate::recommendations::responses::{batch_json, batch_state, response};
-use crate::recommendations::selection::{familiar_quota, interleave, score_map};
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
 use crate::recommendations::Recommendations;
-use crate::recommendations::{Boost, Candidate};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::rejection::PathRejection;
 use axum::extract::ConnectInfo;
@@ -84,104 +80,38 @@ pub(crate) async fn next_batch(
     let mut issued: HashSet<String> =
         serde_json::from_str(&issued).map_err(|_| AuthFailure::Unavailable)?;
     let wanted = usize::from(input.count);
-    let pool = pipeline::build_pool(
-        &mut transaction,
-        &account.user_id,
-        Some(&account.device_id),
-        now,
-    )
-    .await?;
-    let (boost, seed_id) = match (kind.as_str(), station_id.as_deref()) {
-        ("radio", Some(station_id)) => {
-            let (seed_kind, seed_id): (String, String) =
-                sqlx::query_as("SELECT seed_kind, seed_id FROM radio_stations WHERE id = ?")
-                    .bind(station_id)
-                    .fetch_one(&mut *transaction)
-                    .await?;
-            (
-                pool.seed_boost(Some((seed_kind.as_str(), seed_id.as_str())), now),
-                Some(seed_id),
-            )
-        }
-        _ => (Boost::default(), None),
-    };
-    let slot = seed_id.as_deref().unwrap_or("wave");
-    let scores = score_map(&pool, &pool.candidates, &account.user_id, slot, now, boost);
-    let unseen: Vec<Candidate> = pool
-        .candidates
-        .iter()
-        .filter(|c| !issued.contains(&c.id))
-        .cloned()
-        .collect();
-    // Мягкое окно прошлых выдач между сессиями; канон сессии остаётся жёстким.
-    let unseen = if station_id.is_some() {
-        let heard =
-            pipeline::recently_heard(&mut transaction, &account.user_id, RADIO_HEARD_MS, now)
+    let items = if let Some(station_id) = station_id {
+        let (seed_kind, seed_id): (String, String) =
+            sqlx::query_as("SELECT seed_kind, seed_id FROM radio_stations WHERE id = ?")
+                .bind(station_id)
+                .fetch_one(&mut *transaction)
                 .await?;
-        let relaxed = pipeline::recently_heard(
+        let kind = SeedKind::from_storage(&seed_kind);
+        let seed_id = match kind {
+            SeedKind::Artist => seed_id,
+            SeedKind::Recording => crate::catalog::resolve_track(&mut transaction, &seed_id)
+                .await?
+                .ok_or(AuthFailure::TrackNotFound)?
+                .id
+                .to_string(),
+        };
+        radio_batch(
             &mut transaction,
-            &account.user_id,
-            RADIO_HEARD_RELAX_MS,
-            now,
+            RadioBatch {
+                user: &account.user_id,
+                device: Some(&account.device_id),
+                kind,
+                seed: &seed_id,
+                seen: &issued,
+                opening: false,
+                limit: wanted,
+                now,
+            },
         )
-        .await?;
-        pipeline::soft_candidates(&unseen, &heard, &relaxed, wanted)
+        .await?
     } else {
-        let cooldown = pipeline::recent_issuances(
-            &mut transaction,
-            &account.user_id,
-            "wave",
-            WAVE_COOLDOWN_DAYS,
-            now,
-        )
-        .await?;
-        let relaxed = pipeline::recent_issuances(
-            &mut transaction,
-            &account.user_id,
-            "wave",
-            WAVE_COOLDOWN_RELAX_DAYS,
-            now,
-        )
-        .await?;
-        pipeline::soft_candidates(&unseen, &cooldown, &relaxed, wanted)
+        wave_batch(&mut transaction, &account, wanted, &issued, now).await?
     };
-    // Стартовая доля знакомых по ADR-15: радио 30/70, волна 50/50; пустой сегмент
-    // заполняется другим.
-    let familiar_pct = if station_id.is_some() {
-        RADIO_FAMILIAR_PCT
-    } else {
-        WAVE_FAMILIAR_PCT
-    };
-    let (known, fresh): (Vec<Candidate>, Vec<Candidate>) =
-        unseen.into_iter().partition(|candidate| candidate.familiar);
-    let known_picked = pipeline::diversify(
-        known,
-        &scores,
-        familiar_quota(wanted, familiar_pct),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        seed_id.as_deref(),
-        &pool,
-    );
-    let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify_after(
-        fresh
-            .into_iter()
-            .filter(|c| !picked.contains(c.id.as_str()))
-            .collect(),
-        &scores,
-        wanted - known_picked.len(),
-        pipeline::Limits {
-            artist: PER_ARTIST,
-            release: PER_RELEASE,
-            work: PER_WORK,
-        },
-        seed_id.as_deref(),
-        &pool,
-        &known_picked,
-    );
-    let items = interleave(known_picked, fresh_picked, 100 - familiar_pct);
     record_issuances(
         &mut transaction,
         &account.user_id,

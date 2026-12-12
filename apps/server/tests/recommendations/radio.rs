@@ -7,6 +7,19 @@ use super::fixtures::{recording_id, seed_catalog, seed_likes, seed_recent_listen
 use super::helpers::{familiar_positions, item_ids};
 use super::support::{call, login, setup, user_id};
 
+async fn link_seed_artist(database: &sqlx::SqlitePool) {
+    sqlx::query(
+        "INSERT INTO recommendation_artist_relations
+         SELECT seed.artist_id, artist.id FROM recording_credits seed
+         JOIN artists artist ON artist.id <> seed.artist_id
+         WHERE seed.recording_id = ?",
+    )
+    .bind(recording_id(40))
+    .execute(database)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn radio_station_seed_opens_carousel() {
     let directory = tempfile::tempdir().unwrap();
@@ -15,6 +28,7 @@ async fn radio_station_seed_opens_carousel() {
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    link_seed_artist(&database).await;
     let seed = "4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e40".to_owned();
 
     let (status, created) = call(
@@ -93,6 +107,7 @@ async fn radio_fills_seventy_percent_fresh() {
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    link_seed_artist(&database).await;
     let seed = recording_id(40);
     let (liked_one, liked_two) = (recording_id(41), recording_id(42));
     let familiar = [liked_one.as_str(), liked_two.as_str(), REC_FRESH_ONE];
@@ -122,6 +137,7 @@ async fn radio_carousel_excludes_recently_heard() {
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
+    link_seed_artist(&database).await;
     let seed = recording_id(40);
     let heard = [recording_id(41), recording_id(42), recording_id(43)];
     // Явно выбранное семя тоже слушано недавно, но окно на него не действует.
@@ -147,4 +163,70 @@ async fn radio_carousel_excludes_recently_heard() {
     for id in heard {
         assert!(!issued.contains(&id), "{id} слушана недавно");
     }
+}
+
+#[tokio::test]
+async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let seed: String =
+        sqlx::query_scalar("SELECT artist_id FROM recording_credits WHERE recording_id = ?")
+            .bind(recording_id(40))
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    sqlx::query(
+        "INSERT INTO recommendation_artist_relations
+        SELECT ?, artist_id FROM recording_credits WHERE recording_id = ?",
+    )
+    .bind(&seed)
+    .bind(recording_id(50))
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM device_availability")
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let (status, stream) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({ "kind": "radio", "seed_kind": "artist", "seed_id": seed })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{stream}");
+    let first = item_ids(stream["items"].as_array().unwrap());
+    assert_eq!(first.len(), 8);
+    let main = (40..50)
+        .filter(|index| first.contains(&recording_id(*index)))
+        .count();
+    assert!((2..=3).contains(&main));
+    assert!(!first.contains(&REC_FRESH_ONE.to_owned()));
+    let url = format!(
+        "/v1/me/recommendations/streams/{}/next",
+        stream["id"].as_str().unwrap()
+    );
+    let (status, next) = call(
+        &router,
+        Method::POST,
+        &url,
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(json!({"expected_revision": 1, "count": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+    let next = item_ids(next["items"].as_array().unwrap());
+    assert_eq!(next.len(), 5);
+    assert!(next
+        .iter()
+        .all(|id| !first.contains(id) && id != REC_FRESH_ONE));
 }

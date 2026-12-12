@@ -18,6 +18,7 @@ mod candidates;
 mod dates;
 mod embedding_scoring;
 mod history;
+mod radio;
 mod ranking;
 mod scoring;
 mod tags;
@@ -26,12 +27,10 @@ mod templates;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use candidates::build_pool;
+pub(crate) use candidates::{build_pool, build_radio_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
-pub(crate) use ranking::{
-    diversify, diversify_after, diversify_more, seed_hash, soft_candidates, Limits,
-};
+pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
 pub(crate) use templates::{matches, templates};
 
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v3";
@@ -74,13 +73,6 @@ pub(crate) struct Candidate {
     pub(crate) embedding_vector: Option<Vec<f32>>,
 }
 
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Boost {
-    pub(crate) artist: Option<f64>,
-    pub(crate) novelty: Option<f64>,
-    pub(crate) affinity_floor: f64,
-}
-
 pub(crate) struct Pool {
     pub(crate) candidates: Vec<Candidate>,
     pub(crate) profile_version: Option<i64>,
@@ -90,6 +82,7 @@ pub(crate) struct Pool {
     last_attempt: HashMap<String, i64>,
     tags: HashMap<String, f64>,
     negative_tags: HashMap<String, f64>,
+    radio: Option<radio::Neighborhood>,
 }
 
 pub(crate) struct Template {

@@ -1,11 +1,8 @@
+use super::queue::{radio_batch, RadioBatch};
 use crate::auth::AuthFailure;
-use crate::recommendations::config::{
-    PER_ARTIST, PER_RELEASE, PER_WORK, RADIO_HEARD_MS, RADIO_HEARD_RELAX_MS, RADIO_START,
-};
+use crate::recommendations::config::RADIO_START;
 use crate::recommendations::issuances::record_issuances;
-use crate::recommendations::pipeline;
-use crate::recommendations::selection::score_map;
-use crate::recommendations::Candidate;
+use crate::recommendations::models::SeedKind;
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
@@ -14,55 +11,38 @@ pub(crate) async fn rebuild_daily_carousels(
     user: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
+    let start = crate::recommendations::current_slots(transaction, now)
+        .await?
+        .daily_started_at;
     let stale: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT id, seed_kind, seed_id FROM radio_stations
          WHERE user_id = ? AND source = 'daily'
-           AND (carousel_updated_at IS NULL OR carousel_updated_at <= ?)
+           AND (carousel_updated_at IS NULL OR carousel_updated_at < ?)
          ORDER BY seed_kind, seed_id",
     )
     .bind(user)
-    .bind(now - RADIO_HEARD_MS)
+    .bind(start)
     .fetch_all(&mut *transaction)
     .await?;
     if stale.is_empty() {
         return Ok(());
     }
-    let pool = pipeline::build_pool(transaction, user, None, now).await?;
-    let mut heard = pipeline::recently_heard(transaction, user, RADIO_HEARD_MS, now).await?;
-    let mut relaxed =
-        pipeline::recently_heard(transaction, user, RADIO_HEARD_RELAX_MS, now).await?;
+    let seen = HashSet::new();
     for (station_id, seed_kind, seed_id) in stale {
-        let boost = pool.seed_boost(Some((seed_kind.as_str(), seed_id.as_str())), now);
-        let scores = score_map(&pool, &pool.candidates, user, &station_id, now, boost);
-        // Семя станции не подпадает под окно прослушивания, как при явном запуске.
-        if seed_kind == "recording" {
-            heard.remove(seed_id.as_str());
-            relaxed.remove(seed_id.as_str());
-        }
-        let eligible = pipeline::soft_candidates(&pool.candidates, &heard, &relaxed, RADIO_START);
-        let mut items: Vec<Candidate> = Vec::new();
-        if seed_kind == "recording" {
-            if let Some(candidate) = eligible.iter().find(|c| c.id == seed_id) {
-                items.push(candidate.clone());
-            }
-        }
-        let used: HashSet<String> = items.iter().map(|c| c.id.clone()).collect();
-        let rest: Vec<Candidate> = eligible
-            .iter()
-            .filter(|c| !used.contains(&c.id))
-            .cloned()
-            .collect();
-        let seed_ref = (seed_kind == "recording").then_some(seed_id.as_str());
-        items.extend(pipeline::diversify(
-            rest,
-            &scores,
-            RADIO_START - items.len(),
-            PER_ARTIST,
-            PER_RELEASE,
-            PER_WORK,
-            seed_ref,
-            &pool,
-        ));
+        let items = radio_batch(
+            transaction,
+            RadioBatch {
+                user,
+                device: None,
+                kind: SeedKind::from_storage(&seed_kind),
+                seed: &seed_id,
+                seen: &seen,
+                opening: true,
+                limit: RADIO_START,
+                now,
+            },
+        )
+        .await?;
         sqlx::query("DELETE FROM radio_station_items WHERE station_id = ?")
             .bind(&station_id)
             .execute(&mut *transaction)

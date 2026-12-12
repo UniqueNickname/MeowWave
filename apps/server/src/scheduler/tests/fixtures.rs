@@ -155,6 +155,7 @@ pub(super) async fn add_radio_seed_fixture(database: &SqlitePool, day: &str) {
             ('art-1', 'Aria', 'aria', NULL, 1),
             ('art-2', 'Sega', 'sega', NULL, 1),
             ('art-3', 'Nova', 'nova', NULL, 1);
+         INSERT INTO recommendation_artist_relations VALUES ('art-1', 'art-2'), ('art-1', 'art-3');
          INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision) VALUES
             ('rec-1', 'One', 'one', 60000, 'master', 0, 1, 1),
             ('rec-2', 'Two', 'two', 60000, 'master', 0, 1, 1),

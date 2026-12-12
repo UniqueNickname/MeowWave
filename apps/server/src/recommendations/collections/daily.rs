@@ -6,7 +6,7 @@ use crate::recommendations::config::{
 };
 use crate::recommendations::pipeline::{self, diversify_more, Limits, Pool, DAILY_TARGET};
 use crate::recommendations::selection::{interleave, score_map};
-use crate::recommendations::{Boost, Candidate};
+use crate::recommendations::Candidate;
 use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
 
@@ -18,14 +18,7 @@ pub(crate) async fn publish_daily(
     now: i64,
 ) -> Result<(), AuthFailure> {
     let cooldown = pipeline::recent_run_ids(transaction, &account.user_id, "daily_mix", 3).await?;
-    let scores = score_map(
-        pool,
-        &pool.candidates,
-        &account.user_id,
-        slot,
-        now,
-        Boost::default(),
-    );
+    let scores = score_map(pool, &pool.candidates, &account.user_id, slot, now);
     let mix = select(pool, &scores, &cooldown);
     let has_previous: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs
@@ -97,8 +90,6 @@ fn select(
                 scores,
                 remaining.min(DAILY_TARGET - selected.len()),
                 limits,
-                None,
-                pool,
                 &selected,
             ));
         }
@@ -107,8 +98,6 @@ fn select(
             scores,
             DAILY_TARGET - selected.len(),
             limits,
-            None,
-            pool,
             &selected,
         ));
         if selected.len() == DAILY_TARGET {

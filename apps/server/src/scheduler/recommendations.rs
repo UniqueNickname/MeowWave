@@ -17,7 +17,9 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
         "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
          SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
          FROM users u CROSS JOIN (
-             SELECT 'daily_mix' AS kind, ?1 AS slot UNION ALL SELECT 'weekly_releases', ?2
+             SELECT 'daily_mix' AS kind, ?1 AS slot
+             UNION ALL SELECT 'weekly_releases', ?2
+             UNION ALL SELECT 'radio_seeds', ?1
          ) r WHERE u.status = 'active'
            AND NOT EXISTS (SELECT 1 FROM jobs j
                WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)

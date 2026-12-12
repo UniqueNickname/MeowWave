@@ -25,7 +25,7 @@ mod selection;
 mod slots;
 mod streams;
 
-pub(crate) use pipeline::{Boost, Candidate, CONFIG_VERSION};
+pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 
 use collections::{list_collection_items, list_collections};
 use radio::list_radios;

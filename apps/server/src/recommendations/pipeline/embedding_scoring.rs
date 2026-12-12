@@ -150,6 +150,63 @@ pub(super) async fn apply(
     Ok(())
 }
 
+pub(super) async fn nearest_to_recording(
+    db: &mut SqliteConnection,
+    recording: &str,
+) -> Result<Vec<String>, AuthFailure> {
+    let seed: Option<(String, String, i64, Vec<u8>)> = sqlx::query_as(
+        "SELECT e.model_id, e.version, e.dim, e.vector FROM embeddings e
+         JOIN embedding_models m ON m.id = e.model_id AND m.version = e.version
+         WHERE e.recording_id = ? AND e.trust = 1 AND m.status = 'allowed' AND e.dim = m.dim
+         ORDER BY e.model_id, e.version LIMIT 1",
+    )
+    .bind(recording)
+    .fetch_optional(&mut *db)
+    .await?;
+    let Some((model, version, dim, blob)) = seed else {
+        return Ok(Vec::new());
+    };
+    let Some(reference) = decode(&blob, dim as usize) else {
+        return Ok(Vec::new());
+    };
+    let mut neighbors = Vec::<(f64, String)>::new();
+    let mut after = String::new();
+    // Bound SQLite and cosine work on the request path even as the catalog grows.
+    for _ in 0..8 {
+        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as(
+            "SELECT e.recording_id, e.vector FROM embeddings e
+             JOIN recordings r ON r.id = e.recording_id AND r.merged_to IS NULL
+             WHERE e.model_id = ? AND e.version = ? AND e.dim = ? AND e.trust = 1
+               AND e.recording_id > ? AND e.recording_id <> ?
+             ORDER BY e.recording_id LIMIT ?",
+        )
+        .bind(&model)
+        .bind(&version)
+        .bind(dim)
+        .bind(&after)
+        .bind(recording)
+        .bind(EMBEDDING_BLOCK as i64)
+        .fetch_all(&mut *db)
+        .await?;
+        let Some((last, _)) = rows.last() else {
+            break;
+        };
+        after.clone_from(last);
+        for (id, blob) in rows {
+            if let Some(value) =
+                decode(&blob, dim as usize).and_then(|vector| cosine(&reference, &vector))
+            {
+                if value > 0.0 {
+                    neighbors.push((value, id));
+                }
+            }
+        }
+        neighbors.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(x.cmp(y)));
+        neighbors.truncate(200);
+    }
+    Ok(neighbors.into_iter().map(|(_, id)| id).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

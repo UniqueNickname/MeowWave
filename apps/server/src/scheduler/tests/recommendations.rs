@@ -135,7 +135,7 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     .unwrap();
     assert!(issued > 0);
 
-    // Повтор в том же слоте не перестраивает карусели раньше 72 часов и
+    // Повтор в том же слоте не перестраивает карусели раньше 24 часов и
     // оставляет набор семян тем же.
     let before: Vec<i64> = sqlx::query_scalar(
         "SELECT carousel_updated_at FROM radio_stations
@@ -180,10 +180,17 @@ async fn radio_seeds_without_history_and_stale_slot() {
     add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
-    assert_eq!(job_status(&database, "radio_seeds").await.0, "superseded");
-    add_job(&database, "radio_seeds", "carol", &slots.daily).await;
-    let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
-    assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
+    let statuses: Vec<(String, String)> =
+        sqlx::query_as("SELECT slot, status FROM jobs WHERE kind = 'radio_seeds' ORDER BY slot")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(
+        statuses,
+        [
+            ("2000-01-01".into(), "superseded".into()),
+            (slots.daily, "succeeded".into())
+        ]
+    );
     assert!(daily_seed_rows(&database).await.is_empty());
 }
