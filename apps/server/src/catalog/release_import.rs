@@ -363,12 +363,11 @@ pub(super) async fn import(
         }
     }
     super::release_sync::publish(db, &key, now).await?;
-    let recordings: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT recording_id FROM release_tracks WHERE release_id=?",
-    )
-    .bind(&key)
-    .fetch_all(&mut *db)
-    .await?;
+    let recordings: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT recording_id FROM release_tracks WHERE release_id=?")
+            .bind(&key)
+            .fetch_all(&mut *db)
+            .await?;
     for recording in recordings {
         super::projection::publish_update(db, &recording, now).await?;
     }

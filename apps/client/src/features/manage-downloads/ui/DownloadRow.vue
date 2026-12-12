@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
+import { useTrackMetadata } from '../../../entities/catalog-entry'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 
@@ -14,14 +15,21 @@ const props = defineProps<{
   tone?: 'active' | 'ready' | 'error'
   selected?: boolean
 }>()
-const metadata = computed(() => [props.artist, props.album].filter(Boolean).join(' · '))
+const track = useTrackMetadata(() => props.recordingId ? {
+  id: props.recordingId, title: props.title, artists: [], version_kind: 'unknown',
+} : undefined)
+const metadata = computed(() => [
+  track.value?.artists.map(artist => artist.name).join(', ') || track.value?.metadata?.artist_label || props.artist,
+  track.value?.metadata?.album_title ?? props.album,
+].filter(Boolean).join(' · '))
 const artwork = ref<string | null>(null)
 
-watch([() => props.recordingId, () => props.artworkKey], async ([id, key], _, onCleanup) => {
+watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? props.artworkKey], async ([id, key], _, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
   artwork.value = null
-  const catalogImage = id ? await readCatalogArtwork('recording', id).catch(() => null) : null
+  const knownImage = key?.startsWith('https://') ? await readDiscoveryArtwork(key).catch(() => null) : null
+  const catalogImage = knownImage ?? (id ? await readCatalogArtwork('recording', id).catch(() => null) : null)
   if (!current) return
   if (catalogImage || !key) {
     artwork.value = catalogImage
@@ -41,7 +49,7 @@ watch([() => props.recordingId, () => props.artworkKey], async ([id, key], _, on
       <Music2 v-else :size="21" aria-hidden="true" />
     </div>
     <div :class="$style.body">
-      <strong :class="$style.title">{{ title }}</strong>
+      <strong :class="$style.title">{{ track?.title ?? title }}</strong>
       <span v-if="metadata" :class="$style.metadata">{{ metadata }}</span>
       <div :class="$style.details">
         <span :class="$style.badge">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
@@ -23,7 +23,7 @@ const emit = defineEmits<{
   play: [tracks: PlaybackTrack[], index: number]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
-  open: [destination: CatalogDestination]
+  open: [destination: CatalogDestination | DiscoveryDestination]
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
@@ -43,7 +43,7 @@ function play(id: string) {
         :play-label="enabled ? t('trackPlay', { title: track.title }) : undefined"
         :active="track.id === activeRecording" :playing="playing"
         :disabled="busy || (offline && !downloaded.has(track.id))" @play="play(track.id)"
-        @open-artist="$emit('open', { kind: 'artist', id: $event.id, title: $event.name })"
+        @open-artist="$emit('open', $event)"
       >
         <template #actions>
           <UiIconButton

@@ -38,6 +38,10 @@ export function readCatalogPage(view: LocalCatalogView, cursor: string | null): 
   return invoke('catalog_page', { view: request, cursor })
 }
 
+export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {
+  return invoke('catalog_metadata', { recordingIds })
+}
+
 export function readPlayerRecording(recordingId?: string, source?: ExternalTrack): Promise<CatalogTrack | null> {
   return invoke('player_recording', {
     recordingId,

@@ -1,9 +1,12 @@
 //! Local presentation fallback for every catalog consumer, not just downloads.
+use std::collections::HashMap;
+
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
+use tauri::State;
 use uuid::Uuid;
 
-use super::{display_metadata, AuthError, CatalogEntry};
+use super::{attach_local_info, display_metadata, AuthClient, AuthError, CatalogEntry, Recording};
 
 pub(super) async fn attach(
     db: &mut SqliteConnection,
@@ -14,17 +17,20 @@ pub(super) async fn attach(
         let CatalogEntry::Recording { recording, .. } = entry else {
             continue;
         };
-        let Some(hint) = display_metadata::read(db, device, &recording.id.to_string()).await? else {
+        let Some(hint) = display_metadata::read(db, device, &recording.id.to_string()).await?
+        else {
             continue;
         };
-        let metadata = recording.metadata.get_or_insert_with(|| json!({
-            "revision": 0, "status": "incomplete"
-        }));
+        let metadata = recording
+            .metadata
+            .get_or_insert_with(|| json!({"revision": 0, "status": "incomplete"}));
         let Some(fields) = metadata.as_object_mut() else {
             continue;
         };
         // Do not fill an unrelated canonical release with a local album's art.
-        let same_album = fields.get("album_title").and_then(Value::as_str)
+        let same_album = fields
+            .get("album_title")
+            .and_then(Value::as_str)
             .is_none_or(|title| hint.album.as_deref() == Some(title));
         let mut fill = |key: &str, value: Option<String>| {
             if let Some(value) = value {
@@ -65,3 +71,73 @@ pub(super) async fn observation_recording(
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)
 }
+
+/// Read a bounded set of current local projections using one IPC request.
+/// The response is keyed by the requested ID, including catalog redirects.
+#[tauri::command]
+pub(crate) async fn catalog_metadata(
+    state: State<'_, AuthClient>,
+    recording_ids: Vec<Uuid>,
+) -> Result<HashMap<String, Recording>, AuthError> {
+    if recording_ids.is_empty() || recording_ids.len() > 250 {
+        return Err(AuthError::ValidationFailed);
+    }
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let mut db = super::super::sync_snapshot::open_offline_database(&state, session).await?;
+    read_batch(&mut db, session.device, &recording_ids).await
+}
+
+async fn read_batch(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+) -> Result<HashMap<String, Recording>, AuthError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "WITH RECURSIVE linked(requested,id) AS (
+           SELECT value,value FROM json_each(?)
+           UNION SELECT l.requested,json_extract(r.payload,'$.recording_id')
+             FROM linked l JOIN cached_entities r ON r.kind='recording_redirect' AND r.entity_id=l.id
+         )
+         SELECT l.requested,c.payload FROM linked l JOIN cached_entities c
+           ON c.kind='recording' AND c.entity_id=l.id
+         WHERE NOT EXISTS(SELECT 1 FROM cached_entities r
+             WHERE r.kind='recording_redirect' AND r.entity_id=l.id)",
+    )
+    .bind(json!(ids).to_string())
+    .fetch_all(&mut *db)
+    .await
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let mut result = HashMap::new();
+    for (requested, payload) in rows {
+        let recording: Recording =
+            serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
+        result.insert(requested, CatalogEntry::from(recording));
+    }
+    for id in ids {
+        let id = id.to_string();
+        if result.contains_key(&id) {
+            continue;
+        }
+        if let Some(payload) = observation_recording(db, device, &id).await? {
+            let recording: Recording =
+                serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
+            result.insert(id, CatalogEntry::from(recording));
+        }
+    }
+    let (keys, mut entries): (Vec<_>, Vec<_>) = result.into_iter().unzip();
+    attach_local_info(db, device, &mut entries)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    Ok(keys
+        .into_iter()
+        .zip(entries)
+        .filter_map(|(id, entry)| match entry {
+            CatalogEntry::Recording { recording, .. } => Some((id, recording)),
+            _ => None,
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests;

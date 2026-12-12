@@ -2,8 +2,8 @@ import type { InjectionKey } from 'vue'
 import type { CatalogDestination, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
 import type { PlaybackTrack } from './usePlaybackContext'
 import { inject, provide } from 'vue'
-import { artistDestination, trackAlbumDestination } from '../../catalog-entry'
 import { discoverCatalog } from '../../../shared/platform'
+import { artistDestination, trackAlbumDestination } from '../../catalog-entry'
 
 export type TrackDestination = CatalogDestination | DiscoveryDestination
 export interface TrackMenuTarget {

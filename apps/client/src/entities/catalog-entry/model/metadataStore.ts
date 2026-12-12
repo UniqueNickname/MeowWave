@@ -1,7 +1,7 @@
 import type { InjectionKey } from 'vue'
 import type { CatalogTrack } from '../../../shared/platform/catalog'
 import { computed, inject, onScopeDispose, provide, shallowReactive, watch } from 'vue'
-import { readPlayerRecording } from '../../../shared/platform/catalog'
+import { readCatalogMetadata } from '../../../shared/platform/catalog'
 
 // A newer projection replaces the old one; context placement and personal
 // like state are not shared metadata. Legacy snapshots are only fallbacks.
@@ -23,42 +23,70 @@ export function mergeTrackMetadata(previous: CatalogTrack | undefined, incoming:
 
 function createStore(scope: () => string, revision: () => number) {
   const records = shallowReactive(new Map<string, CatalogTrack>())
-  const pending = new Map<string, Promise<void>>()
+  const requested = new Set<string>()
+  const pending = new Set<string>()
   let generation = 0
-  let chain = Promise.resolve()
-  watch(scope, () => {
+  let scheduled = false
+  let reading = false
+  function reset() {
     generation++
     records.clear()
+    requested.clear()
     pending.clear()
-    chain = Promise.resolve()
-  }, { flush: 'sync' })
-  onScopeDispose(() => { generation++; records.clear(); pending.clear() })
+    scheduled = false
+    reading = false
+  }
+  watch(scope, reset, { flush: 'sync' })
+  onScopeDispose(reset)
 
   function remember(track: CatalogTrack) {
-    records.set(track.id, mergeTrackMetadata(records.get(track.id), track))
+    const current = records.get(track.id)
+    const next = mergeTrackMetadata(current, track)
+    // Context consumers can derive fresh objects on every render. Avoid a
+    // reactive feedback loop when no metadata actually changed.
+    if (!current || JSON.stringify(current) !== JSON.stringify(next)) records.set(track.id, next)
+  }
+
+  async function flush(token: number) {
+    if (token !== generation) return
+    scheduled = false
+    if (reading || !requested.size) return
+    reading = true
+    try {
+      while (token === generation && requested.size) {
+        const ids = [...requested].slice(0, 100)
+        ids.forEach(id => { requested.delete(id); pending.add(id) })
+        const result = await readCatalogMetadata(ids).catch(() => undefined)
+        if (token !== generation) return
+        if (result && typeof result === 'object') {
+          for (const id of ids) {
+            const track = result[id]
+            if (!track?.id || !Array.isArray(track.artists)) continue
+            remember(track)
+            if (id !== track.id) records.set(id, track)
+          }
+        }
+        ids.forEach(id => pending.delete(id))
+      }
+    } finally {
+      if (token === generation) reading = false
+    }
   }
 
   function refresh(id: string) {
-    if (pending.has(id)) return
+    if (pending.has(id) || requested.has(id)) return
+    requested.add(id)
+    if (reading || scheduled) return
+    scheduled = true
     const token = generation
-    const task = chain.then(async () => {
-      if (token !== generation) return
-      const track = await readPlayerRecording(id).catch(() => null)
-      if (token !== generation || !track) return
-      remember(track)
-      if (id !== track.id) records.set(id, track)
-    }).finally(() => {
-      if (pending.get(id) === task) pending.delete(id)
-    })
-    pending.set(id, task)
-    chain = task
+    void Promise.resolve().then(() => flush(token))
   }
 
   function resolve(track: CatalogTrack) {
     const current = records.get(track.id)
     if (!current) return track
     return {
-      ...mergeTrackMetadata(track, current),
+      ...(track.id === current.id ? mergeTrackMetadata(track, current) : current),
       disc: track.disc, position: track.position, track_number: track.track_number,
       like: track.like ?? current.like,
     }
@@ -66,7 +94,8 @@ function createStore(scope: () => string, revision: () => number) {
   return { remember, refresh, resolve, revision, scope }
 }
 
-const key: InjectionKey<ReturnType<typeof createStore>> = Symbol('track-metadata')
+export type TrackMetadataStore = ReturnType<typeof createStore>
+const key: InjectionKey<TrackMetadataStore> = Symbol('track-metadata')
 export function provideTrackMetadata(scope: () => string, revision: () => number) {
   const store = createStore(scope, revision)
   provide(key, store)

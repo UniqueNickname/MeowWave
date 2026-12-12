@@ -59,8 +59,8 @@ const artistRevision = ref(0)
 const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 provideDiscoveryCredits()
-provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
-const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
+const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
+const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
 const { items: queueItems, saveFailed } = queue
 const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary)
 const { cached: cachedPlaylists } = playlists

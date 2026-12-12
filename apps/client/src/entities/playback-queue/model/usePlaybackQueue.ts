@@ -1,3 +1,4 @@
+import type { TrackMetadataStore } from '../../catalog-entry'
 import type { CatalogTrack } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -27,28 +28,51 @@ function readQueue(key: string): QueueItem[] {
   if (data === null) return []
   try {
     const stored: unknown = JSON.parse(data)
-    return Array.isArray(stored) ? stored.filter(isQueueItem) : []
+    if (!Array.isArray(stored)) return []
+    return stored.flatMap((item: unknown) => {
+      if (isQueueItem(item)) return [item]
+      if (!item || typeof item !== 'object') return []
+      const { id, recordingId, fallback } = item as { id?: string; recordingId?: string; fallback?: CatalogTrack }
+      const restored = { id, recording: fallback }
+      return isQueueItem(restored) && restored.recording.id === recordingId ? [restored] : []
+    })
   } catch {
     return []
   }
 }
 
-export function usePlaybackQueue(scope: () => { serverUrl: string; userId: string }) {
+export function usePlaybackQueue(scope: () => { serverUrl: string; userId: string }, metadata?: TrackMetadataStore) {
   const key = computed(() => {
     const { serverUrl, userId } = scope()
     return `meowwave.queue.v1.${JSON.stringify([serverUrl.trim().replace(trailingSlashes, ''), userId])}`
   })
-  const items = ref<QueueItem[]>([])
+  const stored = ref<QueueItem[]>([])
+  const items = computed(() => stored.value.map(item => metadata ? {
+    ...item, recording: metadata.resolve(item.recording),
+  } : item))
   const saveFailed = ref(false)
 
   watch(key, (current) => {
-    items.value = readQueue(current)
+    stored.value = readQueue(current)
     saveFailed.value = false
   }, { immediate: true, flush: 'sync' })
 
+  if (metadata) {
+    watch([stored, metadata.revision], ([entries]) => {
+      for (const item of entries) {
+        metadata.remember(item.recording)
+        metadata.refresh(item.recording.id)
+      }
+    }, { immediate: true })
+  }
+
   function save(next: QueueItem[]) {
-    items.value = next
-    saveFailed.value = !writePreference(key.value, JSON.stringify(next))
+    stored.value = next
+    // Identity is authoritative. The last-known projection is an offline
+    // fallback if the queue was saved before the catalog snapshot arrived.
+    saveFailed.value = !writePreference(key.value, JSON.stringify(next.map(item => ({
+      id: item.id, recordingId: item.recording.id, fallback: item.recording,
+    }))))
   }
 
   function add(recording: CatalogTrack, next = false) {

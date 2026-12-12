@@ -4,7 +4,14 @@ use sqlx::SqliteConnection;
 
 use crate::auth::AuthFailure;
 
-pub(super) type ArtistRow = (String, String, Option<String>, String, Option<String>, Option<String>);
+pub(super) type ArtistRow = (
+    String,
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+);
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct TrackMetadata {
@@ -50,3 +57,6 @@ pub(super) async fn publish_update(
     .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -115,6 +115,7 @@ pub fn run() {
             auth::storage_admin::storage_admin_forget,
             auth::storage_admin::storage_admin_delete_object,
             auth::catalog::catalog_page,
+            auth::catalog::projection::catalog_metadata,
             auth::recommendations::recommendations,
             auth::catalog::metadata::catalog_discovery,
             auth::catalog::metadata::metadata_search,

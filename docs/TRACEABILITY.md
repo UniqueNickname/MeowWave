@@ -67,7 +67,7 @@
 
 | Критерии | Автоматические доказательства в репозитории | Открытая приёмка |
 |---|---|---|
-| AC-22/23 | [Каталожный поиск](../apps/client/tests/discovery-catalog.test.ts), [релизы и проекции](../apps/server/tests/catalog_releases.rs), [алиасы](../apps/server/src/metadata/aliases/tests.rs) | Живые провайдеры, импорт и миниатюры при offline Storage. |
+| AC-22/23 | [Каталожный поиск](../apps/client/tests/discovery-catalog.test.ts), [релизы и проекции](../apps/server/tests/catalog_releases.rs), [алиасы](../apps/server/src/metadata/aliases/tests.rs), [единая проекция](../apps/server/src/catalog/projection/tests.rs), [клиентский кэш](../apps/client/src-tauri/src/auth/catalog/projection/tests.rs), [реактивные метаданные](../apps/client/tests/track-metadata.test.ts) | Живые провайдеры, импорт и миниатюры при offline Storage. |
 | AC-24…26 | [Pairing и очередь](../apps/server/tests/shared_storage.rs), [прямая раздача](../apps/server/tests/admin_jobs/storage_read.rs), [файловые операции](../apps/storage/tests/staging.rs) | Два реальных клиента, reboot, прерванная раздача, fallback и сверка. |
 | AC-27/28 | [Публикация векторов](../apps/server/tests/catalog_embeddings.rs), [настройки автозагрузок](../apps/client/tests/auto-download-settings.test.ts) | Новый протокол claim, Windows worker, Android runtime и синхронизация двух устройств. |
 | AC-29 | [Runbook](DEPLOYMENT.md), [сценарии восстановления базы](../apps/server/tests/restore_apply.rs) | Фактический перенос Server и Storage с M51 на Windows с очередью, файлами, ключами и профилями. |
