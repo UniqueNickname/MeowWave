@@ -139,5 +139,16 @@ async fn read_batch(
         .collect())
 }
 
+/// Return the same hydrated presentation to native downloads and artwork.
+pub(crate) async fn read_display(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    id: &str,
+) -> Option<Value> {
+    let id = Uuid::parse_str(id).ok()?;
+    let mut records = read_batch(db, device, &[id]).await.ok()?;
+    serde_json::to_value(records.remove(&id.to_string())?).ok()
+}
+
 #[cfg(test)]
 mod tests;

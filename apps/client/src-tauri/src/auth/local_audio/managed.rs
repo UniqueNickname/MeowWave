@@ -172,39 +172,52 @@ impl LocalAudioProfile<'_> {
             .await
             .ok()
             .flatten();
-        let artist: Option<String> = sqlx::query_scalar(
-            "SELECT group_concat(json_extract(a.value,'$.name'), ', ')
-             FROM cached_entities r, json_each(r.payload,'$.artists') a
-             WHERE r.kind='recording' AND r.entity_id=?",
+        let current = crate::auth::catalog::projection::read_display(
+            &mut self.database,
+            self.device,
+            recording,
         )
-        .bind(recording)
-        .fetch_optional(&mut self.database)
         .await
-        .ok()
-        .flatten()
-        .flatten();
+        .unwrap_or_default();
+        let value = |key: &str| current["metadata"][key].as_str().map(str::to_owned);
         let placement = display_metadata::cached_placement(&mut self.database, recording)
             .await
             .ok()
             .flatten();
-        let title = hint.as_ref().map(|value| value.title.clone());
-        let artist = hint
-            .as_ref()
-            .map(|value| value.artist.clone())
-            .or(artist.filter(|value| !value.trim().is_empty()));
-        let album = hint
-            .as_ref()
-            .and_then(|value| value.album.clone())
-            .or_else(|| placement.as_ref().map(|(_, title)| title.clone()));
-        let discovery_track_id = hint.as_ref().and_then(|value| value.discovery_id.clone());
-        let discovery_artist_id = hint.as_ref().and_then(|value| value.artist_id.clone());
-        let discovery_album_id = hint.as_ref().and_then(|value| value.album_id.clone());
-        let artist_artwork_url = hint
-            .as_ref()
-            .and_then(|value| value.artist_artwork_url.clone());
-        let artwork_key = hint
-            .and_then(|value| value.artwork_url)
-            .or_else(|| placement.map(|(id, _)| id));
+        let title = current["title"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| hint.as_ref().map(|value| value.title.clone()));
+        let names = current["artists"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|artist| artist["name"].as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let artist = (!names.is_empty())
+            .then_some(names)
+            .or_else(|| value("artist_label"))
+            .or_else(|| hint.as_ref().map(|value| value.artist.clone()));
+        let album = value("album_title")
+            .or_else(|| placement.as_ref().map(|(_, title)| title.clone()))
+            .or_else(|| hint.as_ref().and_then(|value| value.album.clone()));
+        let discovery_track_id = value("discovery_id")
+            .or_else(|| hint.as_ref().and_then(|value| value.discovery_id.clone()));
+        let discovery_artist_id = current["artists"][0]["discovery_id"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| value("discovery_artist_id"))
+            .or_else(|| hint.as_ref().and_then(|value| value.artist_id.clone()));
+        let discovery_album_id = value("discovery_album_id");
+        let artist_artwork_url = current["artists"][0]["artwork"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| hint.as_ref().and_then(|value| value.artist_artwork_url.clone()));
+        let artwork_key = value("artwork_url")
+            .or_else(|| value("release_id"))
+            .or_else(|| placement.map(|(id, _)| id))
+            .or_else(|| hint.and_then(|value| value.artwork_url));
         let recovery_query = if artist.is_none()
             || album.is_none()
             || artwork_key.is_none()

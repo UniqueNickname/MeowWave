@@ -297,11 +297,12 @@ pub(crate) async fn artwork(
     let url = {
         let _lease = hold_profile_scope(state, &scope).await?;
         let mut db = open_database(&scope.path).await?;
-        read(&mut db, scope.device, &recording.to_string())
-            .await
-            .map_err(|_| AuthError::SyncStorageUnavailable)?
-            .and_then(|value| value.artwork_url)
-            .and_then(|url| super::artwork::discovery::trusted(&url))
+        let current = super::projection::read_display(&mut db, scope.device, &recording.to_string())
+            .await;
+        current
+            .as_ref()
+            .and_then(|value| value["metadata"]["artwork_url"].as_str())
+            .and_then(super::artwork::discovery::trusted)
     };
     match url {
         Some(url) => images.scoped(state, &scope, url).await,

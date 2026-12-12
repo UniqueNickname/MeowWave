@@ -244,6 +244,20 @@ pub(super) async fn recording_artwork(
             Err(error) => upstream_error = Some(error),
         }
     }
+    let known: Option<String> = sqlx::query_scalar(
+        "WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT r.merged_to FROM recordings r
+           JOIN chain ON chain.id=r.id WHERE r.merged_to IS NOT NULL)
+         SELECT json_extract(m.metadata,'$.artwork_url') FROM catalog_track_metadata m
+         JOIN recordings r ON r.id=m.recording_id
+         WHERE r.id IN (SELECT id FROM chain) AND r.merged_to IS NULL",
+    )
+    .bind(recording.to_string())
+    .fetch_optional(&catalog.database)
+    .await?
+    .flatten();
+    if let Some(url) = known {
+        return discovery::known_cover(&catalog, &headers, &url, &account).await;
+    }
     let result = discovery::recording_cover(&catalog, &headers, recording, &account).await?;
     if result.status() == StatusCode::NO_CONTENT {
         if let Some(error) = upstream_error {
@@ -272,6 +286,16 @@ async fn serve_artwork(
     account: &str,
 ) -> Result<Response, AuthFailure> {
     let (release_mbid, group_mbid) = source(catalog, id).await?;
+    let known: Option<String> = sqlx::query_scalar(
+        "SELECT artwork FROM discovery_album_identities WHERE release_id=?",
+    )
+    .bind(id)
+    .fetch_optional(&catalog.database)
+    .await?
+    .flatten();
+    if let Some(url) = known {
+        return discovery::known_cover(catalog, headers, &url, account).await;
+    }
     if release_mbid.is_none() && group_mbid.is_none() {
         return Ok(response(None, headers));
     }
