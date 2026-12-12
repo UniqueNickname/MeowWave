@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/sync_snapshot/tests/convergence.rs": {
-    "mtime": 1796924053.0491958,
-    "seen": 1797021553.9685888,
-    "ast_hash": "eb0d774c52f0dde66ad58b9277268c87",
+    "mtime": 1797063554.3341324,
+    "seen": 1797063568.131833,
+    "ast_hash": "9a95aeb77127aaaa0d301e4a555254db",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/vault.rs": {
