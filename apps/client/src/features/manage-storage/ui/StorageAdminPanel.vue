@@ -166,7 +166,7 @@ function chooseRemoval(item: StorageDeleteCandidate) {
 
 function confirmRemoval() {
   const item = selectedRemoval.value
-  if (!item || removalConfirmation.value !== item.object_key) return
+  if (!item || dirty.value || removalConfirmation.value !== item.object_key) return
   return action(async () => {
     await deleteStorageObject(item)
     clearRemoval()
@@ -281,7 +281,7 @@ onUnmounted(() => {
           </div>
           <div v-if="dirty" :class="$style.actions">
             <UiButton variant="ghost" :disabled="busy" @click="applyPolicy(overview.policy)">{{ t('storageDeleteCancel') }}</UiButton>
-            <UiButton variant="primary" type="submit" :disabled="busy || !canSave">{{ t('storageSave') }}</UiButton>
+            <UiButton id="storage-save-policy" variant="primary" type="submit" :disabled="busy || !canSave">{{ t('storageSave') }}</UiButton>
           </div>
         </form>
       </UiPanel>
@@ -382,7 +382,7 @@ onUnmounted(() => {
         <p :class="$style.muted">{{ t('storageDeleteHelp') }}</p>
         <p v-if="!overview.queue.deletion_candidates?.length" :class="$style.muted">{{ t('storageNoDeleteCandidates') }}</p>
         <details v-else :class="$style.details">
-          <summary>{{ t('storageShowFiles') }}</summary>
+          <summary id="storage-shared-files">{{ t('storageShowFiles') }}</summary>
           <ul :class="$style.items">
             <li v-for="item in overview.queue.deletion_candidates" :key="item.node_id + item.object_key">
               <div :class="$style.row">

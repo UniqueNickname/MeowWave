@@ -91,7 +91,10 @@ async fn queue(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
                 error_code, batch_id,
                 coalesce(
-                    (SELECT substr(r.title, 1, 200) FROM recordings r
+                    (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM recording_credits c
+                     JOIN artists ar ON ar.id = c.artist_id
+                     WHERE c.recording_id = r.id ORDER BY c.position LIMIT 1), '')
+                     || r.title, 1, 200) FROM recordings r
                      WHERE r.id = storage_jobs.recording_id),
                     (SELECT substr(r.title, 1, 200) FROM releases r
                      WHERE r.id = storage_jobs.release_id)
@@ -130,7 +133,10 @@ async fn queue(
     let deletion_candidates: Vec<DeleteCandidate> = sqlx::query_as(
         "SELECT o.node_id, o.object_key, o.size_bytes, o.status,
                 coalesce(
-                    (SELECT substr(r.title, 1, 200) FROM storage_audio_objects x
+                    (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM recording_credits c
+                     JOIN artists ar ON ar.id = c.artist_id
+                     WHERE c.recording_id = r.id ORDER BY c.position LIMIT 1), '')
+                     || r.title, 1, 200) FROM storage_audio_objects x
                      JOIN audio_assets a ON a.id = x.asset_id
                      JOIN recordings r ON r.id = a.recording_id
                      WHERE x.node_id = o.node_id AND x.object_key = o.object_key
