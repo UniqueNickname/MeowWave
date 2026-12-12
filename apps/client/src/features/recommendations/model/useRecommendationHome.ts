@@ -36,8 +36,6 @@ export function useRecommendationHome(
       const { items } = await readRecommendationCollections(kind)
       const current = items.find(item => item.state === 'ready' || item.state === 'partial')
       if (!current || !active) return
-      if (kind === 'daily_mix' && daily.value?.id === current.id
-        && daily.value.published_at === current.published_at && !mixCached.value) return
       const page = await readRecommendationItems(current.id, kind === 'weekly_releases')
       if (!active) return
       if (kind === 'daily_mix') {

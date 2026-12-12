@@ -5,6 +5,7 @@ import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/
 import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
@@ -25,14 +26,21 @@ const expanded = ref(props.mode === 'artists')
 const choosing = ref(false)
 const playlistId = ref('')
 const busy = ref(false)
-const track = computed<PlaybackTrack | undefined>(() => props.target.track ?? (resolved.value ? { kind: 'catalog', recording: resolved.value } : undefined))
+const metadata = useTrackMetadata(() => resolved.value ?? (props.target.track?.kind === 'catalog' ? props.target.track.recording : undefined))
+const track = computed<PlaybackTrack | undefined>(() => {
+  if (props.target.track?.kind === 'catalog' && metadata.value) return { ...props.target.track, recording: metadata.value }
+  return props.target.track ?? (metadata.value ? { kind: 'catalog', recording: metadata.value } : undefined)
+})
 const recordingId = computed(() => resolved.value?.id ?? props.target.recordingId ?? (track.value?.kind === 'catalog' ? track.value.recording.id : undefined))
 const artists = computed<TrackDestination[]>(() => {
   if (contributors.value) return contributors.value
   const value = track.value
   if (value?.kind === 'discovery') return credits.known(value.track) ?? [{ kind: 'discovery', scope: 'artist', id: value.track.artist.id, title: value.track.artist.name, artwork: value.track.artist.artwork }]
   const recording = value?.kind === 'catalog' ? value.recording : resolved.value
-  if (recording?.artists.length) return recording.artists.map(artist => ({ kind: 'artist', id: artist.id, title: artist.name }))
+  if (recording?.artists.length) return recording.artists.map(artistDestination)
+  if (recording?.metadata?.discovery_artist_id && recording.metadata.artist_label) {
+    return [{ kind: 'discovery', scope: 'artist', id: recording.metadata.discovery_artist_id, title: recording.metadata.artist_label }]
+  }
   const artist = downloadedArtist(localDownload.value)
   return artist ? [artist] : []
 })
@@ -43,7 +51,8 @@ const album = computed<TrackDestination | undefined>(() => {
     const item = value.track.album
     return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }
   }
-  return discoveryAlbum.value ?? downloadedAlbum(localDownload.value)
+  return (value?.kind === 'catalog' ? trackAlbumDestination(value.recording) : undefined)
+    ?? discoveryAlbum.value ?? downloadedAlbum(localDownload.value)
 })
 const label = computed(() => t('trackActions', { title: props.target.title }))
 const heading = computed(() => [artists.value.map(artist => artist.title).join(', ') || props.target.artistText || localDownload.value?.artist, props.target.title].filter(Boolean).join(' — '))

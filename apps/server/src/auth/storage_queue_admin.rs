@@ -90,7 +90,7 @@ async fn queue(
         "SELECT id, recording_id, release_id, kind, status, attempt, next_attempt_at,
                 error_code, batch_id,
                 coalesce(
-                    (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM recording_credits c
+                    (SELECT substr(coalesce((SELECT ar.name || ' — ' FROM catalog_display_credits c
                      JOIN artists ar ON ar.id = c.artist_id
                      WHERE c.recording_id = r.id ORDER BY c.position LIMIT 1), '')
                      || r.title, 1, 200) FROM recordings r

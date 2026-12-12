@@ -17,6 +17,7 @@ pub(crate) mod display_metadata;
 pub(crate) mod external;
 pub(crate) mod followed_artists;
 pub(crate) mod metadata;
+mod projection;
 #[cfg(windows)]
 pub(crate) mod observations;
 mod release_pages;
@@ -395,7 +396,7 @@ async fn attach_local_info(
     )
     .bind(ids)
     .bind(device.to_string())
-    .fetch_all(database)
+    .fetch_all(&mut *database)
     .await?;
     let mut reports = HashMap::<_, Vec<_>>::new();
     for (recording, payload) in rows {
@@ -403,6 +404,7 @@ async fn attach_local_info(
             .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
         reports.entry(recording).or_default().push(report);
     }
+    projection::attach(database, device, items).await?;
     for entry in items {
         if let CatalogEntry::Recording {
             recording,

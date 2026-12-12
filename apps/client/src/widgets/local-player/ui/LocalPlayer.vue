@@ -50,11 +50,11 @@ const activeTrackKey = ref<string>()
 const playing = computed(() => snapshot.value?.state === 'playing')
 const activeRecordingId = computed(() => activeTrackKey.value?.startsWith('catalog:') ? activeTrackKey.value.slice(8) : undefined)
 const activeArtist = ref('')
-const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => activeRecording.value)
 const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
+const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => currentRecording.value)
 const openTrackMenu = useTrackMenu()
 const credits = useDiscoveryCredits()
 const contributors = ref<Awaited<ReturnType<typeof credits.load>>>()
@@ -67,11 +67,13 @@ watch(() => actions.entry.value, async (entry, _, onCleanup) => {
   if (current) contributors.value = artists
 })
 const artistLabel = computed(() => contributors.value?.length ? contributors.value.map(artist => artist.title).join(', ') : currentRecording.value?.artists.length && actions.entry.value?.kind !== 'discovery'
-  ? currentRecording.value.artists.map(artist => artist.name).join(', ') : activeArtist.value || actions.saved.value?.artist || '')
+  ? currentRecording.value.artists.map(artist => artist.name).join(', ') : currentRecording.value?.metadata?.artist_label || activeArtist.value || actions.saved.value?.artist || '')
 const currentMenuTarget = computed<TrackMenuTarget | undefined>(() => {
   const title = snapshot.value?.title
   if (!title) return undefined
-  const track = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog' as const, recording: currentRecording.value } : undefined)
+  const entry = actions.entry.value
+  const track = entry?.kind === 'catalog' && currentRecording.value ? { ...entry, recording: currentRecording.value }
+    : entry ?? (currentRecording.value ? { kind: 'catalog' as const, recording: currentRecording.value } : undefined)
   return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: artistLabel.value, artists: contributors.value }
     : { title, recordingId: actions.id.value, artistText: artistLabel.value }
 })
@@ -94,7 +96,7 @@ const radio = useRadioPlayback(playback, playContextItem, () => notify.error(t('
 const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
 const lyricsQuery = computed<LyricsQuery | undefined>(() => {
-  const recording = activeRecording.value
+  const recording = currentRecording.value
   if (!recording || !snapshot.value?.title || !recording.artists.length) return undefined
   return {
     recording_id: recording.id,

@@ -6,19 +6,23 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork, releaseDestination } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
+import { artistDestination } from '../model/destinations'
 
 const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
-const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : undefined)
+const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.entry.release.discovery_artwork : props.entry.artist.artwork)
 watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
   artwork.value = null
-  if (!id) return
+  if (!id && !url) return
   let active = true
   onCleanup(() => { active = false })
-  void (url ? readDiscoveryArtwork(url) : readCatalogArtwork('release', id)).then((value) => {
+  void (async () => {
+    const image = url ? await readDiscoveryArtwork(url).catch(() => null) : null
+    return image ?? (id ? await readCatalogArtwork('release', id) : null)
+  })().then((value) => {
     if (active) artwork.value = value
   }).catch(() => { /* artwork is optional */ })
 }, { immediate: true })
@@ -44,8 +48,8 @@ const subtitle = computed(() => {
 
 <template>
   <UiArtistCard
-    v-if="entry.kind === 'artist'" :title="entry.artist.name"
-    @open="$emit('open', { kind: 'artist', id: entry.artist.id, title: entry.artist.name })"
+    v-if="entry.kind === 'artist'" :title="entry.artist.name" :artwork="artwork"
+    @open="$emit('open', artistDestination(entry.artist))"
   />
   <UiAlbumCard
     v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork"

@@ -7,6 +7,7 @@ import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
@@ -58,6 +59,7 @@ const artistRevision = ref(0)
 const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) === 'true')
 provideDiscoveryCredits()
+provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }))
 const { items: queueItems, saveFailed } = queue
 const playlists = usePlaylists(() => account.status === 'active', session.loadProfile, updateLibrary)

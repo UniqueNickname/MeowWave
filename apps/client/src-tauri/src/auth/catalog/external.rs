@@ -310,8 +310,12 @@ pub(crate) async fn player_recording(
     .fetch_optional(&mut db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
-    let Some(payload) = payload else {
-        return Ok(None);
+    let payload = match payload {
+        Some(payload) => payload,
+        None => match super::projection::observation_recording(&mut db, session.device, &id).await? {
+            Some(payload) => payload,
+            None => return Ok(None),
+        },
     };
     let recording = serde_json::from_str::<Recording>(&payload)
         .map_err(|_| AuthError::SyncStorageUnavailable)?;

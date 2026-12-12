@@ -2,9 +2,16 @@ import type { components } from '@meowwave/api-client'
 import type { ExternalTrack } from './music'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
-type Artist = Pick<components['schemas']['Artist'], 'id' | 'name'>
+export type CatalogArtist = Pick<components['schemas']['Artist'], 'id' | 'name' | 'discovery_id' | 'artwork'>
+export type TrackMetadata = components['schemas']['TrackMetadata'] & {
+  // Profile-local evidence only; never manufacture a canonical artist ID.
+  artist_label?: string
+  discovery_artist_id?: string
+}
+type Artist = CatalogArtist
 export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' | 'duration_ms' | 'version_kind' | 'disc' | 'position' | 'track_number'> & {
   artists: Artist[]
+  metadata?: TrackMetadata
   like?: { active: boolean; pending: boolean; conflict: boolean }
 }
 
