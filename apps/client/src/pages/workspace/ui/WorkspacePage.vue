@@ -368,6 +368,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </template>
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
+        :history-profile="JSON.stringify([session.serverUrl.value, account.id])"
         :album-queue="albumRows" @retry-album="albumDownloads.retry"
         :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing" @play="item => player?.openManagedTrack(item)"
         @remove="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
