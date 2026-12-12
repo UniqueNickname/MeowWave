@@ -206,7 +206,7 @@ describe('catalog and playback', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') {
-        if (['hitmoz', 'hitmos_fm', 'soundcloud'].includes((args as { provider: string }).provider)) return []
+        if (['hitmos_fm', 'soundcloud'].includes((args as { provider: string }).provider)) return []
         if ((args as { provider: string }).provider === 'youtube_music') {
           if (unavailable) throw new Error('PROVIDER_TIMEOUT')
           return [track]

@@ -7,7 +7,7 @@ import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: () => boolean) {
   if (!isCurrent()) return
   const hint = await readDiscoverySource(track).catch(() => null)
-  if (hint && hint.provider !== 'hitmoz') {
+  if (hint) {
     if (track.album) await rememberDiscoverySource(track, hint).catch(() => {})
     return
   }

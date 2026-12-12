@@ -2352,7 +2352,7 @@ export interface components {
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_key: string;
             };
         };
@@ -3278,7 +3278,7 @@ export interface components {
             state: "available" | "missing" | "removed";
             download?: {
                 /** @enum {string} */
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_key: string;
                 duration_ms: number;
                 placement?: components["schemas"]["StorageJobPlacement"];
@@ -4063,7 +4063,7 @@ export interface operations {
     lookupMusicSources: {
         parameters: {
             query: {
-                provider: "youtube" | "soundcloud" | "hitmoz" | "hitmos_fm";
+                provider: "youtube" | "soundcloud" | "hitmos_fm";
                 external_keys: string;
             };
             header?: never;

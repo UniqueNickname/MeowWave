@@ -233,12 +233,12 @@ describe('metadata-first discovery', () => {
       if (command === 'catalog_discovery') return catalog
       if (command === 'download_queue') return completed ? [] : [{
         operation_id: 'download-operation', recording_id: recordingId, title: track.title,
-        phase: 'queued', error: null, discovery_id: track.id, source_key: 'external:hitmoz:101',
+        phase: 'queued', error: null, discovery_id: track.id, source_key: 'external:hitmos_fm:101',
       }]
       if (command === 'download_list') return completed ? [{
         recording_id: recordingId, title: track.title, artist: artist.name,
         album: album.title, duration_ms: track.duration_ms, size_bytes: 4096,
-        identity_keys: [`discovery:${track.id}`, 'external:hitmoz:101'],
+        identity_keys: [`discovery:${track.id}`, 'external:hitmos_fm:101'],
       }] : []
       return fallback(command, args)
     })
@@ -263,7 +263,7 @@ describe('metadata-first discovery', () => {
       if (command === 'download_queue') return [{
         operation_id: 'download-operation', recording_id: 'retry-recording', title: track.title,
         phase: 'retry', error: 'EXTERNAL_AUDIO_UNAVAILABLE', discovery_id: track.id,
-        source_key: 'external:hitmoz:101',
+        source_key: 'external:hitmos_fm:101',
       }]
       if (command === 'download_list') return []
       return fallback(command, args)

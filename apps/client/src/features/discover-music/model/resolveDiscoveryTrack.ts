@@ -35,7 +35,7 @@ export async function resolveDiscoveryTrack(
     return null
   })
   // Native hint reads validate identity using the same Rust matcher.
-  if (hint && hint.provider !== 'hitmoz' && await tryCandidate(hint)) return true
+  if (hint && await tryCandidate(hint)) return true
   async function search(provider: MusicSearchProvider, query: string, evidence = track) {
     if (!isCurrent()) return false
     const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
@@ -81,7 +81,7 @@ export async function resolveDiscoveryTrack(
   console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
   const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
   const alternateHint = await readDiscoverySource(evidence).catch(() => null)
-  if (alternateHint && alternateHint.provider !== 'hitmoz' && await tryCandidate(alternateHint, evidence)) return true
+  if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
 
   // Keep the display title, source identity and duration unchanged. Try the
   // verified alternate titles first on international music/video providers.

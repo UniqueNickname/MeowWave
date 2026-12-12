@@ -2,7 +2,7 @@ import type { AudioSnapshot } from './audio'
 import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
-export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmoz' | 'hitmos_fm'
+export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmos_fm'
 export type MusicSearchProvider = MusicProvider | 'youtube_music' | 'youtube_music_album'
 export interface ExternalTrack {
   provider: MusicProvider
@@ -16,7 +16,7 @@ export function searchMusic(provider: MusicSearchProvider, query: string, playba
   return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }) })
 }
 
-export function prefetchMusic(provider: 'hitmoz' | 'hitmos_fm', query: string): Promise<ExternalTrack[]> {
+export function prefetchMusic(provider: 'hitmos_fm', query: string): Promise<ExternalTrack[]> {
   return invoke('search_music', { provider, query, background: true })
 }
 

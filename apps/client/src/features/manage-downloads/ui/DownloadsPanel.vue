@@ -127,7 +127,7 @@ const reasons: Record<string, keyof Messages> = {
   AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
   SERVER_UNREACHABLE: 'downloadServerUnavailable',
 }
-const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmoz: 'Hitmoz', hitmos_fm: 'Hitmos.fm' }
+const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
 
 function provider(item?: QueuedDownload | DownloadItem) {
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
