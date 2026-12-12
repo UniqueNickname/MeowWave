@@ -50,3 +50,52 @@ pub(super) async fn add_familiar_artists(
     }
     Ok(())
 }
+
+// Different catalog IDs may describe the same provider track. This affects
+// recommendation selection only: never merge recordings or audio sources.
+pub(super) async fn deduplicate(
+    db: &mut SqliteConnection,
+    candidates: &mut Vec<super::Candidate>,
+    radio: Option<&super::radio::Neighborhood>,
+) -> Result<(), AuthFailure> {
+    let ids = candidates
+        .iter()
+        .map(|candidate| candidate.id.as_str())
+        .collect::<Vec<_>>();
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT e.entity_id, json_extract(e.value, '$.discovery_id')
+         FROM json_each(?) j JOIN metadata_evidence e ON e.entity_id = j.value
+         WHERE e.kind = 'recording' AND e.field = 'metadata' AND e.origin = 'deezer'
+           AND json_type(e.value, '$.discovery_id') = 'text'
+         ORDER BY e.observed_at, e.id",
+    )
+    .bind(serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable)?)
+    .fetch_all(db)
+    .await?;
+    let identities: HashMap<_, _> = rows.into_iter().collect();
+    let priority = |candidate: &super::Candidate| {
+        (
+            radio.is_some_and(|station| candidate.id == station.seed_id),
+            candidate.downloaded,
+            candidate.liked,
+            candidate.familiar,
+        )
+    };
+    let mut best: HashMap<&str, &super::Candidate> = HashMap::new();
+    for candidate in candidates.iter() {
+        let Some(identity) = identities.get(&candidate.id) else {
+            continue;
+        };
+        let entry = best.entry(identity).or_insert(candidate);
+        if priority(candidate) > priority(entry)
+            || (priority(candidate) == priority(entry) && candidate.id < entry.id)
+        {
+            *entry = candidate;
+        }
+    }
+    let keep: HashSet<_> = best.values().map(|candidate| candidate.id.clone()).collect();
+    candidates.retain(|candidate| {
+        !identities.contains_key(&candidate.id) || keep.contains(&candidate.id)
+    });
+    Ok(())
+}

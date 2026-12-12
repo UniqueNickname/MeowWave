@@ -11,7 +11,7 @@ const props = defineProps<{ station: RecommendationStation; enabled: boolean }>(
 defineEmits<{ play: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const artwork = ref<string | null>(null)
-watch(() => [props.station.seed_id, props.station.seed_kind, props.station.artwork_url] as const, ([id, kind, url], _, onCleanup) => {
+watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.station.artwork_url], ([id, kind, url], _, onCleanup) => {
   artwork.value = null
   let active = true
   onCleanup(() => { active = false })

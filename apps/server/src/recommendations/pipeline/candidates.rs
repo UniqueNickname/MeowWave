@@ -336,6 +336,7 @@ async fn build(
         }
     }
 
+    super::discovery::deduplicate(database, &mut candidates, radio.as_ref()).await?;
     embedding_scoring::apply(database, &mut candidates, &embedding_profiles).await?;
     tags::apply(database, &mut candidates).await?;
     let (tags, negative_tags) = tags::profile(&candidates, &recording_affinity, &negative);

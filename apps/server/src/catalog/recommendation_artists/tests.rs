@@ -369,6 +369,22 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
         local
     );
 
+    // A previous import of the exact same Deezer track must not masquerade
+    // as a new recommendation under its separate catalog ID.
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    import_recording(
+        &mut tx,
+        serde_json::from_value(json!({
+            "id": "99", "title": "Local track", "duration_ms": 120000,
+            "artist": {"id": "101", "name": "Seed"}
+        }))
+        .unwrap(),
+        now_ms().unwrap(),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
     let api = crate::recommendations::router(
         database.clone(),
         XChaCha20Poly1305::new(&[0; 32].into()),
@@ -384,6 +400,13 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
     .await;
     let items = batch["items"].as_array().unwrap();
     assert_eq!(items[0]["recording_id"], json!(recording));
+    assert_eq!(
+        items
+            .iter()
+            .filter(|item| item["recording"]["title"] == "Local track")
+            .count(),
+        1
+    );
     for title in ["Top track", "Album track", "Neighbor track"] {
         assert!(items.iter().any(|item| item["recording"]["title"] == title));
     }
