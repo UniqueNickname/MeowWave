@@ -161,7 +161,7 @@ pub(super) async fn propose_recording(
         Some(source) => source.find(&mut transaction).await?,
         None => None,
     };
-    let (id, body) = if let Some(id) = existing {
+    let (id, mut body) = if let Some(id) = existing {
         // The same provider item is a stable identity, not a title-based match.
         // Never overwrite the first published metadata on a later proposal.
         let track = resolve_track(&mut transaction, &id)
@@ -199,6 +199,12 @@ pub(super) async fn propose_recording(
     };
     if let Some(hint) = hint {
         super::recommendation_hints::store(&mut transaction, &id, hint, &account.user_id).await?;
+        body = serde_json::to_value(
+            resolve_track(&mut transaction, &id)
+                .await?
+                .ok_or(AuthFailure::Unavailable)?,
+        )
+        .map_err(|_| AuthFailure::Unavailable)?;
     }
     if proposal.source.is_some() {
         super::enrichment::enqueue(&mut transaction, &id).await?;

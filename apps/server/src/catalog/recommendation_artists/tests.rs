@@ -356,7 +356,10 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
         StatusCode::CREATED,
     )
     .await;
-    assert_eq!(recovered, local);
+    assert_eq!(recovered["id"], local["id"]);
+    assert_eq!(recovered["artists"][0]["name"], "Seed");
+    assert_eq!(recovered["metadata"]["album_title"], "Seed album");
+    assert_eq!(recovered["metadata"]["status"], "provider");
     assert_eq!(
         post_json(
             &proposal_api,
@@ -366,7 +369,7 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
             StatusCode::CREATED,
         )
         .await,
-        local
+        recovered
     );
 
     // A previous import of the exact same Deezer track must not masquerade

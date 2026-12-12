@@ -3986,7 +3986,31 @@
           "type": "array"
           "items":
             "type": "string"
+        "discovery_id":
+          "type": "string"
+        "artwork":
+          "type": "string"
       "required": ["id","name","alias_names"]
+    "TrackMetadata":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "revision":
+          "type": "integer"
+        "status":
+          "type": "string"
+          "enum": ["catalog","provider","incomplete"]
+        "album_title":
+          "type": "string"
+        "release_id":
+          "type": "string"
+        "discovery_album_id":
+          "type": "string"
+        "discovery_id":
+          "type": "string"
+        "artwork_url":
+          "type": "string"
+      "required": ["revision","status"]
     "Track":
       "type": "object"
       "additionalProperties": false
@@ -4015,6 +4039,8 @@
           "type": "integer"
         "track_number":
           "type": "string"
+        "metadata":
+          "$ref": "#/components/schemas/TrackMetadata"
       "required": ["id","title","artists","version_kind","added_at"]
     "Release":
       "type": "object"

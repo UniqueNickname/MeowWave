@@ -80,6 +80,10 @@ pub(crate) enum CatalogFilter {
 pub(crate) struct Artist {
     id: Uuid,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -96,6 +100,8 @@ pub(crate) struct Recording {
     position: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     track_number: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metadata: Option<serde_json::Value>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     like: Option<LikeStatus>,
 }

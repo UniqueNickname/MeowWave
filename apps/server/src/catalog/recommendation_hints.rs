@@ -121,6 +121,7 @@ pub(super) async fn store(
     .bind(now)
     .execute(&mut *db)
     .await?;
+    super::projection::publish_update(db, recording, now).await?;
     // The existing daily job may have succeeded before the artist was known.
     sqlx::query(
         "UPDATE jobs SET status = 'queued', attempt = 0, error_code = NULL, next_attempt_at = ?

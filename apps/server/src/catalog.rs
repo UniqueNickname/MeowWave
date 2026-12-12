@@ -32,6 +32,7 @@ mod embedding_analysis;
 mod embeddings;
 mod enrichment;
 mod metadata_api;
+mod projection;
 mod proposals;
 mod recommendation_artists;
 mod recommendation_hints;
@@ -54,17 +55,20 @@ macro_rules! track_select {
             "SELECT ",
             $prefix,
             "r.id, r.title, r.duration_ms, r.version_kind, r.explicit, r.added_at, r.revision,
+           (SELECT metadata FROM catalog_track_metadata WHERE recording_id=r.id) AS metadata,
            (
                SELECT json_group_array(json_object(
                    'id', a.id,
                    'name', a.name,
                    'country', a.country,
+                   'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
+                   'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'alias_names', json((
                        SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
                        FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
                    ))
                ) ORDER BY c.position)
-               FROM recording_credits c
+               FROM catalog_display_credits c
                JOIN artists a ON a.id = c.artist_id
                WHERE c.recording_id = r.id
            ) AS artists
@@ -302,6 +306,7 @@ pub(crate) struct RecordingRow {
     explicit: Option<bool>,
     added_at: i64,
     artists: String,
+    metadata: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -311,6 +316,10 @@ struct Artist {
     #[serde(skip_serializing_if = "Option::is_none")]
     country: Option<String>,
     alias_names: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -330,6 +339,7 @@ pub(crate) struct Track {
     position: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     track_number: Option<String>,
+    metadata: projection::TrackMetadata,
 }
 
 impl TryFrom<RecordingRow> for Track {
@@ -347,6 +357,7 @@ impl TryFrom<RecordingRow> for Track {
             disc: None,
             position: None,
             track_number: None,
+            metadata: serde_json::from_str(&row.metadata).map_err(|_| AuthFailure::Unavailable)?,
         })
     }
 }

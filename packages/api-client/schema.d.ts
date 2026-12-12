@@ -2398,6 +2398,18 @@ export interface components {
             name: string;
             country?: string;
             alias_names: string[];
+            discovery_id?: string;
+            artwork?: string;
+        };
+        TrackMetadata: {
+            revision: number;
+            /** @enum {string} */
+            status: "catalog" | "provider" | "incomplete";
+            album_title?: string;
+            release_id?: string;
+            discovery_album_id?: string;
+            discovery_id?: string;
+            artwork_url?: string;
         };
         Track: {
             /** Format: uuid */
@@ -2412,6 +2424,7 @@ export interface components {
             disc?: number;
             position?: number;
             track_number?: string;
+            metadata?: components["schemas"]["TrackMetadata"];
         };
         Release: {
             /** Format: uuid */

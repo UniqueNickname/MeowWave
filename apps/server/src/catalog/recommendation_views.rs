@@ -75,13 +75,10 @@ pub(crate) async fn recommendation_display(
     ids_json: &str,
 ) -> Result<HashMap<String, RecommendationDisplay>, AuthFailure> {
     let rows: Vec<RecommendationDisplay> = sqlx::query_as(
-        "SELECT e.entity_id AS recording_id,
-                coalesce(json_extract(e.value, '$.album_title'), r.title) AS album_title,
-                coalesce(json_extract(e.value, '$.artwork_url'), a.artwork) AS artwork_url
-         FROM json_each(?) j JOIN metadata_evidence e ON e.entity_id = j.value
-         LEFT JOIN discovery_album_identities a ON a.discovery_id = json_extract(e.value, '$.album_id')
-         LEFT JOIN releases r ON r.id = a.release_id
-         WHERE e.kind = 'recording' AND e.field = 'metadata' AND e.origin = 'deezer'",
+        "SELECT p.recording_id,
+                json_extract(p.metadata, '$.album_title') AS album_title,
+                json_extract(p.metadata, '$.artwork_url') AS artwork_url
+         FROM json_each(?) j JOIN catalog_track_metadata p ON p.recording_id=j.value",
     )
     .bind(ids_json)
     .fetch_all(db)

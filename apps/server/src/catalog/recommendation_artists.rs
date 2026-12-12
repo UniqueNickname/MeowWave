@@ -225,6 +225,7 @@ pub(super) async fn import_recording(
 ) -> Result<(), AuthFailure> {
     let id = discovery_recording_id(&track.id);
     let artist = artist_identity::import(db, track.artist).await?;
+    let contributors = track.contributors.unwrap_or_default();
     let inserted = sqlx::query(
         "INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
          VALUES (?, ?, ?, ?, 'unknown', ?, ?, 1) ON CONFLICT(id) DO NOTHING",
@@ -239,28 +240,48 @@ pub(super) async fn import_recording(
     .await?;
     if inserted.rows_affected() == 0 {
         if let Some(album) = &track.album {
-            sqlx::query(
+            let updated = sqlx::query(
                 "UPDATE metadata_evidence
                  SET value = json_patch(
                      CASE WHEN json_extract(value, '$.album_id') = ? THEN value
                           ELSE json_remove(value, '$.artwork_url') END, ?),
                      observed_at = ?
-                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = 'deezer'",
+                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = 'deezer'
+                    AND value <> json_patch(
+                        CASE WHEN json_extract(value, '$.album_id') = ? THEN value
+                             ELSE json_remove(value, '$.artwork_url') END, ?)",
             )
             .bind(&album.id)
             .bind(album_metadata(album).to_string())
             .bind(now)
             .bind(&id)
+            .bind(&album.id)
+            .bind(album_metadata(album).to_string())
             .execute(&mut *db)
             .await?;
+            if updated.rows_affected() > 0 {
+                super::projection::publish_update(db, &id, now).await?;
+            }
         }
         return Ok(());
     }
     sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
         .bind(&id)
-        .bind(artist.id)
+        .bind(&artist.id)
         .execute(&mut *db)
         .await?;
+    let mut seen = std::collections::HashSet::from([artist.id]);
+    for contributor in contributors.into_iter().take(19) {
+        let contributor = artist_identity::import(db, contributor).await?;
+        if seen.insert(contributor.id.clone()) {
+            sqlx::query("INSERT INTO recording_credits VALUES (?, ?, ?, 'credited')")
+                .bind(&id)
+                .bind(seen.len() as i64)
+                .bind(contributor.id)
+                .execute(&mut *db)
+                .await?;
+        }
+    }
     let mut metadata = track
         .album
         .as_ref()

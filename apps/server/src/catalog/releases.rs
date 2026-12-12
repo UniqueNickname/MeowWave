@@ -28,6 +28,8 @@ pub(super) const SELECT_RELEASE: &str = "
                    'id', a.id,
                    'name', a.name,
                    'country', a.country,
+                   'discovery_id', (SELECT d.discovery_id FROM discovery_artist_identities d WHERE d.artist_id=a.id),
+                   'artwork', (SELECT d.artwork FROM discovery_artist_identities d WHERE d.artist_id=a.id),
                    'alias_names', json((
                        SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
                        FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id
@@ -174,11 +176,12 @@ pub(super) async fn get_artist(
 
     let mut transaction = catalog.database.begin().await?;
     require_active(&mut *transaction, &headers).await?;
-    let row: Option<(String, String, Option<String>, String)> = sqlx::query_as(
+    let row: Option<super::projection::ArtistRow> = sqlx::query_as(
         "SELECT a.id, a.name, a.country,
                 (SELECT json_group_array(n.value ORDER BY n.search_key, n.id)
-                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id)
-         FROM artists a WHERE a.id = ?",
+                 FROM names n WHERE n.kind = 'artist' AND n.entity_id = a.id),
+                d.discovery_id, d.artwork
+         FROM artists a LEFT JOIN discovery_artist_identities d ON d.artist_id=a.id WHERE a.id = ?",
     )
     .bind(artist_id.to_string())
     .fetch_optional(&mut *transaction)
@@ -186,11 +189,13 @@ pub(super) async fn get_artist(
     transaction.commit().await?;
     let artist = row
         .map(
-            |(id, name, country, alias_names)| -> Result<Artist, AuthFailure> {
+            |(id, name, country, alias_names, discovery_id, artwork)| -> Result<Artist, AuthFailure> {
                 Ok(Artist {
                     id: Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable)?,
                     name,
                     country,
+                    discovery_id,
+                    artwork,
                     alias_names: serde_json::from_str(&alias_names)
                         .map_err(|_| AuthFailure::Unavailable)?,
                 })
