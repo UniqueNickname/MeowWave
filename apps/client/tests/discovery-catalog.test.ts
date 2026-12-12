@@ -432,7 +432,7 @@ describe('metadata-first discovery', () => {
     mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
     const play = `main section[aria-label="Recently added"] button[aria-label="Play ${track.title}"]`
     await vi.waitFor(() => {
-      expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe('Home')
+      expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toMatch(/^Good (morning|afternoon|evening|night), Listener$/)
       expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false)
     })
     mount.querySelector<HTMLButtonElement>(play)!.click()

@@ -94,7 +94,7 @@ describe('offline playlists', () => {
     submit('#playlist-rename-form')
     await vi.waitFor(() => expect(mount.querySelector('#playlist-rename-form')).toBeNull())
     expect(mount.querySelector('#workspace-heading')?.textContent).toContain(updated.title)
-    expect(mount.querySelector('#playlist-mix')?.textContent).toContain(updated.title)
+    expect(mount.querySelector('#playlist-mix button')?.getAttribute('title')).toBe(updated.title)
     expect(mount.querySelector('#playlist-current-description')?.textContent?.trim() ?? '').toBe(updated.description)
     expect(invoke).toHaveBeenCalledWith('playlist_rename', {
       playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3, ...patch,
@@ -132,6 +132,8 @@ describe('offline playlists', () => {
     expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
     cached = false
     mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).toBeNull())
@@ -295,6 +297,8 @@ describe('offline playlists', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')?.textContent).toContain('Desk Mix'))
     mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()
     await nextTick()

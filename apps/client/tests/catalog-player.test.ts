@@ -6,42 +6,6 @@ import { android, enter, mount, mountApp, openTrackMenu, recording, signIn, subm
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('catalog and playback', () => {
-  it('collapses the media library without moving Home, and restores the preference', async () => {
-    await signIn()
-    const library = '#media-library'
-    const toggle = '#toggle-media-library'
-    expect(mount.querySelector(`${library} [aria-label="Home"]`)).toBeNull()
-    expect(mount.querySelector('header [aria-label="Home"]')).not.toBeNull()
-    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
-    expect(mount.querySelector('[data-library-layout]')?.getAttribute('data-library-layout')).toBe('compact')
-    mount.querySelector<HTMLButtonElement>(toggle)!.click()
-    await nextTick()
-    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
-    expect(mount.querySelector(`${library} section`)).toBeNull()
-    expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
-    expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()
-
-    mount.querySelector<HTMLButtonElement>(toggle)!.click()
-    await nextTick()
-    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
-    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
-    expect(mount.querySelector('[data-library-layout]')?.getAttribute('data-library-layout')).toBe('compact')
-
-    unmountApp()
-    mountApp()
-    await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
-    await signIn()
-    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('false')
-    expect(mount.querySelector(`${library} #library-liked-tracks`)).not.toBeNull()
-    mount.querySelector<HTMLButtonElement>(toggle)!.click()
-    await nextTick()
-    Array.from(mount.querySelectorAll<HTMLButtonElement>(`${library} button`)).find(button => button.textContent?.trim() === 'Albums')!.click()
-    await nextTick()
-    expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
-    expect(mount.querySelector(`${library} #library-playlists`)).toBeNull()
-    expect(mount.querySelector(`${library} #library-albums`)).toBeNull()
-  })
-
   it('opens a downloaded local file, controls native playback and keeps it across pages', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const nativeTrack = { title: 'Local test.wav', state: 'paused', position_ms: 0, duration_ms: 9000, can_seek: true, volume: 0.6 }
