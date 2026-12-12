@@ -413,7 +413,12 @@ mod tests {
         assert!(matches_track("Takami Asano", "Reset", 182_000, &track));
         assert!(!matches_track("Takami", "Reset", 182_000, &track));
         assert!(!matches_track("Takami Asano", "Reset", 190_000, &track));
-        assert!(!matches_track("Takami Asano & Other", "Reset", 182_000, &track));
+        assert!(!matches_track(
+            "Takami Asano & Other",
+            "Reset",
+            182_000,
+            &track
+        ));
         track.title = "Reset (Instrumental)".into();
         assert!(!matches_track("Takami Asano", "Reset", 182_000, &track));
     }
