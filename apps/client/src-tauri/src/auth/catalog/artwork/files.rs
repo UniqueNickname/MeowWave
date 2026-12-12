@@ -4,13 +4,19 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, SystemTime},
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use uuid::Uuid;
 
 const LIMIT: usize = 512 * 1024;
-const MAX_ENTRIES: usize = 256;
+const CACHE_BUDGET: u64 = 100 * 1024 * 1024;
+const CACHE_TTL: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+// Serialize cache reads/touches, writes and eviction within the native process.
+static CACHE_LOCK: Mutex<()> = Mutex::new(());
 const EXTENSIONS: [&str; 3] = ["webp", "jpg", "png"];
 
 pub(crate) fn mime(bytes: &[u8]) -> Option<&'static str> {
@@ -145,11 +151,57 @@ pub(crate) fn key_name(key: &str) -> String {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes()).to_string()
 }
 
+fn cache_metadata(path: &Path) -> Option<fs::Metadata> {
+    let stem = path.file_stem()?.to_str()?;
+    if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?) {
+        return None;
+    }
+    let metadata = fs::symlink_metadata(path).ok()?;
+    (metadata.is_file() && ordinary(&metadata)).then_some(metadata)
+}
+
+fn expired(modified: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(modified)
+        .is_ok_and(|age| age >= CACHE_TTL)
+}
+
+fn touch(path: &Path) {
+    // Do not rely on OS access-time updates (often disabled on Windows).
+    if cache_metadata(path).is_some() {
+        if let Ok(file) = fs::OpenOptions::new().write(true).open(path) {
+            let _ = file.set_modified(SystemTime::now());
+        }
+    }
+}
+
+fn remove_expired(directory: &Path, stem: &str, now: SystemTime) {
+    for ext in EXTENSIONS {
+        let path = directory.join(format!("{stem}.{ext}"));
+        if cache_metadata(&path).is_some_and(|metadata| {
+            metadata.modified().is_ok_and(|time| expired(time, now))
+        }) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
 pub(super) fn cache_read(profile: &Path, key: &str) -> Option<Vec<u8>> {
-    read_named(&directory(profile)?, &key_name(key))
+    let _guard = CACHE_LOCK.lock().ok()?;
+    let directory = directory(profile)?;
+    if !safe_directory(&directory) {
+        return None;
+    }
+    let stem = key_name(key);
+    remove_expired(&directory, &stem, SystemTime::now());
+    let bytes = read_named(&directory, &stem)?;
+    touch(&directory.join(format!("{stem}.{}", extension(&bytes)?)));
+    Some(bytes)
 }
 
 pub(super) fn cache_write(profile: &Path, key: &str, bytes: &[u8]) -> bool {
+    let Ok(_guard) = CACHE_LOCK.lock() else {
+        return false;
+    };
     let Some(directory) = directory(profile) else {
         return false;
     };
@@ -159,35 +211,112 @@ pub(super) fn cache_write(profile: &Path, key: &str, bytes: &[u8]) -> bool {
     if fs::create_dir(&directory).is_err() && !safe_directory(&directory) {
         return false;
     }
-    if !write_named(&directory, &key_name(key), bytes) {
+    let stem = key_name(key);
+    remove_expired(&directory, &stem, SystemTime::now());
+    if let Some(existing) = read_named(&directory, &stem) {
+        if let Some(ext) = extension(&existing) {
+            touch(&directory.join(format!("{stem}.{ext}")));
+        }
+        return true;
+    }
+    if !write_named(&directory, &stem, bytes) {
         return false;
     }
-    prune(&directory);
+    prune(&directory, SystemTime::now(), CACHE_BUDGET);
     true
 }
 
-fn prune(directory: &Path) {
+pub(super) fn cache_remove(profile: &Path, key: &str) {
+    let Ok(_guard) = CACHE_LOCK.lock() else {
+        return;
+    };
+    let Some(directory) = directory(profile) else {
+        return;
+    };
+    if !safe_directory(&directory) {
+        return;
+    }
+    let stem = key_name(key);
+    for ext in EXTENSIONS {
+        let path = directory.join(format!("{stem}.{ext}"));
+        if cache_metadata(&path).is_some() {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn prune(directory: &Path, now: SystemTime, budget: u64) {
+    if !safe_directory(directory) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
-    let mut files: Vec<_> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let stem = path.file_stem()?.to_str()?;
-            if Uuid::parse_str(stem).is_err() || !EXTENSIONS.contains(&path.extension()?.to_str()?)
-            {
-                return None;
-            }
-            let metadata = fs::symlink_metadata(&path).ok()?;
-            (metadata.is_file() && ordinary(&metadata)).then(|| (metadata.modified().ok(), path))
-        })
-        .collect();
-    files.sort_unstable();
-    let excess = files.len().saturating_sub(MAX_ENTRIES);
-    for (_, path) in files.into_iter().take(excess) {
-        let _ = fs::remove_file(path);
+    let mut total = 0_u64;
+    let mut files = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(metadata) = cache_metadata(&path) else {
+            continue;
+        };
+        let modified = metadata.modified().ok();
+        if modified.is_some_and(|time| expired(time, now)) && fs::remove_file(&path).is_ok() {
+            continue;
+        }
+        let size = metadata.len();
+        total = total.saturating_add(size);
+        files.push((modified, path, size));
     }
+    // Oldest last-use timestamp first; unknown timestamps sort before known ones.
+    files.sort_unstable();
+    for (_, path, size) in files {
+        if total <= budget {
+            break;
+        }
+        if fs::remove_file(path).is_ok() {
+            total = total.saturating_sub(size);
+        }
+    }
+}
+
+fn maintain(root: &Path) {
+    let profiles = root.join("profiles");
+    if !safe_directory(&profiles) {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(profiles) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| Uuid::parse_str(name).is_ok())
+        {
+            continue;
+        }
+        let Ok(_guard) = CACHE_LOCK.lock() else {
+            return;
+        };
+        prune(
+            &entry.path().join("artwork-cache"),
+            SystemTime::now(),
+            CACHE_BUDGET,
+        );
+    }
+}
+
+pub(crate) fn start_maintenance(root: PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(CLEANUP_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            // The first tick is immediate, subsequent ticks are daily.
+            interval.tick().await;
+            let root = root.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || maintain(&root)).await;
+        }
+    });
 }
 
 #[cfg(test)]
