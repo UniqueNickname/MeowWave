@@ -103,9 +103,23 @@ pub(super) fn parse_results_with_limit(
                 }
                 (raw, tagged) => tagged.or(raw)?,
             };
-            let artist = entry
+            let artists: Vec<String> = entry
                 .artists
-                .and_then(|artists| clean_label(Some(artists.join(", ")), 128))
+                .filter(|artists| !artists.is_empty())
+                .or_else(|| entry.artist.clone().map(|artist| vec![artist]))
+                .unwrap_or_default()
+                .into_iter()
+                .take(20)
+                .flat_map(|artist| {
+                    artist
+                        .split(',')
+                        .filter_map(|credit| clean_label(Some(credit.to_owned()), 128))
+                        .take(20)
+                        .collect::<Vec<_>>()
+                })
+                .take(20)
+                .collect();
+            let artist = clean_label(Some(artists.join(", ")), 128)
                 .or_else(|| clean_label(entry.artist, 128))
                 .or_else(|| clean_label(entry.creator, 128))
                 .or_else(|| clean_label(entry.channel.or(entry.uploader), 128));
@@ -125,6 +139,7 @@ pub(super) fn parse_results_with_limit(
                 external_id: id,
                 title,
                 channel: artist,
+                artists,
                 duration_ms: Some((seconds * 1000.0).round() as u64),
             })
         })
@@ -164,4 +179,29 @@ pub(super) fn parse_video(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError
     let wrapped = serde_json::to_vec(&serde_json::json!({"entries": [entry]}))
         .map_err(|_| MusicError::ProviderFailed)?;
     parse_results(MusicProvider::Youtube, &wrapped)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::matching::matches_track;
+
+    #[test]
+    fn extractor_credits_preserve_non_primary_artists() {
+        let data = serde_json::json!({"entries":[{
+            "id":"abcdefghijk", "title":"Reset", "duration":182,
+            "artists":["Aya Ishihara","Takami Asano","ATLUS GAME MUSIC","Hirth","Takami Asano"],
+            "channel":"Release - Topic"
+        }]});
+        let rows = parse_results(MusicProvider::Youtube, data.to_string().as_bytes()).unwrap();
+        assert_eq!(rows[0].artists[1], "Takami Asano");
+        assert!(matches_track("Takami Asano", "Reset", 182_000, &rows[0]));
+        let data = serde_json::json!({"entries":[{
+            "id":"abcdefghijk", "title":"Reset", "duration":182,
+            "channel":"Other, Takami Asano"
+        }]});
+        let rows = parse_results(MusicProvider::Youtube, data.to_string().as_bytes()).unwrap();
+        assert!(rows[0].artists.is_empty());
+        assert!(!matches_track("Takami Asano", "Reset", 182_000, &rows[0]));
+    }
 }

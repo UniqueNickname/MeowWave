@@ -79,6 +79,8 @@ fn valid_text(value: &str, max: usize) -> bool {
 fn valid_track(track: &ExternalTrack) -> bool {
     track.provider.valid_id(&track.external_id)
         && valid_text(&track.title, 300)
+        && track.artists.len() <= 20
+        && track.artists.iter().all(|artist| valid_text(artist, 128))
         && track
             .channel
             .as_ref()
@@ -255,6 +257,7 @@ mod tests {
             external_id: "abcdefghijk".into(),
             title: "通常 -jingle-".into(),
             channel: Some("ATLUS Sound Team - Topic".into()),
+            artists: Vec::new(),
             duration_ms: Some(48_000),
         };
         assert!(!candidate.matches(&track));
@@ -284,6 +287,7 @@ mod tests {
             external_id: "123".into(),
             title: "Song".into(),
             channel: Some("Artist".into()),
+            artists: Vec::new(),
             duration_ms: Some(180000),
         };
         let now = MAX_AGE_MS + 100;

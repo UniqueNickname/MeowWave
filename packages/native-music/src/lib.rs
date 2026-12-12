@@ -41,6 +41,9 @@ pub struct ExternalTrack {
     pub external_id: String,
     pub title: String,
     pub channel: Option<String>,
+    // Explicit extractor artist credits, not arbitrary uploader/channel names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<String>,
     pub duration_ms: Option<u64>,
 }
 

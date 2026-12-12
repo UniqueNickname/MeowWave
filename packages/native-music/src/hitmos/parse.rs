@@ -41,6 +41,7 @@ fn candidate(
             external_id: id,
             title,
             channel: Some(artist),
+            artists: Vec::new(),
             duration_ms: Some(seconds * 1000),
         },
         url,

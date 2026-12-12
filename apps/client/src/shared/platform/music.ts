@@ -9,6 +9,7 @@ export interface ExternalTrack {
   external_id: string
   title: string
   channel: string | null
+  artists?: string[]
   duration_ms: number | null
 }
 

@@ -223,7 +223,12 @@ pub fn matches_track(
     let candidate_title = display_title(&candidate.title);
     let channel = channel_name(candidate.channel.as_deref().unwrap_or_default());
     if title_matches(target_title, candidate_title) {
-        if artist_matches(artist, channel) {
+        let credited = primary_credit(artist).is_none()
+            && candidate
+                .artists
+                .iter()
+                .any(|credit| equivalent(artist, credit));
+        if artist_matches(artist, channel) || credited {
             return true;
         }
         if candidate.provider == MusicProvider::Youtube {
@@ -304,6 +309,7 @@ mod tests {
             external_id: "abcdefghijk".into(),
             title: title.into(),
             channel: Some(channel.into()),
+            artists: Vec::new(),
             duration_ms: Some(duration),
         }
     }
@@ -398,6 +404,18 @@ mod tests {
             130_000,
             &video("Demon Mode", "Stileto & Other", 130_000)
         ));
+    }
+
+    #[test]
+    fn structured_credits_match_regardless_of_order_but_not_version() {
+        let mut track = video("Reset", "Aya Ishihara, Takami Asano", 182_000);
+        track.artists = vec!["Aya Ishihara".into(), "Takami Asano".into()];
+        assert!(matches_track("Takami Asano", "Reset", 182_000, &track));
+        assert!(!matches_track("Takami", "Reset", 182_000, &track));
+        assert!(!matches_track("Takami Asano", "Reset", 190_000, &track));
+        assert!(!matches_track("Takami Asano & Other", "Reset", 182_000, &track));
+        track.title = "Reset (Instrumental)".into();
+        assert!(!matches_track("Takami Asano", "Reset", 182_000, &track));
     }
 
     #[test]
