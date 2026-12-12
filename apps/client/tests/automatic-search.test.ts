@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true })
 describe('automatic provider search', () => {
   it('displays the first batch immediately and ignores a superseded request', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
-    const oldTrack = { provider: 'hitmoz', external_id: '123', title: 'First batch', channel: 'Artist', duration_ms: 180000 }
+    const oldTrack = { provider: 'hitmos_fm', external_id: '123', title: 'First batch', channel: 'Artist', duration_ms: 180000 }
     const staleTrack = { ...oldTrack, external_id: '124', title: 'Stale batch' }
     const newTrack = { ...oldTrack, external_id: '125', title: 'Current batch' }
     let finish: ((tracks: typeof oldTrack[]) => void) | undefined
@@ -15,9 +15,9 @@ describe('automatic provider search', () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
         const { provider, query } = args as { provider: string; query: string }
-        if (query === 'old' && provider === 'hitmoz') return [oldTrack]
-        if (query === 'old' && provider === 'hitmos_fm') return pending
-        if (query === 'new' && provider === 'hitmoz') return [newTrack]
+        if (query === 'old' && provider === 'hitmos_fm') return [oldTrack]
+        if (query === 'old' && provider === 'soundcloud') return pending
+        if (query === 'new' && provider === 'hitmos_fm') return [newTrack]
         return []
       }
       return fallback(command, args)
@@ -27,24 +27,23 @@ describe('automatic provider search', () => {
       enter('#catalog-query', 'old')
       submit('#catalog-search')
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(oldTrack.title))
-      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'old' }))
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'old' }))
       expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('true')
       expect(mount.querySelector('#search-all-music')).toBeNull()
       expect(mount.querySelector('#external-search')?.textContent).not.toContain('No matches found.')
       enter('#catalog-query', 'new')
       submit('#catalog-search')
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).not.toContain(oldTrack.title))
-      expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: 'new' })
+      expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'new' })
       finish?.([staleTrack])
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(newTrack.title))
       await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
       expect(mount.querySelector('#external-search')?.textContent).not.toContain(staleTrack.title)
-      expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'old' })
+      expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'youtube_music', query: 'old' })
       const searches = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => args)
       expect(searches).toEqual([
-        { provider: 'hitmoz', query: 'old' },
         { provider: 'hitmos_fm', query: 'old' },
-        { provider: 'hitmoz', query: 'new' },
+        { provider: 'soundcloud', query: 'old' },
         { provider: 'hitmos_fm', query: 'new' },
         { provider: 'soundcloud', query: 'new' },
         { provider: 'youtube_music', query: 'new' },
@@ -55,7 +54,7 @@ describe('automatic provider search', () => {
       mount.querySelector<HTMLButtonElement>('[data-catalog-filter=recording]')!.click()
       await vi.waitFor(() => expect((mount.querySelector('#external-search') as HTMLElement).style.display).not.toBe('none'))
       expect(mount.querySelector('#external-search')?.textContent).toContain(newTrack.title)
-      expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music')).toHaveLength(7)
+      expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music')).toHaveLength(6)
     } finally {
       finish?.([])
     }
@@ -76,13 +75,13 @@ describe('automatic provider search', () => {
   it('pauses after ten distinct playable results and resumes without clearing them', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const tracks = Array.from({ length: 10 }, (_, index) => ({
-      provider: 'hitmoz', external_id: String(index + 100), title: `Track ${index}`, channel: 'Artist', duration_ms: 180000,
+      provider: 'hitmos_fm', external_id: String(index + 100), title: `Track ${index}`, channel: 'Artist', duration_ms: 180000,
     }))
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        if (provider === 'hitmoz') return tracks
-        if (provider === 'hitmos_fm') return [{ ...tracks[0], provider, external_id: '200', title: 'Extra track' }]
+        if (provider === 'hitmos_fm') return tracks
+        if (provider === 'soundcloud') return [{ ...tracks[0], provider, external_id: '200', title: 'Extra track' }]
         return []
       }
       return fallback(command, args)
@@ -93,7 +92,7 @@ describe('automatic provider search', () => {
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.getAttribute('aria-busy')).toBe('false'))
     expect(mount.querySelectorAll('#external-search li')).toHaveLength(10)
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music').map(([, args]) => args)).toEqual([
-      { provider: 'hitmoz', query: 'Artist' },
+      { provider: 'hitmos_fm', query: 'Artist' },
     ])
     mount.querySelector<HTMLButtonElement>('#external-search-more')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain('Extra track'))

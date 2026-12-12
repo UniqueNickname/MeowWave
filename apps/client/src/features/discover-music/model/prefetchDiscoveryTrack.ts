@@ -7,12 +7,12 @@ import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: () => boolean) {
   if (!isCurrent()) return
   const hint = await readDiscoverySource(track).catch(() => null)
-  if (hint) {
+  if (hint && hint.provider !== 'hitmoz') {
     if (track.album) await rememberDiscoverySource(track, hint).catch(() => {})
     return
   }
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
-  for (const provider of ['hitmoz', 'hitmos_fm'] as const) {
+  for (const provider of ['hitmos_fm'] as const) {
     if (!isCurrent()) return
     const candidates = await prefetchMusic(provider, query).catch(() => [])
     if (!isCurrent()) return

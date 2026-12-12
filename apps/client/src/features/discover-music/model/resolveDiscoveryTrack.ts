@@ -5,7 +5,7 @@ import { reportMusicResolution } from '../../../shared/platform/music'
 import { resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
-export const discoveryProviders: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
+export const discoveryProviders: MusicSearchProvider[] = ['hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
 
 // Metadata is not an audio descriptor. Search only for the selected recording,
 // then try compatible full-audio candidates in priority order.
@@ -35,7 +35,7 @@ export async function resolveDiscoveryTrack(
     return null
   })
   // Native hint reads validate identity using the same Rust matcher.
-  if (hint && await tryCandidate(hint)) return true
+  if (hint && hint.provider !== 'hitmoz' && await tryCandidate(hint)) return true
   async function search(provider: MusicSearchProvider, query: string, evidence = track) {
     if (!isCurrent()) return false
     const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
@@ -81,7 +81,7 @@ export async function resolveDiscoveryTrack(
   console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
   const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
   const alternateHint = await readDiscoverySource(evidence).catch(() => null)
-  if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
+  if (alternateHint && alternateHint.provider !== 'hitmoz' && await tryCandidate(alternateHint, evidence)) return true
 
   // Keep the display title, source identity and duration unchanged. Try the
   // verified alternate titles first on international music/video providers.
@@ -91,7 +91,7 @@ export async function resolveDiscoveryTrack(
       const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
       if (queries.has(alternate)) continue
       queries.add(alternate)
-      for (const provider of ['youtube_music', 'youtube', 'soundcloud', 'hitmoz', 'hitmos_fm'] as const) {
+      for (const provider of ['youtube_music', 'youtube', 'soundcloud', 'hitmos_fm'] as const) {
         if (!isCurrent()) return false
         if (await search(provider, alternate, evidence)) return true
       }

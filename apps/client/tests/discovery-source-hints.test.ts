@@ -8,15 +8,15 @@ import { resolveDiscoveryTrack } from '../src/features/discover-music/model/reso
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 const track: DiscoveryTrack = { id: '123', title: 'Song', artist: { id: '456', name: 'Artist', artwork: null }, album: null, duration_ms: 180000, explicit: false }
-const source: ExternalTrack = { provider: 'hitmoz', external_id: '789', title: 'Song', channel: 'Artist', duration_ms: 180000 }
-const fallback: ExternalTrack = { ...source, provider: 'hitmos_fm', external_id: '987' }
+const source: ExternalTrack = { provider: 'hitmos_fm', external_id: '789', title: 'Song', channel: 'Artist', duration_ms: 180000 }
+const fallback: ExternalTrack = { ...source, provider: 'soundcloud', external_id: '987' }
 const key = { id: '123', artist: 'Artist', title: 'Song', duration_ms: 180000 }
 
 beforeEach(() => {
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'discovery_source_hint') return null
-    if (command === 'search_music') return (args as { provider: string }).provider === 'hitmoz' ? [source] : [fallback]
+    if (command === 'search_music') return (args as { provider: string }).provider === 'hitmos_fm' ? [source] : [fallback]
     if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
     if (command === 'check_music_source') return true
     return null
@@ -121,7 +121,7 @@ describe('profile source hints', () => {
 
   it('falls back from a stale hint, without trying the same source twice', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
-    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'hitmos_fm')
+    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'soundcloud')
     expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
     expect(accept.mock.calls.map(([candidate]) => candidate)).toEqual([source, fallback])
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: fallback })
@@ -130,7 +130,7 @@ describe('profile source hints', () => {
   it('reports the difference between unmatched metadata and failed audio', async () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
-        return (args as { provider: string }).provider === 'hitmoz'
+        return (args as { provider: string }).provider === 'hitmos_fm'
           ? [{ ...source, title: 'Different song' }]
           : [fallback]
       }
@@ -142,17 +142,17 @@ describe('profile source hints', () => {
     const accept = vi.fn(async () => false)
     expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(false)
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
-      provider: 'hitmoz', candidates: 1, matched: 0, accepted: false,
+      provider: 'hitmos_fm', candidates: 1, matched: 0, accepted: false,
     })
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
-      provider: 'hitmos_fm', candidates: 1, matched: 1, accepted: false,
+      provider: 'soundcloud', candidates: 1, matched: 1, accepted: false,
     })
   })
 
   it('prefetches only direct HTTP audio candidates and remembers a successful probe', async () => {
     await prefetchDiscoveryTrack(track, () => true)
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmoz', query: 'Artist Song', background: true })
-    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmoz', externalId: '789', background: true })
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'Artist Song', background: true })
+    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '789', background: true })
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
     expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
       'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',

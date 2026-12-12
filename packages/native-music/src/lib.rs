@@ -61,7 +61,9 @@ impl MusicSearchProvider {
             return Err(MusicError::ProviderFailed);
         }
         match self {
-            Self::Hitmoz | Self::HitmosFm => hitmos::search(self.source(), query, current),
+            // Retain the legacy source namespace for existing library records.
+            Self::Hitmoz => Err(MusicError::ProviderUnavailable),
+            Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, current),
         }
     }
