@@ -16,7 +16,8 @@ use super::{album_identity, artist_identity, release_import, Catalog};
 use crate::{
     auth::{local_peer, require_active, AuthFailure},
     metadata::{
-        deezer::{DiscoveryQuery, Scope},
+        aliases,
+        deezer::{DiscoveryQuery, DiscoveryResult, Scope},
         DiscoveryScope, MetadataError, MusicBrainz,
     },
 };
@@ -136,10 +137,23 @@ pub(super) async fn discover(
     query: Result<Query<DiscoveryQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let recording_details = query.id.is_some() && matches!(query.scope, Scope::Recording);
+    let recording_details = query.id.is_some()
+        && matches!(query.scope, Scope::Recording | Scope::RecordingAliases);
     charge_metadata(&catalog, source, &headers, recording_details).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let result = provider.discover(query).await.map_err(failure)?;
+    let result = if matches!(query.scope, Scope::RecordingAliases) {
+        query.validate().map_err(failure)?;
+        let id = query.id.as_deref().ok_or(AuthFailure::Validation)?;
+        let track = aliases::resolve(&catalog.database, provider, catalog.metadata.as_ref(), id)
+            .await
+            .map_err(failure)?;
+        DiscoveryResult {
+            tracks: vec![track],
+            ..Default::default()
+        }
+    } else {
+        provider.discover(query).await.map_err(failure)?
+    };
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 

@@ -10,6 +10,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
+pub mod aliases;
 pub mod deezer;
 mod dto;
 pub mod resolver;

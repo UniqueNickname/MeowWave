@@ -12,7 +12,7 @@ use tokio::{
     time::{sleep_until, Instant},
 };
 
-use super::{read_json, MetadataError};
+use super::{aliases::SearchAlias, read_json, MetadataError};
 
 mod mapping;
 use mapping::{album, artist, track};
@@ -24,7 +24,7 @@ const TRACK_PAGE: u32 = 25;
 const ARTIST_RELEASE_PAGE: u32 = 100;
 const ARTIST_RELEASE_LIMIT: u32 = 1000;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoveryArtist {
     pub id: String,
     pub name: String,
@@ -33,7 +33,7 @@ pub struct DiscoveryArtist {
     pub release_count: Option<u64>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoveryAlbum {
     pub id: String,
     pub title: String,
@@ -45,7 +45,7 @@ pub struct DiscoveryAlbum {
     pub release_type: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct DiscoveryTrack {
     pub id: String,
     pub title: String,
@@ -55,6 +55,8 @@ pub struct DiscoveryTrack {
     pub album: Option<DiscoveryAlbum>,
     pub duration_ms: u64,
     pub explicit: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search_aliases: Option<Vec<SearchAlias>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -74,6 +76,7 @@ pub enum Scope {
     Artist,
     Release,
     Recording,
+    RecordingAliases,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -88,13 +91,17 @@ pub struct DiscoveryQuery {
 }
 
 impl DiscoveryQuery {
-    fn validate(&self) -> Result<(), MetadataError> {
+    pub(crate) fn validate(&self) -> Result<(), MetadataError> {
         if self.offset > MAX_OFFSET {
             return Err(MetadataError::Invalid);
         }
         match (&self.q, &self.id, self.scope) {
-            (Some(q), None, _) if super::phrase(q).is_ok() => Ok(()),
-            (None, Some(id), Scope::Artist | Scope::Release | Scope::Recording)
+            (Some(q), None, scope)
+                if !matches!(scope, Scope::RecordingAliases) && super::phrase(q).is_ok() =>
+            {
+                Ok(())
+            }
+            (None, Some(id), Scope::Artist | Scope::Release | Scope::Recording | Scope::RecordingAliases)
                 if self.offset == 0 && mapping::valid_id(id) =>
             {
                 Ok(())
@@ -107,6 +114,15 @@ impl DiscoveryQuery {
 struct Cached {
     expires: Instant,
     result: DiscoveryResult,
+}
+
+pub(crate) struct AliasEvidence {
+    pub(crate) track: DiscoveryTrack,
+    pub(crate) isrc: Option<String>,
+    pub(crate) disc: Option<u64>,
+    pub(crate) position: Option<u64>,
+    pub(crate) upc: Option<String>,
+    pub(crate) track_count: Option<u64>,
 }
 
 pub struct Deezer {
@@ -378,6 +394,41 @@ impl Deezer {
             albums: primary.album.iter().cloned().collect(),
             tracks: vec![primary],
             ..Default::default()
+        })
+    }
+
+    pub(super) fn metadata_http(&self) -> &Client {
+        &self.http
+    }
+
+    pub(crate) async fn alias_evidence(&self, id: &str) -> Result<AliasEvidence, MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let data = self.get(&format!("/track/{id}"), None, 0, 1).await?;
+        let track = track(&data, None).ok_or(MetadataError::InvalidResponse)?;
+        if track.id != id {
+            return Err(MetadataError::InvalidResponse);
+        }
+        let mut upc = None;
+        let mut track_count = None;
+        if let Some(album) = &track.album {
+            if let Ok(value) = self.get(&format!("/album/{}", album.id), None, 0, 1).await {
+                if mapping::album(&value, None).is_some_and(|item| item.id == album.id) {
+                    upc = value.get("upc").and_then(Value::as_str)
+                        .filter(|value| matches!(value.len(), 12 | 13 | 14) && value.bytes().all(|byte| byte.is_ascii_digit()))
+                        .map(str::to_owned);
+                    track_count = value.get("nb_tracks").and_then(Value::as_u64).filter(|count| *count > 0);
+                }
+            }
+        }
+        Ok(AliasEvidence {
+            track,
+            isrc: data.get("isrc").and_then(Value::as_str).map(str::to_owned),
+            disc: data.get("disk_number").and_then(Value::as_u64).filter(|value| *value > 0),
+            position: data.get("track_position").and_then(Value::as_u64).filter(|value| *value > 0),
+            upc,
+            track_count,
         })
     }
 

@@ -2092,6 +2092,11 @@ export interface components {
             album: components["schemas"]["DiscoveryAlbum"] | null;
             duration_ms: number;
             explicit: boolean | null;
+            search_aliases?: {
+                title: string;
+                artist: string;
+                album?: string;
+            }[];
         };
         DiscoveryResult: {
             artists: components["schemas"]["DiscoveryArtist"][];
@@ -3786,7 +3791,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                scope?: "all" | "artist" | "release" | "recording";
+                scope?: "all" | "artist" | "release" | "recording" | "recording_aliases";
                 id?: string;
                 offset?: number;
             };
