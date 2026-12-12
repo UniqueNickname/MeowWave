@@ -59,7 +59,10 @@ impl CandidateKey {
             || self.search_aliases.iter().any(|alias| {
                 !valid_text(&alias.artist, 128)
                     || !valid_text(&alias.title, 300)
-                    || alias.album.as_deref().is_some_and(|album| !valid_text(album, 300))
+                    || alias
+                        .album
+                        .as_deref()
+                        .is_some_and(|album| !valid_text(album, 300))
             })
         {
             return Err(MusicError::InvalidQuery);
@@ -239,6 +242,37 @@ pub(crate) async fn remember_discovery_source(
 mod tests {
     use super::*;
     use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
+
+    #[test]
+    fn localized_title_matches_only_the_verified_alias_and_correct_version() {
+        let mut candidate: CandidateKey = serde_json::from_value(serde_json::json!({
+            "id": "123", "artist": "ATLUS Sound Team", "title": "Normal -jingle-",
+            "duration_ms": 49000
+        }))
+        .unwrap();
+        let mut track = ExternalTrack {
+            provider: MusicProvider::Youtube,
+            external_id: "abcdefghijk".into(),
+            title: "通常 -jingle-".into(),
+            channel: Some("ATLUS Sound Team - Topic".into()),
+            duration_ms: Some(48_000),
+        };
+        assert!(!candidate.matches(&track));
+        candidate.search_aliases.push(SearchAlias {
+            title: track.title.clone(),
+            artist: "アトラスサウンドチーム".into(),
+            album: None,
+        });
+        assert!(candidate.matches(&track));
+        track.title = "通常 -jingle- (Live)".into();
+        assert!(!candidate.matches(&track));
+        track.title = "通常 -jingle-".into();
+        track.duration_ms = Some(60_000);
+        assert!(!candidate.matches(&track));
+        track.duration_ms = Some(48_000);
+        track.channel = Some("Other Artist".into());
+        assert!(!candidate.matches(&track));
+    }
 
     #[tokio::test]
     async fn hints_survive_reopen_expire_and_remain_profile_local() {

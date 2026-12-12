@@ -1,6 +1,4 @@
 //! Alternate titles are evidence from the same recording or release, not translations.
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -37,9 +35,7 @@ fn valid_isrc(value: &str) -> bool {
 }
 
 fn same_duration(expected: u64, actual: Option<u64>) -> bool {
-    actual.is_some_and(|actual| {
-        actual > 0 && expected > 0 && actual.abs_diff(expected) <= 5_000
-    })
+    actual.is_some_and(|actual| actual > 0 && expected > 0 && actual.abs_diff(expected) <= 5_000)
 }
 
 fn add_alias(
@@ -49,12 +45,17 @@ fn add_alias(
     artist: String,
     album: Option<String>,
 ) {
-    if title == track.title && artist == track.artist.name
+    if title == track.title
+        && artist == track.artist.name
         && album.as_deref() == track.album.as_ref().map(|album| album.title.as_str())
     {
         return;
     }
-    let alias = SearchAlias { title, artist, album };
+    let alias = SearchAlias {
+        title,
+        artist,
+        album,
+    };
     if aliases.len() < LIMIT && !aliases.contains(&alias) {
         aliases.push(alias);
     }
@@ -65,9 +66,10 @@ fn add_alias(
 fn musicbrainz_recording<'a>(data: &'a Value, isrc: &str, duration: u64) -> Option<&'a Value> {
     let mut matching = data.get("recordings")?.as_array()?.iter().filter(|row| {
         same_duration(duration, row.get("length").and_then(Value::as_u64))
-            && row.get("isrcs").and_then(Value::as_array).is_some_and(|values| {
-                values.iter().any(|value| value.as_str() == Some(isrc))
-            })
+            && row
+                .get("isrcs")
+                .and_then(Value::as_array)
+                .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(isrc)))
     });
     let row = matching.next()?;
     matching.next().is_none().then_some(row)
@@ -124,9 +126,12 @@ async fn from_musicbrainz(
     if let Some(releases) = releases {
         // Prefer Japanese releases; only a matching recording MBID may supply a title.
         let mut releases: Vec<_> = releases.iter().collect();
-        releases.sort_by_key(|release| release.get("country").and_then(Value::as_str) != Some("JP"));
+        releases.sort_by_key(|release| {
+            release.get("country").and_then(Value::as_str) != Some("JP")
+        });
         for release in releases.into_iter().take(2) {
-            let Some(id) = text(release, "id", 36).and_then(|id| uuid::Uuid::parse_str(&id).ok()) else {
+            let Some(id) = text(release, "id", 36).and_then(|id| uuid::Uuid::parse_str(&id).ok())
+            else {
                 continue;
             };
             let Ok(response) = provider.release(id).await else {
@@ -138,7 +143,10 @@ async fn from_musicbrainz(
             for medium in release.media {
                 for item in medium.tracks {
                     if item.recording.id != recording
-                        || !same_duration(evidence.track.duration_ms, item.length.or(item.recording.length))
+                        || !same_duration(
+                            evidence.track.duration_ms,
+                            item.length.or(item.recording.length),
+                        )
                     {
                         continue;
                     }
@@ -146,7 +154,10 @@ async fn from_musicbrainz(
                         .artist_credit
                         .first()
                         .or_else(|| item.recording.artist_credit.first())
-                        .map_or_else(|| evidence.track.artist.name.clone(), |credit| credit.name.clone());
+                        .map_or_else(
+                            || evidence.track.artist.name.clone(),
+                            |credit| credit.name.clone(),
+                        );
                     if item.title.chars().count() <= 300
                         && artist.chars().count() <= 128
                         && release.title.chars().count() <= 300
@@ -156,7 +167,13 @@ async fn from_musicbrainz(
                         && !artist.chars().any(char::is_control)
                         && !release.title.chars().any(char::is_control)
                     {
-                        add_alias(&mut aliases, &evidence.track, item.title, artist, Some(release.title.clone()));
+                        add_alias(
+                            &mut aliases,
+                            &evidence.track,
+                            item.title,
+                            artist,
+                            Some(release.title.clone()),
+                        );
                     }
                 }
             }
@@ -185,7 +202,10 @@ fn itunes_alias(data: &Value, evidence: &AliasEvidence) -> Option<SearchAlias> {
             && row.get("collectionId").and_then(Value::as_u64) == Some(collection_id)
             && row.get("discNumber").and_then(Value::as_u64) == evidence.disc
             && row.get("trackNumber").and_then(Value::as_u64) == evidence.position
-            && same_duration(evidence.track.duration_ms, row.get("trackTimeMillis").and_then(Value::as_u64))
+            && same_duration(
+                evidence.track.duration_ms,
+                row.get("trackTimeMillis").and_then(Value::as_u64),
+            )
     });
     let row = tracks.next()?;
     if tracks.next().is_some() {
@@ -204,14 +224,21 @@ async fn from_itunes(
     country: &str,
 ) -> Result<Option<SearchAlias>, MetadataError> {
     let (Some(upc), Some(_), Some(_), Some(_)) = (
-        evidence.upc.as_deref(), evidence.disc, evidence.position, evidence.track_count,
+        evidence.upc.as_deref(),
+        evidence.disc,
+        evidence.position,
+        evidence.track_count,
     ) else {
         return Ok(None);
     };
-    let response = provider
+    let mut request = provider
         .metadata_http()
         .get("https://itunes.apple.com/lookup")
-        .query(&[("upc", upc), ("entity", "song"), ("country", country)])
+        .query(&[("upc", upc), ("entity", "song"), ("country", country)]);
+    if country == "JP" {
+        request = request.query(&[("lang", "ja_jp")]);
+    }
+    let response = request
         .send()
         .await
         .map_err(|_| MetadataError::Unavailable)?;
@@ -269,7 +296,13 @@ pub(crate) async fn resolve(
         }
         match from_itunes(deezer, &evidence, country).await {
             Ok(Some(alias)) => {
-                add_alias(&mut aliases, &evidence.track, alias.title, alias.artist, alias.album);
+                add_alias(
+                    &mut aliases,
+                    &evidence.track,
+                    alias.title,
+                    alias.artist,
+                    alias.album,
+                );
             }
             Ok(None) => {}
             Err(error) => {
@@ -278,30 +311,37 @@ pub(crate) async fn resolve(
             }
         }
     }
-    let mut seen = HashSet::new();
-    aliases.retain(|alias| seen.insert(alias.clone()));
+    let empty = aliases.is_empty();
     evidence.track.search_aliases = Some(aliases);
-    if complete || evidence.track.search_aliases.as_ref().is_some_and(|values| !values.is_empty()) {
-        let ttl = if evidence.track.search_aliases.as_ref().is_some_and(|values| values.is_empty()) {
-            600_000
-        } else {
-            7 * DAY
-        };
-        let payload = serde_json::to_string(&evidence.track).map_err(|_| MetadataError::InvalidResponse)?;
+    if complete || !empty {
+        let ttl = if empty { 600_000 } else { 7 * DAY };
+        let payload =
+            serde_json::to_string(&evidence.track).map_err(|_| MetadataError::InvalidResponse)?;
         if payload.len() <= 65_536 {
             let mut tx = database.begin().await?;
             sqlx::query("INSERT INTO discovery_search_aliases VALUES (?,?,?,?)
                          ON CONFLICT(discovery_id) DO UPDATE SET payload=excluded.payload,
                          observed_at=excluded.observed_at,expires_at=excluded.expires_at")
-                .bind(id).bind(payload).bind(now).bind(now.saturating_add(ttl))
-                .execute(&mut *tx).await?;
+                .bind(id)
+                .bind(payload)
+                .bind(now)
+                .bind(now.saturating_add(ttl))
+                .execute(&mut *tx)
+                .await?;
             sqlx::query("DELETE FROM discovery_search_aliases WHERE expires_at<? OR observed_at>?")
-                .bind(now).bind(now).execute(&mut *tx).await?;
+                .bind(now)
+                .bind(now)
+                .execute(&mut *tx)
+                .await?;
             sqlx::query("DELETE FROM discovery_search_aliases WHERE discovery_id IN
                          (SELECT discovery_id FROM discovery_search_aliases ORDER BY observed_at DESC,discovery_id DESC LIMIT -1 OFFSET 2048)")
-                .execute(&mut *tx).await?;
+                .execute(&mut *tx)
+                .await?;
             tx.commit().await?;
         }
     }
     Ok(evidence.track)
 }
+
+#[cfg(test)]
+mod tests;
