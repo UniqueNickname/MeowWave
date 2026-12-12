@@ -277,7 +277,13 @@ pub(crate) async fn resolve(
         match from_musicbrainz(provider, &evidence, isrc).await {
             Ok(values) => aliases = values,
             Err(error) => {
-                eprintln!("MusicBrainz alias lookup: {error}");
+                // Transport failures and backoff are reported once by MusicBrainz itself.
+                if !matches!(
+                    error,
+                    MetadataError::Unavailable | MetadataError::RateLimited | MetadataError::Busy
+                ) {
+                    eprintln!("MusicBrainz alias lookup: {error}");
+                }
                 complete = false;
             }
         }
@@ -354,7 +360,7 @@ pub(crate) async fn resolve(
     let empty = aliases.is_empty();
     evidence.track.search_aliases = Some(aliases);
     if complete || !empty {
-        let ttl = if empty { 600_000 } else { 7 * DAY };
+        let ttl = if empty || !complete { 600_000 } else { 7 * DAY };
         let payload =
             serde_json::to_string(&evidence.track).map_err(|_| MetadataError::InvalidResponse)?;
         if payload.len() <= 65_536 {

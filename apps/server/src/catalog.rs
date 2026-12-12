@@ -103,11 +103,7 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(
-    database: SqlitePool,
-    cursor_cipher: XChaCha20Poly1305,
-    signing_key_path: &std::path::Path,
-) -> Router {
+pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
     let metadata = match contact.as_deref() {
         Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
@@ -125,12 +121,9 @@ pub(crate) fn router(
             None
         }
     };
-    let artwork = contact.as_deref().and_then(|contact| {
-        let directory = std::env::var_os("MEOWWAVE_ARTWORK_DIR")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| signing_key_path.with_extension("artwork"));
-        artwork::ArtworkService::new(directory, contact).ok()
-    });
+    let artwork = contact
+        .as_deref()
+        .and_then(|contact| artwork::ArtworkService::new(contact).ok());
     let discovery = if std::env::var("MEOWWAVE_DEEZER_ENABLED")
         .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
     {

@@ -159,3 +159,39 @@ fn discovery_scopes_escape_terms_and_keep_artist_and_release_search_separate() {
     );
     assert!(discovery_query("title", DiscoveryScope::All, 501).is_err());
 }
+
+#[tokio::test]
+async fn transport_failure_blocks_other_requests_without_discarding_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&dir.path().join("metadata.sqlite"))
+        .await
+        .unwrap();
+    let mut provider = MusicBrainz::new(database, "test@example.invalid").unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    provider.base = format!("http://{}", listener.local_addr().unwrap());
+    provider.http = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
+    drop(listener);
+    let params = [("query", "cached".to_owned())];
+    let key = serde_json::to_string(&("recording", &params[..])).unwrap();
+    provider
+        .store(&key, &Some("cached value"), POSITIVE_TTL)
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        provider.get::<String>("recording", &[]).await,
+        Err(MetadataError::Unavailable)
+    ));
+    assert!(!provider.ready_for_background());
+    assert!(matches!(
+        provider.get::<String>("artist", &[]).await,
+        Err(MetadataError::RateLimited)
+    ));
+    let cached = provider.get::<String>("recording", &params).await.unwrap();
+    assert_eq!(cached.data.as_deref(), Some("cached value"));
+    assert!(!cached.stale);
+}

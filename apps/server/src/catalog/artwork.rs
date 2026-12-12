@@ -1,10 +1,4 @@
-use std::{
-    io::{Cursor, Read, Write},
-    net::SocketAddr,
-    path::{Path as FsPath, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{io::Cursor, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     extract::{rejection::PathRejection, ConnectInfo, Path, State},
@@ -18,17 +12,14 @@ use tokio::{sync::Mutex, time::Instant};
 use uuid::Uuid;
 
 use super::Catalog;
-use crate::auth::{local_peer, now_ms, require_active, AuthFailure};
+use crate::auth::{local_peer, require_active, AuthFailure};
 
 mod discovery;
 
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
 const MAX_THUMBNAIL: usize = 256 * 1024;
-const QUOTA: i64 = 512 * 1024 * 1024;
-const DAY: i64 = 86_400_000;
 
 pub(super) struct ArtworkService {
-    root: PathBuf,
     http: Client,
     next: Mutex<Instant>,
 }
@@ -38,7 +29,6 @@ struct Image {
     bytes: Vec<u8>,
 }
 
-type Cached = (Option<String>, i64, i64);
 type Source = (Option<String>, Option<String>);
 
 fn trusted_redirect(url: &reqwest::Url) -> bool {
@@ -52,7 +42,7 @@ fn trusted_redirect(url: &reqwest::Url) -> bool {
 }
 
 impl ArtworkService {
-    pub(super) fn new(root: PathBuf, contact: &str) -> Result<Self, AuthFailure> {
+    pub(super) fn new(contact: &str) -> Result<Self, AuthFailure> {
         let http = Client::builder()
             .user_agent(format!(
                 "MeowWave/{} ({})",
@@ -72,7 +62,6 @@ impl ArtworkService {
             .build()
             .map_err(|_| AuthFailure::Unavailable)?;
         Ok(Self {
-            root,
             http,
             next: Mutex::new(Instant::now()),
         })
@@ -178,153 +167,12 @@ fn digest_hex(bytes: &[u8]) -> String {
     result
 }
 
-fn valid_digest(digest: &str) -> bool {
-    digest.len() == 64
-        && digest
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-fn read_image(root: &FsPath, digest: &str) -> Option<Image> {
-    if !valid_digest(digest) {
-        return None;
-    }
-    let path = root.join(format!("{digest}.webp"));
-    let metadata = std::fs::symlink_metadata(&path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_THUMBNAIL as u64 {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(MAX_THUMBNAIL as u64 + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() > MAX_THUMBNAIL || digest_hex(&bytes) != digest {
-        return None;
-    }
-    Some(Image {
-        digest: digest.to_owned(),
-        bytes,
-    })
-}
-
-fn write_image(root: &FsPath, image: &Image) -> Result<(), AuthFailure> {
-    if read_image(root, &image.digest).is_some() {
-        return Ok(());
-    }
-    std::fs::create_dir_all(root).map_err(|_| AuthFailure::Unavailable)?;
-    let mut file = tempfile::NamedTempFile::new_in(root).map_err(|_| AuthFailure::Unavailable)?;
-    file.write_all(&image.bytes)
-        .map_err(|_| AuthFailure::Unavailable)?;
-    file.as_file()
-        .sync_all()
-        .map_err(|_| AuthFailure::Unavailable)?;
-    file.persist(root.join(format!("{}.webp", image.digest)))
-        .map_err(|_| AuthFailure::Unavailable)?;
-    Ok(())
-}
-
-async fn cached(
-    catalog: &Catalog,
-    service: &ArtworkService,
-    release: &str,
-) -> Result<(Option<Image>, bool), AuthFailure> {
-    let row: Option<Cached> = sqlx::query_as(
-        "SELECT digest, observed_at, expires_at FROM artwork_cache WHERE release_id=?",
-    )
-    .bind(release)
-    .fetch_optional(&catalog.database)
-    .await?;
-    let Some((digest, observed, expires)) = row else {
-        return Ok((None, false));
-    };
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    if observed > now || observed < now.saturating_sub(30 * DAY) {
-        return Ok((None, false));
-    }
-    let Some(digest) = digest else {
-        return Ok((None, expires >= now));
-    };
-    let root = service.root.clone();
-    let image = tokio::task::spawn_blocking(move || read_image(&root, &digest))
-        .await
-        .map_err(|_| AuthFailure::Unavailable)?;
-    let fresh = image.is_some() && expires >= now;
-    Ok((image, fresh))
-}
-
 async fn source(catalog: &Catalog, id: &str) -> Result<Source, AuthFailure> {
     sqlx::query_as("SELECT
         (SELECT external_id FROM catalog_external_ids WHERE release_id=r.id AND provider='musicbrainz'),
         (SELECT external_id FROM catalog_external_ids WHERE release_group_id=r.group_id AND provider='musicbrainz')
         FROM releases r WHERE r.id=?")
         .bind(id).fetch_optional(&catalog.database).await?.ok_or(AuthFailure::ReleaseNotFound)
-}
-
-async fn store(
-    catalog: &Catalog,
-    service: &ArtworkService,
-    id: &str,
-    image: Option<(&Image, &'static str, Uuid)>,
-) -> Result<(), AuthFailure> {
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    if let Some((image, kind, mbid)) = image {
-        let size = i64::try_from(image.bytes.len()).map_err(|_| AuthFailure::Unavailable)?;
-        let additional: i64 = sqlx::query_scalar(
-            "SELECT CASE WHEN EXISTS(SELECT 1 FROM artwork_blobs WHERE digest=?) THEN 0 ELSE ? END",
-        )
-        .bind(&image.digest)
-        .bind(size)
-        .fetch_one(&catalog.database)
-        .await?;
-        let total: i64 =
-            sqlx::query_scalar("SELECT coalesce(sum(size_bytes),0) FROM artwork_blobs")
-                .fetch_one(&catalog.database)
-                .await?;
-        if total.saturating_add(additional) > QUOTA {
-            return Err(AuthFailure::Unavailable);
-        }
-        let root = service.root.clone();
-        let copy = Image {
-            digest: image.digest.clone(),
-            bytes: image.bytes.clone(),
-        };
-        tokio::task::spawn_blocking(move || write_image(&root, &copy))
-            .await
-            .map_err(|_| AuthFailure::Unavailable)??;
-        let mut tx = catalog.database.begin().await?;
-        sqlx::query("INSERT OR IGNORE INTO artwork_blobs VALUES (?,?)")
-            .bind(&image.digest)
-            .bind(size)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO artwork_cache VALUES (?,?,?,?,?,?)
-            ON CONFLICT(release_id) DO UPDATE SET digest=excluded.digest,source_kind=excluded.source_kind,
-            source_mbid=excluded.source_mbid,observed_at=excluded.observed_at,expires_at=excluded.expires_at")
-            .bind(id).bind(&image.digest).bind(kind).bind(mbid.to_string()).bind(now).bind(now.saturating_add(7*DAY))
-            .execute(&mut *tx).await?;
-        // Never replace a manually set cover reference.
-        let changed = sqlx::query("UPDATE releases SET cover_ref=?, revision=revision+1 WHERE id=? AND cover_ref IS NULL
-            AND NOT EXISTS (SELECT 1 FROM metadata_evidence WHERE kind='release' AND entity_id=? AND field='cover_ref' AND locked_by IS NOT NULL)")
-            .bind(format!("/v1/catalog/releases/{id}/artwork")).bind(id).bind(id).execute(&mut *tx).await?.rows_affected();
-        if changed != 0 {
-            super::release_sync::publish(&mut tx, id, now).await?;
-        }
-        tx.commit().await?;
-    } else {
-        sqlx::query(
-            "INSERT INTO artwork_cache VALUES (?,NULL,NULL,NULL,?,?)
-            ON CONFLICT(release_id) DO UPDATE SET digest=NULL,source_kind=NULL,source_mbid=NULL,
-            observed_at=excluded.observed_at,expires_at=excluded.expires_at",
-        )
-        .bind(id)
-        .bind(now)
-        .bind(now.saturating_add(DAY))
-        .execute(&catalog.database)
-        .await?;
-    }
-    Ok(())
 }
 
 fn response(image: Option<Image>, headers: &HeaderMap) -> Response {
@@ -388,13 +236,21 @@ pub(super) async fn recording_artwork(
     .bind(recording.to_string())
     .fetch_optional(&catalog.database)
     .await?;
+    let mut upstream_error = None;
     if let Some(id) = release {
-        let result = serve_artwork(&catalog, &headers, &id, &account).await?;
-        if result.status() != StatusCode::NO_CONTENT {
-            return Ok(result);
+        match serve_artwork(&catalog, &headers, &id, &account).await {
+            Ok(result) if result.status() != StatusCode::NO_CONTENT => return Ok(result),
+            Ok(_) => {}
+            Err(error) => upstream_error = Some(error),
         }
     }
-    discovery::recording_cover(&catalog, &headers, recording, &account).await
+    let result = discovery::recording_cover(&catalog, &headers, recording, &account).await?;
+    if result.status() == StatusCode::NO_CONTENT {
+        if let Some(error) = upstream_error {
+            return Err(error);
+        }
+    }
+    Ok(result)
 }
 
 async fn authorize(
@@ -420,10 +276,6 @@ async fn serve_artwork(
         return Ok(response(None, headers));
     }
     let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
-    let (old, fresh) = cached(catalog, service, id).await?;
-    if fresh {
-        return Ok(response(old, headers));
-    }
     catalog
         .metadata_attempts
         .lock()
@@ -435,25 +287,14 @@ async fn serve_artwork(
         .next
         .try_lock()
         .map_err(|_| AuthFailure::RateLimited(1))?;
-    let (old_after_lock, fresh) = cached(catalog, service, id).await?;
-    if fresh {
-        return Ok(response(old_after_lock, headers));
-    }
-    let old = old_after_lock.or(old);
     for (kind, mbid) in [("release", release_mbid), ("release-group", group_mbid)] {
         let Some(mbid) = mbid.and_then(|value| Uuid::parse_str(&value).ok()) else {
             continue;
         };
-        match service.fetch(kind, mbid, &mut next).await {
-            Ok(Some(image)) => {
-                store(catalog, service, id, Some((&image, kind, mbid))).await?;
-                return Ok(response(Some(image), headers));
-            }
-            Ok(None) => {}
-            Err(error) => return old.map(|image| response(Some(image), headers)).ok_or(error),
+        if let Some(image) = service.fetch(kind, mbid, &mut next).await? {
+            return Ok(response(Some(image), headers));
         }
     }
-    store(catalog, service, id, None).await?;
     Ok(response(None, headers))
 }
 
