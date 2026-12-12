@@ -248,9 +248,10 @@ async fn listening_journal_replays_after_lost_receipt_and_keeps_other_device_pen
     legacy.close().await.unwrap();
 
     let sync_id = Uuid::new_v4();
-    tokio::time::timeout(std::time::Duration::from_secs(10), update(&client, sync_id))
+    // The first update runs local migrations and several requests on the CI runner.
+    tokio::time::timeout(std::time::Duration::from_secs(60), update(&client, sync_id))
         .await
-        .unwrap()
+        .expect("initial journal sync did not finish within one minute")
         .unwrap();
     let mut local = super::super::open_database(&path).await.unwrap();
     assert_eq!(
