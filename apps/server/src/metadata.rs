@@ -405,8 +405,9 @@ fn transport_reason(error: &reqwest::Error) -> &'static str {
     }
 }
 
-fn log_transport(provider: &str, error: &reqwest::Error) {
-    eprintln!("{provider}: {}", transport_reason(error));
+pub(crate) fn debug_enabled() -> bool {
+    std::env::var("MEOWWAVE_METADATA_DEBUG")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "on"))
 }
 
 fn check_identity<T>(

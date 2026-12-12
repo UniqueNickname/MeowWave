@@ -5,7 +5,7 @@ use crate::auth::{now_ms, AuthFailure};
 type SeedMetadata = (String, Option<i64>, Option<String>, Option<String>);
 
 const DAY_MS: i64 = 86_400_000;
-const RETRY_MS: i64 = 60_000;
+const RETRY_MS: i64 = 900_000;
 
 fn enabled(catalog: &Catalog) -> bool {
     catalog.discovery.is_some()
@@ -14,7 +14,11 @@ fn enabled(catalog: &Catalog) -> bool {
 }
 
 pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !enabled(catalog) {
+    if !enabled(catalog)
+        || !catalog.discovery.as_ref().is_some_and(|provider| {
+            provider.ytm_ready() && provider.ready_for_background()
+        })
+    {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -29,6 +33,10 @@ pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailur
          SELECT r.id FROM interest i JOIN recordings r ON r.id=i.id AND r.merged_to IS NULL
          LEFT JOIN recommendation_track_refresh f ON f.recording_id=r.id
          WHERE coalesce(f.refresh_after,0)<=?1
+           AND (EXISTS (SELECT 1 FROM recording_sources s
+                        WHERE s.recording_id=r.id AND s.provider='youtube')
+             OR EXISTS (SELECT 1 FROM recommendation_credits c
+                        WHERE c.recording_id=r.id AND c.role='credited'))
          GROUP BY r.id ORDER BY min(i.priority),min(f.refresh_after),r.id LIMIT 1",
     )
     .bind(now)
@@ -51,6 +59,9 @@ pub(super) async fn refresh(
     let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(());
     };
+    if !provider.ytm_ready() {
+        return Ok(());
+    }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let row: Option<SeedMetadata> = sqlx::query_as(
         "SELECT r.title,r.duration_ms,
@@ -70,6 +81,9 @@ pub(super) async fn refresh(
     let Some((title, duration, artist, source)) = row else {
         return Ok(());
     };
+    if source.is_none() && artist.is_none() {
+        return Ok(());
+    }
     let hits = provider
         .ytm_radio(
             source.as_deref(),
@@ -120,10 +134,14 @@ pub(super) async fn refresh(
                 }
                 tx.commit().await?;
             }
-            eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
+            if crate::metadata::debug_enabled() {
+                eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
+            }
         }
         Err(error) => {
-            eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}")
+            if crate::metadata::debug_enabled() {
+                eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}");
+            }
         }
     }
     // A source-only recording can lack server credits. A recognized artist
@@ -139,7 +157,8 @@ pub(super) async fn refresh(
             .bind(seed)
             .fetch_one(&catalog.database)
             .await?;
-    let next = now + if existing >= 8 { DAY_MS } else { RETRY_MS };
+    let next = now_ms().ok_or(AuthFailure::Unavailable)?
+        + if existing >= 8 { DAY_MS } else { RETRY_MS };
     sqlx::query(
         "INSERT INTO recommendation_track_refresh VALUES (?,?)
          ON CONFLICT(recording_id) DO UPDATE SET refresh_after=excluded.refresh_after",
@@ -148,7 +167,9 @@ pub(super) async fn refresh(
     .bind(next)
     .execute(&catalog.database)
     .await?;
-    eprintln!("Recommendation discovery: YouTube Music radio (new={count}, total={existing})");
+    if crate::metadata::debug_enabled() {
+        eprintln!("Recommendation discovery: YouTube Music radio (new={count}, total={existing})");
+    }
     Ok(())
 }
 
@@ -199,6 +220,8 @@ async fn link_artist_radio(
         .await?;
     }
     tx.commit().await?;
-    eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
+    if crate::metadata::debug_enabled() {
+        eprintln!("Recommendation discovery: Deezer fallback linked to seed={seed}");
+    }
     Ok(())
 }

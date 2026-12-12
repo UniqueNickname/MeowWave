@@ -33,7 +33,8 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
     if catalog.discovery.is_some() {
         let discovery_catalog = Arc::downgrade(catalog);
         tokio::spawn(async move {
-            let mut ticks = tokio::time::interval(Duration::from_secs(15));
+            let period = Duration::from_secs(30);
+            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 ticks.tick().await;
@@ -55,7 +56,8 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
     }
     let catalog = Arc::downgrade(catalog);
     tokio::spawn(async move {
-        let mut ticks = tokio::time::interval(Duration::from_secs(15));
+        let period = Duration::from_secs(30);
+        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;

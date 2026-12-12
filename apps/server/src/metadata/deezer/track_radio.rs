@@ -181,10 +181,11 @@ fn search_seed(value: &Value, artist: &str, title: &str, ms: Option<u64>) -> Opt
 
 impl Deezer {
     async fn ytm_request(&self, path: &str, mut payload: Value) -> Result<Value, MetadataError> {
-        let _permit = self
-            .ytm_admission
-            .try_acquire()
-            .map_err(|_| MetadataError::Busy)?;
+        // A single probe is shared by all songs and both background/manual radio.
+        let mut gate = self.ytm_gate.try_lock().map_err(|_| MetadataError::Busy)?;
+        if gate.blocked() {
+            return Err(MetadataError::RateLimited);
+        }
         let version =
             std::env::var("MEOWWAVE_YTM_CLIENT_VERSION").unwrap_or_else(|_| CLIENT_VERSION.into());
         payload["context"] =
@@ -198,16 +199,35 @@ impl Deezer {
             .header("Origin", "https://music.youtube.com")
             .json(&payload)
             .send()
-            .await
-            .map_err(|error| {
-                super::super::log_transport("YouTube Music radio", &error);
-                MetadataError::Unavailable
-            })?;
+            .await;
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                gate.failure(super::super::transport_reason(&error), None);
+                return Err(MetadataError::Unavailable);
+            }
+        };
         if !response.status().is_success() {
-            eprintln!("YouTube Music radio: upstream HTTP {}", response.status());
+            let status = response.status();
+            let retry = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u64>().ok())
+                .map(|seconds| seconds.clamp(1, 86_400));
+            gate.failure(&format!("upstream HTTP {status}"), retry);
             return Err(MetadataError::Unavailable);
         }
-        super::super::read_json(response).await
+        let result = super::super::read_json(response).await;
+        match &result {
+            Ok(_) => gate.success(),
+            Err(error) => gate.failure(&error.to_string(), None),
+        }
+        result
+    }
+
+    pub(crate) fn ytm_ready(&self) -> bool {
+        self.ytm_gate.try_lock().is_ok_and(|gate| !gate.blocked())
     }
 
     pub(crate) async fn ytm_radio(
@@ -221,17 +241,12 @@ impl Deezer {
             match self.radio_for_video(source).await {
                 Ok(result) if !result.hits.is_empty() => return Ok(result),
                 Ok(result) if artist.is_none() => return Ok(result),
-                Ok(_) => eprintln!("YouTube Music radio: registered video has no usable queue"),
-                Err(error) => {
-                    eprintln!("YouTube Music radio: registered video failed: {error}");
-                    if artist.is_none() {
-                        return Err(error);
-                    }
-                }
+                Ok(_) => {}
+                // Search cannot repair a transport failure or open circuit.
+                Err(error) => return Err(error),
             }
         }
         let Some(artist) = artist else {
-            eprintln!("YouTube Music radio: no registered video or artist metadata");
             return Ok(TrackRadio {
                 artist: None,
                 hits: Vec::new(),
@@ -245,7 +260,6 @@ impl Deezer {
             )
             .await?;
         let Some(seed) = search_seed(&value, artist, title, duration_ms) else {
-            eprintln!("YouTube Music radio: no matching seed in search results");
             return Ok(TrackRadio {
                 artist: Some(artist.to_owned()),
                 hits: Vec::new(),
@@ -265,11 +279,13 @@ impl Deezer {
             .find(|row| row["videoId"].as_str() == Some(seed))
             .and_then(|row| byline_artists(&row["longBylineText"]).into_iter().next());
         let hits = radio_rows(&value, seed);
-        eprintln!(
-            "YouTube Music radio: queue rows={}, usable={}",
-            rows.len(),
-            hits.len()
-        );
+        if super::super::debug_enabled() {
+            eprintln!(
+                "YouTube Music radio: queue rows={}, usable={}",
+                rows.len(),
+                hits.len()
+            );
+        }
         Ok(TrackRadio { artist, hits })
     }
 
