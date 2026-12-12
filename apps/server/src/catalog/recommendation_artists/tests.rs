@@ -457,3 +457,5 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
     tx.commit().await.unwrap();
     provider.abort();
 }
+
+mod direct_radio;

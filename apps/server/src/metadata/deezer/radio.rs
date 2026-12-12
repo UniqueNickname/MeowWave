@@ -34,16 +34,23 @@ impl Deezer {
         id: &str,
     ) -> Result<ArtistRadioMetadata, MetadataError> {
         let artist = self.artist_identity(id).await?;
-        let (top, release, related) = tokio::join!(
+        // Use the provider's actual radio, not just a local approximation
+        // made from a handful of top tracks.
+        let (radio, top, release, related) = tokio::join!(
+            self.radio_tracks(id),
             self.top_tracks(id, 10),
             self.release_sample(id),
             self.related_artists(id),
         );
-        let mut partial = top.is_err() || release.is_err() || related.is_err();
-        let mut tracks = top.unwrap_or_default();
+        let radio_available = radio.as_ref().is_ok_and(|tracks| !tracks.is_empty());
+        let mut partial = !radio_available || top.is_err() || release.is_err() || related.is_err();
+        let mut tracks = radio.unwrap_or_default();
+        tracks.extend(top.unwrap_or_default());
         tracks.extend(release.unwrap_or_default());
-        let related = related.ok();
-        if let Some(artists) = &related {
+        let mut related = related.ok();
+        // Direct radio already provides tracks of other artists. Only sample
+        // their top tracks when that endpoint did not return usable music.
+        if let Some(artists) = related.as_ref().filter(|_| !radio_available) {
             let (first, second, third) = tokio::join!(
                 self.related_top(artists.first()),
                 self.related_top(artists.get(1)),
@@ -54,12 +61,30 @@ impl Deezer {
                 tracks.extend(result.unwrap_or_default());
             }
         }
+        if radio_available {
+            let neighbors = tracks
+                .iter()
+                .filter(|track| track.artist.id != id)
+                .map(|track| track.artist.clone());
+            related = Some(unique(
+                neighbors.chain(related.unwrap_or_default()),
+                |artist| &artist.id,
+            ));
+        }
         Ok(ArtistRadioMetadata {
             artist,
             related,
             tracks: unique(tracks.into_iter(), |t| &t.id),
             partial,
         })
+    }
+
+    async fn radio_tracks(&self, id: &str) -> Result<Vec<DiscoveryTrack>, MetadataError> {
+        let data = self.get(&format!("/artist/{id}/radio"), None, 0, 50).await?;
+        Ok(unique(
+            rows(&data)?.iter().take(50).filter_map(|row| track(row, None)),
+            |track| &track.id,
+        ))
     }
 
     async fn related_top(

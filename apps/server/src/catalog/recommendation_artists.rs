@@ -197,10 +197,13 @@ async fn store(
         }
     }
     let incomplete = data.partial || data.tracks.is_empty();
+    let count = data.tracks.len();
     for track in data.tracks {
         import_recording(db, track, now).await?;
     }
-    eprintln!("Recommendation discovery: refreshed artist catalog (partial={incomplete})");
+    eprintln!(
+        "Recommendation discovery: refreshed artist catalog (tracks={count}, partial={incomplete})"
+    );
     schedule(
         db,
         &seed.id,

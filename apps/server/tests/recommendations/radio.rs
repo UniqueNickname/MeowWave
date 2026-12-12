@@ -232,7 +232,7 @@ async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_agai
 }
 
 #[tokio::test]
-async fn recording_radio_continues_when_the_seed_has_no_metadata_neighbors() {
+async fn recording_radio_does_not_fill_missing_neighbors_with_unrelated_library() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
@@ -260,8 +260,8 @@ async fn recording_radio_continues_when_the_seed_has_no_metadata_neighbors() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{stream}");
     let initial = item_ids(stream["items"].as_array().unwrap());
-    assert_eq!(initial.len(), 8);
-    assert_eq!(initial[0], REC_FRESH_ONE);
+    assert_eq!(initial, [REC_FRESH_ONE]);
+    assert_eq!(stream["state"], "partial");
     let url = format!(
         "/v1/me/recommendations/streams/{}/next",
         stream["id"].as_str().unwrap()
@@ -277,6 +277,6 @@ async fn recording_radio_continues_when_the_seed_has_no_metadata_neighbors() {
     .await;
     assert_eq!(status, StatusCode::OK, "{next}");
     let refill = item_ids(next["items"].as_array().unwrap());
-    assert_eq!(refill.len(), 5);
-    assert!(refill.iter().all(|id| !initial.contains(id)));
+    assert!(refill.is_empty());
+    assert_eq!(next["state"], "exhausted");
 }
