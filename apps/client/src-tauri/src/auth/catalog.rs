@@ -17,9 +17,9 @@ pub(crate) mod display_metadata;
 pub(crate) mod external;
 pub(crate) mod followed_artists;
 pub(crate) mod metadata;
-pub(crate) mod projection;
 #[cfg(windows)]
 pub(crate) mod observations;
+pub(crate) mod projection;
 mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
