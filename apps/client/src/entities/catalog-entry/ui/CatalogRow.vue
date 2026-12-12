@@ -5,21 +5,23 @@ import { Disc3, UserRound } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; album?: string; download?: DownloadItem }>()
+const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; album?: string; download?: DownloadItem; discoveryArtwork?: string }>()
 const emit = defineEmits<{ openArtist: [artist: { id: string; name: string }]; play: [] }>()
 const artwork = ref<string | null>(null)
 const artworkKind = computed(() => props.entry.kind)
 const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.artist.id : props.entry.kind === 'release' ? props.entry.release.id : props.entry.recording.id)
-watch([artworkKind, artworkId], ([kind, id], _, onCleanup) => {
+watch([artworkKind, artworkId, () => props.discoveryArtwork], async ([kind, id, url], _, onCleanup) => {
   artwork.value = null
   if (kind === 'artist') return
   let active = true
   onCleanup(() => { active = false })
-  void readCatalogArtwork(kind, id).then((value) => {
-    if (active) artwork.value = value
-  }).catch(() => { /* retain the existing icon fallback */ })
+  const discovery = url ? await readDiscoveryArtwork(url).catch(() => null) : null
+  if (!active) return
+  const value = discovery ?? await readCatalogArtwork(kind, id).catch(() => null)
+  if (active) artwork.value = value
 }, { immediate: true })
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const versions: Record<string, keyof Messages> = {

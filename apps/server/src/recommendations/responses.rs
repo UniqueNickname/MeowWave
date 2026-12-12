@@ -94,6 +94,7 @@ pub(super) async fn hydrate_items(
     ids.sort_unstable();
     ids.dedup();
     let ids_json = serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable)?;
+    let display = crate::catalog::recommendation_display(db, &ids_json).await?;
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT s.recording_id, json_group_array(s.id ORDER BY s.id)
          FROM json_each(?) j JOIN recording_sources s ON s.recording_id = j.value
@@ -108,6 +109,9 @@ pub(super) async fn hydrate_items(
             let canonical = track.id.to_string();
             item["recording_id"] = json!(canonical);
             item["recording"] = json!(track);
+            if let Some(metadata) = display.get(&canonical) {
+                item["display"] = json!(metadata);
+            }
             if let Some(ids) = sources.get(&canonical) {
                 item["provider_source_ids"] =
                     serde_json::from_str(ids).map_err(|_| AuthFailure::Unavailable)?;

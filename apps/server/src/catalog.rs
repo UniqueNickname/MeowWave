@@ -36,7 +36,9 @@ mod proposals;
 mod recommendation_artists;
 mod recommendation_metadata;
 mod recommendation_releases;
-pub(crate) use recommendation_views::{recommendation_release_cards, recommendation_tracks};
+pub(crate) use recommendation_views::{
+    recommendation_display, recommendation_release_cards, recommendation_tracks,
+};
 mod release_import;
 pub(crate) mod release_sync;
 mod releases;

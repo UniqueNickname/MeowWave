@@ -110,6 +110,14 @@ async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
         .collect();
     titles.sort_unstable();
     assert_eq!(titles, ["Album track", "Neighbor track", "Top track"]);
+    let album_track = items
+        .iter()
+        .find(|item| item["recording"]["title"] == "Album track")
+        .unwrap();
+    assert_eq!(album_track["recording"]["artists"][0]["name"], "Seed");
+    assert_eq!(album_track["recording"]["duration_ms"], 120_000);
+    assert_eq!(album_track["display"]["album_title"], "Seed album");
+    assert_eq!(album_track["display"]["artwork_url"], COVER);
     assert!(items
         .iter()
         .all(|item| item["provider_source_ids"] == json!([])));
@@ -120,6 +128,55 @@ async fn starts_an_artist_station_before_the_provider_artist_exists_locally() {
     assert_eq!(count, 3);
 }
 
+const COVER: &str = "https://cdn-images.dzcdn.net/images/cover/test/250x250.jpg";
+
+#[tokio::test]
+async fn refreshing_a_provider_recording_adds_missing_display_metadata() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("catalog.sqlite"))
+        .await
+        .unwrap();
+    let mut connection = database.acquire().await.unwrap();
+    let album = json!({"id": "500", "title": "Seed album", "artwork": COVER});
+    let track = json!({
+        "id": "12", "title": "Album track", "duration_ms": 120_000,
+        "artist": {"id": "101", "name": "Seed"},
+    });
+    import_recording(
+        &mut connection,
+        serde_json::from_value(track.clone()).unwrap(),
+        1,
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE metadata_evidence SET value = json_set(value, '$.album_id', '500')")
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+
+    let mut refreshed = track;
+    refreshed["album"] = album;
+    import_recording(
+        &mut connection,
+        serde_json::from_value(refreshed).unwrap(),
+        2,
+    )
+    .await
+    .unwrap();
+
+    let evidence: Vec<String> = sqlx::query_scalar(
+        "SELECT value FROM metadata_evidence WHERE kind = 'recording' AND origin = 'deezer'",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
+    assert_eq!(evidence.len(), 1);
+    assert_eq!(
+        serde_json::from_str::<Value>(&evidence[0]).unwrap(),
+        json!({"discovery_id": "12", "album_id": "500", "album_title": "Seed album", "artwork_url": COVER})
+    );
+}
+
 fn provider_routes() -> Router {
     Router::new()
         .route("/search/artist", get(|| async { Json(json!({"data":[{"id":101,"name":"Seed"}]})) }))
@@ -128,7 +185,7 @@ fn provider_routes() -> Router {
             Json(json!({"data": [track(11, "Top track", 101, "Seed"), track(11, "Top track", 101, "Seed")]}))
         }))
         .route("/artist/101/albums", get(|| async {
-            Json(json!({"data": [{"id":500,"title":"Seed album","record_type":"album"}]}))
+            Json(json!({"data": [{"id":500,"title":"Seed album","record_type":"album","cover_medium":COVER}]}))
         }))
         .route("/album/500/tracks", get(|| async {
             Json(json!({"data": [track(12, "Album track", 101, "Seed")]}))

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::{QueryBuilder, SqliteConnection};
 
@@ -57,4 +58,37 @@ pub(crate) async fn recommendation_release_cards(
             Ok((release.id.to_string(), json!(release)))
         })
         .collect()
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct RecommendationDisplay {
+    #[serde(skip)]
+    recording_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artwork_url: Option<String>,
+}
+
+pub(crate) async fn recommendation_display(
+    db: &mut SqliteConnection,
+    ids_json: &str,
+) -> Result<HashMap<String, RecommendationDisplay>, AuthFailure> {
+    let rows: Vec<RecommendationDisplay> = sqlx::query_as(
+        "SELECT e.entity_id AS recording_id,
+                coalesce(json_extract(e.value, '$.album_title'), r.title) AS album_title,
+                coalesce(json_extract(e.value, '$.artwork_url'), a.artwork) AS artwork_url
+         FROM json_each(?) j JOIN metadata_evidence e ON e.entity_id = j.value
+         LEFT JOIN discovery_album_identities a ON a.discovery_id = json_extract(e.value, '$.album_id')
+         LEFT JOIN releases r ON r.id = a.release_id
+         WHERE e.kind = 'recording' AND e.field = 'metadata' AND e.origin = 'deezer'",
+    )
+    .bind(ids_json)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| row.album_title.is_some() || row.artwork_url.is_some())
+        .map(|row| (row.recording_id.clone(), row))
+        .collect())
 }

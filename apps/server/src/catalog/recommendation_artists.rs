@@ -176,6 +176,22 @@ async fn import_recording(
     .execute(&mut *db)
     .await?;
     if inserted.rows_affected() == 0 {
+        if let Some(album) = &track.album {
+            sqlx::query(
+                "UPDATE metadata_evidence
+                 SET value = json_patch(
+                     CASE WHEN json_extract(value, '$.album_id') = ? THEN value
+                          ELSE json_remove(value, '$.artwork_url') END, ?),
+                     observed_at = ?
+                 WHERE kind = 'recording' AND entity_id = ? AND field = 'metadata' AND origin = 'deezer'",
+            )
+            .bind(&album.id)
+            .bind(album_metadata(album).to_string())
+            .bind(now)
+            .bind(&id)
+            .execute(&mut *db)
+            .await?;
+        }
         return Ok(());
     }
     sqlx::query("INSERT INTO recording_credits VALUES (?, 1, ?, 'credited')")
@@ -183,15 +199,28 @@ async fn import_recording(
         .bind(artist.id)
         .execute(&mut *db)
         .await?;
+    let mut metadata = track
+        .album
+        .as_ref()
+        .map_or_else(|| json!({}), album_metadata);
+    metadata["discovery_id"] = json!(track.id);
     sqlx::query(
         "INSERT INTO metadata_evidence (id, kind, entity_id, field, value, origin, confidence, observed_at)
          VALUES (?, 'recording', ?, 'metadata', ?, 'deezer', 1, ?)",
     )
     .bind(Uuid::new_v4().to_string())
     .bind(&id)
-    .bind(json!({"discovery_id": track.id, "album_id": track.album.map(|album| album.id)}).to_string())
+    .bind(metadata.to_string())
     .bind(now)
     .execute(&mut *db)
     .await?;
     release_import::publish_new_recording(db, &id, now).await
+}
+
+fn album_metadata(album: &crate::metadata::deezer::DiscoveryAlbum) -> serde_json::Value {
+    let mut metadata = json!({"album_id": album.id, "album_title": album.title});
+    if let Some(artwork) = &album.artwork {
+        metadata["artwork_url"] = json!(artwork);
+    }
+    metadata
 }

@@ -410,6 +410,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </template>
       <RadioPage
         v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"
+        :downloads="player?.downloadItems"
         :playing="player?.playing" :waiting="Boolean(player?.busy || player?.phase)"
         @home="openHome" @next="player?.nextTrack()" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
       />

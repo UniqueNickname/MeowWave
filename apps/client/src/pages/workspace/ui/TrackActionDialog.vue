@@ -80,10 +80,14 @@ async function radio() {
       notify.error(t('recommendationRadioError'))
       return
     }
+    const discovery = entry.kind === 'discovery' ? entry.track : undefined
+    const artists = discovery
+      ? [...new Set([discovery.artist.name, ...(discovery.contributors ?? []).map(artist => artist.name)])].slice(0, 20)
+      : source.artists?.length ? source.artists : source.channel ? [source.channel] : []
     const seed = await publishExternalRecording({
-      title: source.title,
-      artists: source.artists ?? (source.channel ? [source.channel] : []),
-      duration_ms: source.duration_ms ?? undefined,
+      title: discovery?.title ?? source.title,
+      artists,
+      duration_ms: discovery?.duration_ms ?? source.duration_ms ?? undefined,
       version_kind: 'unknown',
       source: { provider: source.provider, external_key: source.external_id },
     }, crypto.randomUUID())

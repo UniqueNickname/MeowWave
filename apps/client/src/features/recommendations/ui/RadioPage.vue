@@ -1,29 +1,25 @@
 <script setup lang="ts">
-import type { ContextItem, PlaybackTrack } from '../../../entities/playback-queue'
+import type { ContextItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { DownloadItem } from '../../../shared/platform'
 import type { RadioView } from '../model/useRadioPlayback'
 import { Radio, SkipForward } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
-import { UiButton, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { UiButton, UiIconButton, UiTrackList } from '../../../shared/ui'
+import RadioTrackRow from './RadioTrackRow.vue'
 
-const props = defineProps<{ station?: RadioView; playing?: boolean; waiting?: boolean; canNext?: boolean }>()
+const props = defineProps<{ station?: RadioView; playing?: boolean; waiting?: boolean; canNext?: boolean; downloads?: DownloadItem[] }>()
 defineEmits<{ home: []; next: []; retry: []; play: [item: ContextItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const groups = computed(() => [
-  { label: 'radioUpcoming', rows: props.station?.upcoming ?? [], empty: 'radioNoUpcoming' },
-  { label: 'radioPlayed', rows: props.station?.played ?? [], empty: 'radioNoPlayed' },
-] as const)
+const groups = computed(() => ([
+  { label: 'radioUpcoming', rows: props.station?.upcoming ?? [] },
+  { label: 'radioPlayed', rows: props.station?.played ?? [] },
+] as const).filter(group => group.label === 'radioUpcoming' || group.rows.length > 0))
+const downloads = computed(() => new Map(props.downloads?.map(item => [item.recording_id, item])))
 
-function title(track: PlaybackTrack) {
-  return track.kind === 'catalog' ? track.recording.title : track.track.title
-}
-
-function artist(track: PlaybackTrack) {
-  if (track.kind === 'catalog') return track.recording.artists.map(credit => credit.name).join(', ')
-  if (track.kind === 'discovery') return track.track.artist.name
-  return track.track.artists?.join(', ') || track.track.channel || undefined
+function download(item: ContextItem) {
+  return item.track.kind === 'catalog' ? downloads.value.get(item.track.recording.id) : undefined
 }
 </script>
 
@@ -39,15 +35,10 @@ function artist(track: PlaybackTrack) {
         </div>
         <UiTrackList v-if="station.current" hide-header actions-width="3rem">
           <li>
-            <UiTrackRow
-              :title="title(station.current.track)" :subtitle="artist(station.current.track)"
-              :play-label="t('trackPlay', { title: title(station.current.track) })"
-              active :playing="playing" :disabled="waiting" @play="$emit('play', station.current)"
-            >
-              <template #actions>
-                <TrackMenuButton :target="trackMenuTarget(station.current.track)" />
-              </template>
-            </UiTrackRow>
+            <RadioTrackRow
+              :item="station.current" :download="download(station.current)"
+              active :playing="playing" :disabled="waiting" @play="$emit('play', $event)"
+            />
           </li>
         </UiTrackList>
         <div :class="$style.controls">
@@ -79,18 +70,14 @@ function artist(track: PlaybackTrack) {
         </h2>
         <UiTrackList v-if="group.rows.length" hide-header actions-width="3rem">
           <li v-for="(item, position) in group.rows" :key="item.id">
-            <UiTrackRow
-              :title="title(item.track)" :subtitle="artist(item.track)" :position="position + 1"
-              :play-label="t('trackPlay', { title: title(item.track) })" @play="$emit('play', item)"
-            >
-              <template #actions>
-                <TrackMenuButton :target="trackMenuTarget(item.track)" />
-              </template>
-            </UiTrackRow>
+            <RadioTrackRow
+              :item="item" :download="download(item)" :position="position + 1"
+              @play="$emit('play', $event)"
+            />
           </li>
         </UiTrackList>
         <p v-else :class="$style.empty">
-          {{ t(group.empty) }}
+          {{ t('radioNoUpcoming') }}
         </p>
       </section>
     </template>

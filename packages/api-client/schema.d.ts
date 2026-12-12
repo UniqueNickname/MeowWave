@@ -2747,6 +2747,12 @@ export interface components {
             release_group_id?: string;
             recording?: components["schemas"]["Track"];
             release?: components["schemas"]["Release"];
+            /** @description Название альбома и обложка, полученные вместе с метаданными записи */
+            display?: {
+                album_title?: string;
+                /** Format: uri */
+                artwork_url?: string;
+            };
             provider_source_ids: string[];
             scoring_source: {
                 /** @enum {string} */

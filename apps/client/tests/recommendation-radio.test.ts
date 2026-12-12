@@ -1,10 +1,12 @@
+import type { RadioView } from '../src/features/recommendations'
 import type { RecommendationStream } from '../src/shared/platform/recommendations'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, effectScope, h, nextTick } from 'vue'
+import { createApp, effectScope, h, nextTick, ref } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
 import { RadioPage, useRadioPlayback } from '../src/features/recommendations'
 import { useRecommendationHome } from '../src/features/recommendations/model/useRecommendationHome'
 import { createAppI18n } from '../src/shared/i18n'
+import { readDiscoveryArtwork } from '../src/shared/platform/discovery'
 import { nextRecommendationRadio, prepareDiscoveryRadioArtist, readRecommendationCollections, readRecommendationItems, readRecommendationStations, startRecommendationRadio } from '../src/shared/platform/recommendations'
 
 vi.mock('../src/shared/platform/recommendations', () => ({
@@ -14,6 +16,11 @@ vi.mock('../src/shared/platform/recommendations', () => ({
   readRecommendationItems: vi.fn(),
   readRecommendationStations: vi.fn(),
   startRecommendationRadio: vi.fn(),
+}))
+
+vi.mock(import('../src/shared/platform/discovery'), async importOriginal => ({
+  ...await importOriginal(),
+  readDiscoveryArtwork: vi.fn(),
 }))
 
 function recording(id: string) {
@@ -156,27 +163,56 @@ describe('recommendation radio', () => {
     dispose()
   })
 
-  it('renders the station, currently playing track and both ordered lists on the radio page', () => {
+  it('displays track metadata and reveals the history when a track has played', async () => {
     const item = (id: string) => ({ id, track: { kind: 'catalog' as const, recording: recording(id) } })
     const current = item('Current song')
     const next = item('Next song')
     const played = item('Earlier song')
+    const coverUrl = 'https://cdn-images.dzcdn.net/images/cover/test/250x250.jpg'
+    const cover = 'data:image/webp;base64,cover'
+    vi.mocked(readDiscoveryArtwork).mockResolvedValue(cover)
+    const stream = batch('display', 1, [current.id])
+    stream.items[0] = {
+      ...stream.items[0]!,
+      recording: {
+        ...recording(current.id),
+        artists: [{ id: 'a', name: 'Catalog artist', alias_names: [] }],
+        duration_ms: 187000,
+      },
+      display: { album_title: 'Provider album', artwork_url: coverUrl },
+    }
+    vi.mocked(startRecommendationRadio).mockResolvedValue(stream)
+    vi.mocked(nextRecommendationRadio).mockResolvedValue({ ...batch('display', 2, []), state: 'exhausted' })
+    const { radio, dispose } = setup()
+    await radio.start('recording', current.id)
+    const station = ref<RadioView>({
+      title: 'Test station', status: 'ready', current: radio.view.value.current, played: [], upcoming: [next],
+    })
     const play = vi.fn()
     const advance = vi.fn()
     const element = document.createElement('div')
     const app = createApp({
       render: () => h(RadioPage, {
-        station: { title: 'Test station', status: 'ready', current, played: [played], upcoming: [next] },
+        station: station.value,
+        downloads: [{ recording_id: next.id, title: next.id, artist: 'Local artist', album: 'Local album', duration_ms: 65000, size_bytes: 500 }],
         canNext: true, playing: true, onPlay: play, onNext: advance,
       }),
     }).use(createAppI18n('en'))
     app.mount(element)
     try {
+      expect(element.textContent).not.toContain('Played')
+      for (const metadata of ['Catalog artist', 'Provider album', '3:07', 'Local artist', 'Local album', '1:05']) {
+        expect(element.textContent).toContain(metadata)
+      }
+      await vi.waitFor(() => expect(element.querySelector('img')?.getAttribute('src')).toBe(cover))
+      expect(readDiscoveryArtwork).toHaveBeenCalledExactlyOnceWith(coverUrl)
+      station.value.played = [played]
+      await nextTick()
       const sections = [...element.querySelectorAll('#radio-page section')]
       expect(sections.map(section => section.querySelector('h2')?.textContent)).toEqual([
         'Test station', 'Up next', 'Played',
       ])
-      expect(sections.map(section => section.querySelector('strong')?.textContent)).toEqual([
+      expect(sections.map(section => section.querySelector('strong')?.textContent?.trim())).toEqual([
         'Current song', 'Next song', 'Earlier song',
       ])
       element.querySelector<HTMLButtonElement>('button[aria-label="Next track"]')?.click()
@@ -185,6 +221,7 @@ describe('recommendation radio', () => {
       expect(play).toHaveBeenCalledExactlyOnceWith(next)
     } finally {
       app.unmount()
+      dispose()
     }
   })
 })

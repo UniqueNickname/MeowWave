@@ -4733,6 +4733,16 @@
           "$ref": "#/components/schemas/Track"
         "release":
           "$ref": "#/components/schemas/Release"
+        "display":
+          "type": "object"
+          "description": "Название альбома и обложка, полученные вместе с метаданными записи"
+          "additionalProperties": false
+          "properties":
+            "album_title":
+              "type": "string"
+            "artwork_url":
+              "type": "string"
+              "format": "uri"
         "provider_source_ids":
           "type": "array"
           "items":
