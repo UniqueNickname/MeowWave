@@ -39,7 +39,7 @@ pub(crate) async fn start_stream(
         .to_string();
     let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
+    let mut account = require_active(&mut *transaction, &headers).await?;
     if let Some(body) = find_stream_receipt(
         &mut transaction,
         &account,
@@ -51,6 +51,45 @@ pub(crate) async fn start_stream(
     {
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, body));
+    }
+    if let Some((seed_kind, seed_id)) = &seed {
+        let recording = matches!(seed_kind, SeedKind::Recording);
+        let canonical = if recording {
+            crate::catalog::resolve_track(&mut transaction, seed_id)
+                .await?
+                .ok_or(AuthFailure::TrackNotFound)?
+                .id
+                .to_string()
+        } else {
+            seed_id.clone()
+        };
+        // Do not hold SQLite's writer lock during external discovery. A provider
+        // outage must not prevent playback from the existing catalog.
+        transaction.commit().await?;
+        if !matches!(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                state.catalog.refresh_radio_discovery(&canonical, recording),
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
+            eprintln!("Radio discovery unavailable; using cached candidates");
+        }
+        transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+        account = require_active(&mut *transaction, &headers).await?;
+        if let Some(body) = find_stream_receipt(
+            &mut transaction,
+            &account,
+            &request_id,
+            digest.as_slice(),
+            None,
+        )
+        .await?
+        {
+            transaction.commit().await?;
+            return Ok(response(StatusCode::CREATED, body));
+        }
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seen = HashSet::new();

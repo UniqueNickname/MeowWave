@@ -29,6 +29,26 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
     if catalog.metadata.is_none() && catalog.discovery.is_none() {
         return;
     }
+    // Deezer discovery must not wait behind slow MusicBrainz enrichment.
+    if catalog.discovery.is_some() {
+        let discovery_catalog = Arc::downgrade(catalog);
+        tokio::spawn(async move {
+            let mut ticks = tokio::time::interval(Duration::from_secs(15));
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                ticks.tick().await;
+                let Some(catalog) = discovery_catalog.upgrade() else {
+                    break;
+                };
+                if super::recommendation_metadata::refresh_relations(&catalog)
+                    .await
+                    .is_err()
+                {
+                    eprintln!("Recommendation artist relations refresh failed");
+                }
+            }
+        });
+    }
     let catalog = Arc::downgrade(catalog);
     tokio::spawn(async move {
         let mut ticks = tokio::time::interval(Duration::from_secs(15));
@@ -46,12 +66,6 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
                 .is_err()
             {
                 eprintln!("Recommendation metadata refresh failed");
-            }
-            if super::recommendation_metadata::refresh_relations(&catalog)
-                .await
-                .is_err()
-            {
-                eprintln!("Recommendation artist relations refresh failed");
             }
             if super::recommendation_releases::refresh(&catalog)
                 .await

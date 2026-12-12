@@ -79,15 +79,68 @@ pub(super) async fn refresh(
     match result {
         Some(data) => {
             let stored_at = now_ms().ok_or(AuthFailure::Unavailable)?;
-            let next = stored_at + if data.partial { RETRY_MS } else { DAY_MS };
+            let next = stored_at
+                + if data.partial || data.tracks.is_empty() {
+                    RETRY_MS
+                } else {
+                    DAY_MS
+                };
             let discovered = store(&mut tx, data, stored_at).await?;
             if discovered.id != id {
+                // A unique name match is discovery evidence, not an identity merge.
+                // Keep the original artist's neighborhood connected to imported tracks.
+                sqlx::query(
+                    "INSERT OR IGNORE INTO recommendation_artist_relations
+                     SELECT ?1, ?2 WHERE ?1 <> ?2
+                     UNION
+                     SELECT ?1, related_artist_id FROM recommendation_artist_relations
+                     WHERE artist_id = ?2 AND related_artist_id <> ?1",
+                )
+                .bind(id)
+                .bind(&discovered.id)
+                .execute(&mut *tx)
+                .await?;
                 schedule(&mut tx, id, next).await?;
             }
         }
-        None => schedule(&mut tx, id, now + RETRY_MS).await?,
+        None => {
+            eprintln!("Recommendation discovery: artist lookup unavailable; retry scheduled");
+            schedule(&mut tx, id, now + RETRY_MS).await?;
+        }
     }
     tx.commit().await?;
+    Ok(())
+}
+
+// Network work happens before the recommendation transaction begins.
+pub(super) async fn refresh_for_radio(
+    catalog: &Catalog,
+    seed: &str,
+    recording: bool,
+) -> Result<(), AuthFailure> {
+    if catalog.discovery.is_none() {
+        return Ok(());
+    }
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let artist: Option<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT a.id, a.name, d.discovery_id FROM artists a
+         LEFT JOIN discovery_artist_identities d ON d.artist_id = a.id
+         LEFT JOIN recommendation_artist_relation_refresh f ON f.artist_id = a.id
+         WHERE coalesce(f.refresh_after, 0) <= ?1 AND (
+             (NOT ?2 AND a.id = ?3) OR
+             (?2 AND EXISTS (SELECT 1 FROM recording_credits c
+              WHERE c.recording_id = ?3 AND c.artist_id = a.id AND c.role = 'credited'))
+         )
+         ORDER BY f.refresh_after, a.id LIMIT 1",
+    )
+    .bind(now)
+    .bind(recording)
+    .bind(seed)
+    .fetch_optional(&catalog.database)
+    .await?;
+    if let Some((id, name, provider_id)) = artist {
+        refresh(catalog, &id, &name, provider_id.as_deref(), now).await?;
+    }
     Ok(())
 }
 
@@ -143,13 +196,14 @@ async fn store(
                 .await?;
         }
     }
+    let incomplete = data.partial || data.tracks.is_empty();
     for track in data.tracks {
         import_recording(db, track, now).await?;
     }
     schedule(
         db,
         &seed.id,
-        now + if data.partial { RETRY_MS } else { DAY_MS },
+        now + if incomplete { RETRY_MS } else { DAY_MS },
     )
     .await?;
     Ok(seed)

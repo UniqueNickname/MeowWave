@@ -84,7 +84,7 @@ const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
 const EMBEDDING_WRITES_PER_WINDOW: u8 = 30;
 const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 
-struct Catalog {
+pub(crate) struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
@@ -97,6 +97,14 @@ struct Catalog {
 }
 
 impl Catalog {
+    pub(crate) async fn refresh_radio_discovery(
+        &self,
+        seed: &str,
+        recording: bool,
+    ) -> Result<(), AuthFailure> {
+        recommendation_artists::refresh_for_radio(self, seed, recording).await
+    }
+
     /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только
     /// для записи, которой ещё нет в квитанции.
     fn charge_embedding(&self, user_id: &str) -> Result<(), AuthFailure> {
@@ -112,7 +120,10 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor_cipher: XChaCha20Poly1305,
+) -> (Router, Arc<Catalog>) {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
     let metadata = match contact.as_deref() {
         Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
@@ -160,7 +171,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
         artwork,
     });
     enrichment::start(&catalog);
-    Router::new()
+    let router = Router::new()
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
             get(artwork::recording_artwork),
@@ -213,7 +224,8 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(releases::list_release_recordings),
         )
         .layer(DefaultBodyLimit::max(48 * 1024))
-        .with_state(catalog)
+        .with_state(Arc::clone(&catalog));
+    (router, catalog)
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]

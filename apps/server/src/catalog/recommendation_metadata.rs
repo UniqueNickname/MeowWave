@@ -25,6 +25,21 @@ pub(super) async fn refresh_relations(catalog: &Catalog) -> Result<(), AuthFailu
                 json_each(p.profile, '$.short.artists') a
             WHERE p.valid_until > ?1
             UNION
+            SELECT json_extract(a.value, '$.id') FROM taste_profiles p,
+                json_each(p.profile, '$.long.artists') a
+            WHERE p.valid_until > ?1
+            UNION
+            SELECT c.artist_id FROM playback_attempts p
+            JOIN recording_credits c ON c.recording_id = p.recording_id
+            WHERE p.qualified = 1 AND p.terminal IS NOT 'skip'
+              AND p.started_at > ?1 - 7776000000 AND c.role = 'credited'
+            UNION
+            SELECT c.artist_id FROM saved_albums s
+            JOIN releases r ON r.group_id = s.entity_id
+            JOIN release_tracks t ON t.release_id = r.id
+            JOIN recording_credits c ON c.recording_id = t.recording_id
+            WHERE s.active = 1 AND c.role = 'credited'
+            UNION
             SELECT s.seed_id FROM radio_stations s
             WHERE s.source = 'user' AND s.seed_kind = 'artist' AND s.updated_at > ?1 - 86400000
             UNION

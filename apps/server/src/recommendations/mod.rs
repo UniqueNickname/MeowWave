@@ -39,9 +39,14 @@ pub(crate) use slots::current_slots;
 struct Recommendations {
     database: SqlitePool,
     cursor: XChaCha20Poly1305,
+    catalog: Arc<crate::catalog::Catalog>,
 }
 
-pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor: XChaCha20Poly1305,
+    catalog: Arc<crate::catalog::Catalog>,
+) -> Router {
     Router::new()
         .route("/v1/me/recommendations/collections", get(list_collections))
         .route(
@@ -55,5 +60,9 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
             post(next_batch),
         )
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .with_state(Arc::new(Recommendations { database, cursor }))
+        .with_state(Arc::new(Recommendations {
+            database,
+            cursor,
+            catalog,
+        }))
 }

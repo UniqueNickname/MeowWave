@@ -20,7 +20,7 @@ pub(super) async fn current_run(
          WHERE run.user_id = ?1 AND run.kind = 'daily_mix' AND run.slot = ?2 AND run.config_version = ?3
            AND (NOT EXISTS (SELECT 1 FROM recordings r
                      WHERE r.merged_to IS NULL AND r.added_at > run.published_at)
-                OR EXISTS (SELECT 1 FROM recommendation_run_items i WHERE i.run_id = run.id
+                OR (SELECT count(*) FROM recommendation_run_items i WHERE i.run_id = run.id
                      AND NOT EXISTS (SELECT 1 FROM device_availability a
                          JOIN devices d ON d.user_id = a.user_id AND d.id = a.device_id
                          WHERE a.user_id = ?1 AND a.recording_id = i.recording_id
@@ -29,9 +29,14 @@ pub(super) async fn current_run(
                          WHERE l.user_id = ?1 AND l.entity_id = i.recording_id AND l.active = 1)
                      AND NOT EXISTS (SELECT 1 FROM playback_attempts p
                          WHERE p.user_id = ?1 AND p.recording_id = i.recording_id
-                           AND p.qualified = 1 AND p.terminal IS NOT 'skip'))))",
+                           AND p.qualified = 1 AND p.terminal IS NOT 'skip')) >= ?4))",
     )
-    .bind(user).bind(slot).bind(pipeline::CONFIG_VERSION).fetch_one(db).await?)
+    .bind(user)
+    .bind(slot)
+    .bind(pipeline::CONFIG_VERSION)
+    .bind(DAILY_FRESH as i64)
+    .fetch_one(db)
+    .await?)
 }
 
 pub(crate) async fn publish_daily(

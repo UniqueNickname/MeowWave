@@ -106,13 +106,23 @@ pub(crate) async fn radio_batch(
     let (known, fresh): (Vec<_>, Vec<_>) = eligible.into_iter().partition(|c| c.familiar);
     let picked_known = diversify_after(known.clone(), &scores, known_limit, limits, &prefix);
     let mut selected: Vec<_> = prefix.iter().chain(&picked_known).cloned().collect();
-    let picked_fresh = diversify_after(
-        fresh,
+    // A track can be unfamiliar but already downloaded. Prefer discovery
+    // within the fresh quota, then fall back to the remaining fresh catalog.
+    let mut picked_fresh = diversify_after(
+        fresh.iter().filter(|c| !c.downloaded).cloned().collect(),
         &scores,
         request.limit - selected.len(),
         limits,
         &selected,
     );
+    let previous: Vec<_> = selected.iter().chain(&picked_fresh).cloned().collect();
+    picked_fresh.extend(diversify_after(
+        fresh,
+        &scores,
+        request.limit - previous.len(),
+        limits,
+        &previous,
+    ));
     selected.extend(picked_fresh.iter().cloned());
     let mut picked_known = picked_known;
     picked_known.extend(diversify_after(

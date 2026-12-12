@@ -248,5 +248,20 @@ async fn refresh_discovers_tracks_for_a_followed_artist_without_a_provider_ident
     .await
     .unwrap();
     assert!(!linked);
+    let neighbor_tracks: Vec<String> = sqlx::query_scalar(
+        "SELECT r.title FROM recommendation_artist_relations e
+         JOIN recording_credits c ON c.artist_id = e.related_artist_id
+         JOIN recordings r ON r.id = c.recording_id
+         WHERE e.artist_id = 'local' ORDER BY r.title",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(neighbor_tracks, ["Album track", "Neighbor track", "Top track"]);
+    let downloaded: i64 = sqlx::query_scalar("SELECT count(*) FROM device_availability")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(downloaded, 0);
     provider.abort();
 }
