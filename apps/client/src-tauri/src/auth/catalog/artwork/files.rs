@@ -177,9 +177,9 @@ fn touch(path: &Path) {
 fn remove_expired(directory: &Path, stem: &str, now: SystemTime) {
     for ext in EXTENSIONS {
         let path = directory.join(format!("{stem}.{ext}"));
-        if cache_metadata(&path).is_some_and(|metadata| {
-            metadata.modified().is_ok_and(|time| expired(time, now))
-        }) {
+        if cache_metadata(&path)
+            .is_some_and(|metadata| metadata.modified().is_ok_and(|time| expired(time, now)))
+        {
             let _ = fs::remove_file(path);
         }
     }
@@ -381,9 +381,7 @@ mod tests {
             cache_read(&profile, "recent").as_deref(),
             Some(jpg.as_slice())
         );
-        assert!(
-            fs::metadata(&recent).unwrap().modified().unwrap() > now - Duration::from_secs(60)
-        );
+        assert!(fs::metadata(&recent).unwrap().modified().unwrap() > now - Duration::from_secs(60));
         assert!(cache_read(&profile, "expired").is_none());
         assert!(!old.exists());
 
