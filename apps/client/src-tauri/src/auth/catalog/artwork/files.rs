@@ -199,6 +199,9 @@ pub(super) fn cache_read(profile: &Path, key: &str) -> Option<Vec<u8>> {
 }
 
 pub(super) fn cache_write(profile: &Path, key: &str, bytes: &[u8]) -> bool {
+    if bytes.len() > LIMIT || extension(bytes).is_none() {
+        return false;
+    }
     let Ok(_guard) = CACHE_LOCK.lock() else {
         return false;
     };

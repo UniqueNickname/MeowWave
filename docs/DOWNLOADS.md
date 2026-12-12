@@ -53,9 +53,14 @@ overwritten automatically and the audio download remains valid if an image
 is unavailable.
 
 Discovery and catalog thumbnails use a separate profile-local
-`artwork-cache` directory next to `sync.sqlite`. It keeps at most 256
-raster files of at most 512 KiB each, evicting older cache entries without
-touching managed library sidecars. Reads prefer registered local sidecars,
+`artwork-cache` directory next to `sync.sqlite`. It is limited to 100 MiB
+per profile, with at most 512 KiB per image. Files unused for 14 days are
+removed; successful disk-cache reads update their last-use timestamp.
+Cleanup runs on startup, daily and on new cache writes, evicting the
+least-recently-used entries above the byte budget. When an image is
+successfully stored as a managed library sidecar, its temporary cached
+copy is removed. Permanent library sidecars and Storage files are not
+subject to this cache policy. Reads prefer registered local sidecars,
 then the disk cache, then the provider. The frontend download inventory
 backfills missing images for existing registered downloads (including older
 metadata recovered by exact source ID). No audio is downloaded again.
