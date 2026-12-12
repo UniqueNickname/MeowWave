@@ -103,10 +103,7 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(
-    database: SqlitePool,
-    cursor_cipher: XChaCha20Poly1305,
-) -> Router {
+pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
     let metadata = match contact.as_deref() {
         Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
