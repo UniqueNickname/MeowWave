@@ -172,7 +172,7 @@ async fn artist(
     Ok(id)
 }
 
-async fn recording(
+pub(super) async fn recording(
     db: &mut SqliteConnection,
     value: &Recording,
     fallback: &[ArtistCredit],

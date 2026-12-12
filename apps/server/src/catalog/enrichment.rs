@@ -26,7 +26,7 @@ pub(super) async fn enqueue(db: &mut SqliteConnection, id: &str) -> Result<(), s
 }
 
 pub(super) fn start(catalog: &Arc<Catalog>) {
-    if catalog.metadata.is_none() {
+    if catalog.metadata.is_none() && catalog.discovery.is_none() {
         return;
     }
     let catalog = Arc::downgrade(catalog);
@@ -38,8 +38,20 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
             let Some(catalog) = catalog.upgrade() else {
                 break;
             };
-            if process(&catalog).await.is_err() {
+            if catalog.metadata.is_some() && process(&catalog).await.is_err() {
                 eprintln!("Metadata enrichment attempt failed");
+            }
+            if super::recommendation_metadata::refresh(&catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation metadata refresh failed");
+            }
+            if super::recommendation_metadata::refresh_relations(&catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation artist relations refresh failed");
             }
         }
     });

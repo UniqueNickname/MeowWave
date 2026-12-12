@@ -162,18 +162,22 @@ pub(crate) async fn start_stream(
         &pool,
     );
     let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify(
+    let previous: Vec<_> = items.iter().chain(&known_picked).cloned().collect();
+    let fresh_picked = pipeline::diversify_after(
         fresh
             .into_iter()
             .filter(|c| !picked.contains(c.id.as_str()))
             .collect(),
         &scores,
         wanted_rest - known_picked.len(),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
         seed_ref,
         &pool,
+        &previous,
     );
     items.extend(interleave(known_picked, fresh_picked, 100 - familiar_pct));
     record_issuances(&mut transaction, &account.user_id, kind, &items, now).await?;

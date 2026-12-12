@@ -32,6 +32,7 @@ mod embeddings;
 mod enrichment;
 mod metadata_api;
 mod proposals;
+mod recommendation_metadata;
 mod release_import;
 pub(crate) mod release_sync;
 mod releases;

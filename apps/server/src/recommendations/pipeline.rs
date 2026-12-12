@@ -1,6 +1,6 @@
 // Сборка кандидатов, признаки и ранжирование рекомендательного конвейера.
-// Используются только собственные данные сервера: профиль вкуса, лайки, попытки
-// прослушивания, сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
+// Используются профиль вкуса, каталог, лайки, попытки прослушивания,
+// сохранённые альбомы и доступность устройств. Эмбеддинги (E) в
 // формуле [RECOMMENDATIONS.md] допускаются при допущенной модели; при отсутствии
 // совместимого вектора или допущенной модели — теговй скор сохраняется без
 // изменений (фолбэк на теги, OQ-03). Результаты разных версий моделей не
@@ -20,6 +20,7 @@ mod embedding_scoring;
 mod history;
 mod ranking;
 mod scoring;
+mod tags;
 mod templates;
 
 #[cfg(test)]
@@ -28,10 +29,10 @@ mod tests;
 pub(crate) use candidates::build_pool;
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
-pub(crate) use ranking::{diversify, seed_hash, soft_candidates};
+pub(crate) use ranking::{diversify, diversify_after, seed_hash, soft_candidates, Limits};
 pub(crate) use templates::{matches, templates};
 
-pub(crate) const CONFIG_VERSION: &str = "recommendations-v2";
+pub(crate) const CONFIG_VERSION: &str = "recommendations-v3";
 pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
 pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
@@ -59,6 +60,8 @@ pub(crate) struct Candidate {
     pub(crate) release_id: Option<String>,
     pub(crate) first_date: Option<String>,
     pub(crate) familiar: bool,
+    source_quality: f64,
+    tags: HashMap<String, f64>,
     pub(crate) embedding_cosine: Option<f64>,
     pub(crate) embedding_version: Option<(String, String)>,
     pub(crate) scoring_source: ScoringSource,
@@ -82,6 +85,7 @@ pub(crate) struct Pool {
     affinity: HashMap<String, f64>,
     negative: HashMap<String, f64>,
     last_attempt: HashMap<String, i64>,
+    tags: HashMap<String, f64>,
 }
 
 pub(crate) struct Template {

@@ -165,18 +165,21 @@ pub(crate) async fn next_batch(
         &pool,
     );
     let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify(
+    let fresh_picked = pipeline::diversify_after(
         fresh
             .into_iter()
             .filter(|c| !picked.contains(c.id.as_str()))
             .collect(),
         &scores,
         wanted - known_picked.len(),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
         seed_id.as_deref(),
         &pool,
+        &known_picked,
     );
     let items = interleave(known_picked, fresh_picked, 100 - familiar_pct);
     record_issuances(&mut transaction, &account.user_id, &kind, &items, now).await?;

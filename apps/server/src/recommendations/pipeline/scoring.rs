@@ -1,6 +1,6 @@
 //! Feature scoring, pairwise similarity and radio seed boosts.
 
-use super::{days_from_date, embedding_scoring, Boost, Candidate, Pool, DAY_MS};
+use super::{days_from_date, embedding_scoring, tags, Boost, Candidate, Pool, DAY_MS};
 
 impl Pool {
     fn artist_affinity(&self, artist: Option<&String>, boost: Boost) -> f64 {
@@ -47,15 +47,10 @@ impl Pool {
     fn freshness(&self, candidate: &Candidate, now: i64) -> Option<f64> {
         let epoch = candidate.first_date.as_deref().and_then(days_from_date)?;
         let today = now.div_euclid(DAY_MS);
-        Some((1.0 - (today - epoch) as f64 / 90.0).clamp(0.0, 1.0))
+        (epoch <= today).then(|| (1.0 - (today - epoch) as f64 / 90.0).max(0.0))
     }
 
-    // Базовый score `0.24A+0.24T+0.25E+0.12N+0.10Q+0.05R-0.35D`; Q берётся из
-    // знакомости, T исключена (нет тегов в каталоге), E добавляется при наличии
-    // совместимого вектора с допущенной моделью. Эмбеддинги допускаются при
-    // допущенной модели; при отсутствии — теговй скор сохраняется (фолбэк на
-    // теги, OQ-03). Версии скорятся раздельно: не смешиваем результаты разных
-    // версий. E formula: (1 + cosine) / 2 для L2-нормализованных векторов.
+    // Missing positive signals do not contribute to the denominator.
     pub(crate) fn score(&self, candidate: &Candidate, now: i64, boost: Boost) -> f64 {
         let artist_weight = if boost.affinity_floor > 0.0 {
             0.36
@@ -63,13 +58,19 @@ impl Pool {
             0.24
         };
         let novelty = self.novelty(&candidate.id, now, boost);
-        let mut terms: Vec<(f64, f64)> = vec![
-            (0.12, novelty),
-            (0.10, if candidate.familiar { 1.0 } else { 0.0 }),
-        ];
-        let artist = self.artist_affinity(candidate.lead_artist.as_ref(), boost);
-        if artist > 0.0 {
-            terms.push((artist_weight, artist));
+        let mut terms = vec![(0.12, novelty), (0.10, candidate.source_quality)];
+        if !self.affinity.is_empty() || !self.followed.is_empty() || boost.affinity_floor > 0.0 {
+            let artist = candidate
+                .artists
+                .iter()
+                .map(|artist| self.artist_affinity(Some(artist), boost))
+                .reduce(f64::max);
+            if let Some(artist) = artist {
+                terms.push((artist_weight, artist));
+            }
+        }
+        if let Some(similarity) = tags::similarity(&self.tags, &candidate.tags) {
+            terms.push((0.24, similarity));
         }
         if let Some(fresh) = self.freshness(candidate, now) {
             terms.push((0.05, fresh));
@@ -102,7 +103,9 @@ impl Pool {
             }
         }
         // Фолбэк на теги при отсутствии эмбеддингов или разных версий.
-        if a.lead_artist.is_some() && a.lead_artist == b.lead_artist {
+        if let Some(similarity) = tags::similarity(&a.tags, &b.tags) {
+            similarity
+        } else if a.lead_artist.is_some() && a.lead_artist == b.lead_artist {
             1.0
         } else if a.release_id.is_some() && a.release_id == b.release_id {
             0.5

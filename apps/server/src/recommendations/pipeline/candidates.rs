@@ -9,7 +9,8 @@ use sqlx::SqliteConnection;
 use crate::auth::AuthFailure;
 
 use super::{
-    date_string, embedding_scoring, Candidate, Pool, ScoringSource, DAY_MS, TASTE_CONFIG_VERSION,
+    date_string, embedding_scoring, tags, Candidate, Pool, ScoringSource, DAY_MS,
+    TASTE_CONFIG_VERSION,
 };
 
 const SOURCE_LIMIT: usize = 200;
@@ -49,6 +50,8 @@ type RecordingRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    bool,
+    bool,
 );
 
 pub(crate) async fn build_pool(
@@ -110,7 +113,7 @@ pub(crate) async fn build_pool(
     .await?
     .into_iter()
     .collect();
-    let familiar = balanced_sources([liked, qualified, saved], SOURCE_LIMIT);
+    let familiar = balanced_sources([liked, qualified, saved], SOURCE_LIMIT * 3);
 
     let available: HashSet<String> = match device {
         Some(device) => {
@@ -151,6 +154,12 @@ pub(crate) async fn build_pool(
     for entry in &profile.long.recordings {
         negative.insert(entry.id.clone(), entry.negative);
     }
+    let max_affinity = affinity.values().copied().fold(0.0, f64::max);
+    if max_affinity > 0.0 {
+        affinity
+            .values_mut()
+            .for_each(|weight| *weight /= max_affinity);
+    }
 
     // Источники кандидатов: знакомые записи, каталог топ-исполнителей профиля
     // (по профилю и отслеживаемым), свежие релизы. До 200 на источник, до 1000 всего.
@@ -170,8 +179,15 @@ pub(crate) async fn build_pool(
         .collect();
     seeds.extend(followed.iter().cloned());
     let mut seeds: Vec<String> = seeds.into_iter().collect();
-    seeds.sort();
-    for artist in &seeds {
+    seeds.sort_by(|left, right| {
+        affinity
+            .get(right)
+            .copied()
+            .unwrap_or_default()
+            .total_cmp(&affinity.get(left).copied().unwrap_or_default())
+            .then_with(|| left.cmp(right))
+    });
+    for artist in seeds.iter().take(TOP_ARTISTS) {
         let pool: Vec<String> = sqlx::query_scalar(
             "SELECT c.recording_id FROM recording_credits c
              JOIN recordings r ON r.id = c.recording_id
@@ -189,15 +205,61 @@ pub(crate) async fn build_pool(
          JOIN releases rel ON rel.id = t.release_id
          JOIN release_groups g ON g.id = rel.group_id
          JOIN recordings r ON r.id = t.recording_id
-         WHERE g.date_precision = 'day' AND g.first_date >= ? AND r.merged_to IS NULL
+         WHERE g.date_precision = 'day' AND g.first_date BETWEEN ? AND ? AND r.merged_to IS NULL
          GROUP BY t.recording_id
          ORDER BY max(g.first_date) DESC, t.recording_id LIMIT ?",
     )
     .bind(date_string(now - 90 * DAY_MS))
+    .bind(date_string(now))
     .bind(i64::try_from(SOURCE_LIMIT).unwrap_or(i64::MAX))
     .fetch_all(&mut *database)
     .await?;
     ids.extend(recent);
+    seeds.truncate(TOP_ARTISTS);
+    ids.extend(tags::neighbors(database, &seeds, SOURCE_LIMIT as i64).await?);
+    let related: Vec<String> = sqlx::query_scalar(
+        "WITH artists AS (
+            SELECT DISTINCT e.related_artist_id FROM json_each(?) j
+            JOIN recommendation_artist_relations e ON e.artist_id = j.value
+            ORDER BY e.related_artist_id LIMIT 40
+         ), tracks AS (
+            SELECT c.recording_id, row_number() OVER (
+                PARTITION BY c.artist_id ORDER BY r.added_at DESC, r.id
+            ) AS position
+            FROM artists a JOIN recording_credits c ON c.artist_id = a.related_artist_id
+            JOIN recordings r ON r.id = c.recording_id AND r.merged_to IS NULL
+            WHERE c.role = 'credited'
+         )
+         SELECT recording_id FROM tracks GROUP BY recording_id
+         ORDER BY min(position), recording_id LIMIT ?",
+    )
+    .bind(serde_json::to_string(&seeds).map_err(|_| AuthFailure::Unavailable)?)
+    .bind(SOURCE_LIMIT as i64)
+    .fetch_all(&mut *database)
+    .await?;
+    ids.extend(related);
+    if seeds.is_empty() {
+        // Take a bounded slice of the catalog and spread it across lead artists.
+        let starter: Vec<String> = sqlx::query_scalar(
+            "WITH recent AS (
+                SELECT id, added_at FROM recordings
+                WHERE merged_to IS NULL ORDER BY added_at DESC, id DESC LIMIT ?
+             ), credited AS (
+                SELECT r.id, r.added_at,
+                    (SELECT artist_id FROM recording_credits c
+                     WHERE c.recording_id = r.id AND c.role = 'credited'
+                     ORDER BY c.position LIMIT 1) AS artist
+                FROM recent r
+             )
+             SELECT id FROM credited ORDER BY
+                row_number() OVER (PARTITION BY artist ORDER BY added_at DESC, id), id LIMIT ?",
+        )
+        .bind(TOTAL_LIMIT as i64)
+        .bind(SOURCE_LIMIT as i64)
+        .fetch_all(&mut *database)
+        .await?;
+        ids.extend(starter);
+    }
     let unique: Vec<String> = {
         let mut seen = HashSet::new();
         ids.into_iter()
@@ -211,16 +273,20 @@ pub(crate) async fn build_pool(
         let placeholders = vec!["?"; chunk.len()].join(", ");
         let mut query = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.work_id,
-                    (SELECT group_concat(c.artist_id) FROM recording_credits c
-                      WHERE c.recording_id = r.id AND c.role = 'credited'
-                      ORDER BY c.position) AS artists,
+                    (SELECT group_concat(c.artist_id ORDER BY c.position) FROM recording_credits c
+                      WHERE c.recording_id = r.id AND c.role = 'credited') AS artists,
                     (SELECT t.release_id FROM release_tracks t
                       WHERE t.recording_id = r.id ORDER BY t.release_id LIMIT 1) AS release_id,
                     (SELECT g.first_date FROM release_tracks t2
                       JOIN releases rel2 ON rel2.id = t2.release_id
                       JOIN release_groups g ON g.id = rel2.group_id
                       WHERE t2.recording_id = r.id AND g.date_precision = 'day'
-                      ORDER BY g.first_date DESC LIMIT 1) AS first_date
+                      ORDER BY g.first_date LIMIT 1) AS first_date,
+                    EXISTS(SELECT 1 FROM recording_sources s WHERE s.recording_id = r.id),
+                    EXISTS(SELECT 1 FROM audio_assets a
+                      JOIN storage_audio_objects ao ON ao.asset_id = a.id
+                      JOIN storage_objects o ON o.node_id = ao.node_id AND o.object_key = ao.object_key
+                      WHERE a.recording_id = r.id AND a.verification_state = 'verified' AND o.status = 'ready')
              FROM recordings r
              WHERE r.merged_to IS NULL AND r.id IN ({placeholders})"
         )));
@@ -229,13 +295,14 @@ pub(crate) async fn build_pool(
         }
         let rows: Vec<RecordingRow> = query.fetch_all(&mut *database).await?;
 
-        for (id, work_id, artists, release_id, first_date) in rows {
-            if !available.contains(&id) {
-                continue;
-            }
+        for (id, work_id, artists, release_id, first_date, known_source, shared_copy) in rows {
             let artists: Vec<String> = artists
                 .map(|list| list.split(',').map(str::to_owned).collect())
                 .unwrap_or_default();
+            // Credited metadata supports a lazy lookup by title and artist at playback.
+            if !available.contains(&id) && !known_source && !shared_copy && artists.is_empty() {
+                continue;
+            }
             candidates.push(Candidate {
                 familiar: familiar.contains(&id),
                 work_id: work_id.unwrap_or_else(|| id.clone()),
@@ -244,6 +311,14 @@ pub(crate) async fn build_pool(
                 id,
                 release_id,
                 first_date,
+                source_quality: if shared_copy {
+                    1.0
+                } else if known_source {
+                    0.9
+                } else {
+                    0.5
+                },
+                tags: HashMap::new(),
                 embedding_cosine: None,
                 embedding_version: None,
                 scoring_source: ScoringSource::Tags,
@@ -261,6 +336,7 @@ pub(crate) async fn build_pool(
         .collect();
     references.sort();
     embedding_scoring::apply(database, &mut candidates, &references).await?;
+    let tags = tags::apply(database, &mut candidates).await?;
 
     Ok(Pool {
         candidates,
@@ -269,6 +345,7 @@ pub(crate) async fn build_pool(
         affinity,
         negative,
         last_attempt,
+        tags,
     })
 }
 

@@ -311,6 +311,22 @@ impl Deezer {
         Ok(result)
     }
 
+    pub(crate) async fn related_artists(
+        &self,
+        id: &str,
+    ) -> Result<Vec<DiscoveryArtist>, MetadataError> {
+        if !mapping::valid_id(id) {
+            return Err(MetadataError::Invalid);
+        }
+        let data = self
+            .get(&format!("/artist/{id}/related"), None, 0, 20)
+            .await?;
+        Ok(unique(
+            rows(&data)?.iter().take(20).filter_map(artist),
+            |artist| &artist.id,
+        ))
+    }
+
     async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
         let artist_path = format!("/artist/{id}");
         let albums_path = format!("/artist/{id}/albums");

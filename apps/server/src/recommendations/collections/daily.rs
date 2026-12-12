@@ -52,18 +52,21 @@ pub(crate) async fn publish_daily(
         pool,
     );
     let mut taken: HashSet<&str> = known.iter().map(|c| c.id.as_str()).collect();
-    let mut discovery = pipeline::diversify(
+    let mut discovery = pipeline::diversify_after(
         fresh
             .into_iter()
             .filter(|c| !taken.contains(c.id.as_str()))
             .collect(),
         &scores,
         DAILY_FRESH,
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
         None,
         pool,
+        &known,
     );
     // Недобор одной половины квоты 30/20 добирается остатком всего пула.
     if known.len() + discovery.len() < pipeline::DAILY_TARGET {
@@ -77,15 +80,19 @@ pub(crate) async fn publish_daily(
         let extra = pipeline::DAILY_TARGET - known.len() - discovery.len();
         // Недобор ослабляет мягкие ограничения: отказ прошлых миксов уже снят
         // выше, лимит артиста поднимается до 4 (DAILY_MIX.md).
-        discovery.extend(pipeline::diversify(
+        let previous: Vec<_> = known.iter().chain(&discovery).cloned().collect();
+        discovery.extend(pipeline::diversify_after(
             rest,
             &scores,
             extra,
-            PER_ARTIST_RELAX,
-            PER_RELEASE,
-            PER_WORK,
+            pipeline::Limits {
+                artist: PER_ARTIST_RELAX,
+                release: PER_RELEASE,
+                work: PER_WORK,
+            },
             None,
             pool,
+            &previous,
         ));
     }
     let mix = interleave(known, discovery, 100 - DAILY_FAMILIAR_PCT);

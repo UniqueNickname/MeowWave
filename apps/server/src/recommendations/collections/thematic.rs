@@ -72,18 +72,21 @@ pub(crate) async fn publish_thematic(
         pool,
     );
     let used: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify(
+    let fresh_picked = pipeline::diversify_after(
         fresh
             .into_iter()
             .filter(|c| !used.contains(c.id.as_str()))
             .collect(),
         &scores,
         template.size - known_picked.len(),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
         None,
         pool,
+        &known_picked,
     );
     let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
     if selected.is_empty() {

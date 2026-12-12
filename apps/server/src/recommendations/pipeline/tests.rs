@@ -15,6 +15,7 @@ fn empty_pool() -> Pool {
         affinity: HashMap::new(),
         negative: HashMap::new(),
         last_attempt: HashMap::new(),
+        tags: HashMap::new(),
     }
 }
 
@@ -42,6 +43,8 @@ fn make_candidate(
         release_id: None,
         first_date: None,
         familiar: false,
+        source_quality: 0.0,
+        tags: HashMap::new(),
         embedding_cosine: cosine,
         embedding_version: version,
         scoring_source,
@@ -137,6 +140,8 @@ fn version_separation_no_mixed_versions() {
         release_id: None,
         first_date: None,
         familiar: false,
+        source_quality: 0.0,
+        tags: HashMap::new(),
         embedding_cosine: Some(0.64),
         embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
         scoring_source: ScoringSource::Embedding {
@@ -153,6 +158,8 @@ fn version_separation_no_mixed_versions() {
         release_id: None,
         first_date: None,
         familiar: false,
+        source_quality: 0.0,
+        tags: HashMap::new(),
         embedding_cosine: Some(0.50),
         embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
         scoring_source: ScoringSource::Embedding {
@@ -174,6 +181,8 @@ fn version_separation_no_mixed_versions() {
         release_id: None,
         first_date: None,
         familiar: false,
+        source_quality: 0.0,
+        tags: HashMap::new(),
         embedding_cosine: Some(0.50),
         embedding_version: Some(("model".to_string(), "clap-v2".to_string())),
         scoring_source: ScoringSource::Embedding {

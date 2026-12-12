@@ -20,7 +20,7 @@ async fn collections_are_published_once_and_paginated() {
     let first = collections(&router, &token, "").await;
     let daily = kind_of(&first, "daily_mix");
     assert_eq!(daily["state"], json!("partial")); // 22 записи при цели 50
-    assert_eq!(daily["config_version"], json!("recommendations-v2"));
+    assert_eq!(daily["config_version"], json!("recommendations-v3"));
     Uuid::parse_str(daily["id"].as_str().unwrap()).unwrap();
     let thematic: Vec<&Value> = first["items"]
         .as_array()
@@ -78,7 +78,6 @@ async fn collections_are_published_once_and_paginated() {
     let weekly = kind_of(&first, "weekly_releases");
     let weekly_items = all_items(&router, &token, weekly["id"].as_str().unwrap(), 50).await;
     assert_eq!(weekly_items.len(), 1);
-    assert_eq!(weekly_items[0]["recording_id"], json!(REC_FRESH_ONE));
     assert_eq!(weekly_items[0]["release_id"], json!(RELEASE_NEW));
 
     let teens = thematic

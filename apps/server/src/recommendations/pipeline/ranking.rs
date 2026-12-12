@@ -6,6 +6,13 @@ use sha2::{Digest, Sha256};
 
 use super::{score_cmp, Candidate, Pool};
 
+#[derive(Clone, Copy)]
+pub(crate) struct Limits {
+    pub(crate) artist: usize,
+    pub(crate) release: usize,
+    pub(crate) work: usize,
+}
+
 // Детерминированный seed-хеш владельца, слота и записи: устойчивый порядок
 // золотого сечения при равных весах (стабильные заголовки между запусками).
 pub(crate) fn seed_hash(user: &str, slot: &str, id: &str) -> [u8; 32] {
@@ -20,7 +27,7 @@ pub(crate) fn seed_hash(user: &str, slot: &str, id: &str) -> [u8; 32] {
 // при невыполнении лимитов — следующий кандидат, лимиты ослабляются по очереди.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn diversify(
-    mut candidates: Vec<Candidate>,
+    candidates: Vec<Candidate>,
     scores: &HashMap<String, f64>,
     limit: usize,
     per_artist: usize,
@@ -29,6 +36,74 @@ pub(crate) fn diversify(
     seed: Option<&str>,
     pool: &Pool,
 ) -> Vec<Candidate> {
+    diversify_after(
+        candidates,
+        scores,
+        limit,
+        Limits {
+            artist: per_artist,
+            release: per_release,
+            work: per_work,
+        },
+        seed,
+        pool,
+        &[],
+    )
+}
+
+pub(crate) fn diversify_after(
+    candidates: Vec<Candidate>,
+    scores: &HashMap<String, f64>,
+    limit: usize,
+    limits: Limits,
+    seed: Option<&str>,
+    pool: &Pool,
+    previous: &[Candidate],
+) -> Vec<Candidate> {
+    let mut selected = previous.to_vec();
+    let target = limit + previous.len();
+    for (artist, release) in [
+        (limits.artist, limits.release),
+        (limits.artist, usize::MAX),
+        (usize::MAX, usize::MAX),
+    ] {
+        selected.extend(diversify_more(
+            candidates.clone(),
+            scores,
+            target - selected.len(),
+            Limits {
+                artist,
+                release,
+                work: limits.work,
+            },
+            seed,
+            pool,
+            &selected,
+        ));
+        if selected.len() >= target {
+            break;
+        }
+    }
+    selected.split_off(previous.len())
+}
+
+pub(crate) fn diversify_more(
+    mut candidates: Vec<Candidate>,
+    scores: &HashMap<String, f64>,
+    limit: usize,
+    limits: Limits,
+    seed: Option<&str>,
+    pool: &Pool,
+    previous: &[Candidate],
+) -> Vec<Candidate> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let previous_ids: HashSet<_> = previous
+        .iter()
+        .map(|candidate| candidate.id.as_str())
+        .collect();
+    candidates.retain(|candidate| !previous_ids.contains(candidate.id.as_str()));
     candidates.sort_by(|a, b| {
         score_cmp(
             &scores.get(&a.id).copied().unwrap_or(0.0),
@@ -38,62 +113,66 @@ pub(crate) fn diversify(
     });
     let mut similarities: Vec<f64> = candidates
         .iter()
-        .map(|candidate| pool.seed_similarity(seed, candidate).max(0.0))
+        .map(|candidate| {
+            previous
+                .iter()
+                .map(|other| Pool::similarity(candidate, other))
+                .fold(pool.seed_similarity(seed, candidate).max(0.0), f64::max)
+        })
         .collect();
     let mut selected: Vec<Candidate> = Vec::with_capacity(limit.min(candidates.len()));
     let mut artists: HashMap<String, usize> = HashMap::new();
     let mut releases: HashMap<String, usize> = HashMap::new();
     let mut works: HashMap<String, usize> = HashMap::new();
-    for (artist_cap, release_cap, work_cap) in [
-        (per_artist, per_release, per_work),
-        (per_artist, usize::MAX, per_work),
-        (usize::MAX, usize::MAX, usize::MAX),
-    ] {
-        while selected.len() < limit {
-            let mut best: Option<(usize, f64)> = None;
-            for (index, candidate) in candidates.iter().enumerate() {
-                if candidate
-                    .lead_artist
-                    .as_ref()
-                    .is_some_and(|artist| artists.get(artist).copied().unwrap_or(0) >= artist_cap)
-                {
-                    continue;
-                }
-                if candidate.release_id.as_ref().is_some_and(|release| {
-                    releases.get(release).copied().unwrap_or(0) >= release_cap
-                }) {
-                    continue;
-                }
-                if works.get(&candidate.work_id).copied().unwrap_or(0) >= work_cap {
-                    continue;
-                }
-                let similarity = similarities[index];
-                let adjusted =
-                    scores.get(&candidate.id).copied().unwrap_or(0.0) - 0.18 * similarity;
-                if best.is_none_or(|(_, current)| adjusted > current) {
-                    best = Some((index, adjusted));
-                }
-            }
-            let Some((pick, _)) = best else {
-                break;
-            };
-            let candidate = candidates.remove(pick);
-            similarities.remove(pick);
-            for (remaining, similarity) in candidates.iter().zip(&mut similarities) {
-                *similarity = similarity.max(Pool::similarity(remaining, &candidate));
-            }
-            if let Some(artist) = &candidate.lead_artist {
-                *artists.entry(artist.clone()).or_insert(0) += 1;
-            }
-            if let Some(release) = &candidate.release_id {
-                *releases.entry(release.clone()).or_insert(0) += 1;
-            }
-            *works.entry(candidate.work_id.clone()).or_insert(0) += 1;
-            selected.push(candidate);
+    for candidate in previous {
+        for artist in &candidate.artists {
+            *artists.entry(artist.clone()).or_insert(0) += 1;
         }
-        if selected.len() >= limit {
+        if let Some(release) = &candidate.release_id {
+            *releases.entry(release.clone()).or_insert(0) += 1;
+        }
+        *works.entry(candidate.work_id.clone()).or_insert(0) += 1;
+    }
+    while selected.len() < limit {
+        let mut best: Option<(usize, f64)> = None;
+        for (index, candidate) in candidates.iter().enumerate() {
+            if candidate
+                .artists
+                .iter()
+                .any(|artist| artists.get(artist).copied().unwrap_or(0) >= limits.artist)
+            {
+                continue;
+            }
+            if candidate.release_id.as_ref().is_some_and(|release| {
+                releases.get(release).copied().unwrap_or(0) >= limits.release
+            }) {
+                continue;
+            }
+            if works.get(&candidate.work_id).copied().unwrap_or(0) >= limits.work {
+                continue;
+            }
+            let similarity = similarities[index];
+            let adjusted = scores.get(&candidate.id).copied().unwrap_or(0.0) - 0.18 * similarity;
+            if best.is_none_or(|(_, current)| adjusted > current) {
+                best = Some((index, adjusted));
+            }
+        }
+        let Some((pick, _)) = best else {
             break;
+        };
+        let candidate = candidates.remove(pick);
+        similarities.remove(pick);
+        for (remaining, similarity) in candidates.iter().zip(&mut similarities) {
+            *similarity = similarity.max(Pool::similarity(remaining, &candidate));
         }
+        for artist in &candidate.artists {
+            *artists.entry(artist.clone()).or_insert(0) += 1;
+        }
+        if let Some(release) = &candidate.release_id {
+            *releases.entry(release.clone()).or_insert(0) += 1;
+        }
+        *works.entry(candidate.work_id.clone()).or_insert(0) += 1;
+        selected.push(candidate);
     }
     selected
 }
