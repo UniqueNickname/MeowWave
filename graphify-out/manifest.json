@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/CatalogResults.vue": {
-    "mtime": 1797021124.008845,
-    "seen": 1797021553.9687755,
-    "ast_hash": "cc50c1e080174b46565d78fd6b3f95ae",
+    "mtime": 1797060428.14631,
+    "seen": 1797060556.7275822,
+    "ast_hash": "202ab084627e88f0d6f42b0c1d6935af",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/PlaylistTracks.vue": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/WorkspacePage.vue": {
-    "mtime": 1797021124.0118635,
-    "seen": 1797021553.9687884,
-    "ast_hash": "766957b9b2222629dfd102b0f701378c",
+    "mtime": 1797060547.062532,
+    "seen": 1797060556.730588,
+    "ast_hash": "1ac17c830eb4196279b7f6e1c1b6033c",
     "semantic_hash": ""
   },
   "apps/client/src/shared/i18n/index.ts": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/widgets/local-player/ui/LocalPlayer.vue": {
-    "mtime": 1797021124.0180602,
-    "seen": 1797021553.9689143,
-    "ast_hash": "d8f7f37935d53b135e17c2c0c1fb5340",
+    "mtime": 1797060351.793032,
+    "seen": 1797060556.7442894,
+    "ast_hash": "46ee60b7e4e1345653e0b183ef8ff048",
     "semantic_hash": ""
   },
   "apps/client/src/widgets/playback-panel/index.ts": {
@@ -2202,9 +2202,9 @@
     "semantic_hash": ""
   },
   "docs/DOWNLOADS.md": {
-    "mtime": 1797021503.6908472,
-    "seen": 1797021553.9693048,
-    "ast_hash": "b5fe098e6fdb844215d7f7494ae411af",
+    "mtime": 1797060442.2667217,
+    "seen": 1797060556.7968748,
+    "ast_hash": "19e9e57315d0d4bf750ad2374959d2f3",
     "semantic_hash": ""
   },
   "docs/EMBEDDINGS.md": {
@@ -2694,9 +2694,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/index.ts": {
-    "mtime": 1796924053.0666232,
-    "seen": 1797021553.9686613,
-    "ast_hash": "33278a8920656af324c79fe4c54d1533",
+    "mtime": 1797060402.9243722,
+    "seen": 1797060556.7118979,
+    "ast_hash": "073c434b12ea3ccedaa910c1fd3e2b36",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/ui/ExternalSearchPanel.vue": {
@@ -2742,15 +2742,15 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadsPanel.vue": {
-    "mtime": 1797017074.8811154,
-    "seen": 1797021553.9687312,
-    "ast_hash": "89174f97115bd631e4547b3469f53ecb",
+    "mtime": 1797060468.9855654,
+    "seen": 1797060556.7167087,
+    "ast_hash": "e0ec5716d0fc9cfd1d546d9ab355a4a0",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/downloads.ts": {
-    "mtime": 1797017074.8836384,
-    "seen": 1797021553.968803,
-    "ast_hash": "f510e1b8e9e3854f389e2bc8ca6a92c9",
+    "mtime": 1797060319.576972,
+    "seen": 1797060556.734283,
+    "ast_hash": "b7931b2e02222cd883cc13bd9bbd742b",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/music.ts": {
@@ -3402,9 +3402,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/ui/DiscoveryResults.vue": {
-    "mtime": 1797021442.206761,
-    "seen": 1797021553.9686732,
-    "ast_hash": "9d7e3d133665b267530dfad3b9ea2f6c",
+    "mtime": 1797060403.2958941,
+    "seen": 1797060556.7138774,
+    "ast_hash": "ef58a79ef0b34434746c74b8c54ea6f4",
     "semantic_hash": ""
   },
   "apps/client/src/features/discover-music/ui/ExternalPlaylistButton.vue": {
@@ -3720,9 +3720,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/discovery-catalog.test.ts": {
-    "mtime": 1797021378.652716,
-    "seen": 1797021553.9689362,
-    "ast_hash": "79734becdbef7dfde2d18e1fc2e0cf37",
+    "mtime": 1797060452.8880577,
+    "seen": 1797060556.7457707,
+    "ast_hash": "ce8a1945cbadf2f2c429ad4afaf28c5d",
     "semantic_hash": ""
   },
   "apps/client/tests/discovery-source-hints.test.ts": {
@@ -4065,6 +4065,24 @@
     "mtime": 1796924053.2463157,
     "seen": 1797021553.9692452,
     "ast_hash": "ccf757c0be9b0e079fb9cf3fa1af2fb1",
+    "semantic_hash": ""
+  },
+  "apps/client/src/features/discover-music/model/albumDownloadQueue.ts": {
+    "mtime": 1797060503.3814056,
+    "seen": 1797060556.711931,
+    "ast_hash": "96565317fcf8f2fb1706dd268582a2fe",
+    "semantic_hash": ""
+  },
+  "apps/client/src/features/discover-music/model/submitDiscoveryAction.ts": {
+    "mtime": 1797060294.727492,
+    "seen": 1797060556.7134209,
+    "ast_hash": "a4be3b9a6cc5f2fdb3d2984ccc31d394",
+    "semantic_hash": ""
+  },
+  "apps/client/tests/album-downloads.test.ts": {
+    "mtime": 1797060523.0606458,
+    "seen": 1797060556.745276,
+    "ast_hash": "4294ef299e607c52ae6d8116b7ab88b8",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {
