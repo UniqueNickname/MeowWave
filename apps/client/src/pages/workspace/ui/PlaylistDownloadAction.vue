@@ -25,7 +25,7 @@ function entries(items: readonly PlaylistItem[]) {
   for (const { recording } of items) {
     if (recording) tracks.set(recording.id, recording)
   }
-  return [...tracks.values()].map(track => ({ kind: 'catalog' as const, track, album: track.metadata?.album_title }))
+  return Array.from(tracks.values(), track => ({ kind: 'catalog' as const, track, album: track.metadata?.album_title }))
 }
 
 const tracks = computed(() => entries(props.complete ?? props.items))
