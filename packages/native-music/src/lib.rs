@@ -124,9 +124,7 @@ impl MusicProvider {
             return Err(MusicError::ProviderFailed);
         }
         match self {
-            Self::HitmosFm => {
-                hitmos::prepare(self, external_id, title_hint, None, progress)
-            }
+            Self::HitmosFm => hitmos::prepare(self, external_id, title_hint, None, progress),
             _ => ytdlp::prepare(self, external_id, None, progress),
         }
     }
