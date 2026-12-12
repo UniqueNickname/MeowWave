@@ -124,7 +124,8 @@ async fn get(
     };
     #[cfg(windows)]
     if let Some(bytes) = crate::auth::local_audio::artwork::read(state, &scope, &key).await {
-        super::external::hold_profile_scope(state, &scope).await?;
+        let _lease = super::external::hold_profile_scope(state, &scope).await?;
+        remove_cached(&scope.path, &key).await;
         return Ok(files::data_url(&bytes));
     }
     let cache_path = path.clone();
@@ -216,6 +217,7 @@ async fn persist(
     let saved = false;
     let _lease = super::external::hold_profile_scope(state, scope).await?;
     let persisted = if saved {
+        remove_cached(&scope.path, key).await;
         true
     } else {
         let path = scope.path.clone();
@@ -234,6 +236,12 @@ async fn persist(
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
     }
     Ok(())
+}
+
+async fn remove_cached(profile: &std::path::Path, key: &str) {
+    let path = profile.to_owned();
+    let key = key.to_owned();
+    let _ = tauri::async_runtime::spawn_blocking(move || files::cache_remove(&path, &key)).await;
 }
 
 enum Outcome {

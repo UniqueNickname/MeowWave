@@ -168,6 +168,7 @@ impl DiscoveryArtwork {
         let saved = false;
         let _lease = hold_profile_scope(state, scope).await?;
         if saved {
+            super::remove_cached(&scope.path, &key).await;
             // The durable sidecar supersedes the old SQLite image payload.
             let mut db = open_database(&scope.path).await?;
             sqlx::query(
