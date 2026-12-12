@@ -13,7 +13,10 @@ fn validates_image_and_computes_stable_digest() {
     let result = response(Some(image), &headers);
     assert_eq!(result.status(), StatusCode::OK);
     let mut conditional = HeaderMap::new();
-    conditional.insert(header::IF_NONE_MATCH, result.headers()[header::ETAG].clone());
+    conditional.insert(
+        header::IF_NONE_MATCH,
+        result.headers()[header::ETAG].clone(),
+    );
     let mut bytes = Cursor::new(Vec::new());
     source.write_to(&mut bytes, ImageFormat::Png).unwrap();
     let image = thumbnail(bytes.into_inner()).unwrap();

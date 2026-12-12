@@ -1,9 +1,4 @@
-use std::{
-    io::Cursor,
-    net::SocketAddr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{io::Cursor, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     extract::{rejection::PathRejection, ConnectInfo, Path, State},
