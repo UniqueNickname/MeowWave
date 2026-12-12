@@ -1,5 +1,5 @@
-import type { TrackMetadataStore } from '../../catalog-entry'
 import type { CatalogTrack } from '../../../shared/platform'
+import type { TrackMetadataStore } from '../../catalog-entry'
 import { computed, ref, watch } from 'vue'
 import { readPreference, writePreference } from '../../../shared/preferences'
 

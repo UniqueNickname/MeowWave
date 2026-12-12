@@ -64,7 +64,7 @@ function duration(milliseconds: number) {
       <span v-if="Object.hasOwn(versions, recording.version_kind)" :class="$style.version">{{ t(versions[recording.version_kind]!) }}</span>
     </template>
     <template #subtitle>
-      <button v-if="!recording.artists.length && navigable && recording.metadata?.discovery_artist_id && recording.metadata.artist_label" type="button" :class="$style.artistLink" @click="emit('openArtist', { kind: 'discovery', scope: 'artist', id: recording.metadata.discovery_artist_id, title: recording.metadata.artist_label })">
+      <button v-if="!recording.artists.length && navigable && recording.metadata?.discovery_artist_id && recording.metadata.artist_label" type="button" :class="$style['artist-link']" @click="emit('openArtist', { kind: 'discovery', scope: 'artist', id: recording.metadata.discovery_artist_id, title: recording.metadata.artist_label })">
         {{ recording.metadata.artist_label }}
       </button>
       <span v-else-if="!recording.artists.length">{{ recording.metadata?.artist_label ?? download?.artist }}</span>
@@ -171,7 +171,7 @@ function duration(milliseconds: number) {
   gap: var(--space-xs);
 }
 
-.artistLink, .artists button {
+.artist-link, .artists button {
   padding: 0;
   border: 0;
   color: inherit;

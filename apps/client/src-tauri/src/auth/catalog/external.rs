@@ -306,16 +306,18 @@ pub(crate) async fn player_recording(
            SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=l.id
          ) LIMIT 1",
     )
-    .bind(id)
+    .bind(&id)
     .fetch_optional(&mut db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
     let payload = match payload {
         Some(payload) => payload,
-        None => match super::projection::observation_recording(&mut db, session.device, &id).await? {
-            Some(payload) => payload,
-            None => return Ok(None),
-        },
+        None => {
+            match super::projection::observation_recording(&mut db, session.device, &id).await? {
+                Some(payload) => payload,
+                None => return Ok(None),
+            }
+        }
     };
     let recording = serde_json::from_str::<Recording>(&payload)
         .map_err(|_| AuthError::SyncStorageUnavailable)?;

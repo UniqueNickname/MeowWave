@@ -53,7 +53,8 @@ function createStore(scope: () => string, revision: () => number) {
     if (reading || !requested.size) return
     reading = true
     try {
-      while (token === generation && requested.size) {
+      while (requested.size) {
+        if (token !== generation) return
         const ids = [...requested].slice(0, 100)
         ids.forEach(id => { requested.delete(id); pending.add(id) })
         const result = await readCatalogMetadata(ids).catch(() => undefined)
