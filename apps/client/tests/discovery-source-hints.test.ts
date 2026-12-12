@@ -71,6 +71,24 @@ describe('profile source hints', () => {
     })
   })
 
+  it('uses the entire verified Japanese title as an exact search phrase', async () => {
+    const selected = { ...track, title: 'Normal -jingle-', duration_ms: 48000 }
+    const aliases = [{ title: '通常 -jingle-', artist: track.artist.name }]
+    const upload = { ...source, provider: 'youtube', external_id: 'VnQSyO0m_2Y', title: aliases[0]!.title, duration_ms: 48000 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return { tracks: [{ ...selected, search_aliases: aliases }] }
+      if (command === 'search_music') {
+        return (args as { query: string }).query === '"通常 -jingle-" Artist' ? [upload] : []
+      }
+      if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(upload)
+    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'youtube', query: '"通常 -jingle-" Artist' })
+  })
+
   it('verifies a complete official soundtrack before using localized titles or different artist credits', async () => {
     const album = { id: '52', title: 'Shin Megami Tensei: Devil Survivor Overclocked Original SoundTrack', artist: track.artist, artwork: null }
     const reference: DiscoveryTrack[] = [

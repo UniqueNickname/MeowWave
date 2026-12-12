@@ -5,6 +5,9 @@ import { reportMusicResolution } from '../../../shared/platform/music'
 import { resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
+const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
+const quoteCharacters = /["\r\n]/g
+
 export const discoveryProviders: MusicSearchProvider[] = ['hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
 
 // Metadata is not an audio descriptor. Search only for the selected recording,
@@ -86,6 +89,23 @@ export async function resolveDiscoveryTrack(
   // Keep the display title, source identity and duration unchanged. Try the
   // verified alternate titles first on international music/video providers.
   const queries = new Set<string>([query])
+  // A short translated title is easily drowned out by unrelated artist hits.
+  // Search for the complete localized title before spending more requests
+  // on the general providers; matching still requires verified metadata.
+  const localizedTitles = new Set(evidence.search_aliases
+    .filter(alias => alias.title !== track.title && localizedScript.test(alias.title))
+    .map(alias => alias.title))
+  for (const title of localizedTitles) {
+    const quoted = `"${title.replace(quoteCharacters, '')}"`
+    const album = evidence.search_aliases.find(alias => alias.title === title && alias.album)?.album
+    for (const term of [`${quoted} ${track.artist.name}`, quoted, ...(album ? [`${quoted} ${album}`] : [])]) {
+      const alternate = Array.from(term).slice(0, 200).join('')
+      if (queries.has(alternate)) continue
+      queries.add(alternate)
+      if (!isCurrent()) return false
+      if (await search('youtube', alternate, evidence)) return true
+    }
+  }
   for (const alias of evidence.search_aliases) {
     for (const name of [alias.artist, track.artist.name]) {
       const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')

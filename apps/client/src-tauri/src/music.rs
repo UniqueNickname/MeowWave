@@ -106,14 +106,14 @@ pub(crate) async fn search_music(
     {
         if !background {
             eprintln!(
-                "meowwave: search {provider:?}: cached {} candidates",
+                "meowwave: search {provider:?} query={query:?}: cached {} candidates",
                 tracks.len()
             );
         }
         return Ok(tracks);
     }
     if !background {
-        eprintln!("meowwave: search {provider:?}: started");
+        eprintln!("meowwave: search {provider:?} query={query:?}: started");
     }
     let worker_query = query.clone();
     let tracks =
