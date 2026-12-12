@@ -200,6 +200,7 @@ async fn store(
     for track in data.tracks {
         import_recording(db, track, now).await?;
     }
+    eprintln!("Recommendation discovery: refreshed artist catalog (partial={incomplete})");
     schedule(
         db,
         &seed.id,

@@ -142,6 +142,18 @@ pub(crate) async fn refresh_radio_seeds(
             entry.last_day = entry.last_day.max(signal.last_day);
         }
     }
+    // Following an artist is also an explicit taste signal before listening
+    // history has accumulated.
+    let followed: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
+    )
+    .bind(user)
+    .fetch_all(&mut *transaction)
+    .await?;
+    for artist in followed {
+        let signal = artist_signals.entry(artist).or_default();
+        signal.liked_tracks = signal.liked_tracks.max(1.0);
+    }
     let mut max_artist = ArtistSignals::default();
     for signal in artist_signals.values() {
         max_artist.sum_time = max_artist.sum_time.max(signal.sum_time);

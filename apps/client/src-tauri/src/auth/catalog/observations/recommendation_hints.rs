@@ -3,28 +3,58 @@ use sqlx::SqliteConnection;
 
 use super::*;
 
+type Pending = (String, String, String, String, i64);
+
+async fn pending_hint(
+    db: &mut SqliteConnection,
+    device: Uuid,
+) -> Result<Option<Pending>, AuthError> {
+    sqlx::query_as(
+        "WITH observations AS (
+            SELECT * FROM provider_observations
+            WHERE device_id = ?1 AND recording_id IS NOT NULL
+              AND recommendation_retry_after <= unixepoch()
+         ), cached_hints AS (
+            SELECT o.operation_id,
+                   min(json_extract(h.candidate_key,'$[0]')) AS discovery_id,
+                   min(json_extract(h.candidate_key,'$[2]')) AS title
+            FROM observations o JOIN discovery_source_hints h
+              ON json_extract(h.payload,'$.provider')=o.provider
+             AND json_extract(h.payload,'$.external_id')=o.external_key
+            WHERE json_extract(o.display_metadata,'$.discovery_id') IS NULL
+              AND json_valid(h.candidate_key)
+            GROUP BY o.operation_id
+            HAVING count(DISTINCT json_extract(h.candidate_key,'$[0]')) = 1
+               AND count(DISTINCT json_extract(h.candidate_key,'$[2]')) = 1
+         ), candidates AS (
+            SELECT o.operation_id, o.payload, o.recording_id, o.like_op,
+                   o.recommendation_discovery_id, o.recommendation_retry_after,
+                   coalesce(json_extract(o.display_metadata,'$.discovery_id'),h.discovery_id) AS discovery_id,
+                   coalesce(json_extract(o.display_metadata,'$.title'),h.title) AS title,
+                   coalesce(o.observed_duration_ms,json_extract(o.payload,'$.duration_ms')) AS duration
+            FROM observations o LEFT JOIN cached_hints h ON h.operation_id=o.operation_id
+         )
+         SELECT operation_id, payload, discovery_id, title, duration
+         FROM candidates c
+         WHERE discovery_id IS NOT NULL AND title IS NOT NULL AND duration > 0
+           AND recommendation_discovery_id IS NOT discovery_id
+         ORDER BY (like_op IS NOT NULL OR EXISTS(
+             SELECT 1 FROM cached_entities l WHERE l.kind='like' AND l.entity_id=c.recording_id
+               AND json_extract(l.payload,'$.active')=1
+         )) DESC, recommendation_retry_after, operation_id LIMIT 1",
+    )
+    .bind(device.to_string())
+    .fetch_optional(db)
+    .await
+    .map_err(storage_error)
+}
+
 pub(super) async fn flush(
     state: &AuthClient,
     scope: &ProfileScope,
     db: &mut SqliteConnection,
 ) -> Result<(), AuthError> {
-    let pending: Option<(String, String, String, String, i64)> = sqlx::query_as(
-        "SELECT operation_id, payload, json_extract(display_metadata,'$.discovery_id'),
-                json_extract(display_metadata,'$.title'),
-                coalesce(observed_duration_ms, json_extract(payload,'$.duration_ms'))
-         FROM provider_observations
-         WHERE device_id = ? AND recording_id IS NOT NULL
-           AND json_extract(display_metadata,'$.discovery_id') IS NOT NULL
-           AND json_extract(display_metadata,'$.title') IS NOT NULL
-           AND coalesce(observed_duration_ms, json_extract(payload,'$.duration_ms')) > 0
-           AND recommendation_discovery_id IS NOT json_extract(display_metadata,'$.discovery_id')
-           AND recommendation_retry_after <= unixepoch()
-         ORDER BY recommendation_retry_after, operation_id LIMIT 1",
-    )
-    .bind(scope.device.to_string())
-    .fetch_optional(&mut *db)
-    .await
-    .map_err(storage_error)?;
+    let pending = pending_hint(db, scope.device).await?;
     let Some((operation, payload, discovery_id, title, duration)) = pending else {
         return Ok(());
     };
