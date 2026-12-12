@@ -33,27 +33,20 @@ fn same_credit(row: &Value, evidence: &AliasEvidence) -> bool {
     })
 }
 
-fn same_position(row: &Value, evidence: &AliasEvidence) -> bool {
+fn same_recording_length(row: &Value, evidence: &AliasEvidence) -> bool {
     row.get("wrapperType").and_then(Value::as_str) == Some("track")
         && row.get("kind").and_then(Value::as_str) == Some("song")
-        && evidence.disc.is_some()
-        && evidence.position.is_some()
-        && row.get("discNumber").and_then(Value::as_u64) == evidence.disc
-        && row.get("trackNumber").and_then(Value::as_u64) == evidence.position
         && same_duration(
             evidence.track.duration_ms,
             row.get("trackTimeMillis").and_then(Value::as_u64),
         )
-        && evidence
-            .track_count
-            .is_none_or(|count| row.get("trackCount").and_then(Value::as_u64) == Some(count))
 }
 
 fn original_row<'a>(data: &'a Value, evidence: &AliasEvidence) -> Option<&'a Value> {
     let album = evidence.track.album.as_ref()?;
     let rows = data.get("results")?.as_array()?;
     let mut matching = rows.iter().filter(|row| {
-        same_position(row, evidence)
+        same_recording_length(row, evidence)
             && same_credit(row, evidence)
             && text(row, "trackName", 300)
                 .is_some_and(|title| equivalent(&title, &evidence.track.title))
@@ -75,7 +68,12 @@ fn localized_row<'a>(
     let mut matching = rows.iter().filter(|row| {
         row.get("trackId").and_then(Value::as_u64) == Some(track_id)
             && row.get("collectionId").and_then(Value::as_u64) == Some(album_id)
-            && same_position(row, evidence)
+            && same_recording_length(row, evidence)
+            && ["discNumber", "trackNumber"].into_iter().all(|field| {
+                original.get(field).and_then(Value::as_u64).is_some_and(|number| {
+                    row.get(field).and_then(Value::as_u64) == Some(number)
+                })
+            })
     });
     let row = matching.next()?;
     matching.next().is_none().then_some(row)
@@ -137,9 +135,8 @@ pub(super) async fn search_localized(
     let Some(album) = evidence.track.album.as_ref() else {
         return Ok(Vec::new());
     };
-    if evidence.position.is_none() || evidence.disc.is_none() {
-        return Ok(Vec::new());
-    }
+    // Exact English track title, album, artist and duration establish identity
+    // even if the source catalogue omits a track or reports a different count.
     let term = format!("{} {}", evidence.track.title, album.title);
     let data = get(
         provider,
@@ -153,6 +150,7 @@ pub(super) async fn search_localized(
     )
     .await?;
     let Some(original) = original_row(&data, evidence) else {
+        eprintln!("iTunes alias: no unique English track for {}", evidence.track.id);
         return Ok(Vec::new());
     };
     let Some(id) = original.get("trackId").and_then(Value::as_u64) else {
@@ -191,6 +189,9 @@ mod tests {
         });
         evidence.upc = None;
         evidence.isrc = None;
+        // Deezer may omit one recording. The same Apple ID must still match.
+        evidence.track_count = Some(28);
+        evidence.position = Some(4);
         let original = serde_json::json!({
             "wrapperType":"track","kind":"song","collectionId":1719755479,"trackId":42,
             "discNumber":1,"trackNumber":5,"trackCount":29,"trackTimeMillis":48000,
@@ -211,6 +212,9 @@ mod tests {
             .any(|alias| alias.artist == "ATLUS GAME MUSIC"));
         let mut wrong = localized.clone();
         wrong["trackId"] = serde_json::json!(43);
+        assert!(localized_row(&serde_json::json!({"results":[wrong]}), row, &evidence).is_none());
+        let mut wrong = localized.clone();
+        wrong["trackNumber"] = serde_json::json!(6);
         assert!(localized_row(&serde_json::json!({"results":[wrong]}), row, &evidence).is_none());
     }
 }

@@ -304,18 +304,21 @@ pub(crate) async fn resolve(
             }
         }
     }
-    if aliases.len() < LIMIT {
+    if !aliases.iter().any(|alias| alias.title != evidence.track.title) {
         match itunes::search_localized(deezer, &evidence).await {
             Ok(values) => {
-                for alias in values {
+                // Prefer a verified localized title to artist-only aliases.
+                let mut preferred = values;
+                for alias in aliases {
                     add_alias(
-                        &mut aliases,
+                        &mut preferred,
                         &evidence.track,
                         alias.title,
                         alias.artist,
                         alias.album,
                     );
                 }
+                aliases = preferred;
             }
             Err(error) => {
                 eprintln!("iTunes title lookup: {error}");
