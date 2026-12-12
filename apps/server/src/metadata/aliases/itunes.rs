@@ -25,7 +25,9 @@ fn same_credit(row: &Value, evidence: &AliasEvidence) -> bool {
         credits(&artist).any(|credit| {
             equivalent(credit, &evidence.track.artist.name)
                 || evidence.track.contributors.as_ref().is_some_and(|artists| {
-                    artists.iter().any(|artist| equivalent(credit, &artist.name))
+                    artists
+                        .iter()
+                        .any(|artist| equivalent(credit, &artist.name))
                 })
         })
     })
@@ -42,9 +44,9 @@ fn same_position(row: &Value, evidence: &AliasEvidence) -> bool {
             evidence.track.duration_ms,
             row.get("trackTimeMillis").and_then(Value::as_u64),
         )
-        && evidence.track_count.is_none_or(|count| {
-            row.get("trackCount").and_then(Value::as_u64) == Some(count)
-        })
+        && evidence
+            .track_count
+            .is_none_or(|count| row.get("trackCount").and_then(Value::as_u64) == Some(count))
 }
 
 fn original_row<'a>(data: &'a Value, evidence: &AliasEvidence) -> Option<&'a Value> {
@@ -79,7 +81,11 @@ fn localized_row<'a>(
     matching.next().is_none().then_some(row)
 }
 
-pub(super) fn row_aliases(row: &SearchAlias, evidence: &AliasEvidence, aliases: &mut Vec<SearchAlias>) {
+pub(super) fn row_aliases(
+    row: &SearchAlias,
+    evidence: &AliasEvidence,
+    aliases: &mut Vec<SearchAlias>,
+) {
     for artist in std::iter::once(evidence.track.artist.name.as_str()).chain(credits(&row.artist)) {
         if artist.chars().count() <= 128 {
             add_alias(
@@ -106,7 +112,11 @@ fn collect(row: &Value, evidence: &AliasEvidence, aliases: &mut Vec<SearchAlias>
     row_aliases(&alias, evidence, aliases);
 }
 
-async fn get(provider: &Deezer, path: &str, params: &[(&str, &str)]) -> Result<Value, MetadataError> {
+async fn get(
+    provider: &Deezer,
+    path: &str,
+    params: &[(&str, &str)],
+) -> Result<Value, MetadataError> {
     let response = provider
         .metadata_http()
         .get(format!("https://itunes.apple.com/{path}"))
@@ -196,7 +206,9 @@ mod tests {
         let mut aliases = Vec::new();
         collect(localized, &evidence, &mut aliases);
         assert!(aliases.iter().any(|alias| alias.title == "通常 -jingle-"));
-        assert!(aliases.iter().any(|alias| alias.artist == "ATLUS GAME MUSIC"));
+        assert!(aliases
+            .iter()
+            .any(|alias| alias.artist == "ATLUS GAME MUSIC"));
         let mut wrong = localized.clone();
         wrong["trackId"] = serde_json::json!(43);
         assert!(localized_row(&serde_json::json!({"results":[wrong]}), row, &evidence).is_none());

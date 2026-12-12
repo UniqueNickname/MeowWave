@@ -43,7 +43,10 @@ fn album_id(bytes: &[u8], title: &str) -> Option<String> {
 fn playlist(bytes: &[u8], title: &str) -> Result<Vec<ExternalTrack>, MusicError> {
     let data: Value = serde_json::from_slice(bytes).map_err(|_| MusicError::ProviderFailed)?;
     let id = data.get("id").and_then(Value::as_str).unwrap_or_default();
-    let actual = data.get("title").and_then(Value::as_str).unwrap_or_default();
+    let actual = data
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let count = data
         .get("entries")
         .and_then(Value::as_array)

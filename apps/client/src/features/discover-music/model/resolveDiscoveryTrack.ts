@@ -78,7 +78,7 @@ export async function resolveDiscoveryTrack(
     console.warn('[music] no verified alternate metadata', track.id)
     return resolveAlbumSource(track, tryCandidate, isCurrent, generation)
   }
-  console.info('[music] verified alternate metadata', track.id, exact.search_aliases)
+  console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
   const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
   const alternateHint = await readDiscoverySource(evidence).catch(() => null)
   if (alternateHint && await tryCandidate(alternateHint, evidence)) return true

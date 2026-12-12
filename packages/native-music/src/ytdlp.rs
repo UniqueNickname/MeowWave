@@ -162,9 +162,7 @@ fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, M
     match provider {
         MusicSearchProvider::Hitmoz
         | MusicSearchProvider::HitmosFm
-        | MusicSearchProvider::YoutubeMusicAlbum => {
-            Err(MusicError::ProviderUnavailable)
-        }
+        | MusicSearchProvider::YoutubeMusicAlbum => Err(MusicError::ProviderUnavailable),
         MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::YoutubeMusic => {

@@ -330,7 +330,11 @@ pub(crate) async fn resolve(
                 &evidence.track,
                 evidence.track.title.clone(),
                 artist.name.clone(),
-                evidence.track.album.as_ref().map(|album| album.title.clone()),
+                evidence
+                    .track
+                    .album
+                    .as_ref()
+                    .map(|album| album.title.clone()),
             );
         }
     }
