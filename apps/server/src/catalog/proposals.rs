@@ -29,6 +29,8 @@ pub(super) struct MetadataProposal {
     provenance: Provenance,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<SourceInput>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    discovery_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -68,7 +70,14 @@ impl MetadataProposal {
         } else {
             (1..=20).contains(&self.artists.len())
         };
-        valid_label(&self.title, 300)
+        let valid_discovery = self.discovery_id.as_ref().is_none_or(|id| {
+            matches!(self.provenance, Provenance::ProviderObservation)
+                && (1..=20).contains(&id.len())
+                && !id.starts_with('0')
+                && id.bytes().all(|byte| byte.is_ascii_digit())
+        });
+        valid_discovery
+            && valid_label(&self.title, 300)
             && valid_credits
             && self.artists.iter().all(|artist| valid_label(artist, 128))
             && self.duration_ms.is_none_or(|duration| duration > 0)
@@ -115,6 +124,20 @@ pub(super) async fn propose_recording(
     let digest =
         Sha256::digest(serde_json::to_vec(&proposal).map_err(|_| AuthFailure::Unavailable)?);
 
+    let hint =
+        if let (Some(discovery_id), Some(source)) = (&proposal.discovery_id, &proposal.source) {
+            super::recommendation_hints::fetch(
+                &catalog,
+                &headers,
+                source,
+                discovery_id,
+                &proposal.title,
+                proposal.duration_ms,
+            )
+            .await?
+        } else {
+            None
+        };
     let mut transaction = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let receipt: Option<(Vec<u8>, String)> = sqlx::query_as(
@@ -174,6 +197,9 @@ pub(super) async fn propose_recording(
         .await?;
         (id, body)
     };
+    if let Some(hint) = hint {
+        super::recommendation_hints::store(&mut transaction, &id, hint, &account.user_id).await?;
+    }
     if proposal.source.is_some() {
         super::enrichment::enqueue(&mut transaction, &id).await?;
     }

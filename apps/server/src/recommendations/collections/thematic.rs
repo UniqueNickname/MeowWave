@@ -1,12 +1,12 @@
 use crate::auth::{ActiveAccount, AuthFailure};
-use crate::recommendations::collections::storage::insert_run;
+use crate::recommendations::collections::storage::{insert_run, RunItem};
 use crate::recommendations::config::{
     PER_ARTIST, PER_RELEASE, PER_WORK, THEMATIC_FAMILIAR_PCT, THEMATIC_PENALTY_DAYS,
     THEMATIC_PENALTY_FACTOR,
 };
 use crate::recommendations::pipeline;
 use crate::recommendations::selection::{familiar_quota, interleave, score_map};
-use crate::recommendations::{Boost, Candidate};
+use crate::recommendations::Candidate;
 use serde_json::json;
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
@@ -40,14 +40,7 @@ pub(crate) async fn publish_thematic(
         now,
     )
     .await?;
-    let mut scores = score_map(
-        pool,
-        &matching,
-        &account.user_id,
-        slot,
-        now,
-        Boost::default(),
-    );
+    let mut scores = score_map(pool, &matching, &account.user_id, slot, now);
     if !penalized.is_empty() {
         for (id, score) in &mut scores {
             if penalized.contains(id) {
@@ -61,29 +54,31 @@ pub(crate) async fn publish_thematic(
         .into_iter()
         .partition(|candidate| candidate.familiar);
     let known_quota = familiar_quota(template.size, THEMATIC_FAMILIAR_PCT);
-    let known_picked = pipeline::diversify(
+    let known_picked = pipeline::diversify_after(
         known,
         &scores,
         known_quota,
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        None,
-        pool,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
+        &[],
     );
     let used: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify(
+    let fresh_picked = pipeline::diversify_after(
         fresh
             .into_iter()
             .filter(|c| !used.contains(c.id.as_str()))
             .collect(),
         &scores,
         template.size - known_picked.len(),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        None,
-        pool,
+        pipeline::Limits {
+            artist: PER_ARTIST,
+            release: PER_RELEASE,
+            work: PER_WORK,
+        },
+        &known_picked,
     );
     let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
     if selected.is_empty() {
@@ -108,7 +103,7 @@ pub(crate) async fn publish_thematic(
         Some(&template.id),
         Some(title_vars),
         state,
-        &selected,
+        &selected.iter().map(RunItem::from).collect::<Vec<_>>(),
         now,
     )
     .await?;

@@ -25,7 +25,7 @@ use super::{
     idempotency_key, now_ms,
     sealed_response::seal,
 };
-use crate::recommendations::{daily_slot, slot_hour_ms, weekly_slot};
+use crate::recommendations::current_slots;
 
 const JOB_STATUSES: [&str; 6] = [
     "queued",
@@ -264,11 +264,11 @@ pub(super) async fn create_job(
         }
         "global".to_owned()
     };
-    let hour_ms = slot_hour_ms(&mut transaction).await?;
+    let slots = current_slots(&mut transaction, now).await?;
     let slot = match input.kind {
         JobKind::TasteRefresh => "current".to_owned(),
-        JobKind::WeeklyReleases => weekly_slot(now, hour_ms),
-        _ => daily_slot(now, hour_ms),
+        JobKind::WeeklyReleases => slots.weekly,
+        _ => slots.daily,
     };
     let target = format!("{}:{scope}:{slot}", input.kind.as_str());
     let digest = digest_of("job_create", &target, &body)?;

@@ -47,6 +47,20 @@ pub(crate) struct PageQuery {
     pub(crate) limit: Option<u16>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CollectionItemQuery {
+    pub(crate) cursor: Option<String>,
+    pub(crate) limit: Option<u16>,
+    pub(crate) view: Option<CollectionItemView>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CollectionItemView {
+    Home,
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum StreamKind {
@@ -62,6 +76,14 @@ pub(crate) enum SeedKind {
 }
 
 impl SeedKind {
+    pub(crate) fn from_storage(kind: &str) -> Self {
+        if kind == "artist" {
+            Self::Artist
+        } else {
+            Self::Recording
+        }
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Recording => "recording",

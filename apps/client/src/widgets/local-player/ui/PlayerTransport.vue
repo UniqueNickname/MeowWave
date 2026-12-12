@@ -5,13 +5,13 @@ import { Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward } from '@l
 import { useI18n } from 'vue-i18n'
 import { UiIconButton } from '../../../shared/ui'
 
-defineProps<{ playing: boolean; busy: boolean; canPlay: boolean; canPrevious: boolean; canNext: boolean; shuffle: boolean; repeat: RepeatMode }>()
+defineProps<{ playing: boolean; busy: boolean; canPlay: boolean; canPrevious: boolean; canNext: boolean; shuffle: boolean; repeat: RepeatMode; radio?: boolean }>()
 defineEmits<{ togglePlay: []; previous: []; next: []; toggleShuffle: []; cycleRepeat: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <UiIconButton compact :label="t('audioShuffle')" :pressed="shuffle" :disabled="busy" @click="$emit('toggleShuffle')">
+  <UiIconButton compact :label="t('audioShuffle')" :pressed="shuffle" :disabled="busy || radio" @click="$emit('toggleShuffle')">
     <Shuffle :size="16" aria-hidden="true" />
   </UiIconButton>
   <UiIconButton compact :label="t('audioPrevious')" :disabled="busy || !canPrevious" @click="$emit('previous')">
@@ -24,7 +24,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   <UiIconButton compact :label="t('audioNext')" :disabled="busy || !canNext" @click="$emit('next')">
     <SkipForward :size="16" aria-hidden="true" />
   </UiIconButton>
-  <UiIconButton compact :label="t(repeat === 'off' ? 'audioRepeatOff' : repeat === 'all' ? 'audioRepeatAll' : 'audioRepeatOne')" :pressed="repeat !== 'off'" :disabled="busy" @click="$emit('cycleRepeat')">
+  <UiIconButton compact :label="t(repeat === 'off' ? 'audioRepeatOff' : repeat === 'all' ? 'audioRepeatAll' : 'audioRepeatOne')" :pressed="repeat !== 'off'" :disabled="busy || radio" @click="$emit('cycleRepeat')">
     <Repeat1 v-if="repeat === 'one'" :size="18" aria-hidden="true" />
     <Repeat v-else :size="16" aria-hidden="true" />
   </UiIconButton>

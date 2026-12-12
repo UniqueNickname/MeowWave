@@ -15,6 +15,7 @@ defineExpose({ focus: () => heading.value?.focus() })
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
+  if (props.section === 'radio') return t('radioTitle')
   if (props.section === 'catalog') {
     if (props.playlist) return props.playlist.title
     if ('title' in props.view) return props.view.title

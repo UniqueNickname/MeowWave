@@ -1,0 +1,125 @@
+use std::collections::HashSet;
+
+use meowwave_native_music::matching::matches_track;
+use tauri::{AppHandle, Manager};
+
+use super::{open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient};
+use crate::auth::catalog::external::{PlaybackSearch, SourceInput};
+use crate::music::{search_music, ExternalTrack, MusicSearchProvider};
+
+pub(super) async fn open_discovered(
+    app: &AppHandle,
+    service: &AudioService,
+    auth: &AuthClient,
+    target: PlaybackSearch,
+    generation: u64,
+    mut last_error: AudioError,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    let query: String = format!("{} {}", target.artist, target.title)
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(200)
+        .collect();
+    let mut seen = HashSet::new();
+    for provider in [
+        MusicSearchProvider::HitmosFm,
+        MusicSearchProvider::Soundcloud,
+        MusicSearchProvider::YoutubeMusic,
+        MusicSearchProvider::Youtube,
+    ] {
+        let Ok(results) = search_music(
+            app.clone(),
+            app.state(),
+            app.state(),
+            provider,
+            query.clone(),
+            None,
+            Some(generation),
+        )
+        .await
+        else {
+            continue;
+        };
+        let candidates = results
+            .into_iter()
+            .filter(|candidate| playback_match(&target, candidate))
+            .filter(|candidate| {
+                seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
+            })
+            .take(2);
+        for candidate in candidates {
+            let source = SourceInput {
+                provider: candidate.provider,
+                external_key: candidate.external_id,
+            };
+            match open_provider_audio(
+                service,
+                auth,
+                source,
+                target.title.clone(),
+                target.scope.clone(),
+                Some(target.recording),
+                generation,
+            )
+            .await
+            {
+                Ok(Some(snapshot)) if snapshot.error.is_some() => {
+                    last_error = snapshot
+                        .error
+                        .unwrap_or(AudioError::ExternalAudioUnavailable);
+                }
+                Err(
+                    error @ (AudioError::ExternalAudioUnavailable
+                    | AudioError::ExternalProviderUnavailable
+                    | AudioError::AudioFormatUnsupported
+                    | AudioError::AudioPlaybackFailed),
+                ) => {
+                    last_error = error;
+                }
+                result => return result,
+            }
+        }
+    }
+    Err(last_error)
+}
+
+fn playback_match(target: &PlaybackSearch, candidate: &ExternalTrack) -> bool {
+    matches_track(&target.artist, &target.title, target.duration_ms, candidate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{auth::catalog::external::ProfileScope, music::MusicProvider};
+    use uuid::Uuid;
+
+    #[test]
+    fn metadata_search_requires_the_same_artist_title_version_and_duration() {
+        let target = PlaybackSearch {
+            recording: Uuid::nil(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            duration_ms: 100_000,
+            scope: ProfileScope {
+                path: "profile".into(),
+                device: Uuid::nil(),
+            },
+        };
+        let mut candidate = ExternalTrack {
+            provider: MusicProvider::Youtube,
+            external_id: "abcdefghijk".into(),
+            title: "Song".into(),
+            channel: None,
+            artists: vec!["Artist".into()],
+            duration_ms: Some(100_000),
+        };
+        assert!(playback_match(&target, &candidate));
+        candidate.title = "Song (Remix)".into();
+        assert!(!playback_match(&target, &candidate));
+        candidate.title = "Song (Cover)".into();
+        assert!(!playback_match(&target, &candidate));
+        candidate.title = "Song".into();
+        candidate.duration_ms = None;
+        assert!(!playback_match(&target, &candidate));
+    }
+}

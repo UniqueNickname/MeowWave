@@ -19,8 +19,8 @@ async fn collections_are_published_once_and_paginated() {
 
     let first = collections(&router, &token, "").await;
     let daily = kind_of(&first, "daily_mix");
-    assert_eq!(daily["state"], json!("partial")); // 22 записи при цели 50
-    assert_eq!(daily["config_version"], json!("recommendations-v2"));
+    assert_eq!(daily["state"], json!("partial"));
+    assert_eq!(daily["config_version"], json!("recommendations-v4"));
     Uuid::parse_str(daily["id"].as_str().unwrap()).unwrap();
     let thematic: Vec<&Value> = first["items"]
         .as_array()
@@ -57,14 +57,14 @@ async fn collections_are_published_once_and_paginated() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], json!("VALIDATION_FAILED"));
 
-    // Дневный микс содержит весь доступный пул (квоты расслабляются при нехватке).
-    let daily_items = all_items(&router, &token, daily["id"].as_str().unwrap(), 7).await;
-    assert_eq!(daily_items.len(), 22);
+    // The three release groups each contribute two tracks across both segments.
+    let daily_items = all_items(&router, &token, daily["id"].as_str().unwrap(), 2).await;
+    assert_eq!(daily_items.len(), 6);
     let positions: Vec<i64> = daily_items
         .iter()
         .map(|item| item["position"].as_i64().unwrap())
         .collect();
-    assert_eq!(positions, (0..22).collect::<Vec<i64>>());
+    assert_eq!(positions, (0..6).collect::<Vec<i64>>());
     assert!(daily_items
         .iter()
         .all(|item| item["provider_source_ids"] == json!([])));
@@ -78,7 +78,6 @@ async fn collections_are_published_once_and_paginated() {
     let weekly = kind_of(&first, "weekly_releases");
     let weekly_items = all_items(&router, &token, weekly["id"].as_str().unwrap(), 50).await;
     assert_eq!(weekly_items.len(), 1);
-    assert_eq!(weekly_items[0]["recording_id"], json!(REC_FRESH_ONE));
     assert_eq!(weekly_items[0]["release_id"], json!(RELEASE_NEW));
 
     let teens = thematic
@@ -102,4 +101,178 @@ async fn collections_are_published_once_and_paginated() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["code"], json!("RECOMMENDATION_NOT_FOUND"));
+}
+
+#[tokio::test]
+async fn daily_mix_replaces_old_snapshot_and_discovers_unsaved_tracks_from_a_new_artist() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let listing = collections(&router, &token, "?kind=daily_mix").await;
+    let daily = kind_of(&listing, "daily_mix");
+    let id = daily["id"].as_str().unwrap();
+    sqlx::query(
+        "UPDATE recommendation_runs SET config_version = 'recommendations-v3' WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let updated = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(
+        kind_of(&updated, "daily_mix")["config_version"],
+        "recommendations-v4"
+    );
+
+    let external = Uuid::new_v4();
+    let artist = Uuid::new_v4();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE recommendation_runs SET published_at = published_at - 1000 WHERE kind = 'daily_mix';
+         INSERT INTO artists (id, name, sort_key, created_at) VALUES ('{artist}', 'New artist', 'new artist', 0);
+         INSERT INTO recordings (id, title, sort_key, duration_ms, version_kind, added_at, revision)
+         VALUES ('{external}', 'New track', 'new track', 180000, 'master', CAST(unixepoch('subsec') * 1000 AS INTEGER), 1);
+         INSERT INTO recording_credits VALUES ('{external}', 1, '{artist}', 'credited');",
+    )))
+    .execute(&database)
+    .await
+    .unwrap();
+    let refreshed = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(kind_of(&refreshed, "daily_mix")["id"], id);
+    let items = all_items(&router, &token, id, 50).await;
+    let ids: Vec<_> = items
+        .iter()
+        .map(|item| item["recording_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.first().copied(), Some(REC_FRESH_ONE));
+    assert!(ids.contains(&external.to_string().as_str()));
+    assert_eq!(
+        refreshed,
+        collections(&router, &token, "?kind=daily_mix").await
+    );
+}
+
+#[tokio::test]
+async fn daily_mix_keeps_the_previous_snapshot_when_publication_fails() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let previous_id = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO recommendation_runs
+        (id, user_id, kind, slot, config_version, state, published_at)
+        VALUES (?, ?, 'daily_mix', '2000-01-01', 'fixture', 'ready', 1)",
+    )
+    .bind(&previous_id)
+    .bind(&owner)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let listing = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(kind_of(&listing, "daily_mix")["id"], previous_id);
+
+    // Give the new slot enough independent candidates to publish, then fail its first item.
+    sqlx::raw_sql(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<14)
+         INSERT INTO artists (id,name,sort_key,created_at)
+             SELECT printf('artist-%02d',i), printf('Artist %02d',i), printf('artist %02d',i), 0 FROM seq;
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<14)
+         INSERT INTO recordings (id,title,sort_key,duration_ms,version_kind,added_at,revision)
+             SELECT printf('recording-%02d',i), 'Track', 'track', 180000, 'master', 0, 1 FROM seq;
+         INSERT INTO recording_credits
+             SELECT replace(id,'artist-','recording-'), 1, id, 'credited' FROM artists WHERE id LIKE 'artist-%';
+         DELETE FROM taste_profiles;
+         CREATE TRIGGER break_daily_item BEFORE INSERT ON recommendation_run_items
+         BEGIN SELECT RAISE(ABORT, 'fixture'); END;",
+    ).execute(&database).await.unwrap();
+    let listing = collections(&router, &token, "?kind=daily_mix").await;
+    assert_eq!(kind_of(&listing, "daily_mix")["id"], previous_id);
+    sqlx::query("DROP TRIGGER break_daily_item")
+        .execute(&database)
+        .await
+        .unwrap();
+    let published = collections(&router, &token, "?kind=daily_mix").await;
+    assert_ne!(kind_of(&published, "daily_mix")["id"], previous_id);
+}
+
+#[tokio::test]
+async fn weekly_releases_use_the_first_confirmed_day_and_canonical_group() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let boundary = Uuid::new_v4();
+    let outside = Uuid::new_v4();
+    let reissue = Uuid::new_v4();
+    let incomplete = Uuid::new_v4();
+    for (id, offset, precision) in [
+        (boundary, "-6 days", "day"),
+        (outside, "-7 days", "day"),
+        (incomplete, "-1 day", "month"),
+    ] {
+        let group = Uuid::new_v4();
+        sqlx::query("INSERT INTO release_groups (id, title, sort_key, type, first_date, date_precision, created_at)
+            VALUES (?, 'Single', 'single', 'single', date('now', ?), ?, 0)")
+            .bind(group.to_string()).bind(offset).bind(precision).execute(&database).await.unwrap();
+        sqlx::query(
+            "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
+            VALUES (?, ?, 'Single', date('now', ?), ?, 1)",
+        )
+        .bind(id.to_string())
+        .bind(group.to_string())
+        .bind(offset)
+        .bind(precision)
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO release_tracks VALUES (?, 1, 1, ?)")
+            .bind(id.to_string())
+            .bind(REC_FRESH_ONE)
+            .execute(&database)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
+        SELECT ?, group_id, 'Reissue', date('now'), 'day', 1 FROM releases WHERE id = ?",
+    )
+    .bind(reissue.to_string())
+    .bind(RELEASE_NEW)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO release_tracks VALUES (?, 1, 1, ?)")
+        .bind(reissue.to_string())
+        .bind(REC_FRESH_ONE)
+        .execute(&database)
+        .await
+        .unwrap();
+
+    let listing = collections(&router, &token, "?kind=weekly_releases").await;
+    let weekly = kind_of(&listing, "weekly_releases");
+    let id = weekly["id"].as_str().unwrap();
+    let items = all_items(&router, &token, id, 1).await;
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["release_id"], RELEASE_NEW);
+    assert_eq!(items[1]["release_id"], boundary.to_string());
+    assert_ne!(items[0]["release_group_id"], items[1]["release_group_id"]);
+    let url = format!("/v1/me/recommendations/collections/{id}/items?view=home");
+    let (status, home) = call(&router, Method::GET, &url, Some(&token), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(home["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        home,
+        call(&router, Method::GET, &url, Some(&token), None, None)
+            .await
+            .1
+    );
 }

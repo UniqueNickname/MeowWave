@@ -14,6 +14,7 @@ pub mod aliases;
 mod backoff;
 pub mod deezer;
 mod dto;
+pub(crate) mod release_discovery;
 pub mod resolver;
 pub use dto::{
     Alias, Artist, ArtistCredit, Medium, Recording, RecordingPage, Release, ReleaseGroup,
@@ -64,6 +65,24 @@ pub struct MusicBrainz {
     base: String,
     gate: Mutex<backoff::RequestGate>,
     admission: Semaphore,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct ArtistTags {
+    pub(crate) id: Uuid,
+    #[serde(default)]
+    pub(crate) tags: Vec<Tag>,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Tag {
+    pub(crate) name: String,
+    pub(crate) count: i64,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct ArtistRecordings {
+    pub(crate) recordings: Vec<Recording>,
 }
 
 impl MusicBrainz {
@@ -151,6 +170,32 @@ impl MusicBrainz {
         check_identity(result, id, |artist| artist.id)
     }
 
+    pub(crate) async fn artist_tags(
+        &self,
+        id: Uuid,
+    ) -> Result<MetadataResult<ArtistTags>, MetadataError> {
+        let result = self
+            .get(&format!("artist/{id}"), &[("inc", "tags".into())])
+            .await?;
+        check_identity(result, id, |artist: &ArtistTags| artist.id)
+    }
+
+    pub(crate) async fn artist_recordings(
+        &self,
+        id: Uuid,
+    ) -> Result<MetadataResult<ArtistRecordings>, MetadataError> {
+        self.get_with_ttl(
+            "recording",
+            &[
+                ("artist", id.to_string()),
+                ("inc", "artist-credits+isrcs".into()),
+                ("limit", "25".into()),
+            ],
+            DAY,
+        )
+        .await
+    }
+
     pub async fn release_group(
         &self,
         id: Uuid,
@@ -181,6 +226,15 @@ impl MusicBrainz {
         &self,
         path: &str,
         params: &[(&str, String)],
+    ) -> Result<MetadataResult<T>, MetadataError> {
+        self.get_with_ttl(path, params, POSITIVE_TTL).await
+    }
+
+    async fn get_with_ttl<T: DeserializeOwned + Serialize>(
+        &self,
+        path: &str,
+        params: &[(&str, String)],
+        positive_ttl: i64,
     ) -> Result<MetadataResult<T>, MetadataError> {
         let key = serde_json::to_string(&(path, params)).map_err(|_| MetadataError::Invalid)?;
         if let Some(entry) = self.cached(&key, false).await? {
@@ -261,7 +315,7 @@ impl MusicBrainz {
                 let ttl = if data.is_none() || empty {
                     NEGATIVE_TTL
                 } else {
-                    POSITIVE_TTL
+                    positive_ttl
                 };
                 self.store(&key, &data, ttl).await?;
                 Ok(MetadataResult { data, stale: false })

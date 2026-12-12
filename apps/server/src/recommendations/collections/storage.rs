@@ -1,10 +1,28 @@
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::issuances::record_issuances;
-use crate::recommendations::pipeline;
+use crate::recommendations::pipeline::{self, ScoringSource};
 use crate::recommendations::{Candidate, CONFIG_VERSION};
 use serde_json::Value;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
+
+pub(super) struct RunItem<'a> {
+    pub(super) recording_id: &'a str,
+    pub(super) release_id: Option<&'a str>,
+    pub(super) home_position: Option<i64>,
+    pub(super) scoring_source: &'a ScoringSource,
+}
+
+impl<'a> From<&'a Candidate> for RunItem<'a> {
+    fn from(candidate: &'a Candidate) -> Self {
+        Self {
+            recording_id: &candidate.id,
+            release_id: candidate.release_id.as_deref(),
+            home_position: None,
+            scoring_source: &candidate.scoring_source,
+        }
+    }
+}
 
 pub(crate) async fn has_run(
     transaction: &mut SqliteConnection,
@@ -35,7 +53,7 @@ pub(crate) async fn insert_run(
     template_id: Option<&str>,
     title_vars: Option<Value>,
     state: &str,
-    items: &[Candidate],
+    items: &[RunItem<'_>],
     now: i64,
 ) -> Result<(), AuthFailure> {
     // Детерминированный id снимка: повторная публикация того же слота — та же строка.
@@ -70,13 +88,27 @@ pub(crate) async fn insert_run(
     }
     for (position, item) in items.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO recommendation_run_items (run_id, position, recording_id) VALUES (?, ?, ?)",
+            "INSERT INTO recommendation_run_items (run_id, position, recording_id, release_id, home_position, scoring_source)
+             VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(i64::try_from(position).map_err(|_| AuthFailure::Unavailable)?)
-        .bind(&item.id)
+        .bind(item.recording_id)
+        .bind(item.release_id)
+        .bind(item.home_position)
+        .bind(serde_json::to_string(item.scoring_source).map_err(|_| AuthFailure::Unavailable)?)
         .execute(&mut *transaction)
         .await?;
     }
-    record_issuances(transaction, &account.user_id, kind, items, now).await
+    record_issuances(
+        transaction,
+        &account.user_id,
+        kind,
+        &items
+            .iter()
+            .map(|item| item.recording_id)
+            .collect::<Vec<_>>(),
+        now,
+    )
+    .await
 }

@@ -1,38 +1,103 @@
-// Слот публикации — календарные сутки после порога из `schedule_config`
-// (начально 05:00 UTC); недельная подборка привязана к понедельнику того же
-// окна. До подключения базы часовых поясов порог действует в UTC.
-
-use super::config::SLOT_HOUR_MS;
-use super::pipeline;
+use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use sqlx::SqliteConnection;
 
-pub(crate) async fn slot_hour_ms(transaction: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
-    let value: Option<String> =
-        sqlx::query_scalar("SELECT daily_local_time FROM schedule_config WHERE id = 1")
-            .fetch_optional(&mut *transaction)
+pub(crate) struct Slots {
+    pub(crate) daily: String,
+    pub(crate) weekly: String,
+    pub(crate) daily_started_at: i64,
+}
+
+pub(crate) async fn current_slots(
+    db: &mut SqliteConnection,
+    now: i64,
+) -> Result<Slots, sqlx::Error> {
+    let settings: Option<(String, String)> =
+        sqlx::query_as("SELECT timezone, daily_local_time FROM schedule_config WHERE id = 1")
+            .fetch_optional(db)
             .await?;
-    Ok(value
-        .as_deref()
-        .and_then(parse_hhmm_ms)
-        .unwrap_or(SLOT_HOUR_MS))
+    let (timezone, local_time) = settings.as_ref().map_or(("UTC", "05:00"), |(zone, time)| {
+        (zone.as_str(), time.as_str())
+    });
+    // Older versions accepted IANA-shaped strings without checking the database.
+    let zone = TimeZone::get(timezone).unwrap_or(TimeZone::UTC);
+    let time = local_time.parse().unwrap_or(Time::constant(5, 0, 0, 0));
+    slots(now, &zone, time).map_err(|error| sqlx::Error::Protocol(error.to_string()))
 }
 
-fn parse_hhmm_ms(value: &str) -> Option<i64> {
-    let (hours, minutes) = value.split_once(':')?;
-    let hours: u32 = hours.parse().ok()?;
-    let minutes: u32 = minutes.parse().ok()?;
-    if hours > 23 || minutes > 59 {
-        return None;
+fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
+    let now = Timestamp::from_millisecond(now)?;
+    let today = zone.to_datetime(now).date();
+    let publish_at = zone.to_timestamp(today.to_datetime(time))?;
+    let publication_date = if now < publish_at {
+        today.yesterday()?
+    } else {
+        today
+    };
+    Ok(Slots {
+        daily: publication_date.to_string(),
+        weekly: today.to_string(),
+        daily_started_at: zone
+            .to_timestamp(publication_date.to_datetime(time))?
+            .as_millisecond(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(at: &str, zone: &str, time: &str) -> String {
+        slots(
+            at.parse::<Timestamp>().unwrap().as_millisecond(),
+            &TimeZone::get(zone).unwrap(),
+            time.parse().unwrap(),
+        )
+        .unwrap()
+        .daily
     }
-    i64::from(hours * 3_600_000 + minutes * 60_000).into()
-}
 
-pub(crate) fn daily_slot(now: i64, hour_ms: i64) -> String {
-    pipeline::date_string(now - hour_ms)
-}
+    #[test]
+    fn switches_at_local_five_even_when_utc_is_still_yesterday() {
+        assert_eq!(
+            slot("2026-12-11T22:59:59Z", "Asia/Omsk", "05:00"),
+            "2026-12-11"
+        );
+        assert_eq!(
+            slot("2026-12-11T23:00:00Z", "Asia/Omsk", "05:00"),
+            "2026-12-12"
+        );
+    }
 
-pub(crate) fn weekly_slot(now: i64, hour_ms: i64) -> String {
-    let days = (now - hour_ms).div_euclid(pipeline::DAY_MS);
-    let monday = days - days.rem_euclid(7);
-    pipeline::date_string(monday * pipeline::DAY_MS)
+    #[test]
+    fn slot_does_not_move_backward_during_repeated_clock_hour() {
+        assert_eq!(
+            slot("2026-11-01T05:29:59Z", "America/New_York", "01:30"),
+            "2026-10-31"
+        );
+        assert_eq!(
+            slot("2026-11-01T05:30:00Z", "America/New_York", "01:30"),
+            "2026-11-01"
+        );
+        assert_eq!(
+            slot("2026-11-01T06:00:00Z", "America/New_York", "01:30"),
+            "2026-11-01"
+        );
+    }
+
+    #[test]
+    fn weekly_release_window_advances_each_local_calendar_day() {
+        let zone = TimeZone::get("Asia/Omsk").unwrap();
+        let midnight = "2026-12-11T18:00:00Z"
+            .parse::<Timestamp>()
+            .unwrap()
+            .as_millisecond();
+        let time = Time::constant(5, 0, 0, 0);
+        assert_eq!(
+            slots(midnight - 1, &zone, time).unwrap().weekly,
+            "2026-12-11"
+        );
+        let next = slots(midnight, &zone, time).unwrap();
+        assert_eq!(next.weekly, "2026-12-12");
+        assert_eq!(next.daily, "2026-12-11");
+    }
 }

@@ -48,7 +48,17 @@ pub(super) async fn import(
     database: &mut SqliteConnection,
     artist: DiscoveryArtist,
 ) -> Result<ArtistIdentity, AuthFailure> {
-    if let Some(identity) = by_discovery(database, &artist.id).await? {
+    if let Some(mut identity) = by_discovery(database, &artist.id).await? {
+        if identity.artwork.is_none() && artist.artwork.is_some() {
+            sqlx::query(
+                "UPDATE discovery_artist_identities SET artwork = ? WHERE discovery_id = ?",
+            )
+            .bind(&artist.artwork)
+            .bind(&artist.id)
+            .execute(&mut *database)
+            .await?;
+            identity.artwork = artist.artwork;
+        }
         return Ok(identity);
     }
     let id = Uuid::new_v4().to_string();

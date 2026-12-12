@@ -157,13 +157,22 @@ pub(super) async fn discover(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ArtistImportQuery {
+    #[serde(default)]
+    radio: bool,
+}
+
 pub(super) async fn import_artist(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(catalog): State<Arc<Catalog>>,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
+    query: Result<Query<ArtistImportQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     if !(1..=20).contains(&provider_id.len())
         || provider_id.starts_with('0')
         || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
@@ -171,6 +180,11 @@ pub(super) async fn import_artist(
         return Err(AuthFailure::Validation);
     }
     charge(&catalog, source, &headers).await?;
+    if query.radio {
+        let identity =
+            super::recommendation_artists::prepare(&catalog, &provider_id, &headers).await?;
+        return Ok(([(header::CACHE_CONTROL, "no-store")], Json(identity)).into_response());
+    }
     {
         let mut tx = catalog.database.begin().await?;
         require_active(&mut *tx, &headers).await?;

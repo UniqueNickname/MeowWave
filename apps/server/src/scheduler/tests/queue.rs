@@ -2,7 +2,7 @@
 // ошибки, backoff и исходным fence.
 
 use crate::config::ServerConfig;
-use crate::recommendations::{daily_slot, slot_hour_ms};
+use crate::recommendations::current_slots;
 use crate::scheduler::{clock, poll};
 
 use super::fixtures::{add_job, add_user, job_status};
@@ -22,11 +22,11 @@ async fn failed_publish_backs_off_and_keeps_the_fence() {
     .await
     .unwrap();
     let now = clock().unwrap();
-    let hour_ms = {
+    let slots = {
         let mut connection = database.acquire().await.unwrap();
-        slot_hour_ms(&mut connection).await.unwrap()
+        current_slots(&mut connection, now).await.unwrap()
     };
-    add_job(&database, "daily_mix", "alice", &daily_slot(now, hour_ms)).await;
+    add_job(&database, "daily_mix", "alice", &slots.daily).await;
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
 

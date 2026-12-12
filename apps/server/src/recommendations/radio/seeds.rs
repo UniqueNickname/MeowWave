@@ -1,5 +1,5 @@
 // Ежедневная задача radio_seeds: материализует домашнюю карусель «до 5+5» и
-// обновляет карусели daily-станций не чаще раза в 72 часа. Пользовательские
+// обновляет карусели daily-станций один раз в локальном слоте. Пользовательские
 // станции (явный запуск) задача не создаёт и не удаляет; при нулевых скорых
 // серверных семян карусель пуста — доступен ручной старт (RADIO.md).
 
@@ -43,9 +43,17 @@ pub(crate) async fn refresh_radio_seeds(
             .collect();
     // Первый исполнитель — первыйcredited по позиции, как в конвейере.
     let credits: Vec<(String, String)> = sqlx::query_as(
-        "SELECT recording_id, artist_id FROM recording_credits
-         WHERE role = 'credited' ORDER BY recording_id, position",
+        "WITH activity AS (
+            SELECT bucket AS recording_id FROM listening_daily
+                WHERE user_id = ?1 AND dimension = 'recording' AND day >= ?2
+            UNION SELECT entity_id FROM likes WHERE user_id = ?1 AND active = 1
+         )
+         SELECT c.recording_id, c.artist_id FROM activity a
+         JOIN recommendation_credits c ON c.recording_id = a.recording_id
+         WHERE c.role = 'credited' ORDER BY c.recording_id, c.position",
     )
+    .bind(user)
+    .bind(&floor)
     .fetch_all(&mut *transaction)
     .await?;
     let mut leads: HashMap<String, String> = HashMap::new();
@@ -84,10 +92,16 @@ pub(crate) async fn refresh_radio_seeds(
         }
         signal.last_day = signal.last_day.max(day_epoch);
     }
-    for (recording_id, signal) in &mut signals {
-        if liked.contains(recording_id) {
-            signal.liked = 1.0;
-        }
+    for recording_id in liked {
+        signals.entry(recording_id).or_default().liked = 1.0;
+    }
+    let hidden: Vec<String> =
+        sqlx::query_scalar("SELECT recording_id FROM taste_recording_feedback WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&mut *transaction)
+            .await?;
+    for recording_id in hidden {
+        signals.remove(&recording_id);
     }
     let mut max_signal = RecordingSignals::default();
     for signal in signals.values() {
@@ -127,6 +141,18 @@ pub(crate) async fn refresh_radio_seeds(
             }
             entry.last_day = entry.last_day.max(signal.last_day);
         }
+    }
+    // Following an artist is also an explicit taste signal before listening
+    // history has accumulated.
+    let followed: Vec<String> = sqlx::query_scalar(
+        "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
+    )
+    .bind(user)
+    .fetch_all(&mut *transaction)
+    .await?;
+    for artist in followed {
+        let signal = artist_signals.entry(artist).or_default();
+        signal.liked_tracks = signal.liked_tracks.max(1.0);
     }
     let mut max_artist = ArtistSignals::default();
     for signal in artist_signals.values() {

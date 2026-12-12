@@ -28,10 +28,18 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+mod embedding_analysis;
 mod embeddings;
 mod enrichment;
 mod metadata_api;
 mod proposals;
+mod recommendation_artists;
+mod recommendation_hints;
+mod recommendation_metadata;
+mod recommendation_releases;
+pub(crate) use recommendation_views::{
+    recommendation_display, recommendation_release_cards, recommendation_tracks,
+};
 mod release_import;
 pub(crate) mod release_sync;
 mod releases;
@@ -63,6 +71,8 @@ macro_rules! track_select {
     };
 }
 
+mod recommendation_views;
+
 pub(crate) const SELECT_TRACK: &str = track_select!("");
 pub(crate) const SELECT_PLACED_TRACK: &str = track_select!(
     "rt.disc, rt.position, (SELECT m.number FROM release_track_metadata m
@@ -75,7 +85,7 @@ const EMBEDDING_BODY_LIMIT: usize = 128 * 1024;
 const EMBEDDING_WRITES_PER_WINDOW: u8 = 30;
 const EMBEDDING_WINDOW: Duration = Duration::from_secs(60);
 
-struct Catalog {
+pub(crate) struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
@@ -88,6 +98,14 @@ struct Catalog {
 }
 
 impl Catalog {
+    pub(crate) async fn refresh_radio_discovery(
+        &self,
+        seed: &str,
+        recording: bool,
+    ) -> Result<(), AuthFailure> {
+        recommendation_artists::refresh_for_radio(self, seed, recording).await
+    }
+
     /// Повтор под тем же `Idempotency-Key` не тратит бюджет: счётчик включается только
     /// для записи, которой ещё нет в квитанции.
     fn charge_embedding(&self, user_id: &str) -> Result<(), AuthFailure> {
@@ -103,7 +121,10 @@ impl Catalog {
     }
 }
 
-pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor_cipher: XChaCha20Poly1305,
+) -> (Router, Arc<Catalog>) {
     let contact = std::env::var("MEOWWAVE_MUSICBRAINZ_CONTACT").ok();
     let metadata = match contact.as_deref() {
         Some(contact) => match crate::metadata::MusicBrainz::new(database.clone(), contact) {
@@ -151,7 +172,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
         artwork,
     });
     enrichment::start(&catalog);
-    Router::new()
+    let router = Router::new()
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
             get(artwork::recording_artwork),
@@ -189,6 +210,7 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             "/v1/catalog/recordings/{recording_id}/embedding",
             put(embeddings::put_embedding).layer(DefaultBodyLimit::max(EMBEDDING_BODY_LIMIT)),
         )
+        .merge(embedding_analysis::routes())
         .route("/v1/catalog/artists/{artist_id}", get(releases::get_artist))
         .route(
             "/v1/catalog/artists/{artist_id}/releases",
@@ -203,7 +225,8 @@ pub(crate) fn router(database: SqlitePool, cursor_cipher: XChaCha20Poly1305) -> 
             get(releases::list_release_recordings),
         )
         .layer(DefaultBodyLimit::max(48 * 1024))
-        .with_state(catalog)
+        .with_state(Arc::clone(&catalog));
+    (router, catalog)
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]

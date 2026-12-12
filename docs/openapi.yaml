@@ -422,7 +422,9 @@
     "post":
       "operationId": "importDiscoveryArtist"
       "summary": "Импорт проверенной личности исполнителя"
-      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "parameters":
+        - {"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}
+        - {"name":"radio","in":"query","description":"Подготовить кандидатов для радио по исполнителю","schema":{"type":"boolean","default":false}}
       "responses":
         "200":
           "description": "Канонический исполнитель и внешняя идентичность"
@@ -1551,7 +1553,7 @@
     "get":
       "operationId": "getTasteProfile"
       "summary": "Базовый профиль вкуса"
-      "description": "Возвращает версионированный снимок владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней. При изменении входных данных или временной границы сервер обновляет снимок при запросе."
+      "description": "Возвращает версионированный снимок владельца по собственным попыткам, активным лайкам, сохранённым альбомам, подпискам и явным отрицательным сигналам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней."
       "security": [{"deviceToken":[]}]
       "responses":
         "200":
@@ -1569,6 +1571,43 @@
           "$ref": "#/components/responses/Error401"
         "403":
           "$ref": "#/components/responses/Error403"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/taste/less-like-this/{recording_id}":
+    "parameters":
+      - {"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+    "put":
+      "operationId": "setLessLikeThis"
+      "summary": "Учитывать запись как отрицательный сигнал владельца"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Отрицательный сигнал сохранён"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "removeLessLikeThis"
+      "summary": "Удалить отрицательный сигнал владельца"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Отрицательный сигнал отсутствует"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
         "503":
           "$ref": "#/components/responses/Error503"
   "/v1/me/listening/recent":
@@ -1647,7 +1686,7 @@
       "summary": "Упорядоченные записи или релизы подборки"
       "description": "Доступ в пределах описанного сценария."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"view","in":"query","required":false,"description":"Дневная выборка до 10 релизов для главной страницы. Только для новинок недели.","schema":{"type":"string","enum":["home"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -1713,6 +1752,94 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/embedding-analysis/model":
+    "get":
+      "operationId": "getActiveAnalysisModel"
+      "summary": "Активная модель для доверенного Windows-устройства"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Активная модель или null"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["model"]
+                "properties":
+                  "model":
+                    "oneOf":
+                      - {"type":"null"}
+                      - {"$ref":"#/components/schemas/AnalysisModel"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "503": {"$ref":"#/components/responses/Error503"}
+  "/v1/me/embedding-analysis/claims":
+    "post":
+      "operationId": "claimEmbeddingAnalysis"
+      "summary": "Получить аренду для анализа готовой локальной записи"
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["recording_id","model_id","model_version","artifact_digest","file_digest"]
+              "properties":
+                "recording_id": {"type":"string","format":"uuid"}
+                "model_id": {"type":"string"}
+                "model_version": {"type":"string"}
+                "artifact_digest": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+                "file_digest": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+      "responses":
+        "200":
+          "description": "Получена аренда, запись занята либо вектор уже опубликован"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/AnalysisLease"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "404": {"$ref":"#/components/responses/Error404"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "429": {"$ref":"#/components/responses/Error429"}
+        "503": {"$ref":"#/components/responses/Error503"}
+  "/v1/me/embedding-analysis/claims/{id}/{operation}":
+    "post":
+      "operationId": "updateEmbeddingAnalysisLease"
+      "summary": "Продлить, завершить, отклонить или освободить аренду"
+      "security": [{"deviceToken":[]}]
+      "parameters":
+        - {"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        - {"name":"operation","in":"path","required":true,"schema":{"type":"string","enum":["renew","complete","fail","release"]}}
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["fence"]
+              "properties":
+                "fence": {"type":"integer","minimum":1}
+                "vector":
+                  "description": "Обязателен для complete, запрещён для остальных операций."
+                  "type": "array"
+                  "minItems": 1
+                  "maxItems": 2048
+                  "items": {"type":"number"}
+      "responses":
+        "200":
+          "description": "Текущее состояние аренды"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/AnalysisLease"}
+        "400": {"$ref":"#/components/responses/Error400"}
+        "401": {"$ref":"#/components/responses/Error401"}
+        "403": {"$ref":"#/components/responses/Error403"}
+        "409": {"$ref":"#/components/responses/Error409"}
+        "503": {"$ref":"#/components/responses/Error503"}
   "/v1/me/recommendations/streams":
     "post":
       "operationId": "startStream"
@@ -3990,6 +4117,9 @@
             "isrc":
               "type": "string"
               "pattern": "^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$"
+        "discovery_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]{0,19}$"
         "provenance":
           "type": "string"
           "enum": ["manual","embedded_tags","neutral_export","provider_observation"]
@@ -4599,6 +4729,23 @@
         "release_id":
           "type": "string"
           "format": "uuid"
+        "release_group_id":
+          "type": "string"
+          "format": "uuid"
+        "recording":
+          "$ref": "#/components/schemas/Track"
+        "release":
+          "$ref": "#/components/schemas/Release"
+        "display":
+          "type": "object"
+          "description": "Название альбома и обложка, полученные вместе с метаданными записи"
+          "additionalProperties": false
+          "properties":
+            "album_title":
+              "type": "string"
+            "artwork_url":
+              "type": "string"
+              "format": "uri"
         "provider_source_ids":
           "type": "array"
           "items":
@@ -4610,7 +4757,7 @@
           "properties":
             "kind":
               "type": "string"
-              "enum": ["tags","embedding"]
+              "enum": ["metadata","tags","embedding"]
             "model_id":
               "type": "string"
               "format": "uuid"
@@ -4622,6 +4769,10 @@
       "type": "object"
       "additionalProperties": false
       "properties":
+        "title":
+          "type": "string"
+        "artwork_url":
+          "type": "string"
         "id":
           "type": "string"
           "format": "uuid"
@@ -4655,6 +4806,24 @@
       "if": {"properties":{"kind":{"const":"radio"}}}
       "then": {"required":["seed_kind","seed_id"]}
       "else": {"properties":{"seed_kind":false,"seed_id":false}}
+    "AnalysisModel":
+      "type": "object"
+      "required": ["id","version","dim","artifact_digest","manifest"]
+      "properties":
+        "id": {"type":"string"}
+        "version": {"type":"string"}
+        "dim": {"type":"integer","minimum":1,"maximum":2048}
+        "artifact_digest": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+        "manifest": {"type":"object","additionalProperties":true}
+    "AnalysisLease":
+      "type": "object"
+      "required": ["state"]
+      "properties":
+        "state": {"type":"string","enum":["leased","cached","busy","complete","failed","released"]}
+        "id": {"type":"string","format":"uuid"}
+        "recording_id": {"type":"string","format":"uuid"}
+        "fence": {"type":"integer","minimum":1}
+        "lease_until_ms": {"type":"integer","format":"int64"}
     "StreamBatch":
       "type": "object"
       "additionalProperties": false

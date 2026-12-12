@@ -1,5 +1,19 @@
 use super::*;
 
+impl Deezer {
+    pub(crate) fn for_local_test(address: std::net::SocketAddr) -> Self {
+        assert!(address.ip().is_loopback());
+        let mut provider = Self::new().unwrap();
+        provider.base = format!("http://{address}");
+        provider.http = Client::builder()
+            .redirect(Policy::none())
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        provider
+    }
+}
+
 #[test]
 fn maps_metadata_without_audio_or_foreign_identifiers() {
     let data = serde_json::json!({

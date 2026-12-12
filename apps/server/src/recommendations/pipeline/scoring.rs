@@ -1,36 +1,38 @@
-//! Feature scoring, pairwise similarity and radio seed boosts.
+//! Feature scoring, pairwise similarity and station-specific ranking.
 
-use super::{days_from_date, embedding_scoring, Boost, Candidate, Pool, DAY_MS};
+use super::{days_from_date, embedding_scoring, tags, Candidate, Pool, DAY_MS};
+use crate::recommendations::models::SeedKind;
 
 impl Pool {
-    fn artist_affinity(&self, artist: Option<&String>, boost: Boost) -> f64 {
-        let Some(artist) = artist else {
-            return boost.affinity_floor;
-        };
+    pub(crate) fn release_affinity(&self, artist: Option<&String>) -> Option<f64> {
+        let artist = artist?;
+        (!self.affinity.is_empty() || !self.followed.is_empty())
+            .then(|| self.artist_affinity(artist))
+    }
+
+    pub(crate) fn release_similarity(
+        &self,
+        artist_tags: &std::collections::HashMap<String, f64>,
+    ) -> Option<f64> {
+        tags::similarity(&self.tags, artist_tags)
+    }
+
+    fn artist_affinity(&self, artist: &str) -> f64 {
         let base = self.affinity.get(artist).copied().unwrap_or(0.0);
         // Отслеживаемый исполнитель считается любимым и получает максимальный вес A.
-        let base = if self.followed.contains(artist) {
+        if self.followed.contains(artist) {
             base.max(1.0)
         } else {
             base
-        };
-        let boosted = match boost.artist {
-            Some(extra) => (base + extra).clamp(0.0, 1.0),
-            None => base,
-        };
-        boosted.max(boost.affinity_floor)
+        }
     }
 
-    fn novelty(&self, id: &str, now: i64, boost: Boost) -> f64 {
+    fn novelty(&self, id: &str, now: i64) -> f64 {
         let base = match self.last_attempt.get(id) {
             Some(at) => (now - at).div_euclid(DAY_MS) as f64 / 30.0,
             None => 1.0,
         };
-        let base = base.clamp(0.0, 1.0);
-        match boost.novelty {
-            Some(extra) => (base + extra).clamp(0.0, 1.0),
-            None => base,
-        }
+        base.clamp(0.0, 1.0)
     }
 
     // D — штраф пропусков: максимум негативных весов профиля по записям и исполнителям.
@@ -41,35 +43,35 @@ impl Pool {
             .iter()
             .filter_map(|artist| self.negative.get(artist))
             .fold(0.0_f64, |acc, value| acc.max(*value));
-        recording.max(artist).clamp(0.0, 1.0)
+        let tags = tags::similarity(&self.negative_tags, &candidate.tags).unwrap_or_default() * 0.5;
+        recording.max(artist).max(tags).clamp(0.0, 1.0)
     }
 
     fn freshness(&self, candidate: &Candidate, now: i64) -> Option<f64> {
         let epoch = candidate.first_date.as_deref().and_then(days_from_date)?;
         let today = now.div_euclid(DAY_MS);
-        Some((1.0 - (today - epoch) as f64 / 90.0).clamp(0.0, 1.0))
+        (epoch <= today).then(|| (1.0 - (today - epoch) as f64 / 90.0).max(0.0))
     }
 
-    // Базовый score `0.24A+0.24T+0.25E+0.12N+0.10Q+0.05R-0.35D`; Q берётся из
-    // знакомости, T исключена (нет тегов в каталоге), E добавляется при наличии
-    // совместимого вектора с допущенной моделью. Эмбеддинги допускаются при
-    // допущенной модели; при отсутствии — теговй скор сохраняется (фолбэк на
-    // теги, OQ-03). Версии скорятся раздельно: не смешиваем результаты разных
-    // версий. E formula: (1 + cosine) / 2 для L2-нормализованных векторов.
-    pub(crate) fn score(&self, candidate: &Candidate, now: i64, boost: Boost) -> f64 {
-        let artist_weight = if boost.affinity_floor > 0.0 {
-            0.36
-        } else {
-            0.24
-        };
-        let novelty = self.novelty(&candidate.id, now, boost);
-        let mut terms: Vec<(f64, f64)> = vec![
-            (0.12, novelty),
-            (0.10, if candidate.familiar { 1.0 } else { 0.0 }),
-        ];
-        let artist = self.artist_affinity(candidate.lead_artist.as_ref(), boost);
-        if artist > 0.0 {
-            terms.push((artist_weight, artist));
+    // Missing positive signals do not contribute to the denominator.
+    pub(crate) fn score(&self, candidate: &Candidate, now: i64) -> f64 {
+        if let Some(neighborhood) = &self.radio {
+            return self.radio_score(candidate, now, neighborhood);
+        }
+        let novelty = self.novelty(&candidate.id, now);
+        let mut terms = vec![(0.12, novelty), (0.10, candidate.source_quality)];
+        if !self.affinity.is_empty() || !self.followed.is_empty() {
+            let artist = candidate
+                .artists
+                .iter()
+                .map(|artist| self.artist_affinity(artist))
+                .reduce(f64::max);
+            if let Some(artist) = artist {
+                terms.push((0.24, artist));
+            }
+        }
+        if let Some(similarity) = tags::similarity(&self.tags, &candidate.tags) {
+            terms.push((0.24, similarity));
         }
         if let Some(fresh) = self.freshness(candidate, now) {
             terms.push((0.05, fresh));
@@ -102,7 +104,9 @@ impl Pool {
             }
         }
         // Фолбэк на теги при отсутствии эмбеддингов или разных версий.
-        if a.lead_artist.is_some() && a.lead_artist == b.lead_artist {
+        if let Some(similarity) = tags::similarity(&a.tags, &b.tags) {
+            similarity
+        } else if a.lead_artist.is_some() && a.lead_artist == b.lead_artist {
             1.0
         } else if a.release_id.is_some() && a.release_id == b.release_id {
             0.5
@@ -123,62 +127,67 @@ impl Pool {
         )
     }
 
-    pub(crate) fn seed_similarity(&self, seed: Option<&str>, candidate: &Candidate) -> f64 {
-        let Some(seed) = seed else {
-            return 0.0;
-        };
-        if candidate.id == seed {
-            return 1.0;
-        }
-        let seeds: Vec<&str> = if candidate.artists.iter().any(|artist| artist == seed) {
-            self.candidates
-                .iter()
-                .filter(|other| other.artists.iter().any(|artist| artist == seed))
-                .map(|other| other.id.as_str())
-                .collect()
-        } else {
-            vec![seed]
-        };
-        seeds
-            .iter()
-            .map(|seed| {
-                self.candidates
-                    .iter()
-                    .find(|other| other.id == **seed)
-                    .map_or(0.0, |other| Self::similarity(other, candidate))
-            })
-            .fold(0.0_f64, f64::max)
+    pub(crate) fn is_seed_artist(&self, candidate: &Candidate) -> bool {
+        self.radio
+            .as_ref()
+            .is_some_and(|radio| radio.same_artist(candidate))
     }
 
-    // Усиление признаков для радио: семени исполнителя гарантирован максимальный A
-    // (кроме кандидатов с негативом семени), семени записи повышает A и свежим
-    // записям того же ведущего исполнителя.
-    pub(crate) fn seed_boost(&self, seed: Option<(&str, &str)>, now: i64) -> Boost {
-        let Some((seed_kind, seed_id)) = seed else {
-            return Boost::default();
+    fn radio_score(
+        &self,
+        candidate: &Candidate,
+        now: i64,
+        seed: &super::radio::Neighborhood,
+    ) -> f64 {
+        let tags = tags::similarity(&seed.tags, &candidate.tags);
+        let affinity = candidate
+            .artists
+            .iter()
+            .filter_map(|artist| self.release_affinity(Some(artist)))
+            .reduce(f64::max);
+        let novelty = Some(self.novelty(&candidate.id, now));
+        let source = Some(candidate.source_quality);
+        let related = seed.has_relation(candidate).then_some(0.8);
+        let embedding = candidate
+            .embedding_cosine
+            .map(|cosine| (1.0 + cosine) / 2.0);
+        let terms = match seed.kind {
+            SeedKind::Artist => {
+                let relation = if seed.same_artist(candidate) {
+                    Some(1.0)
+                } else {
+                    related.or(tags).or(embedding)
+                };
+                [
+                    (0.40, relation),
+                    (0.24, affinity),
+                    (0.16, tags),
+                    (0.12, novelty),
+                    (0.08, source),
+                ]
+            }
+            SeedKind::Recording => {
+                let similarity = embedding
+                    .or(tags)
+                    .or(related)
+                    .or_else(|| seed.same_artist(candidate).then_some(0.25));
+                [
+                    (0.42, similarity),
+                    (0.20, tags),
+                    (0.20, affinity),
+                    (0.10, novelty),
+                    (0.08, source),
+                ]
+            }
         };
-        let mut boost = Boost::default();
-        if seed_kind == "artist" && self.negative.get(seed_id).copied().unwrap_or(0.0) <= 0.0 {
-            boost.affinity_floor = 0.60;
-        }
-        if seed_kind == "recording" {
-            boost.artist = Some(0.24);
-            let lead = self
-                .candidates
-                .iter()
-                .find(|candidate| candidate.id == seed_id)
-                .and_then(|candidate| candidate.lead_artist.clone());
-            let attempts = self
-                .candidates
-                .iter()
-                .filter(|candidate| candidate.lead_artist == lead)
-                .filter_map(|candidate| self.last_attempt.get(&candidate.id))
-                .max();
-            boost.novelty = Some(match attempts {
-                Some(at) => (30 - (now - at).div_euclid(DAY_MS)).max(0) as f64 / 30.0,
-                None => 1.0,
-            });
-        }
-        boost
+        let (score, weights) =
+            terms
+                .into_iter()
+                .fold((0.0, 0.0), |(sum, weights), (weight, value)| {
+                    value.map_or((sum, weights), |value| {
+                        (sum + value * weight, weights + weight)
+                    })
+                });
+        (score / weights - 0.35 * self.penalty(candidate)).clamp(0.0, 1.0)
     }
 }

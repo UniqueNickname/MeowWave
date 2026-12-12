@@ -25,7 +25,7 @@ mod selection;
 mod slots;
 mod streams;
 
-pub(crate) use pipeline::{Boost, Candidate, CONFIG_VERSION};
+pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 
 use collections::{list_collection_items, list_collections};
 use radio::list_radios;
@@ -34,14 +34,19 @@ use streams::{next_batch, start_stream};
 pub(crate) use collections::ensure_runs;
 pub(crate) use models::CollectionKind;
 pub(crate) use radio::refresh_radio_seeds;
-pub(crate) use slots::{daily_slot, slot_hour_ms, weekly_slot};
+pub(crate) use slots::current_slots;
 
 struct Recommendations {
     database: SqlitePool,
     cursor: XChaCha20Poly1305,
+    catalog: Arc<crate::catalog::Catalog>,
 }
 
-pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router {
+pub(crate) fn router(
+    database: SqlitePool,
+    cursor: XChaCha20Poly1305,
+    catalog: Arc<crate::catalog::Catalog>,
+) -> Router {
     Router::new()
         .route("/v1/me/recommendations/collections", get(list_collections))
         .route(
@@ -55,5 +60,9 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
             post(next_batch),
         )
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .with_state(Arc::new(Recommendations { database, cursor }))
+        .with_state(Arc::new(Recommendations {
+            database,
+            cursor,
+            catalog,
+        }))
 }

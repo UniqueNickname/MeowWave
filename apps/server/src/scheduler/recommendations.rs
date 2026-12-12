@@ -6,9 +6,40 @@ use sqlx::SqlitePool;
 use uuid::Uuid;
 
 use crate::auth::ActiveAccount;
-use crate::recommendations::{daily_slot, slot_hour_ms, weekly_slot, CollectionKind};
+use crate::recommendations::{current_slots, CollectionKind};
 
 use super::{clock, queue, queue::Claimed};
+
+pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx::Error> {
+    let mut connection = database.acquire().await?;
+    let slots = current_slots(&mut connection, now).await?;
+    sqlx::query(
+        "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
+         SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
+         FROM users u CROSS JOIN (
+             SELECT 'daily_mix' AS kind, ?1 AS slot
+             UNION ALL SELECT 'weekly_releases', ?2
+             UNION ALL SELECT 'radio_seeds', ?1
+         ) r WHERE u.status = 'active' AND (
+           NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
+           OR (r.kind = 'weekly_releases' AND NOT EXISTS (
+                SELECT 1 FROM recommendation_runs w JOIN recommendation_release_revision revision
+                  ON revision.singleton = 1 AND revision.revision = w.release_catalog_revision
+                WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+           ))
+         )
+         ON CONFLICT(kind, scope, slot) DO UPDATE SET
+           status = 'queued', attempt = 0, error_code = NULL,
+           scheduled_at = excluded.scheduled_at, next_attempt_at = excluded.next_attempt_at
+         WHERE jobs.kind = 'weekly_releases' AND jobs.status = 'succeeded'",
+    )
+    .bind(&slots.daily)
+    .bind(&slots.weekly)
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
 
 pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), sqlx::Error> {
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
@@ -18,11 +49,11 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         return transaction.commit().await;
     }
 
+    let slots = current_slots(&mut transaction, now).await?;
     if job.kind == "radio_seeds" {
         // Семена радио живут дневным слотом, как daily_mix: пропущенный слот
         // не выполняется задним числом (docs/SCHEDULER.md).
-        let hour_ms = slot_hour_ms(&mut transaction).await?;
-        if daily_slot(now, hour_ms) != job.slot {
+        if slots.daily != job.slot {
             queue::supersede(&mut transaction, job).await?;
             return transaction.commit().await;
         }
@@ -37,10 +68,9 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         .kind
         .parse()
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
-    let hour_ms = slot_hour_ms(&mut transaction).await?;
     let current = match kind {
-        CollectionKind::WeeklyReleases => weekly_slot(now, hour_ms),
-        _ => daily_slot(now, hour_ms),
+        CollectionKind::WeeklyReleases => slots.weekly,
+        _ => slots.daily,
     };
     if current != job.slot {
         // Пропущенный слот не публикуется задним числом (docs/SCHEDULER.md).

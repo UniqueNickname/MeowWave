@@ -13,14 +13,8 @@ fn hhmm(value: &str) -> bool {
     hours <= 23 && minutes <= 59
 }
 
-// Храним строку IANA-имени без проверки по базе часовых поясов, но не
-// допускаем произвольный текст в конфигурации.
 fn timezone(value: &str) -> bool {
-    (1..=64).contains(&value.len())
-        && value.starts_with(|c: char| c.is_ascii_alphabetic())
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'/' | b'-' | b'+'))
+    (1..=64).contains(&value.len()) && jiff::tz::TimeZone::get(value).is_ok()
 }
 
 fn schedule_json(row: ScheduleRow) -> Value {

@@ -83,62 +83,109 @@ async fn load_block(
         .collect())
 }
 
-pub(super) async fn apply(
+pub(super) struct ModelProfile {
+    model: String,
+    version: String,
+    dim: usize,
+    centroids: Vec<Vec<f32>>,
+}
+
+pub(super) async fn profiles(
     db: &mut SqliteConnection,
-    candidates: &mut [Candidate],
-    references: &[String],
-) -> Result<(), AuthFailure> {
-    if references.is_empty() || candidates.is_empty() {
-        return Ok(());
+    references: &[(String, f64)],
+) -> Result<Vec<ModelProfile>, AuthFailure> {
+    if references.is_empty() {
+        return Ok(Vec::new());
     }
-    // The registry has no active-manifest pointer yet. Stable order is a
-    // deliberate provisional policy; never combine vector spaces.
     let models: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT id, version, dim FROM embedding_models
-         WHERE status = 'allowed' ORDER BY id, version",
+         WHERE status = 'allowed' ORDER BY updated_at DESC, id, version LIMIT 4",
     )
     .fetch_all(&mut *db)
     .await?;
+    let mut profiles = Vec::new();
     for (model, version, dim) in models {
         let dim = dim as usize;
         if !(1..=2048).contains(&dim) {
             continue;
         }
-        let mut sum = vec![0.0_f64; dim];
-        for ids in references.chunks(EMBEDDING_BLOCK) {
-            let mut vectors = load_block(db, ids, &model, &version, dim).await?;
-            // Stable summation order independent of HashMap iteration.
-            for id in ids {
+        let mut centroids = Vec::new();
+        for block in references.chunks(EMBEDDING_BLOCK) {
+            let ids = block.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            let mut vectors = load_block(db, &ids, &model, &version, dim).await?;
+            for (id, weight) in block {
                 if let Some(vector) = vectors.remove(id) {
-                    for (total, x) in sum.iter_mut().zip(vector) {
-                        *total += f64::from(x);
-                    }
+                    add_reference(&mut centroids, vector, *weight as f32);
                 }
             }
         }
-        let reference: Vec<f32> = sum.into_iter().map(|x| x as f32).collect();
-        if cosine(&reference, &reference).is_none() {
-            continue;
+        if !centroids.is_empty() {
+            profiles.push(ModelProfile {
+                model,
+                version,
+                dim,
+                centroids,
+            });
         }
+    }
+    Ok(profiles)
+}
+
+fn add_reference(centroids: &mut Vec<Vec<f32>>, vector: Vec<f32>, weight: f32) {
+    let nearest = centroids
+        .iter()
+        .enumerate()
+        .filter_map(|(index, centroid)| cosine(centroid, &vector).map(|score| (index, score)))
+        .max_by(|(_, a), (_, b)| a.total_cmp(b));
+    if let Some((index, score)) = nearest {
+        if score >= 0.65 || centroids.len() >= 5 {
+            for (total, x) in centroids[index].iter_mut().zip(vector) {
+                *total += x * weight;
+            }
+            return;
+        }
+    }
+    if centroids.len() < 5 {
+        centroids.push(vector.into_iter().map(|x| x * weight).collect());
+    }
+}
+
+impl ModelProfile {
+    fn similarity(&self, vector: &[f32]) -> Option<f64> {
+        self.centroids
+            .iter()
+            .filter_map(|centroid| cosine(centroid, vector))
+            .reduce(f64::max)
+    }
+}
+
+pub(super) async fn apply(
+    db: &mut SqliteConnection,
+    candidates: &mut [Candidate],
+    profiles: &[ModelProfile],
+) -> Result<(), AuthFailure> {
+    for profile in profiles {
         for block in candidates.chunks_mut(EMBEDDING_BLOCK) {
             let ids: Vec<String> = block
                 .iter()
                 .filter(|c| c.embedding_cosine.is_none())
                 .map(|c| c.id.clone())
                 .collect();
-            let mut vectors = load_block(db, &ids, &model, &version, dim).await?;
+            let mut vectors =
+                load_block(db, &ids, &profile.model, &profile.version, profile.dim).await?;
             for candidate in block {
                 let Some(vector) = vectors.remove(&candidate.id) else {
                     continue;
                 };
-                let Some(value) = cosine(&vector, &reference) else {
+                let Some(value) = profile.similarity(&vector) else {
                     continue;
                 };
                 candidate.embedding_cosine = Some(value);
-                candidate.embedding_version = Some((model.clone(), version.clone()));
+                candidate.embedding_version =
+                    Some((profile.model.clone(), profile.version.clone()));
                 candidate.scoring_source = ScoringSource::Embedding {
-                    model_id: model.clone(),
-                    version: version.clone(),
+                    model_id: profile.model.clone(),
+                    version: profile.version.clone(),
                 };
                 candidate.embedding_vector = Some(vector);
             }
@@ -150,9 +197,69 @@ pub(super) async fn apply(
     Ok(())
 }
 
+pub(super) async fn nearest(
+    db: &mut SqliteConnection,
+    profile: &ModelProfile,
+    excluded: &std::collections::HashSet<&str>,
+) -> Result<Vec<String>, AuthFailure> {
+    let mut neighbors = Vec::<(f64, String)>::new();
+    let mut after = String::new();
+    // Bound SQLite and cosine work on the request path even as the catalog grows.
+    for _ in 0..8 {
+        let rows: Vec<(String, Vec<u8>)> = sqlx::query_as(
+            "SELECT e.recording_id, e.vector FROM embeddings e
+             JOIN recordings r ON r.id = e.recording_id AND r.merged_to IS NULL
+             WHERE e.model_id = ? AND e.version = ? AND e.dim = ? AND e.trust = 1
+               AND e.recording_id > ?
+             ORDER BY e.recording_id LIMIT ?",
+        )
+        .bind(&profile.model)
+        .bind(&profile.version)
+        .bind(profile.dim as i64)
+        .bind(&after)
+        .bind(EMBEDDING_BLOCK as i64)
+        .fetch_all(&mut *db)
+        .await?;
+        let Some((last, _)) = rows.last() else { break };
+        after.clone_from(last);
+        for (id, blob) in rows {
+            if excluded.contains(id.as_str()) {
+                continue;
+            }
+            if let Some(value) =
+                decode(&blob, profile.dim).and_then(|vector| profile.similarity(&vector))
+            {
+                if value > 0.0 {
+                    neighbors.push((value, id));
+                }
+            }
+        }
+        neighbors.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(x.cmp(y)));
+        neighbors.truncate(200);
+    }
+    Ok(neighbors.into_iter().map(|(_, id)| id).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_separate_centroids_for_distinct_tastes() {
+        let mut centroids = Vec::new();
+        add_reference(&mut centroids, vec![1.0, 0.0], 1.0);
+        add_reference(&mut centroids, vec![0.0, 1.0], 0.5);
+        add_reference(&mut centroids, vec![0.98, 0.02], 0.25);
+        assert_eq!(centroids.len(), 2);
+        let profile = ModelProfile {
+            model: "fixture".into(),
+            version: "1".into(),
+            dim: 2,
+            centroids,
+        };
+        assert!(profile.similarity(&[1.0, 0.0]).unwrap() > 0.99);
+        assert_eq!(profile.similarity(&[0.0, 1.0]), Some(1.0));
+    }
 
     #[test]
     fn cosine_has_correct_geometry() {

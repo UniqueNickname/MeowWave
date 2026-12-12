@@ -16,8 +16,10 @@ use super::{aliases::SearchAlias, read_json, MetadataError};
 
 mod alias_evidence;
 mod mapping;
+mod radio;
 pub(crate) use alias_evidence::AliasEvidence;
 use mapping::{album, artist, track};
+pub(crate) use radio::ArtistRadioMetadata;
 
 const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;

@@ -10,7 +10,8 @@ import { useI18n } from 'vue-i18n'
 import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
-import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, removeDownload, startDownload } from '../../../shared/platform'
+import { useRadioPlayback } from '../../../features/recommendations'
+import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, startDownload } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
@@ -18,6 +19,7 @@ import { pendingTrack } from '../model/pendingTrack'
 import { exhaustedSources, message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
+import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
@@ -84,8 +86,11 @@ const currentLike = computed(() => currentRecording.value ? props.likeState(curr
 const canLike = computed(() => Boolean(currentLike.value || actions.source.value))
 const canDownload = computed(() => Boolean(actions.id.value || actions.source.value))
 const liked = computed(() => Boolean(currentLike.value?.active || actions.likedPending.value))
-const removing = ref(false)
-const removalTarget = ref<{ id: string; title: string }>()
+let disposed = false
+const { removing, removalTarget, requestRemove, confirmRemove } = usePlayerDownloadRemoval(
+  inventory, busy, () => !disposed, title => notify.success(t('downloadRemoved', { title })), key => notify.error(t(key)),
+)
+const radio = useRadioPlayback(playback, playContextItem, () => notify.error(t('recommendationRadioError')))
 const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
 const lyricsQuery = computed<LyricsQuery | undefined>(() => {
@@ -107,7 +112,6 @@ const lyricsPosition = computed(() => ({
 }))
 let generation = 0
 let polling = false
-let disposed = false
 let timer: ReturnType<typeof setInterval> | undefined
 const stopPlayback = createPlaybackStop()
 
@@ -232,11 +236,12 @@ function toggleCurrent() {
 function toggleContextItem(item: ContextItem) {
   if (busy.value) return
   if (activeQueueId.value === item.id && toggleCurrent()) return
-  return playContextItem(item)
+  return radio.play(item)
 }
 
 function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean) {
   if (busy.value) return
+  radio.stop()
   if (shuffled !== undefined) {
     if (shuffle.value !== shuffled) sequence.toggleShuffle()
     index = shuffled ? Math.floor(Math.random() * tracks.length) : 0
@@ -256,18 +261,18 @@ function playQueueItem(id: string) {
 }
 
 function nextTrack() {
-  if (nextItem.value) void playContextItem(nextItem.value)
+  void radio.next()
 }
 
 function previousTrack() {
   if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) void apply({ kind: 'seek', position_ms: 0 })
-  else if (previousItem.value) void playContextItem(previousItem.value)
+  else if (previousItem.value) void radio.play(previousItem.value)
 }
 
 watch(() => snapshot.value?.state, (state, previous) => {
   if (state !== 'ended' || previous === 'ended' || busy.value) return
   if (repeat.value === 'one') void apply({ kind: 'play' })
-  else nextTrack()
+  else void radio.next(true)
 })
 
 async function playerLike() {
@@ -328,35 +333,6 @@ async function downloadRecording(recording: CatalogTrack) {
   }
 }
 
-function requestRemove(recording: { id: string; title: string }) {
-  if (busy.value || downloading.value || removing.value) return
-  removalTarget.value = recording
-}
-
-async function confirmRemove() {
-  const target = removalTarget.value
-  if (!target || removing.value) return
-  removing.value = true
-  try {
-    await removeDownload(target.id)
-    if (!disposed) {
-      inventory.removed(target.id)
-      removalTarget.value = undefined
-      notify.success(t('downloadRemoved', { title: target.title }))
-    }
-  } catch (reason) {
-    if (!disposed) {
-      const key = reason === 'DOWNLOAD_IN_USE' ? 'downloadInUse'
-        : reason === 'DOWNLOAD_DELETE_PROTECTED' ? 'downloadDeleteProtected'
-          : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy' : 'downloadRemoveFailed'
-      notify.error(t(key))
-      void inventory.refresh()
-    }
-  } finally {
-    if (!disposed) removing.value = false
-  }
-}
-
 function openManagedTrack(item: DownloadItem) {
   if (busy.value) return
   if (activeRecordingId.value === item.recording_id && toggleCurrent()) return
@@ -377,7 +353,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -446,7 +422,8 @@ onUnmounted(() => {
       <template #transport>
         <PlayerTransport
           :playing="snapshot?.state === 'playing'" :busy="busy" :can-play="Boolean(!phase && snapshot?.title && snapshot.state !== 'error' && snapshot.state !== 'loading')"
-          :can-next="Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
+          :can-next="radio.active.value ? radio.canNext.value : Boolean(nextItem)" :can-previous="Boolean(previousItem || (snapshot?.can_seek && snapshot.position_ms > 3000))"
+          :radio="radio.active.value"
           :shuffle="shuffle" :repeat="repeat" @toggle-play="apply({ kind: snapshot?.state === 'playing' ? 'pause' : 'play' })"
           @previous="previousTrack" @next="nextTrack" @toggle-shuffle="sequence.toggleShuffle" @cycle-repeat="sequence.cycleRepeat"
         />

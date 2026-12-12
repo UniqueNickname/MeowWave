@@ -1,0 +1,131 @@
+use std::collections::{HashMap, HashSet};
+
+use sqlx::SqliteConnection;
+
+use crate::auth::AuthFailure;
+use crate::recommendations::models::SeedKind;
+
+use super::{tags, Candidate};
+
+pub(super) struct Neighborhood {
+    pub(super) kind: SeedKind,
+    pub(super) seed_id: String,
+    pub(super) artists: Vec<String>,
+    pub(super) neighbors: HashSet<String>,
+    pub(super) tags: tags::Tags,
+}
+
+impl Neighborhood {
+    pub(super) async fn load(
+        db: &mut SqliteConnection,
+        kind: SeedKind,
+        seed_id: &str,
+    ) -> Result<Self, AuthFailure> {
+        let artists: Vec<String> = match kind {
+            SeedKind::Artist => vec![seed_id.to_owned()],
+            SeedKind::Recording => {
+                sqlx::query_scalar(
+                    "SELECT artist_id FROM recommendation_credits
+                 WHERE recording_id = ? AND role = 'credited' ORDER BY position",
+                )
+                .bind(seed_id)
+                .fetch_all(&mut *db)
+                .await?
+            }
+        };
+        let ids = serde_json::to_string(&artists).map_err(|_| AuthFailure::Unavailable)?;
+        let neighbors: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT r.related_artist_id FROM json_each(?) j
+             JOIN recommendation_artist_relations r ON r.artist_id = j.value
+             ORDER BY r.related_artist_id LIMIT 40",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *db)
+        .await?;
+        let tags = sqlx::query_as(
+            "SELECT tag, max(weight) FROM (
+                SELECT t.tag, t.weight FROM json_each(?) j JOIN artist_tags t ON t.artist_id = j.value
+                UNION ALL SELECT tag, weight FROM recording_tags WHERE recording_id = ?
+             ) GROUP BY tag ORDER BY max(weight) DESC, tag LIMIT 40",
+        )
+        .bind(&ids)
+        .bind(matches!(kind, SeedKind::Recording).then_some(seed_id))
+        .fetch_all(db).await?.into_iter().collect::<HashMap<String, f64>>();
+        Ok(Self {
+            kind,
+            seed_id: seed_id.to_owned(),
+            artists,
+            neighbors: neighbors.into_iter().collect(),
+            tags,
+        })
+    }
+
+    pub(super) async fn recordings(
+        &self,
+        db: &mut SqliteConnection,
+    ) -> Result<Vec<String>, AuthFailure> {
+        let mut ids = Vec::new();
+        if matches!(self.kind, SeedKind::Recording) {
+            ids.push(self.seed_id.clone());
+        }
+        ids.extend(artist_tracks(db, &self.artists, 100).await?);
+        let mut related: Vec<_> = self.neighbors.iter().cloned().collect();
+        related.sort();
+        ids.extend(artist_tracks(db, &related, 200).await?);
+        ids.extend(tags::neighbors(db, &self.artists, 200).await?);
+        if matches!(self.kind, SeedKind::Recording) && !self.tags.is_empty() {
+            let keys = self.tags.keys().collect::<Vec<_>>();
+            let same_tags: Vec<String> = sqlx::query_scalar(
+                "SELECT t.recording_id FROM json_each(?) j
+                 JOIN recording_tags t ON t.tag = j.value
+                 JOIN recordings r ON r.id = t.recording_id AND r.merged_to IS NULL
+                 GROUP BY t.recording_id ORDER BY sum(t.weight) DESC, t.recording_id LIMIT 200",
+            )
+            .bind(serde_json::to_string(&keys).map_err(|_| AuthFailure::Unavailable)?)
+            .fetch_all(&mut *db)
+            .await?;
+            ids.extend(same_tags);
+        }
+        Ok(ids)
+    }
+
+    pub(super) fn same_artist(&self, candidate: &Candidate) -> bool {
+        candidate
+            .artists
+            .iter()
+            .any(|artist| self.artists.contains(artist))
+    }
+
+    pub(super) fn has_relation(&self, candidate: &Candidate) -> bool {
+        candidate
+            .artists
+            .iter()
+            .any(|artist| self.neighbors.contains(artist))
+    }
+}
+
+pub(super) async fn artist_tracks(
+    db: &mut SqliteConnection,
+    artists: &[String],
+    limit: i64,
+) -> Result<Vec<String>, AuthFailure> {
+    if artists.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar(
+        "WITH tracks AS (
+            SELECT c.recording_id, row_number() OVER (
+                PARTITION BY c.artist_id ORDER BY r.added_at DESC, r.id
+            ) AS position
+            FROM json_each(?) j JOIN recommendation_credits c ON c.artist_id = j.value
+            JOIN recordings r ON r.id = c.recording_id AND r.merged_to IS NULL
+            WHERE c.role = 'credited'
+         )
+         SELECT recording_id FROM tracks GROUP BY recording_id
+         ORDER BY min(position), recording_id LIMIT ?",
+    )
+    .bind(serde_json::to_string(artists).map_err(|_| AuthFailure::Unavailable)?)
+    .bind(limit)
+    .fetch_all(db)
+    .await?)
+}

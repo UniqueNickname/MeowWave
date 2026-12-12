@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { CatalogDestination, CatalogTrack } from '../../../shared/platform'
+import { Heart } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
+import { CatalogRow } from '../../../entities/catalog-entry'
+import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { UiIconButton, UiTrackList } from '../../../shared/ui'
+import { TrackDownloadButton } from '../../manage-downloads'
+
+const props = defineProps<{
+  tracks: CatalogTrack[]
+  offline: boolean
+  downloaded: ReadonlySet<string>
+  enabled: boolean
+  busy: boolean
+  activeRecording?: string
+  playing?: boolean
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
+}>()
+const emit = defineEmits<{
+  play: [tracks: PlaybackTrack[], index: number]
+  like: [track: CatalogTrack]
+  download: [track: CatalogTrack]
+  open: [destination: CatalogDestination]
+}>()
+const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+
+function play(id: string) {
+  const tracks: PlaybackTrack[] = props.tracks.filter(track => !props.offline || props.downloaded.has(track.id))
+    .map(recording => ({ kind: 'catalog', recording, searchUnregistered: true }))
+  const index = tracks.findIndex(track => track.kind === 'catalog' && track.recording.id === id)
+  if (index >= 0) emit('play', tracks, index)
+}
+</script>
+
+<template>
+  <UiTrackList ordered>
+    <li v-for="(track, index) in tracks" :key="track.id">
+      <CatalogRow
+        :entry="{ kind: 'recording', recording: track }" :position="index + 1" navigable
+        :play-label="enabled ? t('trackPlay', { title: track.title }) : undefined"
+        :active="track.id === activeRecording" :playing="playing"
+        :disabled="busy || (offline && !downloaded.has(track.id))" @play="play(track.id)"
+        @open-artist="$emit('open', { kind: 'artist', id: $event.id, title: $event.name })"
+      >
+        <template #actions>
+          <UiIconButton
+            :label="t('recommendationTrackLike', { title: track.title })"
+            :pressed="Boolean(likeState(track)?.active)" @click="$emit('like', track)"
+          >
+            <Heart :size="18" aria-hidden="true" />
+          </UiIconButton>
+          <TrackDownloadButton
+            v-if="enabled" :title="track.title" :downloaded="downloaded.has(track.id)" compact
+            :disabled="offline && !downloaded.has(track.id)" @download="$emit('download', track)"
+          />
+          <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />
+        </template>
+      </CatalogRow>
+    </li>
+  </UiTrackList>
+</template>

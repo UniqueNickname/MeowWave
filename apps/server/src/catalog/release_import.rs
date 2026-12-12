@@ -172,7 +172,7 @@ async fn artist(
     Ok(id)
 }
 
-async fn recording(
+pub(super) async fn recording(
     db: &mut SqliteConnection,
     value: &Recording,
     fallback: &[ArtistCredit],
@@ -219,19 +219,28 @@ async fn recording(
             .await?;
     }
     evidence(db, Kind::Recording, &id, "metadata", json!({"title":value.title,"duration_ms":duration,"mbid":value.id,"isrcs":value.isrcs,"disambiguation":value.disambiguation,"credits":credits}), now).await?;
-    let track = resolve_track(db, &id)
+    publish_new_recording(db, &id, now).await?;
+    Ok(id)
+}
+
+pub(super) async fn publish_new_recording(
+    db: &mut SqliteConnection,
+    id: &str,
+    now: i64,
+) -> Result<(), AuthFailure> {
+    let track = resolve_track(db, id)
         .await?
         .ok_or(AuthFailure::TrackNotFound)?;
     sqlx::query(
         "INSERT INTO change_log (scope,kind,entity_key,version,payload,operation,created_at)
         VALUES ('catalog','recording',?,1,?,'upsert',?)",
     )
-    .bind(&id)
+    .bind(id)
     .bind(serde_json::to_string(&track).map_err(|_| AuthFailure::Unavailable)?)
     .bind(now)
     .execute(db)
     .await?;
-    Ok(id)
+    Ok(())
 }
 
 pub(super) async fn import(

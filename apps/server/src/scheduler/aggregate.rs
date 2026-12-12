@@ -5,7 +5,7 @@
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
-use crate::recommendations::{daily_slot, slot_hour_ms};
+use crate::recommendations::current_slots;
 
 use super::{clock, queue, queue::Claimed};
 
@@ -29,7 +29,7 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
     }
     let slot = {
         let mut connection = database.acquire().await?;
-        daily_slot(now, slot_hour_ms(&mut connection).await?)
+        current_slots(&mut connection, now).await?.daily
     };
     queue::enqueue(
         database,

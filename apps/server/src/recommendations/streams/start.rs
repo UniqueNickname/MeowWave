@@ -1,18 +1,13 @@
+use super::wave::wave_batch;
 use crate::auth::{idempotency_key, local_peer, now_ms, require_active, AuthFailure};
-use crate::recommendations::config::{
-    PER_ARTIST, PER_RELEASE, PER_WORK, RADIO_FAMILIAR_PCT, RADIO_HEARD_MS, RADIO_HEARD_RELAX_MS,
-    RADIO_START, SESSION_TTL_MS, WAVE_COOLDOWN_DAYS, WAVE_COOLDOWN_RELAX_DAYS, WAVE_FAMILIAR_PCT,
-    WAVE_INITIAL,
-};
+use crate::recommendations::config::{RADIO_START, SESSION_TTL_MS, WAVE_INITIAL};
 use crate::recommendations::issuances::record_issuances;
 use crate::recommendations::models::{SeedKind, StreamCreate, StreamKind};
-use crate::recommendations::pipeline;
-use crate::recommendations::radio::open_station;
+use crate::recommendations::radio::{open_station, radio_batch, RadioBatch};
 use crate::recommendations::responses::{batch_json, batch_state, response};
-use crate::recommendations::selection::{familiar_quota, interleave, score_map};
 use crate::recommendations::streams::receipts::{find_stream_receipt, persist_batch};
 use crate::recommendations::Recommendations;
-use crate::recommendations::{Boost, Candidate, CONFIG_VERSION};
+use crate::recommendations::CONFIG_VERSION;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::ConnectInfo;
 use axum::extract::Json;
@@ -44,7 +39,7 @@ pub(crate) async fn start_stream(
         .to_string();
     let digest = Sha256::digest(serde_json::to_vec(&input).map_err(|_| AuthFailure::Unavailable)?);
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
-    let account = require_active(&mut *transaction, &headers).await?;
+    let mut account = require_active(&mut *transaction, &headers).await?;
     if let Some(body) = find_stream_receipt(
         &mut transaction,
         &account,
@@ -57,126 +52,91 @@ pub(crate) async fn start_stream(
         transaction.commit().await?;
         return Ok(response(StatusCode::CREATED, body));
     }
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let station_id = match &seed {
-        Some((seed_kind, seed_id)) => {
-            Some(open_station(&mut transaction, &account, *seed_kind, seed_id, now).await?)
+    if let Some((seed_kind, seed_id)) = &seed {
+        let recording = matches!(seed_kind, SeedKind::Recording);
+        let canonical = if recording {
+            crate::catalog::resolve_track(&mut transaction, seed_id)
+                .await?
+                .ok_or(AuthFailure::TrackNotFound)?
+                .id
+                .to_string()
+        } else {
+            seed_id.clone()
+        };
+        // Do not hold SQLite's writer lock during external discovery. A provider
+        // outage must not prevent playback from the existing catalog.
+        transaction.commit().await?;
+        if !matches!(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                state.catalog.refresh_radio_discovery(&canonical, recording),
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
+            eprintln!("Radio discovery unavailable; using cached candidates");
         }
-        None => None,
+        transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
+        account = require_active(&mut *transaction, &headers).await?;
+        if let Some(body) = find_stream_receipt(
+            &mut transaction,
+            &account,
+            &request_id,
+            digest.as_slice(),
+            None,
+        )
+        .await?
+        {
+            transaction.commit().await?;
+            return Ok(response(StatusCode::CREATED, body));
+        }
+    }
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let seen = HashSet::new();
+    let (station_id, items, wanted, kind) = match seed {
+        Some((seed_kind, seed_id)) => {
+            let seed_id = match seed_kind {
+                SeedKind::Artist => seed_id,
+                SeedKind::Recording => crate::catalog::resolve_track(&mut transaction, &seed_id)
+                    .await?
+                    .ok_or(AuthFailure::TrackNotFound)?
+                    .id
+                    .to_string(),
+            };
+            let station_id =
+                open_station(&mut transaction, &account, seed_kind, &seed_id, now).await?;
+            let items = radio_batch(
+                &mut transaction,
+                RadioBatch {
+                    user: &account.user_id,
+                    device: Some(&account.device_id),
+                    kind: seed_kind,
+                    seed: &seed_id,
+                    seen: &seen,
+                    opening: true,
+                    limit: RADIO_START,
+                    now,
+                },
+            )
+            .await?;
+            (Some(station_id), items, RADIO_START, "radio")
+        }
+        None => {
+            let items = wave_batch(&mut transaction, &account, WAVE_INITIAL, &seen, now).await?;
+            (None, items, WAVE_INITIAL, "wave")
+        }
     };
-    let kind = if station_id.is_some() {
-        "radio"
-    } else {
-        "wave"
-    };
-    let pool = pipeline::build_pool(
+    record_issuances(
         &mut transaction,
         &account.user_id,
-        Some(&account.device_id),
+        kind,
+        &items
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
         now,
     )
     .await?;
-    let boost = match &seed {
-        Some((seed_kind, seed_id)) => {
-            pool.seed_boost(Some((seed_kind.as_str(), seed_id.as_str())), now)
-        }
-        None => Boost::default(),
-    };
-    let slot = station_id.as_deref().unwrap_or("wave");
-    let wanted = if station_id.is_some() {
-        RADIO_START
-    } else {
-        WAVE_INITIAL
-    };
-    let scores = score_map(&pool, &pool.candidates, &account.user_id, slot, now, boost);
-    // Мягкое окно прошлых выдач: волна исключает выдачи за 7 суток, радио —
-    // квалифицированно слушавшиеся за 72 часа; при нехватке окно сужается.
-    let eligible = if station_id.is_some() {
-        // Явно выбранное семя-запись не подпадает под окно прослушивания (RADIO.md).
-        let mut heard =
-            pipeline::recently_heard(&mut transaction, &account.user_id, RADIO_HEARD_MS, now)
-                .await?;
-        let mut relaxed = pipeline::recently_heard(
-            &mut transaction,
-            &account.user_id,
-            RADIO_HEARD_RELAX_MS,
-            now,
-        )
-        .await?;
-        if let Some((SeedKind::Recording, seed_id)) = seed.as_ref() {
-            heard.remove(seed_id.as_str());
-            relaxed.remove(seed_id.as_str());
-        }
-        pipeline::soft_candidates(&pool.candidates, &heard, &relaxed, wanted)
-    } else {
-        let cooldown = pipeline::recent_issuances(
-            &mut transaction,
-            &account.user_id,
-            "wave",
-            WAVE_COOLDOWN_DAYS,
-            now,
-        )
-        .await?;
-        let relaxed = pipeline::recent_issuances(
-            &mut transaction,
-            &account.user_id,
-            "wave",
-            WAVE_COOLDOWN_RELAX_DAYS,
-            now,
-        )
-        .await?;
-        pipeline::soft_candidates(&pool.candidates, &cooldown, &relaxed, wanted)
-    };
-    let mut items: Vec<Candidate> = Vec::new();
-    if let Some((SeedKind::Recording, seed_id)) = seed.as_ref() {
-        // Семенная запись открывает карусель, если доступна на устройстве.
-        if let Some(candidate) = eligible.iter().find(|c| c.id == *seed_id) {
-            items.push(candidate.clone());
-        }
-    }
-    let used: HashSet<String> = items.iter().map(|c| c.id.clone()).collect();
-    let rest: Vec<Candidate> = eligible
-        .iter()
-        .filter(|c| !used.contains(&c.id))
-        .cloned()
-        .collect();
-    let seed_ref = seed.as_ref().map(|(_, id)| id.as_str());
-    // Стартовая доля знакомых по ADR-15: радио 30/70, волна 50/50. Семенная запись
-    // открывает карусель и учитывается как знакомая; квота распределяется на остаток.
-    let familiar_pct = if station_id.is_some() {
-        RADIO_FAMILIAR_PCT
-    } else {
-        WAVE_FAMILIAR_PCT
-    };
-    let wanted_rest = wanted - items.len();
-    let (known, fresh): (Vec<Candidate>, Vec<Candidate>) =
-        rest.into_iter().partition(|candidate| candidate.familiar);
-    let known_picked = pipeline::diversify(
-        known,
-        &scores,
-        familiar_quota(wanted_rest, familiar_pct),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        seed_ref,
-        &pool,
-    );
-    let picked: HashSet<&str> = known_picked.iter().map(|c| c.id.as_str()).collect();
-    let fresh_picked = pipeline::diversify(
-        fresh
-            .into_iter()
-            .filter(|c| !picked.contains(c.id.as_str()))
-            .collect(),
-        &scores,
-        wanted_rest - known_picked.len(),
-        PER_ARTIST,
-        PER_RELEASE,
-        PER_WORK,
-        seed_ref,
-        &pool,
-    );
-    items.extend(interleave(known_picked, fresh_picked, 100 - familiar_pct));
-    record_issuances(&mut transaction, &account.user_id, kind, &items, now).await?;
     let stream_id = Uuid::new_v4().to_string();
     let expires_at = now
         .checked_add(SESSION_TTL_MS)
@@ -221,12 +181,14 @@ pub(crate) async fn start_stream(
             .await?;
     }
     let body = batch_json(
+        &mut transaction,
         &stream_id,
         1,
         batch_state(items.len(), wanted),
         expires_at,
         &items,
-    )?;
+    )
+    .await?;
     persist_batch(
         &mut transaction,
         &account,
