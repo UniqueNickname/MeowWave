@@ -81,6 +81,7 @@ const PURGE_STATEMENTS: &[&str] = &[
     "DELETE FROM listening_history_revisions WHERE user_id = ?1",
     "DELETE FROM listening_stats_revisions WHERE user_id = ?1",
     "DELETE FROM taste_profiles WHERE user_id = ?1",
+    "DELETE FROM taste_recording_feedback WHERE user_id = ?1",
     "DELETE FROM taste_like_revisions WHERE user_id = ?1",
     "DELETE FROM recommendation_streams WHERE user_id = ?1",
     "DELETE FROM radio_stations WHERE user_id = ?1",

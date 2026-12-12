@@ -11,8 +11,7 @@ pub(super) type Tags = HashMap<String, f64>;
 pub(super) async fn apply(
     db: &mut SqliteConnection,
     candidates: &mut [Candidate],
-) -> Result<Tags, AuthFailure> {
-    let mut profile = Tags::new();
+) -> Result<(), AuthFailure> {
     for chunk in candidates.chunks_mut(400) {
         let mut query =
             QueryBuilder::<Sqlite>::new("WITH selected(id) AS (SELECT value FROM json_each(");
@@ -45,15 +44,40 @@ pub(super) async fn apply(
         }
         for candidate in chunk {
             candidate.tags = rows.remove(&candidate.id).unwrap_or_default();
-            if candidate.familiar {
-                for (tag, weight) in &candidate.tags {
-                    let entry = profile.entry(tag.clone()).or_default();
-                    *entry = entry.max(*weight);
-                }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn profile(
+    candidates: &[Candidate],
+    positive: &HashMap<String, f64>,
+    negative: &HashMap<String, f64>,
+) -> (Tags, Tags) {
+    let max = positive.values().copied().fold(0.0, f64::max);
+    let mut preferred = Tags::new();
+    let mut disliked = Tags::new();
+    for candidate in candidates {
+        let affinity = positive
+            .get(&candidate.id)
+            .filter(|_| max > 0.0)
+            .map_or(if candidate.familiar { 0.25 } else { 0.0 }, |weight| {
+                weight / max
+            });
+        let penalty = negative.get(&candidate.id).copied().unwrap_or_default();
+        for (tag, weight) in &candidate.tags {
+            let like = weight * affinity * (1.0 - penalty);
+            if like > 0.0 {
+                let entry = preferred.entry(tag.clone()).or_default();
+                *entry = entry.max(like);
+            }
+            if penalty > 0.0 {
+                let entry = disliked.entry(tag.clone()).or_default();
+                *entry = entry.max(weight * penalty);
             }
         }
     }
-    Ok(profile)
+    (preferred, disliked)
 }
 
 pub(super) async fn neighbors(

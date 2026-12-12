@@ -16,6 +16,7 @@ fn empty_pool() -> Pool {
         negative: HashMap::new(),
         last_attempt: HashMap::new(),
         tags: HashMap::new(),
+        negative_tags: HashMap::new(),
     }
 }
 

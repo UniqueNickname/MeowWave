@@ -98,7 +98,7 @@ pub(super) async fn seed_catalog(database: &SqlitePool, user_id: &str, device_id
          INSERT INTO taste_profiles
             (user_id, version, source_watermark, credit_revision, config_version, profile, updated_at, valid_until)
          VALUES
-            ('{user_id}', 1, 1, 1, 'listening-v1',
+            ('{user_id}', 1, 1, 1, 'listening-v2',
              json_object('long', json_object('artists', json_array(
                json_object('id', '{ARTIST_A}', 'weight', 0.8, 'negative', 0.0),
                json_object('id', '{ARTIST_B}', 'weight', 0.7, 'negative', 0.0),

@@ -33,7 +33,7 @@ pub(crate) use ranking::{diversify, diversify_after, seed_hash, soft_candidates,
 pub(crate) use templates::{matches, templates};
 
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v3";
-pub(crate) const TASTE_CONFIG_VERSION: &str = "listening-v1";
+use crate::sync::TASTE_CONFIG_VERSION;
 pub(crate) const DAY_MS: i64 = 86_400_000;
 pub(crate) const DAILY_TARGET: usize = 50;
 pub(crate) const DAILY_MINIMUM: usize = 12;
@@ -86,6 +86,7 @@ pub(crate) struct Pool {
     negative: HashMap<String, f64>,
     last_attempt: HashMap<String, i64>,
     tags: HashMap<String, f64>,
+    negative_tags: HashMap<String, f64>,
 }
 
 pub(crate) struct Template {

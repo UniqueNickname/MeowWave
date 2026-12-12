@@ -143,16 +143,24 @@ pub(crate) async fn build_pool(
     // Профиль вкуса задаёт интерес A и негативы D по исполнителям и записям.
     let mut affinity: HashMap<String, f64> = HashMap::new();
     let mut negative: HashMap<String, f64> = HashMap::new();
-    for entry in &profile.long.artists {
-        affinity.insert(entry.id.clone(), entry.weight);
-        negative.insert(entry.id.clone(), entry.negative);
+    let mut recording_affinity = HashMap::new();
+    for (horizon, factor) in [(&profile.short, 0.65), (&profile.long, 0.35)] {
+        for entry in &horizon.artists {
+            *affinity.entry(entry.id.clone()).or_default() += factor * entry.weight;
+            *negative.entry(entry.id.clone()).or_default() += factor * entry.negative;
+        }
+        for entry in &horizon.recordings {
+            *recording_affinity.entry(entry.id.clone()).or_default() += factor * entry.weight;
+            *negative.entry(entry.id.clone()).or_default() += factor * entry.negative;
+        }
     }
-    for entry in &profile.short.artists {
-        let slot = affinity.entry(entry.id.clone()).or_insert(0.0);
-        *slot = slot.max(entry.weight);
-    }
-    for entry in &profile.long.recordings {
-        negative.insert(entry.id.clone(), entry.negative);
+    let less_like_this: Vec<String> =
+        sqlx::query_scalar("SELECT recording_id FROM taste_recording_feedback WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&mut *database)
+            .await?;
+    for recording in less_like_this {
+        negative.insert(recording, 1.0);
     }
     let max_affinity = affinity.values().copied().fold(0.0, f64::max);
     if max_affinity > 0.0 {
@@ -336,7 +344,8 @@ pub(crate) async fn build_pool(
         .collect();
     references.sort();
     embedding_scoring::apply(database, &mut candidates, &references).await?;
-    let tags = tags::apply(database, &mut candidates).await?;
+    tags::apply(database, &mut candidates).await?;
+    let (tags, negative_tags) = tags::profile(&candidates, &recording_affinity, &negative);
 
     Ok(Pool {
         candidates,
@@ -346,6 +355,7 @@ pub(crate) async fn build_pool(
         negative,
         last_attempt,
         tags,
+        negative_tags,
     })
 }
 

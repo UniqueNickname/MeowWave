@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline.rs": {
-    "mtime": 1797080531.7514815,
-    "seen": 1797080598.1084008,
-    "ast_hash": "d1f5fdafd333da085d2b5707e411a7bb",
+    "mtime": 1797080810.9308646,
+    "seen": 1797080924.4311073,
+    "ast_hash": "a82f01294100f80a4252a8a178a96f61",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/radio/carousel.rs": {
@@ -1440,9 +1440,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/sync.rs": {
-    "mtime": 1797079980.8336494,
-    "seen": 1797080469.6703231,
-    "ast_hash": "aa8e3ac0407d9e7aa0e979afc91fc680",
+    "mtime": 1797080725.8105836,
+    "seen": 1797080924.4463594,
+    "ast_hash": "4d96af670765033e20dd6f4c150f0e99",
     "semantic_hash": ""
   },
   "apps/server/src/sync/availability.rs": {
@@ -1500,9 +1500,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/sync/taste.rs": {
-    "mtime": 1797079980.8380337,
-    "seen": 1797080469.6703405,
-    "ast_hash": "942fd67049cfacb5f57ac77e7fb3dada",
+    "mtime": 1797080791.5640318,
+    "seen": 1797080924.4508266,
+    "ast_hash": "192ba2b3f93f28d204274e62210af148",
     "semantic_hash": ""
   },
   "apps/server/src/sync/taste/jobs.rs": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations.rs": {
-    "mtime": 1797079980.8616352,
-    "seen": 1797080469.6704352,
-    "ast_hash": "991f8b5e97b26897f8a8440087e30258",
+    "mtime": 1797080875.0712621,
+    "seen": 1797080924.4788017,
+    "ast_hash": "5de58d117eb670c0e1731d64ff314737",
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/availability.rs": {
@@ -1734,9 +1734,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/fixtures.rs": {
-    "mtime": 1797079980.8631487,
-    "seen": 1797080469.6704414,
-    "ast_hash": "aec3538c71a50c71ce4670efcd4ebf93",
+    "mtime": 1797080790.5882542,
+    "seen": 1797080924.4800365,
+    "ast_hash": "b7bd18aff365a5b3cc8c65d0e55d58a1",
     "semantic_hash": ""
   },
   "apps/server/tests/recommendations/helpers.rs": {
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "docs/openapi.yaml": {
-    "mtime": 1797079980.89323,
-    "seen": 1797080469.6704805,
-    "ast_hash": "e1605d7105321208d0bd75bbdce25f84",
+    "mtime": 1797080790.780208,
+    "seen": 1797080924.4900925,
+    "ast_hash": "678f3969a414828e42f16528ec653b33",
     "semantic_hash": ""
   },
   "packages/api-client/package.json": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "packages/api-client/schema.d.ts": {
-    "mtime": 1797079980.9191947,
-    "seen": 1797080469.6704857,
-    "ast_hash": "28a61fd9f572e9e82a49b9a048c9b5d7",
+    "mtime": 1797080792.8541672,
+    "seen": 1797080924.491104,
+    "ast_hash": "0631ca798d9fbe9874164b4d546ac2ef",
     "semantic_hash": ""
   },
   ".agents/skills/api-design/SKILL.md": {
@@ -2376,9 +2376,9 @@
     "semantic_hash": ""
   },
   "docs/TASTE_PROFILE.md": {
-    "mtime": 1797079980.888415,
-    "seen": 1797080469.670645,
-    "ast_hash": "363b5209b906c84045dc19d56461774a",
+    "mtime": 1797080875.8990026,
+    "seen": 1797080924.5406258,
+    "ast_hash": "889f08cac6a509b4da88c255b7b1f2da",
     "semantic_hash": ""
   },
   "docs/TECH_STACK.md": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "docs/TRACEABILITY.md": {
-    "mtime": 1797079980.8899183,
-    "seen": 1797080469.670651,
-    "ast_hash": "e9baa7f7febf17f22a0647eb76bf77ea",
+    "mtime": 1797080875.4099066,
+    "seen": 1797080924.5418193,
+    "ast_hash": "0bddd9e1edf7d86316597c2d67ef59e0",
     "semantic_hash": ""
   },
   "docs/TRACK_IDENTIFICATION.md": {
@@ -2820,9 +2820,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/admin_delete_data.rs": {
-    "mtime": 1797079980.7898934,
-    "seen": 1797080469.6701322,
-    "ast_hash": "0106d8dba9f607052a371c5c0f4d961c",
+    "mtime": 1797080762.9251125,
+    "seen": 1797080924.3960614,
+    "ast_hash": "bd947f53ce0971736cb5019b39558ff7",
     "semantic_hash": ""
   },
   "apps/server/src/auth/admin_jobs/schedule.rs": {
@@ -2862,9 +2862,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/candidates.rs": {
-    "mtime": 1797080579.282798,
-    "seen": 1797080598.108416,
-    "ast_hash": "29edfbb6f053599fda283df57e3e35e4",
+    "mtime": 1797080833.6301558,
+    "seen": 1797080924.431112,
+    "ast_hash": "f9d1b85bb464b52cf5550eac408b4917",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/dates.rs": {
@@ -2892,9 +2892,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/scoring.rs": {
-    "mtime": 1797080203.179735,
-    "seen": 1797080469.6702726,
-    "ast_hash": "117ea07a2ea4f8bc457d6070e7eb9357",
+    "mtime": 1797080833.8005984,
+    "seen": 1797080924.4329004,
+    "ast_hash": "52cbf69afc2a03aa87571c2227d4efbc",
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/templates.rs": {
@@ -2904,9 +2904,9 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/tests.rs": {
-    "mtime": 1797080202.7898564,
-    "seen": 1797080469.6702774,
-    "ast_hash": "a7d1531fb8817ab6521fd2491aef921b",
+    "mtime": 1797080833.9659355,
+    "seen": 1797080924.4333265,
+    "ast_hash": "5fe8556e7a27ed52a1b12154472367bd",
     "semantic_hash": ""
   },
   "apps/server/src/restore/journal.rs": {
@@ -4170,9 +4170,27 @@
     "semantic_hash": ""
   },
   "apps/server/src/recommendations/pipeline/tags.rs": {
-    "mtime": 1797080348.5637028,
-    "seen": 1797080469.670274,
-    "ast_hash": "c614362978a14b815d846ed539e99d0e",
+    "mtime": 1797080876.2986455,
+    "seen": 1797080924.4329045,
+    "ast_hash": "470be14548e292761c5f071b33968405",
+    "semantic_hash": ""
+  },
+  "apps/server/src/sync/taste/feedback.rs": {
+    "mtime": 1797080791.559168,
+    "seen": 1797080924.4508314,
+    "ast_hash": "bc1939c141cf1cb653dbdaf7980bfa27",
+    "semantic_hash": ""
+  },
+  "apps/server/src/sync/taste/inputs.rs": {
+    "mtime": 1797080791.560176,
+    "seen": 1797080924.450834,
+    "ast_hash": "057c89020af1cfe7a0b0055d3b49dbcf",
+    "semantic_hash": ""
+  },
+  "apps/server/tests/recommendations/taste.rs": {
+    "mtime": 1797080876.4779432,
+    "seen": 1797080924.4821699,
+    "ast_hash": "562b3cc1be83a94ac38ddc4ad5c221e5",
     "semantic_hash": ""
   },
   "apps/client/package-lock.json": {

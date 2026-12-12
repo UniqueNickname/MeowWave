@@ -916,12 +916,32 @@ export interface paths {
         };
         /**
          * Базовый профиль вкуса
-         * @description Возвращает версионированный снимок владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней. При изменении входных данных или временной границы сервер обновляет снимок при запросе.
+         * @description Возвращает версионированный снимок владельца по собственным попыткам, активным лайкам, сохранённым альбомам, подпискам и явным отрицательным сигналам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней.
          */
         get: operations["getTasteProfile"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/taste/less-like-this/{recording_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Учитывать запись как отрицательный сигнал владельца */
+        put: operations["setLessLikeThis"];
+        post?: never;
+        /** Удалить отрицательный сигнал владельца */
+        delete: operations["removeLessLikeThis"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5004,6 +5024,56 @@ export interface operations {
             };
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    setLessLikeThis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отрицательный сигнал сохранён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    removeLessLikeThis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отрицательный сигнал отсутствует */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             503: components["responses"]["Error503"];
         };
     };

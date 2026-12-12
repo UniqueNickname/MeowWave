@@ -41,7 +41,8 @@ impl Pool {
             .iter()
             .filter_map(|artist| self.negative.get(artist))
             .fold(0.0_f64, |acc, value| acc.max(*value));
-        recording.max(artist).clamp(0.0, 1.0)
+        let tags = tags::similarity(&self.negative_tags, &candidate.tags).unwrap_or_default() * 0.5;
+        recording.max(artist).max(tags).clamp(0.0, 1.0)
     }
 
     fn freshness(&self, candidate: &Candidate, now: i64) -> Option<f64> {

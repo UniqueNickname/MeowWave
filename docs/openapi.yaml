@@ -1551,7 +1551,7 @@
     "get":
       "operationId": "getTasteProfile"
       "summary": "Базовый профиль вкуса"
-      "description": "Возвращает версионированный снимок владельца по собственным попыткам и активным лайкам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней. При изменении входных данных или временной границы сервер обновляет снимок при запросе."
+      "description": "Возвращает версионированный снимок владельца по собственным попыткам, активным лайкам, сохранённым альбомам, подпискам и явным отрицательным сигналам. Короткий горизонт использует 90 дней с полураспадом 14 дней, длинный — 365 дней с полураспадом 90 дней."
       "security": [{"deviceToken":[]}]
       "responses":
         "200":
@@ -1569,6 +1569,43 @@
           "$ref": "#/components/responses/Error401"
         "403":
           "$ref": "#/components/responses/Error403"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/taste/less-like-this/{recording_id}":
+    "parameters":
+      - {"name":"recording_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+    "put":
+      "operationId": "setLessLikeThis"
+      "summary": "Учитывать запись как отрицательный сигнал владельца"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Отрицательный сигнал сохранён"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "removeLessLikeThis"
+      "summary": "Удалить отрицательный сигнал владельца"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Отрицательный сигнал отсутствует"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
         "503":
           "$ref": "#/components/responses/Error503"
   "/v1/me/listening/recent":
