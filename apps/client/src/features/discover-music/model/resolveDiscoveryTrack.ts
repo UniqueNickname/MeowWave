@@ -2,6 +2,7 @@ import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../.
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
 import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { reportMusicResolution } from '../../../shared/platform/music'
+import { resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
 export const discoveryProviders: MusicSearchProvider[] = ['hitmoz', 'hitmos_fm', 'soundcloud', 'youtube_music', 'youtube']
@@ -75,7 +76,7 @@ export async function resolveDiscoveryTrack(
   const exact = result?.tracks?.find(item => item.id === track.id)
   if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) {
     console.warn('[music] no verified alternate metadata', track.id)
-    return false
+    return resolveAlbumSource(track, tryCandidate, isCurrent, generation)
   }
   console.info('[music] verified alternate metadata', track.id, exact.search_aliases)
   const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
@@ -104,6 +105,7 @@ export async function resolveDiscoveryTrack(
       }
     }
   }
+  if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation)) return true
   console.warn('[music] all alternate searches exhausted', track.id)
   return false
 }

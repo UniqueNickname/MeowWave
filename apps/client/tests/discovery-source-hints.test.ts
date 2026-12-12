@@ -2,6 +2,7 @@ import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
+import { matchAlbumPosition } from '../src/features/discover-music/model/resolveAlbumSource'
 import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -68,6 +69,45 @@ describe('profile source hints', () => {
       candidate: { id: selected.id, title: selected.title, artist: selected.artist.name, duration_ms: selected.duration_ms, search_aliases: aliases },
       track: upload,
     })
+  })
+
+  it('verifies a complete official soundtrack before using localized titles or different artist credits', async () => {
+    const album = { id: '52', title: 'Shin Megami Tensei: Devil Survivor Overclocked Original SoundTrack', artist: track.artist, artwork: null }
+    const reference: DiscoveryTrack[] = [
+      { ...track, id: '101', title: 'Reset', duration_ms: 182000, album },
+      { ...track, id: '102', title: 'Normal -jingle-', duration_ms: 49000, album },
+      { ...track, id: '103', title: 'Opening', duration_ms: 65000, album },
+      { ...track, id: '104', title: 'Ending', duration_ms: 132000, album },
+    ]
+    const uploads: ExternalTrack[] = [
+      { ...source, provider: 'youtube', external_id: '0kwzs0N2cAY', title: 'Reset', channel: 'Different official credit', duration_ms: 182000 },
+      { ...source, provider: 'youtube', external_id: 'VnQSyO0m_2Y', title: '通常 -jingle-', channel: 'ATLUS GAME MUSIC - Topic', duration_ms: 48000 },
+      { ...source, provider: 'youtube', external_id: 'abcdefghijk', title: 'Opening', duration_ms: 65000 },
+      { ...source, provider: 'youtube', external_id: 'ABCDEFGHIJK', title: 'Ending', duration_ms: 132000 },
+    ]
+    const selected = reference[1]!
+    expect(matchAlbumPosition(selected, reference, uploads)?.candidate).toEqual(uploads[1])
+    expect(matchAlbumPosition(reference[0]!, reference, uploads)?.candidate).toEqual(uploads[0])
+    expect(matchAlbumPosition(selected, reference, uploads.slice(1))).toBeUndefined()
+    expect(matchAlbumPosition(selected, reference, [uploads[1]!, uploads[0]!, ...uploads.slice(2)])).toBeUndefined()
+    expect(matchAlbumPosition(selected, reference, [uploads[0]!, { ...uploads[1]!, title: '通常 -jingle- (Remix)' }, ...uploads.slice(2)])).toBeUndefined()
+
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') {
+        return (args as { request: { scope: string } }).request.scope === 'release'
+          ? { tracks: reference, albums: [album], partial: false, next_offset: null }
+          : { tracks: [selected] }
+      }
+      if (command === 'search_music') return (args as { provider: string }).provider === 'youtube_music_album' ? uploads : []
+      if (command === 'match_discovery_candidates') {
+        const { candidate, tracks } = args as { candidate: { search_aliases?: { title: string }[] }; tracks: ExternalTrack[] }
+        return tracks.filter(row => candidate.search_aliases?.some(alias => alias.title === row.title))
+      }
+      return null
+    })
+    const accept = vi.fn(async () => true)
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept).toHaveBeenCalledExactlyOnceWith(uploads[1])
   })
 
   it('tries the persisted source before doing any provider search', async () => {
