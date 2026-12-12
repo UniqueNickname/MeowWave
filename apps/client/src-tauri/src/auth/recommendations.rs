@@ -217,7 +217,11 @@ pub(crate) async fn recommendations(
         }
     };
     let recording = match &action {
-        Action::Start { seed_kind: SeedKind::Recording, seed_id, .. } => Some(*seed_id),
+        Action::Start {
+            seed_kind: SeedKind::Recording,
+            seed_id,
+            ..
+        } => Some(*seed_id),
         _ => None,
     };
     let mut request = Request::new(&profile.origin, action)?;

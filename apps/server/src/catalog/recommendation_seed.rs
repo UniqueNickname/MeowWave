@@ -124,14 +124,15 @@ async fn recover_cached(
     .bind(duration as i64)
     .fetch_all(&catalog.database)
     .await?;
-    let Some(first) = rows.first() else {
-        eprintln!("Recommendation seed: no usable metadata for {seed}");
+    let [first] = rows.as_slice() else {
+        // Do not keep a provisional match once conflicting evidence appears.
+        sqlx::query("DELETE FROM recommendation_seed_artist_hints WHERE recording_id=?")
+            .bind(seed)
+            .execute(&catalog.database)
+            .await?;
+        eprintln!("Recommendation seed: missing or ambiguous catalog match for {seed}");
         return Ok(());
     };
-    if rows.len() != 1 {
-        eprintln!("Recommendation seed: ambiguous catalog match for {seed}");
-        return Ok(());
-    }
     // Do not assign a Deezer recording identity based only on title and duration.
     // The provisional artist is superseded by verified or canonical credits.
     sqlx::query(
