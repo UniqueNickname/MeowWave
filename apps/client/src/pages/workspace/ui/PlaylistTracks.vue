@@ -9,7 +9,7 @@ import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, readCompletePlaylistItems } from '../model/playlistCollection'
-import { saveCoverFile } from '../model/saveCoverFile'
+import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
 import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
@@ -46,7 +46,7 @@ const playlist = ref<Playlist>()
 const options = ref<HTMLDialogElement>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
-const coverBusy = ref(false)
+const coverOpen = ref(false)
 
 const complete = ref<PlaylistItem[]>()
 let fullRequest: Promise<PlaylistItem[]> | undefined
@@ -115,21 +115,21 @@ async function openOptions() {
 }
 
 function closeOptions() {
-  if (editing.value || coverBusy.value) return
+  if (editing.value) return
   options.value?.close?.()
   optionsOpen.value = false
+  coverOpen.value = false
   editCard.value = undefined
   deleteCard.value = undefined
 }
 
-async function changeCover(event: Event) {
-  coverBusy.value = true
-  try {
-    if (await saveCoverFile(event, props.saveCover, () => !disposed)) notify.success(t('playlistCoverSaved'))
-  } catch {
-    if (!disposed) notify.error(t('playlistCoverFailed'))
-  } finally {
-    coverBusy.value = false
+function changeCover(cover: string) {
+  if (disposed) return
+  if (props.saveCover(cover)) {
+    notify.success(t('playlistCoverSaved'))
+    closeOptions()
+  } else {
+    notify.error(t('playlistCoverFailed'))
   }
 }
 
@@ -349,7 +349,8 @@ onUnmounted(() => { disposed = true })
         </div>
       </form>
       <template v-else-if="playlist">
-        <form v-if="editCard" id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
+        <PlaylistCoverPicker v-if="coverOpen" :load-all="completeItems" @select="changeCover" @cancel="coverOpen = false" />
+        <form v-else-if="editCard" id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
           <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
           <UiField id="playlist-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="editing" />
           <div :class="$style.actions">
@@ -362,17 +363,16 @@ onUnmounted(() => { disposed = true })
           </div>
         </form>
         <div v-else :class="$style.options">
-          <label :class="$style['cover-option']">
+          <UiButton id="playlist-cover" variant="ghost" :disabled="editDisabled" @click="coverOpen = true">
             <ImageIcon :size="18" aria-hidden="true" /> {{ t('playlistCover') }}
-            <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="coverBusy" @change="changeCover">
-          </label>
+          </UiButton>
           <UiButton id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
             <Pencil :size="18" aria-hidden="true" /> {{ t('playlistRename') }}
           </UiButton>
           <UiButton id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
             <Trash2 :size="18" aria-hidden="true" /> {{ t('playlistDelete') }}
           </UiButton>
-          <UiButton variant="ghost" :disabled="coverBusy" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
+          <UiButton variant="ghost" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
         </div>
       </template>
       <p v-if="editError" role="alert">{{ t(editError) }}</p>
