@@ -46,14 +46,14 @@ const canClearHistory = computed(() => {
     || queue.batches.some(batch => batch.active_jobs === 0))
 })
 const canSave = computed(() => {
-  const bytes = Number(budget.value) * 1e9
+  const bytes = Math.round(Number(budget.value) * 1e9)
   const jobs = Number(concurrency.value)
   return Number.isSafeInteger(bytes) && bytes > 0 && Number.isInteger(jobs) && jobs >= 1 && jobs <= 16
 })
 const dirty = computed(() => {
   const policy = overview.value?.policy
   return !!policy && (enabled.value !== policy.auto_fill_enabled
-    || Number(budget.value) * 1e9 !== policy.disk_budget_bytes
+    || Math.round(Number(budget.value) * 1e9) !== policy.disk_budget_bytes
     || Number(concurrency.value) !== policy.max_concurrent_jobs)
 })
 const inventory = computed(() => overview.value?.queue.inventory ?? [])
@@ -129,7 +129,7 @@ function saveLimits() {
   const policy = {
     ...overview.value.policy,
     auto_fill_enabled: enabled.value,
-    disk_budget_bytes: Number(budget.value) * 1e9,
+    disk_budget_bytes: Math.round(Number(budget.value) * 1e9),
     max_concurrent_jobs: Number(concurrency.value),
   }
   return action(async () => {
@@ -305,7 +305,7 @@ onUnmounted(() => {
             <div v-for="item in inventory.filter(item => item.node_id === node.id)" :key="item.node_id" :class="$style.copy">
               <p>{{ t('storageReadyFiles', { count: item.ready }) }} · {{ size(item.ready_bytes) }}</p>
               <p v-if="item.pending || item.missing || item.corrupt" :class="$style.muted">
-                {{ t('storageInventoryProblems', item) }}
+                {{ t('storageInventoryProblems', { pending: item.pending, missing: item.missing, corrupt: item.corrupt }) }}
               </p>
               <p v-else :class="$style.muted">{{ t('storageHealthy') }}</p>
             </div>
@@ -419,115 +419,4 @@ onUnmounted(() => {
   </section>
 </template>
 
-<style module lang="scss">
-.storage, .group, .copy, .details, .confirmation {
-  display: grid;
-  gap: var(--space-sm);
-  min-inline-size: 0;
-}
-
-.storage {
-  gap: var(--space-md);
-}
-
-.storage h2, .storage h3, .storage p {
-  margin: 0;
-}
-
-.storage h3 {
-  font-size: 1.125rem;
-}
-
-.row, .actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-}
-
-.row > .copy {
-  flex: 1;
-  min-inline-size: min(100%, 12rem);
-}
-
-.actions {
-  justify-content: flex-end;
-}
-
-.stats, .fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--space-sm);
-}
-
-.stat, .items li {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-md);
-  border-radius: var(--radius-control);
-  background: var(--color-elevated);
-  overflow-wrap: anywhere;
-}
-
-.stat strong {
-  font-size: 1.375rem;
-}
-
-.stat span, .muted, .details code {
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-}
-
-.items {
-  display: grid;
-  gap: var(--space-sm);
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.status {
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-pill);
-  background: var(--color-field);
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-}
-
-.online {
-  color: var(--color-accent);
-}
-
-.details summary {
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font-size: 0.875rem;
-}
-
-.details[open] > summary {
-  margin-block-end: var(--space-sm);
-}
-
-.details code, .confirmation code {
-  display: block;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.confirmation {
-  padding: var(--space-md);
-  border: var(--border-width) solid var(--color-error);
-  border-radius: var(--radius-control);
-}
-
-.progress {
-  inline-size: 100%;
-  block-size: 0.5rem;
-  accent-color: var(--color-accent);
-}
-
-.error {
-  color: var(--color-error);
-}
-</style>
+<style module lang="scss" src="./StorageAdminPanel.module.scss"></style>
