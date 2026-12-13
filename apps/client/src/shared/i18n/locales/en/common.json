@@ -47,6 +47,7 @@
   "recommendationStartRadio": "Start radio",
   "recommendationBack": "Back to Home",
   "recommendationTrackCount": "Tracks: {count}",
+  "recommendationDuration": "{minutes} min",
   "recommendationOpenMix": "Open mix",
   "recommendationPlayAll": "Play all",
   "recommendationMore": "Show more",

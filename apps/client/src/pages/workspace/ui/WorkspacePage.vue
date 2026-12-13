@@ -335,7 +335,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main ref="mainScroll" :class="$style.main">
-      <WorkspaceHeading v-if="!recommendationRoute" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
+      <WorkspaceHeading v-if="!recommendationRoute" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -366,7 +366,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
         @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
         @open="openCatalog" @download="recording => player?.downloadRecording(recording)" @like="toggleLike"
-        @saved="() => { void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+        @saved="playlist => { openPlaylist(playlist); void playlists.load(true); void updateLibrary().catch(() => undefined) }"
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
@@ -380,14 +380,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <RecommendationHome
-          :key="homeRevision" :visible="view.kind === 'recent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+          :key="homeRevision" :visible="view.kind === 'recent'" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
           :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
           :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
           :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
           @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
-          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })"
+          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })"
         >
           <CatalogResults
             :view="view"

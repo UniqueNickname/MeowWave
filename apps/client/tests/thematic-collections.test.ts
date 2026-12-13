@@ -1,5 +1,6 @@
 import type { RecommendationCollection } from '../src/shared/platform/recommendations'
 import { describe, expect, it } from 'vitest'
+import { thematicArtwork } from '../src/features/recommendations/model/thematicArtwork'
 import { latestThematicCollections, thematicTitleKey } from '../src/features/recommendations/model/thematicCollections'
 
 function collection(id: string, slot: string, template_id = id): RecommendationCollection {
@@ -7,6 +8,12 @@ function collection(id: string, slot: string, template_id = id): RecommendationC
 }
 
 describe('thematic collections', () => {
+  it('uses stable locally generated artwork independent of the snapshot', () => {
+    expect(thematicArtwork('rock')).toBe(thematicArtwork('rock'))
+    expect(thematicArtwork('rock')).not.toBe(thematicArtwork('metal'))
+    expect(thematicArtwork('<script>')).not.toContain('script')
+  })
+
   it('only shows the newest available slot and keeps one card per template', () => {
     const first = collection('first', '2026-12-13', 'rock')
     const second = collection('second', '2026-12-13', 'metal')

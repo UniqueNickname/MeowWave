@@ -34,6 +34,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
     routes: [
       ...Object.entries(sectionPaths).map(([name, path]) => record(name, path, name as WorkspaceSection)),
       record('search', '/search', 'catalog'),
+      record('thematic-list', '/recommendations/thematic', 'catalog'),
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
       record('saved_albums', '/library/saved-albums', 'catalog'),

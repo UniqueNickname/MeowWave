@@ -3,16 +3,17 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { CollectionSnapshot, SnapshotKind } from '../model/collectionSnapshot'
-import { ListPlus } from '@lucide/vue'
-import { computed, onScopeDispose, ref } from 'vue'
+import { Ellipsis } from '@lucide/vue'
+import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
-import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../../discover-music'
 import { TrackDownloadButton } from '../../manage-downloads'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
+import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
 import RecommendationMix from './RecommendationMix.vue'
@@ -44,6 +45,10 @@ const failed = ref(false)
 const preparing = ref(false)
 const saving = ref(false)
 const saved = ref<Playlist>()
+const saveOpen = ref(false)
+const saveTitle = ref('')
+const saveDialog = ref<HTMLDialogElement>()
+const saveTrigger = ref<InstanceType<typeof UiIconButton>>()
 const visibleReleases = ref(50)
 let disposed = false
 let operation: { id: string; title: string } | undefined
@@ -68,10 +73,14 @@ const downloadedCount = computed(() => recordings.value.filter(track => props.do
 const complete = computed(() => recordings.value.length > 0 && downloadedCount.value === recordings.value.length)
 const downloading = computed(() => entries.value.some(entry => queue?.pending(entry) || props.pending?.has(entry.track.id)))
 const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))
+const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
+  ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
 const subtitle = computed(() => {
   const date = snapshot.value?.collection?.published_at
   const count = props.kind === 'weekly_releases' ? '' : t('recommendationTrackCount', { count: recordings.value.length })
-  return [date ? new Date(date).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : '', count].filter(Boolean).join(' · ')
+  const seconds = recordings.value.every(track => typeof track.duration_ms === 'number') ? Math.floor(recordings.value.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0) / 1000) : 0
+  const duration = seconds ? t('recommendationDuration', { minutes: Math.ceil(seconds / 60) }) : ''
+  return ['MeowWave', date ? new Date(date).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : '', count, duration].filter(Boolean).join(' · ')
 })
 
 async function load() {
@@ -115,9 +124,25 @@ function downloadAll() {
   void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')))
 }
 
+async function showSave() {
+  saveTitle.value = operation?.title ?? title.value
+  saveOpen.value = true
+  await nextTick()
+  saveDialog.value?.showModal?.()
+}
+
+function closeSave() {
+  if (saving.value) return
+  saveDialog.value?.close?.()
+  saveOpen.value = false
+  void nextTick(() => saveTrigger.value?.$el?.focus())
+}
+
 async function save() {
   if (!snapshot.value || cached.value || saving.value || saved.value || !recordings.value.length || props.kind === 'weekly_releases') return
-  operation ??= { id: crypto.randomUUID(), title: title.value }
+  const label = saveTitle.value.trim()
+  if (!label) return
+  if (operation?.title !== label) operation = { id: crypto.randomUUID(), title: label }
   saving.value = true
   try {
     const playlist = await saveRecommendationPlaylist(props.id, operation.title, operation.id)
@@ -134,7 +159,7 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :label="t('recommendationThematic')" :subtitle="subtitle">
+  <UiCollectionHeader featured :artwork="artwork" :label="t(kind === 'daily_mix' ? 'recommendationDailyMix' : kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
     <h1 id="workspace-heading" tabindex="-1">
       {{ title }}
     </h1>
@@ -156,12 +181,21 @@ async function save() {
           :disabled="cached || complete" @download="downloadAll"
         />
         <span v-if="downloadedCount" role="status">{{ complete ? t('playlistDownloadComplete') : t('albumDownloadProgress', { count: downloadedCount, total: recordings.length }) }}</span>
-        <UiButton :disabled="cached || saving || Boolean(saved)" @click="save">
-          <ListPlus :size="18" aria-hidden="true" />
-          {{ saved ? t('recommendationPlaylistSaved') : t('recommendationSavePlaylist') }}
-        </UiButton>
+        <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
+          <Ellipsis :size="22" aria-hidden="true" />
+        </UiIconButton>
       </template>
     </UiCollectionActions>
+    <dialog v-if="saveOpen" ref="saveDialog" :class="$style.dialog" :aria-label="t('recommendationSavePlaylist')" @cancel.prevent="closeSave">
+      <form :class="$style.form" @submit.prevent="save">
+        <h2>{{ t('recommendationSavePlaylist') }}</h2>
+        <UiField id="recommendation-playlist-name" v-model="saveTitle" :label="t('playlistName')" :max-length="200" :disabled="saving || Boolean(operation)" required />
+        <div :class="$style.actions">
+          <UiButton type="submit" :disabled="saving || !saveTitle.trim()">{{ t('playlistSave') }}</UiButton>
+          <UiButton variant="ghost" :disabled="saving" @click="closeSave">{{ t('playlistCancel') }}</UiButton>
+        </div>
+      </form>
+    </dialog>
     <template v-if="kind === 'weekly_releases'">
       <UiMediaGrid v-if="releases.length" :title="title" :count="releases.length">
         <CatalogMediaCard v-for="release in releases.slice(0, visibleReleases)" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
@@ -178,3 +212,29 @@ async function save() {
     <p v-else>{{ t('recommendationEmptyCollection') }}</p>
   </template>
 </template>
+
+<style module lang="scss">
+.dialog {
+  inline-size: min(28rem, calc(100% - 2rem));
+  padding: var(--space-md);
+  border: 1px solid var(--color-panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+</style>

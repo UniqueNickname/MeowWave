@@ -9,7 +9,7 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiCollectionHeader } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null; username?: string }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null; username?: string; titleOverride?: string }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 const greeting = ref(homeGreetingKey(new Date()))
@@ -22,6 +22,7 @@ defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
+  if (props.titleOverride) return props.titleOverride
   if (props.section === 'radio') return t('radioTitle')
   if (props.section === 'history') return t('historyRecentCollections')
   if (props.section === 'frequent') return t('historyFrequentCollections')

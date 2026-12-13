@@ -47,6 +47,7 @@
   "recommendationStartRadio": "Запустить радио",
   "recommendationBack": "На главную",
   "recommendationTrackCount": "Композиций: {count}",
+  "recommendationDuration": "{minutes} мин",
   "recommendationOpenMix": "Открыть микс",
   "recommendationPlayAll": "Воспроизвести все",
   "recommendationMore": "Показать ещё",
