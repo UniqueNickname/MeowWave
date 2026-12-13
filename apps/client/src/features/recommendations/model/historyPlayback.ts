@@ -16,11 +16,11 @@ export async function historyPlayback(
     const snapshot = await readCollectionSnapshot(item.collection.id, current)
     if (!snapshot || !current()) return []
     if (item.collection.kind === 'weekly_releases') {
-      const tracks = await weeklyRecordings(snapshot.items, current, offline || snapshot.cached, downloaded)
+      const tracks = await weeklyRecordings(snapshot.items, current, offline, downloaded)
       return tracks.map(recording => ({ kind: 'catalog', recording, searchUnregistered: true }))
     }
     return recommendationTracks(snapshot.items).filter(track => track.kind === 'catalog'
-      && (!(offline || snapshot.cached) || downloaded.has(track.recording.id)))
+      && (!(offline) || downloaded.has(track.recording.id)))
   }
   const tracks: CatalogTrack[] = []
   const seen = new Set<string>()
@@ -39,14 +39,14 @@ export async function historyPlayback(
       if (version !== null && version !== page.playlist.revision) throw new Error('Playlist changed')
       version = page.playlist.revision
       for (const { recording } of page.items) {
-        if (recording && (!(offline || page.cached) || downloaded.has(recording.id))) tracks.push(recording)
+        if (recording && (!(offline) || downloaded.has(recording.id))) tracks.push(recording)
       }
       cursor = page.next_cursor
     } else if (item.kind === 'album' && item.release) {
       const page = await readCatalogPage({ kind: 'release', id: item.release.id, title: item.release.title }, cursor)
       if (!current()) return []
       for (const entry of page.items) {
-        if (entry.kind === 'recording' && (!(offline || page.cached) || downloaded.has(entry.recording.id))) tracks.push(entry.recording)
+        if (entry.kind === 'recording' && (!(offline) || downloaded.has(entry.recording.id))) tracks.push(entry.recording)
       }
       cursor = page.next_cursor
     } else {

@@ -55,13 +55,13 @@ const recordings = computed(() => recommendationTracks(mix.value).flatMap(track 
 const weeklyReleases = computed(() => releases.value.flatMap(item => item.release ? [item.release] : []).slice(0, 10))
 function playTheme(theme: ThematicCollection) {
   const tracks = recommendationTracks(theme.items).filter(track => track.kind === 'catalog'
-    && (!(props.offline || theme.cached) || props.downloaded.has(track.recording.id)))
+    && (!(props.offline) || props.downloaded.has(track.recording.id)))
   if (tracks.length && !props.busy) emit('play', tracks, 0, false, collectionListeningContext('thematic', theme.collection.id))
 }
 
 function canPlayTheme(theme: ThematicCollection) {
   return props.sourcePlayback && !props.busy && recommendationTracks(theme.items).some(track => track.kind === 'catalog'
-    && (!(props.offline || theme.cached) || props.downloaded.has(track.recording.id)))
+    && (!(props.offline) || props.downloaded.has(track.recording.id)))
 }
 </script>
 
@@ -87,15 +87,14 @@ function canPlayTheme(theme: ThematicCollection) {
         @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
       />
       <slot name="library" />
-      <UiMediaSlider :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+      <UiMediaSlider v-if="loading || weeklyReleases.length" :class="$style.shelf" :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
           <UiButton v-if="weekly" variant="ghost" @click="$emit('collection', weekly)">{{ t('recommendationShowAll') }}</UiButton>
         </template>
         <UiSkeleton v-if="loading && !weeklyReleases.length" shape="square" />
         <CatalogMediaCard v-for="release in weeklyReleases" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
-        <p v-if="!loading && !weeklyReleases.length">{{ t('recommendationEmptyWeekly') }}</p>
       </UiMediaSlider>
-      <UiMediaSlider v-if="loading || homeStations.length" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+      <UiMediaSlider v-if="loading || homeStations.length" :class="$style.shelf" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <UiSkeleton v-if="loading && !homeStations.length" shape="square" />
         <RadioStationCard
           v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable"
@@ -109,7 +108,7 @@ function canPlayTheme(theme: ThematicCollection) {
         @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
         @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
       />
-      <UiMediaSlider v-if="thematic.length" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+      <UiMediaSlider v-if="thematic.length" :class="$style.shelf" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
           <UiButton variant="ghost" @click="$emit('allThemes')">{{ t('recommendationShowAll') }}</UiButton>
         </template>
@@ -121,6 +120,10 @@ function canPlayTheme(theme: ThematicCollection) {
 </template>
 
 <style module lang="scss">
+.shelf {
+  padding-inline: var(--space-md);
+}
+
 .mix {
   padding: var(--space-md);
   margin-block-end: var(--space-sm);

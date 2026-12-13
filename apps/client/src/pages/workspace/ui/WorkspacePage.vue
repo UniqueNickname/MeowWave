@@ -43,7 +43,7 @@ const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
 const homeRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -105,7 +105,7 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   loadedRevision = revision
   invalidateHistory()
   void playlists.load(true)
-  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) show(view.value)
+  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) void refreshCatalog()
 })
 
 function refreshPlaylist(playlist: Playlist) {
@@ -241,12 +241,6 @@ function search() {
     return
   }
   openView({ kind: 'search', query: term })
-}
-
-function searchAlternatives(recording: CatalogTrack) {
-  const version = ['live', 'remix', 'acoustic'].includes(recording.version_kind) ? recording.version_kind : ''
-  query.value = Array.from([...recording.artists.map(artist => artist.name), recording.title, version].filter(Boolean).join(' ')).slice(0, 200).join('')
-  search()
 }
 
 function filterResults(filter?: CatalogFilter) {
@@ -490,7 +484,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <LocalPlayer
       v-if="account.status === 'active'" ref="player" :queue-open="queueOpen" :queue-items="queueItems"
       :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" @toggle-like="toggleLike"
-      @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event" @alternatives="searchAlternatives"
+      @toggle-queue="queueOpen = !queueOpen" @available="localPlayer = $event"
     />
   </div>
 </template>

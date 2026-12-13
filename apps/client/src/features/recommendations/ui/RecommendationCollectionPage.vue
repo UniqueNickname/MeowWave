@@ -54,7 +54,7 @@ let disposed = false
 let operation: { id: string; title: string } | undefined
 onScopeDispose(() => { disposed = true })
 const current = () => !disposed
-const cached = computed(() => Boolean(props.offline || snapshot.value?.cached))
+const cached = computed(() => Boolean(props.offline))
 const title = computed(() => t(props.kind === 'daily_mix' ? 'recommendationDailyMix'
   : props.kind === 'weekly_releases' ? 'recommendationWeekly'
     : snapshot.value?.collection ? thematicTitleKey(snapshot.value.collection) : 'recommendationThematic'))

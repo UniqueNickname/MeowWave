@@ -107,6 +107,39 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     if (next.kind !== 'discovery') void load()
   }
 
+  // Periodic sync must not clear the visible list or reset its pagination.
+  async function refresh() {
+    if (loading.value || view.value.kind === 'discovery') return
+    const request = generation
+    const target = view.value
+    const wanted = items.value.length
+    const updated: CatalogEntry[] = []
+    const seen = new Set<string>()
+    let next: string | null = null
+    try {
+      do {
+        const page = await readCatalogPage(target, next)
+        if (request !== generation || loading.value) return
+        updated.push(...page.items)
+        next = page.next_cursor
+        if (next && seen.has(next)) return
+        if (next) seen.add(next)
+        if (!next || updated.length >= wanted) {
+          for (const entry of updated) {
+            if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+          }
+          if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated
+          cursor.value = next
+          cached.value = page.cached === true
+          likesPending.value = page.likes_pending === true
+          return
+        }
+      } while (next)
+    } catch {
+      // Preserve the last visible page on transient sync/network errors.
+    }
+  }
+
   function navigate(next: CatalogView, restore: boolean) {
     if (canCache(view.value) && !loading.value && !error.value) {
       const key = viewKey(view.value)
@@ -176,5 +209,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
-  return { view, items, cursor, cached, loading, error, load, show, navigate, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike }
+  return { view, items, cursor, cached, loading, error, load, show, refresh, navigate, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike }
 }

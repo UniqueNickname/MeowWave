@@ -16,7 +16,7 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
-import { exhaustedSources, message } from '../model/playbackErrors'
+import { message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
@@ -325,7 +325,6 @@ async function downloadRecording(recording: CatalogTrack) {
     }
   } catch (reason) {
     if (!disposed) {
-      if (exhaustedSources(reason)) emit('alternatives', recording)
       const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
