@@ -140,6 +140,68 @@ describe('track transition', () => {
     expect(mount.querySelector('#audio-position')?.hasAttribute('aria-busy')).toBe(false)
   })
 
+  it('prepares the next album source while the first plays and opens it without a second search', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const release = { id: '36', title: 'Test Album', artist: tracks[0].artist, artwork: null }
+    let current = idle
+    let generation = 0
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_discovery') return {
+        artists: [], albums: [release], tracks: tracks.map(track => ({ ...track, album: release })), partial: false, next_offset: null,
+      }
+      if (command === 'download_list') return []
+      if (command === 'discovery_source_hint') return null
+      if (command === 'remember_discovery_source') {
+        if ((args as { candidate: { id: string } }).candidate.id === '11') throw new Error('test cache unavailable')
+        return undefined
+      }
+      if (command === 'search_music') {
+        const { query, provider } = args as { query: string; provider: string }
+        return tracks.filter(track => query === `${track.artist.name} ${track.title}`).map(track => ({
+          provider, external_id: track.id, title: track.title, channel: track.artist.name, duration_ms: track.duration_ms,
+        }))
+      }
+      if (command === 'match_discovery_candidates') return (args as { tracks: unknown[] }).tracks
+      if (command === 'check_music_source') return true
+      if (command === 'audio_control') {
+        if ((args as { action: { kind: string } }).action.kind === 'stop') current = { ...idle, generation: ++generation }
+        return current
+      }
+      if (command === 'audio_open_external') {
+        const track = tracks.find(track => track.id === (args as { externalId: string }).externalId)!
+        current = { ...audio(track.title, track.duration_ms), generation }
+        return current
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    enter('#catalog-query', 'songs')
+    submit('#catalog-search')
+    const album = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Test Album"])')
+    await vi.waitFor(() => expect(album()).not.toBeNull())
+    album()!.click()
+    const start = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play in order"]')
+    await vi.waitFor(() => expect(start()?.disabled).toBe(false))
+    start()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({
+      query: 'Second Artist Second Song', playbackGeneration: 1,
+    })))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '11' }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('remember_discovery_source', expect.objectContaining({
+      candidate: expect.objectContaining({ id: '11' }),
+    })))
+    expect(current.title).toBe('First Song')
+    expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.objectContaining({ externalId: '11' }))
+    const offset = vi.mocked(invoke).mock.calls.length
+    current = { ...current, state: 'ended', position_ms: tracks[0].duration_ms }
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', expect.objectContaining({
+      externalId: '11', generation: 2,
+    })))
+    expect(vi.mocked(invoke).mock.calls.slice(offset).filter(([command, args]) =>
+      command === 'search_music' && (args as { playbackGeneration?: number }).playbackGeneration === 2)).toEqual([])
+    await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Second Song'))
+  })
+
   it('keeps the failed track and its error visible in the player', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const toast = vi.spyOn(notify, 'error').mockImplementation(() => {})

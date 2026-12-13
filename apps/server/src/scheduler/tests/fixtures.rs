@@ -141,7 +141,7 @@ pub(super) async fn mark_day_dirty(database: &SqlitePool, user: &str, day: &str)
 
 // Пользователь с историей прослушивания и каталогом: две записи одного
 // ведущего исполнителя (cap), третья — у другого исполнителя и с лайком.
-pub(super) async fn add_radio_seed_fixture(database: &SqlitePool, day: &str) {
+pub(in crate::scheduler) async fn add_radio_seed_fixture(database: &SqlitePool, day: &str) {
     add_user(database, "carol").await;
     sqlx::query(
         "INSERT INTO devices (id, user_id, name, platform, last_seen)

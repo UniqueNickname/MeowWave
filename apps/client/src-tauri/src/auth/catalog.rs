@@ -22,6 +22,8 @@ pub(crate) mod followed_artists;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
+#[cfg(windows)]
+pub(crate) mod prefetched_sources;
 pub(crate) mod projection;
 mod release_pages;
 mod release_projection;

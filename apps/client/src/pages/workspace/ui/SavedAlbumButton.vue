@@ -12,7 +12,6 @@ const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const state = ref<SavedAlbumState>()
 const busy = ref(false)
-const failed = ref(false)
 let generation = 0
 let operation: { active: boolean; id: string } | undefined
 onScopeDispose(() => { generation++ })
@@ -30,7 +29,6 @@ async function read() {
 async function toggle() {
   if (busy.value) return
   busy.value = true
-  failed.value = false
   let request = generation
   try {
     if (!state.value) {
@@ -46,10 +44,11 @@ async function toggle() {
     const result = await (props.discovery ? setDiscoveryAlbum(props.groupId, active, operation.id) : setSavedAlbum(props.groupId, active, operation.id))
     if (request !== generation) return
     state.value = result
+    if (result.conflict) notify.error(t('likeNeedsReview'))
     operation = undefined
     emit('changed')
   } catch {
-    if (request === generation) failed.value = true
+    if (request === generation) notify.error(t('likeSaveFailed'))
   } finally {
     busy.value = false
   }
@@ -59,13 +58,7 @@ watch(() => props.libraryRevision, () => { if (!busy.value) void read() }, { imm
 </script>
 
 <template>
-  <UiIconButton id="album-like" :label="t(state?.active ? 'albumRemove' : 'albumSave')" :disabled="busy" :pressed="Boolean(state?.active)" @click="toggle">
+  <UiIconButton id="album-like" :label="t(state?.active ? 'albumRemove' : 'albumSave')" :disabled="busy" :pressed="Boolean(state?.active)" :title="state?.conflict ? t('likeNeedsReview') : t(state?.active ? 'albumRemove' : 'albumSave')" @click="toggle">
     <Heart :size="20" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />
   </UiIconButton>
-  <p v-if="state?.conflict || failed" role="alert">
-    {{ t(state?.conflict ? 'likeNeedsReview' : 'likeSaveFailed') }}
-  </p>
-  <p v-else-if="state?.pending" role="status">
-    {{ t('likePending') }}
-  </p>
 </template>

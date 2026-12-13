@@ -145,6 +145,26 @@ async fn transfer(
     Some(PreparedAudio { path, directory })
 }
 
+// Check the read capability only; do not request the object or persist the ticket.
+pub(crate) async fn has_available(state: &AuthClient, recording: Uuid) -> bool {
+    let mut current = state.session.lock().await;
+    let Some(session) = current
+        .as_mut()
+        .filter(|session| session.can_read_offline())
+    else {
+        return false;
+    };
+    let reply: Result<Reply, _> = session
+        .request_json(state, "v1/storage/read-ticket", 8192, |url| {
+            state
+                .http
+                .post(url)
+                .json(&serde_json::json!({"recording_id": recording}))
+        })
+        .await;
+    reply.is_ok_and(|reply| reply.grant.is_some())
+}
+
 pub(crate) async fn fetch(
     state: &AuthClient,
     recording: Uuid,

@@ -1,0 +1,132 @@
+//! Resolve a stable provider descriptor without preparing or retaining audio.
+use std::collections::HashSet;
+
+use crate::{matching::matches_track, ExternalTrack, MusicSearchProvider};
+
+pub fn find_source(
+    artist: &str,
+    title: &str,
+    duration_ms: u64,
+    current: impl Fn() -> bool,
+) -> Option<ExternalTrack> {
+    resolve(
+        artist,
+        title,
+        duration_ms,
+        &current,
+        |provider, query| provider.search(query, &current).unwrap_or_default(),
+        |candidate| candidate.provider.probe(&candidate.external_id).is_ok(),
+    )
+}
+
+fn resolve(
+    artist: &str,
+    title: &str,
+    duration_ms: u64,
+    current: &impl Fn() -> bool,
+    mut search: impl FnMut(MusicSearchProvider, &str) -> Vec<ExternalTrack>,
+    mut probe: impl FnMut(&ExternalTrack) -> bool,
+) -> Option<ExternalTrack> {
+    let query: String = format!("{artist} {title}")
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(200)
+        .collect();
+    if query.trim().is_empty() || !(1..=1_200_000).contains(&duration_ms) {
+        return None;
+    }
+    let mut seen = HashSet::new();
+    for provider in [
+        MusicSearchProvider::HitmosFm,
+        MusicSearchProvider::Soundcloud,
+        MusicSearchProvider::YoutubeMusic,
+        MusicSearchProvider::Youtube,
+    ] {
+        if !current() {
+            return None;
+        }
+        let candidates = search(provider, &query);
+        for candidate in candidates
+            .into_iter()
+            .filter(|candidate| {
+                candidate.provider.valid_id(&candidate.external_id)
+                    && matches_track(artist, title, duration_ms, candidate)
+                    && seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
+            })
+            .take(2)
+        {
+            if !current() {
+                return None;
+            }
+            if probe(&candidate) && current() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MusicProvider;
+    use std::cell::Cell;
+
+    fn candidate(id: &str, title: &str) -> ExternalTrack {
+        ExternalTrack {
+            provider: MusicProvider::HitmosFm,
+            external_id: id.into(),
+            title: title.into(),
+            channel: None,
+            artists: vec!["Artist".into()],
+            duration_ms: Some(180_000),
+        }
+    }
+
+    #[test]
+    fn resolves_only_exact_available_sources_and_skips_duplicate_probes() {
+        let probes = Cell::new(0);
+        let source = resolve(
+            "Artist",
+            "Song",
+            180_000,
+            &|| true,
+            |provider, _| {
+                if provider == MusicSearchProvider::HitmosFm {
+                    vec![
+                        candidate("1", "Song (Remix)"),
+                        candidate("2", "Song"),
+                        candidate("2", "Song"),
+                        candidate("3", "Song"),
+                    ]
+                } else {
+                    Vec::new()
+                }
+            },
+            |track| {
+                probes.set(probes.get() + 1);
+                track.external_id == "3"
+            },
+        )
+        .unwrap();
+        assert_eq!(source.external_id, "3");
+        assert_eq!(probes.get(), 2);
+    }
+
+    #[test]
+    fn cancellation_during_probe_does_not_return_stale_source() {
+        let current = Cell::new(true);
+        assert!(resolve(
+            "Artist",
+            "Song",
+            180_000,
+            &|| current.get(),
+            |_, _| vec![candidate("1", "Song")],
+            |_| {
+                current.set(false);
+                true
+            },
+        )
+        .is_none());
+    }
+}
