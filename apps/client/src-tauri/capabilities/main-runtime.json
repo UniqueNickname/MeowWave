@@ -5,6 +5,8 @@
     "main"
   ],
   "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-native-runtime",
     "allow-auth-connect",
     "allow-auth-profile",

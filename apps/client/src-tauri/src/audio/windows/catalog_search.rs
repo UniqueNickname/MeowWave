@@ -3,6 +3,8 @@ use std::collections::HashSet;
 use meowwave_native_music::matching::matches_track;
 use tauri::{AppHandle, Manager};
 
+use super::catalog_playback::emit_phase;
+
 use super::{
     open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch,
 };
@@ -31,6 +33,7 @@ pub(super) async fn open_discovered(
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
     ] {
+        emit_phase(Some(app), generation, "searching");
         let Ok(results) = search_music(
             app.clone(),
             app.state(),
@@ -65,6 +68,7 @@ pub(super) async fn open_discovered(
                 scope: target.scope.clone(),
                 registered: false,
             };
+            emit_phase(Some(app), generation, "opening");
             match open_provider_audio(
                 service,
                 auth,

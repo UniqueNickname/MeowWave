@@ -49,7 +49,7 @@ impl Engine {
                 let mut track = Track::open(&path, self.volume)?;
                 track.title = title;
                 track.update_metadata(&track.title, "", "");
-                track._temporary_audio = Some(audio.directory);
+                track._temporary_audio = Some(audio);
                 track.control(Action::Play)?;
                 self.interrupt();
                 self.meter = target.map(|target| {
@@ -203,7 +203,7 @@ struct Track {
     seeking: Arc<AtomicBool>,
     seek_token: i64,
     // Dropped after the Windows player has been closed by Track::drop.
-    _temporary_audio: Option<tempfile::TempDir>,
+    _temporary_audio: Option<Arc<crate::music::PreparedAudio>>,
 }
 
 impl Track {

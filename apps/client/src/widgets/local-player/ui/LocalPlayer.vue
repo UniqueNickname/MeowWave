@@ -207,7 +207,7 @@ async function playContextItem(item: ContextItem) {
   }
   seekPreview.value = undefined
   error.value = undefined
-  phase.value = entry.kind === 'external' ? 'opening' : 'searching'
+  phase.value = 'opening'
   snapshot.value = pending
   try {
     const stopped = await stopPlayback()

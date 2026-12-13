@@ -121,23 +121,31 @@ pub(super) async fn open_provider_audio(
     });
     let title_hint = title.clone();
     let provider = source.provider;
-    eprintln!("meowwave: playback {provider:?}: preparing audio");
-    let audio = tauri::async_runtime::spawn_blocking(move || {
-        source
-            .provider
-            .prepare_playback(&source.external_key, &title_hint, |_| {
-                *current.borrow() == generation
-            })
-    })
-    .await
-    .map_err(|_| AudioError::ExternalAudioUnavailable)?
-    .map_err(|error| {
-        eprintln!("meowwave: playback {provider:?}: {error:?}");
-        match error {
-            MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-            _ => AudioError::ExternalAudioUnavailable,
-        }
-    })?;
+    let cached = service.recent_audio.lock().await.get(&scope, &source);
+    let audio = if let Some(audio) = cached {
+        eprintln!("meowwave: playback {provider:?}: reusing temporary audio");
+        audio
+    } else {
+        eprintln!("meowwave: playback {provider:?}: preparing audio");
+        let input = source.clone();
+        let prepared = tauri::async_runtime::spawn_blocking(move || {
+            input
+                .provider
+                .prepare_playback(&input.external_key, &title_hint, |_| {
+                    *current.borrow() == generation
+                })
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+        .map_err(|error| {
+            eprintln!("meowwave: playback {provider:?}: {error:?}");
+            match error {
+                MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                _ => AudioError::ExternalAudioUnavailable,
+            }
+        })?;
+        Arc::new(prepared)
+    };
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
@@ -149,7 +157,7 @@ pub(super) async fn open_provider_audio(
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     }
     let target = Some(Target {
-        path: scope.path,
+        path: scope.path.clone(),
         device: scope.device,
         recording: recording.unwrap_or_else(Uuid::new_v4),
         source: observation,
@@ -157,12 +165,21 @@ pub(super) async fn open_provider_audio(
     });
     let result = service
         .request(Request::OpenExternal {
-            audio,
+            audio: audio.clone(),
             title,
             generation,
             target,
         })
         .await;
+    if let Ok(Some(snapshot)) = &result {
+        if snapshot.error.is_none() {
+            service.recent_audio.lock().await.put(&scope, source, audio);
+        } else {
+            service.recent_audio.lock().await.remove(&scope, &source);
+        }
+    } else if result.is_err() {
+        service.recent_audio.lock().await.remove(&scope, &source);
+    }
     match &result {
         Err(error) => eprintln!("meowwave: playback {provider:?}: {error:?}"),
         Ok(Some(snapshot)) if snapshot.error.is_some() => {

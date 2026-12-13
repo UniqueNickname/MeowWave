@@ -1,5 +1,6 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AudioSnapshot, ExternalTrack } from '../../../shared/platform'
+import { listen } from '@tauri-apps/api/event'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { controlAudio, openCatalogSource, openExternalAudio, openManagedAudio } from '../../../shared/platform'
 
@@ -28,7 +29,18 @@ export async function openPlaybackAudio(
   },
 ): Promise<AudioSnapshot | null> {
   const { current, generation, phase } = options
-  if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id, generation, true, entry.listeningContext)
+  if (entry.kind === 'catalog') {
+    phase('opening')
+    const unlisten = await Promise.resolve().then(() => listen<{ generation: number; phase: PlaybackPhase }>('meowwave-audio-resolution', ({ payload }) => {
+      if (current() && payload.generation === generation) phase(payload.phase)
+    })).catch(() => undefined)
+    try {
+      if (!current()) return null
+      return await openCatalogSource(entry.recording.id, generation, true, entry.listeningContext)
+    } finally {
+      unlisten?.()
+    }
+  }
   if (options.savedId) {
     phase('opening')
     const saved = await openManagedAudio(options.savedId, generation, entry.listeningContext).catch(() => null)
@@ -36,7 +48,7 @@ export async function openPlaybackAudio(
     if (saved?.title && !saved.error && saved.state !== 'error') return saved
   }
   if (entry.kind === 'external') return openExternalAudio(entry.track, generation, entry.listeningContext)
-  phase('searching')
+  phase('opening')
   let snapshot: AudioSnapshot | null = null
   const success = await resolveDiscoveryTrack(entry.track, async candidate => {
     phase('opening')
@@ -49,6 +61,6 @@ export async function openPlaybackAudio(
     } finally {
       if (current() && !snapshot) phase('searching')
     }
-  }, current, generation)
+  }, current, generation, () => { if (current()) phase('searching') })
   return success ? snapshot : null
 }

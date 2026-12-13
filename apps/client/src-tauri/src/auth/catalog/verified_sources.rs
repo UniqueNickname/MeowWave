@@ -38,7 +38,10 @@ pub(crate) async fn remember(
          ON CONFLICT(device_id,recording_id) DO UPDATE SET
          title=excluded.title,artist=excluded.artist,duration_ms=excluded.duration_ms,
          provider=excluded.provider,external_key=excluded.external_key,
-         operation_id=excluded.operation_id,pending=1,retry_after=0",
+         operation_id=excluded.operation_id,pending=1,retry_after=0
+         WHERE verified_catalog_sources.provider<>excluded.provider
+            OR verified_catalog_sources.external_key<>excluded.external_key
+            OR verified_catalog_sources.pending=0 AND verified_catalog_sources.retry_after<=unixepoch()",
     )
     .bind(resolved.scope.device.to_string())
     .bind(resolved.recording.to_string())
