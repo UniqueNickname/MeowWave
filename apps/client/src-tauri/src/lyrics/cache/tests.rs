@@ -1,5 +1,5 @@
 use super::*;
-use crate::lyrics::{lrclib::lrclib_provider, LyricsFormat, LyricsLine};
+use meowwave_native_music::lyrics::{lrclib::lrclib_provider, LyricsFormat, LyricsLine};
 use sqlx::Connection;
 
 #[test]

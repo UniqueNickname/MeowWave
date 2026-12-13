@@ -15,7 +15,9 @@ pub struct LibraryStatus {
 }
 
 #[command]
-pub async fn lyrics_library_status(auth: State<'_, AuthClient>) -> Result<LibraryStatus, LyricsError> {
+pub async fn lyrics_library_status(
+    auth: State<'_, AuthClient>,
+) -> Result<LibraryStatus, LyricsError> {
     let mut profile = LyricsProfile::open(&auth, None)
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;

@@ -28,6 +28,16 @@ struct Grant {
     mime_type: String,
 }
 
+fn digest_matches(bytes: &[u8], expected: &str) -> bool {
+    use std::fmt::Write as _;
+
+    let mut actual = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(&mut actual, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    actual == expected
+}
+
 async fn transfer(grant: Grant) -> Option<StoredLyrics> {
     let ticket = Zeroizing::new(grant.ticket);
     let digest = grant.object_key;
@@ -78,7 +88,7 @@ async fn transfer(grant: Grant) -> Option<StoredLyrics> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    if bytes.len() as u64 != grant.size_bytes || format!("{:x}", Sha256::digest(&bytes)) != digest {
+    if bytes.len() as u64 != grant.size_bytes || !digest_matches(&bytes, &digest) {
         return None;
     }
     serde_json::from_slice(&bytes).ok()
@@ -118,4 +128,17 @@ pub(crate) async fn fetch(
         return None;
     }
     Some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verifies_sha256_digest_and_rejects_modified_bytes() {
+        let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(digest_matches(b"abc", expected));
+        assert!(!digest_matches(b"abd", expected));
+        assert!(!digest_matches(b"abc", ""));
+    }
 }
