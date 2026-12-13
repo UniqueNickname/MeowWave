@@ -37,20 +37,9 @@ function download(item: ContextItem) {
             />
           </li>
         </UiTrackList>
-        <div :class="$style.controls">
-          <p v-if="station.status === 'starting' || station.status === 'refilling' || station.status === 'ended'" role="status">
-            {{ t(station.status === 'starting' ? 'radioStarting' : station.status === 'refilling' ? 'radioRefilling' : 'radioEnded') }}
-          </p>
-          <UiButton v-if="station.status === 'ended'" variant="ghost" @click="$emit('retry')">
-            {{ t('radioFindMore') }}
-          </UiButton>
-        </div>
-        <div v-if="station.status === 'error'" :class="$style.controls">
-          <p role="alert">
-            {{ t('recommendationRadioError') }}
-          </p>
+        <div v-if="station.status === 'ended' || station.status === 'error'" :class="$style.controls">
           <UiButton variant="ghost" @click="$emit('retry')">
-            {{ t('radioRetry') }}
+            {{ t(station.status === 'ended' ? 'radioFindMore' : 'radioRetry') }}
           </UiButton>
         </div>
       </section>
@@ -104,10 +93,6 @@ function download(item: ContextItem) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-}
-
-.controls p {
-  margin: 0;
 }
 
 .controls:not(:empty) {

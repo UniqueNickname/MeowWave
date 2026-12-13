@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
-import { AlbumDownloadBadge, CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
+import { CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import FollowArtistButton from './FollowArtistButton.vue'
@@ -201,12 +201,11 @@ const filters = [
         @changed="$emit('albumChanged')"
       />
       <CollectionDownloadButton
-        v-if="sourcePlayback && albumTracks.length" :title="view.title" :complete="albumDownloaded"
+        v-if="sourcePlayback && albumTracks.length" :title="view.title" :complete="albumDownloaded" :count="albumDownloadCount" :total="albumTrackTotal"
         :active="albumDownloads?.active(`album:${view.id}`)"
         :downloading="collectionBusy"
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
-      <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>
     <p v-if="cached" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}

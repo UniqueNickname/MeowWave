@@ -10,7 +10,7 @@ import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '..
 import { discoverCatalog } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { AlbumDownloadBadge, CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
+import { CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
 import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -240,12 +240,11 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
     >
       <slot name="album-actions" />
       <CollectionDownloadButton
-        v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded"
+        v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded" :count="albumDownloadCount" :total="albumTrackTotal"
         :active="albumDownloads?.active(`discovery-album:${destination.id}`)"
         :downloading="collectionBusy" :disabled="audioBusy || loading || Boolean(busy)"
         @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`discovery-album:${destination.id}`)"
       />
-      <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>
     <template v-if="tracks.length">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>

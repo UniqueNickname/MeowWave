@@ -36,6 +36,7 @@ async function toggle() {
     const result = await setFollowedArtist(props.artistId, Boolean(props.discovery), props.title, active, operation.id)
     if (request !== generation) return
     state.value = result
+    if (result.conflict) notify.error(t('likeNeedsReview'))
     operation = undefined
     emit('changed')
   } catch {
@@ -51,11 +52,8 @@ watch(() => props.libraryRevision, () => { if (!busy.value) void read() }, { imm
 <template>
   <UiIconButton
     id="artist-follow" :label="t(state?.active ? 'artistRemove' : 'artistSave')"
-    :disabled="busy || !state" :pressed="Boolean(state?.active)" @click="toggle"
+    :disabled="busy || !state" :pressed="Boolean(state?.active)" :title="state?.conflict ? t('likeNeedsReview') : t(state?.active ? 'artistRemove' : 'artistSave')" @click="toggle"
   >
     <Heart :size="20" aria-hidden="true" :fill="state?.active ? 'currentColor' : 'none'" />
   </UiIconButton>
-  <p v-if="state?.conflict" role="alert">
-    {{ t('likeNeedsReview') }}
-  </p>
 </template>
