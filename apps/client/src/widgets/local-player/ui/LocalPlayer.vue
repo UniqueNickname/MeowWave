@@ -22,6 +22,7 @@ import { useLyricsBackfill } from '../model/useLyricsBackfill'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
+import { useQueueSourcePrefetch } from '../model/useQueueSourcePrefetch'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
@@ -53,6 +54,11 @@ const activeRecordingId = computed(() => activeTrackKey.value?.startsWith('catal
 const activeArtist = ref('')
 const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
+useQueueSourcePrefetch(playback, () => ({
+  profile: props.profile, downloaded: downloadedIds.value, downloads: downloadItems.value,
+  generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
+    && ['playing', 'paused', 'loading'].includes(snapshot.value.state) ? snapshot.value.generation : undefined,
+}))
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
 const recent = useRecentPlayback(() => props.profile)
