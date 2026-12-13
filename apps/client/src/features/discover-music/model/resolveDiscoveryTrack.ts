@@ -30,7 +30,9 @@ export async function resolveDiscoveryTrack(
       console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
       return false
     })) return false
-    if (isCurrent()) await rememberDiscoverySource(evidence, candidate).catch(() => {})
+    if (isCurrent()) await rememberDiscoverySource(evidence, candidate).catch((error: unknown) => {
+      console.warn('[music] could not persist resolved source', track.id, error)
+    })
     return isCurrent()
   }
 

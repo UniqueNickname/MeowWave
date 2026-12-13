@@ -21,7 +21,7 @@ async function search() {
 }
 
 describe('metadata-first discovery', () => {
-  it('updates the album badge from partial to complete using local files, not queued tracks', async () => {
+  it('updates the album download button without inline progress using local files, not queued tracks', async () => {
     const second = { ...track, id: '790', title: 'Second album song' }
     const fallback = vi.mocked(invoke).getMockImplementation()!
     let saved = 0
@@ -39,14 +39,17 @@ describe('metadata-first discovery', () => {
     await search()
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
-    const badge = () => mount.querySelector('[data-album-download-status]')
-    expect(badge()).toBeNull()
+    const actions = () => mount.querySelector('#catalog-discovery [data-collection-actions]')
+    const progress = () => actions()?.querySelector('button[title="Downloaded 1/2"], button[title="Album fully downloaded"]')?.getAttribute('title')
+    expect(progress()).toBeUndefined()
     saved = 1
-    await vi.waitFor(() => expect(badge()?.textContent?.trim()).toBe('Downloaded 1/2'), { timeout: 3500 })
+    await vi.waitFor(() => expect(progress()).toBe('Downloaded 1/2'), { timeout: 3500 })
+    expect(actions()?.textContent).not.toContain('Downloaded 1/2')
     saved = 2
-    await vi.waitFor(() => expect(badge()?.textContent?.trim()).toBe('Album fully downloaded'), { timeout: 3500 })
+    await vi.waitFor(() => expect(progress()).toBe('Album fully downloaded'), { timeout: 3500 })
+    expect(actions()?.textContent).not.toContain('Album fully downloaded')
     saved = 0
-    await vi.waitFor(() => expect(badge()).toBeNull(), { timeout: 3500 })
+    await vi.waitFor(() => expect(progress()).toBeUndefined(), { timeout: 3500 })
   }, 12000)
 
   it('shows the entire album in Downloads before the first source search finishes', async () => {
@@ -328,8 +331,12 @@ describe('metadata-first discovery', () => {
     const heart = () => mount.querySelector<HTMLButtonElement>('#album-like')
     const card = '#media-library [title="Example Album"]'
     await vi.waitFor(() => expect(heart()?.getAttribute('aria-pressed')).toBe('false'))
+    const actions = heart()!.closest('[data-collection-actions]')!
+    const controls = actions.querySelectorAll('button').length
     heart()!.click()
     await vi.waitFor(() => expect(heart()?.getAttribute('aria-pressed')).toBe('true'))
+    expect(actions.querySelectorAll('button')).toHaveLength(controls)
+    expect(actions.querySelector('[role="status"], [role="alert"]')).toBeNull()
     expect(invoke).toHaveBeenCalledWith('set_discovery_album', expect.objectContaining({ albumId: album.id, active: true }))
     await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#open-settings')!.click()

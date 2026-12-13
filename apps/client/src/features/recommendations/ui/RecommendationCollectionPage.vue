@@ -210,10 +210,9 @@ async function save() {
         <template v-if="kind !== 'weekly_releases' && recordings.length">
           <CollectionDownloadButton
             v-if="sourcePlayback && queue" :title="title" :complete="complete"
-            :active="queue.active(`snapshot:${id}`)" :disabled="cached"
+            :active="queue.active(`snapshot:${id}`)" :disabled="cached" :count="downloadedCount" :total="recordings.length"
             @download="downloadAll" @cancel="queue.cancelCollection(`snapshot:${id}`)"
           />
-          <span v-if="downloadedCount" role="status">{{ complete ? t('playlistDownloadComplete') : t('albumDownloadProgress', { count: downloadedCount, total: recordings.length }) }}</span>
           <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">
             <Ellipsis :size="22" aria-hidden="true" />
           </UiIconButton>

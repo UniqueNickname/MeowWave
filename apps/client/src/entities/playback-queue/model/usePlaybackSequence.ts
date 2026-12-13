@@ -79,8 +79,21 @@ export function usePlaybackSequence<T extends { id: string }>(items: () => T[]) 
     return items().find(item => item.id === id)
   }
 
+  const upcomingItems = computed(() => {
+    const ids = order.value
+    const index = currentId.value ? ids.indexOf(currentId.value) : -1
+    if (index < 0) return []
+    const upcoming = ids.slice(index + 1)
+    if (repeat.value === 'all') upcoming.push(...ids.slice(0, index))
+    const byId = new Map(items().map(item => [item.id, item]))
+    return upcoming.flatMap(id => {
+      const item = byId.get(id)
+      return item ? [item] : []
+    })
+  })
+
   return {
-    currentId, shuffle, repeat, select, start, toggleShuffle, prioritize, cycleRepeat,
+    upcomingItems, currentId, shuffle, repeat, select, start, toggleShuffle, prioritize, cycleRepeat,
     nextItem: computed(() => adjacent(1)),
     previousItem: computed(() => adjacent(-1)),
   }

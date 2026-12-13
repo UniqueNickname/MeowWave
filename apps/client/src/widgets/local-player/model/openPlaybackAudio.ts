@@ -22,6 +22,7 @@ export async function openPlaybackAudio(
   entry: PlaybackTrack,
   options: {
     savedId?: string
+    preparedSource?: ExternalTrack
     generation?: number
     current: () => boolean
     phase: (phase: PlaybackPhase) => void
@@ -54,7 +55,11 @@ export async function openPlaybackAudio(
   if (entry.kind === 'external') return openExternalAudio(entry.track, generation, entry.listeningContext)
   phase('opening')
   let snapshot: AudioSnapshot | null = null
-  const success = await resolveDiscoveryTrack(entry.track, async candidate => {
+  const attempted = new Set<string>()
+  async function accept(candidate: ExternalTrack) {
+    const key = `${candidate.provider}:${candidate.external_id}`
+    if (!current() || attempted.has(key)) return false
+    attempted.add(key)
     phase('opening')
     try {
       const next = await openExternalAudio(candidate, generation, entry.listeningContext)
@@ -65,6 +70,9 @@ export async function openPlaybackAudio(
     } finally {
       if (current() && !snapshot) phase('searching')
     }
-  }, current, generation, () => { if (current()) phase('searching') })
+  }
+  if (options.preparedSource && await accept(options.preparedSource).catch(() => false)) return snapshot
+  if (!current()) return null
+  const success = await resolveDiscoveryTrack(entry.track, accept, current, generation, () => { if (current()) phase('searching') })
   return success ? snapshot : null
 }

@@ -75,4 +75,9 @@ erDiagram
 - [0049](../apps/client/src-tauri/migrations/0049_embedding_analysis_timings.sql), [0050](../apps/client/src-tauri/migrations/0050_embedding_analysis_parallelism.sql), [0051](../apps/client/src-tauri/migrations/0051_embedding_analysis_rolling_pool.sql): история замеров по устройству и модели, настройка параллелизма 1–20, отдельные интервалы завершения скользящего пула; групповые замеры остаются историческими. Старые завершённые задачи без замера не получают фиктивную длительность.
 - [0052](../apps/client/src-tauri/migrations/0052_lyrics_lookup_timings.sql): история длительности и интервалов фоновых проверок текстов по устройству; сохранённые тексты и результаты поиска не изменяются.
 
+- [0053](../apps/client/src-tauri/migrations/0053_catalog_read_indexes.sql): индексы для canonical redirects и чтения display metadata/URL обложек из provider_observations; данные и идентичность записей не меняются.
+- [0054](../apps/client/src-tauri/migrations/0054_prefetched_catalog_sources.sql): `prefetched_catalog_sources` с PK (device_id, recording_id), title, artist, duration_ms, provider, external_key. Это локальная подсказка источника после фоновой проверки, не доказательство успешного воспроизведения, не аудиофайл и не синхронизируемое намерение скачивания.
+
 Семантика синхронизации и загрузок — [SYNC.md](SYNC.md), [DOWNLOADS.md](DOWNLOADS.md).
+
+- [0055](../apps/client/src-tauri/migrations/0055_lyrics_retry_diagnostics.sql): `lyrics_checks.last_error` и `checked_at` для диагностики фонового поиска. Для профилей, созданных на незавершённой ветке с прежним номером 0054, при открытии проверяется точный checksum и наличие обеих колонок; только известная успешная запись журнала переносится на 0055, а миграция prefetch 0054 выполняется штатно. Данные не удаляются, неизвестные checksum не исправляются автоматически.

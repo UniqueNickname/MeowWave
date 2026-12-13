@@ -11,6 +11,7 @@ use tauri::State;
 use super::playlists::outbox;
 use super::{AuthClient, AuthError, Session, Status, Url, Uuid};
 
+mod migration_compat;
 mod pull;
 mod release_projection;
 
@@ -47,6 +48,12 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         eprintln!("meowwave: profile database connection failed: {error}");
         AuthError::SyncStorageUnavailable
     })?;
+    migration_compat::reconcile_lyrics_version(&mut database)
+        .await
+        .map_err(|error| {
+            eprintln!("meowwave: profile migration reconciliation failed: {error}");
+            AuthError::SyncStorageUnavailable
+        })?;
     // Use the concrete connection to keep the Tauri command future Send.
     MIGRATIONS
         .run_direct(None, &mut database, false)

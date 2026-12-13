@@ -31,6 +31,11 @@ const count = computed(() => Array.from(ids.value).filter(id => props.downloaded
 const total = computed(() => props.complete?.every(item => item.recording) ? ids.value.size : undefined)
 const downloaded = computed(() => total.value !== undefined && total.value > 0 && count.value === total.value)
 const downloading = computed(() => Array.from(ids.value).some(id => props.pendingIds?.has(id)))
+const progress = computed(() => count.value
+  ? t(downloaded.value ? 'playlistDownloadComplete' : total.value === undefined ? 'albumDownloadCount' : 'albumDownloadProgress', { count: count.value, total: total.value })
+  : undefined)
+const tooltip = computed(() => [progress.value, enabled.value ? t('playlistDownloadEnabled') : undefined].filter(Boolean).join(' · ')
+  || t(downloading.value ? 'trackDownloading' : 'trackDownload', { title: props.title }))
 
 watch(() => props.playlistId, async (id) => {
   const request = ++generation
@@ -92,19 +97,18 @@ function close() {
 <template>
   <UiIconButton
     id="playlist-download" :label="t(downloaded ? 'trackDownloaded' : downloading ? 'trackDownloading' : 'trackDownload', { title })"
-    :disabled="disabled || !loaded || saving" :pressed="enabled" @click="action"
+    :title="tooltip" :disabled="disabled || !loaded || saving" :pressed="enabled" @click="action"
   >
     <Check v-if="downloaded" :size="19" aria-hidden="true" />
     <LoaderCircle v-else-if="downloading" :size="19" :class="$style.spinner" aria-hidden="true" />
     <Download v-else :size="19" aria-hidden="true" />
   </UiIconButton>
-  <span v-if="count" :class="$style.progress" role="status">
-    {{ downloaded ? t('playlistDownloadComplete') : total === undefined ? t('albumDownloadCount', { count }) : t('albumDownloadProgress', { count, total }) }}
-  </span>
-  <span v-if="enabled" :class="$style.progress" role="status">{{ t('playlistDownloadEnabled') }}</span>
   <UiModal :open="optionsOpen" :dismissible="!saving" :aria-label="t('playlistDownloadManage')" @close="close">
     <h2>{{ t('playlistDownloadManage') }}</h2>
     <p>{{ t(enabled ? 'playlistDownloadDisableInfo' : 'playlistDownloadEnableInfo') }}</p>
+    <p v-if="progress">
+      {{ progress }}
+    </p>
     <div :class="$style.actions">
       <UiButton :disabled="saving" @click="change(!enabled)">{{ t(enabled ? 'playlistDownloadDisable' : 'playlistDownloadEnable') }}</UiButton>
       <UiButton variant="ghost" :disabled="saving" @click="close">{{ t('playlistCancel') }}</UiButton>
@@ -113,12 +117,6 @@ function close() {
 </template>
 
 <style module lang="scss">
-.progress {
-  color: var(--color-text-secondary);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

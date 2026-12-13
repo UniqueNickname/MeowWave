@@ -5,7 +5,7 @@ use tauri::Emitter;
 use super::*;
 use crate::auth::catalog::{
     external::{load_playback_sources, profile_scope, ResolvedSource},
-    verified_sources,
+    prefetched_sources, verified_sources,
 };
 
 pub(super) fn emit_phase(app: Option<&tauri::AppHandle>, generation: u64, phase: &str) {
@@ -39,22 +39,10 @@ pub(in crate::audio) async fn open_catalog_source(
         }
         let mut seen = HashSet::new();
         let mut last_error = AudioError::ExternalSourceMissing;
+
         let scope = profile_scope(auth)
             .await
             .map_err(|_| AudioError::AudioProfileUnavailable)?;
-
-        // Try the exact last successful source before remote catalog or Storage
-        // requests. A network outage must not delay a recent playable track.
-        if let Some(resolved) = verified_sources::read(&scope, recording).await {
-            seen.insert((
-                resolved.source.provider.as_str(),
-                resolved.source.external_key.clone(),
-            ));
-            match try_source(service, auth, resolved, launch, search_app).await {
-                Err(error) if retry_source(error) => last_error = error,
-                result => return result,
-            }
-        }
         if let Some(shared) =
             crate::auth::catalog::storage::fetch(auth, recording, i64::MAX as u64, |_| true).await?
         {
@@ -83,6 +71,37 @@ pub(in crate::audio) async fn open_catalog_source(
                 })
             {
                 return result;
+            }
+        }
+        // Storage is authoritative when its copy is available. Reuse the last
+        // successful external descriptor only if shared playback cannot open.
+        if let Some(resolved) = verified_sources::read(&scope, recording).await {
+            seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            ));
+            match try_source(service, auth, resolved, launch, search_app).await {
+                Err(error) if retry_source(error) => last_error = error,
+                result => return result,
+            }
+        }
+        if let Some(resolved) = prefetched_sources::read(&scope, recording).await {
+            if seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            )) {
+                // A failed probe hint must not prevent a new search on playback.
+                match try_source(service, auth, resolved.clone(), launch, search_app).await {
+                    Err(error) if retry_source(error) => {
+                        prefetched_sources::forget(auth, &resolved).await;
+                        last_error = error;
+                    }
+                    Ok(Some(snapshot)) => {
+                        prefetched_sources::forget(auth, &resolved).await;
+                        return Ok(Some(snapshot));
+                    }
+                    result => return result,
+                }
             }
         }
         let (sources, search) = load_playback_sources(auth, recording)

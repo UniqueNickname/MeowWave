@@ -87,6 +87,7 @@
     "allow-playlist-download-enabled",
     "allow-set-playlist-download-enabled",
     "allow-audio-open-catalog-source",
+    "allow-audio-prefetch-catalog-source",
     "allow-audio-open-managed",
     "allow-audio-open-external",
     "allow-audio-open",

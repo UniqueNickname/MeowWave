@@ -82,6 +82,7 @@ fn main() {
             "playlist_download_enabled",
             "set_playlist_download_enabled",
             "audio_open_catalog_source",
+            "audio_prefetch_catalog_source",
             "audio_open_managed",
             "audio_open_external",
             "audio_open",
