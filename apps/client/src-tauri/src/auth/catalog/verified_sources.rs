@@ -27,8 +27,8 @@ pub(crate) async fn remember(
     resolved: &ResolvedSource,
     observed: Option<u64>,
 ) -> Result<(), AuthError> {
-    let duration = verified_duration(resolved.duration_ms, observed)
-        .ok_or(AuthError::ValidationFailed)?;
+    let duration =
+        verified_duration(resolved.duration_ms, observed).ok_or(AuthError::ValidationFailed)?;
     let _lease = hold_profile_scope(auth, &resolved.scope).await?;
     let mut db = open_database(&resolved.scope.path).await?;
     sqlx::query(
@@ -168,7 +168,10 @@ mod tests {
     fn opening_without_native_duration_uses_matched_metadata() {
         assert_eq!(verified_duration(Some(100_000), None), Some(100_000));
         assert_eq!(verified_duration(Some(100_000), Some(0)), Some(100_000));
-        assert_eq!(verified_duration(Some(100_000), Some(102_000)), Some(102_000));
+        assert_eq!(
+            verified_duration(Some(100_000), Some(102_000)),
+            Some(102_000)
+        );
         assert_eq!(verified_duration(Some(100_000), Some(106_000)), None);
         assert_eq!(verified_duration(None, None), None);
     }

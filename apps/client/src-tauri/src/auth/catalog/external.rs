@@ -148,9 +148,7 @@ pub(crate) async fn load_playback_sources(
     {
         Ok(track) => track,
         Err(error) => {
-            return remembered
-                .map(|source| (vec![source], None))
-                .ok_or(error);
+            return remembered.map(|source| (vec![source], None)).ok_or(error);
         }
     };
     let path = format!("v1/catalog/recordings/{}/sources", track.id);
@@ -165,9 +163,7 @@ pub(crate) async fn load_playback_sources(
             } else {
                 super::verified_sources::read(&scope, track.id).await
             };
-            return remembered
-                .map(|source| (vec![source], None))
-                .ok_or(error);
+            return remembered.map(|source| (vec![source], None)).ok_or(error);
         }
     };
     let search = track
