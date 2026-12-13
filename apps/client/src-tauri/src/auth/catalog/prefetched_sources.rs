@@ -5,10 +5,7 @@ use super::{
     external::{hold_profile_scope, PlaybackSearch, ProfileScope, ResolvedSource, SourceInput},
     AuthClient, AuthError,
 };
-use crate::{
-    auth::sync_snapshot::open_database,
-    music::MusicProvider,
-};
+use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
 
 pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<ResolvedSource> {
     let mut db = open_database(&scope.path).await.ok()?;
