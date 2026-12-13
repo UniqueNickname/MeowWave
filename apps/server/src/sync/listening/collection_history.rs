@@ -146,7 +146,8 @@ pub(super) async fn collection_page(
                 item["release"] = release.clone();
             }
             "playlist" => {
-                item["playlist_title"] = json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);
+                item["playlist_title"] =
+                    json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);
             }
             "radio" => {
                 let mut station = json!({
