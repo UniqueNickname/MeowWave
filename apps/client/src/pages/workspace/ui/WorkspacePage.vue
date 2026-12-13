@@ -198,7 +198,6 @@ function openQueuedRecording(id: string) {
 function enqueue(track: CatalogTrack) {
   queue.add(track)
   rightPanel.value = 'queue'
-  queueTab.value = 'queue'
 }
 
 function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate = true) {
@@ -216,7 +215,6 @@ const trackMenu = useWorkspaceTrackMenu({
     if (player.value && (player.value.contextItems.length || track.kind !== 'catalog' || player.value.activeQueueId)) player.value.enqueueTrack(track, next)
     else if (track.kind === 'catalog') queue.add(track.recording, next)
     rightPanel.value = 'queue'
-    queueTab.value = 'queue'
   },
 })
 
