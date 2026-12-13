@@ -1,5 +1,6 @@
 mod daily;
 mod handlers;
+mod save;
 mod storage;
 mod thematic;
 mod weekly;
@@ -12,7 +13,8 @@ use crate::recommendations::collections::weekly::publish_weekly;
 use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
 use crate::recommendations::slots::current_slots;
-pub(crate) use handlers::{list_collection_items, list_collections};
+pub(crate) use handlers::{list_collection_items, list_collections, read_collection_metadata};
+pub(crate) use save::save_collection;
 use sqlx::SqliteConnection;
 
 // Ленивая публикация снимков текущего слота: существующие снимки не перезаписываются.
@@ -26,36 +28,91 @@ pub(crate) async fn ensure_runs(
     let slots = current_slots(transaction, now).await?;
     let daily = slots.daily;
     let weekly = slots.weekly;
-    let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
-        && !daily::current_run(transaction, user, &daily).await?;
-    let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
-        && !weekly::current_run(transaction, user, &weekly).await?;
+    let thematic = slots.thematic;
+    let ready: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_readiness
+         WHERE id=?1 AND (has_signals OR created_at <= ?2))",
+    )
+    .bind(user)
+    .bind(now - 86_400_000)
+    .fetch_one(&mut *transaction)
+    .await?;
+    let need_daily = ready
+        && kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
+        && !daily::current_run(transaction, user, &daily, now).await?;
+    let need_weekly = ready
+        && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
+        && !weekly::current_run(transaction, user, &weekly, now).await?;
     let mut missing_templates = Vec::new();
-    if kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
-        for template in pipeline::templates(&mut *transaction).await? {
-            if !has_run(transaction, user, "thematic", &daily, Some(&template.id)).await? {
-                missing_templates.push(template);
+    let mut published = 0usize;
+    if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM recommendation_runs
+             WHERE user_id = ? AND kind = 'thematic' AND slot = ?",
+        )
+        .bind(user)
+        .bind(&thematic)
+        .fetch_one(&mut *transaction)
+        .await?;
+        published = usize::try_from(count).map_err(|_| AuthFailure::Unavailable)?;
+        if published < pipeline::TEMPLATE_LIMIT {
+            for template in pipeline::templates(&mut *transaction).await? {
+                if !has_run(transaction, user, "thematic", &thematic, Some(&template.id)).await? {
+                    missing_templates.push(template);
+                }
             }
         }
     }
     if !need_daily && !need_weekly && missing_templates.is_empty() {
         return Ok(());
     }
-    let pool = pipeline::build_pool(transaction, user, None, now).await?;
-    if need_daily {
-        publish_daily(transaction, account, &pool, &daily, now).await?;
+    if need_daily || need_weekly {
+        let pool = pipeline::build_pool(transaction, user, None, now).await?;
+        if need_daily {
+            publish_daily(transaction, account, &pool, &daily, now).await?;
+        }
+        if need_weekly {
+            sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
+                .bind(user).bind(&weekly).execute(&mut *transaction).await?;
+            publish_weekly(transaction, account, &pool, &weekly, now).await?;
+        }
     }
-    if need_weekly {
-        sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
-            .bind(user).bind(&weekly).execute(&mut *transaction).await?;
-        publish_weekly(transaction, account, &pool, &weekly, now).await?;
+    if missing_templates.is_empty() {
+        return Ok(());
     }
-    let mut published = 0usize;
-    for template in missing_templates {
+    let pool = pipeline::build_thematic_pool(transaction, user, now, &missing_templates).await?;
+    let mut ranked = missing_templates
+        .into_iter()
+        .filter_map(|template| {
+            let matching: Vec<_> = pool
+                .candidates
+                .iter()
+                .filter(|candidate| pipeline::matches(&template.predicate, candidate))
+                .collect();
+            if matching.len() < template.min_candidates {
+                return None;
+            }
+            let affinity = matching
+                .iter()
+                .map(|candidate| pool.score(candidate, now))
+                .sum::<f64>()
+                / matching.len() as f64;
+            let coverage = (matching.len() as f64 / template.size as f64).min(1.0);
+            let novelty = matching
+                .iter()
+                .filter(|candidate| !candidate.familiar)
+                .count() as f64
+                / matching.len() as f64;
+            let score = 0.6 * affinity + 0.25 * coverage + 0.15 * novelty;
+            Some((template, score))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by(|(a, left), (b, right)| right.total_cmp(left).then_with(|| a.id.cmp(&b.id)));
+    for (template, _) in ranked {
         if published >= pipeline::TEMPLATE_LIMIT {
             break;
         }
-        if publish_thematic(transaction, account, &pool, &daily, now, &template).await? {
+        if publish_thematic(transaction, account, &pool, &thematic, now, &template).await? {
             published += 1;
         }
     }

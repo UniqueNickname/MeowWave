@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
-import { AlbumDownloadBadge, TrackDownloadButton } from '../../../features/manage-downloads'
+import { AlbumDownloadBadge, CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
 import FollowArtistButton from './FollowArtistButton.vue'
@@ -135,7 +135,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
       await albumDownloads?.enqueuePages(entries(list), props.cursor, async (cursor) => {
         const page = await readCatalogPage(view, cursor)
         return { entries: entries(page.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])), next: page.next_cursor }
-      }, () => notify.error(t('catalogUnavailable')))
+      }, () => notify.error(t('catalogUnavailable')), { id: `album:${view.id}`, title: view.title })
       return
     }
     let next = props.cursor
@@ -200,10 +200,11 @@ const filters = [
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
         @changed="$emit('albumChanged')"
       />
-      <TrackDownloadButton
-        v-if="sourcePlayback && albumTracks.length" :title="view.title" :downloaded="albumDownloaded"
-        :downloading="collectionBusy || downloadBusy || albumTracks.some(track => pendingIds?.has(track.id))"
-        :disabled="albumDownloaded || audioBusy || loading" @download="albumAction('download')"
+      <CollectionDownloadButton
+        v-if="sourcePlayback && albumTracks.length" :title="view.title" :complete="albumDownloaded"
+        :active="albumDownloads?.active(`album:${view.id}`)"
+        :downloading="collectionBusy"
+        :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
       <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>

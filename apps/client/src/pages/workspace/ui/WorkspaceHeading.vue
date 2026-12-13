@@ -3,21 +3,36 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogView, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiCollectionHeader } from '../../../shared/ui'
+import { homeGreetingKey } from '../model/homeGreeting'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null; username?: string; titleOverride?: string }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
-defineExpose({ focus: () => heading.value?.focus() })
+const greeting = ref(homeGreetingKey(new Date()))
+let greetingTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  greetingTimer = setInterval(() => { greeting.value = homeGreetingKey(new Date()) }, 30_000)
+})
+onUnmounted(() => clearInterval(greetingTimer))
+defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
+  if (props.titleOverride) return props.titleOverride
   if (props.section === 'radio') return t('radioTitle')
+  if (props.section === 'history') return t('historyRecentCollections')
+  if (props.section === 'frequent') return t('historyFrequentCollections')
+  if (props.section === 'library') return t('library')
+  if (props.section === 'library-playlists') return t('libraryPlaylists')
+  if (props.section === 'library-albums') return t('libraryAlbums')
+  if (props.section === 'library-artists') return t('libraryArtists')
   if (props.section === 'catalog') {
     if (props.playlist) return props.playlist.title
+    if (props.view.kind === 'recent' && props.username) return t(greeting.value, { username: props.username })
     if ('title' in props.view) return props.view.title
   }
   return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : props.view.kind === 'saved_albums' ? 'libraryAlbums' : 'home')
@@ -29,7 +44,11 @@ const label = computed(() => {
   if (props.view.kind === 'release' || props.view.kind === 'discovery') return t('trackListAlbum')
   return t('library')
 })
-const subtitle = computed(() => props.section === 'catalog' ? props.collectionSubtitle || (props.playlist ? t('playlistItemCount', { count: props.playlist.item_count }) : undefined) : undefined)
+const subtitle = computed(() => {
+  if (props.section !== 'catalog') return undefined
+  if (!props.playlist) return props.collectionSubtitle
+  return [props.username, props.collectionSubtitle || t('playlistItemCount', { count: props.playlist.item_count })].filter(Boolean).join(' · ')
+})
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
@@ -52,5 +71,17 @@ watch(releaseId, (id, _, onCleanup) => {
     <h1 id="workspace-heading" ref="heading" tabindex="-1">
       {{ title }}
     </h1>
+    <p v-if="playlist?.description && section === 'catalog'" id="playlist-current-description" :class="$style.description">
+      {{ playlist.description }}
+    </p>
   </UiCollectionHeader>
 </template>
+
+<style module lang="scss">
+.description {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+}
+</style>

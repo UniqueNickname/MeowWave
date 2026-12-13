@@ -9,8 +9,10 @@ use super::{AudioError, AuthClient, LocalAudioProfile};
 use crate::auth::catalog::external::ProfileScope;
 
 mod manual;
+mod playlists;
 mod policy;
-pub(crate) use manual::{finish_manual, next_manual, queue, retry};
+pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
+pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{read, write};
 
 const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
@@ -51,7 +53,8 @@ async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result<(), AudioE
         .map_err(storage_error)?;
     sqlx::query(
         "DELETE FROM auto_download_intents WHERE device_id = ?
-         AND recording_id NOT IN (SELECT recording_id FROM auto_download_likes)",
+         AND recording_id NOT IN (SELECT recording_id FROM auto_download_likes)
+         AND recording_id NOT IN (SELECT recording_id FROM playlist_download_tracks WHERE device_id = ?1)",
     )
     .bind(&device)
     .execute(&mut *tx)
@@ -59,7 +62,8 @@ async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result<(), AudioE
     .map_err(storage_error)?;
     sqlx::query(
         "INSERT OR IGNORE INTO auto_download_intents (device_id, recording_id)
-         SELECT ?, recording_id FROM auto_download_likes",
+         SELECT ?1, recording_id FROM auto_download_likes
+         UNION SELECT ?1, recording_id FROM playlist_download_tracks WHERE device_id = ?1",
     )
     .bind(&device)
     .execute(&mut *tx)
@@ -76,8 +80,9 @@ impl LocalAudioProfile<'_> {
         let policy: Option<(i64, i64, i64)> = sqlx::query_as(
             "SELECT max_managed_bytes, reserve_free_bytes,
                     (SELECT coalesce(sum(size_bytes), 0) FROM managed_audio)
-             FROM auto_download_policy WHERE device_id = ? AND enabled = 1
-             AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2)
+             FROM auto_download_policy WHERE device_id = ?1
+             AND ((enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes WHERE recording_id = ?2))
+                  OR EXISTS (SELECT 1 FROM playlist_download_tracks WHERE device_id = ?1 AND recording_id = ?2))
              AND NOT EXISTS (SELECT 1 FROM auto_download_intents
                 WHERE device_id = ?1 AND recording_id = ?2 AND suppressed = 1)",
         )
@@ -105,7 +110,9 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
     let id: Option<String> = sqlx::query_scalar(
         "SELECT i.recording_id FROM auto_download_intents i
          JOIN auto_download_policy p ON p.device_id = i.device_id
-         WHERE i.device_id = ? AND p.enabled = 1 AND i.suppressed = 0
+         WHERE i.device_id = ? AND i.suppressed = 0
+         AND ((p.enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes l WHERE l.recording_id = i.recording_id))
+              OR EXISTS (SELECT 1 FROM playlist_download_tracks t WHERE t.device_id = i.device_id AND t.recording_id = i.recording_id))
          AND i.next_attempt_at <= unixepoch()
          ORDER BY i.next_attempt_at, i.recording_id LIMIT 1",
     )

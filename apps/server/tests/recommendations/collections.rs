@@ -60,6 +60,10 @@ async fn collections_are_published_once_and_paginated() {
     // The three release groups each contribute two tracks across both segments.
     let daily_items = all_items(&router, &token, daily["id"].as_str().unwrap(), 2).await;
     assert_eq!(daily_items.len(), 6);
+    let familiar = daily["title_vars"]["familiar_count"].as_u64().unwrap();
+    let fresh = daily["title_vars"]["new_count"].as_u64().unwrap();
+    assert_eq!(familiar + fresh, daily_items.len() as u64);
+    assert!(familiar >= 1);
     let positions: Vec<i64> = daily_items
         .iter()
         .map(|item| item["position"].as_i64().unwrap())
@@ -221,11 +225,11 @@ async fn weekly_releases_use_the_first_confirmed_day_and_canonical_group() {
     ] {
         let group = Uuid::new_v4();
         sqlx::query("INSERT INTO release_groups (id, title, sort_key, type, first_date, date_precision, created_at)
-            VALUES (?, 'Single', 'single', 'single', date('now', ?), ?, 0)")
+            VALUES (?, 'Single', 'single', 'single', date('now', '-5 hours', ?), ?, 0)")
             .bind(group.to_string()).bind(offset).bind(precision).execute(&database).await.unwrap();
         sqlx::query(
             "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
-            VALUES (?, ?, 'Single', date('now', ?), ?, 1)",
+            VALUES (?, ?, 'Single', date('now', '-5 hours', ?), ?, 1)",
         )
         .bind(id.to_string())
         .bind(group.to_string())

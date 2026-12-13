@@ -1616,7 +1616,7 @@
       "summary": "Недавние сущности воспроизведения"
       "description": "Попытки со всех устройств аккаунта группируются по сущности контекста запуска. Запуски записей определяются по самой записи, прочие контексты — по идентификатору из контекста; контексты без идентификатора не возвращаются. Порядок — по убыванию времени последней прослушанной попытки."
       "security": [{"deviceToken":[]}]
-      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}}]
+      "parameters": [{"name":"cursor","in":"query","required":false,"schema":{"type":"string","maxLength":4096}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":250,"default":50}},{"name":"view","in":"query","required":false,"schema":{"type":"string","enum":["collections","frequent"]}}]
       "responses":
         "200":
           "description": "Успешно"
@@ -1696,6 +1696,8 @@
                 "type": "object"
                 "required": ["items","has_more"]
                 "properties":
+                  "collection":
+                    "$ref": "#/components/schemas/Collection"
                   "items":
                     "type": "array"
                     "items":
@@ -1713,6 +1715,46 @@
           "$ref": "#/components/responses/Error403"
         "404":
           "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/collections/{collection_id}/playlist":
+    "post":
+      "operationId": "saveRecommendationPlaylist"
+      "summary": "Сохранить снимок рекомендаций как личный плейлист"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "properties":
+                "title":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 200
+              "required": ["title"]
+      "responses":
+        "201":
+          "description": "Создано"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
         "429":
           "$ref": "#/components/responses/Error429"
         "503":
@@ -4106,6 +4148,8 @@
           "enum": ["available","unknown","unavailable"]
         "entitlement":
           "type": "string"
+        "last_success_at":
+          "type": "integer"
         "checked_at":
           "type": "string"
           "format": "date-time"
@@ -4146,6 +4190,9 @@
         "discovery_id":
           "type": "string"
           "pattern": "^[1-9][0-9]{0,19}$"
+        "target_recording_id":
+          "type": "string"
+          "format": "uuid"
         "provenance":
           "type": "string"
           "enum": ["manual","embedded_tags","neutral_export","provider_observation"]
@@ -4235,6 +4282,15 @@
           "type": "string"
         "description":
           "type": "string"
+        "cover":
+          "type": "string"
+          "description": "auto или UUID записи из плейлиста"
+        "cover_tracks":
+          "type": "array"
+          "maxItems": 50
+          "items":
+            "type": "string"
+            "format": "uuid"
         "revision":
           "type": "integer"
         "item_count":
@@ -4494,6 +4550,10 @@
         "position":
           "type": "integer"
           "minimum": 0
+        "added_at":
+          "type": "integer"
+          "description": "Milliseconds since Unix epoch; omitted for historical items without a known date."
+          "minimum": 0
         "recording":
           "$ref": "#/components/schemas/Track"
       "required": ["id","recording_id","position"]
@@ -4564,7 +4624,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["track","album","playlist","wave","radio","mix","weekly","thematic","queue"]
+          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","queue"]
         "id":
           "type": "string"
           "format": "uuid"
@@ -4712,10 +4772,25 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["track","album","playlist","radio","mix","weekly","thematic"]
+          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic"]
         "last_played_at":
           "type": "string"
           "format": "date-time"
+        "identity_key":
+          "type": "string"
+        "collection":
+          "$ref": "#/components/schemas/Collection"
+        "listened_ms":
+          "type": "integer"
+          "minimum": 0
+        "release":
+          "$ref": "#/components/schemas/Release"
+        "artist":
+          "$ref": "#/components/schemas/Artist"
+        "playlist_title":
+          "type": "string"
+        "station":
+          "$ref": "#/components/schemas/Station"
       "required": ["id","kind","last_played_at"]
     "Collection":
       "type": "object"
@@ -4862,6 +4937,9 @@
       "additionalProperties": false
       "properties":
         "id":
+          "type": "string"
+          "format": "uuid"
+        "station_id":
           "type": "string"
           "format": "uuid"
         "revision":
@@ -5351,6 +5429,9 @@
         "description":
           "type": "string"
           "maxLength": 2000
+        "cover":
+          "type": "string"
+          "description": "auto или UUID записи из плейлиста"
     "PlaylistItemPayload":
       "type": "object"
       "additionalProperties": false

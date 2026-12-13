@@ -266,3 +266,183 @@ async fn recent_entities_group_playback_contexts_and_page_by_recency() {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[tokio::test]
+async fn collection_views_use_qualified_owned_playback_and_rank_by_frequency() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let user: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'Владелец'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let recording = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+
+    let [frequent, recent, deleted, skipped, old] =
+        std::array::from_fn::<_, 5, _>(|_| Uuid::new_v4().to_string());
+    for (id, name, removed) in [
+        (&frequent, "Frequent", None),
+        (&recent, "Recent", None),
+        (&deleted, "Deleted", Some(1_i64)),
+        (&skipped, "Skipped", None),
+        (&old, "Old", None),
+    ] {
+        sqlx::query(
+            "INSERT INTO playlists (id,user_id,title,revision,deleted_at) VALUES (?,?,?,1,?)",
+        )
+        .bind(id)
+        .bind(&user)
+        .bind(name)
+        .bind(removed)
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    for (id, offset, duration) in [
+        (&frequent, 172_800_000_i64, 180_000_i64),
+        (&frequent, 86_400_000, 180_000),
+        (&recent, 60_000, 45_000),
+        (&deleted, 30_000, 180_000),
+        (&skipped, 10_000, 1000),
+        (&old, 31 * 86_400_000, 180_000),
+    ] {
+        sqlx::query(
+            "INSERT INTO playback_attempts
+             (device_id,attempt_id,user_id,recording_id,first_seq,started_at,listened_ms,
+              unique_ms,union_ranges,context)
+             VALUES (?,?,?,?,1,CAST(unixepoch('subsec') * 1000 AS INTEGER) - ?,?,0,'[]',?)",
+        )
+        .bind(device.to_string())
+        .bind(Uuid::new_v4().to_string())
+        .bind(&user)
+        .bind(&recording)
+        .bind(offset)
+        .bind(duration)
+        .bind(json!({"kind":"playlist","id":id}).to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let path = "/v1/me/listening/recent";
+    let (status, page) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?view=collections&limit=1"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["id"], recent);
+    assert_eq!(page["items"][0]["playlist_title"], "Recent");
+    let cursor = page["next_cursor"].as_str().unwrap();
+    let (_, tail) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?view=collections&cursor={cursor}"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(tail["items"].as_array().unwrap().len(), 2);
+    assert_eq!(tail["items"][0]["id"], frequent);
+    assert_eq!(tail["items"][1]["id"], old);
+    let (status, ranked) = protected(
+        &router,
+        Method::GET,
+        &format!("{path}?view=frequent"),
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ranked["items"].as_array().unwrap().len(), 2);
+    assert_eq!(ranked["items"][0]["id"], frequent);
+    assert_eq!(ranked["items"][0]["listened_ms"], 360000);
+    assert_eq!(ranked["items"][1]["id"], recent);
+    assert_eq!(
+        protected(
+            &router,
+            Method::GET,
+            &format!("{path}?view=frequent&cursor={cursor}"),
+            Some(token),
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn thematic_history_groups_snapshots_but_opens_the_last_played_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let (_, owner) = login(&router, "Владелец", PASSWORD, device).await;
+    let token = owner["access_token"].as_str().unwrap();
+    let user: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'Владелец'")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let recording = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES (?, 'Track', 'track', 'original', 0, 1)",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    let [older, newer] = std::array::from_fn::<_, 2, _>(|_| Uuid::new_v4().to_string());
+    for (id, slot, offset) in [
+        (&older, "2026-11-01", 172_800_000_i64),
+        (&newer, "2026-11-04", 60_000),
+    ] {
+        sqlx::query(
+            "INSERT INTO recommendation_runs
+             (id,user_id,kind,slot,template_id,state,published_at,config_version,title_vars)
+             VALUES (?,?,'thematic',?,'rock','ready',1,'fixture','{}')",
+        )
+        .bind(id)
+        .bind(&user)
+        .bind(slot)
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO playback_attempts
+             (device_id,attempt_id,user_id,recording_id,first_seq,started_at,listened_ms,
+              unique_ms,union_ranges,context)
+             VALUES (?,?,?,?,1,CAST(unixepoch('subsec') * 1000 AS INTEGER) - ?,60000,0,'[]',?)",
+        )
+        .bind(device.to_string())
+        .bind(Uuid::new_v4().to_string())
+        .bind(&user)
+        .bind(&recording)
+        .bind(offset)
+        .bind(json!({"kind":"thematic","id":id}).to_string())
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    for view in ["collections", "frequent"] {
+        let path = format!("/v1/me/listening/recent?view={view}");
+        let (status, page) = protected(&router, Method::GET, &path, Some(token)).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        assert_eq!(page["items"][0]["id"], newer);
+        assert_eq!(page["items"][0]["identity_key"], "rock");
+        assert_eq!(page["items"][0]["collection"]["id"], newer);
+        assert_eq!(page["items"][0]["listened_ms"], 120000);
+    }
+}
+
+#[path = "listening_recent/collection_types.rs"]
+mod collection_types;

@@ -23,14 +23,18 @@ pub(super) async fn current_run(
     db: &mut SqliteConnection,
     user: &str,
     slot: &str,
+    now: i64,
 ) -> Result<bool, AuthFailure> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs run JOIN recommendation_release_revision r
             ON r.singleton = 1 AND r.revision = run.release_catalog_revision
-         WHERE run.user_id = ? AND run.kind = 'weekly_releases' AND run.slot = ?)",
+         WHERE run.user_id = ? AND run.kind = 'weekly_releases' AND run.slot = ?
+           AND (run.published_at > ? OR EXISTS (
+               SELECT 1 FROM recommendation_run_items i WHERE i.run_id = run.id)))",
     )
     .bind(user)
     .bind(slot)
+    .bind(now - 900_000)
     .fetch_one(db)
     .await?)
 }

@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
 import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { saveCoverFile } from '../model/saveCoverFile'
+import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../model/playlistCollection'
+import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
+import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
-  saveCover: (cover: string) => boolean
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
@@ -28,7 +29,7 @@ const props = defineProps<{
   updateLibrary: () => Promise<void>
   removePlaylist: (playlist: Playlist, operationId: string, cached: boolean) => Promise<void>
 }>()
-const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; open: [destination: CatalogDestination | DiscoveryDestination]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
 const cursor = ref<string | null>(null)
@@ -44,22 +45,56 @@ const playlist = ref<Playlist>()
 const options = ref<HTMLDialogElement>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
-const coverBusy = ref(false)
+const coverOpen = ref(false)
+let disposed = false
 
-watch([playlist, items, cursor], () => {
-  if (!playlist.value) return
-  const parts = [t('playlistItemCount', { count: playlist.value.item_count })]
-  if (!cursor.value && items.value.length === playlist.value.item_count && items.value.every(item => item.recording?.duration_ms != null)) {
-    const ms = items.value.reduce((sum, item) => sum + (item.recording?.duration_ms ?? 0), 0)
-    parts.push(t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
+const complete = ref<PlaylistItem[]>()
+let fullRequest: Promise<PlaylistItem[]> | undefined
+
+function completeItems() {
+  const card = playlist.value
+  if (!card || !cursor.value) return Promise.resolve([...items.value])
+  if (!fullRequest) {
+    const request = readCompletePlaylistItems(card.id, card.revision, items.value, cursor.value)
+    fullRequest = request
+    void request.catch(() => {
+      if (fullRequest === request) fullRequest = undefined
+    })
   }
-  emit('collectionSubtitle', parts.join(' · '))
+  return fullRequest
+}
+
+watch([playlist, items, cursor], (_, __, onCleanup) => {
+  const card = playlist.value
+  if (!card) return
+  complete.value = undefined
+  let active = true
+  onCleanup(() => { active = false })
+  const count = t('playlistItemCount', { count: card.item_count })
+  emit('collectionSubtitle', count)
+  void completeItems().then((list) => {
+    if (!active) return
+    if (list.length === card.item_count) complete.value = list
+    const ms = playlistDuration(list, card.item_count)
+    if (ms !== undefined) emit('collectionSubtitle', `${count} · ${t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 })}`)
+  }).catch(() => { /* Keep the item count when the remaining pages are unavailable. */ })
 }, { immediate: true })
 
-function play(index: number) {
-  const list: PlaybackTrack[] = items.value.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
-  const selected = items.value.slice(0, index).filter(item => item.recording).length
-  emit('playContext', list, selected)
+async function play(index: number) {
+  const selected = items.value[index]
+  const card = playlist.value
+  if (!selected?.recording || !card || playingCollection.value) return
+  playingCollection.value = true
+  try {
+    const list = complete.value ?? (cursor.value ? await completeItems() : items.value)
+    if (disposed || card.revision !== playlist.value?.revision) return
+    const result = playlistPlayback(list, selected.id)
+    if (result) emit('playContext', result.tracks, result.index)
+  } catch {
+    if (!disposed) notify.error(t('playlistLoadError'))
+  } finally {
+    playingCollection.value = false
+  }
 }
 const editCard = ref<Playlist>()
 const title = ref('')
@@ -81,7 +116,6 @@ let deleteOperation: { version: number; id: string } | undefined
 let renameOperation: { body: string; version: number; id: string } | undefined
 let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
-let disposed = false
 
 async function openOptions() {
   optionsOpen.value = true
@@ -91,21 +125,47 @@ async function openOptions() {
 }
 
 function closeOptions() {
-  if (editing.value || coverBusy.value) return
+  if (editing.value) return
   options.value?.close?.()
   optionsOpen.value = false
+  coverOpen.value = false
   editCard.value = undefined
   deleteCard.value = undefined
 }
 
-async function changeCover(event: Event) {
-  coverBusy.value = true
+let coverOperation: { cover: string; version: number; id: string } | undefined
+async function changeCover(cover: string) {
+  const card = playlist.value
+  if (!card || disposed || editDisabled.value) return
+  if (coverOperation?.cover !== cover || coverOperation.version !== card.revision) {
+    coverOperation = { cover, version: card.revision, id: crypto.randomUUID() }
+  }
+  const operation = coverOperation
+  const send = () => editPlaylist(card.id, operation.id, operation.version, { cover })
+  editing.value = true
   try {
-    if (await saveCoverFile(event, props.saveCover, () => !disposed)) notify.success(t('playlistCoverSaved'))
-  } catch {
-    if (!disposed) notify.error(t('playlistCoverFailed'))
+    const updated = await send().catch(async (reason: unknown) => {
+      if (cached.value || !navigator.onLine || !['SERVER_UNREACHABLE', 'PLAYLIST_NOT_FOUND', 'SYNC_CONFLICT'].includes(String(reason))) throw reason
+      await props.updateLibrary().catch((error: unknown) => { if (error !== 'OUTBOX_CONFLICT') throw error })
+      if (disposed) return undefined
+      return send()
+    })
+    if (disposed || !updated) return
+    coverOperation = undefined
+    playlist.value = updated
+    emit('refreshed', updated)
+    notify.success(t('playlistCoverSaved'))
+    editing.value = false
+    closeOptions()
+    await load(true, items.value.length)
+    if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
+  } catch (reason) {
+    if (!disposed) {
+      notify.error(t('playlistCoverFailed'))
+      if (requiresProfileRefresh(reason)) emit('expired')
+    }
   } finally {
-    coverBusy.value = false
+    editing.value = false
   }
 }
 
@@ -113,18 +173,9 @@ async function playAll(shuffled: boolean) {
   if (loading.value || playingCollection.value || !playlist.value) return
   playingCollection.value = true
   try {
-    const list = [...items.value]
-    let next = cursor.value
-    const seen = new Set<string>()
-    while (next) {
-      if (disposed) return
-      if (seen.has(next)) throw new Error('Repeated playlist cursor')
-      seen.add(next)
-      const page = await readPlaylistItems(props.playlistId, version.value, next)
-      if (page.playlist.revision !== version.value) throw new Error('Playlist changed')
-      list.push(...page.items)
-      next = page.next_cursor
-    }
+    const card = playlist.value
+    const list = await completeItems()
+    if (disposed || card.revision !== playlist.value?.revision) return
     const tracks: PlaybackTrack[] = list.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
     if (!disposed && tracks.length) emit('playContext', tracks, 0, shuffled)
   } catch {
@@ -147,6 +198,7 @@ async function load(reset = false, minItems = 0) {
       loaded.push(...page.items)
     }
     if (disposed) return
+    if (reset) fullRequest = undefined
     items.value = reset ? loaded : [...items.value, ...loaded]
     cursor.value = page.next_cursor
     cached.value = page.cached === true
@@ -307,6 +359,10 @@ onUnmounted(() => { disposed = true })
 <template>
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
     <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
+      <PlaylistDownloadAction
+        v-if="sourcePlayback && playlist" :playlist-id="playlist.id" :title="playlist.title" :items="items" :complete="complete" :remaining="Boolean(cursor)"
+        :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :update-library="updateLibrary"
+      />
       <UiIconButton
         v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'"
         id="playlist-options" :label="t('trackActions', { title: playlist.title })" :disabled="editDisabled" @click="openOptions"
@@ -314,9 +370,6 @@ onUnmounted(() => { disposed = true })
         <Ellipsis :size="22" aria-hidden="true" />
       </UiIconButton>
     </UiCollectionActions>
-    <p v-if="playlist?.description" id="playlist-current-description" :class="$style.description">
-      {{ playlist.description }}
-    </p>
     <dialog v-if="optionsOpen" ref="options" :class="$style.dialog" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @cancel.prevent="closeOptions">
       <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
         <p id="playlist-delete-question">
@@ -332,7 +385,8 @@ onUnmounted(() => { disposed = true })
         </div>
       </form>
       <template v-else-if="playlist">
-        <form v-if="editCard" id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
+        <PlaylistCoverPicker v-if="coverOpen" :load-all="completeItems" @select="changeCover" @cancel="coverOpen = false" />
+        <form v-else-if="editCard" id="playlist-rename-form" :class="$style['rename-form']" @submit.prevent="rename">
           <UiField id="playlist-rename-title" ref="renameField" v-model="title" :label="t('playlistName')" :max-length="200" :disabled="editing" required />
           <UiField id="playlist-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="editing" />
           <div :class="$style.actions">
@@ -345,17 +399,16 @@ onUnmounted(() => { disposed = true })
           </div>
         </form>
         <div v-else :class="$style.options">
-          <label :class="$style['cover-option']">
+          <UiButton id="playlist-cover" variant="ghost" :disabled="editDisabled" @click="coverOpen = true">
             <ImageIcon :size="18" aria-hidden="true" /> {{ t('playlistCover') }}
-            <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="coverBusy" @change="changeCover">
-          </label>
+          </UiButton>
           <UiButton id="playlist-rename" variant="ghost" :disabled="editDisabled" @click="showRename">
             <Pencil :size="18" aria-hidden="true" /> {{ t('playlistRename') }}
           </UiButton>
           <UiButton id="playlist-delete" ref="deleteTrigger" variant="ghost" :disabled="editDisabled" @click="showDelete">
             <Trash2 :size="18" aria-hidden="true" /> {{ t('playlistDelete') }}
           </UiButton>
-          <UiButton variant="ghost" :disabled="coverBusy" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
+          <UiButton variant="ghost" @click="closeOptions">{{ t('playlistCancel') }}</UiButton>
         </div>
       </template>
       <p v-if="editError" role="alert">{{ t(editError) }}</p>
@@ -369,13 +422,13 @@ onUnmounted(() => { disposed = true })
     <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
-    <UiTrackList v-if="items.length" ordered actions-width="16rem">
+    <UiTrackList v-if="items.length" ordered show-added actions-width="16rem">
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
-          :position="index + 1" :download="downloadItems?.find(download => download.recording_id === item.recording?.id)" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
+          :position="index + 1" :added-at="item.added_at" show-added :download="downloadItems?.find(download => download.recording_id === item.recording?.id)" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
           :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
-          @play="play(index)"
+          navigable @play="play(index)" @open-artist="$emit('open', $event)"
         >
           <template #actions>
             <PlaylistTrackActions
@@ -389,7 +442,7 @@ onUnmounted(() => { disposed = true })
             />
           </template>
         </CatalogRow>
-        <UiTrackRow v-else :position="index + 1" :title="t('playlistTrackUnavailable')">
+        <UiTrackRow v-else show-added :position="index + 1" :title="t('playlistTrackUnavailable')">
           <template #actions>
             <PlaylistTrackActions
               :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"

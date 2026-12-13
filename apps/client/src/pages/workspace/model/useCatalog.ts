@@ -26,6 +26,12 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
     }
   }
+  interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean }
+  const snapshots = new Map<string, Snapshot>()
+  const viewKey = (target: CatalogView) => target.kind === 'search'
+    ? JSON.stringify([target.kind, target.query, target.filter])
+    : 'id' in target ? JSON.stringify([target.kind, target.id, 'scope' in target ? target.scope : null]) : target.kind
+  const canCache = (target: CatalogView) => target.kind !== 'recent' && target.kind !== 'discovery'
   let generation = 0
   let likeAttempt = 0
   let disposed = false
@@ -101,6 +107,68 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     if (next.kind !== 'discovery') void load()
   }
 
+  // Periodic sync must not clear the visible list or reset its pagination.
+  async function refresh() {
+    if (loading.value || view.value.kind === 'discovery') return
+    const request = generation
+    const target = view.value
+    const wanted = items.value.length
+    const updated: CatalogEntry[] = []
+    const seen = new Set<string>()
+    let next: string | null = null
+    try {
+      do {
+        const page = await readCatalogPage(target, next)
+        if (request !== generation || loading.value) return
+        updated.push(...page.items)
+        next = page.next_cursor
+        if (next && seen.has(next)) return
+        if (next) seen.add(next)
+        if (!next || updated.length >= wanted) {
+          for (const entry of updated) {
+            if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+          }
+          if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated
+          cursor.value = next
+          cached.value = page.cached === true
+          likesPending.value = page.likes_pending === true
+          return
+        }
+      } while (next)
+    } catch {
+      // Preserve the last visible page on transient sync/network errors.
+    }
+  }
+
+  function navigate(next: CatalogView, restore: boolean) {
+    if (canCache(view.value) && !loading.value && !error.value) {
+      const key = viewKey(view.value)
+      snapshots.delete(key)
+      snapshots.set(key, {
+        items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value,
+      })
+      while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
+    }
+    const saved = restore ? snapshots.get(viewKey(next)) : undefined
+    if (!saved) {
+      show(next)
+      return
+    }
+    generation++
+    view.value = next
+    items.value = [...saved.items]
+    cursor.value = saved.cursor
+    cached.value = saved.cached
+    likesPending.value = saved.likesPending
+    loading.value = false
+    error.value = undefined
+    likeError.value = undefined
+  }
+
+  function invalidateHistory() {
+    snapshots.clear()
+  }
+
   async function toggleLike(track: CatalogTrack) {
     const state = likeState(track)
     if (!state || state.conflict || likeSaving.value) return
@@ -117,6 +185,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       await setLiked(track.id, retryLike.key, active)
       retryLike = undefined
       if (disposed) return
+      invalidateHistory()
       rememberLike(track, { active, pending: true, conflict: false })
       if (view.value.kind === 'liked') {
         show(view.value)
@@ -140,5 +209,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
-  return { view, items, cursor, cached, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike }
+  return { view, items, cursor, cached, loading, error, load, show, refresh, navigate, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike }
 }

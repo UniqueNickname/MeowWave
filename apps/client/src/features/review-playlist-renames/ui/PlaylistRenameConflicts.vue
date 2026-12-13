@@ -64,6 +64,9 @@ watch(() => props.refreshKey, load, { immediate: true })
         <p v-if="conflict.description !== null && conflict.current_revision !== null" :class="[$style.muted, $style.description]">
           {{ t('syncPlaylistServerDescription', { description: conflict.server_description || t('playlistNoDescription') }) }}
         </p>
+        <p v-if="conflict.cover">
+          {{ t('playlistCover') }}: {{ t(conflict.cover === 'auto' ? 'playlistCoverDefault' : 'playlistCoverTrack') }}
+        </p>
         <p v-if="conflict.can_retry" :class="$style.muted">
           {{ t('syncCurrentRevision', { version: conflict.current_revision }) }}
         </p>

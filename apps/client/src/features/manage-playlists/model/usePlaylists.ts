@@ -12,7 +12,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
   const createFailed = ref(false)
   let generation = 0
   let listRequest = 0
-  let pending: { id: string; title: string; operationId: string } | undefined
+  let pending: { id: string; title: string; description?: string; operationId: string } | undefined
 
   onScopeDispose(() => { generation++ })
 
@@ -43,18 +43,19 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
     }
   }
 
-  async function create(title: string): Promise<boolean> {
+  async function create(title: string, description?: string): Promise<Playlist | false> {
     const label = title.trim()
     if (!enabled() || creating.value || !label) return false
     const request = generation
-    if (pending?.title !== label) {
-      pending = { id: crypto.randomUUID(), title: label, operationId: crypto.randomUUID() }
+    const detail = description?.trim() || undefined
+    if (pending?.title !== label || pending.description !== detail) {
+      pending = { id: crypto.randomUUID(), title: label, description: detail, operationId: crypto.randomUUID() }
     }
     const { id, operationId } = pending
     creating.value = true
     createFailed.value = false
     try {
-      const playlist = await createPlaylist({ id, title: label }, operationId, cached.value)
+      const playlist = await createPlaylist({ id, title: label, ...(detail ? { description: detail } : {}) }, operationId, cached.value)
       if (request !== generation) return false
       items.value = [playlist, ...items.value.filter((item) => item.id !== playlist.id)]
       if (playlist.creation_status) {
@@ -67,7 +68,7 @@ export function usePlaylists(enabled: () => boolean, onExpired: () => void, upda
         if (playlist.creation_status === 'pending' && navigator.onLine) void updateLibrary().catch(() => undefined)
       }
       pending = undefined
-      return true
+      return playlist
     } catch (reason) {
       if (request !== generation) return false
       createFailed.value = true

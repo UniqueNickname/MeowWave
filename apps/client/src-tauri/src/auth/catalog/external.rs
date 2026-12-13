@@ -50,7 +50,7 @@ pub(crate) async fn hold_profile_scope<'a>(
     Ok(ProfileLease { _session: current })
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceInput {
     pub(crate) provider: MusicProvider,
@@ -97,6 +97,7 @@ struct Source {
     entitlement: String,
     availability: String,
     capability: String,
+    last_success_at: Option<i64>,
 }
 
 #[cfg(windows)]
@@ -113,16 +114,7 @@ pub(crate) struct ResolvedSource {
     pub(crate) duration_ms: Option<u64>,
     pub(crate) source: SourceInput,
     pub(crate) scope: ProfileScope,
-}
-
-#[cfg(windows)]
-pub(crate) async fn resolve_sources(
-    state: &AuthClient,
-    recording: Uuid,
-) -> Result<Vec<ResolvedSource>, AuthError> {
-    load_playback_sources(state, recording)
-        .await
-        .map(|(sources, _)| sources)
+    pub(crate) registered: bool,
 }
 
 #[cfg(windows)]
@@ -148,19 +140,42 @@ pub(crate) async fn load_playback_sources(
         path: profile_path(&state.data_root, &session.origin, session.user.id),
         device: session.device,
     };
+    let remembered = super::verified_sources::read(&scope, recording).await;
     let path = format!("v1/catalog/recordings/{recording}");
-    let track: Recording = session
+    let track: Recording = match session
         .request_json(state, &path, 64 * 1024, |url| state.http.get(url))
-        .await?;
+        .await
+    {
+        Ok(track) => track,
+        Err(error) => {
+            return remembered.map(|source| (vec![source], None)).ok_or(error);
+        }
+    };
     let path = format!("v1/catalog/recordings/{}/sources", track.id);
-    let page: SourcePage = session
+    let page: SourcePage = match session
         .request_json(state, &path, 128 * 1024, |url| state.http.get(url))
-        .await?;
+        .await
+    {
+        Ok(page) => page,
+        Err(error) => {
+            let remembered = if track.id == recording {
+                remembered
+            } else {
+                super::verified_sources::read(&scope, track.id).await
+            };
+            return remembered.map(|source| (vec![source], None)).ok_or(error);
+        }
+    };
     let search = track
         .artists
         .first()
         .zip(track.duration_ms)
-        .filter(|_| matches!(track.version_kind.as_str(), "unknown" | "master"))
+        .filter(|_| {
+            matches!(
+                track.version_kind.as_str(),
+                "unknown" | "master" | "original"
+            )
+        })
         .map(|(artist, duration_ms)| PlaybackSearch {
             recording: track.id,
             title: track.title.clone(),
@@ -168,8 +183,9 @@ pub(crate) async fn load_playback_sources(
             duration_ms,
             scope: scope.clone(),
         });
-    let sources = page
-        .items
+    let mut items = page.items;
+    items.sort_by_key(|source| std::cmp::Reverse(source.last_success_at));
+    let mut sources: Vec<ResolvedSource> = items
         .into_iter()
         .filter_map(|source| {
             let provider = MusicProvider::from_name(&source.provider)?;
@@ -190,10 +206,25 @@ pub(crate) async fn load_playback_sources(
                     external_key: source.external_key,
                 },
                 scope: scope.clone(),
+                registered: true,
             })
         })
         .take(8)
         .collect();
+    let local = if track.id == recording {
+        remembered
+    } else {
+        super::verified_sources::read(&scope, track.id).await
+    };
+    if let Some(mut local) = local {
+        sources.retain(|source| {
+            let same = source.source.provider == local.source.provider
+                && source.source.external_key == local.source.external_key;
+            local.registered |= same;
+            !same
+        });
+        sources.insert(0, local);
+    }
     Ok((sources, search))
 }
 

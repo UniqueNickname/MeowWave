@@ -19,6 +19,14 @@ const BASE: &str = "v1/me/recommendations";
 pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
+    Thematic,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ListeningView {
+    Collections,
+    Frequent,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -39,7 +47,16 @@ pub(crate) enum Action {
         home: bool,
         cursor: Option<String>,
     },
+    SaveCollection {
+        collection_id: Uuid,
+        title: String,
+        operation_id: Uuid,
+    },
     Radios {
+        cursor: Option<String>,
+    },
+    ListeningCollections {
+        view: ListeningView,
         cursor: Option<String>,
     },
     PrepareDiscoveryArtist {
@@ -76,12 +93,13 @@ impl Request {
         let mut query = Vec::new();
         let path = match action {
             Action::Collections { kind } => {
-                let kind = match kind {
-                    CollectionKind::DailyMix => "daily_mix",
-                    CollectionKind::WeeklyReleases => "weekly_releases",
+                let (kind, limit) = match kind {
+                    CollectionKind::DailyMix => ("daily_mix", "3"),
+                    CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
+                    CollectionKind::Thematic => ("thematic", "6"),
                 };
                 query.push(("kind", kind.to_owned()));
-                query.push(("limit", "3".to_owned()));
+                query.push(("limit", limit.to_owned()));
                 format!("{BASE}/collections")
             }
             Action::Items {
@@ -94,6 +112,26 @@ impl Request {
                 }
                 set_cursor(&mut query, cursor)?;
                 format!("{BASE}/collections/{collection_id}/items")
+            }
+            Action::SaveCollection {
+                collection_id,
+                title,
+                operation_id: id,
+            } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({ "title": title }));
+                format!("{BASE}/collections/{collection_id}/playlist")
+            }
+            Action::ListeningCollections { view, cursor } => {
+                let view = match view {
+                    ListeningView::Collections => "collections",
+                    ListeningView::Frequent => "frequent",
+                };
+                query.push(("view", view.to_owned()));
+                query.push(("limit", "10".to_owned()));
+                set_cursor(&mut query, cursor)?;
+                "v1/me/listening/recent".to_owned()
             }
             Action::Radios { cursor } => {
                 set_cursor(&mut query, cursor)?;
@@ -355,6 +393,20 @@ mod tests {
             ),
             Err(AuthError::ValidationFailed)
         ));
+    }
+
+    #[test]
+    fn thematic_requests_up_to_six_collections() {
+        let origin = Url::parse("https://server.example/").unwrap();
+        let request = Request::new(
+            &origin,
+            Action::Collections {
+                kind: CollectionKind::Thematic,
+            },
+        )
+        .unwrap();
+        let query = request.url.query().unwrap();
+        assert_eq!(query, "kind=thematic&limit=6");
     }
 
     #[test]

@@ -31,6 +31,8 @@ pub(super) struct MetadataProposal {
     source: Option<SourceInput>,
     #[serde(skip_serializing_if = "Option::is_none")]
     discovery_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_recording_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -77,6 +79,11 @@ impl MetadataProposal {
                 && id.bytes().all(|byte| byte.is_ascii_digit())
         });
         valid_discovery
+            && self.target_recording_id.is_none_or(|_| {
+                matches!(self.provenance, Provenance::ProviderObservation)
+                    && self.discovery_id.is_none()
+                    && self.duration_ms.is_some()
+            })
             && valid_label(&self.title, 300)
             && valid_credits
             && self.artists.iter().all(|artist| valid_label(artist, 128))
@@ -161,7 +168,42 @@ pub(super) async fn propose_recording(
         Some(source) => source.find(&mut transaction).await?,
         None => None,
     };
-    let (id, mut body) = if let Some(id) = existing {
+    let (id, mut body) = if let Some(target) = proposal.target_recording_id {
+        let track = resolve_track(&mut transaction, &target.to_string())
+            .await?
+            .ok_or(AuthFailure::TrackNotFound)?;
+        let id = track.id.to_string();
+        let source = proposal.source.as_ref().ok_or(AuthFailure::Validation)?;
+        if let Some(existing) = existing {
+            let other = resolve_track(&mut transaction, &existing)
+                .await?
+                .ok_or(AuthFailure::Unavailable)?;
+            if other.id != track.id {
+                return Err(AuthFailure::Conflict);
+            }
+        } else {
+            // A client has matched a playable provider item to the existing
+            // canonical metadata. Never merge unrelated provider identities.
+            if search_key(&track.title) != search_key(&proposal.title)
+                || track.artists.is_empty()
+                || !matches!(
+                    track.version_kind.as_str(),
+                    "unknown" | "master" | "original"
+                )
+                || !track.duration_ms.zip(proposal.duration_ms).is_some_and(
+                    |(expected, observed)| expected > 0 && expected.abs_diff(observed) <= 5000,
+                )
+            {
+                return Err(AuthFailure::Validation);
+            }
+            source.insert(&mut transaction, &id).await?;
+        }
+        source.mark_playable(&mut transaction).await?;
+        (
+            id,
+            serde_json::to_value(track).map_err(|_| AuthFailure::Unavailable)?,
+        )
+    } else if let Some(id) = existing {
         // The same provider item is a stable identity, not a title-based match.
         // Never overwrite the first published metadata on a later proposal.
         let track = resolve_track(&mut transaction, &id)
@@ -206,7 +248,7 @@ pub(super) async fn propose_recording(
         )
         .map_err(|_| AuthFailure::Unavailable)?;
     }
-    if proposal.source.is_some() {
+    if proposal.source.is_some() && proposal.target_recording_id.is_none() {
         super::enrichment::enqueue(&mut transaction, &id).await?;
     }
     let payload = body.to_string();

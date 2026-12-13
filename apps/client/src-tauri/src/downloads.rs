@@ -201,6 +201,56 @@ pub(crate) async fn download_retry(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn download_discard(
+    auth: State<'_, AuthClient>,
+    operation_id: String,
+) -> Result<bool, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::discard(&auth, &operation_id).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, operation_id);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn playlist_download_enabled(
+    auth: State<'_, AuthClient>,
+    playlist_id: Uuid,
+) -> Result<bool, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::playlist_enabled(&auth, playlist_id).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, playlist_id);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn set_playlist_download_enabled(
+    auth: State<'_, AuthClient>,
+    playlist_id: Uuid,
+    enabled: bool,
+) -> Result<bool, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::auto_download::set_playlist_enabled(&auth, playlist_id, enabled)
+            .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, playlist_id, enabled);
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ExternalAction {

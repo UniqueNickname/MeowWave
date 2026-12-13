@@ -60,6 +60,20 @@ function setup(unavailable: string[] = []) {
 describe('recommendation radio', () => {
   beforeEach(() => vi.resetAllMocks())
 
+  it('keeps the stable station identity in the initial and refilled playback items', async () => {
+    const stationId = 'a56edc81-c41c-4c7e-a5c5-c28de980176a'
+    vi.mocked(startRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 1, ['a', 'b', 'c']), station_id: stationId })
+    vi.mocked(nextRecommendationRadio).mockResolvedValue({ ...batch('stream-one', 2, ['d', 'e']), station_id: stationId })
+    const { radio, playback, dispose } = setup()
+    try {
+      await radio.start('artist', 'artist-one')
+      await vi.waitFor(() => expect(playback.context.value).toHaveLength(5))
+      for (const { track } of playback.context.value) expect(track.listeningContext).toEqual({ kind: 'radio', id: stationId })
+    } finally {
+      dispose()
+    }
+  })
+
   it('refills once when fewer than three tracks remain', async () => {
     vi.mocked(startRecommendationRadio).mockResolvedValue(batch('station-one', 1, ['a', 'b', 'c']))
     vi.mocked(nextRecommendationRadio).mockResolvedValue(batch('station-one', 2, ['d', 'e', 'f', 'g', 'h']))

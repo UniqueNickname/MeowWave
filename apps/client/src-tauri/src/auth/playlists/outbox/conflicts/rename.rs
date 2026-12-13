@@ -11,6 +11,8 @@ pub(crate) struct RenameConflict {
     pub(in crate::auth::playlists::outbox) server_title: Option<String>,
     pub(in crate::auth::playlists::outbox) description: Option<String>,
     pub(in crate::auth::playlists::outbox) server_description: Option<String>,
+    pub(in crate::auth::playlists::outbox) cover: Option<String>,
+    pub(in crate::auth::playlists::outbox) server_cover: Option<String>,
     pub(in crate::auth::playlists::outbox) current_revision: Option<i64>,
     pub(in crate::auth::playlists::outbox) can_retry: bool,
 }
@@ -39,6 +41,8 @@ pub(crate) async fn read_rename_conflicts(
         "SELECT blocked.op_id, json_extract(latest.payload, '$.title') AS title,
                 json_extract(latest.payload, '$.description') AS description,
                 json_extract(p.payload, '$.description') AS server_description,
+                json_extract(latest.payload, '$.cover') AS cover,
+                json_extract(p.payload, '$.cover') AS server_cover,
                 json_extract(p.payload, '$.title') AS server_title, p.version AS current_revision,
                 coalesce(p.version > blocked.base_version, 0) AS can_retry
          FROM outbox blocked

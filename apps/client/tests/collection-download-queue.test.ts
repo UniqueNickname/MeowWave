@@ -1,0 +1,72 @@
+import type { CatalogTrack } from '../src/shared/platform'
+import type { QueuedDownload } from '../src/shared/platform/downloads'
+import { invoke } from '@tauri-apps/api/core'
+import { expect, it, vi } from 'vitest'
+import { createApp, h, ref } from 'vue'
+import { provideAlbumDownloadQueue } from '../src/features/discover-music'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+function entry(id: string) {
+  const track: CatalogTrack = { id, title: id, artists: [], version_kind: 'master' }
+  return { kind: 'catalog' as const, track }
+}
+
+it('cancels only the chosen collection and ignores a late page', async () => {
+  const busy = ref(true)
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => busy.value)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  let finish!: (value: { entries: ReturnType<typeof entry>[]; next: string | null }) => void
+  const late = new Promise<{ entries: ReturnType<typeof entry>[]; next: string | null }>(resolve => { finish = resolve })
+  const unavailable = vi.fn()
+  vi.mocked(invoke).mockReset()
+  try {
+    const first = queue.enqueuePages([entry('shared'), entry('only-first')], 'next', () => late, unavailable, { id: 'a', title: 'First' })
+    await queue.enqueuePages([entry('shared'), entry('only-second')], null, async () => ({ entries: [], next: null }), unavailable, { id: 'b', title: 'Second' })
+    expect(queue.rows.value.map(row => row.recording_id)).toEqual(['shared', 'only-first', 'only-second'])
+    queue.cancelCollection('a')
+    finish({ entries: [entry('late')], next: null })
+    await first
+    expect(queue.rows.value.map(row => row.recording_id)).toEqual(['shared', 'only-second'])
+    expect(queue.active('a')).toBe(false)
+    expect(queue.active('b')).toBe(true)
+    busy.value = false
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'download_start')).toEqual([
+      ['download_start', { recordingId: 'shared' }],
+      ['download_start', { recordingId: 'only-second' }],
+    ])
+    expect(unavailable).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+  }
+})
+
+it('retains an explicit collection request when a native download reason disappears', async () => {
+  const native = ref<QueuedDownload[]>([{ operation_id: 'auto:shared', recording_id: 'shared', title: 'Shared', phase: 'queued', error: null }])
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => native.value, () => [], () => false)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  try {
+    await queue.enqueuePages([entry('shared')], null, async () => ({ entries: [], next: null }), vi.fn(), { id: 'album', title: 'Album' })
+    expect(queue.active('album')).toBe(true)
+    expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+    native.value = []
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'shared' }))
+    await vi.waitFor(() => expect(queue.active('album')).toBe(false))
+  } finally {
+    app.unmount()
+  }
+})

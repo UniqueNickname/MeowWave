@@ -65,6 +65,7 @@ pub fn run() {
                     loop {
                         interval.tick().await;
                         let auth = observer.state::<auth::AuthClient>();
+                        let _ = auth::catalog::verified_sources::flush(&auth).await;
                         let _ = auth::catalog::observations::flush_one(&auth).await;
                     }
                 });
@@ -169,6 +170,9 @@ pub fn run() {
             downloads::download_remove,
             downloads::download_queue,
             downloads::download_retry,
+            downloads::download_discard,
+            downloads::playlist_download_enabled,
+            downloads::set_playlist_download_enabled,
             audio::audio_open_catalog_source,
             audio::audio_open_managed,
             audio::audio_open_external,

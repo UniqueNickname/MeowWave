@@ -1007,6 +1007,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/recommendations/collections/{collection_id}/playlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сохранить снимок рекомендаций как личный плейлист */
+        post: operations["saveRecommendationPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/recommendations/radios": {
         parameters: {
             query?: never;
@@ -2459,6 +2476,7 @@ export interface components {
             /** @enum {string} */
             availability: "available" | "unknown" | "unavailable";
             entitlement: string;
+            last_success_at?: number;
             /** Format: date-time */
             checked_at?: string;
         };
@@ -2473,6 +2491,8 @@ export interface components {
                 isrc?: string;
             };
             discovery_id?: string;
+            /** Format: uuid */
+            target_recording_id?: string;
             /** @enum {string} */
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {
@@ -2516,6 +2536,9 @@ export interface components {
             id: string;
             title: string;
             description?: string;
+            /** @description auto или UUID записи из плейлиста */
+            cover?: string;
+            cover_tracks?: string[];
             revision: number;
             item_count: number;
         };
@@ -2629,6 +2652,8 @@ export interface components {
             /** Format: uuid */
             recording_id: string;
             position: number;
+            /** @description Milliseconds since Unix epoch; omitted for historical items without a known date. */
+            added_at?: number;
             recording?: components["schemas"]["Track"];
         };
         Applied: {
@@ -2666,7 +2691,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -2731,9 +2756,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
             /** Format: date-time */
             last_played_at: string;
+            identity_key?: string;
+            collection?: components["schemas"]["Collection"];
+            listened_ms?: number;
+            release?: components["schemas"]["Release"];
+            artist?: components["schemas"]["Artist"];
+            playlist_title?: string;
+            station?: components["schemas"]["Station"];
         };
         Collection: {
             /** Format: uuid */
@@ -2823,6 +2855,8 @@ export interface components {
         StreamBatch: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            station_id?: string;
             revision: number;
             /** @enum {string} */
             state: "ready" | "partial" | "exhausted";
@@ -3420,6 +3454,8 @@ export interface components {
         PlaylistPatchPayload: {
             title?: string;
             description?: string;
+            /** @description auto или UUID записи из плейлиста */
+            cover?: string;
         };
         PlaylistItemPayload: {
             /** @enum {string} */
@@ -5225,6 +5261,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                view?: "collections" | "frequent";
             };
             header?: never;
             path?: never;
@@ -5308,6 +5345,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        collection?: components["schemas"]["Collection"];
                         items: components["schemas"]["CollectionItem"][];
                         has_more: boolean;
                         next_cursor?: string;
@@ -5318,6 +5356,43 @@ export interface operations {
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    saveRecommendationPlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                collection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

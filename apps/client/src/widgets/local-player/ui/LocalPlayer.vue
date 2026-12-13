@@ -2,7 +2,7 @@
 import type { ContextItem, PlaybackTrack, QueueItem, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, CatalogTrack, CollectionListeningContext, DownloadItem } from '../../../shared/platform'
 import type { PlaybackPhase } from '../model/openPlaybackAudio'
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -16,7 +16,7 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
-import { exhaustedSources, message } from '../model/playbackErrors'
+import { message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
@@ -24,7 +24,7 @@ import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
-const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ available: [value: boolean]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
 const playback = usePlaybackContext(() => props.queueItems)
 const { context: contextItems, sequence } = playback
 const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
@@ -157,7 +157,11 @@ async function poll() {
   polling = true
   try {
     const next = await controlAudio({ kind: 'snapshot' })
-    if (request === generation) snapshot.value = next
+    if (request === generation) {
+      snapshot.value = next
+      if (next.media_command === 'next') nextTrack()
+      else if (next.media_command === 'previous') previousTrack()
+    }
   } catch (reason) {
     if (request === generation) error.value = message(reason)
   } finally {
@@ -203,7 +207,7 @@ async function playContextItem(item: ContextItem) {
   }
   seekPreview.value = undefined
   error.value = undefined
-  phase.value = entry.kind === 'external' ? 'opening' : 'searching'
+  phase.value = 'opening'
   snapshot.value = pending
   try {
     const stopped = await stopPlayback()
@@ -241,7 +245,7 @@ function toggleContextItem(item: ContextItem) {
   return radio.play(item)
 }
 
-function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean) {
+function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean, listeningContext?: CollectionListeningContext) {
   if (busy.value) return
   radio.stop()
   if (shuffled !== undefined) {
@@ -249,8 +253,10 @@ function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean)
     index = shuffled ? Math.floor(Math.random() * tracks.length) : 0
   }
   const track = tracks[index]
-  if (shuffled === undefined && track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
-  const item = playback.begin(tracks, index)
+  const previous = contextItems.value.find(item => item.id === activeQueueId.value)?.track.listeningContext
+  const sameContext = previous?.id === listeningContext?.id && previous?.kind === listeningContext?.kind
+  if (sameContext && shuffled === undefined && track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
+  const item = playback.begin(listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks, index)
   if (item) return playContextItem(item)
 }
 
@@ -323,7 +329,6 @@ async function downloadRecording(recording: CatalogTrack) {
     }
   } catch (reason) {
     if (!disposed) {
-      if (exhaustedSources(reason)) emit('alternatives', recording)
       const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
         : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
           : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
@@ -375,6 +380,11 @@ function time(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
+
+watch([() => snapshot.value?.generation, () => snapshot.value?.title, artistLabel, () => currentRecording.value?.metadata?.album_title, phase], ([nativeGeneration, title, artist, album, preparing]) => {
+  if (nativeGeneration === undefined || !title || preparing || !supported.value) return
+  void controlAudio({ kind: 'metadata', generation: nativeGeneration, title, artist, album: album ?? '' }).catch(() => undefined)
+})
 
 onMounted(async () => {
   try {

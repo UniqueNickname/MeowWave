@@ -17,6 +17,7 @@ export async function resolveDiscoveryTrack(
   accept: (candidate: ExternalTrack) => Promise<boolean>,
   isCurrent: () => boolean,
   generation?: number,
+  onSearch?: () => void,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -41,6 +42,7 @@ export async function resolveDiscoveryTrack(
   if (hint && await tryCandidate(hint)) return true
   async function search(provider: MusicSearchProvider, query: string, evidence = track) {
     if (!isCurrent()) return false
+    onSearch?.()
     const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
       console.warn('[music] provider search failed', provider, error)
       return undefined
@@ -71,6 +73,7 @@ export async function resolveDiscoveryTrack(
     if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
   }
   if (!isCurrent()) return false
+  onSearch?.()
   const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch((error: unknown) => {
     console.warn('[music] alternate metadata unavailable', error)
     return undefined

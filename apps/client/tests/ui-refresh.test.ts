@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { enter, mount, openTrackMenu, recording, signIn } from './support/authHarness'
+import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -40,10 +40,11 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(play)!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: track.id }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: track.id, searchUnregistered: true }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Meadow Lines'))
     const download = 'main [aria-label="Download Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(download)?.disabled).toBe(false))
@@ -70,6 +71,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     const pause = 'main [aria-label="Pause Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
@@ -100,6 +102,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     for (const title of [recording.recording.title, second.recording.title]) {
       await openTrackMenu(title)
       const add = `main [aria-label="Add ${title} to queue"]`
@@ -112,7 +115,7 @@ describe('refreshed workspace', () => {
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(recording.recording.title))
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     ended = true
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }), { timeout: 2000 })
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id, searchUnregistered: true }), { timeout: 2000 })
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title))
   })
   it('shares the current recording like between the player and catalog across navigation', async () => {
@@ -135,6 +138,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     const catalogLike = 'main [aria-label="Like Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
@@ -160,6 +164,8 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     const album = '#media-library [title="Moon Album"]'
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
     expect(mount.querySelector('#library-albums')).not.toBeNull()
@@ -192,6 +198,8 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     const card = '#media-library [title="Meadow Lines"]'
     await vi.waitFor(() => expect(mount.querySelector(card)).not.toBeNull())
     const search = mount.querySelector('#library-search')!

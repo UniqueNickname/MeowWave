@@ -1,0 +1,218 @@
+use super::*;
+use crate::{
+    auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
+    music::{MusicError, MusicSearchProvider},
+};
+
+pub(super) async fn acquire(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    sources: Vec<ResolvedSource>,
+    search: Option<PlaybackSearch>,
+) -> Result<(), AudioError> {
+    let mut seen = std::collections::HashSet::new();
+    for resolved in &sources {
+        seen.insert((
+            resolved.source.provider.as_str(),
+            resolved.source.external_key.clone(),
+        ));
+    }
+    let mut last_error = match download(auth, job, sources).await {
+        Ok(()) => return Ok(()),
+        Err(error) if retry_source(error) => error,
+        Err(error) => return Err(error),
+    };
+    let Some(target) = search else {
+        return Err(last_error);
+    };
+    let query: String = format!("{} {}", target.artist, target.title)
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(200)
+        .collect();
+    for provider in [
+        MusicSearchProvider::HitmosFm,
+        MusicSearchProvider::Soundcloud,
+        MusicSearchProvider::YoutubeMusic,
+        MusicSearchProvider::Youtube,
+    ] {
+        job.advance(Phase::Resolving)?;
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        let query = query.clone();
+        let worker = job.clone();
+        let results = tauri::async_runtime::spawn_blocking(move || {
+            provider.search(&query, || worker.progress(0))
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        let Ok(results) = results else {
+            continue;
+        };
+        let candidates = results
+            .into_iter()
+            .filter(|candidate| {
+                meowwave_native_music::matching::matches_track(
+                    &target.artist,
+                    &target.title,
+                    target.duration_ms,
+                    candidate,
+                )
+            })
+            .filter(|candidate| {
+                seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
+            })
+            .take(2)
+            .map(|candidate| ResolvedSource {
+                recording: target.recording,
+                title: target.title.clone(),
+                artist: Some(target.artist.clone()),
+                duration_ms: Some(target.duration_ms),
+                source: SourceInput {
+                    provider: candidate.provider,
+                    external_key: candidate.external_id,
+                },
+                scope: target.scope.clone(),
+                registered: false,
+            })
+            .collect::<Vec<_>>();
+        if candidates.is_empty() {
+            continue;
+        }
+        match download(auth, job, candidates).await {
+            Ok(()) => return Ok(()),
+            Err(error) if retry_source(error) => last_error = error,
+            Err(error) => return Err(error),
+        }
+    }
+    if !job.progress(0) {
+        return Err(AudioError::DownloadCanceled);
+    }
+    Err(last_error)
+}
+
+fn retry_source(error: AudioError) -> bool {
+    matches!(
+        error,
+        AudioError::ExternalSourceMissing
+            | AudioError::ExternalAudioUnavailable
+            | AudioError::ExternalProviderUnavailable
+            | AudioError::DownloadIdentityMismatch
+            | AudioError::AudioFormatUnsupported
+    )
+}
+
+async fn download(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    sources: Vec<ResolvedSource>,
+) -> Result<(), AudioError> {
+    let mut last_error = AudioError::ExternalSourceMissing;
+    for resolved in sources {
+        if resolved.scope != job.scope {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        let (directory, expected) = {
+            let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+            if profile.device != job.scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
+                if !job.progress(asset.size_bytes as u64) {
+                    return Err(AudioError::DownloadCanceled);
+                }
+                job.advance(Phase::Committing)?;
+                return Ok(());
+            }
+            let observed = profile
+                .observed_duration(resolved.source.provider, &resolved.source.external_key)
+                .await?;
+            let Some(expected) = expected_duration(resolved.duration_ms, observed) else {
+                eprintln!("meowwave: download rejected: no valid duration for source");
+                last_error = AudioError::DownloadIdentityMismatch;
+                continue;
+            };
+            (profile.managed_directory()?, expected)
+        };
+        std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        job.advance(Phase::Downloading)?;
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        let worker = job.clone();
+        let source = resolved.source.clone();
+        let provider = source.provider;
+        let title_hint = resolved.title.clone();
+        let prepared = tauri::async_runtime::spawn_blocking(move || {
+            source.provider.prepare_download(
+                &source.external_key,
+                &title_hint,
+                &directory,
+                |bytes| worker.progress(bytes),
+            )
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        job.advance(Phase::Verifying)?;
+        let prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                eprintln!("meowwave: {} download failed: {error:?}", provider.as_str());
+                last_error = match error {
+                    MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                    _ => AudioError::ExternalAudioUnavailable,
+                };
+                continue;
+            }
+        };
+        let path = prepared.path.clone();
+        let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
+            .await
+            .map_err(|_| AudioError::AudioFormatUnsupported)?;
+        let duration = match duration {
+            Ok(duration) => duration,
+            Err(error) => {
+                last_error = error;
+                continue;
+            }
+        };
+        let metadata = Metadata::prepare(
+            auth,
+            &job.scope,
+            resolved.recording,
+            resolved.artist.as_deref(),
+            &prepared.path,
+        )
+        .await;
+        let remembered = crate::auth::catalog::verified_sources::remember(
+            auth,
+            &resolved,
+            u64::try_from(duration).ok(),
+        )
+        .await
+        .is_ok();
+        let registered = resolved.registered
+            || (remembered
+                && crate::auth::catalog::verified_sources::publish(auth, &resolved)
+                    .await
+                    .is_ok());
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        job.advance(Phase::Committing)?;
+        profile
+            .commit_managed(
+                resolved.recording,
+                resolved.title.clone(),
+                &prepared.path,
+                duration,
+                &metadata,
+                registered.then_some(resolved.source.clone()),
+            )
+            .await?;
+        return Ok(());
+    }
+    Err(last_error)
+}

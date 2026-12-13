@@ -7,12 +7,17 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true })
 it('shows actionable download errors beside the affected track and the timestamp on saved files', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const artwork = 'https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg'
+  let dismissed = false
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return [{
       recording_id: 'saved', title: 'Saved track', artist: 'Example artist', album: 'Example album',
       size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000,
     }]
-    if (command === 'download_queue') return [{
+    if (command === 'download_discard') {
+      dismissed = true
+      return true
+    }
+    if (command === 'download_queue') return dismissed ? [] : [{
       operation_id: 'needs-retry', recording_id: 'failed', title: 'Failed track', artist: 'Example artist',
       album: 'Example album', artwork_key: artwork, source_key: 'external:youtube:abcdefghijk',
       phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH',
@@ -35,6 +40,10 @@ it('shows actionable download errors beside the affected track and the timestamp
   })
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_retry', { operationId: 'needs-retry' }))
+  row()?.querySelector<HTMLButtonElement>('[aria-label="Remove task"]')?.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_discard', { operationId: 'needs-retry' }))
+  await vi.waitFor(() => expect(row()).toBeUndefined())
+  expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
 })
 
 it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {

@@ -6,6 +6,8 @@ pub(crate) struct ArtistIdentity {
     name: String,
     discovery_id: Option<String>,
     artwork: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    followed_at: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -166,6 +168,7 @@ pub(crate) async fn set_followed_artist(
         name: title.to_owned(),
         discovery_id: discovery.then_some(artist_id),
         artwork: None,
+        followed_at: None,
     });
     let metadata = serde_json::to_string(&identity).map_err(|_| AuthError::UnexpectedResponse)?;
     sqlx::query(
@@ -219,13 +222,16 @@ pub(crate) async fn followed_artists(
           SELECT ids.entity_id AS id,
             coalesce(json_extract(s.payload,'$.artist.name'),json_extract(i.payload,'$.name')) AS name,
             coalesce(json_extract(s.payload,'$.artist.discovery_id'),json_extract(i.payload,'$.discovery_id')) AS discovery_id,
-            coalesce(json_extract(s.payload,'$.artist.artwork'),json_extract(i.payload,'$.artwork')) AS artwork
+            coalesce(json_extract(s.payload,'$.artist.artwork'),json_extract(i.payload,'$.artwork')) AS artwork,
+            CASE WHEN EXISTS(SELECT 1 FROM outbox WHERE kind='follow_artist'
+              AND entity_id=ids.entity_id AND state IN ('pending','acknowledged'))
+              THEN NULL ELSE json_extract(s.payload,'$.changed_at') END AS followed_at
           FROM ids LEFT JOIN cached_entities s ON s.kind='follow_artist' AND s.entity_id=ids.entity_id
           LEFT JOIN cached_entities i ON i.kind='follow_artist_identity' AND i.entity_id=ids.entity_id
           WHERE coalesce((SELECT json_extract(payload,'$.active') FROM outbox
            WHERE kind='follow_artist' AND entity_id=ids.entity_id AND state IN ('pending','acknowledged')
            ORDER BY local_seq DESC LIMIT 1),json_extract(s.payload,'$.active'),0)=1
-         ) SELECT id,name,discovery_id,artwork FROM artists
+         ) SELECT id,name,discovery_id,artwork,followed_at FROM artists
            WHERE name IS NOT NULL ORDER BY name COLLATE NOCASE,id",
     )
     .fetch_all(&mut db)

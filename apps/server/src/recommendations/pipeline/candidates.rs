@@ -1,5 +1,4 @@
 //! Candidate pool: owner-specific profile, availability and bounded catalog reads.
-
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -10,9 +9,13 @@ use crate::auth::AuthFailure;
 use crate::recommendations::models::SeedKind;
 
 use super::{
-    date_string, embedding_scoring, tags, Candidate, Pool, ScoringSource, DAY_MS,
+    date_string, embedding_scoring, tags, Candidate, Pool, ScoringSource, Template, DAY_MS,
     TASTE_CONFIG_VERSION,
 };
+
+mod sources;
+
+use sources::balanced_sources;
 
 const SOURCE_LIMIT: usize = 200;
 const TOTAL_LIMIT: usize = 1_000;
@@ -65,7 +68,16 @@ pub(crate) async fn build_pool(
     device: Option<&str>,
     now: i64,
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, device, now, None).await
+    build(database, user, device, now, None, &[]).await
+}
+
+pub(crate) async fn build_thematic_pool(
+    database: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+    templates: &[Template],
+) -> Result<Pool, AuthFailure> {
+    build(database, user, None, now, None, templates).await
 }
 
 pub(crate) async fn build_radio_pool(
@@ -77,7 +89,7 @@ pub(crate) async fn build_radio_pool(
     seed_id: &str,
 ) -> Result<Pool, AuthFailure> {
     let neighborhood = super::radio::Neighborhood::load(database, kind, seed_id).await?;
-    build(database, user, device, now, Some(neighborhood)).await
+    build(database, user, device, now, Some(neighborhood), &[]).await
 }
 
 async fn build(
@@ -86,6 +98,7 @@ async fn build(
     device: Option<&str>,
     now: i64,
     radio: Option<super::radio::Neighborhood>,
+    templates: &[Template],
 ) -> Result<Pool, AuthFailure> {
     let raw_profile: Option<(i64, String)> = sqlx::query_as(
         "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version = ?",
@@ -214,6 +227,14 @@ async fn build(
         Some(neighborhood) => neighborhood.recordings(database).await?,
         None => catalog_ids(database, &familiar, &affinity, &followed, now).await?,
     };
+    if !templates.is_empty() {
+        let mut targeted = super::thematic_candidates::ids(database, templates).await?;
+        targeted.append(&mut ids);
+        let mut seen = HashSet::new();
+        targeted.retain(|id| seen.insert(id.clone()));
+        targeted.truncate(TOTAL_LIMIT);
+        ids = targeted;
+    }
     let mut references: Vec<(String, f64)> = match &radio {
         Some(station) if matches!(station.kind, SeedKind::Recording) => {
             vec![(station.seed_id.clone(), 1.0)]
@@ -328,6 +349,7 @@ async fn build(
                     0.5
                 },
                 tags: HashMap::new(),
+                recording_tags: HashSet::new(),
                 embedding_cosine: None,
                 embedding_version: None,
                 scoring_source: ScoringSource::Metadata,
@@ -456,44 +478,4 @@ async fn catalog_ids(
     ids.truncate(TOTAL_LIMIT - starter.len());
     ids.extend(starter);
     Ok(ids)
-}
-
-fn balanced_sources(sources: [Vec<String>; 3], limit: usize) -> HashSet<String> {
-    let mut sources = sources.map(Vec::into_iter);
-    let mut result = HashSet::new();
-    while result.len() < limit {
-        let mut progressed = false;
-        for source in &mut sources {
-            for id in source.by_ref() {
-                if result.insert(id) {
-                    progressed = true;
-                    break;
-                }
-            }
-            if result.len() == limit {
-                return result;
-            }
-        }
-        if !progressed {
-            break;
-        }
-    }
-    result
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn balances_sources_without_spending_budget_on_duplicates() {
-        let liked = (0..200).map(|id| format!("liked-{id}")).collect();
-        let qualified = vec!["liked-0".into(), "played".into()];
-        let saved = vec!["liked-0".into(), "album".into()];
-        let result = balanced_sources([liked, qualified, saved], 5);
-        assert_eq!(result.len(), 5);
-        assert!(result.contains("played"));
-        assert!(result.contains("album"));
-        assert!(result.contains("liked-2"));
-    }
 }

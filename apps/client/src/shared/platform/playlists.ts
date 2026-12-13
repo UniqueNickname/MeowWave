@@ -19,11 +19,11 @@ export function readPlaylists(cursor: string | null): Promise<PlaylistPage> {
   return invoke('playlist_page', { cursor })
 }
 
-export function createPlaylist(input: { id: string; title: string }, operationId: string, cached = false): Promise<Playlist> {
+export function createPlaylist(input: { id: string; title: string; description?: string }, operationId: string, cached = false): Promise<Playlist> {
   return invoke('playlist_create', { input, operationId, ...(cached ? { cached } : {}) })
 }
 
-export function editPlaylist(playlistId: string, operationId: string, baseVersion: number, patch: { title?: string; description?: string }): Promise<Playlist> {
+export function editPlaylist(playlistId: string, operationId: string, baseVersion: number, patch: { title?: string; description?: string; cover?: string }): Promise<Playlist> {
   return invoke('playlist_rename', { playlistId, operationId, baseVersion, ...patch })
 }
 

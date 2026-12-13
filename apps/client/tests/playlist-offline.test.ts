@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -94,7 +94,7 @@ describe('offline playlists', () => {
     submit('#playlist-rename-form')
     await vi.waitFor(() => expect(mount.querySelector('#playlist-rename-form')).toBeNull())
     expect(mount.querySelector('#workspace-heading')?.textContent).toContain(updated.title)
-    expect(mount.querySelector('#playlist-mix')?.textContent).toContain(updated.title)
+    expect(mount.querySelector('#playlist-mix button')?.getAttribute('title')).toBe(updated.title)
     expect(mount.querySelector('#playlist-current-description')?.textContent?.trim() ?? '').toBe(updated.description)
     expect(invoke).toHaveBeenCalledWith('playlist_rename', {
       playlistId: playlist.id, operationId: expect.any(String), baseVersion: 3, ...patch,
@@ -122,7 +122,7 @@ describe('offline playlists', () => {
     })
     await signIn()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-cached button')).not.toBeNull())
-    expect(mount.querySelector('#library-new-playlist')).not.toBeNull()
+    expect(mount.querySelector('#library-new-playlist')).toBeNull()
     mount.querySelector<HTMLButtonElement>('#playlist-cached button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
     expect(Array.from(mount.querySelectorAll<HTMLButtonElement>('main [aria-label^="Move"]'), button => button.disabled)).toEqual([true, true])
@@ -131,7 +131,11 @@ describe('offline playlists', () => {
     expect(mount.querySelector('main ol')).toBeNull()
     expect(invoke).toHaveBeenCalledWith('playlist_remove', expect.objectContaining({ cached: true, baseVersion: 1 }))
     cached = false
-    mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
+    mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-playlists-card button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-playlists-card button')!.click()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#library-reload-playlists')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).toBeNull())
@@ -159,6 +163,7 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
@@ -194,6 +199,7 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     await openTrackMenu('Moonlit Signal')
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
@@ -295,8 +301,14 @@ describe('offline playlists', () => {
       return defaultInvoke(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
     await vi.waitFor(() => expect(mount.querySelector('#playlist-existing')?.textContent).toContain('Desk Mix'))
-    mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()
+    mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-playlists-card button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-playlists-card button')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-new-playlist')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-new-playlist button')!.click()
     await nextTick()
     enter('#playlist-title', 'New Mix')
     submit('#library-create-playlist')
@@ -330,8 +342,13 @@ describe('offline playlists', () => {
       return fallback(command, args)
     })
     await signIn()
+    mount.querySelector<HTMLButtonElement>('#toggle-media-library')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-playlists-card button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-playlists-card button')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#library-reload-playlists')).not.toBeNull())
-    mount.querySelector<HTMLButtonElement>('#library-new-playlist')!.click()
+    mount.querySelector<HTMLButtonElement>('#library-new-playlist button')!.click()
     await nextTick()
     enter('#playlist-title', 'Offline Mix')
     submit('#library-create-playlist')

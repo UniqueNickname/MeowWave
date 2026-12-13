@@ -1,4 +1,4 @@
-import type { AudioSnapshot } from './audio'
+import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import type { CatalogTrack } from './catalog'
 import { invoke } from '@tauri-apps/api/core'
 
@@ -38,10 +38,11 @@ export function lookupMusicSources(provider: MusicProvider, externalKeys: string
   return invoke('lookup_music_sources', { provider, externalKeys })
 }
 
-export function openExternalAudio(track: ExternalTrack, generation?: number): Promise<AudioSnapshot | null> {
+export function openExternalAudio(track: ExternalTrack, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
   return invoke('audio_open_external', {
     provider: track.provider, externalId: track.external_id, title: track.title,
     ...(generation === undefined ? {} : { generation }),
+    ...(context ? { context } : {}),
   })
 }
 
@@ -57,11 +58,12 @@ export function publishExternalRecording(input: ExternalPublication, operationId
   return invoke('publish_external_recording', { input, operationId })
 }
 
-export function openCatalogSource(recordingId: string, generation?: number, searchUnregistered?: boolean): Promise<AudioSnapshot | null> {
+export function openCatalogSource(recordingId: string, generation?: number, searchUnregistered?: boolean, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
   return invoke('audio_open_catalog_source', {
     recordingId,
     ...(generation === undefined ? {} : { generation }),
     ...(searchUnregistered ? { searchUnregistered: true } : {}),
+    ...(context ? { context } : {}),
   })
 }
 

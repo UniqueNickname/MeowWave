@@ -107,6 +107,9 @@ pub(in crate::auth::playlists::outbox) async fn apply_receipts(
                         || desired
                             .description
                             .is_some_and(|text| playlist.description.as_deref() != Some(&text))
+                        || desired
+                            .cover
+                            .is_some_and(|cover| playlist.cover.as_deref() != Some(&cover))
                         || playlist.revision != revision
                         || (op.kind == "playlist_create" && playlist.item_count != 0)
                     {

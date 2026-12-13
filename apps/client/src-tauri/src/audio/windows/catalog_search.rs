@@ -3,8 +3,12 @@ use std::collections::HashSet;
 use meowwave_native_music::matching::matches_track;
 use tauri::{AppHandle, Manager};
 
-use super::{open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient};
-use crate::auth::catalog::external::{PlaybackSearch, SourceInput};
+use super::catalog_playback::emit_phase;
+
+use super::{
+    open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch,
+};
+use crate::auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput};
 use crate::music::{search_music, ExternalTrack, MusicSearchProvider};
 
 pub(super) async fn open_discovered(
@@ -12,21 +16,24 @@ pub(super) async fn open_discovered(
     service: &AudioService,
     auth: &AuthClient,
     target: PlaybackSearch,
-    generation: u64,
+    launch: PlaybackLaunch,
     mut last_error: AudioError,
+    mut seen: HashSet<(&'static str, String)>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
+    let generation = launch.generation;
     let query: String = format!("{} {}", target.artist, target.title)
         .chars()
         .filter(|character| !character.is_control())
         .take(200)
         .collect();
-    let mut seen = HashSet::new();
+    eprintln!("meowwave: playback: searching providers after saved sources failed");
     for provider in [
         MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
     ] {
+        emit_phase(Some(app), generation, "searching");
         let Ok(results) = search_music(
             app.clone(),
             app.state(),
@@ -52,14 +59,24 @@ pub(super) async fn open_discovered(
                 provider: candidate.provider,
                 external_key: candidate.external_id,
             };
+            let resolved = ResolvedSource {
+                recording: target.recording,
+                title: target.title.clone(),
+                artist: Some(target.artist.clone()),
+                duration_ms: Some(target.duration_ms),
+                source,
+                scope: target.scope.clone(),
+                registered: false,
+            };
+            emit_phase(Some(app), generation, "opening");
             match open_provider_audio(
                 service,
                 auth,
-                source,
+                resolved.source.clone(),
                 target.title.clone(),
                 target.scope.clone(),
                 Some(target.recording),
-                generation,
+                launch,
             )
             .await
             {
@@ -75,6 +92,16 @@ pub(super) async fn open_discovered(
                     | AudioError::AudioPlaybackFailed),
                 ) => {
                     last_error = error;
+                }
+                Ok(Some(snapshot)) => {
+                    super::provider::remember_playable(
+                        auth,
+                        resolved,
+                        snapshot.duration_ms,
+                        Some(app),
+                    )
+                    .await;
+                    return Ok(Some(snapshot));
                 }
                 result => return result,
             }

@@ -17,6 +17,8 @@ struct Item {
     recording_id: String,
     position: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    added_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     recording: Option<Track>,
 }
 
@@ -65,10 +67,11 @@ pub(super) async fn list(
     } else {
         (0, 0)
     };
-    let mut rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, recording_id, order_key FROM playlist_items
-         WHERE user_id = ? AND playlist_id = ? AND deleted_at IS NULL AND order_key > ?
-         ORDER BY order_key LIMIT ?",
+    let mut rows: Vec<(String, String, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT i.id, i.recording_id, i.order_key, a.added_at FROM playlist_items i
+         JOIN playlist_item_additions a ON a.item_id = i.id
+         WHERE i.user_id = ? AND i.playlist_id = ? AND i.deleted_at IS NULL AND i.order_key > ?
+         ORDER BY i.order_key LIMIT ?",
     )
     .bind(&account.user_id)
     .bind(&id)
@@ -79,7 +82,7 @@ pub(super) async fn list(
     let has_more = rows.len() > usize::from(limit);
     rows.truncate(usize::from(limit));
     let next_cursor = if has_more {
-        let (_, _, last) = rows.last().ok_or(AuthFailure::Unavailable)?;
+        let (_, _, last, _) = rows.last().ok_or(AuthFailure::Unavailable)?;
         Some(URL_SAFE_NO_PAD.encode(seal(
             &library.cursor,
             &serde_json::json!([last, start + i64::from(limit)]),
@@ -89,12 +92,13 @@ pub(super) async fn list(
         None
     };
     let mut items = Vec::with_capacity(rows.len());
-    for (position, (id, recording_id, _)) in (start..).zip(rows) {
+    for (position, (id, recording_id, _, added_at)) in (start..).zip(rows) {
         let recording = resolve_track(&mut transaction, &recording_id).await?;
         items.push(Item {
             id,
             recording_id,
             position,
+            added_at,
             recording,
         });
     }
@@ -286,6 +290,16 @@ pub(crate) async fn apply_item(
             }
         }
     }
+    sqlx::query(
+        "UPDATE playlists SET cover = 'auto' WHERE user_id = ? AND id = ?
+         AND cover IS NOT NULL AND cover <> 'auto'
+         AND NOT EXISTS (SELECT 1 FROM playlist_items i WHERE i.playlist_id = playlists.id
+             AND i.recording_id = playlists.cover AND i.deleted_at IS NULL)",
+    )
+    .bind(&account.user_id)
+    .bind(id)
+    .execute(&mut *database)
+    .await?;
     sqlx::query("UPDATE playlists SET revision = revision + 1 WHERE user_id = ? AND id = ?")
         .bind(&account.user_id)
         .bind(id)

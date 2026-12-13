@@ -49,6 +49,7 @@ fn make_candidate(
         downloaded: false,
         source_quality: 0.0,
         tags: HashMap::new(),
+        recording_tags: HashSet::new(),
         embedding_cosine: cosine,
         embedding_version: version,
         scoring_source,
@@ -147,6 +148,7 @@ fn version_separation_no_mixed_versions() {
         downloaded: false,
         source_quality: 0.0,
         tags: HashMap::new(),
+        recording_tags: HashSet::new(),
         embedding_cosine: Some(0.64),
         embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
         scoring_source: ScoringSource::Embedding {
@@ -168,6 +170,7 @@ fn version_separation_no_mixed_versions() {
         downloaded: false,
         source_quality: 0.0,
         tags: HashMap::new(),
+        recording_tags: HashSet::new(),
         embedding_cosine: Some(0.50),
         embedding_version: Some(("model".to_string(), "clap-v1".to_string())),
         scoring_source: ScoringSource::Embedding {
@@ -194,6 +197,7 @@ fn version_separation_no_mixed_versions() {
         downloaded: false,
         source_quality: 0.0,
         tags: HashMap::new(),
+        recording_tags: HashSet::new(),
         embedding_cosine: Some(0.50),
         embedding_version: Some(("model".to_string(), "clap-v2".to_string())),
         scoring_source: ScoringSource::Embedding {
@@ -205,4 +209,34 @@ fn version_separation_no_mixed_versions() {
     // Разные версии → similarity falls back to tags (same lead_artist → 1.0).
     let sim_diff = Pool::similarity(&a, &c);
     assert_eq!(sim_diff, 1.0, "different versions must fall back to tags");
+}
+
+#[test]
+fn thematic_recording_evidence_is_not_inferred_from_artist_tags() {
+    let mut candidate = make_candidate("track", Some("artist"), None, None);
+    candidate.tags.insert("instrumental".into(), 1.0);
+    let predicate = super::Predicate {
+        recording_tags_any: vec!["instrumental".into()],
+        ..Default::default()
+    };
+    assert!(!super::matches(&predicate, &candidate));
+    candidate.recording_tags.insert("instrumental".into());
+    assert!(super::matches(&predicate, &candidate));
+
+    let rock = super::Predicate {
+        decade: Some(2000),
+        tags_any: vec!["rock".into()],
+        preferred_tags: vec!["alternative rock".into()],
+        excluded_tags: vec!["live".into()],
+        ..Default::default()
+    };
+    candidate.tags.insert("rock".into(), 1.0);
+    assert!(!super::matches(&rock, &candidate));
+    candidate.first_date = Some("2005-01-01".into());
+    assert!(super::matches(&rock, &candidate));
+    let before = super::template_match(&rock, &candidate);
+    candidate.tags.insert("alternative rock".into(), 1.0);
+    assert!(super::template_match(&rock, &candidate) > before);
+    candidate.tags.insert("live".into(), 1.0);
+    assert!(!super::matches(&rock, &candidate));
 }

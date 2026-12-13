@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::fixtures::seed_catalog;
+use super::fixtures::{recording_id, seed_catalog, seed_likes};
 use super::helpers::{all_items, collections, kind_of};
 use super::support::{call, login, setup, user_id, PASSWORD};
 
@@ -45,7 +45,22 @@ async fn another_user_gets_catalog_recommendations_without_the_owners_profile() 
     assert_eq!(status, StatusCode::CREATED);
     let guest = login(&router, "Слушатель", guest_device).await;
 
+    let empty = collections(&router, &guest, "").await;
+    assert!(kind_of(&empty, "daily_mix").is_null());
+    assert!(kind_of(&empty, "weekly_releases").is_null());
+
+    let guest_id = user_id(&database, "Слушатель").await;
+    let first = recording_id(40);
+    let second = recording_id(41);
+    let third = recording_id(50);
+    seed_likes(&database, &guest_id, &[&first, &second]).await;
+    let insufficient = collections(&router, &guest, "").await;
+    assert!(kind_of(&insufficient, "daily_mix").is_null());
+    assert!(kind_of(&insufficient, "weekly_releases").is_null());
+
+    seed_likes(&database, &guest_id, &[&third]).await;
     let listing = collections(&router, &guest, "").await;
+    assert!(!kind_of(&listing, "weekly_releases").is_null());
     let daily = kind_of(&listing, "daily_mix");
     let items = all_items(&router, &guest, daily["id"].as_str().unwrap(), 50).await;
     assert!(!items.is_empty());

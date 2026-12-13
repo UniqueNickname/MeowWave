@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { createApp } from 'vue'
 import App from '../../src/app/App.vue'
+import { createWorkspaceRouter } from '../../src/pages/workspace/model/workspaceRouter'
 import { createAppI18n } from '../../src/shared/i18n'
 
 export const mount = document.createElement('div')
@@ -66,7 +67,7 @@ beforeEach(async () => {
     }
     return null
   })
-  app = createApp(App).use(createAppI18n('en'))
+  app = createApp(App).use(createAppI18n('en')).use(createWorkspaceRouter())
   document.body.append(mount)
   app.mount(mount)
   await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
@@ -94,12 +95,17 @@ export async function signIn() {
   await vi.waitFor(() => expect(mount.querySelector('#catalog-query')).not.toBeNull())
 }
 
+export async function openCatalogLibrary() {
+  mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('main section[aria-label="Recently added to the catalog"]')).not.toBeNull())
+}
+
 export function unmountApp() {
   app.unmount()
 }
 
 export function mountApp() {
-  app = createApp(App).use(createAppI18n('en'))
+  app = createApp(App).use(createAppI18n('en')).use(createWorkspaceRouter())
   app.mount(mount)
 }
 

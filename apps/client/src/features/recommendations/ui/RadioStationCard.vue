@@ -5,10 +5,10 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiAlbumCard } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 
-const props = defineProps<{ station: RecommendationStation; enabled: boolean }>()
-defineEmits<{ play: [] }>()
+const props = defineProps<{ station: RecommendationStation; enabled: boolean; separateOpen?: boolean }>()
+defineEmits<{ play: []; open: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.station.artwork_url], ([id, kind, url], _, onCleanup) => {
@@ -26,11 +26,13 @@ watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.s
 </script>
 
 <template>
-  <UiAlbumCard
+  <component
+    :is="station.seed_kind === 'artist' ? UiArtistCard : UiAlbumCard"
     :title="station.title ?? ''" :artwork="artwork" :interactive="enabled"
+    :subtitle="t(station.seed_kind === 'artist' ? 'recommendationArtistStation' : 'recommendationTrackStation')"
     :play-label="enabled ? t('recommendationStartRadio') : undefined"
-    @open="$emit('play')" @play="$emit('play')"
+    @open="separateOpen ? $emit('open') : $emit('play')" @play="$emit('play')"
   >
     <template #fallback><Radio :size="30" aria-hidden="true" /></template>
-  </UiAlbumCard>
+  </component>
 </template>

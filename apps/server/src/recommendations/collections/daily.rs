@@ -14,10 +14,13 @@ pub(super) async fn current_run(
     db: &mut SqliteConnection,
     user: &str,
     slot: &str,
+    now: i64,
 ) -> Result<bool, AuthFailure> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM recommendation_runs run
          WHERE run.user_id = ?1 AND run.kind = 'daily_mix' AND run.slot = ?2 AND run.config_version = ?3
+           AND (run.published_at > ?5 OR EXISTS (
+               SELECT 1 FROM recommendation_run_items i WHERE i.run_id = run.id))
            AND ((NOT EXISTS (SELECT 1 FROM recordings r
                      WHERE r.merged_to IS NULL AND r.added_at > run.published_at)
                  AND NOT EXISTS (SELECT 1 FROM recommendation_recording_hints h
@@ -39,6 +42,7 @@ pub(super) async fn current_run(
     .bind(slot)
     .bind(pipeline::CONFIG_VERSION)
     .bind(DAILY_FRESH as i64)
+    .bind(now - 900_000)
     .fetch_one(db)
     .await?)
 }
@@ -86,6 +90,11 @@ pub(crate) async fn publish_daily(
         0 => "stale",
         _ => "partial",
     };
+    let familiar_count = mix.iter().filter(|candidate| candidate.familiar).count();
+    let title_vars = serde_json::json!({
+        "familiar_count": familiar_count,
+        "new_count": mix.len() - familiar_count,
+    });
     insert_run(
         transaction,
         account,
@@ -93,7 +102,7 @@ pub(crate) async fn publish_daily(
         "daily_mix",
         slot,
         None,
-        None,
+        Some(title_vars),
         state,
         &mix.iter().map(RunItem::from).collect::<Vec<_>>(),
         now,

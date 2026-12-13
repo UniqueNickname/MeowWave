@@ -9,8 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { UiButton, UiIconButton, UiTrackList } from '../../../shared/ui'
 import RadioTrackRow from './RadioTrackRow.vue'
 
-const props = defineProps<{ station?: RadioView; playing?: boolean; waiting?: boolean; canNext?: boolean; downloads?: DownloadItem[] }>()
-defineEmits<{ home: []; next: []; retry: []; play: [item: ContextItem] }>()
+const props = defineProps<{ station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean; canNext?: boolean; downloads?: DownloadItem[] }>()
+defineEmits<{ home: []; start: []; next: []; retry: []; play: [item: ContextItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const groups = computed(() => ([
   { label: 'radioUpcoming', rows: props.station?.upcoming ?? [] },
@@ -82,7 +82,8 @@ function download(item: ContextItem) {
       </section>
     </template>
     <section v-else :class="$style.now">
-      <p>{{ t('radioIdle') }}</p>
+      <p>{{ requestedTitle || t('radioIdle') }}</p>
+      <UiButton v-if="canStart" @click="$emit('start')">{{ t('recommendationStartRadio') }}</UiButton>
       <UiButton variant="ghost" @click="$emit('home')">
         {{ t('home') }}
       </UiButton>

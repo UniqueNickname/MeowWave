@@ -46,12 +46,12 @@ fn registered_commands_have_explicit_main_window_permissions() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|item| {
-            item.as_str()
-                .unwrap()
-                .strip_prefix("allow-")
-                .unwrap()
-                .replace('-', "_")
+        .filter_map(|item| {
+            let permission = item.as_str().unwrap();
+            match permission {
+                "core:event:allow-listen" | "core:event:allow-unlisten" => None,
+                _ => Some(permission.strip_prefix("allow-").unwrap().replace('-', "_")),
+            }
         })
         .collect();
     assert_eq!(

@@ -1,4 +1,4 @@
-import type { AudioSnapshot } from './audio'
+import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import { invoke } from '@tauri-apps/api/core'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
@@ -47,8 +47,8 @@ export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }
 
-export function openManagedAudio(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }) })
+export function openManagedAudio(recordingId: string, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }), ...(context ? { context } : {}) })
 }
 
 export interface AutoDownloadPolicy {
@@ -99,4 +99,16 @@ export function readDownloadQueue(): Promise<QueuedDownload[]> {
 
 export function setDownloadDirectory(root: string | null): Promise<AutoDownloadSettings> {
   return invoke('set_download_directory', { root })
+}
+
+export function discardDownload(operationId: string): Promise<boolean> {
+  return invoke('download_discard', { operationId })
+}
+
+export function readPlaylistDownloadEnabled(playlistId: string): Promise<boolean> {
+  return invoke('playlist_download_enabled', { playlistId })
+}
+
+export function setPlaylistDownloadEnabled(playlistId: string, enabled: boolean): Promise<boolean> {
+  return invoke('set_playlist_download_enabled', { playlistId, enabled })
 }

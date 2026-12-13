@@ -2,7 +2,7 @@ import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { notify } from '../src/shared/ui'
-import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -54,6 +54,7 @@ describe('playback from visible results', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     await openTrackMenu(recording.recording.title)
     await click('main [aria-label="Add Moonlit Signal to queue"]')
     enter('#catalog-query', artist.name)
@@ -105,7 +106,7 @@ describe('playback from visible results', () => {
       await click('main [aria-label="Play Moonlit Signal"]')
       await playerTitle('Moonlit Signal')
       await click(next)
-      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id, searchUnregistered: true }))
       await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
       expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
       expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)

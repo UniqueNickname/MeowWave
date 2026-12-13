@@ -98,5 +98,9 @@ export function useDownloadHistory(profile: () => string) {
     })
   }
 
-  return { visibleSaved, visibleJobs, visibleStatus, observe, clear }
+  function dismissStatus(status: DownloadStatus) {
+    return terminal(status) && persist({ ...hidden.value, status: statusKey(status) })
+  }
+
+  return { visibleSaved, visibleJobs, visibleStatus, observe, clear, dismissStatus }
 }

@@ -57,7 +57,7 @@ describe('settings directory', () => {
     expect(invoke).not.toHaveBeenCalledWith('storage_admin_policy', expect.anything())
     expect(invoke).toHaveBeenCalledWith('storage_admin_overview')
     await click('#settings-directory-back')
-    expect(location.hash).toBe('#/settings')
+    await vi.waitFor(() => expect(location.hash).toBe('#/settings'))
   })
 
   it('removes a shared task without deleting files', async () => {

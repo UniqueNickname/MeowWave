@@ -27,7 +27,11 @@ pub(in crate::auth::playlists) async fn create(
         .map_err(cache::storage_error)?;
     let id = input.id.to_string();
     let key = operation_id.to_string();
-    let payload = json!(TitlePayload { title: input.title }).to_string();
+    let payload = json!(TitlePayload {
+        title: input.title,
+        description: input.description,
+    })
+    .to_string();
     sqlx::query(
         "INSERT INTO outbox (kind, entity_id, op_id, base_version, payload)
                  VALUES ('playlist_create', ?, ?, 0, ?) ON CONFLICT DO NOTHING",
@@ -123,7 +127,11 @@ pub(in crate::auth) async fn edit_metadata(
     patch: MetadataPatch,
 ) -> Result<Playlist, AuthError> {
     if base_version < 1
-        || (patch.title.is_none() && patch.description.is_none())
+        || (patch.title.is_none() && patch.description.is_none() && patch.cover.is_none())
+        || patch
+            .cover
+            .as_ref()
+            .is_some_and(|cover| cover != "auto" && Uuid::parse_str(cover).is_err())
         || patch.title.as_ref().is_some_and(|title| {
             title.trim().is_empty()
                 || title.chars().count() > 200

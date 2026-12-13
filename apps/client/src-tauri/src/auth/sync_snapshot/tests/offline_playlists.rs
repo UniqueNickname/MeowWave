@@ -65,6 +65,7 @@ fn offline_deletion_hides_playlist_until_pull_applies_tombstone() {
             playlists::outbox::MetadataPatch {
                 title: Some("New mix".into()),
                 description: None,
+                cover: None,
             },
         )
         .await

@@ -7,11 +7,6 @@
   display: flex;
 }
 
-.description {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 .rename-form {
   display: grid;
   gap: var(--space-sm);
@@ -49,25 +44,3 @@
   display: grid;
   gap: var(--space-xs);
 }
-
-.cover-option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  min-block-size: var(--control-size);
-  cursor: pointer;
-}
-
-.cover-option input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.cover-option:focus-within {
-  outline: 2px solid var(--color-focus);
-}
-

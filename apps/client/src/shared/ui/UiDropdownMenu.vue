@@ -8,7 +8,7 @@ interface Action {
   disabled?: boolean
 }
 
-defineProps<{ label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean }>()
+defineProps<{ label: string; actions: Action[]; triggerId?: string; header?: string; fullSize?: boolean; current?: boolean }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
@@ -99,7 +99,7 @@ onBeforeUnmount(detach)
   <div :class="$style.dropdown">
     <button
       ref="trigger" :id="triggerId" type="button" :class="[$style.trigger, { [$style.full]: fullSize }]"
-      :aria-label="label" :title="label" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
+      :aria-label="label" :title="label" :aria-current="current ? 'page' : undefined" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? id : undefined"
       @click="show" @keydown.down.prevent="show"
     >
       <slot name="trigger">

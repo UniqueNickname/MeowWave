@@ -19,6 +19,10 @@ pub(crate) struct Playlist {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
+    #[serde(skip_serializing_if = "no_cover_tracks")]
+    cover_tracks: Option<Vec<Uuid>>,
     revision: i64,
     item_count: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -38,6 +42,10 @@ enum PlaylistSyncStatus {
     Conflict,
 }
 
+fn no_cover_tracks(value: &Option<Vec<Uuid>>) -> bool {
+    value.as_ref().is_none_or(Vec::is_empty)
+}
+
 fn is_zero(value: &u64) -> bool {
     *value == 0
 }
@@ -55,6 +63,8 @@ pub(crate) struct PlaylistPage {
 pub(crate) struct PlaylistInput {
     id: Uuid,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -62,6 +72,8 @@ pub(super) struct PlaylistItem {
     pub(super) id: Uuid,
     pub(super) recording_id: Uuid,
     pub(super) position: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    added_at: Option<i64>,
     recording: Option<Recording>,
     #[serde(default, skip_serializing_if = "is_false")]
     pending_insertion: bool,
@@ -209,6 +221,7 @@ pub(crate) async fn playlist_rename(
     base_version: i64,
     title: Option<String>,
     description: Option<String>,
+    cover: Option<String>,
 ) -> Result<Playlist, AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
@@ -218,7 +231,11 @@ pub(crate) async fn playlist_rename(
         playlist_id,
         operation_id,
         base_version,
-        outbox::MetadataPatch { title, description },
+        outbox::MetadataPatch {
+            title,
+            description,
+            cover,
+        },
     )
     .await
 }
@@ -401,6 +418,10 @@ pub(super) async fn create_playlist(
     if input.title.trim().is_empty()
         || input.title.chars().count() > 200
         || input.title.chars().any(char::is_control)
+        || input
+            .description
+            .as_ref()
+            .is_some_and(|text| text.chars().count() > 2000)
     {
         return Err(AuthError::ValidationFailed);
     }

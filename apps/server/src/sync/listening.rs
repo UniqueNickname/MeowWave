@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::auth::{now_ms, ActiveAccount, AuthFailure};
 
+mod collection_history;
 mod daily;
 mod history;
 mod projection;
@@ -78,6 +79,8 @@ struct Context {
 enum ContextKind {
     Track,
     Album,
+    Artist,
+    Liked,
     Playlist,
     Wave,
     Radio,

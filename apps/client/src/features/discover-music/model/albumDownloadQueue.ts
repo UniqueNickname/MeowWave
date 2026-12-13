@@ -2,7 +2,7 @@ import type { InjectionKey } from 'vue'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
-import { isPendingDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -12,7 +12,10 @@ type Job = Track & {
   source?: string
   observed?: boolean
   tried: string[]
+  owners: Set<string>
 }
+
+interface CollectionRequest { id: string; title: string }
 
 const sourceErrors = new Set([
   'EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
@@ -36,6 +39,8 @@ export function provideAlbumDownloadQueue(
   transferBusy: () => boolean,
 ) {
   const jobs = reactive(new Map<string, Job>())
+  const collections = reactive(new Map<string, CollectionRequest>())
+  const fetching = reactive(new Map<string, symbol>())
   let generation = 0
   let running = false
   let busyRetry: ReturnType<typeof setTimeout> | undefined
@@ -43,6 +48,8 @@ export function provideAlbumDownloadQueue(
   function reset() {
     generation++
     jobs.clear()
+    collections.clear()
+    fetching.clear()
     clearTimeout(busyRetry)
     busyRetry = undefined
   }
@@ -58,12 +65,22 @@ export function provideAlbumDownloadQueue(
     return item.kind === 'catalog' ? row.recording_id === item.track.id : row.discovery_id === item.track.id
   }
 
-  function enqueue(entries: Track[]) {
+  function enqueue(entries: Track[], owner: string) {
     for (const entry of entries) {
       const id = jobId(entry)
-      if (ready(entry) || native().some(row => sameTrack(entry, row) && isPendingDownload(row))) continue
+      if (ready(entry)) continue
       const prior = jobs.get(id)
-      if (!prior || prior.phase === 'retry') jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [] })
+      if (prior) {
+        prior.owners.add(owner)
+        if (prior.phase === 'retry') {
+          prior.phase = 'queued'
+          prior.error = null
+          prior.tried = []
+        }
+        continue
+      }
+      // Keep this independent request even while a native reason owns the transfer.
+      jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [], owners: new Set([owner]) })
     }
     void run()
   }
@@ -73,8 +90,14 @@ export function provideAlbumDownloadQueue(
     cursor: Cursor | null,
     load: (cursor: Cursor) => Promise<{ entries: Track[]; next: Cursor | null }>,
     unavailable: () => void,
+    collection: CollectionRequest,
   ) {
     const attempt = generation
+    if (fetching.has(collection.id)) return
+    const request = Symbol(collection.id)
+    collections.set(collection.id, collection)
+    fetching.set(collection.id, request)
+    const current = () => attempt === generation && fetching.get(collection.id) === request
     const seen = new Set<Cursor>()
     const tracks = new Set<string>()
     function addPage(page: Track[]) {
@@ -83,7 +106,7 @@ export function provideAlbumDownloadQueue(
         if (tracks.has(key)) return false
         tracks.add(key)
         return true
-      }))
+      }), collection.id)
     }
     addPage(entries)
     try {
@@ -91,23 +114,26 @@ export function provideAlbumDownloadQueue(
         if (seen.has(cursor)) throw new Error('Repeated album page')
         seen.add(cursor)
         const page = await load(cursor)
-        if (attempt !== generation) return
+        if (!current()) return
         addPage(page.entries)
         cursor = page.next
       }
     } catch {
-      if (attempt === generation) unavailable()
+      if (current()) unavailable()
+    } finally {
+      if (current()) fetching.delete(collection.id)
     }
   }
 
   async function run() {
     if (running || busyRetry) return
-    const next = [...jobs].find(([, job]) => job.phase === 'queued')
+    const next = [...jobs].find(([, job]) => job.phase === 'queued' && (ready(job)
+      || !native().some(row => sameTrack(job, row) && isPendingDownload(row))))
     if (!next) return
     const [id, job] = next
     if (job.kind === 'catalog' && transferBusy()) return
     const attempt = generation
-    const current = () => attempt === generation
+    const current = () => attempt === generation && jobs.get(id) === job
     running = true
     job.phase = 'resolving'
     try {
@@ -121,8 +147,11 @@ export function provideAlbumDownloadQueue(
         const source = await submitDiscoveryAction(job.track, 'download', current, excluded)
         if (!current()) return
         if (!source) {
-          job.error = 'EXTERNAL_SOURCE_MISSING'
-          job.phase = 'retry'
+          if (!job.owners.size) jobs.delete(id)
+          else {
+            job.error = 'EXTERNAL_SOURCE_MISSING'
+            job.phase = 'retry'
+          }
           return
         }
         job.tried.push(source)
@@ -132,7 +161,9 @@ export function provideAlbumDownloadQueue(
       }
     } catch (reason) {
       if (!current()) return
-      if (reason === 'DOWNLOAD_BUSY') {
+      if (!job.owners.size) {
+        jobs.delete(id)
+      } else if (reason === 'DOWNLOAD_BUSY') {
         job.phase = 'queued'
         busyRetry = setTimeout(() => {
           busyRetry = undefined
@@ -158,7 +189,7 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true
-      } else if (row?.error && sourceErrors.has(row.error) && job.tried.length === 1) {
+      } else if (job.owners.size && row?.error && sourceErrors.has(row.error) && job.tried.length === 1) {
         job.phase = 'queued'
       } else if (row?.error) {
         jobs.delete(id)
@@ -187,10 +218,57 @@ export function provideAlbumDownloadQueue(
 
   function retry(id: string) {
     const job = jobs.get(id)
-    if (job) enqueue([job])
+    if (!job || job.phase !== 'retry') return
+    job.phase = 'queued'
+    job.error = null
+    job.tried = []
+    void run()
   }
 
-  const queue = { enqueuePages, pending, retry, rows }
+  function cancelCollection(id: string) {
+    fetching.delete(id)
+    collections.delete(id)
+    for (const [key, job] of jobs) {
+      if (!job.owners.delete(id) || job.owners.size) continue
+      // An accepted native transfer or registration may already have another
+      // reason outside this queue. Stop remaining local tasks, not that transfer.
+      if (job.phase === 'queued' || job.phase === 'retry') jobs.delete(key)
+    }
+  }
+
+  const collectionRows = computed(() => Array.from(collections.values(), collection => ({
+    ...collection,
+    fetching: fetching.has(collection.id),
+    count: Array.from(jobs.values()).filter(job => job.owners.has(collection.id)).length,
+  })).filter(collection => collection.fetching || collection.count > 0))
+
+  function active(id: string) {
+    return collectionRows.value.some(collection => collection.id === id)
+  }
+
+  watch(collectionRows, rows => {
+    const activeIds = new Set(rows.map(row => row.id))
+    for (const id of collections.keys()) {
+      if (!activeIds.has(id)) collections.delete(id)
+    }
+  })
+
+  async function discard(id: string) {
+    const job = jobs.get(id)
+    if (!job || job.phase === 'resolving') return false
+    const attempt = generation
+    if (job.phase === 'syncing') {
+      const queued = await readDownloadQueue()
+      if (attempt !== generation || jobs.get(id) !== job) return false
+      const row = queued.find(row => sameTrack(job, row) && row.source_key === job.source)
+      if (!row || !await discardDownload(row.operation_id)) return false
+    }
+    if (attempt !== generation || jobs.get(id) !== job) return false
+    jobs.delete(id)
+    return true
+  }
+
+  const queue = { enqueuePages, pending, retry, discard, rows, active, cancelCollection, collectionRows }
   provide(albumQueueKey, queue)
   return queue
 }

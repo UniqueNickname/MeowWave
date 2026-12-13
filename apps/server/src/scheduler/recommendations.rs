@@ -16,26 +16,39 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
     sqlx::query(
         "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
          SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
-         FROM users u CROSS JOIN (
+         FROM users u JOIN recommendation_readiness ready ON ready.id=u.id CROSS JOIN (
              SELECT 'daily_mix' AS kind, ?1 AS slot
              UNION ALL SELECT 'weekly_releases', ?2
              UNION ALL SELECT 'radio_seeds', ?1
-         ) r WHERE u.status = 'active' AND (
+             UNION ALL SELECT 'thematic', ?4
+         ) r WHERE u.status = 'active'
+         AND (r.kind = 'radio_seeds' OR ready.has_signals OR ready.created_at <= ?3-86400000)
+         AND (
            NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
            OR (r.kind = 'weekly_releases' AND NOT EXISTS (
                 SELECT 1 FROM recommendation_runs w JOIN recommendation_release_revision revision
                   ON revision.singleton = 1 AND revision.revision = w.release_catalog_revision
                 WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+                  AND (w.published_at > ?3-900000 OR EXISTS (
+                    SELECT 1 FROM recommendation_run_items i WHERE i.run_id = w.id))
+           ))
+           OR (r.kind = 'daily_mix' AND NOT EXISTS (
+                SELECT 1 FROM recommendation_runs w
+                WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+                  AND EXISTS (SELECT 1 FROM recommendation_run_items i WHERE i.run_id = w.id)
            ))
          )
          ON CONFLICT(kind, scope, slot) DO UPDATE SET
            status = 'queued', attempt = 0, error_code = NULL,
            scheduled_at = excluded.scheduled_at, next_attempt_at = excluded.next_attempt_at
-         WHERE jobs.kind = 'weekly_releases' AND jobs.status = 'succeeded'",
+         WHERE jobs.status = 'succeeded'
+           AND (jobs.kind = 'weekly_releases'
+                OR (jobs.kind = 'daily_mix' AND jobs.scheduled_at <= ?3-900000))",
     )
     .bind(&slots.daily)
     .bind(&slots.weekly)
     .bind(now)
+    .bind(&slots.thematic)
     .execute(&mut *connection)
     .await?;
     Ok(())
@@ -70,6 +83,7 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
     let current = match kind {
         CollectionKind::WeeklyReleases => slots.weekly,
+        CollectionKind::Thematic => slots.thematic,
         _ => slots.daily,
     };
     if current != job.slot {

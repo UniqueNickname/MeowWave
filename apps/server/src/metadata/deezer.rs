@@ -263,6 +263,24 @@ impl Deezer {
         Ok(result)
     }
 
+    /// Bounded release-only lookup; no top tracks or audio probes.
+    pub(crate) async fn recent_artist_releases(
+        &self,
+        primary: &DiscoveryArtist,
+    ) -> Result<Vec<DiscoveryAlbum>, MetadataError> {
+        if !mapping::valid_id(&primary.id) {
+            return Err(MetadataError::Invalid);
+        }
+        let path = format!("/artist/{}/albums", primary.id);
+        let data = self.get(&path, None, 0, ARTIST_RELEASE_PAGE).await?;
+        Ok(unique(
+            rows(&data)?
+                .iter()
+                .filter_map(|row| album(row, Some(primary))),
+            |album| &album.id,
+        ))
+    }
+
     async fn artist_page(&self, id: &str) -> Result<DiscoveryResult, MetadataError> {
         let artist_path = format!("/artist/{id}");
         let albums_path = format!("/artist/{id}/albums");

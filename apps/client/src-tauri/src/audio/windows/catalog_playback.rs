@@ -1,0 +1,158 @@
+use std::collections::HashSet;
+
+use tauri::Emitter;
+
+use super::*;
+use crate::auth::catalog::{
+    external::{load_playback_sources, profile_scope, ResolvedSource},
+    verified_sources,
+};
+
+pub(super) fn emit_phase(app: Option<&tauri::AppHandle>, generation: u64, phase: &str) {
+    if let Some(app) = app {
+        let _ = app.emit_to(
+            "main",
+            "meowwave-audio-resolution",
+            serde_json::json!({ "generation": generation, "phase": phase }),
+        );
+    }
+}
+
+pub(in crate::audio) async fn open_catalog_source(
+    service: &AudioService,
+    auth: &AuthClient,
+    recording: Uuid,
+    generation: Option<u64>,
+    search_app: Option<&tauri::AppHandle>,
+    context: ListeningContext,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    let mut current = service.playback_generation();
+    let generation = generation.unwrap_or(*current.borrow());
+    let launch = PlaybackLaunch {
+        generation,
+        context,
+    };
+    let play = async {
+        match open_managed(service, auth, recording, Some(generation), context).await {
+            Err(AudioError::FileMissing) => {}
+            result => return result,
+        }
+        let mut seen = HashSet::new();
+        let mut last_error = AudioError::ExternalSourceMissing;
+        let scope = profile_scope(auth)
+            .await
+            .map_err(|_| AudioError::AudioProfileUnavailable)?;
+
+        // Try the exact last successful source before remote catalog or Storage
+        // requests. A network outage must not delay a recent playable track.
+        if let Some(resolved) = verified_sources::read(&scope, recording).await {
+            seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            ));
+            match try_source(service, auth, resolved, launch, search_app).await {
+                Err(error) if retry_source(error) => last_error = error,
+                result => return result,
+            }
+        }
+        if let Some(shared) =
+            crate::auth::catalog::storage::fetch(auth, recording, |_| true).await?
+        {
+            let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &shared.scope)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+            let result = service
+                .request(Request::OpenExternal {
+                    audio: Arc::new(shared.audio),
+                    title: shared.title,
+                    generation,
+                    target: Some(Target {
+                        path: shared.scope.path.clone(),
+                        device: shared.scope.device,
+                        recording: shared.recording,
+                        source: None,
+                        context,
+                    }),
+                })
+                .await;
+            if matches!(&result, Ok(None))
+                || result.as_ref().is_ok_and(|snapshot| {
+                    snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.error.is_none())
+                })
+            {
+                return result;
+            }
+        }
+        let (sources, search) = load_playback_sources(auth, recording)
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        for resolved in sources {
+            if !seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            )) {
+                continue;
+            }
+            match try_source(service, auth, resolved, launch, search_app).await {
+                Err(error) if retry_source(error) => last_error = error,
+                result => return result,
+            }
+        }
+        if let Some((app, target)) = search_app.zip(search) {
+            return catalog_search::open_discovered(
+                app, service, auth, target, launch, last_error, seen,
+            )
+            .await;
+        }
+        Err(last_error)
+    };
+    tokio::select! {
+        biased;
+        _ = current.wait_for(|epoch| *epoch != generation) => Ok(None),
+        result = play => result,
+    }
+}
+
+fn retry_source(error: AudioError) -> bool {
+    matches!(
+        error,
+        AudioError::ExternalAudioUnavailable
+            | AudioError::ExternalProviderUnavailable
+            | AudioError::AudioFormatUnsupported
+            | AudioError::AudioPlaybackFailed
+            | AudioError::ExternalSourceMissing
+    )
+}
+
+async fn try_source(
+    service: &AudioService,
+    auth: &AuthClient,
+    resolved: ResolvedSource,
+    launch: PlaybackLaunch,
+    app: Option<&tauri::AppHandle>,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    emit_phase(app, launch.generation, "opening");
+    eprintln!("meowwave: playback: trying saved catalog source");
+    match open_provider_audio(
+        service,
+        auth,
+        resolved.source.clone(),
+        resolved.title.clone(),
+        resolved.scope.clone(),
+        Some(resolved.recording),
+        launch,
+    )
+    .await?
+    {
+        Some(snapshot) => {
+            if let Some(error) = snapshot.error {
+                return Err(error);
+            }
+            provider::remember_playable(auth, resolved, snapshot.duration_ms, app).await;
+            Ok(Some(snapshot))
+        }
+        None => Ok(None),
+    }
+}

@@ -42,6 +42,8 @@ export interface PlaylistRenameConflict {
   server_title: string | null
   description: string | null
   server_description: string | null
+  cover?: string | null
+  server_cover?: string | null
   current_revision: number | null
   can_retry: boolean
 }

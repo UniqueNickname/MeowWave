@@ -3,16 +3,17 @@ import type { AppLocale, Messages } from '../i18n'
 import { Clock3 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
-defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean }>()
+defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean; showAdded?: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <div :class="$style.list" :style="{ '--track-list-actions': actionsWidth }">
+  <div :class="[$style.list, { [$style['with-added']]: showAdded }]" :style="{ '--track-list-actions': actionsWidth }">
     <div v-if="!hideHeader" :class="$style.header" aria-hidden="true">
       <span :class="$style.number">#</span>
       <span>{{ t('trackListTitle') }}</span>
       <span :class="$style.album">{{ t('trackListAlbum') }}</span>
+      <span v-if="showAdded" :class="$style.added">{{ t('playlistAddedAt') }}</span>
       <span :class="$style.duration"><Clock3 :size="15" /></span>
       <span :class="$style.actions" />
     </div>
@@ -30,13 +31,17 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .header {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem);
+  grid-template-columns: var(--track-list-columns, 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem));
   align-items: center;
   gap: var(--space-sm);
   padding: var(--space-sm);
   border-block-end: 1px solid var(--color-panel-border);
   color: var(--color-text-secondary);
   font-size: 0.75rem;
+}
+
+.with-added {
+  --track-list-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 6.5rem 3.5rem var(--track-list-actions, 8rem);
 }
 
 .number {
@@ -59,7 +64,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
     grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-actions, 8rem);
   }
 
-  .album {
+  .album, .added {
     display: none;
   }
 }

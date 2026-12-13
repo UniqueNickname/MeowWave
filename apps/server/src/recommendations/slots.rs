@@ -1,10 +1,13 @@
+use super::{config::THEMATIC_REFRESH_DAYS, pipeline};
 use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use sqlx::SqliteConnection;
 
 pub(crate) struct Slots {
     pub(crate) daily: String,
     pub(crate) weekly: String,
+    pub(crate) thematic: String,
     pub(crate) daily_started_at: i64,
+    pub(crate) daily_next_at: i64,
 }
 
 pub(crate) async fn current_slots(
@@ -35,11 +38,23 @@ fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
     };
     Ok(Slots {
         daily: publication_date.to_string(),
-        weekly: today.to_string(),
+        weekly: publication_date.to_string(),
+        thematic: thematic_slot(&publication_date.to_string()),
         daily_started_at: zone
             .to_timestamp(publication_date.to_datetime(time))?
             .as_millisecond(),
+        daily_next_at: zone
+            .to_timestamp(publication_date.tomorrow()?.to_datetime(time))?
+            .as_millisecond(),
     })
+}
+
+fn thematic_slot(date: &str) -> String {
+    let Some(day) = pipeline::days_from_date(date) else {
+        return date.to_owned();
+    };
+    let start = day - day.rem_euclid(THEMATIC_REFRESH_DAYS);
+    pipeline::date_string(start * pipeline::DAY_MS)
 }
 
 #[cfg(test)]
@@ -54,6 +69,13 @@ mod tests {
         )
         .unwrap()
         .daily
+    }
+
+    #[test]
+    fn thematic_slots_span_three_calendar_days() {
+        assert_eq!(thematic_slot("1970-01-01"), "1970-01-01");
+        assert_eq!(thematic_slot("1970-01-03"), "1970-01-01");
+        assert_eq!(thematic_slot("1970-01-04"), "1970-01-04");
     }
 
     #[test]
@@ -85,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn weekly_release_window_advances_each_local_calendar_day() {
+    fn weekly_release_window_advances_with_daily_slot() {
         let zone = TimeZone::get("Asia/Omsk").unwrap();
         let midnight = "2026-12-11T18:00:00Z"
             .parse::<Timestamp>()
@@ -97,7 +119,11 @@ mod tests {
             "2026-12-11"
         );
         let next = slots(midnight, &zone, time).unwrap();
-        assert_eq!(next.weekly, "2026-12-12");
+        assert_eq!(next.weekly, "2026-12-11");
         assert_eq!(next.daily, "2026-12-11");
+        assert_eq!(next.daily_next_at, midnight + 5 * 3_600_000);
+        let at_five = slots(next.daily_next_at, &zone, time).unwrap();
+        assert_eq!(at_five.weekly, "2026-12-12");
+        assert_eq!(at_five.weekly, at_five.daily);
     }
 }

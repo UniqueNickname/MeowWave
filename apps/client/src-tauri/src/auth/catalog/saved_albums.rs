@@ -178,7 +178,12 @@ pub(super) async fn page(
            FROM cached_entities WHERE kind='release'
              AND json_extract(payload,'$.release.type')='album'
          )
-         SELECT body FROM releases r WHERE priority=1 AND coalesce(
+         SELECT json_patch(body, json_object('saved_at', CASE WHEN EXISTS(
+           SELECT 1 FROM outbox WHERE kind='save_album' AND entity_id=r.group_id
+             AND state IN ('pending','acknowledged'))
+           THEN NULL ELSE (SELECT json_extract(payload,'$.changed_at') FROM cached_entities
+             WHERE kind='save_album' AND entity_id=r.group_id) END))
+         FROM releases r WHERE priority=1 AND coalesce(
            (SELECT json_extract(payload,'$.active') FROM outbox
             WHERE kind='save_album' AND entity_id=r.group_id
               AND state IN ('pending','acknowledged') ORDER BY local_seq DESC LIMIT 1),

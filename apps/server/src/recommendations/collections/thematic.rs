@@ -1,15 +1,15 @@
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::collections::storage::{insert_run, RunItem};
 use crate::recommendations::config::{
-    PER_ARTIST, PER_RELEASE, PER_WORK, THEMATIC_FAMILIAR_PCT, THEMATIC_PENALTY_DAYS,
-    THEMATIC_PENALTY_FACTOR,
+    PER_ARTIST, PER_RELEASE, PER_WORK, THEMATIC_FAMILIAR_PCT, THEMATIC_MAX_OVERLAP,
+    THEMATIC_OVERLAP_FACTOR, THEMATIC_PENALTY_DAYS, THEMATIC_PENALTY_FACTOR,
 };
 use crate::recommendations::pipeline;
 use crate::recommendations::selection::{familiar_quota, interleave, score_map};
 use crate::recommendations::Candidate;
 use serde_json::json;
 use sqlx::SqliteConnection;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) async fn publish_thematic(
     transaction: &mut SqliteConnection,
@@ -28,23 +28,36 @@ pub(crate) async fn publish_thematic(
     if matching.len() < template.min_candidates {
         return Ok(false);
     }
-    // Мягкий штраф прошлой недели (THEMATIC_PLAYLISTS.md): записи, выданные темой
-    // за последние семь суток, получают долю базового score. Штраф не исключает
-    // кандидатов и не зависит от размера пула — публикацию по-прежнему ограничивает
-    // только min_candidates.
-    let penalized = pipeline::recent_issuances(
-        transaction,
-        &account.user_id,
-        "thematic",
-        THEMATIC_PENALTY_DAYS,
-        now,
+    // Only earlier snapshots of this theme receive the weekly penalty.
+    // Other themes in the current slot are a separate diversity signal.
+    let penalized: HashSet<String> = sqlx::query_scalar(
+        "SELECT DISTINCT i.recording_id FROM recommendation_runs r
+         JOIN recommendation_run_items i ON i.run_id = r.id
+         WHERE r.user_id = ? AND r.kind = 'thematic' AND r.template_id = ?
+           AND r.state IN ('ready', 'partial') AND r.published_at BETWEEN ? AND ?
+           AND r.slot <> ?",
     )
-    .await?;
+    .bind(&account.user_id)
+    .bind(&template.id)
+    .bind(now.saturating_sub(THEMATIC_PENALTY_DAYS * pipeline::DAY_MS))
+    .bind(now)
+    .bind(slot)
+    .fetch_all(&mut *transaction)
+    .await?
+    .into_iter()
+    .collect();
+    let published = current_themes(transaction, &account.user_id, slot).await?;
+    let reused: HashSet<&str> = published.values().flatten().map(String::as_str).collect();
     let mut scores = score_map(pool, &matching, &account.user_id, slot, now);
-    if !penalized.is_empty() {
-        for (id, score) in &mut scores {
-            if penalized.contains(id) {
+    for candidate in &matching {
+        if let Some(score) = scores.get_mut(&candidate.id) {
+            *score =
+                0.75 * *score + 0.25 * pipeline::template_match(&template.predicate, candidate);
+            if penalized.contains(&candidate.id) {
                 *score *= THEMATIC_PENALTY_FACTOR;
+            }
+            if reused.contains(candidate.id.as_str()) {
+                *score *= THEMATIC_OVERLAP_FACTOR;
             }
         }
     }
@@ -54,8 +67,8 @@ pub(crate) async fn publish_thematic(
         .into_iter()
         .partition(|candidate| candidate.familiar);
     let known_quota = familiar_quota(template.size, THEMATIC_FAMILIAR_PCT);
-    let known_picked = pipeline::diversify_after(
-        known,
+    let mut known_picked = pipeline::diversify_after(
+        known.clone(),
         &scores,
         known_quota,
         pipeline::Limits {
@@ -80,8 +93,27 @@ pub(crate) async fn publish_thematic(
         },
         &known_picked,
     );
+    let missing = template.size - known_picked.len() - fresh_picked.len();
+    if missing > 0 {
+        let previous: Vec<_> = known_picked.iter().chain(&fresh_picked).cloned().collect();
+        known_picked.extend(pipeline::diversify_after(
+            known,
+            &scores,
+            missing,
+            pipeline::Limits {
+                artist: PER_ARTIST,
+                release: PER_RELEASE,
+                work: PER_WORK,
+            },
+            &previous,
+        ));
+    }
     let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
-    if selected.is_empty() {
+    let selected_ids: HashSet<&str> = selected
+        .iter()
+        .map(|candidate| candidate.id.as_str())
+        .collect();
+    if selected.len() < template.min_candidates || too_similar(&selected_ids, &published) {
         return Ok(false);
     }
     let state = if selected.len() >= template.size {
@@ -92,6 +124,8 @@ pub(crate) async fn publish_thematic(
     let title_vars = json!({
         "title_key": template.title_key,
         "template_version": template.version,
+        "familiar_count": selected.iter().filter(|candidate| candidate.familiar).count(),
+        "new_count": selected.iter().filter(|candidate| !candidate.familiar).count(),
         "decade": template.predicate.decade.map(|decade| decade.to_string()).unwrap_or_default(),
     });
     insert_run(
@@ -108,4 +142,34 @@ pub(crate) async fn publish_thematic(
     )
     .await?;
     Ok(true)
+}
+
+async fn current_themes(
+    transaction: &mut SqliteConnection,
+    owner: &str,
+    slot: &str,
+) -> Result<HashMap<String, HashSet<String>>, AuthFailure> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT r.id, i.recording_id FROM recommendation_runs r
+         JOIN recommendation_run_items i ON i.run_id = r.id
+         WHERE r.user_id = ? AND r.kind = 'thematic' AND r.slot = ?
+           AND r.state IN ('ready', 'partial')",
+    )
+    .bind(owner)
+    .bind(slot)
+    .fetch_all(transaction)
+    .await?;
+    let mut result: HashMap<String, HashSet<String>> = HashMap::new();
+    for (run, id) in rows {
+        result.entry(run).or_default().insert(id);
+    }
+    Ok(result)
+}
+
+fn too_similar(selected: &HashSet<&str>, published: &HashMap<String, HashSet<String>>) -> bool {
+    published.values().any(|other| {
+        let common = selected.iter().filter(|id| other.contains(**id)).count();
+        let size = selected.len().max(other.len());
+        size > 0 && common as f64 / size as f64 >= THEMATIC_MAX_OVERLAP
+    })
 }

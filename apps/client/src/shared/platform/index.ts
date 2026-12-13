@@ -1,12 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
-export { type AudioAction, type AudioSnapshot, controlAudio, openAudioFile } from './audio'
+export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,
 } from './auth'
-export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type MetadataCandidate, readCatalogPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readSavedAlbum, releaseDestination, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum } from './catalog'
+export { type ArtistIdentity, type CatalogDestination, type CatalogEntry, type CatalogFilter, type CatalogTrack, type CatalogView, type DiscoveryDestination, importMetadataRelease, type LocalCatalogView, type MetadataCandidate, readCatalogPage, readDiscoveryAlbum, readFollowedArtist, readFollowedArtists, readSavedAlbum, releaseDestination, type SavedAlbumState, searchMetadata, setDiscoveryAlbum, setFollowedArtist, setSavedAlbum } from './catalog'
 export { discoverCatalog, type DiscoveryAlbum, type DiscoveryArtist, type DiscoveryRequest, type DiscoveryResult, type DiscoveryTrack, readDiscoverySource, rememberDiscoverySource } from './discovery'
 export { cancelDownload, type DownloadItem, type DownloadPhase, type DownloadStatus, openManagedAudio, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
 export { pickCollectionFile, type PickedCollectionFile } from './files'

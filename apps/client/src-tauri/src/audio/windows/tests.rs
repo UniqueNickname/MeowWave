@@ -32,10 +32,10 @@ fn a_new_selection_invalidates_an_older_external_open() {
         let directory = tempfile::tempdir().unwrap();
         let result = service
             .request(Request::OpenExternal {
-                audio: crate::music::PreparedAudio {
+                audio: Arc::new(crate::music::PreparedAudio {
                     path: directory.path().join("not-opened.mp3"),
                     directory,
-                },
+                }),
                 title: "Superseded".into(),
                 generation: first.generation,
                 target: None,
@@ -89,6 +89,7 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             device: Uuid::new_v4(),
             recording: Uuid::new_v4(),
             source: None,
+            context: ListeningContext::Track,
         };
         let mut database = crate::auth::sync_snapshot::open_database(&target.path)
             .await

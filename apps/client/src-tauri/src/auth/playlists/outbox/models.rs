@@ -18,6 +18,8 @@ pub(super) struct PendingEdit {
 #[serde(deny_unknown_fields)]
 pub(super) struct TitlePayload {
     pub(super) title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) description: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -27,6 +29,8 @@ pub(in crate::auth) struct MetadataPatch {
     pub(in crate::auth) title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(in crate::auth) description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::auth) cover: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

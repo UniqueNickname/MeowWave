@@ -27,11 +27,11 @@ mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 
-use collections::{list_collection_items, list_collections};
+use collections::{list_collection_items, list_collections, save_collection};
 use radio::list_radios;
 use streams::{next_batch, start_stream};
 
-pub(crate) use collections::ensure_runs;
+pub(crate) use collections::{ensure_runs, read_collection_metadata};
 pub(crate) use models::CollectionKind;
 pub(crate) use radio::refresh_radio_seeds;
 pub(crate) use slots::current_slots;
@@ -52,6 +52,10 @@ pub(crate) fn router(
         .route(
             "/v1/me/recommendations/collections/{collection_id}/items",
             get(list_collection_items),
+        )
+        .route(
+            "/v1/me/recommendations/collections/{collection_id}/playlist",
+            post(save_collection),
         )
         .route("/v1/me/recommendations/radios", get(list_radios))
         .route("/v1/me/recommendations/streams", post(start_stream))

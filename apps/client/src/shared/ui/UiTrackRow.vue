@@ -9,6 +9,8 @@ const props = defineProps<{
   subtitle?: string
   artwork?: string | null
   album?: string
+  addedAt?: string
+  showAdded?: boolean
   duration?: string
   position?: number
   playLabel?: string
@@ -52,7 +54,8 @@ watch(() => props.artwork, () => { failed.value = false })
         <slot name="details" />
       </div>
     </div>
-    <span :class="$style.album" :title="album">{{ album || '—' }}</span>
+    <span :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
+    <span v-if="showAdded" :class="$style.added">{{ addedAt || '—' }}</span>
     <span :class="$style.duration">{{ duration || '—' }}</span>
     <div v-if="$slots.actions" :class="$style.actions"><slot name="actions" /></div>
     <div v-if="$slots.feedback" :class="$style.feedback"><slot name="feedback" /></div>
@@ -62,7 +65,7 @@ watch(() => props.artwork, () => { failed.value = false })
 <style module lang="scss">
 .row {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem);
+  grid-template-columns: var(--track-list-columns, 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem));
   align-items: center;
   gap: var(--space-sm);
   min-inline-size: 0;
@@ -187,7 +190,7 @@ button.position:disabled {
   font-size: 0.875rem;
 }
 
-.subtitle, .album, .duration, .feedback {
+.subtitle, .album, .added, .duration, .feedback {
   color: var(--color-text-secondary);
   font-size: 0.75rem;
 }
@@ -215,7 +218,7 @@ button.position:disabled {
     grid-template-columns: 2rem minmax(0, 1fr) 3rem var(--track-list-actions, 8rem);
   }
 
-  .album {
+  .album, .added {
     display: none;
   }
 }

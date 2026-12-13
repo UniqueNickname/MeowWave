@@ -5,6 +5,8 @@
     "main"
   ],
   "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-native-runtime",
     "allow-auth-connect",
     "allow-auth-profile",
@@ -77,6 +79,9 @@
     "allow-download-remove",
     "allow-download-queue",
     "allow-download-retry",
+    "allow-download-discard",
+    "allow-playlist-download-enabled",
+    "allow-set-playlist-download-enabled",
     "allow-audio-open-catalog-source",
     "allow-audio-open-managed",
     "allow-audio-open-external",

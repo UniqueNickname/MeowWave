@@ -2,13 +2,13 @@
 import { Music2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <header :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner }]">
+  <header :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage }]">
     <img v-if="featured && artwork && !failed" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="failed = true">
     <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle' }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" @error="failed = true">
@@ -21,6 +21,9 @@ watch(() => props.artwork, () => { failed.value = false })
       <slot />
       <p v-if="subtitle" :class="$style.subtitle">
         {{ subtitle }}
+      </p>
+      <p v-if="$slots.details" :class="$style.subtitle">
+        <slot name="details" />
       </p>
     </div>
   </header>
@@ -48,6 +51,10 @@ watch(() => props.artwork, () => { failed.value = false })
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   background: var(--color-surface);
   color: #fff;
+}
+
+.featured.collage {
+  background: linear-gradient(115deg, #253b42, #131b21);
 }
 
 .featured::after {

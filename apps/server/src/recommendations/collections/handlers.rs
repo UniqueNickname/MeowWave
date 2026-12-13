@@ -5,7 +5,7 @@ use crate::recommendations::collections::ensure_runs;
 use crate::recommendations::models::{CollectionItemQuery, CollectionKind, CollectionPage};
 use crate::recommendations::pagination::decode_cursor;
 use crate::recommendations::pipeline::ScoringSource;
-use crate::recommendations::responses::{item_json, page};
+use crate::recommendations::responses::{item_json, page, response};
 use crate::recommendations::Recommendations;
 use axum::extract::rejection::PathRejection;
 use axum::extract::rejection::QueryRejection;
@@ -117,26 +117,41 @@ pub(crate) async fn list_collections(
     transaction.commit().await?;
     let items = rows
         .into_iter()
-        .map(|(id, kind, slot, state, published_at, template_id, title_vars, config_version)| -> Result<Value, AuthFailure> {
-            let mut item = json!({
-                "id": id,
-                "kind": kind,
-                "slot": slot,
-                "published_at": iso_time(published_at)?,
-                "state": state,
-                "config_version": config_version,
-            });
-            if let Some(template_id) = template_id {
-                item["template_id"] = json!(template_id);
-            }
-            if let Some(title_vars) = title_vars {
-                item["title_vars"] =
-                    serde_json::from_str(&title_vars).map_err(|_| AuthFailure::Unavailable)?;
-            }
-            Ok(item)
-        })
+        .map(collection_json)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(page(StatusCode::OK, items, next, has_more))
+}
+
+fn collection_json(row: CollectionRow) -> Result<Value, AuthFailure> {
+    let (id, kind, slot, state, published_at, template_id, title_vars, config_version) = row;
+    let mut item = json!({
+        "id": id, "kind": kind, "slot": slot, "state": state,
+        "published_at": iso_time(published_at)?, "config_version": config_version,
+    });
+    if let Some(template_id) = template_id {
+        item["template_id"] = json!(template_id);
+    }
+    if let Some(title_vars) = title_vars {
+        item["title_vars"] =
+            serde_json::from_str(&title_vars).map_err(|_| AuthFailure::Unavailable)?;
+    }
+    Ok(item)
+}
+
+pub(crate) async fn read_collection_metadata(
+    db: &mut sqlx::SqliteConnection,
+    owner: &str,
+    id: &str,
+) -> Result<Option<Value>, AuthFailure> {
+    let row: Option<CollectionRow> = sqlx::query_as(
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
+         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+    )
+    .bind(id)
+    .bind(owner)
+    .fetch_optional(db)
+    .await?;
+    row.map(collection_json).transpose()
 }
 
 pub(crate) async fn list_collection_items(
@@ -156,8 +171,8 @@ pub(crate) async fn list_collection_items(
     }
     let mut transaction = state.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let (kind, release_revision): (String, Option<i64>) = sqlx::query_as(
-        "SELECT kind, CASE WHEN kind = 'daily_mix' THEN published_at ELSE release_catalog_revision END
+    let row: CollectionRow = sqlx::query_as(
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
          FROM recommendation_runs WHERE id = ? AND user_id = ?",
     )
     .bind(&collection_id)
@@ -165,8 +180,15 @@ pub(crate) async fn list_collection_items(
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or(AuthFailure::RecommendationNotFound)?;
+    let release_revision: Option<i64> = sqlx::query_scalar(
+        "SELECT CASE WHEN kind = 'daily_mix' THEN published_at ELSE release_catalog_revision END
+         FROM recommendation_runs WHERE id = ?",
+    )
+    .bind(&collection_id)
+    .fetch_one(&mut *transaction)
+    .await?;
     let home = query.view.is_some();
-    let weekly = kind == "weekly_releases";
+    let weekly = row.1 == "weekly_releases";
     if home && !weekly {
         return Err(AuthFailure::Validation);
     }
@@ -183,11 +205,7 @@ pub(crate) async fn list_collection_items(
     let before =
         decode_cursor::<i64>(&state.cursor, query.cursor.as_deref(), &context)?.unwrap_or(-1);
     let (from, today) = if weekly {
-        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-        let slot = crate::recommendations::current_slots(&mut transaction, now)
-            .await?
-            .weekly;
-        super::weekly::window(&slot)?
+        super::weekly::window(&row.2)?
     } else {
         (String::new(), String::new())
     };
@@ -242,5 +260,11 @@ pub(crate) async fn list_collection_items(
         .collect::<Result<Vec<_>, AuthFailure>>()?;
     super::super::responses::hydrate_items(&mut transaction, &mut items).await?;
     transaction.commit().await?;
-    Ok(page(StatusCode::OK, items, next, has_more))
+    let mut body = json!({
+        "items": items, "has_more": has_more, "collection": collection_json(row)?,
+    });
+    if let Some(next) = next {
+        body["next_cursor"] = json!(next);
+    }
+    Ok(response(StatusCode::OK, body))
 }
