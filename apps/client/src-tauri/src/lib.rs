@@ -182,6 +182,7 @@ pub fn run() {
             audio::audio_open_external,
             audio::audio_open,
             audio::audio_control,
+            lyrics::backfill::lyrics_backfill_plan,
             lyrics::commands::lyrics_resolve,
             lyrics::commands::lyrics_offline_cache,
             lyrics::library::lyrics_library_status,

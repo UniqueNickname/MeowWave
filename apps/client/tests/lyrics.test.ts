@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 import { clampSeek, selectCurrentLine, useLyricsWorkspace } from '../src/features/lyrics'
-import { readOfflineLyrics, resolveLyrics } from '../src/features/lyrics/model/api'
+import { planLyricsBackfill, readOfflineLyrics, resolveLyrics } from '../src/features/lyrics/model/api'
 import { buildLyricsQuery } from '../src/widgets/local-player/model/buildLyricsQuery'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
@@ -93,6 +93,15 @@ describe('seek clamping', () => {
 })
 
 describe('lyrics workspace', () => {
+  it('passes background candidates to the native scheduler without resolving them', async () => {
+    vi.mocked(invoke).mockResolvedValue({ deferred_until: [60000], wait_ms: 2500 })
+    const plan = await planLyricsBackfill([{ recording_id: 'song', title: 'song', artist: 'artist' }])
+    expect(invoke).toHaveBeenCalledWith('lyrics_backfill_plan', {
+      candidates: [{ recording_id: 'song', query: { title: 'song', artist: 'artist' } }],
+    })
+    expect(plan).toEqual({ deferred_until: [60000], wait_ms: 2500 })
+  })
+
   it('resolves lyrics through the native adapter', async () => {
     // isTauri() returns false → browser preview, no native contract.
     const query = { title: 'song', artist: 'artist' }

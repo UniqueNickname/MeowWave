@@ -91,6 +91,7 @@
     "allow-audio-open-external",
     "allow-audio-open",
     "allow-audio-control",
+    "allow-lyrics-backfill-plan",
     "allow-lyrics-resolve",
     "allow-lyrics-offline-cache",
     "allow-lyrics-library-status",

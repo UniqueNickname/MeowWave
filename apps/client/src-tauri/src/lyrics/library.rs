@@ -64,7 +64,7 @@ pub async fn lyrics_library_status(
            WHEN l.status='retry' THEN 'retry' ELSE 'queued' END AS phase
          FROM managed_audio a LEFT JOIN lyrics_checks l
             ON l.recording_id=a.recording_id AND l.provider='lrclib'
-         ORDER BY CASE phase WHEN 'retry' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
+         ORDER BY CASE phase WHEN 'queued' THEN 0 WHEN 'retry' THEN 1 ELSE 2 END,
             a.saved_at DESC, a.recording_id LIMIT 40",
     )
     .bind(super::lookup::now())
@@ -97,7 +97,8 @@ pub async fn lyrics_retry_missing(auth: State<'_, AuthClient>) -> Result<(), Lyr
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     sqlx::query(
         "UPDATE lyrics_checks SET next_attempt_at=0, failures=0
-         WHERE provider='lrclib' AND recording_id IN (SELECT recording_id FROM managed_audio)",
+         WHERE provider='lrclib' AND status IN ('missing', 'retry')
+         AND recording_id IN (SELECT recording_id FROM managed_audio)",
     )
     .execute(&mut profile.database)
     .await

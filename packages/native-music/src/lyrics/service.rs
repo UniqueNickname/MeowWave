@@ -25,6 +25,27 @@ struct Budget {
 }
 
 impl Budget {
+    fn delay(&self, now: Instant) -> Duration {
+        let retry = self
+            .retry_until
+            .map_or(Duration::ZERO, |until| until.saturating_duration_since(now));
+        let interval = self.requests.back().map_or(Duration::ZERO, |last| {
+            INTERVAL.saturating_sub(now.saturating_duration_since(*last))
+        });
+        let mut active = self
+            .requests
+            .iter()
+            .filter(|time| now.saturating_duration_since(**time) < WINDOW);
+        let window = active.next().map_or(Duration::ZERO, |first| {
+            if active.count() + 1 >= self.limit {
+                WINDOW.saturating_sub(now.saturating_duration_since(*first))
+            } else {
+                Duration::ZERO
+            }
+        });
+        retry.max(interval).max(window)
+    }
+
     fn reserve(&mut self, now: Instant) -> bool {
         while self
             .requests
@@ -79,6 +100,11 @@ impl LyricsService {
                 limit,
             }),
         })
+    }
+
+    /// A background scheduler can wait without marking another track failed.
+    pub async fn request_delay(&self) -> Duration {
+        self.budget.lock().await.delay(Instant::now())
     }
 
     pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
@@ -156,6 +182,24 @@ impl LyricsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn background_delay_tracks_window_and_retry_after() {
+        let start = Instant::now();
+        let mut budget = Budget {
+            requests: VecDeque::new(),
+            retry_until: None,
+            limit: 2,
+        };
+        assert_eq!(budget.delay(start), Duration::ZERO);
+        assert!(budget.reserve(start));
+        assert_eq!(budget.delay(start), INTERVAL);
+        assert!(budget.reserve(start + INTERVAL));
+        assert_eq!(budget.delay(start + INTERVAL), WINDOW - INTERVAL);
+        assert_eq!(budget.delay(start + WINDOW), Duration::ZERO);
+        budget.retry_until = Some(start + Duration::from_secs(120));
+        assert_eq!(budget.delay(start + WINDOW), WINDOW);
+    }
 
     #[test]
     fn interval_window_and_retry_after_are_enforced() {
