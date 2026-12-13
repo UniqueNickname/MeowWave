@@ -5,13 +5,13 @@
 //! with the text; offline reading is permitted only by the provider license.
 
 use serde::{Deserialize, Serialize};
-use url::Url;
+use reqwest::Url;
 
 use super::{LyricsError, LyricsQuery, LyricsText};
 
 /// What a provider can do: search mode and supported text formats.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProviderCapabilities {
+pub struct ProviderCapabilities {
     pub supports_plain: bool,
     pub supports_lrc: bool,
     pub search_by_metadata: bool,
@@ -21,7 +21,7 @@ pub(crate) struct ProviderCapabilities {
 /// Cache policy: TTL in milliseconds, or permanent (no expiry) when the
 /// provider license permits indefinite local storage (ADR-13, LRCLIB policy).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum CachePolicy {
+pub enum CachePolicy {
     Ttl(u64),
     Permanent,
 }
@@ -30,7 +30,7 @@ pub(crate) enum CachePolicy {
 /// use. Offline access is permitted only when the license allows it (ADR-07,
 /// ADR-13).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct LicensePolicy {
+pub struct LicensePolicy {
     pub allow_display: bool,
     pub allow_cache: bool,
     pub allow_offline: bool,
@@ -39,7 +39,7 @@ pub(crate) struct LicensePolicy {
 
 /// A registered lyrics provider with its declared capabilities and rules.
 #[derive(Debug, Clone)]
-pub(crate) struct ProviderPolicy {
+pub struct ProviderPolicy {
     pub name: String,
     pub capabilities: ProviderCapabilities,
     pub cache_policy: CachePolicy,
@@ -97,13 +97,13 @@ impl ProviderPolicy {
     }
 }
 
-pub(crate) struct ResolvedLyrics {
+pub struct ResolvedLyrics {
     pub text: LyricsText,
     pub original: String,
 }
 
 /// Provider-specific request construction and decoding are separate from transport.
-pub(crate) trait LyricsProvider {
+pub trait LyricsProvider {
     fn policy(&self) -> &ProviderPolicy;
     fn request_url(&self, query: &LyricsQuery) -> Result<Url, LyricsError>;
     fn decode(&self, query: &LyricsQuery, bytes: &[u8]) -> Result<ResolvedLyrics, LyricsError>;

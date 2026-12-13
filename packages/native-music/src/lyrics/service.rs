@@ -6,7 +6,7 @@ use std::{
 
 use reqwest::{redirect::Policy, Client, StatusCode};
 use tokio::sync::Mutex;
-use url::Url;
+use reqwest::Url;
 
 use super::{
     lrclib::LrclibAdapter,
@@ -47,15 +47,15 @@ impl Budget {
     }
 }
 
-pub(crate) struct LyricsService {
+pub struct LyricsService {
     http: Client,
     pub adapter: LrclibAdapter,
     budget: Mutex<Budget>,
-    pub(crate) resolution: Mutex<()>,
+    pub resolution: Mutex<()>,
 }
 
 impl LyricsService {
-    pub(crate) fn new() -> Result<Self, reqwest::Error> {
+    pub fn new() -> Result<Self, reqwest::Error> {
         let enabled = std::env::var("MEOWWAVE_LRCLIB_ENABLED")
             .map(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true"))
             .unwrap_or(true);
@@ -81,7 +81,7 @@ impl LyricsService {
         })
     }
 
-    pub(crate) async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
+    pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
         let url = self.adapter.request_url(query)?;
         let bytes = self.fetch(url).await?;
         match self.adapter.decode(query, &bytes) {
