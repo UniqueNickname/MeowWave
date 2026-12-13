@@ -12,7 +12,7 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog.discovery.as_ref() else {
+    let Some(provider) = catalog.discovery.as_ref().filter(|p| p.ready_for_background()) else {
         return Ok(());
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -28,6 +28,26 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
             SELECT json_extract(a.value,'$.id') FROM taste_profiles p
             JOIN users u ON u.id=p.user_id, json_each(p.profile,'$.short.artists') a
             WHERE p.valid_until>?1 AND u.status='active' AND json_extract(a.value,'$.weight')>0
+            UNION
+            SELECT json_extract(a.value,'$.id') FROM taste_profiles p
+            JOIN users u ON u.id=p.user_id, json_each(p.profile,'$.long.artists') a
+            WHERE p.valid_until>?1 AND u.status='active' AND json_extract(a.value,'$.weight')>0
+            UNION
+            SELECT c.artist_id FROM playback_attempts p JOIN users u ON u.id=p.user_id
+            JOIN recommendation_credits c ON c.recording_id=p.recording_id
+            WHERE u.status='active' AND p.qualified=1 AND p.terminal IS NOT 'skip'
+              AND p.started_at>?1-7776000000 AND c.role='credited'
+            UNION
+            SELECT c.artist_id FROM saved_albums a JOIN users u ON u.id=a.user_id
+            JOIN releases r ON r.group_id=a.entity_id JOIN release_tracks t ON t.release_id=r.id
+            JOIN recommendation_credits c ON c.recording_id=t.recording_id
+            WHERE a.active=1 AND u.status='active' AND c.role='credited'
+            UNION
+            SELECT c.artist_id FROM device_availability a JOIN users u ON u.id=a.user_id
+            JOIN devices d ON d.id=a.device_id AND d.user_id=a.user_id
+            JOIN recommendation_credits c ON c.recording_id=a.recording_id
+            WHERE a.state='available' AND d.revoked_at IS NULL
+              AND u.status='active' AND c.role='credited'
          ), seeds(artist_id,priority) AS (
             SELECT artist_id,0 FROM interest
             UNION
@@ -77,7 +97,10 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
             }
             let known: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM discovery_album_identities d
-                 JOIN release_tracks t ON t.release_id=d.release_id WHERE d.discovery_id=?)",
+                 JOIN releases r ON r.id=d.release_id
+                 JOIN release_groups g ON g.id=r.group_id
+                 JOIN release_tracks t ON t.release_id=d.release_id
+                 WHERE d.discovery_id=? AND g.date_precision='day' AND g.first_date IS NOT NULL)",
             )
             .bind(&album.id)
             .fetch_one(&catalog.database)
@@ -100,6 +123,10 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
                 .await;
             match data {
                 Ok(data) => {
+                    if data.partial || data.tracks.is_empty() {
+                        next = now + RETRY_MS;
+                        continue;
+                    }
                     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
                     if store(&mut tx, &artist.id, data, from, today, now).await? {
                         tx.commit().await?;
@@ -178,8 +205,29 @@ async fn store(
     if duplicate {
         return Ok(false);
     }
+    let date = date.to_owned();
     let release = album_identity::import(db, album).await?;
     let id = release["id"].as_str().ok_or(AuthFailure::Unavailable)?;
+    let updated = sqlx::query(
+        "UPDATE release_groups SET first_date=?1,date_precision='day'
+         WHERE id=(SELECT group_id FROM releases WHERE id=?2)
+           AND (first_date IS NULL OR date_precision<>'day')",
+    )
+    .bind(&date)
+    .bind(id)
+    .execute(&mut *db)
+    .await?;
+    if updated.rows_affected() > 0 {
+        sqlx::query(
+            "UPDATE releases SET release_date=?1,date_precision='day',revision=revision+1
+             WHERE id=?2 AND (release_date IS NULL OR date_precision<>'day')",
+        )
+        .bind(&date)
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
+        release_sync::publish(db, id, now).await?;
+    }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM release_tracks WHERE release_id=?")
         .bind(id)
         .fetch_one(&mut *db)

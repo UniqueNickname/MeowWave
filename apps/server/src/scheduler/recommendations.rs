@@ -29,12 +29,21 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
                 SELECT 1 FROM recommendation_runs w JOIN recommendation_release_revision revision
                   ON revision.singleton = 1 AND revision.revision = w.release_catalog_revision
                 WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+                  AND (w.published_at > ?3-900000 OR EXISTS (
+                    SELECT 1 FROM recommendation_run_items i WHERE i.run_id = w.id))
+           ))
+           OR (r.kind = 'daily_mix' AND NOT EXISTS (
+                SELECT 1 FROM recommendation_runs w
+                WHERE w.user_id = u.id AND w.kind = r.kind AND w.slot = r.slot
+                  AND EXISTS (SELECT 1 FROM recommendation_run_items i WHERE i.run_id = w.id)
            ))
          )
          ON CONFLICT(kind, scope, slot) DO UPDATE SET
            status = 'queued', attempt = 0, error_code = NULL,
            scheduled_at = excluded.scheduled_at, next_attempt_at = excluded.next_attempt_at
-         WHERE jobs.kind = 'weekly_releases' AND jobs.status = 'succeeded'",
+         WHERE jobs.status = 'succeeded'
+           AND (jobs.kind = 'weekly_releases'
+                OR (jobs.kind = 'daily_mix' AND jobs.scheduled_at <= ?3-900000))",
     )
     .bind(&slots.daily)
     .bind(&slots.weekly)

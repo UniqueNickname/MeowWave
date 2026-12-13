@@ -10,6 +10,38 @@ pub(super) mod deezer;
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
+// On startup, an eligible account without a usable current snapshot may have
+// missed discovery while the server was offline, even if refresh deadlines
+// from an earlier empty/provider-incomplete result are still in the future.
+pub(super) async fn recover_missing(database: &sqlx::SqlitePool, now: i64) -> Result<(), AuthFailure> {
+    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
+    let slots = crate::recommendations::current_slots(&mut tx, now).await?;
+    let missing: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM users u
+         JOIN recommendation_readiness ready ON ready.id=u.id
+         WHERE u.status='active' AND (ready.has_signals OR ready.created_at<=?1-86400000)
+           AND NOT EXISTS (SELECT 1 FROM recommendation_runs r
+             JOIN recommendation_run_items i ON i.run_id=r.id
+             WHERE r.user_id=u.id AND r.kind='weekly_releases' AND r.slot=?2
+               AND r.state IN ('ready','partial')))",
+    )
+    .bind(now)
+    .bind(slots.weekly)
+    .fetch_one(&mut *tx)
+    .await?;
+    if missing {
+        sqlx::raw_sql(
+            "UPDATE recommendation_release_artist_refresh SET refresh_after=0;
+             UPDATE recommendation_deezer_release_refresh SET refresh_after=0;",
+        )
+        .execute(&mut *tx)
+        .await?;
+        eprintln!("Recommendation releases: recovering missing current snapshots");
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     let Some(provider) = catalog
         .metadata
@@ -30,7 +62,27 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
             UNION
             SELECT json_extract(a.value, '$.id') FROM taste_profiles p
             JOIN users u ON u.id = p.user_id, json_each(p.profile, '$.short.artists') a
-            WHERE p.valid_until > ? AND u.status = 'active' AND json_extract(a.value, '$.weight') > 0
+            WHERE p.valid_until > ?1 AND u.status = 'active' AND json_extract(a.value, '$.weight') > 0
+            UNION
+            SELECT json_extract(a.value,'$.id') FROM taste_profiles p
+            JOIN users u ON u.id=p.user_id, json_each(p.profile,'$.long.artists') a
+            WHERE p.valid_until>?1 AND u.status='active' AND json_extract(a.value,'$.weight')>0
+            UNION
+            SELECT c.artist_id FROM playback_attempts p JOIN users u ON u.id=p.user_id
+            JOIN recommendation_credits c ON c.recording_id=p.recording_id
+            WHERE u.status='active' AND p.qualified=1 AND p.terminal IS NOT 'skip'
+              AND p.started_at>?1-7776000000 AND c.role='credited'
+            UNION
+            SELECT c.artist_id FROM saved_albums a JOIN users u ON u.id=a.user_id
+            JOIN releases r ON r.group_id=a.entity_id JOIN release_tracks t ON t.release_id=r.id
+            JOIN recommendation_credits c ON c.recording_id=t.recording_id
+            WHERE a.active=1 AND u.status='active' AND c.role='credited'
+            UNION
+            SELECT c.artist_id FROM device_availability a JOIN users u ON u.id=a.user_id
+            JOIN devices d ON d.id=a.device_id AND d.user_id=a.user_id
+            JOIN recommendation_credits c ON c.recording_id=a.recording_id
+            WHERE a.state='available' AND d.revoked_at IS NULL
+              AND u.status='active' AND c.role='credited'
          ), seeds(artist_id, priority) AS (
             SELECT artist_id, 0 FROM interest
             UNION
@@ -45,11 +97,11 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
          SELECT e.artist_id, e.external_id FROM seeds s
          JOIN catalog_external_ids e ON e.artist_id = s.artist_id AND e.provider = 'musicbrainz' AND e.entity_kind = 'artist'
          LEFT JOIN recommendation_release_artist_refresh f ON f.artist_id = s.artist_id
-         WHERE coalesce(f.refresh_after, 0) <= ?
+         WHERE coalesce(f.refresh_after, 0) <= ?1
          GROUP BY e.artist_id, e.external_id
          ORDER BY min(s.priority), min(f.refresh_after), e.artist_id LIMIT 1",
     )
-    .bind(now).bind(now).fetch_optional(&catalog.database).await?;
+    .bind(now).fetch_optional(&catalog.database).await?;
     let Some((id, mbid)) = seed else {
         return Ok(());
     };

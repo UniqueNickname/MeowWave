@@ -48,7 +48,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const native = isNativeApp()
 const { daily, weekly, mix, releases, stations, thematic, stationsCached, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
-  () => props.sourcePlayback && !props.offline,
+  () => !props.offline,
 )
 const homeStations = computed(() => interleaveRadioStations(stations.value))
 const radioAvailable = computed(() => props.sourcePlayback && !props.offline && !stationsCached.value)
@@ -88,11 +88,12 @@ function canPlayTheme(theme: ThematicCollection) {
         @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
       />
       <slot name="library" />
-      <UiMediaSlider v-if="loading || weeklyReleases.length" :class="$style.shelf" :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+      <UiMediaSlider v-if="loading || weekly || weeklyReleases.length" :class="$style.shelf" :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
-          <UiButton v-if="weekly" variant="ghost" @click="$emit('collection', weekly)">{{ t('recommendationShowAll') }}</UiButton>
+          <UiButton v-if="weekly && weeklyReleases.length" variant="ghost" @click="$emit('collection', weekly)">{{ t('recommendationShowAll') }}</UiButton>
         </template>
         <UiSkeleton v-if="loading && !weeklyReleases.length" shape="square" />
+        <p v-else-if="!weeklyReleases.length">{{ t('recommendationEmptyCollection') }}</p>
         <CatalogMediaCard v-for="release in weeklyReleases" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
       </UiMediaSlider>
       <UiMediaSlider v-if="loading || homeStations.length" :class="$style.shelf" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">

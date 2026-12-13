@@ -39,7 +39,11 @@ export function useRecommendationHome(
     async function collection(kind: 'daily_mix' | 'weekly_releases') {
       const { items } = await readRecommendationCollections(kind)
       const current = items.find(item => item.state === 'ready' || item.state === 'partial')
-      if (!current || !active) return
+      if (!active) return
+      if (!current) {
+        if (kind === 'weekly_releases' && !weekly.value) weekly.value = items[0]
+        return
+      }
       const page = await readRecommendationItems(current.id, kind === 'weekly_releases')
       if (!active) return
       if (kind === 'daily_mix') {

@@ -57,6 +57,14 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
     // Release discovery starts immediately and is not delayed by metadata review.
     let releases_catalog = Arc::downgrade(catalog);
     tokio::spawn(async move {
+        if let (Some(catalog), Some(now)) = (releases_catalog.upgrade(), now_ms()) {
+            if super::recommendation_releases::recover_missing(&catalog.database, now)
+                .await
+                .is_err()
+            {
+                eprintln!("Recommendation release startup recovery failed");
+            }
+        }
         let mut ticks = tokio::time::interval(Duration::from_secs(30));
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {

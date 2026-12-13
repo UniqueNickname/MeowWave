@@ -38,7 +38,7 @@ impl MusicBrainz {
         self.get_with_ttl(
             "release-group",
             &[("query", query), ("limit", "25".into())],
-            DAY,
+            DAY / 96,
         )
         .await
     }

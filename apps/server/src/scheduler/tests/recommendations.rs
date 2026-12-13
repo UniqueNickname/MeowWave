@@ -82,6 +82,36 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
 }
 
 #[tokio::test]
+async fn missing_snapshots_retry_without_waiting_for_the_next_day() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+        .await
+        .unwrap();
+    add_user(&database, "alice").await;
+    let config = ServerConfig::from_env().unwrap();
+    drain(&database, &config).await;
+
+    // A previous run completed without candidates. Do not retry on each poll,
+    // but do retry in the same slot after the backoff.
+    let now = clock().unwrap();
+    sqlx::raw_sql(
+        "UPDATE recommendation_runs SET published_at=0;
+         UPDATE jobs SET scheduled_at=0 WHERE kind IN ('daily_mix','weekly_releases');",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    crate::scheduler::recommendations::enqueue(&database, now)
+        .await
+        .unwrap();
+    assert_eq!(job_status(&database, "daily_mix").await.0, "queued");
+    assert_eq!(job_status(&database, "weekly_releases").await.0, "queued");
+    drain(&database, &config).await;
+    assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
+    assert_eq!(job_status(&database, "weekly_releases").await.0, "succeeded");
+}
+
+#[tokio::test]
 async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams() {
     let directory = tempfile::tempdir().unwrap();
     let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
