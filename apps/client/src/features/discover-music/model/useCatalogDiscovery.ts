@@ -7,14 +7,39 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
   const loading = ref(false)
   const failed = ref(false)
   let generation = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+  let retryable = false
+  let rateLimited = false
+  let retryMore = false
+
+  function cancelRetry() {
+    clearTimeout(timer)
+    timer = undefined
+  }
 
   function reconnect() {
-    if (failed.value && !loading.value && request()) void load()
+    if (retryable && !rateLimited && failed.value && !loading.value && request()) void load(retryMore)
+  }
+
+  function scheduleRetry(reason: unknown, more: boolean) {
+    rateLimited = reason === 'RATE_LIMIT_EXCEEDED'
+    retryable = rateLimited || reason === 'SERVER_UNREACHABLE' || reason === 'SERVICE_UNAVAILABLE'
+    retryMore = more
+    if (!retryable) return
+    const delay = Math.min(300000, (rateLimited ? 60000 : 30000) * 2 ** failures)
+    failures = Math.min(failures + 1, 4)
+    timer = setTimeout(() => {
+      timer = undefined
+      if (navigator.onLine && request()) void load(more)
+      else rateLimited = false
+    }, delay)
   }
 
   window.addEventListener('online', reconnect)
   onScopeDispose(() => {
     generation++
+    cancelRetry()
     window.removeEventListener('online', reconnect)
   })
 
@@ -23,6 +48,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     if (!current) return
     const offset = more ? result.value?.next_offset : 0
     if (offset == null || (more && loading.value)) return
+    cancelRetry()
     const attempt = ++generation
     loading.value = true
     failed.value = false
@@ -42,8 +68,14 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
         next = page.next_offset
       } while (current.scope === 'release' && next != null)
       result.value = combined
-    } catch {
-      if (attempt === generation) failed.value = true
+      failures = 0
+      retryable = false
+      rateLimited = false
+    } catch (reason) {
+      if (attempt === generation) {
+        failed.value = true
+        scheduleRetry(reason, more)
+      }
     } finally {
       if (attempt === generation) loading.value = false
     }
@@ -51,6 +83,10 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
 
   watch([() => JSON.stringify(request()), revision], ([key], previous) => {
     generation++
+    cancelRetry()
+    failures = 0
+    retryable = false
+    rateLimited = false
     if (key !== previous?.[0]) result.value = undefined
     failed.value = false
     loading.value = false

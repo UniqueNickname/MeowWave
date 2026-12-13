@@ -41,6 +41,27 @@ describe('discovery resilience', () => {
     }
   })
 
+  it('recovers while the OS remains online and stops retrying after leaving the page', async () => {
+    vi.useFakeTimers()
+    const scope = effectScope()
+    const request = ref<DiscoveryRequest | undefined>({ scope: 'artist', id: '123' })
+    vi.mocked(invoke).mockRejectedValue('SERVER_UNREACHABLE')
+    const discovery = scope.run(() => useCatalogDiscovery(() => request.value, () => 0))!
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(discovery.failed.value).toBe(true)
+      await vi.advanceTimersByTimeAsync(29999)
+      expect(invoke).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(invoke).toHaveBeenCalledTimes(2)
+      request.value = undefined
+      await vi.advanceTimersByTimeAsync(300000)
+      expect(invoke).toHaveBeenCalledTimes(2)
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('does not show an old artist on a new request or apply its late response', async () => {
     const scope = effectScope()
     const request = ref<DiscoveryRequest>({ scope: 'artist', id: '123' })

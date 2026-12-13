@@ -264,7 +264,10 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
         (StatusCode::CONFLICT, Some("SYNC_CONFLICT")) => AuthError::SyncConflict,
         (StatusCode::CONFLICT, Some("SNAPSHOT_TOO_LARGE")) => AuthError::SnapshotTooLarge,
         (StatusCode::TOO_MANY_REQUESTS, _) => AuthError::RateLimitExceeded,
-        (StatusCode::SERVICE_UNAVAILABLE, _) => AuthError::ServiceUnavailable,
+        (
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT,
+            _,
+        ) => AuthError::ServiceUnavailable,
         _ => AuthError::UnexpectedResponse,
     })
 }
@@ -272,7 +275,9 @@ async fn send(request: RequestBuilder) -> Result<Response, AuthError> {
 fn retry_after(status: StatusCode, headers: &reqwest::header::HeaderMap) -> Option<AuthError> {
     let code = match status {
         StatusCode::TOO_MANY_REQUESTS => "RATE_LIMIT_EXCEEDED",
-        StatusCode::SERVICE_UNAVAILABLE => "SERVICE_UNAVAILABLE",
+        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT => {
+            "SERVICE_UNAVAILABLE"
+        }
         _ => return None,
     };
     let retry_after_seconds = headers
@@ -333,6 +338,12 @@ mod tests {
                 .without_retry_after(),
             AuthError::ServiceUnavailable
         );
+        for status in [StatusCode::BAD_GATEWAY, StatusCode::GATEWAY_TIMEOUT] {
+            assert_eq!(
+                retry_after(status, &headers).unwrap().without_retry_after(),
+                AuthError::ServiceUnavailable
+            );
+        }
         assert!(retry_after(StatusCode::FORBIDDEN, &headers).is_none());
         headers.insert(reqwest::header::RETRY_AFTER, "-1".parse().unwrap());
         assert!(retry_after(StatusCode::TOO_MANY_REQUESTS, &headers).is_none());
