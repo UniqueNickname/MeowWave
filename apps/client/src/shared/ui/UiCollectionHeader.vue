@@ -131,7 +131,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .label, .subtitle {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .subtitle {
@@ -145,10 +145,7 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .featured h1 {
-  font-size: clamp(1.75rem, 4.5vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  @include type.text-collection-title;
 }
 
 .featured .label, .featured .subtitle {

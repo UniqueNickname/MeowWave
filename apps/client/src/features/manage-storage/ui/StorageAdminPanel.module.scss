@@ -1,3 +1,4 @@
+@use '../../../shared/styles/typography' as type;
 .storage, .group, .copy {
   display: grid;
   gap: var(--space-sm);
@@ -13,7 +14,7 @@
 }
 
 .storage h3 {
-  font-size: 1.125rem;
+  @include type.text-style(section);
 }
 
 .row, .actions {
@@ -49,12 +50,12 @@
 }
 
 .stat strong {
-  font-size: 1.375rem;
+  @include type.text-style(title);
 }
 
 .stat span, .muted, .details code {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .items {
@@ -70,7 +71,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .online {
@@ -80,7 +81,7 @@
 .details summary {
   color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .details[open] > :not(summary) {

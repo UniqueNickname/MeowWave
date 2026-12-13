@@ -1,0 +1,56 @@
+// @vitest-environment node
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { compileString } from 'sass'
+import { describe, expect, it } from 'vitest'
+
+const sourceRoot = fileURLToPath(new URL('../src/', import.meta.url))
+const stylesRoot = join(sourceRoot, 'shared', 'styles')
+const typographyFile = join(stylesRoot, '_typography.scss')
+const sourceExtension = /\.(?:vue|scss|css|ts|tsx|js|jsx|html)$/
+const typographyProperty = /(?:^|[;{\s"'\x60])(?:font(?:-[\w-]+)?|line-height|letter-spacing|word-spacing|text-transform|text-decoration(?:-[\w-]+)?|text-align|text-indent|text-shadow|text-rendering|--(?:font|heading|text-style)-[\w-]+)\s*:/gm
+const inlineTypography = /\b(?:fontSize|fontFamily|fontWeight|fontStyle|fontVariantNumeric|lineHeight|letterSpacing|wordSpacing|textTransform|textDecoration|textAlign|textIndent|textShadow|textRendering)\s*:/g
+
+describe('shared typography', () => {
+  it('keeps declarations and inline styles in the single typography source', () => {
+    const violations = []
+    for (const entry of readdirSync(sourceRoot, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !sourceExtension.test(entry.name)) continue
+      const path = join(entry.parentPath, entry.name)
+      if (path === typographyFile) continue
+      const source = readFileSync(path, 'utf8')
+      for (const match of [...source.matchAll(typographyProperty), ...source.matchAll(inlineTypography)]) {
+        const line = source.slice(0, match.index).split('\n').length
+        violations.push(`${relative(sourceRoot, path)}:${line}: ${match[0].trim()}`)
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('compiles shared text roles and preserves responsive display typography', () => {
+    const css = compileString(`
+      @use 'typography' as type;
+      .caption { @include type.text-style(compact); }
+      .body { @include type.text-style(body); }
+      .section { @include type.text-heading(section); }
+      .collection { @include type.text-collection-title; }
+      .lyrics { @include type.text-style(lyrics); }
+      .number { @include type.text-tabular; }
+    `, { loadPaths: [stylesRoot] }).css
+    expect(css).toMatch(/\.caption\s*\{[^}]*font-size: 0\.75rem;[^}]*line-height: 1\.4;/)
+    expect(css).toMatch(/\.body\s*\{[^}]*font-size: 1rem;[^}]*line-height: 1\.5;/)
+    expect(css).toMatch(/\.section\s*\{[^}]*font-family: var\(--font-display\);/)
+    expect(css).toMatch(/\.collection\s*\{[^}]*font-size: clamp\(/)
+    expect(css).toMatch(/\.lyrics\s*\{[^}]*line-height: 1\.6;/)
+    expect(css).toMatch(/\.number\s*\{[^}]*font-variant-numeric: tabular-nums;/)
+  })
+
+  it('rejects unknown typography roles', () => {
+    expect(() => compileString(
+      "@use 'typography' as type; .invalid { @include type.text-style(unknown); }",
+      { loadPaths: [stylesRoot] },
+    )).toThrow('Unknown typography role')
+  })
+})

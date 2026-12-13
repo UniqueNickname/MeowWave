@@ -1,3 +1,7 @@
+@use '../styles/typography' as type;
+
+@include type.global-typography;
+
 @mixin edition($scheme, $palette) {
   color-scheme: $scheme;
 
@@ -21,7 +25,6 @@
   --radius-panel: 0.8rem;
   --radius-control: 0.45rem;
   --radius-pill: 0.5rem;
-  --font-display: 'Literata Variable', serif;
   --fill-shell: radial-gradient(ellipse at 12% 0%, #771a27 0, transparent 33%), radial-gradient(ellipse at 74% 100%, #153e4c 0, transparent 52%);
   --fill-panel: radial-gradient(ellipse at 8% 100%, #81313940, transparent 54%);
   --fill-canvas: repeating-radial-gradient(ellipse at 103% 92%, transparent 0 29px, #86bbc710 29px 30px, transparent 30px 48px);
@@ -40,7 +43,6 @@
 
   --radius-panel: 0.7rem;
   --radius-control: 0.4rem;
-  --font-display: 'Literata Variable', serif;
   --library-surface: #ead2aa;
   --library-ink: #322018;
   --library-muted: #654538;
@@ -68,7 +70,6 @@
 
   --radius-panel: 0.65rem;
   --radius-control: 0.45rem;
-  --font-display: 'Literata Variable', serif;
   --panel-shadow: inset 0 0 0 1px #ffe5a719;
   --fill-shell: repeating-linear-gradient(134deg, transparent 0 79px, #a9997640 80px, transparent 81px 113px);
   --fill-panel: linear-gradient(143deg, #ebd08015, transparent 30%);
@@ -128,10 +129,6 @@
   --radius-panel: 0.42rem;
   --radius-control: 0.3rem;
   --radius-pill: 0.36rem;
-  --font-display: 'Roboto Condensed Variable', sans-serif;
-  --heading-transform: uppercase;
-  --heading-style: italic;
-  --heading-weight: 850;
   --border-primary: #302219;
   --fill-shell: repeating-linear-gradient(133deg, #211b1950 0 1px, transparent 1px 23px);
   --fill-panel: radial-gradient(circle at 91% 80%, #a66c411e 0 1px, transparent 2px);
@@ -154,9 +151,6 @@
   --radius-pill: 0.32rem;
   --border-width: 2px;
   --border-primary: #171616;
-  --font-display: 'Roboto Condensed Variable', sans-serif;
-  --heading-transform: uppercase;
-  --heading-weight: 900;
   --panel-shadow: 2px 2px #171616;
   --shadow-accent: 2px 2px #171616;
   --fill-shell: repeating-linear-gradient(143deg, transparent 0 20px, #29252334 20px 21px, transparent 21px 31px);

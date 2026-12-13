@@ -14,6 +14,8 @@ defineProps<{ title: string; count: number }>()
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .section {
   min-inline-size: 0;
   margin-block: var(--space-lg);
@@ -21,12 +23,12 @@ defineProps<{ title: string; count: number }>()
 
 .heading {
   margin: 0 0 var(--space-sm);
-  font-size: 1.125rem;
+  @include type.text-style(section);
 }
 
 .count {
   color: var(--color-text-secondary);
-  font-weight: 400;
+  @include type.text-weight(regular);
 }
 
 .grid {

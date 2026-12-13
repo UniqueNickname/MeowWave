@@ -125,7 +125,7 @@ onMounted(loadDevices)
 
 :where(.devices) h3 {
   margin: 0 0 var(--space-sm);
-  font-size: 0.95rem;
+  @include type.text-style(body);
 }
 
 :where(.devices) ul {

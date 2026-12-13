@@ -57,6 +57,8 @@ function scroll(direction: number) {
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .slider {
   inline-size: 100%;
   min-inline-size: 0;
@@ -76,7 +78,7 @@ function scroll(direction: number) {
 
 .header h2 {
   margin: 0;
-  font-size: 1.125rem;
+  @include type.text-style(section);
 }
 
 .controls {
@@ -100,7 +102,7 @@ function scroll(direction: number) {
 
 .header-actions button {
   white-space: nowrap;
-  font-size: 0.75rem;
+  @include type.text-style(compact);
   padding-inline: var(--space-xs);
 }
 

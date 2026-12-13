@@ -1,12 +1,11 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs'
-import { compileString } from 'sass'
+import { fileURLToPath } from 'node:url'
+import { compile } from 'sass'
 import { describe, expect, it } from 'vitest'
 import { themeOptions } from '../src/shared/theme'
 
-const source = readFileSync(new URL('../src/shared/theme/editions.scss', import.meta.url), 'utf8')
-const styles = compileString(source).css
+const styles = compile(fileURLToPath(new URL('../src/shared/theme/editions.scss', import.meta.url))).css
 const editions = Object.keys(themeOptions).filter((theme) => !['light', 'dark', 'system'].includes(theme))
 const paletteTokens = [
   'background', 'surface', 'elevated', 'field', 'hover', 'selected', 'border', 'panel-border',

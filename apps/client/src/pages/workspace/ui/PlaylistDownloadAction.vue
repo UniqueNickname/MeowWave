@@ -113,10 +113,12 @@ function close() {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .progress {
   color: var(--color-text-secondary);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
+  @include type.text-style(compact);
+  @include type.text-tabular;
 }
 
 .actions {

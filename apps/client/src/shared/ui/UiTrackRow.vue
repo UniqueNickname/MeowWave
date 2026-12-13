@@ -63,6 +63,8 @@ watch(() => props.artwork, () => { failed.value = false })
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .row {
   display: grid;
   grid-template-columns: var(--track-list-columns, 2rem minmax(0, 2fr) minmax(0, 1fr) 3.5rem var(--track-list-actions, 8rem));
@@ -91,8 +93,8 @@ watch(() => props.artwork, () => { failed.value = false })
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
+  @include type.text-inherit;
+  @include type.text-tabular;
 }
 
 button.position {
@@ -187,17 +189,17 @@ button.position:disabled {
 }
 
 .details strong {
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .subtitle, .album, .added, .duration, .feedback {
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
+  @include type.text-style(compact);
 }
 
 .duration {
-  text-align: end;
-  font-variant-numeric: tabular-nums;
+  @include type.text-align-end;
+  @include type.text-tabular;
 }
 
 .actions {

@@ -47,6 +47,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .directory {
   display: grid;
   gap: var(--space-sm);
@@ -54,7 +56,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .directory .entry {
   justify-content: flex-start;
-  text-align: start;
+  @include type.text-align-start;
   min-inline-size: 0;
   padding: var(--space-md);
 }
@@ -68,8 +70,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .copy > span {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
-  font-weight: 400;
+  @include type.text-style(secondary);
+  @include type.text-weight(regular);
   overflow-wrap: anywhere;
 }
 </style>

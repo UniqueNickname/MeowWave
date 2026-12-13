@@ -266,6 +266,8 @@ onUnmounted(() => {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .header {
   display: flex;
   align-items: center;
@@ -297,8 +299,8 @@ onUnmounted(() => {
   border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
-  font: inherit;
-  text-align: start;
+  @include type.text-inherit;
+  @include type.text-align-start;
   cursor: pointer;
 }
 

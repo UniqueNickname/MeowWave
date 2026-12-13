@@ -27,6 +27,8 @@ watch(() => props.artwork, () => { failed.value = false })
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .item {
   display: flex;
   align-items: center;
@@ -38,8 +40,8 @@ watch(() => props.artwork, () => { failed.value = false })
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--library-ink, var(--color-text-primary));
-  font: inherit;
-  text-align: start;
+  @include type.text-inherit;
+  @include type.text-align-start;
   cursor: pointer;
 }
 
@@ -95,12 +97,12 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .info strong {
-  font-size: 0.875rem;
-  font-weight: 600;
+  @include type.text-style(secondary);
+  @include type.text-weight(semibold);
 }
 
 .info span {
   color: var(--library-muted, var(--color-text-secondary));
-  font-size: 0.75rem;
+  @include type.text-style(compact);
 }
 </style>

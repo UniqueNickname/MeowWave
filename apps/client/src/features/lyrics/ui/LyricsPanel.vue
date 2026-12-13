@@ -93,6 +93,8 @@ onUnmounted(resume)
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .panel {
   display: flex;
   flex-direction: column;
@@ -128,20 +130,19 @@ onUnmounted(resume)
   color: var(--color-text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 1.125rem;
-  line-height: 1.6;
+  @include type.text-style(lyrics);
 }
 
 .current {
   color: var(--color-accent);
-  font-weight: 600;
+  @include type.text-weight(semibold);
 }
 
 .seek-button {
   inline-size: 100%;
   justify-content: flex-start;
   color: inherit;
-  text-align: start;
+  @include type.text-align-start;
   white-space: normal;
   block-size: auto;
 }

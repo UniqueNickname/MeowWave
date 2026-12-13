@@ -64,6 +64,8 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .sort {
   display: flex;
   align-items: center;
@@ -95,6 +97,6 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
 .all {
   min-block-size: var(--control-size-compact);
   padding: var(--space-xs);
-  font-size: 0.75rem;
+  @include type.text-style(compact);
 }
 </style>

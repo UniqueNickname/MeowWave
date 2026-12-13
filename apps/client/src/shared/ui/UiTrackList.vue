@@ -24,6 +24,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .list {
   container: track-list / inline-size;
   min-inline-size: 0;
@@ -37,7 +39,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   padding: var(--space-sm);
   border-block-end: 1px solid var(--color-panel-border);
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
+  @include type.text-style(compact);
 }
 
 .with-added {
@@ -45,7 +47,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 }
 
 .number {
-  text-align: center;
+  @include type.text-align-center;
 }
 
 .duration {
