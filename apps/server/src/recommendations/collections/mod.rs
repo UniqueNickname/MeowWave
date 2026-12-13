@@ -1,5 +1,6 @@
 mod daily;
 mod handlers;
+mod save;
 mod storage;
 mod thematic;
 mod weekly;
@@ -13,6 +14,7 @@ use crate::recommendations::models::CollectionKind;
 use crate::recommendations::pipeline;
 use crate::recommendations::slots::current_slots;
 pub(crate) use handlers::{list_collection_items, list_collections};
+pub(crate) use save::save_collection;
 use sqlx::SqliteConnection;
 
 // Ленивая публикация снимков текущего слота: существующие снимки не перезаписываются.

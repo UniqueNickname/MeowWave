@@ -26,7 +26,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
     }
   }
-  type Snapshot = { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean }
+  interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean }
   const snapshots = new Map<string, Snapshot>()
   const viewKey = (target: CatalogView) => target.kind === 'search'
     ? JSON.stringify([target.kind, target.query, target.filter])

@@ -1696,6 +1696,8 @@
                 "type": "object"
                 "required": ["items","has_more"]
                 "properties":
+                  "collection":
+                    "$ref": "#/components/schemas/Collection"
                   "items":
                     "type": "array"
                     "items":
@@ -1713,6 +1715,46 @@
           "$ref": "#/components/responses/Error403"
         "404":
           "$ref": "#/components/responses/Error404"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/me/recommendations/collections/{collection_id}/playlist":
+    "post":
+      "operationId": "saveRecommendationPlaylist"
+      "summary": "Сохранить снимок рекомендаций как личный плейлист"
+      "security": [{"deviceToken":[]}]
+      "parameters": [{"name":"collection_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"Idempotency-Key","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "properties":
+                "title":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 200
+              "required": ["title"]
+      "responses":
+        "201":
+          "description": "Создано"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Playlist"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "409":
+          "$ref": "#/components/responses/Error409"
         "429":
           "$ref": "#/components/responses/Error429"
         "503":

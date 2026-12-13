@@ -112,3 +112,64 @@ async fn thematic_cap_survives_repeated_requests_and_requires_tag_evidence() {
         id.starts_with("decade_") || id.starts_with("fixture-")
     }));
 }
+
+#[tokio::test]
+async fn saving_snapshot_preserves_order_and_replays_without_duplicate_items() {
+    use axum::http::{Method, StatusCode};
+    use serde_json::json;
+
+    use super::support::call;
+
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let list = collections(&router, &token, "?kind=thematic").await;
+    let id = list["items"][0]["id"].as_str().unwrap();
+    let expected = super::helpers::all_items(&router, &token, id, 2).await;
+    let path = format!("/v1/me/recommendations/collections/{id}/playlist");
+    let request = Uuid::new_v4();
+    let input = json!({"title":"My collection"});
+    let (status, playlist) = call(
+        &router,
+        Method::POST,
+        &path,
+        Some(&token),
+        Some(request),
+        Some(input.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{playlist}");
+    let (status, replay) = call(
+        &router,
+        Method::POST,
+        &path,
+        Some(&token),
+        Some(request),
+        Some(input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(replay, playlist);
+    let tracks: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM playlist_items WHERE playlist_id = ? ORDER BY order_key",
+    )
+    .bind(playlist["id"].as_str().unwrap())
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(tracks, super::helpers::item_ids(&expected));
+    assert_eq!(playlist["item_count"], tracks.len());
+    let (status, _) = call(
+        &router,
+        Method::POST,
+        &path,
+        Some(&token),
+        Some(request),
+        Some(json!({"title":"Different title"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}

@@ -47,6 +47,11 @@ pub(crate) enum Action {
         home: bool,
         cursor: Option<String>,
     },
+    SaveCollection {
+        collection_id: Uuid,
+        title: String,
+        operation_id: Uuid,
+    },
     Radios {
         cursor: Option<String>,
     },
@@ -107,6 +112,16 @@ impl Request {
                 }
                 set_cursor(&mut query, cursor)?;
                 format!("{BASE}/collections/{collection_id}/items")
+            }
+            Action::SaveCollection {
+                collection_id,
+                title,
+                operation_id: id,
+            } => {
+                method = Method::POST;
+                operation_id = Some(id);
+                body = Some(json!({ "title": title }));
+                format!("{BASE}/collections/{collection_id}/playlist")
             }
             Action::ListeningCollections { view, cursor } => {
                 let view = match view {

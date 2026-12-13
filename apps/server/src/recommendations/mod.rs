@@ -27,7 +27,7 @@ mod streams;
 
 pub(crate) use pipeline::{Candidate, CONFIG_VERSION};
 
-use collections::{list_collection_items, list_collections};
+use collections::{list_collection_items, list_collections, save_collection};
 use radio::list_radios;
 use streams::{next_batch, start_stream};
 
@@ -52,6 +52,10 @@ pub(crate) fn router(
         .route(
             "/v1/me/recommendations/collections/{collection_id}/items",
             get(list_collection_items),
+        )
+        .route(
+            "/v1/me/recommendations/collections/{collection_id}/playlist",
+            post(save_collection),
         )
         .route("/v1/me/recommendations/radios", get(list_radios))
         .route("/v1/me/recommendations/streams", post(start_stream))
