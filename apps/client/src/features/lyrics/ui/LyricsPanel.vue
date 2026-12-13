@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
 import { useLyricsWorkspace } from '../model/useLyricsWorkspace'
 
-const props = defineProps<{ query: LyricsQuery; position: LyricsPositionSubscription }>()
+const props = defineProps<{ query?: LyricsQuery; position: LyricsPositionSubscription }>()
 const emit = defineEmits<{ seek: [positionMs: number]; offset: [milliseconds: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { text, error, loading, retry, offlineCached, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(toRef(props, 'query'), toRef(props, 'position'))
@@ -112,6 +112,9 @@ onUnmounted(() => clearTimeout(resumeTimer))
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
   padding: var(--space-sm);
   color: var(--color-text-secondary);
 }
@@ -129,7 +132,9 @@ onUnmounted(() => clearTimeout(resumeTimer))
 
 .scroll {
   overflow-y: auto;
-  max-block-size: min(24rem, 40vh);
+  flex: 1;
+  min-block-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .lines {
@@ -144,6 +149,9 @@ onUnmounted(() => clearTimeout(resumeTimer))
 .line {
   color: var(--color-text-secondary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1.125rem;
+  line-height: 1.6;
 }
 
 .current {
@@ -156,5 +164,7 @@ onUnmounted(() => clearTimeout(resumeTimer))
   justify-content: flex-start;
   color: inherit;
   text-align: start;
+  white-space: normal;
+  block-size: auto;
 }
 </style>
