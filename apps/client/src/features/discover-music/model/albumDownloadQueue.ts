@@ -37,6 +37,7 @@ export function provideAlbumDownloadQueue(
   native: () => readonly QueuedDownload[],
   downloads: () => readonly DownloadItem[],
   transferBusy: () => boolean,
+  onCatalogComplete?: (track: CatalogTrack, manual: boolean) => void,
 ) {
   const jobs = reactive(new Map<string, Job>())
   const collections = reactive(new Map<string, CollectionRequest>())
@@ -83,6 +84,10 @@ export function provideAlbumDownloadQueue(
       jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [], owners: new Set([owner]) })
     }
     void run()
+  }
+
+  function enqueueTrack(entry: Track) {
+    enqueue([entry], `manual:${jobId(entry)}`)
   }
 
   async function enqueuePages<Cursor extends string | number>(
@@ -141,7 +146,10 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
       } else if (job.kind === 'catalog') {
         await startDownload(job.track.id)
-        if (current()) jobs.delete(id)
+        if (current()) {
+          onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))
+          jobs.delete(id)
+        }
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
         const source = await submitDiscoveryAction(job.track, 'download', current, excluded)
@@ -268,7 +276,8 @@ export function provideAlbumDownloadQueue(
     return true
   }
 
-  const queue = { enqueuePages, pending, retry, discard, rows, active, cancelCollection, collectionRows }
+  const activeCatalogId = computed(() => [...jobs.values()].find(job => job.kind === 'catalog' && job.phase === 'resolving')?.track.id)
+  const queue = { enqueueTrack, enqueuePages, pending, retry, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
   provide(albumQueueKey, queue)
   return queue
 }

@@ -31,7 +31,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   </UiIconButton>
   <TrackDownloadButton
     v-if="recording && sourcePlayback" compact :title="title" :downloaded="downloaded"
-    :downloading="downloading" :disabled="audioBusy || downloadBusy" @download="$emit('download', recording)"
+    :downloading="downloading" :disabled="downloaded && (audioBusy || downloadBusy)" @download="$emit('download', recording)"
   />
   <TrackMenuButton v-if="recording" :target="trackMenuTarget({ kind: 'catalog', recording })" />
   <UiIconButton compact :disabled="moveUpDisabled" :label="t('playlistMoveUp', { title })" @click="$emit('move', -1)">
