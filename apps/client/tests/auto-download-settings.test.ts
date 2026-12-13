@@ -1,3 +1,4 @@
+import type { DirectoryProgress } from '../src/shared/platform/downloads'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { enter, mount, signIn, submit } from './support/authHarness'
@@ -91,6 +92,48 @@ describe('local download settings', () => {
     expect(mount.querySelector('[aria-labelledby="auto-download-heading"]')?.textContent).not.toContain('Download folder changed')
     expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete')
     mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
+  })
+
+  it('blocks dismissal and route changes while moving and shows native progress', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const policy = {
+      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
+    }
+    let complete: (() => void) | undefined
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return policy
+      if (command === 'set_download_directory') {
+        const { progress } = args as { progress: { onmessage: (event: DirectoryProgress) => void } }
+        progress.onmessage({ phase: 'copying', files_done: 1, files_total: 2, bytes_done: 50, bytes_total: 100 })
+        await new Promise<void>(resolve => { complete = resolve })
+        return { ...policy, storage_root: 'D:/Music', storage_directory: 'D:/Music/profile' }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
+    enter('#auto-download-root', 'D:/Music')
+    await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('dialog[data-modal-blocking="true"][open]')?.textContent).toContain('50%'))
+    const dialog = mount.querySelector<HTMLDialogElement>('dialog[open]')!
+    expect(dialog.querySelector('progress')?.value).toBe(50)
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
+    expect(mount.querySelector('#close-directory-migration')).toBeNull()
+    // Directly invoke navigation to simulate history/hardware navigation.
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(location.hash).toBe('#/settings/general'))
+    expect(mount.querySelector('dialog[data-modal-blocking="true"][open]')).not.toBeNull()
+    complete?.()
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete'))
+    expect(mount.querySelector('dialog[open]')?.hasAttribute('data-modal-blocking')).toBe(false)
+    mount.querySelector('dialog[open]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
     await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
   })
 })

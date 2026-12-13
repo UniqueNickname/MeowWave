@@ -62,7 +62,7 @@ defineExpose({ dismiss })
     @enter="show" @after-leave="finish"
   >
     <dialog
-      v-if="visible" ref="dialog" v-bind="$attrs" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.flush]: flush }]"
+      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.flush]: flush }]"
       @cancel.prevent="dismiss" @click="outside"
     >
       <slot />
@@ -131,7 +131,7 @@ defineExpose({ dismiss })
 
   100% {
     opacity: 1;
-    transform: perspective(900px) translateY(0) scale(1) rotateX(0);
+    transform: perspective(900px) translateY(0) scale(1) rotateX(0deg);
   }
 }
 

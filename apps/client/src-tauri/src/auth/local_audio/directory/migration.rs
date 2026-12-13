@@ -105,8 +105,7 @@ impl PreparedMove {
         }
         for relative in self.manifest.directories.iter().rev() {
             let path = self.source.join(relative);
-            if super::super::layout::check_parents(&path).is_err()
-                || fs::remove_dir(path).is_err()
+            if super::super::layout::check_parents(&path).is_err() || fs::remove_dir(path).is_err()
             {
                 pending = true;
             }

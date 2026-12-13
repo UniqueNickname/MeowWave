@@ -3,6 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AutoDownloadPolicy, DirectoryProgress } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { readAutoDownloadPolicy, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
 import DirectoryMigrationDialog from './DirectoryMigrationDialog.vue'
@@ -18,6 +19,8 @@ const directoryAvailable = ref(true)
 const storageRoot = ref<string | null>(null)
 const rootDraft = ref('')
 const changingDirectory = ref(false)
+const router = useRouter()
+const removeNavigationGuard = router.beforeEach(() => !changingDirectory.value)
 const migrationState = ref<'moving' | 'done' | 'warning' | 'error'>()
 const migrationProgress = ref<DirectoryProgress>()
 const migrationError = ref('')
@@ -99,6 +102,7 @@ onMounted(() => {
 onUnmounted(() => {
   disposed = true
   clearInterval(timer)
+  removeNavigationGuard()
 })
 
 async function saveDirectory(root: string | null) {

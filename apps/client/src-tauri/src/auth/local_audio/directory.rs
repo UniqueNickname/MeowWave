@@ -147,10 +147,11 @@ pub(crate) async fn change(
         return Err(ERROR);
     }
     // A manually linked file is not owned by the download directory migration.
-    let links: Vec<Vec<u8>> = sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
-        .fetch_all(&mut profile.database)
-        .await
-        .map_err(|_| ERROR)?;
+    let links: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
+            .fetch_all(&mut profile.database)
+            .await
+            .map_err(|_| ERROR)?;
     for bytes in links {
         let wide: Vec<u16> = bytes
             .as_chunks::<2>()
@@ -159,10 +160,10 @@ pub(crate) async fn change(
             .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         let path = PathBuf::from(std::ffi::OsString::from_wide(&wide));
-        if let Ok(key) = migration::directory_key(&path) {
-            if key.starts_with(&source_key) || key.starts_with(&target_key) {
-                return Err(AudioError::DownloadDirectoryInvalid);
-            }
+        if migration::directory_key(&path)
+            .is_ok_and(|key| key.starts_with(&source_key) || key.starts_with(&target_key))
+        {
+            return Err(AudioError::DownloadDirectoryInvalid);
         }
     }
 
