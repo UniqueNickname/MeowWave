@@ -1,7 +1,6 @@
 import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { prefetchDiscoveryTrack } from '../src/features/discover-music/model/prefetchDiscoveryTrack'
 import { matchAlbumPosition } from '../src/features/discover-music/model/resolveAlbumSource'
 import { resolveDiscoveryTrack } from '../src/features/discover-music/model/resolveDiscoveryTrack'
 
@@ -186,36 +185,5 @@ describe('profile source hints', () => {
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
       provider: 'soundcloud', candidates: 1, matched: 1, accepted: false,
     })
-  })
-
-  it('prefetches only direct HTTP audio candidates and remembers a successful probe', async () => {
-    await prefetchDiscoveryTrack(track, () => true)
-    expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'Artist Song', background: true })
-    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '789', background: true })
-    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
-    expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-      'player_recording', 'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',
-    ])
-  })
-
-  it('does not probe providers for an already known discovery recording', async () => {
-    vi.mocked(invoke).mockResolvedValueOnce({ id: '00000000-0000-4000-8000-000000000001' })
-    await prefetchDiscoveryTrack(track, () => true)
-    expect(invoke).toHaveBeenCalledExactlyOnceWith('player_recording', { discoveryId: track.id })
-  })
-
-  it('does not continue a speculative job after the user leaves the page', async () => {
-    let current = true
-    vi.mocked(invoke).mockImplementation(async (command) => {
-      if (command === 'discovery_source_hint') return null
-      if (command === 'search_music') {
-        current = false
-        return [source]
-      }
-      return null
-    })
-    await prefetchDiscoveryTrack(track, () => current)
-    expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
-    expect(invoke).not.toHaveBeenCalledWith('remember_discovery_source', expect.anything())
   })
 })

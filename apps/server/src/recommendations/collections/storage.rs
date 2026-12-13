@@ -43,6 +43,33 @@ pub(crate) async fn has_run(
     .await?)
 }
 
+// A published slot is immutable, including an empty snapshot. On ordinary
+// reads/catch-up, a new slot also needs more than 24h since the last publication.
+// An admitted scheduled job can publish at the configured local boundary.
+pub(super) async fn daily_due(
+    db: &mut SqliteConnection,
+    user: &str,
+    kind: &str,
+    slot: &str,
+    now: i64,
+    scheduled: bool,
+) -> Result<bool, AuthFailure> {
+    Ok(sqlx::query_scalar(
+        "SELECT NOT EXISTS(SELECT 1 FROM recommendation_runs
+         WHERE user_id=?1 AND kind=?2
+           AND (slot>=?3 OR (NOT ?4 AND published_at>=?5)))
+         AND NOT EXISTS(SELECT 1 FROM jobs
+         WHERE scope=?1 AND kind=?2 AND slot=?3 AND status='succeeded')",
+    )
+    .bind(user)
+    .bind(kind)
+    .bind(slot)
+    .bind(scheduled)
+    .bind(now - pipeline::DAY_MS)
+    .fetch_one(db)
+    .await?)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn insert_run(
     transaction: &mut SqliteConnection,
