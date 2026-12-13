@@ -75,7 +75,6 @@
 
 .time {
   @include type.text-style(secondary);
-
   @include type.text-tabular;
 }
 

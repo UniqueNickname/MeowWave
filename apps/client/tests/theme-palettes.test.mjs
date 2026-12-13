@@ -33,8 +33,9 @@ function contrast(first, second) {
 
 describe('reference palettes', () => {
   it.each(editions)('%s supplies readable semantic colors', (id) => {
-    const block = styles.split(`[data-theme=${id}] {`)[1]?.split('}')[0] ?? ''
-    const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
+    // Typography and palette declarations may occupy separate rules for the same theme.
+    const blocks = styles.split(`[data-theme=${id}] {`).slice(1).map(block => block.split('}')[0])
+    const palette = Object.fromEntries(blocks.flatMap(block => Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value])))
     for (const token of paletteTokens)
       expect(palette[token] ?? '', token).toMatch(hexColor)
     for (const surface of ['surface', 'elevated', 'field', 'selected']) {

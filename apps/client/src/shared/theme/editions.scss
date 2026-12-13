@@ -1,5 +1,4 @@
 @use '../styles/typography' as type;
-
 @include type.global-typography;
 
 @mixin edition($scheme, $palette) {

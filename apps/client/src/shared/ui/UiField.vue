@@ -70,7 +70,6 @@ defineExpose({ focus: () => input.value?.focus() })
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
-
   @include type.text-weight(semibold);
 }
 
