@@ -108,16 +108,20 @@ async fn collections_are_published_once_and_paginated() {
 }
 
 #[tokio::test]
-async fn daily_mix_replaces_old_snapshot_and_discovers_unsaved_tracks_from_a_new_artist() {
+async fn daily_mix_and_weekly_snapshots_ignore_catalog_and_config_changes() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&database, "Владелец").await;
     seed_catalog(&database, &owner, &device.to_string()).await;
-    let listing = collections(&router, &token, "?kind=daily_mix").await;
+    let listing = collections(&router, &token, "").await;
     let daily = kind_of(&listing, "daily_mix");
     let id = daily["id"].as_str().unwrap();
+    let weekly = kind_of(&listing, "weekly_releases");
+    let weekly_id = weekly["id"].as_str().unwrap();
+    let original_items = all_items(&router, &token, id, 50).await;
+    let original_weekly = all_items(&router, &token, weekly_id, 50).await;
     sqlx::query(
         "UPDATE recommendation_runs SET config_version = 'recommendations-v3' WHERE id = ?",
     )
@@ -129,7 +133,7 @@ async fn daily_mix_replaces_old_snapshot_and_discovers_unsaved_tracks_from_a_new
     let updated = collections(&router, &token, "?kind=daily_mix").await;
     assert_eq!(
         kind_of(&updated, "daily_mix")["config_version"],
-        "recommendations-v4"
+        "recommendations-v3"
     );
 
     let external = Uuid::new_v4();
@@ -147,12 +151,14 @@ async fn daily_mix_replaces_old_snapshot_and_discovers_unsaved_tracks_from_a_new
     let refreshed = collections(&router, &token, "?kind=daily_mix").await;
     assert_eq!(kind_of(&refreshed, "daily_mix")["id"], id);
     let items = all_items(&router, &token, id, 50).await;
-    let ids: Vec<_> = items
-        .iter()
-        .map(|item| item["recording_id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids.first().copied(), Some(REC_FRESH_ONE));
-    assert!(ids.contains(&external.to_string().as_str()));
+    assert_eq!(items, original_items);
+    sqlx::query("UPDATE recommendation_release_revision SET revision=revision+1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let new_weekly = collections(&router, &token, "?kind=weekly_releases").await;
+    assert_eq!(kind_of(&new_weekly, "weekly_releases"), weekly);
+    assert_eq!(all_items(&router, &token, weekly_id, 50).await, original_weekly);
     assert_eq!(
         refreshed,
         collections(&router, &token, "?kind=daily_mix").await

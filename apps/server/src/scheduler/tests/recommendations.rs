@@ -82,7 +82,7 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
 }
 
 #[tokio::test]
-async fn missing_snapshots_retry_without_waiting_for_the_next_day() {
+async fn empty_snapshots_are_not_republished_in_the_same_slot() {
     let directory = tempfile::tempdir().unwrap();
     let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
         .await
@@ -91,8 +91,6 @@ async fn missing_snapshots_retry_without_waiting_for_the_next_day() {
     let config = ServerConfig::from_env().unwrap();
     drain(&database, &config).await;
 
-    // A previous run completed without candidates. Do not retry on each poll,
-    // but do retry in the same slot after the backoff.
     let now = clock().unwrap();
     sqlx::raw_sql(
         "UPDATE recommendation_runs SET published_at=0;
@@ -101,21 +99,89 @@ async fn missing_snapshots_retry_without_waiting_for_the_next_day() {
     .execute(&database)
     .await
     .unwrap();
-    crate::scheduler::recommendations::enqueue(&database, now)
+    crate::scheduler::recommendations::enqueue(&database, now, now)
         .await
         .unwrap();
-    assert_eq!(job_status(&database, "daily_mix").await.0, "queued");
-    assert_eq!(job_status(&database, "weekly_releases").await.0, "queued");
-    drain(&database, &config).await;
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
-    assert_eq!(
-        job_status(&database, "weekly_releases").await.0,
-        "succeeded"
-    );
+    assert_eq!(job_status(&database, "weekly_releases").await.0, "succeeded");
+    drain(&database, &config).await;
+    let timestamps: Vec<i64> = sqlx::query_scalar(
+        "SELECT published_at FROM recommendation_runs WHERE user_id='alice' ORDER BY kind",
+    )
+    .fetch_all(&database)
+    .await
+    .unwrap();
+    assert_eq!(timestamps, [0, 0]);
 }
 
 #[tokio::test]
-async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams() {
+async fn catchup_requires_more_than_a_day_but_live_schedule_runs_at_five() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
+        .await
+        .unwrap();
+    add_user(&database, "alice").await;
+    let now = jiff::Timestamp::from_millisecond(1_800_000_000_000)
+        .unwrap()
+        .as_millisecond();
+    let slots = {
+        let mut connection = database.acquire().await.unwrap();
+        current_slots(&mut connection, now).await.unwrap()
+    };
+    let boundary = slots.daily_started_at;
+    let previous = {
+        let mut connection = database.acquire().await.unwrap();
+        current_slots(&mut connection, boundary - 1).await.unwrap()
+    };
+    for kind in ["daily_mix", "weekly_releases"] {
+        sqlx::query(
+            "INSERT INTO recommendation_runs
+             (id,user_id,kind,slot,config_version,state,published_at)
+             VALUES (?1,'alice',?1,?2,'fixture','partial',?3)",
+        )
+        .bind(kind)
+        .bind(&previous.daily)
+        .bind(boundary - 86_400_000)
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let count = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM jobs WHERE kind IN ('daily_mix','weekly_releases')",
+        )
+        .fetch_one(&database)
+        .await
+        .unwrap()
+    };
+    // Restart exactly 24h after publication: not overdue yet.
+    crate::scheduler::recommendations::enqueue(&database, boundary, boundary)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 0);
+    // Restart one millisecond later: both missed snapshots become due.
+    crate::scheduler::recommendations::enqueue(&database, boundary + 1, boundary + 1)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 2);
+    sqlx::query("DELETE FROM jobs")
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE recommendation_runs SET published_at=?")
+        .bind(boundary - 3_600_000)
+        .execute(&database)
+        .await
+        .unwrap();
+    // A server already running before 05:00 publishes in the new slot.
+    crate::scheduler::recommendations::enqueue(&database, boundary, boundary - 1)
+        .await
+        .unwrap();
+    assert_eq!(count().await, 2);
+}
+
+#[tokio::test]
+async fn poll_keeps_weekly_snapshot_after_catalog_import_and_cleans_expired_streams() {
     let directory = tempfile::tempdir().unwrap();
     let database = crate::open_database(&directory.path().join("scheduler.sqlite"))
         .await
@@ -154,7 +220,7 @@ async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(items, 4);
+    assert_eq!(items, 0);
     let streams: Vec<String> = sqlx::query_scalar("SELECT id FROM recommendation_streams")
         .fetch_all(&database)
         .await
