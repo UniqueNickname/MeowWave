@@ -24,7 +24,12 @@ impl Track {
     fn active(&self) -> bool {
         matches!(
             self.phase,
-            "verifying" | "claiming" | "analyzing" | "publishing" | "waiting_capacity" | "rate_limited"
+            "verifying"
+                | "claiming"
+                | "analyzing"
+                | "publishing"
+                | "waiting_capacity"
+                | "rate_limited"
         )
     }
 }
