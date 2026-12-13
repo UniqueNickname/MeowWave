@@ -667,5 +667,6 @@
   "downloadWork_queued": "В очереди",
   "downloadWork_found": "Текст сохранён",
   "downloadWork_missing": "Текст не найден",
-  "downloadWork_unsupported": "Анализ музыки доступен только на Windows"
+  "downloadWork_unsupported": "Анализ музыки доступен только на Windows",
+  "downloadWorkRemaining": "Осталось"
 }

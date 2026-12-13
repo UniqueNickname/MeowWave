@@ -667,5 +667,6 @@
   "downloadWork_queued": "Queued",
   "downloadWork_found": "Lyrics saved",
   "downloadWork_missing": "Lyrics not found",
-  "downloadWork_unsupported": "Audio analysis is available only on Windows"
+  "downloadWork_unsupported": "Audio analysis is available only on Windows",
+  "downloadWorkRemaining": "Remaining"
 }

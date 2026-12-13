@@ -134,3 +134,35 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
         tracks,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activity_does_not_carry_model_or_track_between_profiles() {
+        let first = Scope {
+            path: PathBuf::from("first"),
+            device: Uuid::new_v4(),
+        };
+        let other = Scope {
+            path: PathBuf::from("other"),
+            device: first.device,
+        };
+        let mut activity = Activity::default();
+        activity.begin(&first);
+        activity.model(Some("model".into()));
+        activity.recording(Uuid::new_v4());
+        activity.phase("analyzing");
+        assert!(!activity.current.as_ref().unwrap().matches(&other));
+        activity.begin(&first);
+        let same = activity.current.as_ref().unwrap();
+        assert_eq!(same.model_key.as_deref(), Some("model"));
+        assert_eq!(same.recording_id, None);
+        activity.begin(&other);
+        let new = activity.current.as_ref().unwrap();
+        assert_eq!(new.model_key, None);
+        assert_eq!(new.recording_id, None);
+        assert_eq!(new.phase, "checking");
+    }
+}

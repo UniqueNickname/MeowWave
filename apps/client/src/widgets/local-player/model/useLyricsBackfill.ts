@@ -2,7 +2,8 @@ import type { Ref } from 'vue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { DownloadItem } from '../../../shared/platform'
 import { onMounted, onUnmounted, watch } from 'vue'
-import { lyricsBackfillActivity, resolveLyrics } from '../../../features/lyrics'
+import { resolveLyrics } from '../../../features/lyrics'
+import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
 
 const RETRY_MS = 60_000
 const MISSING_MS = 30 * 24 * 60 * 60 * 1000
@@ -43,7 +44,8 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
     running = true
     const scope = profile()
     const request = generation
-    lyricsBackfillActivity.value = { profile: scope, recordingId: query.recording_id }
+    const activity = { profile: scope, recordingId: query.recording_id }
+    lyricsBackfillActivity.value = activity
     try {
       const result = await resolveLyrics(query)
       if (disposed || generation !== request) return
@@ -53,7 +55,7 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
       if (!disposed && generation === request) nextCheck.set(key, Date.now() + RETRY_MS)
     } finally {
       running = false
-      if (lyricsBackfillActivity.value?.profile === scope && lyricsBackfillActivity.value.recordingId === query.recording_id) lyricsBackfillActivity.value = undefined
+      if (lyricsBackfillActivity.value === activity) lyricsBackfillActivity.value = undefined
     }
   }
 

@@ -4,8 +4,8 @@ import type { DownloadItem } from '../../../shared/platform'
 import type { EmbeddingAnalysisStatus, LyricsLibraryStatus, WorkTrack } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { lyricsBackfillActivity } from '../../lyrics'
 import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics } from '../../../shared/platform/downloads'
+import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
 import { UiButton } from '../../../shared/ui'
 import DownloadRow from './DownloadRow.vue'
 
@@ -30,13 +30,12 @@ const stage = computed(() => isLyrics.value
   ? activeId.value ? 'searching' : (lyrics.value?.pending ?? 0) > 0 ? 'waiting' : 'idle'
   : embeddings.value?.phase ?? 'checking')
 const activeStages = ['searching', 'verifying', 'claiming', 'analyzing', 'publishing']
-const isActive = computed(() => activeStages.includes(stage.value))
-const pending = computed(() => Math.max(0, (total.value ?? 0) - done.value - retryCount.value - Number(isActive.value && Boolean(activeId.value))))
+const pending = computed(() => Math.max(0, (total.value ?? 0) - done.value))
 const trackById = computed(() => new Map(props.items.map(item => [item.recording_id, item])))
 const rows = computed(() => {
   const tracks = isLyrics.value ? lyrics.value?.tracks ?? [] : embeddings.value?.tracks ?? []
   const current = activeId.value
-  return current ? [{ recording_id: current, phase: stage.value }, ...tracks.filter(item => item.recording_id !== current)] : tracks
+  return current ? [{ recording_id: current, phase: stage.value }, ...tracks.filter(item => item.recording_id !== current)].slice(0, 40) : tracks
 })
 const loaded = computed(() => isLyrics.value ? !!lyrics.value : !!embeddings.value)
 const known = computed(() => isLyrics.value || embeddings.value?.model_known === true)
@@ -110,7 +109,7 @@ onUnmounted(() => {
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong></div>
             <div v-else><span>{{ t('downloadWork_complete') }}</span><strong>{{ done }}</strong></div>
-            <div><span>{{ t('downloadWork_queued') }}</span><strong>{{ pending }}</strong></div>
+            <div><span>{{ t('downloadWorkRemaining') }}</span><strong>{{ pending }}</strong></div>
             <div><span>{{ t('downloadWork_retry') }}</span><strong>{{ retryCount }}</strong></div>
           </div>
           <progress v-if="total" :value="done" :max="total" :aria-label="t('downloadWorkProgress', { done, total })" />

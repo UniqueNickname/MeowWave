@@ -22,9 +22,9 @@ pub(crate) mod local_profile;
 pub(crate) mod lyrics_profile;
 pub(crate) mod lyrics_storage;
 mod offline;
-mod session_reply;
 pub(crate) mod playlists;
 pub(crate) mod recommendations;
+mod session_reply;
 pub(crate) mod storage_admin;
 pub(crate) mod sync_snapshot;
 #[cfg(windows)]
