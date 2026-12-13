@@ -131,10 +131,12 @@ mod tests {
                 .execute(&mut db)
                 .await
                 .unwrap();
-            sqlx::raw_sql(include_str!("../../migrations/0054_lyrics_retry_diagnostics.sql"))
-                .execute(&mut db)
-                .await
-                .unwrap();
+            sqlx::raw_sql(include_str!(
+                "../../migrations/0054_lyrics_retry_diagnostics.sql"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
             let id = Uuid::new_v4();
             let mut query = LyricsQuery {
                 title: "fixture".into(),
@@ -150,9 +152,17 @@ mod tests {
             assert!(check.next_attempt_at > now() + MONTH_MS - 1000);
             query.title = "corrected".into();
             assert!(read(&mut db, id, "lrclib", &query).await.is_none());
-            save_with_reason(&mut db, id, "lrclib", &query, "retry", None, Some("network"))
-                .await
-                .unwrap();
+            save_with_reason(
+                &mut db,
+                id,
+                "lrclib",
+                &query,
+                "retry",
+                None,
+                Some("network"),
+            )
+            .await
+            .unwrap();
             let diagnostic: (String, i64) = sqlx::query_as(
                 "SELECT last_error, checked_at FROM lyrics_checks WHERE recording_id=?",
             )
