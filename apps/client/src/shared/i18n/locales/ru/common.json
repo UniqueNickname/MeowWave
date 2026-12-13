@@ -245,6 +245,8 @@
   "libraryNoMatchingArtists": "Нет подходящих исполнителей.",
   "artistSave": "Добавить исполнителя в медиатеку",
   "artistRemove": "Удалить исполнителя из медиатеки",
+  "artistDislike": "Не нравится — исключить исполнителя из рекомендаций",
+  "artistUndoDislike": "Снять дизлайк исполнителя",
   "metadataCandidates": "Метаданные MusicBrainz",
   "metadataUnavailable": "Поиск метаданных недоступен",
   "metadataStale": "Метаданные из кэша",

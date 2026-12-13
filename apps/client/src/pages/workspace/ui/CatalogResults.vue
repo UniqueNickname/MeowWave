@@ -12,6 +12,7 @@ import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalo
 import { CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
@@ -193,6 +194,7 @@ const filters = [
       @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
     >
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
+      <DislikeArtistButton :key="`dislike:${view.id}`" :artist-id="view.id" :offline="cached" />
       <UiIconButton v-if="sourcePlayback && !cached" :label="t('recommendationStartRadio')" :disabled="audioBusy" @click="$emit('radio', view.id)">
         <Radio :size="20" aria-hidden="true" />
       </UiIconButton>
@@ -298,6 +300,7 @@ const filters = [
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id" :artist-id="view.id"
           :title="view.title" discovery :library-revision="libraryRevision" @changed="$emit('artistChanged')"
         />
+        <DislikeArtistButton v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="`dislike:${view.id}`" :artist-id="view.id" discovery :offline="cached" />
       </template>
       <template #album-actions>
         <SavedAlbumButton

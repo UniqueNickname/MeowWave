@@ -245,6 +245,8 @@
   "libraryNoMatchingArtists": "No matching artists",
   "artistSave": "Follow artist",
   "artistRemove": "Unfollow artist",
+  "artistDislike": "Exclude artist from recommendations",
+  "artistUndoDislike": "Allow artist in recommendations again",
   "metadataCandidates": "MusicBrainz metadata",
   "metadataUnavailable": "Metadata search unavailable",
   "metadataStale": "Cached metadata",

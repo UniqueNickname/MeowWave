@@ -54,3 +54,16 @@ export function nextRecommendationRadio(streamId: string, revision: number, oper
 export async function setLessLikeThis(recordingId: string, active = true): Promise<void> {
   await invoke('recommendations', { action: { operation: 'feedback', recording_id: recordingId, active } })
 }
+
+export function readArtistFeedback(artistId: string): Promise<{ active: boolean; cached?: boolean }> {
+  return invoke('recommendations', { action: { operation: 'artist_feedback', artist_id: artistId } })
+}
+
+export async function setArtistFeedback(artistId: string, discovery: boolean, active: boolean): Promise<void> {
+  const id = discovery && active
+    ? (await invoke<components['schemas']['ArtistIdentity']>('recommendations', {
+        action: { operation: 'import_discovery_artist', provider_id: artistId },
+      })).id
+    : artistId
+  await invoke('recommendations', { action: { operation: 'artist_feedback', artist_id: id, active } })
+}
