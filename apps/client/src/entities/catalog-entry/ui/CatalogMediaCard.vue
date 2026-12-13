@@ -6,8 +6,9 @@ import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork, releaseDestination } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { retryOptionalArtwork } from '../../../shared/platform/optionalArtwork'
-import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
+import { UiArtistCard } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
+import ReleaseDownloadCard from './ReleaseDownloadCard.vue'
 
 const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string }>()
 defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
@@ -48,8 +49,9 @@ const subtitle = computed(() => {
     v-if="entry.kind === 'artist'" :title="entry.artist.name" :artwork="artwork" :play-label="playLabel"
     @open="$emit('open', artistDestination(entry.artist))" @play="$emit('play')"
   />
-  <UiAlbumCard
-    v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork" :play-label="playLabel"
+  <ReleaseDownloadCard
+    v-else :target="{ catalogId: entry.release.id, discoveryId: entry.release.discovery_id, title: entry.release.title, artists: entry.release.artists.map(artist => artist.name) }"
+    :subtitle="subtitle" :artwork="artwork" :play-label="playLabel"
     @open="$emit('open', releaseDestination(entry.release, artwork))" @play="$emit('play')"
   />
 </template>

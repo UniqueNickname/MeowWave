@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Disc3, Play, UserRound } from '@lucide/vue'
+import { Check, Disc3, Play, UserRound } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
 const props = withDefaults(defineProps<{
@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   playLabel?: string
   pressed?: boolean
   fallbackGradient?: boolean
+  downloadStatus?: { state: 'complete' | 'partial'; label: string }
 }>(), { shape: 'square', interactive: true, pressed: undefined })
 defineEmits<{ open: []; play: [] }>()
 const failed = ref(false)
@@ -28,12 +29,15 @@ watch(() => props.artwork, () => { failed.value = false })
       :class="$style.content"
       @click="interactive && $emit('open')"
     >
-      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
+      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed) }]">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
         <slot v-else name="fallback">
-          <UserRound v-if="shape === 'circle'" :size="40" />
-          <Disc3 v-else :size="40" />
+          <UserRound v-if="shape === 'circle'" :size="40" aria-hidden="true" />
+          <Disc3 v-else :size="40" aria-hidden="true" />
         </slot>
+        <span v-if="downloadStatus" :class="[$style['download-status'], $style[downloadStatus.state]]" :data-release-download-status="downloadStatus.state" role="img" :aria-label="downloadStatus.label" :title="downloadStatus.label">
+          <Check :size="16" aria-hidden="true" />
+        </span>
       </span>
       <strong :title="title">{{ title }}</strong>
       <span v-if="subtitle" :class="$style.subtitle" :title="subtitle">{{ subtitle }}</span>
@@ -86,6 +90,7 @@ button.content:disabled {
 }
 
 .artwork {
+  position: relative;
   display: grid;
   place-items: center;
   inline-size: 100%;
@@ -94,6 +99,26 @@ button.content:disabled {
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-muted);
+}
+
+.download-status {
+  position: absolute;
+  inset-block-end: var(--space-sm);
+  inset-inline-end: var(--space-sm);
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-download-indicator-background);
+}
+
+.complete {
+  color: var(--color-download-complete);
+}
+
+.partial {
+  color: var(--color-download-partial);
 }
 
 .gradient {

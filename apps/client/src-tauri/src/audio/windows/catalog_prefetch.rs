@@ -12,6 +12,7 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     auth: &AuthClient,
     recording: Uuid,
     generation: u64,
+    allow_search: bool,
 ) -> Result<bool, AudioError> {
     let scope = profile_scope(auth)
         .await
@@ -21,6 +22,26 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     let current = || *epoch.borrow() == generation;
     if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
         return Ok(false);
+    }
+    // The webview inventory can be stale or contain a pre-redirect ID.
+    // Verify the actual managed file without opening the audio engine.
+    {
+        let _picker = service.picker.lock().await;
+        if !current() {
+            return Ok(false);
+        }
+        let mut profile =
+            crate::auth::local_audio::LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+        if profile.device != scope.device {
+            return Ok(false);
+        }
+        if profile
+            .verified_managed_for_playback(recording)
+            .await?
+            .is_some()
+        {
+            return Ok(current());
+        }
     }
     if storage::has_available(auth, recording).await
         || verified_sources::read(&scope, recording).await.is_some()
@@ -65,6 +86,9 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         }
         eprintln!("meowwave: queue source preparation verified: {recording}");
         return Ok(current());
+    }
+    if !allow_search {
+        return Ok(false);
     }
     let Some(target) = target.filter(|target| target.scope == scope) else {
         return Ok(false);
