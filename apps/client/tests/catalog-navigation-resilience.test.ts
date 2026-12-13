@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true })
 
 const artist = { id: '123', name: 'Band', artwork: null }
 const album = { id: '456', title: 'Saved album', artist, artwork: null, release_type: 'album' }
-const track = { id: '789', title: 'Saved song', artist, album, duration_ms: 180000, explicit: false }
+const track = { id: '789', title: 'Saved song', artist, album, duration_ms: 180000, explicit: false, contributors: [artist] }
 const saved: DownloadItem = {
   recording_id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
   title: track.title, size_bytes: 4096, duration_ms: track.duration_ms,
@@ -32,7 +32,7 @@ it('opens an album from an artist and another artist without hidden album reques
       if (request.scope === 'artist' && request.id === artist.id) return { ...result, albums }
       if (request.scope === 'release' && request.id === album.id) return result
       if (request.scope === 'artist' && request.id === other.id) return { ...result, artists: [other], albums: [], tracks: [] }
-      throw 'SERVICE_UNAVAILABLE'
+      throw new Error(`Unexpected discovery request: ${request.scope}:${request.id}`)
     }
     return fallback(command, args)
   })
