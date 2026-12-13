@@ -17,7 +17,7 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 
 export type CatalogFilter = 'recording' | 'artist' | 'release'
 export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string; artist?: string; year?: string }
-export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null }
+export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null; catalogId?: string }
 export type LocalCatalogView = { kind: 'recent' | 'liked' | 'saved_albums' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
 export type CatalogView = LocalCatalogView | DiscoveryDestination
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
@@ -121,6 +121,6 @@ export function setDiscoveryAlbum(albumId: string, active: boolean, operationId:
 }
 
 export function releaseDestination(release: Extract<CatalogEntry, { kind: 'release' }>['release'], artwork?: string | null): CatalogDestination | DiscoveryDestination {
-  if (release.discovery_id) return { kind: 'discovery', scope: 'release', id: release.discovery_id, title: release.title, artwork }
+  if (release.discovery_id) return { kind: 'discovery', scope: 'release', id: release.discovery_id, title: release.title, artwork, catalogId: release.id }
   return { kind: 'release', id: release.id, title: release.title, groupId: release.type === 'album' ? release.group_id : undefined, artist: release.artists.map(artist => artist.name).join(', '), year: release.release_date?.slice(0, 4) }
 }

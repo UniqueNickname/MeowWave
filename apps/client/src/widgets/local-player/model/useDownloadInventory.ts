@@ -29,6 +29,7 @@ export function useDownloadInventory() {
   let inventoryInFlight = false
   let inventoryStamp: string | undefined
   let recovering = false
+  let recoverAfter = 0
   const attempted = new Set<string>()
   const artworkAttempted = new Map<string, number>()
   let savingArtwork = false
@@ -36,7 +37,7 @@ export function useDownloadInventory() {
   // Backfill older downloaded records in every workspace view, not only
   // while the Downloads panel is mounted. At most one request at a time.
   async function recoverMetadata(items: DownloadItem[]) {
-    if (recovering || disposed) return
+    if (recovering || disposed || Date.now() < recoverAfter) return
     const item = items.find(item => !attempted.has(item.recording_id) && (downloadDiscoveryId(item) || item.recovery_query)
       && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id || item.artist_artwork_url === null))
     if (!item) return
@@ -48,7 +49,9 @@ export function useDownloadInventory() {
       else if (item.recovery_query) await discoverCatalog({ scope: 'recording', q: item.recovery_query })
       if (!disposed) await refresh()
     } catch {
-      // The next app session or an explicit menu action may recover it.
+      // Do not walk the whole library during a provider outage.
+      attempted.delete(item.recording_id)
+      recoverAfter = Date.now() + 60_000
     } finally {
       recovering = false
     }

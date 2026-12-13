@@ -12,6 +12,7 @@ import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalo
 import { CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import { localCollectionDownloads } from '../model/localCollectionDownloads'
 import FollowArtistButton from './FollowArtistButton.vue'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
@@ -65,7 +66,21 @@ const showExternal = computed(() => Boolean(shouldSearchExternal.value && props.
 watch([externalQuery, () => props.searchRevision], () => { rawSearch.value = false }, { flush: 'sync' })
 watch([externalQuery, () => props.searchRevision], () => { matched.value = [] }, { flush: 'sync' })
 
+const localDownloads = computed(() => {
+  const view = props.view
+  if (view.kind === 'discovery' && !discovery.value?.tracks.length) {
+    const membership = view.scope === 'release' ? releaseInventory?.membership({ discoveryId: view.id, catalogId: view.catalogId }) : undefined
+    return localCollectionDownloads(view, props.downloadItems ?? [], membership)
+  }
+  if (view.kind === 'release' && !props.items.length) {
+    return localCollectionDownloads(view, props.downloadItems ?? [], releaseInventory?.membership({ catalogId: view.id }))
+  }
+  return []
+})
+const localCollection = computed(() => localDownloads.value.length > 0)
+
 const mergedItems = computed(() => {
+  if (localCollection.value) return localDownloads.value
   if (props.view.kind === 'release') return props.items
   const seen = new Set<string>()
   const entries: CatalogEntry[] = []
@@ -105,7 +120,7 @@ const artistReleaseGroups = computed(() => {
 const collectionBusy = ref(false)
 const albumTracks = computed(() => trackEntries.value.map(item => item.recording))
 const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
-const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
+const albumTrackTotal = computed(() => localCollection.value || props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
 const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
 
 // The explicit album page has already loaded the tracklist. Reuse it for
@@ -174,7 +189,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
 
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
 function play(index: number) {
-  emit('playContext', (props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => ({ kind: 'catalog', recording: item.recording })), index)
+  emit('playContext', (props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => ({ kind: 'catalog', recording: item.recording, ...(localCollection.value ? { searchUnregistered: false } : {}) })), index)
 }
 
 const filters = [
@@ -210,7 +225,16 @@ const filters = [
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
       <UiButton v-if="sourcePlayback && !cached" variant="ghost" @click="$emit('radio', view.id)">{{ t('recommendationStartRadio') }}</UiButton>
     </UiCollectionActions>
-    <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
+    <UiCollectionActions
+      v-if="localCollection" :playable="sourcePlayback" :busy="audioBusy"
+      @play="shuffled => $emit('playContext', trackEntries.map(item => ({ kind: 'catalog', recording: item.recording, searchUnregistered: false })), 0, shuffled)"
+    >
+      <SavedAlbumButton
+        v-if="view.kind === 'release' && view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
+        @changed="$emit('albumChanged')"
+      />
+    </UiCollectionActions>
+    <UiCollectionActions v-if="view.kind === 'release' && !localCollection" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
         v-if="view.groupId" :key="view.groupId" :group-id="view.groupId" :library-revision="libraryRevision"
         @changed="$emit('albumChanged')"
@@ -222,7 +246,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached" role="status" :class="$style.feedback">
+    <p v-if="cached || localCollection" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
@@ -292,7 +316,7 @@ const filters = [
       </template>
     </template>
     <DiscoveryResults
-      v-if="discovery" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
+      v-if="discovery && !localCollection" :result="discovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"

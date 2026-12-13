@@ -49,7 +49,11 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   // polling or file scans: refresh membership only from a real album view.
   const memberships = shallowReactive(new Map<string, Membership>())
   const storageKey = (key: string) => `meowwave.release-members.v1.${JSON.stringify([scope(), key])}`
-  watch(scope, () => memberships.clear(), { flush: 'sync' })
+  const persisted = new Map<string, Membership | undefined>()
+  watch(scope, () => {
+    memberships.clear()
+    persisted.clear()
+  }, { flush: 'sync' })
 
   function remember(target: ReleaseIdentity, tracks: Membership) {
     if (!tracks.length) return
@@ -63,7 +67,10 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
 
   function membership(target: ReleaseIdentity) {
     for (const key of releaseKeys(target)) {
-      const known = memberships.get(key) ?? decode(readPreference(storageKey(key)))
+      const current = memberships.get(key)
+      if (current) return current
+      if (!persisted.has(key)) persisted.set(key, decode(readPreference(storageKey(key))))
+      const known = persisted.get(key)
       if (known) return known
     }
   }

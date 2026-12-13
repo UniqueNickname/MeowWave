@@ -72,7 +72,7 @@ export function catalogLocation(view: CatalogView): RouteLocationRaw {
   if (view.kind === 'recent') return sectionLocation('catalog')
   if (view.kind === 'liked' || view.kind === 'saved_albums') return { name: view.kind }
   if (view.kind === 'discovery') return {
-    name: `discovery-${view.scope}`, params: { id: view.id }, query: { title: view.title },
+    name: `discovery-${view.scope}`, params: { id: view.id }, query: { title: view.title, catalog: view.catalogId },
   }
   if ('id' in view) return {
     name: view.kind, params: { id: view.id },
@@ -100,6 +100,7 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
     }
     if (name === 'discovery-artist' || name === 'discovery-release') return {
       kind: 'discovery', scope: name === 'discovery-artist' ? 'artist' : 'release', id, title,
+      ...(string(route.query.catalog) ? { catalogId: string(route.query.catalog) } : {}),
     }
   }
   return { kind: 'recent' }

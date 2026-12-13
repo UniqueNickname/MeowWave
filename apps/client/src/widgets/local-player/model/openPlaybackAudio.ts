@@ -38,7 +38,7 @@ export async function openPlaybackAudio(
     })).catch(() => undefined)
     try {
       if (!current()) return null
-      return await openCatalogSource(entry.recording.id, generation, true, entry.listeningContext)
+      return await openCatalogSource(entry.recording.id, generation, entry.searchUnregistered !== false, entry.listeningContext)
     } finally {
       try {
         await unlisten?.()
