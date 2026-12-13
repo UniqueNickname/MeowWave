@@ -132,13 +132,20 @@ async fn one_trusted_device_can_hold_five_distinct_claims_but_not_six() {
     sqlx::query("UPDATE embedding_models SET manifest=json_set(manifest,'$.runtime','onnxruntime') WHERE id=?")
         .bind(MODEL_ID).execute(&db).await.unwrap();
     sqlx::query("INSERT INTO embedding_analysis_trusted_devices SELECT user_id,id FROM devices")
-        .execute(&db).await.unwrap();
+        .execute(&db)
+        .await
+        .unwrap();
     for index in 0..6 {
         let recording = Uuid::new_v4();
         sqlx::query("INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision) VALUES (?,'Track','track','unknown',0,1)")
             .bind(recording.to_string()).execute(&db).await.unwrap();
-        sqlx::query("INSERT INTO device_availability SELECT user_id,id,?,'available',1,0 FROM devices")
-            .bind(recording.to_string()).execute(&db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO device_availability SELECT user_id,id,?,'available',1,0 FROM devices",
+        )
+        .bind(recording.to_string())
+        .execute(&db)
+        .await
+        .unwrap();
         let body = json!({
             "recording_id": recording, "model_id": MODEL_ID, "model_version": MODEL_VERSION,
             "artifact_digest": MODEL_DIGEST, "file_digest": MODEL_DIGEST,
