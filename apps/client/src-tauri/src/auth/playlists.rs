@@ -63,6 +63,8 @@ pub(crate) struct PlaylistPage {
 pub(crate) struct PlaylistInput {
     id: Uuid,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -416,6 +418,7 @@ pub(super) async fn create_playlist(
     if input.title.trim().is_empty()
         || input.title.chars().count() > 200
         || input.title.chars().any(char::is_control)
+        || input.description.as_ref().is_some_and(|text| text.chars().count() > 2000)
     {
         return Err(AuthError::ValidationFailed);
     }

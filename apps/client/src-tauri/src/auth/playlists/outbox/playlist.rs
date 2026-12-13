@@ -27,7 +27,11 @@ pub(in crate::auth::playlists) async fn create(
         .map_err(cache::storage_error)?;
     let id = input.id.to_string();
     let key = operation_id.to_string();
-    let payload = json!(TitlePayload { title: input.title }).to_string();
+    let payload = json!(TitlePayload {
+        title: input.title,
+        description: input.description,
+    })
+    .to_string();
     sqlx::query(
         "INSERT INTO outbox (kind, entity_id, op_id, base_version, payload)
                  VALUES ('playlist_create', ?, ?, 0, ?) ON CONFLICT DO NOTHING",

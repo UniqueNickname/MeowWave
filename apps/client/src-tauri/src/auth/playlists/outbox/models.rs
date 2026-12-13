@@ -18,6 +18,8 @@ pub(super) struct PendingEdit {
 #[serde(deny_unknown_fields)]
 pub(super) struct TitlePayload {
     pub(super) title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) description: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

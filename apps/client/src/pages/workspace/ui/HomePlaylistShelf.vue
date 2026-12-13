@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { UiAlbumCard, UiButton, UiField, UiMediaGrid, UiMediaSlider } from '../../../shared/ui'
 
 const props = defineProps<{ playlists: ReturnType<typeof usePlaylists>; manage?: boolean; query?: string; artwork?: (id: string) => string | null }>()
-defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: [] }>()
+const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, cached, load, loading, cursor, loadFailed, create, creating, createFailed } = props.playlists
 const visible = computed(() => items.value.filter(item => !props.query?.trim() || item.title.toLocaleLowerCase().includes(props.query.trim().toLocaleLowerCase())))
@@ -17,31 +17,39 @@ watch([() => props.manage, () => props.query, cursor, loading, loadFailed], ([ma
 })
 const formOpen = ref(false)
 const title = ref('')
+const description = ref('')
+const dialog = ref<HTMLDialogElement>()
 const shelf = ref<HTMLElement>()
 
 async function showForm() {
   formOpen.value = true
   await nextTick()
+  if (dialog.value?.showModal) dialog.value.showModal()
+  else dialog.value?.setAttribute('open', '')
   shelf.value?.querySelector<HTMLInputElement>('#playlist-title')?.focus()
 }
 
 async function submitPlaylist() {
-  if (await create(title.value)) {
+  const playlist = await create(title.value, description.value)
+  if (playlist) {
     title.value = ''
+    description.value = ''
+    dialog.value?.close?.()
     formOpen.value = false
-    await nextTick()
-    shelf.value?.querySelector<HTMLElement>('#library-new-playlist')?.focus()
+    emit('openPlaylist', playlist)
   }
 }
 </script>
 
 <template>
   <div ref="shelf" :class="$style.shelf">
-    <form v-if="manage && formOpen" id="library-create-playlist" :class="$style.form" @submit.prevent="submitPlaylist">
+    <dialog v-if="manage && formOpen" ref="dialog" :class="$style.dialog" :aria-label="t('playlistCreate')" @cancel.prevent="!creating && (formOpen = false)">
+    <form id="library-create-playlist" :class="$style.form" @submit.prevent="submitPlaylist">
       <UiField
         id="playlist-title" v-model="title" :label="t('playlistName')"
         :max-length="200" :disabled="creating" required
       />
+      <UiField id="playlist-create-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="creating" />
       <div :class="$style.actions">
         <UiButton type="submit" :disabled="creating || !title.trim()">
           {{ t('playlistSave') }}
@@ -54,6 +62,7 @@ async function submitPlaylist() {
         {{ t('playlistCreateError') }}
       </p>
     </form>
+    </dialog>
     <div v-if="manage && cached" :class="$style.actions">
       <span role="status">{{ t('playlistCached') }}</span>
       <UiButton id="library-reload-playlists" variant="ghost" :disabled="loading" @click="load(true)">
@@ -90,6 +99,19 @@ async function submitPlaylist() {
 .shelf {
   min-inline-size: 0;
   padding: var(--space-md) var(--space-md) 0;
+}
+
+.dialog {
+  inline-size: min(30rem, calc(100% - 2rem));
+  padding: var(--space-md);
+  border: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-elevated);
+  color: var(--color-text-primary);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
 }
 
 .form {
