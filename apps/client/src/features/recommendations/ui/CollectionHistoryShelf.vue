@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CollectionListeningContext, Playlist } from '../../../shared/platform'
+import type { CatalogView, CollectionListeningContext, Playlist } from '../../../shared/platform'
 import type { ListeningCollection, ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
-import { ListMusic } from '@lucide/vue'
+import { Heart, ListMusic } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -28,7 +28,7 @@ const props = defineProps<{
   playlistArtwork?: (id: string) => string | null
 }>()
 const emit = defineEmits<{
-  open: [destination: CatalogDestination]
+  open: [destination: CatalogView]
   playlist: [playlist: Playlist]
   collection: [collection: RecommendationCollection]
   radio: [kind: RecommendationSeed, id: string, title?: string, navigate?: boolean]
@@ -57,6 +57,10 @@ async function open(item: ListeningCollection) {
   } else if (item.release) {
     const release = item.release
     emit('open', { kind: 'release', id: release.id, title: release.title, groupId: release.type === 'album' ? release.group_id : undefined, artist: release.artists.map(artist => artist.name).join(', '), year: release.release_date?.slice(0, 4) })
+  } else if (item.kind === 'artist' && item.artist) {
+    emit('open', { kind: 'artist', id: item.artist.id, title: item.artist.name })
+  } else if (item.kind === 'liked') {
+    emit('open', { kind: 'liked' })
   } else if (item.station && radioEnabled.value) {
     emit('radio', item.station.seed_kind, item.station.seed_id, item.station.title, true)
   } else if (item.kind === 'playlist') {
@@ -79,7 +83,7 @@ async function play(item: ListeningCollection) {
     if (radioEnabled.value) emit('radio', item.station.seed_kind, item.station.seed_id, item.station.title, false)
     return
   }
-  if (item.kind !== 'album' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic') return
+  if (item.kind !== 'album' && item.kind !== 'artist' && item.kind !== 'liked' && item.kind !== 'playlist' && item.kind !== 'mix' && item.kind !== 'weekly' && item.kind !== 'thematic') return
   const token = generation
   pending.value = true
   try {
@@ -112,6 +116,17 @@ async function play(item: ListeningCollection) {
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         />
+        <CatalogMediaCard
+          v-else-if="item.artist" :entry="{ kind: 'artist', artist: item.artist }"
+          :play-label="canPlay ? t('collectionPlay') : undefined"
+          @open="open(item)" @play="play(item)"
+        />
+        <UiAlbumCard
+          v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')"
+          :play-label="canPlay ? t('collectionPlay') : undefined" @open="open(item)" @play="play(item)"
+        >
+          <template #fallback><Heart :size="30" aria-hidden="true" /></template>
+        </UiAlbumCard>
         <RadioStationCard
           v-else-if="item.station" :station="item.station" :enabled="radioEnabled" separate-open
           @open="open(item)" @play="play(item)"

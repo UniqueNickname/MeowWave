@@ -48,8 +48,8 @@ const subtitle = computed(() => {
 
 <template>
   <UiArtistCard
-    v-if="entry.kind === 'artist'" :title="entry.artist.name" :artwork="artwork"
-    @open="$emit('open', artistDestination(entry.artist))"
+    v-if="entry.kind === 'artist'" :title="entry.artist.name" :artwork="artwork" :play-label="playLabel"
+    @open="$emit('open', artistDestination(entry.artist))" @play="$emit('play')"
   />
   <UiAlbumCard
     v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork" :play-label="playLabel"

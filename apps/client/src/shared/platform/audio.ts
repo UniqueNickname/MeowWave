@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
 export interface CollectionListeningContext {
-  kind: 'album' | 'playlist' | 'radio' | 'mix' | 'weekly' | 'thematic'
+  kind: 'album' | 'artist' | 'liked' | 'playlist' | 'radio' | 'mix' | 'weekly' | 'thematic'
   id: string
 }
 

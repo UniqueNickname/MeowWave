@@ -79,6 +79,8 @@ struct Context {
 enum ContextKind {
     Track,
     Album,
+    Artist,
+    Liked,
     Playlist,
     Wave,
     Radio,

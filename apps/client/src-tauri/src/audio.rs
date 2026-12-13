@@ -39,6 +39,12 @@ pub(crate) enum ListeningContext {
     Album {
         id: uuid::Uuid,
     },
+    Artist {
+        id: uuid::Uuid,
+    },
+    Liked {
+        id: uuid::Uuid,
+    },
     Playlist {
         id: uuid::Uuid,
     },

@@ -443,3 +443,6 @@ async fn thematic_history_groups_snapshots_but_opens_the_last_played_one() {
         assert_eq!(page["items"][0]["listened_ms"], 120000);
     }
 }
+
+#[path = "listening_recent/collection_types.rs"]
+mod collection_types;

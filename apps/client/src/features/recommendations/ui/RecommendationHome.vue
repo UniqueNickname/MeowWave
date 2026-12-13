@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { CatalogTrack, CatalogView, CollectionListeningContext, Playlist } from '../../../shared/platform'
 import type { ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { ThematicCollection } from '../model/thematicCollections'
@@ -40,7 +40,7 @@ const emit = defineEmits<{
   collection: [collection: RecommendationCollection]
   allThemes: []
   allRadio: []
-  open: [destination: CatalogDestination | DiscoveryDestination]
+  open: [destination: CatalogView]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
 }>()

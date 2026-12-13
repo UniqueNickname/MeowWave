@@ -4624,7 +4624,7 @@
       "properties":
         "kind":
           "type": "string"
-          "enum": ["track","album","playlist","wave","radio","mix","weekly","thematic","queue"]
+          "enum": ["track","album","artist","liked","playlist","wave","radio","mix","weekly","thematic","queue"]
         "id":
           "type": "string"
           "format": "uuid"
@@ -4772,7 +4772,7 @@
           "format": "uuid"
         "kind":
           "type": "string"
-          "enum": ["track","album","playlist","radio","mix","weekly","thematic"]
+          "enum": ["track","album","artist","liked","playlist","radio","mix","weekly","thematic"]
         "last_played_at":
           "type": "string"
           "format": "date-time"
@@ -4785,6 +4785,8 @@
           "minimum": 0
         "release":
           "$ref": "#/components/schemas/Release"
+        "artist":
+          "$ref": "#/components/schemas/Artist"
         "playlist_title":
           "type": "string"
         "station":

@@ -21,6 +21,9 @@ struct RankedCollection {
     rank: i64,
     listened_ms: i64,
     playlist_title: Option<String>,
+    artist_name: Option<String>,
+    artist_artwork: Option<String>,
+    artist_aliases: Option<String>,
     seed_kind: Option<String>,
     seed_id: Option<String>,
     source: Option<String>,
@@ -73,7 +76,7 @@ pub(super) async fn collection_page(
                   WHEN 'thematic' THEN 'thematic' END
             WHERE p.user_id = ?1 AND p.qualified AND p.started_at <= ?3
               AND (NOT ?2 OR p.started_at >= ?3 - 2592000000)
-              AND (json_extract(p.context, '$.kind') IN ('album', 'playlist', 'radio')
+              AND (json_extract(p.context, '$.kind') IN ('album', 'artist', 'liked', 'playlist', 'radio')
                    OR run.id IS NOT NULL)
          ), ordered AS (
             SELECT *, row_number() OVER (
@@ -92,7 +95,11 @@ pub(super) async fn collection_page(
             FROM ordered GROUP BY kind, identity_key
          )
          SELECT g.kind, g.entity_id, g.identity_key, g.last_played_at, g.rank, g.listened_ms,
-                p.title AS playlist_title, s.seed_kind, s.seed_id, s.source, s.updated_at,
+                p.title AS playlist_title, ca.name AS artist_name,
+                (SELECT artwork FROM discovery_artist_identities WHERE artist_id = ca.id) AS artist_artwork,
+                (SELECT json_group_array(n.value ORDER BY n.search_key, n.id) FROM names n
+                  WHERE n.kind = 'artist' AND n.entity_id = ca.id) AS artist_aliases,
+                s.seed_kind, s.seed_id, s.source, s.updated_at,
                 coalesce(a.name, t.title) AS station_title,
                 CASE s.seed_kind
                   WHEN 'artist' THEN (SELECT artwork FROM discovery_artist_identities
@@ -106,11 +113,13 @@ pub(super) async fn collection_page(
          LEFT JOIN playlists p ON g.kind = 'playlist' AND p.id = g.entity_id
              AND p.user_id = ?1 AND p.deleted_at IS NULL
          LEFT JOIN releases r ON g.kind = 'album' AND r.id = g.entity_id
+         LEFT JOIN artists ca ON g.kind = 'artist' AND ca.id = g.entity_id
          LEFT JOIN radio_stations s ON g.kind = 'radio' AND s.id = g.entity_id AND s.user_id = ?1
          LEFT JOIN artists a ON s.seed_kind = 'artist' AND a.id = s.seed_id
          LEFT JOIN recordings t ON s.seed_kind = 'recording' AND t.id = s.seed_id
              AND t.merged_to IS NULL
          WHERE (p.id IS NOT NULL OR r.id IS NOT NULL OR a.id IS NOT NULL OR t.id IS NOT NULL
+                OR ca.id IS NOT NULL OR (g.kind = 'liked' AND g.entity_id = ?1)
                 OR g.kind IN ('mix', 'weekly', 'thematic'))
            AND (g.rank, g.last_played_at, g.kind, g.entity_id) < (?4, ?5, ?6, ?7)
          ORDER BY g.rank DESC, g.last_played_at DESC, g.kind DESC, g.entity_id DESC
@@ -165,6 +174,21 @@ pub(super) async fn collection_page(
                 };
                 item["release"] = release.clone();
             }
+            "artist" => {
+                let aliases: Vec<String> =
+                    serde_json::from_str(row.artist_aliases.as_deref().unwrap_or("[]"))
+                        .map_err(|_| AuthFailure::Unavailable)?;
+                let mut artist = json!({
+                    "id": row.entity_id,
+                    "name": row.artist_name.ok_or(AuthFailure::Unavailable)?,
+                    "alias_names": aliases,
+                });
+                if let Some(artwork) = row.artist_artwork {
+                    artist["artwork"] = json!(artwork);
+                }
+                item["artist"] = artist;
+            }
+            "liked" => {}
             "playlist" => {
                 item["playlist_title"] =
                     json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);

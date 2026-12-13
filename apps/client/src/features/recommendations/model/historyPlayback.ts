@@ -1,5 +1,5 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
-import type { CatalogTrack } from '../../../shared/platform'
+import type { CatalogTrack, LocalCatalogView } from '../../../shared/platform'
 import type { ListeningCollection } from '../../../shared/platform/listening'
 import { readCatalogPage, readPlaylistItems } from '../../../shared/platform'
 
@@ -22,6 +22,11 @@ export async function historyPlayback(
     return recommendationTracks(snapshot.items).filter(track => track.kind === 'catalog'
       && (!(offline) || downloaded.has(track.recording.id)))
   }
+  const catalog: LocalCatalogView | undefined = item.kind === 'album' && item.release
+    ? { kind: 'release', id: item.release.id, title: item.release.title }
+    : item.kind === 'artist' && item.artist
+      ? { kind: 'artist', id: item.artist.id, title: item.artist.name }
+      : item.kind === 'liked' ? { kind: 'liked' } : undefined
   const tracks: CatalogTrack[] = []
   const seen = new Set<string>()
   let cursor: string | null = null
@@ -42,8 +47,8 @@ export async function historyPlayback(
         if (recording && (!(offline) || downloaded.has(recording.id))) tracks.push(recording)
       }
       cursor = page.next_cursor
-    } else if (item.kind === 'album' && item.release) {
-      const page = await readCatalogPage({ kind: 'release', id: item.release.id, title: item.release.title }, cursor)
+    } else if (catalog) {
+      const page = await readCatalogPage(catalog, cursor)
       if (!current()) return []
       for (const entry of page.items) {
         if (entry.kind === 'recording' && (!(offline) || downloaded.has(entry.recording.id))) tracks.push(entry.recording)

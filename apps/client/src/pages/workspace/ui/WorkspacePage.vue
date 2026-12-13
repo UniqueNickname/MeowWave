@@ -382,7 +382,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
           :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
-          @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
+          @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
           @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
           @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
         >
@@ -408,7 +408,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :view="section === 'history' ? 'collections' : 'frequent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
         :username="account.username" :playlist-artwork="libraryPlaylistArtwork" :offline="account.network_reauth_required"
         :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
-        @open="openCatalog" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
+        @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       />
       <RadioStationsPage v-else-if="route.name === 'radio-list'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
       <RadioPage
@@ -448,7 +448,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :audio-resolving="Boolean(player?.phase)"
         @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
         @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
-        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
+        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : view.kind === 'artist' ? collectionListeningContext('artist', view.id) : view.kind === 'liked' ? collectionListeningContext('liked', account.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
         @published="show(view)"
         @filter="filterResults"
         @open-catalog="openCatalog"

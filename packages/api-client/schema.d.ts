@@ -2691,7 +2691,7 @@ export interface components {
         };
         PlaybackContext: {
             /** @enum {string} */
-            kind: "track" | "album" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "wave" | "radio" | "mix" | "weekly" | "thematic" | "queue";
             /** Format: uuid */
             id?: string;
         };
@@ -2756,13 +2756,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "track" | "album" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
+            kind: "track" | "album" | "artist" | "liked" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
             /** Format: date-time */
             last_played_at: string;
             identity_key?: string;
             collection?: components["schemas"]["Collection"];
             listened_ms?: number;
             release?: components["schemas"]["Release"];
+            artist?: components["schemas"]["Artist"];
             playlist_title?: string;
             station?: components["schemas"]["Station"];
         };
