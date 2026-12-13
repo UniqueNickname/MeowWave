@@ -33,9 +33,12 @@ function keep() {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 h2 {
   margin-block: 0 var(--space-sm);
-  font-size: 1.125rem;
+
+  @include type.text-style(section);
 }
 
 p {

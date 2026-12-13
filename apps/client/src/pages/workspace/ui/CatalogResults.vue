@@ -403,7 +403,9 @@ const filters = [
   justify-items: center;
   gap: var(--space-sm);
   padding: var(--space-xl);
-  text-align: center;
+
+  @include type.text-align-center;
+
   color: var(--color-text-secondary);
 }
 

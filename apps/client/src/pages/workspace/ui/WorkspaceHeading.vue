@@ -78,10 +78,13 @@ watch(releaseId, (id, _, onCleanup) => {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .description {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  font-size: 0.875rem;
+
+  @include type.text-style(secondary);
 }
 </style>
