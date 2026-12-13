@@ -205,11 +205,7 @@ pub(crate) async fn list_collection_items(
     let before =
         decode_cursor::<i64>(&state.cursor, query.cursor.as_deref(), &context)?.unwrap_or(-1);
     let (from, today) = if weekly {
-        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-        let slot = crate::recommendations::current_slots(&mut transaction, now)
-            .await?
-            .weekly;
-        super::weekly::window(&slot)?
+        super::weekly::window(&row.2)?
     } else {
         (String::new(), String::new())
     };

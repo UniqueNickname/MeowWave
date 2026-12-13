@@ -29,13 +29,21 @@ pub(crate) async fn ensure_runs(
     let daily = slots.daily;
     let weekly = slots.weekly;
     let thematic = slots.thematic;
-    let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
+    let ready: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM recommendation_readiness
+         WHERE id=?1 AND (has_signals OR created_at <= ?2))",
+    )
+    .bind(user)
+    .bind(now - 86_400_000)
+    .fetch_one(&mut *transaction)
+    .await?;
+    let need_daily = ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
         && !daily::current_run(transaction, user, &daily).await?;
-    let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
+    let need_weekly = ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
         && !weekly::current_run(transaction, user, &weekly).await?;
     let mut missing_templates = Vec::new();
     let mut published = 0usize;
-    if kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
+    if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
         let count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM recommendation_runs
              WHERE user_id = ? AND kind = 'thematic' AND slot = ?",

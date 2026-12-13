@@ -5,7 +5,6 @@ use super::{release_import, Catalog};
 use crate::auth::{now_ms, AuthFailure};
 use crate::metadata::release_discovery::ReleaseGroupResult;
 
-const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
@@ -42,7 +41,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
                 WHERE t.weight >= 0.5 AND other.weight >= 0.5
          )
          SELECT e.artist_id, e.external_id FROM seeds s
-         JOIN catalog_external_ids e ON e.artist_id = s.artist_id
+         JOIN catalog_external_ids e ON e.artist_id = s.artist_id AND e.provider = 'musicbrainz' AND e.entity_kind = 'artist'
          LEFT JOIN recommendation_release_artist_refresh f ON f.artist_id = s.artist_id
          WHERE coalesce(f.refresh_after, 0) <= ?
          GROUP BY e.artist_id, e.external_id
@@ -52,13 +51,11 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     let Some((id, mbid)) = seed else {
         return Ok(());
     };
-    let today = {
+    let slots = {
         let mut connection = catalog.database.acquire().await?;
-        crate::recommendations::current_slots(&mut connection, now)
-            .await?
-            .weekly
+        crate::recommendations::current_slots(&mut connection, now).await?
     };
-    let today: Date = today.parse().map_err(|_| AuthFailure::Unavailable)?;
+    let today: Date = slots.weekly.parse().map_err(|_| AuthFailure::Unavailable)?;
     let from = today
         .checked_sub(Span::new().days(6))
         .map_err(|_| AuthFailure::Unavailable)?;
@@ -71,7 +68,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     let mut next = now + RETRY_MS;
     if let Some(page) = groups {
         let mut requests = 0;
-        next = now + DAY_MS;
+        next = slots.daily_next_at;
         for result in page.groups {
             let Some((first, edition)) = choose_edition(&result, from, today) else {
                 continue;

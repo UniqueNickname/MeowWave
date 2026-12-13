@@ -54,6 +54,21 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
             }
         });
     }
+    // Release discovery starts immediately and is not delayed by metadata review.
+    let releases_catalog = Arc::downgrade(catalog);
+    tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(Duration::from_secs(30));
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticks.tick().await;
+            let Some(catalog) = releases_catalog.upgrade() else {
+                break;
+            };
+            if super::recommendation_releases::refresh(&catalog).await.is_err() {
+                eprintln!("Recommendation release discovery failed");
+            }
+        }
+    });
     let catalog = Arc::downgrade(catalog);
     tokio::spawn(async move {
         let period = Duration::from_secs(30);
@@ -72,12 +87,6 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
                 .is_err()
             {
                 eprintln!("Recommendation metadata refresh failed");
-            }
-            if super::recommendation_releases::refresh(&catalog)
-                .await
-                .is_err()
-            {
-                eprintln!("Recommendation release discovery failed");
             }
         }
     });

@@ -225,11 +225,11 @@ async fn weekly_releases_use_the_first_confirmed_day_and_canonical_group() {
     ] {
         let group = Uuid::new_v4();
         sqlx::query("INSERT INTO release_groups (id, title, sort_key, type, first_date, date_precision, created_at)
-            VALUES (?, 'Single', 'single', 'single', date('now', ?), ?, 0)")
+            VALUES (?, 'Single', 'single', 'single', date('now', '-5 hours', ?), ?, 0)")
             .bind(group.to_string()).bind(offset).bind(precision).execute(&database).await.unwrap();
         sqlx::query(
             "INSERT INTO releases (id, group_id, title, release_date, date_precision, revision)
-            VALUES (?, ?, 'Single', date('now', ?), ?, 1)",
+            VALUES (?, ?, 'Single', date('now', '-5 hours', ?), ?, 1)",
         )
         .bind(id.to_string())
         .bind(group.to_string())

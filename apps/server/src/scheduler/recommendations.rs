@@ -16,12 +16,14 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
     sqlx::query(
         "INSERT INTO jobs (id, kind, scope, slot, status, scheduled_at, next_attempt_at)
          SELECT lower(hex(randomblob(16))), r.kind, u.id, r.slot, 'queued', ?3, ?3
-         FROM users u CROSS JOIN (
+         FROM users u JOIN recommendation_readiness ready ON ready.id=u.id CROSS JOIN (
              SELECT 'daily_mix' AS kind, ?1 AS slot
              UNION ALL SELECT 'weekly_releases', ?2
              UNION ALL SELECT 'radio_seeds', ?1
              UNION ALL SELECT 'thematic', ?4
-         ) r WHERE u.status = 'active' AND (
+         ) r WHERE u.status = 'active'
+         AND (r.kind = 'radio_seeds' OR ready.has_signals OR ready.created_at <= ?3-86400000)
+         AND (
            NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
            OR (r.kind = 'weekly_releases' AND NOT EXISTS (
                 SELECT 1 FROM recommendation_runs w JOIN recommendation_release_revision revision
