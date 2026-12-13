@@ -41,9 +41,17 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
   async function tick() {
     if (disposed || running || activeLoading.value || !navigator.onLine || Date.now() < waitUntil) return
     if (lyricsBackfillWait.value?.profile === profile()) lyricsBackfillWait.value = undefined
-    const candidates = items.value.flatMap((item) => {
-      const query = downloadLyricsQuery(item)
-      return query ? [{ query, key: JSON.stringify([query, item.saved_at]) }] : []
+    const candidates = items.value.map((item) => {
+      // An incomplete download must still reach the native planner so it
+      // can report why no safe lookup is possible instead of silently
+      // leaving it in the queued count forever.
+      const query = downloadLyricsQuery(item) ?? {
+        recording_id: item.recording_id,
+        title: item.title.trim(),
+        artist: item.artist?.trim() ?? '',
+        ...(item.duration_ms > 0 ? { duration_ms: item.duration_ms } : {}),
+      }
+      return { query, key: JSON.stringify([query, item.saved_at]) }
     })
     // Give untouched tracks priority over retries so a failing provider
     // cannot starve the rest of the library.

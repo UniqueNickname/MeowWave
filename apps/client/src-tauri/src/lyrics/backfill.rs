@@ -67,7 +67,12 @@ pub async fn lyrics_backfill_plan(
         let query = &candidate.query;
         // Reconcile sidecars as well as the database, including files
         // downloaded after lyrics were already cached during playback.
-        let previous = cache::read_profile(&mut profile, recording, policy, Some(query))
+        let invalid_metadata = matches!(
+            service.adapter.request_url(query),
+            Err(LyricsError::LyricsUnavailable)
+        );
+        let cache_query = (!invalid_metadata).then_some(query);
+        let previous = cache::read_profile(&mut profile, recording, policy, cache_query)
             .await
             .ok()
             .flatten();
@@ -93,6 +98,23 @@ pub async fn lyrics_backfill_plan(
                 plan.deferred_until.push(check.next_attempt_at);
                 continue;
             }
+        }
+        if invalid_metadata {
+            lookup::save_with_reason(
+                &mut profile.database,
+                recording,
+                &policy.name,
+                query,
+                "retry",
+                check.as_ref(),
+                Some("metadata"),
+            )
+            .await?;
+            let saved = lookup::read(&mut profile.database, recording, &policy.name, query)
+                .await
+                .ok_or(LyricsError::LyricsUnavailable)?;
+            plan.deferred_until.push(saved.next_attempt_at);
+            continue;
         }
         let delay = service.request_delay(query).await;
         plan.wait_ms = delay.as_millis().min(u64::MAX as u128) as u64;

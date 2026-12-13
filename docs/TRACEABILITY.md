@@ -87,3 +87,5 @@
 Наличие теста не означает успешный прогон или приёмку; результаты текущего среза см. [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
 Регрессия LRCLIB: `packages/native-music/src/lyrics/lrclib/tests.rs` — частично несовместимый массив, nullable albumName, проверка метаданных точного запроса; неразбираемый ответ не считается отсутствием текста.
+
+`apps/client/tests/lyrics-backfill.test.ts` проверяет передачу неполных метаданных планировщику без отображения активного запроса.

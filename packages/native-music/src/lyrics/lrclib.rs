@@ -178,8 +178,15 @@ impl LyricsProvider for LrclibAdapter {
         if query.external_id.is_some() {
             return self.decode_exact(query, bytes);
         }
-        let rows: Vec<serde_json::Value> =
-            serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?;
+        let rows: Vec<serde_json::Value> = serde_json::from_slice(bytes).map_err(|error| {
+            eprintln!(
+                "Lyrics: LRCLIB search JSON {:?} at {}:{}",
+                error.classify(),
+                error.line(),
+                error.column()
+            );
+            LyricsError::LyricsUnavailable
+        })?;
         let mut tracks = Vec::with_capacity(rows.len());
         let mut incomplete = false;
         for row in rows {
@@ -187,6 +194,9 @@ impl LyricsProvider for LrclibAdapter {
                 Ok(track) => tracks.push(track),
                 Err(_) => incomplete = true,
             }
+        }
+        if incomplete {
+            eprintln!("Lyrics: LRCLIB search contained incompatible records");
         }
         select_track(query, tracks, incomplete)
     }
@@ -207,14 +217,12 @@ fn select_track(
         let Some(text) = track_text(&track) else {
             continue;
         };
-        let other_album = query
-            .album
-            .as_deref()
-            .is_some_and(|album| {
-                track.album_name.as_deref().is_none_or(|candidate| {
-                    normalized(album) != normalized(candidate)
-                })
-            });
+        let other_album = query.album.as_deref().is_some_and(|album| {
+            track
+                .album_name
+                .as_deref()
+                .is_none_or(|candidate| normalized(album) != normalized(candidate))
+        });
         let rank = (other_album, distance, text.format != LyricsFormat::Lrc);
         match best.as_ref() {
             None => best = Some((rank, text, track)),

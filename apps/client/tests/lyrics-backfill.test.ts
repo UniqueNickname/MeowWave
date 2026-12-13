@@ -59,3 +59,30 @@ it('skips persisted results and waits for provider capacity without flashing an 
     vi.mocked(invoke).mockReset()
   }
 })
+
+it('passes incomplete download metadata to the planner without displaying an active lookup', async () => {
+  vi.useFakeTimers()
+  const items = ref<DownloadItem[]>([{
+    recording_id: 'incomplete', title: 'Song', artist: null, size_bytes: 100, duration_ms: 0,
+  }])
+  vi.mocked(invoke).mockResolvedValue({ deferred_until: [Date.now() + 60000], wait_ms: 0 })
+  const app = createApp({
+    setup() {
+      useLyricsBackfill(items, ref(false), () => 'profile')
+      return () => null
+    },
+  })
+  app.mount(document.createElement('div'))
+  try {
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(invoke).toHaveBeenCalledWith('lyrics_backfill_plan', {
+      candidates: [{ recording_id: 'incomplete', query: { title: 'Song', artist: '' } }],
+    })
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(lyricsBackfillActivity.value).toBeUndefined()
+  } finally {
+    app.unmount()
+    vi.useRealTimers()
+    vi.mocked(invoke).mockReset()
+  }
+})
