@@ -113,7 +113,6 @@ pub(crate) async fn save(
         return false;
     }
     let bytes = bytes.to_vec();
-    drop(profile);
     tauri::async_runtime::spawn_blocking(move || {
         let mut saved = true;
         for (directory, stem) in directories {

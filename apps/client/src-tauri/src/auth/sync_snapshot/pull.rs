@@ -151,7 +151,7 @@ pub(super) async fn sync(
                 super::super::api::ReadProfile::new(session)
             };
             profile
-                .request(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
+                .request_sync(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("cursor", &cursor)
                         .append_pair("limit", &PAGE_SIZE.to_string())

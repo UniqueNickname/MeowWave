@@ -124,15 +124,28 @@ impl ReadProfile {
         limit: usize,
         make_request: impl Fn(Url) -> RequestBuilder,
     ) -> Result<T, AuthError> {
+        self.request_sync(state, path, limit, make_request)
+            .await
+            .map_err(AuthError::without_retry_after)
+    }
+
+    pub(super) async fn request_sync<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+    ) -> Result<T, AuthError> {
         let url = endpoint(&self.origin, path)?;
-        let result = send_json_bounded(
+        let result = send_json_with_retry_after(
             make_request(url.clone()).bearer_auth(self.access.as_str()),
             limit,
         )
         .await;
         let result = if matches!(&result, Err(AuthError::AuthSessionExpired)) {
             self.refresh(state).await?;
-            send_json_bounded(make_request(url).bearer_auth(self.access.as_str()), limit).await
+            send_json_with_retry_after(make_request(url).bearer_auth(self.access.as_str()), limit)
+                .await
         } else {
             result
         };

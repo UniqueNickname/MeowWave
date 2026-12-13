@@ -23,6 +23,33 @@ pub(super) async fn attach(
     if ids.is_empty() {
         return Ok(());
     }
+    let hints = if ids.len() == 1 {
+        let id = ids[0].to_string();
+        display_metadata::read(db, device, &id)
+            .await?
+            .map(|hint| (id, hint))
+            .into_iter()
+            .collect()
+    } else {
+        read_hints(db, device, &ids).await?
+    };
+    for entry in items {
+        let CatalogEntry::Recording { recording, .. } = entry else {
+            continue;
+        };
+        let Some(hint) = hints.get(&recording.id.to_string()).cloned() else {
+            continue;
+        };
+        fill_metadata(recording, hint);
+    }
+    Ok(())
+}
+
+async fn read_hints(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+) -> Result<HashMap<String, display_metadata::DisplayMetadata>, sqlx::Error> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "WITH RECURSIVE linked(requested,id) AS (
            SELECT value,value FROM json_each(?1)
@@ -40,7 +67,7 @@ pub(super) async fn attach(
     .bind(device.to_string())
     .fetch_all(&mut *db)
     .await?;
-    let hints: HashMap<_, _> = rows
+    Ok(rows
         .into_iter()
         .filter_map(|(id, payload)| {
             let hint = serde_json::from_str::<display_metadata::DisplayMetadata>(&payload)
@@ -48,44 +75,38 @@ pub(super) async fn attach(
                 .validated()?;
             Some((id, hint))
         })
-        .collect();
-    for entry in items {
-        let CatalogEntry::Recording { recording, .. } = entry else {
-            continue;
-        };
-        let Some(hint) = hints.get(&recording.id.to_string()).cloned() else {
-            continue;
-        };
-        let metadata = recording
-            .metadata
-            .get_or_insert_with(|| json!({"revision": 0, "status": "incomplete"}));
-        let Some(fields) = metadata.as_object_mut() else {
-            continue;
-        };
-        // Do not fill an unrelated canonical release with a local album's art.
-        let same_album = fields
-            .get("album_title")
-            .and_then(Value::as_str)
-            .is_none_or(|title| hint.album.as_deref() == Some(title));
-        let mut fill = |key: &str, value: Option<String>| {
-            if let Some(value) = value {
-                if fields.get(key).is_none_or(Value::is_null) {
-                    fields.insert(key.into(), json!(value));
-                }
+        .collect())
+}
+
+fn fill_metadata(recording: &mut Recording, hint: display_metadata::DisplayMetadata) {
+    let metadata = recording
+        .metadata
+        .get_or_insert_with(|| json!({"revision": 0, "status": "incomplete"}));
+    let Some(fields) = metadata.as_object_mut() else {
+        return;
+    };
+    // Do not fill an unrelated canonical release with a local album's art.
+    let same_album = fields
+        .get("album_title")
+        .and_then(Value::as_str)
+        .is_none_or(|title| hint.album.as_deref() == Some(title));
+    let mut fill = |key: &str, value: Option<String>| {
+        if let Some(value) = value {
+            if fields.get(key).is_none_or(Value::is_null) {
+                fields.insert(key.into(), json!(value));
             }
-        };
-        if recording.artists.is_empty() {
-            fill("artist_label", Some(hint.artist));
-            fill("discovery_artist_id", hint.artist_id);
         }
-        fill("discovery_id", hint.discovery_id);
-        if same_album {
-            fill("album_title", hint.album);
-            fill("discovery_album_id", hint.album_id);
-            fill("artwork_url", hint.artwork_url);
-        }
+    };
+    if recording.artists.is_empty() {
+        fill("artist_label", Some(hint.artist));
+        fill("discovery_artist_id", hint.artist_id);
     }
-    Ok(())
+    fill("discovery_id", hint.discovery_id);
+    if same_album {
+        fill("album_title", hint.album);
+        fill("discovery_album_id", hint.album_id);
+        fill("artwork_url", hint.artwork_url);
+    }
 }
 
 pub(super) async fn observation_recording(

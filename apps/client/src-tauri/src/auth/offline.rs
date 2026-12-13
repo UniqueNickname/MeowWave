@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
@@ -11,6 +13,8 @@ const MAX_LIFETIME: u64 = 30 * 24 * 60 * 60;
 pub(super) struct OfflineAccess {
     key: [u8; 32],
     grant: Option<Zeroizing<String>>,
+    #[cfg_attr(windows, serde(skip))]
+    verified: OnceLock<Option<(Uuid, Uuid)>>,
 }
 
 impl OfflineAccess {
@@ -32,10 +36,12 @@ impl OfflineAccess {
         Some(Self {
             key,
             grant: grant.filter(|_| valid),
+            verified: OnceLock::from(valid.then_some((account, device))),
         })
     }
 
     pub(super) fn revoke(&mut self) -> bool {
+        let _ = self.verified.take();
         self.grant.take().is_some()
     }
 
@@ -44,10 +50,16 @@ impl OfflineAccess {
     /// indefinitely regardless of `exp` elapsed time; only the pinned-key
     /// signature, account, device, and structural TTL check gate access.
     pub(super) fn allows(&self, account: Uuid, device: Uuid) -> bool {
-        self.grant
-            .as_deref()
-            .and_then(|grant| Grant::parse(grant))
-            .is_some_and(|grant| grant.verify(&self.key, account, device))
+        let Some(token) = self.grant.as_deref() else {
+            return false;
+        };
+        // Grants and pinned keys are immutable until replacement or revocation.
+        // Never serialize this cache: a restored grant is verified again.
+        *self.verified.get_or_init(|| {
+            let grant = Grant::parse(token)?;
+            let identity = (grant.claims.sub, grant.claims.device_id);
+            grant.verify(&self.key, identity.0, identity.1).then_some(identity)
+        }) == Some((account, device))
     }
 }
 

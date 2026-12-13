@@ -365,11 +365,9 @@ impl Session {
         data_root: &Path,
         result: Result<T, AuthError>,
     ) -> Result<T, AuthError> {
-        if let Err(error) = &result {
-            if error.ends_session() {
-                eprintln!("MeowWave: session invalidated by server response: {error:?}");
-                self.invalidate_access(data_root)?;
-            }
+        if let Some(error) = result.as_ref().err().filter(|error| error.ends_session()) {
+            eprintln!("MeowWave: session invalidated by server response: {error:?}");
+            self.invalidate_access(data_root)?;
         }
         result
     }
