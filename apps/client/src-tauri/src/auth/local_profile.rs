@@ -11,6 +11,12 @@ pub(crate) struct LocalScope {
     pub(crate) device: Uuid,
 }
 
+impl LocalScope {
+    pub(super) fn matches(&self, session: &Session) -> bool {
+        self.origin == session.origin && self.user == session.user.id && self.device == session.device
+    }
+}
+
 pub(crate) struct LocalProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub scope: LocalScope,

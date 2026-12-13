@@ -63,6 +63,7 @@ async fn resolve(
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     let mut previous = None;
     let mut check = None;
+    let mut deferred = None;
     if let Some(recording) = recording_id {
         previous = match cache::read_profile(&mut profile, recording, policy, Some(query)).await {
             Ok(text) => text,
@@ -76,7 +77,10 @@ async fn resolve(
         }
         check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
         if let Some(entry) = check.as_ref().filter(|entry| entry.next_attempt_at > lookup::now()) {
-            return previous.map(|text| (text, true)).ok_or_else(|| entry.error());
+            if let Some(text) = previous.as_ref() {
+                return Ok((text.clone(), true));
+            }
+            deferred = Some(entry.error());
         }
         if let Some(text) = previous.as_ref().filter(|_| check.is_none()) {
             lookup::save(&mut profile.database, recording, &policy.name, query, "plain", None).await;
@@ -84,7 +88,18 @@ async fn resolve(
         }
     }
     drop(profile);
-    let result = service.resolve(query).await;
+    let shared = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
+        crate::auth::lyrics_storage::fetch(auth, &scope, recording, query).await
+    } else {
+        None
+    };
+    let result = if let Some(resolved) = shared {
+        Ok(resolved)
+    } else if let Some(error) = deferred {
+        return Err(error);
+    } else {
+        service.resolve(query).await
+    };
     // A logout or profile switch while HTTP was in flight must not disclose
     // the old user's result or write it into another account's cache.
     let mut profile = LyricsProfile::open(auth, Some(&scope))
