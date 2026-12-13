@@ -117,3 +117,14 @@ MW-11 (миграции 0040/0041): до MW-14 журнал `user_deletions` н�
 Существующие recordings, artists, release_groups, releases, release_tracks, metadata_evidence и recording_sources сохраняются. Добавить типизированные внешние идентификаторы сущностей, album artist credits, provenance и ссылки на artwork; отдельные storage_nodes, audio_assets, artwork_assets, storage_objects, storage_jobs, storage_policy. Детальная проектная модель и ограничения — [SHARED_STORAGE.md](SHARED_STORAGE.md), [ARTWORK.md](ARTWORK.md), [METADATA.md](METADATA.md). Центральная SQLite не содержит аудиобайтов, миниатюры разрешены. Миграции и OpenAPI обновляются при реализации соответствующей задачи, не заранее. Бэкап БД не является бэкапом аудиофайлов.
 
 План ADR-26…28: миграция lease owner device/model version и receipts, существующие совместимые векторы переиспользуются. Личные download intents выводятся из синхронизированных лайков и сохраняются на устройствах, отдельно от глобальных jobs Storage. До реализации claim текущая trust-схема не ослабляется.
+
+## Дополнения к схеме 0071–0094
+
+- [0071](../apps/server/migrations/0071_storage_collection_only.sql) убирает триггеры создания Storage-intent от простого прослушивания; отменяет незавершённые playback-only задачи и удаляет соответствующие намерения без удаления готовых файлов.
+- [0072](../apps/server/migrations/0072_storage_forgotten_nodes.sql): `storage_nodes.forgotten` допустим только для отключённого отозванного узла, его идентичность сохраняется для fencing и повторного pairing.
+- [0077](../apps/server/migrations/0077_client_embedding_leases.sql): `embedding_analysis_trusted_devices` (user_id, device_id) и `embedding_analysis_leases` (job_id, user/device, fence, модель, digest артефакта/файла, outcome, result_digest). Семантика — [EMBEDDINGS.md](EMBEDDINGS.md).
+- [0089](../apps/server/migrations/0089_playlist_cover.sql): nullable `playlists.cover`, UUID записи или явное `auto`.
+- [0091](../apps/server/migrations/0091_playback_source_observations.sql): `playback_source_observations(source_id PK/FK, observed_at)` — доказательство успешного источника, не наличие файла или Storage-intent.
+- [0094](../apps/server/migrations/0094_playlist_item_additions.sql): `playlist_item_additions(item_id PK/FK, added_order, added_at nullable)`. Для старых строк порядок заполнен из прежнего order_key, дата остаётся NULL. Новые позиции получают порядок и время вставки триггером; перемещение не меняет эти поля.
+
+Полные ограничения определяются SQL-миграциями, а сетевые поля — [OpenAPI](openapi.yaml).

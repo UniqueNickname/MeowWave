@@ -62,3 +62,12 @@ erDiagram
 Локальные audio_assets и managed-audio остаются независимыми от общего реестра Storage. Кэшировать карточки релизов, ссылки на обложки и миниатюры, provenance источников и pending операции регистрации успешного получения. Не хранить долговечные read tickets и секреты узла в WebView. При удалении аккаунта локальный профиль удаляется по ADR-17, общий каталог и общие файлы остаются согласно отдельной политике Storage. [SHARED_STORAGE.md](SHARED_STORAGE.md).
 
 `discovery_source_hints` (0031) — локальные заменяемые подсказки для кандидатов внешнего каталога. Ключ включает внешний ID, исполнителя, название и длительность; payload содержит только идентификатор аудиоисточника и его метаданные, TTL 7 дней, лимит 2048. Не входит в snapshot/outbox; не является доказательством канонической идентичности или наличия аудио. При отказе подсказки запускается обычный подбор.
+
+## Дополнения к локальной схеме
+
+- [0040](../apps/client/src-tauri/migrations/0040_local_embedding_analysis.sql): `local_embedding_analysis` хранит device_id, recording_id, asset_id, model_key, complete и retry_after для готового managed audio. Состояние анализа не является персональным сетевым вектором.
+- [0042](../apps/client/src-tauri/migrations/0042_playlist_cover.sql): локальная проекция `local_playlist_metadata` объединяет последнее изменённое поле title/description/cover из outbox. [0045](../apps/client/src-tauri/migrations/0045_playlist_item_additions.sql) вычисляет `cover_tracks` (до 50 уникальных записей в порядке добавления, включая pending inserts), независимо от перестановки.
+- [0043](../apps/client/src-tauri/migrations/0043_playlist_download_intents.sql): локальный PK (device_id, playlist_id), представление `playlist_download_tracks` читает видимые позиции и canonical redirects. Не входит в серверный sync.
+- [0046](../apps/client/src-tauri/migrations/0046_playlist_creation_description.sql) сохраняет описание локального создания плейлиста в проекции.
+
+Семантика синхронизации и загрузок — [SYNC.md](SYNC.md), [DOWNLOADS.md](DOWNLOADS.md).
