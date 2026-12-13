@@ -8,8 +8,8 @@ import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 
-const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean }>()
-defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
+const props = defineProps<{ entry: Extract<CatalogEntry, { kind: 'artist' | 'release' }>; discography?: boolean; releaseDate?: boolean; playLabel?: string }>()
+defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.entry.kind === 'release' ? props.entry.release.id : undefined)
@@ -52,7 +52,7 @@ const subtitle = computed(() => {
     @open="$emit('open', artistDestination(entry.artist))"
   />
   <UiAlbumCard
-    v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork"
-    @open="$emit('open', releaseDestination(entry.release, artwork))"
+    v-else :title="entry.release.title" :subtitle="subtitle" :artwork="artwork" :play-label="playLabel"
+    @open="$emit('open', releaseDestination(entry.release, artwork))" @play="$emit('play')"
   />
 </template>

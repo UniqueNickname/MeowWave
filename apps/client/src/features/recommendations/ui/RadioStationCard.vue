@@ -7,8 +7,8 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 
-const props = defineProps<{ station: RecommendationStation; enabled: boolean }>()
-defineEmits<{ play: [] }>()
+const props = defineProps<{ station: RecommendationStation; enabled: boolean; separateOpen?: boolean }>()
+defineEmits<{ play: []; open: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const artwork = ref<string | null>(null)
 watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.station.artwork_url], ([id, kind, url], _, onCleanup) => {
@@ -31,7 +31,7 @@ watch([() => props.station.seed_id, () => props.station.seed_kind, () => props.s
     :title="station.title ?? ''" :artwork="artwork" :interactive="enabled"
     :subtitle="t(station.seed_kind === 'artist' ? 'recommendationArtistStation' : 'recommendationTrackStation')"
     :play-label="enabled ? t('recommendationStartRadio') : undefined"
-    @open="$emit('play')" @play="$emit('play')"
+    @open="separateOpen ? $emit('open') : $emit('play')" @play="$emit('play')"
   >
     <template #fallback><Radio :size="30" aria-hidden="true" /></template>
   </component>

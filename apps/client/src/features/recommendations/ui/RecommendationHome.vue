@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationItem, RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { ThematicCollection } from '../model/thematicCollections'
 import { computed, onScopeDispose, ref, watch } from 'vue'
@@ -14,6 +15,7 @@ import { interleaveRadioStations } from '../model/homeStations'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
+import CollectionHistoryShelf from './CollectionHistoryShelf.vue'
 import DailyMixCard from './DailyMixCard.vue'
 import RadioStationCard from './RadioStationCard.vue'
 import RecommendationMix from './RecommendationMix.vue'
@@ -22,6 +24,8 @@ import ThematicCard from './ThematicCard.vue'
 const props = defineProps<{
   visible: boolean
   profile: string
+  username?: string
+  playlistArtwork?: (id: string) => string | null
   sourcePlayback: boolean
   offline?: boolean
   busy: boolean
@@ -32,7 +36,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   play: [tracks: PlaybackTrack[], index: number, shuffled?: boolean, context?: CollectionListeningContext]
-  radio: [kind: RecommendationSeed, id: string, title?: string]
+  radio: [kind: RecommendationSeed, id: string, title?: string, navigate?: boolean]
+  playlist: [playlist: Playlist]
+  history: [view: ListeningCollectionView]
   open: [destination: CatalogDestination | DiscoveryDestination]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
@@ -203,8 +209,15 @@ async function playReleases() {
       <UiSkeleton v-if="loading && !daily" />
       <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="detail = 'mix'" />
     </section>
-    <slot />
     <template v-if="visible && native">
+      <CollectionHistoryShelf
+        view="collections" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
+        :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
+        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @show-all="$emit('history', $event)"
+        @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
+        @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
+      />
+      <slot name="library" />
       <UiMediaSlider :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
           <UiButton v-if="weekly" variant="ghost" @click="showWeekly">{{ t('recommendationShowAll') }}</UiButton>
@@ -220,11 +233,18 @@ async function playReleases() {
           @play="$emit('radio', station.seed_kind, station.seed_id, station.title)"
         />
       </UiMediaSlider>
+      <CollectionHistoryShelf
+        view="frequent" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
+        :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
+        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @show-all="$emit('history', $event)"
+        @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
+        @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
+      />
       <UiMediaSlider v-if="thematic.length" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" @open="openTheme(theme)" />
       </UiMediaSlider>
     </template>
-    <slot name="library" />
+    <slot />
   </template>
 </template>
 

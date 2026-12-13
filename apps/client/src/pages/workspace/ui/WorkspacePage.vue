@@ -12,7 +12,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { RadioPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, RadioPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -195,13 +195,13 @@ function enqueue(track: CatalogTrack) {
   queueTab.value = 'queue'
 }
 
-function startRadio(kind: RadioLaunchSeed, id: string, title?: string) {
+function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate = true) {
   if (!localPlayer.value || !player.value) return
   queueOpen.value = false
   pendingTrack.value = undefined
-  emit('navigate', 'radio')
+  if (navigate) emit('navigate', 'radio')
   void player.value.startRadio(kind, id, title)
-  void nextTick(() => workspaceHeading.value?.focus())
+  if (navigate) void nextTick(() => workspaceHeading.value?.focus())
 }
 
 const trackMenu = useWorkspaceTrackMenu({
@@ -370,10 +370,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <template v-else-if="section === 'catalog' && account.status === 'active'">
         <RecommendationHome
           :key="homeRevision" :visible="view.kind === 'recent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+          :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
           :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
           :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
+          @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
         >
           <CatalogResults
             :view="view"
@@ -421,6 +423,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           <HomePlaylistShelf :playlists="playlists" :query="libraryQuery" :artwork="libraryPlaylistArtwork" manage @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" />
         </template>
       </LibraryBrowse>
+      <CollectionHistoryShelf
+        v-else-if="(section === 'history' || section === 'frequent') && account.status === 'active'" full
+        :view="section === 'history' ? 'collections' : 'frequent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+        :username="account.username" :playlist-artwork="libraryPlaylistArtwork" :offline="account.network_reauth_required"
+        :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
+        @open="openCatalog" @playlist="openPlaylist" @radio="startRadio" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
+      />
       <RadioPage
         v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"
         :downloads="player?.downloadItems"
