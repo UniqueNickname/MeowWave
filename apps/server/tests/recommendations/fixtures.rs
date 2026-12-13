@@ -14,6 +14,12 @@ type SeedEntry = (String, &'static str, i64, i64);
 // девять записей 2020-х и одна явная у B, два свежих релиза три дня назад у C.
 // Всего 22 доступные записи.
 pub(super) async fn seed_catalog(database: &SqlitePool, user_id: &str, device_id: &str) {
+    // The small synthetic decade fixtures have ten tracks each; production
+    // templates require fifteen. Keep the fixture threshold explicit.
+    sqlx::query("UPDATE recommendation_templates SET min_candidates = 10 WHERE id IN ('decade_2010s', 'decade_2020s')")
+        .execute(database)
+        .await
+        .unwrap();
     let teens: Vec<String> = (40..50)
         .map(|index| format!("4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e{index}"))
         .collect();

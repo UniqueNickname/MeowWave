@@ -41,6 +41,11 @@ pub(crate) async fn publish_thematic(
     )
     .await?;
     let mut scores = score_map(pool, &matching, &account.user_id, slot, now);
+    for candidate in &matching {
+        if let Some(score) = scores.get_mut(&candidate.id) {
+            *score = 0.75 * *score + 0.25 * pipeline::template_match(&template.predicate, candidate);
+        }
+    }
     if !penalized.is_empty() {
         for (id, score) in &mut scores {
             if penalized.contains(id) {
@@ -81,7 +86,7 @@ pub(crate) async fn publish_thematic(
         &known_picked,
     );
     let selected = interleave(known_picked, fresh_picked, 100 - THEMATIC_FAMILIAR_PCT);
-    if selected.is_empty() {
+    if selected.len() < template.min_candidates {
         return Ok(false);
     }
     let state = if selected.len() >= template.size {

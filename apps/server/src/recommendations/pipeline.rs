@@ -32,7 +32,7 @@ pub(crate) use candidates::{build_pool, build_radio_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};
-pub(crate) use templates::{matches, templates};
+pub(crate) use templates::{matches, template_match, templates};
 
 pub(crate) const CONFIG_VERSION: &str = "recommendations-v4";
 use crate::sync::TASTE_CONFIG_VERSION;
@@ -73,6 +73,7 @@ pub(crate) struct Candidate {
     pub(crate) downloaded: bool,
     source_quality: f64,
     tags: HashMap<String, f64>,
+    recording_tags: HashSet<String>,
     pub(crate) embedding_cosine: Option<f64>,
     pub(crate) embedding_version: Option<(String, String)>,
     pub(crate) scoring_source: ScoringSource,
@@ -109,6 +110,9 @@ pub(crate) struct Predicate {
     pub(crate) min_year: Option<i64>,
     pub(crate) max_year: Option<i64>,
     pub(crate) tags_any: Vec<String>,
+    pub(crate) recording_tags_any: Vec<String>,
+    pub(crate) excluded_tags: Vec<String>,
+    pub(crate) preferred_tags: Vec<String>,
 }
 
 pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {

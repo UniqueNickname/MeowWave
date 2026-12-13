@@ -26,7 +26,13 @@ pub(crate) async fn templates(
                 map.keys().any(|key| {
                     !matches!(
                         key.as_str(),
-                        "decade" | "min_year" | "max_year" | "tags_any"
+                        "decade"
+                            | "min_year"
+                            | "max_year"
+                            | "tags_any"
+                            | "recording_tags_any"
+                            | "excluded_tags"
+                            | "preferred_tags"
                     )
                 })
             })
@@ -34,22 +40,6 @@ pub(crate) async fn templates(
         if unknown {
             return Err(AuthFailure::Unavailable);
         }
-        let tags_any = match value.get("tags_any") {
-            Some(tags) => tags
-                .as_array()
-                .ok_or(AuthFailure::Unavailable)?
-                .iter()
-                .map(|tag| {
-                    let tag = tag.as_str().ok_or(AuthFailure::Unavailable)?;
-                    let key = crate::catalog::search_key(tag);
-                    if key.is_empty() {
-                        return Err(AuthFailure::Unavailable);
-                    }
-                    Ok(key)
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-            None => Vec::new(),
-        };
         templates.push(Template {
             id,
             version,
@@ -58,7 +48,10 @@ pub(crate) async fn templates(
                 decade: value.get("decade").and_then(Value::as_i64),
                 min_year: value.get("min_year").and_then(Value::as_i64),
                 max_year: value.get("max_year").and_then(Value::as_i64),
-                tags_any,
+                tags_any: read_tags(&value, "tags_any")?,
+                recording_tags_any: read_tags(&value, "recording_tags_any")?,
+                excluded_tags: read_tags(&value, "excluded_tags")?,
+                preferred_tags: read_tags(&value, "preferred_tags")?,
             },
             size: usize::try_from(size).map_err(|_| AuthFailure::Unavailable)?,
             min_candidates: usize::try_from(min_candidates)
@@ -66,6 +59,24 @@ pub(crate) async fn templates(
         });
     }
     Ok(templates)
+}
+
+fn read_tags(value: &Value, key: &str) -> Result<Vec<String>, AuthFailure> {
+    let Some(tags) = value.get(key) else {
+        return Ok(Vec::new());
+    };
+    tags.as_array()
+        .ok_or(AuthFailure::Unavailable)?
+        .iter()
+        .map(|tag| {
+            let tag = tag.as_str().ok_or(AuthFailure::Unavailable)?;
+            let key = crate::catalog::search_key(tag);
+            if key.is_empty() {
+                return Err(AuthFailure::Unavailable);
+            }
+            Ok(key)
+        })
+        .collect()
 }
 
 pub(crate) fn matches(predicate: &Predicate, candidate: &Candidate) -> bool {
@@ -91,8 +102,33 @@ pub(crate) fn matches(predicate: &Predicate, candidate: &Candidate) -> bool {
     {
         return false;
     }
+    if (!predicate.recording_tags_any.is_empty()
+        && !predicate
+            .recording_tags_any
+            .iter()
+            .any(|tag| candidate.recording_tags.contains(tag)))
+        || predicate
+            .excluded_tags
+            .iter()
+            .any(|tag| candidate.tags.get(tag).is_some_and(|weight| *weight > 0.0))
+    {
+        return false;
+    }
     predicate.decade.is_some()
         || predicate.min_year.is_some()
         || predicate.max_year.is_some()
         || !predicate.tags_any.is_empty()
+        || !predicate.recording_tags_any.is_empty()
+}
+
+pub(crate) fn template_match(predicate: &Predicate, candidate: &Candidate) -> f64 {
+    if predicate.preferred_tags.is_empty() {
+        return 1.0;
+    }
+    let preferred = predicate
+        .preferred_tags
+        .iter()
+        .filter(|tag| candidate.tags.get(*tag).is_some_and(|weight| *weight > 0.0))
+        .count();
+    0.5 + 0.5 * preferred as f64 / predicate.preferred_tags.len() as f64
 }

@@ -21,20 +21,24 @@ pub(super) async fn apply(
             .collect::<Vec<_>>();
         query.push_bind(serde_json::to_string(&ids).map_err(|_| AuthFailure::Unavailable)?);
         query.push("))
-            SELECT s.id, t.tag, t.weight FROM selected s JOIN recording_tags t ON t.recording_id = s.id
+            SELECT s.id, t.tag, t.weight, 1 FROM selected s JOIN recording_tags t ON t.recording_id = s.id
             UNION ALL
-            SELECT s.id, t.tag, t.weight FROM selected s
+            SELECT s.id, t.tag, t.weight, 0 FROM selected s
             JOIN recommendation_credits c ON c.recording_id = s.id AND c.role = 'credited'
             JOIN artist_tags t ON t.artist_id = c.artist_id
             ORDER BY 1, 2");
         let mut rows: HashMap<String, Tags> = HashMap::new();
-        for (id, tag, weight) in query
-            .build_query_as::<(String, String, f64)>()
+        let mut recording_tags: HashMap<String, HashSet<String>> = HashMap::new();
+        for (id, tag, weight, recording) in query
+            .build_query_as::<(String, String, f64, bool)>()
             .fetch_all(&mut *db)
             .await?
         {
             let key = crate::catalog::search_key(&tag);
-            if !key.is_empty() && weight.is_finite() {
+            if !key.is_empty() && weight.is_finite() && weight > 0.0 {
+                if recording {
+                    recording_tags.entry(id.clone()).or_default().insert(key.clone());
+                }
                 rows.entry(id)
                     .or_default()
                     .entry(key)
@@ -44,6 +48,7 @@ pub(super) async fn apply(
         }
         for candidate in chunk {
             candidate.tags = rows.remove(&candidate.id).unwrap_or_default();
+            candidate.recording_tags = recording_tags.remove(&candidate.id).unwrap_or_default();
         }
     }
     Ok(())

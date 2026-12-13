@@ -1,5 +1,4 @@
 //! Candidate pool: owner-specific profile, availability and bounded catalog reads.
-
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -328,6 +327,7 @@ async fn build(
                     0.5
                 },
                 tags: HashMap::new(),
+                recording_tags: HashSet::new(),
                 embedding_cosine: None,
                 embedding_version: None,
                 scoring_source: ScoringSource::Metadata,

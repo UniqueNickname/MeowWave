@@ -16,6 +16,21 @@ const titleKeys: Readonly<Record<string, keyof Messages>> = {
   'thematic.hip_hop': 'thematicHipHop',
   'thematic.game_music': 'thematicGameMusic',
   'thematic.anime': 'thematicAnime',
+  'thematic.japanese_rock': 'thematicJapaneseRock',
+  'thematic.alternative_metal': 'thematicAlternativeMetal',
+  'thematic.industrial_metal': 'thematicIndustrialMetal',
+  'thematic.heavy': 'thematicHeavy',
+  'thematic.rock_2000s': 'thematicRock2000s',
+  'thematic.rock_2010s': 'thematicRock2010s',
+  'thematic.synthwave': 'thematicSynthwave',
+  'thematic.darkwave': 'thematicDarkwave',
+  'thematic.night_drive': 'thematicNightDrive',
+  'thematic.workout': 'thematicWorkout',
+  'thematic.energetic': 'thematicEnergetic',
+  'thematic.calm': 'thematicCalm',
+  'thematic.atmospheric': 'thematicAtmospheric',
+  'thematic.instrumental': 'thematicInstrumental',
+  'thematic.female_vocal': 'thematicFemaleVocal',
 }
 
 export function thematicTitleKey(collection: RecommendationCollection): keyof Messages {
