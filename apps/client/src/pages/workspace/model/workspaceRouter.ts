@@ -99,7 +99,7 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
   return { kind: 'recent' }
 }
 
-export function readRecommendationRoute(route: RouteLocationNormalizedLoaded) {
+export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): { kind: 'daily_mix' | 'weekly_releases' | 'thematic'; id: string } | undefined {
   const { kind, id } = route.params
   if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic')) return undefined
   return { kind, id }
