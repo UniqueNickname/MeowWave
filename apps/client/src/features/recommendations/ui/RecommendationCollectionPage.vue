@@ -71,7 +71,6 @@ const playable = computed(() => recordings.value.filter(track => !cached.value |
 const entries = computed(() => recordings.value.map(track => ({ kind: 'catalog' as const, track, album: track.metadata?.album_title })))
 const downloadedCount = computed(() => recordings.value.filter(track => props.downloaded.has(track.id)).length)
 const complete = computed(() => recordings.value.length > 0 && downloadedCount.value === recordings.value.length)
-const downloading = computed(() => entries.value.some(entry => queue?.pending(entry) || props.pending?.has(entry.track.id)))
 const context = computed(() => collectionListeningContext(props.kind === 'daily_mix' ? 'mix' : props.kind === 'weekly_releases' ? 'weekly' : 'thematic', props.id))
 const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
   ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
@@ -120,7 +119,7 @@ async function play(shuffled = false) {
 }
 
 function downloadAll() {
-  if (!queue || cached.value || complete.value || downloading.value || !entries.value.length) return
+  if (!queue || cached.value || complete.value || queue.active(`snapshot:${props.id}`) || !entries.value.length) return
   void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')), { id: `snapshot:${props.id}`, title: title.value })
 }
 
@@ -177,7 +176,7 @@ async function save() {
     >
       <template v-if="kind !== 'weekly_releases' && recordings.length">
         <CollectionDownloadButton
-          v-if="sourcePlayback && queue" :title="title" :complete="complete" :downloading="downloading"
+          v-if="sourcePlayback && queue" :title="title" :complete="complete"
           :active="queue.active(`snapshot:${id}`)" :disabled="cached"
           @download="downloadAll" @cancel="queue.cancelCollection(`snapshot:${id}`)"
         />

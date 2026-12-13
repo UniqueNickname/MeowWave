@@ -139,7 +139,7 @@ mod tests {
                 .unwrap();
         assert_eq!(count, 2);
         // New content is discovered after reopen; suppression survives reconciliation.
-        super::manual::discard_row(&mut db, device, &format!("auto:{added}"))
+        super::super::manual::discard_row(&mut db, device, &format!("auto:{added}"))
             .await
             .unwrap();
         reconcile(&mut db, device).await.unwrap();

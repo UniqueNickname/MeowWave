@@ -1,4 +1,5 @@
 import type { CatalogTrack } from '../src/shared/platform'
+import type { QueuedDownload } from '../src/shared/platform/downloads'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
@@ -42,6 +43,29 @@ it('cancels only the chosen collection and ignores a late page', async () => {
       ['download_start', { recordingId: 'only-second' }],
     ])
     expect(unavailable).not.toHaveBeenCalled()
+  } finally {
+    app.unmount()
+  }
+})
+
+it('retains an explicit collection request when a native download reason disappears', async () => {
+  const native = ref<QueuedDownload[]>([{ operation_id: 'auto:shared', recording_id: 'shared', title: 'Shared', phase: 'queued', error: null }])
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => native.value, () => [], () => false)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  try {
+    await queue.enqueuePages([entry('shared')], null, async () => ({ entries: [], next: null }), vi.fn(), { id: 'album', title: 'Album' })
+    expect(queue.active('album')).toBe(true)
+    expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+    native.value = []
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'shared' }))
+    await vi.waitFor(() => expect(queue.active('album')).toBe(false))
   } finally {
     app.unmount()
   }

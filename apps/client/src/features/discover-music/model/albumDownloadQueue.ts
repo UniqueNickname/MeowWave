@@ -79,7 +79,7 @@ export function provideAlbumDownloadQueue(
         }
         continue
       }
-      if (native().some(row => sameTrack(entry, row) && isPendingDownload(row))) continue
+      // Keep this independent request even while a native reason owns the transfer.
       jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [], owners: new Set([owner]) })
     }
     void run()
@@ -127,15 +127,11 @@ export function provideAlbumDownloadQueue(
 
   async function run() {
     if (running || busyRetry) return
-    const next = [...jobs].find(([, job]) => job.phase === 'queued')
+    const next = [...jobs].find(([, job]) => job.phase === 'queued' && (ready(job)
+      || !native().some(row => sameTrack(job, row) && isPendingDownload(row))))
     if (!next) return
     const [id, job] = next
     if (job.kind === 'catalog' && transferBusy()) return
-    if (native().some(row => sameTrack(job, row) && isPendingDownload(row))) {
-      jobs.delete(id)
-      void run()
-      return
-    }
     const attempt = generation
     const current = () => attempt === generation && jobs.get(id) === job
     running = true

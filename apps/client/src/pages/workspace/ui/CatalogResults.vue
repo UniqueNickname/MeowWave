@@ -203,7 +203,7 @@ const filters = [
       <CollectionDownloadButton
         v-if="sourcePlayback && albumTracks.length" :title="view.title" :complete="albumDownloaded"
         :active="albumDownloads?.active(`album:${view.id}`)"
-        :downloading="collectionBusy || downloadBusy || albumTracks.some(track => pendingIds?.has(track.id))"
+        :downloading="collectionBusy"
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
       <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />

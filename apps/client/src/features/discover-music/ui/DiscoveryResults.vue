@@ -242,7 +242,7 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       <CollectionDownloadButton
         v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded"
         :active="albumDownloads?.active(`discovery-album:${destination.id}`)"
-        :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="audioBusy || loading || Boolean(busy)"
+        :downloading="collectionBusy" :disabled="audioBusy || loading || Boolean(busy)"
         @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`discovery-album:${destination.id}`)"
       />
       <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
