@@ -1,7 +1,7 @@
 import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, openTrackMenu, recording, signIn, submit } from './support/authHarness'
+import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -419,6 +419,7 @@ describe('metadata-first discovery', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     await vi.waitFor(() => {
       expect(mount.querySelector('main')?.textContent).toContain(artist.name)
       expect(mount.querySelector('main')?.textContent).toContain(album.title)
@@ -430,11 +431,12 @@ describe('metadata-first discovery', () => {
     albumButton()!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'release', id: album.id, offset: 0 } }))
     mount.querySelector<HTMLButtonElement>('[aria-label="Home"]')!.click()
-    const play = `main section[aria-label="Recently added"] button[aria-label="Play ${track.title}"]`
+    const play = `main section[aria-label="Recently added to the catalog"] button[aria-label="Play ${track.title}"]`
     await vi.waitFor(() => {
       expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toMatch(/^Good (morning|afternoon|evening|night), Listener$/)
-      expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false)
     })
+    await openCatalogLibrary()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>(play)!.click()
     const artistButton = `#local-player button[title="${artist.name}"]`
     await vi.waitFor(() => expect(mount.querySelector(artistButton)).not.toBeNull())

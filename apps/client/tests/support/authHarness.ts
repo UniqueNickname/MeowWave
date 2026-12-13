@@ -95,6 +95,11 @@ export async function signIn() {
   await vi.waitFor(() => expect(mount.querySelector('#catalog-query')).not.toBeNull())
 }
 
+export async function openCatalogLibrary() {
+  mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('main section[aria-label="Recently added to the catalog"]')).not.toBeNull())
+}
+
 export function unmountApp() {
   app.unmount()
 }

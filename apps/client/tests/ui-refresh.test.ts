@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { enter, mount, openTrackMenu, recording, signIn } from './support/authHarness'
+import { enter, mount, openCatalogLibrary, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -40,6 +40,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(play)!.click()
@@ -70,6 +71,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     const pause = 'main [aria-label="Pause Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(play)?.disabled).toBe(false))
@@ -100,6 +102,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     for (const title of [recording.recording.title, second.recording.title]) {
       await openTrackMenu(title)
       const add = `main [aria-label="Add ${title} to queue"]`
@@ -135,6 +138,7 @@ describe('refreshed workspace', () => {
       return fallback(command, args)
     })
     await signIn()
+    await openCatalogLibrary()
     const play = 'main [aria-label="Play Moonlit Signal"]'
     const catalogLike = 'main [aria-label="Like Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())

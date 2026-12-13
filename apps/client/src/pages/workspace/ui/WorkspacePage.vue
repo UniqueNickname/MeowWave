@@ -276,7 +276,7 @@ function openHome() {
 }
 
 watch([() => route.fullPath, () => route.name, () => account.status, () => account.id], () => {
-  if (account.status !== 'active' || route.meta.section !== 'catalog') return
+  if (account.status !== 'active' || (route.meta.section !== 'catalog' && route.name !== 'library')) return
   pendingTrack.value = undefined
   if (recommendationRoute.value) {
     selectedPlaylist.value = undefined
@@ -389,35 +389,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
           @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })"
         >
-          <CatalogResults
-            :view="view"
-            :items="items"
-            :cursor="cursor"
-            :cached="cachedCatalog"
-            :loading="loading"
-            :error="error"
-            :like-saving="likeSaving"
-            :likes-pending="likesPending"
-            :like-error="likeError"
-            :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
-            :source-playback="localPlayer"
-            :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
-            :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
-            :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
-            :audio-resolving="Boolean(player?.phase)"
-            @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-            @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
-            @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
-            @published="show(view)"
-            @filter="filterResults"
-            @open-catalog="openCatalog"
-            @more="load"
-            @enqueue="enqueue"
-            @add-to-playlist="pickPlaylist"
-            @toggle-like="toggleLike"
-            @radio="startRadio('artist', $event, 'title' in view ? view.title : undefined)"
-            @discovery-radio="startRadio('discovery_artist', $event, 'title' in view ? view.title : undefined)"
-          />
           <template #library>
             <HomePlaylistShelf
               v-if="view.kind === 'recent'" :playlists="playlists" :artwork="libraryPlaylistArtwork"
@@ -458,6 +429,36 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <div v-else-if="section !== 'catalog'" :class="$style['page-content']">
         <slot />
       </div>
+      <CatalogResults
+        v-if="account.status === 'active' && (section === 'library' || (section === 'catalog' && !selectedPlaylist && !recommendationRoute && view.kind !== 'recent'))"
+        :view="view"
+        :items="items"
+        :cursor="cursor"
+        :cached="cachedCatalog"
+        :loading="loading"
+        :error="error"
+        :like-saving="likeSaving"
+        :likes-pending="likesPending"
+        :like-error="likeError"
+        :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"
+        :source-playback="localPlayer"
+        :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
+        :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
+        :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
+        :audio-resolving="Boolean(player?.phase)"
+        @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
+        @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
+        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
+        @published="show(view)"
+        @filter="filterResults"
+        @open-catalog="openCatalog"
+        @more="load"
+        @enqueue="enqueue"
+        @add-to-playlist="pickPlaylist"
+        @toggle-like="toggleLike"
+        @radio="startRadio('artist', $event, 'title' in view ? view.title : undefined)"
+        @discovery-radio="startRadio('discovery_artist', $event, 'title' in view ? view.title : undefined)"
+      />
       <TrackActionDialog
         v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
         :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"

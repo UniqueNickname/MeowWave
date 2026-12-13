@@ -400,7 +400,7 @@
   "catalogQuery": "Artist or track",
   "catalogSubmit": "Search",
   "catalogResults": "Search results",
-  "catalogRecent": "Recently added",
+  "catalogRecent": "Recently added to the catalog",
   "catalogFilter": "Result type",
   "catalogAll": "All",
   "catalogRecordings": "Tracks",
