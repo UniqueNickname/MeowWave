@@ -282,7 +282,7 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.menu, .picker {
+.menu {
   display: grid;
   padding: var(--space-sm);
 }

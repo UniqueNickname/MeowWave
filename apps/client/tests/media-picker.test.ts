@@ -13,7 +13,7 @@ it('renders artwork cards, requires a selection, and disables changes during sub
   const app = createApp({
     render: () => h(UiMediaPicker, {
       modelValue: selected.value,
-      'onUpdate:modelValue': value => { selected.value = value },
+      'onUpdate:modelValue': (value: string) => { selected.value = value },
       title: 'Choose a playlist',
       items: [
         { id: 'first', title: 'Desk Mix', subtitle: 'Tracks 12', artwork: cover },
