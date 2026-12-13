@@ -81,11 +81,12 @@ pub(crate) async fn catalog_artwork(
             return Ok(Some(image));
         }
         if let Ok(Some(image)) = super::display_metadata::artwork(&state, &images, id).await {
+            super::external::hold_profile_scope(&state, &scope).await?;
             return Ok(Some(image));
         }
+        return get(&state, kind, id, Some(&scope), true).await;
     }
-    let local_checked = matches!(&kind, Kind::Recording);
-    get(&state, kind, id, None, local_checked).await
+    get(&state, kind, id, None, false).await
 }
 
 #[cfg(windows)]
@@ -128,10 +129,13 @@ async fn get(
         path: path.clone(),
         device,
     };
-    if !local_checked {
-        if let Some(image) = local_image(state, &scope, &key).await? {
-            return Ok(Some(image));
-        }
+    let local = if local_checked {
+        None
+    } else {
+        local_image(state, &scope, &key).await?
+    };
+    if let Some(image) = local {
+        return Ok(Some(image));
     }
     let now = clock()?;
     let mut db = open_database(&path).await?;

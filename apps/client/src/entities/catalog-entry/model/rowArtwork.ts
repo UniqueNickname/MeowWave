@@ -30,7 +30,10 @@ let observer: IntersectionObserver | undefined
 
 export function useRowVisibility(row: Ref<HTMLElement | ComponentPublicInstance | null>) {
   const visible = ref(typeof IntersectionObserver === 'undefined')
-  const element = computed(() => row.value instanceof HTMLElement ? row.value : row.value?.$el as HTMLElement | undefined)
+  const element = computed(() => {
+    const target = row.value instanceof HTMLElement ? row.value : row.value?.$el
+    return target instanceof HTMLElement ? target : undefined
+  })
   watch(element, (target, _, onCleanup) => {
     if (!target || typeof IntersectionObserver === 'undefined') return
     visible.value = false

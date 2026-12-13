@@ -5,7 +5,7 @@ import type { CatalogView, CollectionListeningContext, Playlist } from '../../..
 import type { ListeningCollection, ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
 import { Heart, ListMusic } from '@lucide/vue'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, readPlaylistItems } from '../../../shared/platform'
@@ -36,10 +36,18 @@ const emit = defineEmits<{
   showAll: [view: ListeningCollectionView]
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const foreground = ref(true)
+let wasDeactivated = false
+onDeactivated(() => { foreground.value = false; wasDeactivated = true })
+onActivated(() => {
+  foreground.value = true
+  if (wasDeactivated && !props.offline) void load(true)
+  wasDeactivated = false
+})
 const { items, cursor, cached, loading, failed, load } = useCollectionHistory(
   () => props.profile,
   () => props.view,
-  () => !props.full && !props.offline,
+  () => foreground.value && !props.full && !props.offline,
 )
 const title = computed(() => t(props.view === 'collections' ? 'historyRecentCollections' : 'historyFrequentCollections'))
 const cards = computed(() => props.full ? items.value : items.value.slice(0, 10))

@@ -266,9 +266,6 @@ watch([() => route.fullPath, () => route.name, () => account.status, () => accou
 // Keep the home tree (including its artwork and scrollable shelves) alive
 // while navigating through other pages of the same workspace.
 const homeVisible = computed(() => account.status === 'active' && (route.path === '/' || route.name === 'thematic-list'))
-const homeVisited = ref(false)
-watch(homeVisible, (visible) => { if (visible) homeVisited.value = true }, { immediate: true })
-watch(() => account.id, () => { homeVisited.value = homeVisible.value })
 
 function navigateHistory(direction: -1 | 1) {
   router.go(direction)
@@ -321,9 +318,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @submit="addToPlaylist" @cancel="playlistPickerModal?.dismiss()"
         />
       </UiModal>
-      <div v-if="account.status === 'active' && homeVisited" v-show="homeVisible" :key="JSON.stringify([session.serverUrl.value, account.id])">
+      <KeepAlive v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])">
         <RecommendationHome
-          :visible="true" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+          v-if="homeVisible" :visible="true" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
           :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
           :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
@@ -339,7 +336,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             />
           </template>
         </RecommendationHome>
-      </div>
+      </KeepAlive>
       <RecommendationCollectionPage
         v-if="recommendationRoute && account.status === 'active'" :key="route.fullPath"
         :id="recommendationRoute.id" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
@@ -359,7 +356,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, collectionListeningContext('playlist', selectedPlaylist?.id))" @download="recording => player?.downloadRecording(recording)"
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
       />
-      <template v-else-if="section === 'catalog' && account.status === 'active'" />
       <LibraryBrowse
         v-else-if="isLibrarySection(section) && account.status === 'active'" :section="section"
         :album-revision="libraryRevision + albumRevision" :artist-revision="libraryRevision + artistRevision"
