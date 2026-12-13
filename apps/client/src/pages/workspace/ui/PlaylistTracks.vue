@@ -411,11 +411,11 @@ onUnmounted(() => { disposed = true })
     <p v-if="changesPending || playlist?.metadata_status === 'pending'" role="status">
       {{ t('playlistChangesPending') }}
     </p>
-    <UiTrackList v-if="items.length" ordered actions-width="16rem">
+    <UiTrackList v-if="items.length" ordered show-added actions-width="16rem">
       <li v-for="(item, index) in items" :key="item.id">
         <CatalogRow
           v-if="item.recording" :entry="{ kind: 'recording', recording: item.recording }"
-          :position="index + 1" :download="downloadItems?.find(download => download.recording_id === item.recording?.id)" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
+          :position="index + 1" :added-at="item.added_at" show-added :download="downloadItems?.find(download => download.recording_id === item.recording?.id)" :active="activeRecordingId === item.recording.id" :playing="playing" :disabled="audioBusy"
           :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined"
           navigable @play="play(index)" @open-artist="$emit('open', $event)"
         >
@@ -431,7 +431,7 @@ onUnmounted(() => { disposed = true })
             />
           </template>
         </CatalogRow>
-        <UiTrackRow v-else :position="index + 1" :title="t('playlistTrackUnavailable')">
+        <UiTrackRow v-else show-added :position="index + 1" :title="t('playlistTrackUnavailable')">
           <template #actions>
             <PlaylistTrackActions
               :title="t('playlistTrackUnavailable')" :source-playback="false" :audio-busy="audioBusy"

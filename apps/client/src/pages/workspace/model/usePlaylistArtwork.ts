@@ -2,7 +2,6 @@ import type { Playlist } from '../../../shared/platform'
 import { onScopeDispose, shallowRef, watch } from 'vue'
 import { readCatalogArtwork, readCatalogMetadata } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { readPreference } from '../../../shared/preferences'
 
 const CAPACITY = 60
 
@@ -26,7 +25,7 @@ async function load(playlist: Playlist): Promise<string | null> {
   return null
 }
 
-export function usePlaylistArtwork(profile: () => string, playlists: () => readonly Playlist[], legacyKey: (id: string) => string) {
+export function usePlaylistArtwork(profile: () => string, playlists: () => readonly Playlist[]) {
   const images = shallowRef(new Map<string, { key: string; artwork: string | null }>())
   let generation = 0
   let previousProfile: string | undefined
@@ -71,7 +70,6 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
     for (const playlist of cards) {
       const key = keyOf(playlist)
       current.set(playlist.id, key)
-      if (!playlist.cover && readPreference(legacyKey(playlist.id))) continue
       if (!playlistCoverIds(playlist).length || images.value.get(playlist.id)?.key === key || pending.has(key)) continue
       pending.add(key)
       queue.push({ playlist, key, generation })
@@ -82,10 +80,6 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
 
   return (id: string) => {
     const playlist = playlists().find(item => item.id === id)
-    if (!playlist?.cover) {
-      const legacy = readPreference(legacyKey(id))
-      if (legacy) return legacy
-    }
     const cached = images.value.get(id)
     return playlist && cached?.key === keyOf(playlist) ? cached.artwork : null
   }

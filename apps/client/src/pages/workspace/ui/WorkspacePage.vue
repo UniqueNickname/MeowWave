@@ -78,7 +78,6 @@ const coverCards = computed(() => selectedPlaylist.value
 const libraryPlaylistArtwork = usePlaylistArtwork(
   () => JSON.stringify([session.serverUrl.value, account.id]),
   () => coverCards.value,
-  id => `meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${id}`,
 )
 const playlistArtwork = computed(() => selectedPlaylist.value ? libraryPlaylistArtwork(selectedPlaylist.value.id) : null)
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {

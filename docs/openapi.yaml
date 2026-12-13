@@ -4549,6 +4549,7 @@
           "format": "uuid"
         "position":
           "type": "integer"
+          "minimum": 0
         "added_at":
           "type": "integer"
           "description": "Milliseconds since Unix epoch; omitted for historical items without a known date."
