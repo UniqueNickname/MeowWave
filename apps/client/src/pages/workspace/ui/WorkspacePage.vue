@@ -22,6 +22,7 @@ import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
+import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
 import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import CatalogResults from './CatalogResults.vue'
@@ -69,22 +70,18 @@ const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
 const collectionSubtitle = ref('')
-const playlistArtwork = ref<string | null>(null)
-const coverKey = computed(() => selectedPlaylist.value ? `meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${selectedPlaylist.value.id}` : undefined)
-watch([coverKey, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
+const coverCards = computed(() => selectedPlaylist.value
+  ? [selectedPlaylist.value, ...playlists.items.value.filter(item => item.id !== selectedPlaylist.value?.id)]
+  : playlists.items.value)
+const libraryPlaylistArtwork = usePlaylistArtwork(
+  () => JSON.stringify([session.serverUrl.value, account.id]),
+  () => coverCards.value,
+  id => `meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${id}`,
+)
+const playlistArtwork = computed(() => selectedPlaylist.value ? libraryPlaylistArtwork(selectedPlaylist.value.id) : null)
+watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   collectionSubtitle.value = ''
-  playlistArtwork.value = coverKey.value ? readPreference(coverKey.value) : null
 }, { immediate: true, flush: 'sync' })
-function libraryPlaylistArtwork(id: string) {
-  if (selectedPlaylist.value?.id === id) return playlistArtwork.value
-  return readPreference(`meowwave.playlist-cover:${session.serverUrl.value}:${account.id}:${id}`)
-}
-
-function savePlaylistCover(cover: string) {
-  if (!coverKey.value || !writePreference(coverKey.value, cover)) return false
-  playlistArtwork.value = cover || null
-  return true
-}
 const navigation = useWorkspaceHistory()
 const { canBack, canForward } = navigation
 let restoringLocation = false
@@ -359,7 +356,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </form>
       <PlaylistTracks
         v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision" :save-cover="savePlaylistCover"
+        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"

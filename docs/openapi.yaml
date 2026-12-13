@@ -4238,6 +4238,12 @@
         "cover":
           "type": "string"
           "description": "auto или UUID записи из плейлиста"
+        "cover_tracks":
+          "type": "array"
+          "maxItems": 4
+          "items":
+            "type": "string"
+            "format": "uuid"
         "revision":
           "type": "integer"
         "item_count":

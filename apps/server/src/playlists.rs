@@ -29,6 +29,11 @@ pub(crate) use likes::{apply_like, snapshot_likes, LikeOutcome, LikeState, SetSa
 
 pub(crate) const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision, p.cover,
+           nullif((SELECT json_group_array(recording_id) FROM (
+               SELECT i.recording_id FROM playlist_items i
+               WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL
+               GROUP BY i.recording_id ORDER BY min(i.order_key), i.recording_id LIMIT 4
+           )), '[]') AS cover_tracks,
            (SELECT count(*) FROM playlist_items i
             WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL) AS item_count
     FROM playlists p WHERE p.deleted_at IS NULL AND p.user_id = ";
@@ -61,6 +66,8 @@ pub(crate) struct Playlist {
     description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cover: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_tracks: Option<sqlx::types::Json<Vec<String>>>,
     pub(crate) revision: i64,
     item_count: i64,
 }

@@ -2518,6 +2518,7 @@ export interface components {
             description?: string;
             /** @description auto или UUID записи из плейлиста */
             cover?: string;
+            cover_tracks?: string[];
             revision: number;
             item_count: number;
         };

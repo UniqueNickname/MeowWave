@@ -16,7 +16,13 @@ FROM ranked_fields WHERE rank = 1 GROUP BY entity_id;
 CREATE VIEW playlist_cards AS
 SELECT p.entity_id, json_set(
     json_patch(p.payload, coalesce(CASE WHEN e.metadata_status = 'pending' THEN m.payload END, '{}')),
-    '$.metadata_status', e.metadata_status
+    '$.metadata_status', e.metadata_status,
+    '$.cover_tracks', json((SELECT json_group_array(recording_id) FROM (
+        SELECT json_extract(v.payload, '$.recording_id') AS recording_id
+        FROM visible_playlist_items v
+        WHERE json_extract(v.payload, '$.playlist_id') = p.entity_id
+        GROUP BY recording_id ORDER BY min(v.sort_position), recording_id LIMIT 4
+    )))
 ) AS payload
 FROM projected_playlists p
 LEFT JOIN local_playlist_edits e USING (entity_id)

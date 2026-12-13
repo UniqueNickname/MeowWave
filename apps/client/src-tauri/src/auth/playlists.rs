@@ -21,6 +21,8 @@ pub(crate) struct Playlist {
     description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cover: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_tracks: Option<Vec<Uuid>>,
     revision: i64,
     item_count: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
