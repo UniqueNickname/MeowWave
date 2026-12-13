@@ -1,6 +1,9 @@
 use super::*;
 
-pub(crate) async fn playlist_enabled(auth: &AuthClient, playlist: Uuid) -> Result<bool, AudioError> {
+pub(crate) async fn playlist_enabled(
+    auth: &AuthClient,
+    playlist: Uuid,
+) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM playlist_download_intents WHERE device_id=? AND playlist_id=?)",
@@ -36,13 +39,12 @@ async fn set(
     let device = device.to_string();
     let playlist = playlist.to_string();
     if enabled {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM playlist_cards WHERE entity_id=?)",
-        )
-        .bind(&playlist)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(storage_error)?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM playlist_cards WHERE entity_id=?)")
+                .bind(&playlist)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(storage_error)?;
         if !exists {
             return Err(AudioError::AudioProfileUnavailable);
         }
@@ -69,14 +71,12 @@ async fn set(
             .map_err(storage_error)?;
         }
     } else {
-        sqlx::query(
-            "DELETE FROM playlist_download_intents WHERE device_id=? AND playlist_id=?",
-        )
-        .bind(&device)
-        .bind(&playlist)
-        .execute(&mut *tx)
-        .await
-        .map_err(storage_error)?;
+        sqlx::query("DELETE FROM playlist_download_intents WHERE device_id=? AND playlist_id=?")
+            .bind(&device)
+            .bind(&playlist)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage_error)?;
     }
     tx.commit().await.map_err(storage_error)
 }
