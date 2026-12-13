@@ -66,15 +66,21 @@ pub(crate) async fn ensure_runs(
     if !need_daily && !need_weekly && missing_templates.is_empty() {
         return Ok(());
     }
-    let pool = pipeline::build_pool(transaction, user, None, now).await?;
-    if need_daily {
-        publish_daily(transaction, account, &pool, &daily, now).await?;
+    if need_daily || need_weekly {
+        let pool = pipeline::build_pool(transaction, user, None, now).await?;
+        if need_daily {
+            publish_daily(transaction, account, &pool, &daily, now).await?;
+        }
+        if need_weekly {
+            sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
+                .bind(user).bind(&weekly).execute(&mut *transaction).await?;
+            publish_weekly(transaction, account, &pool, &weekly, now).await?;
+        }
     }
-    if need_weekly {
-        sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
-            .bind(user).bind(&weekly).execute(&mut *transaction).await?;
-        publish_weekly(transaction, account, &pool, &weekly, now).await?;
+    if missing_templates.is_empty() {
+        return Ok(());
     }
+    let pool = pipeline::build_thematic_pool(transaction, user, now, &missing_templates).await?;
     let mut ranked = missing_templates
         .into_iter()
         .filter_map(|template| {

@@ -24,11 +24,12 @@ mod ranking;
 mod scoring;
 mod tags;
 mod templates;
+mod thematic_candidates;
 
 #[cfg(test)]
 mod tests;
 
-pub(crate) use candidates::{build_pool, build_radio_pool};
+pub(crate) use candidates::{build_pool, build_radio_pool, build_thematic_pool};
 pub(crate) use dates::{date_string, days_from_date, decade_of};
 pub(crate) use history::{recent_issuances, recent_run_ids, recently_heard};
 pub(crate) use ranking::{diversify_after, diversify_more, seed_hash, soft_candidates, Limits};

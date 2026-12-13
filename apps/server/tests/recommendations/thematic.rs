@@ -173,3 +173,66 @@ async fn saving_snapshot_preserves_order_and_replays_without_duplicate_items() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn thematic_finds_tagged_tracks_outside_the_daily_candidate_budget() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    // Uncredited newer rows consume the ordinary catalog sample. The targeted
+    // theme pool must still reach older tracks with explicit recording tags.
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1100)
+         INSERT INTO recordings
+            (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
+         SELECT printf('11111111-1111-4111-8111-%012d', i),
+            'Filler', 'filler', 100000, 'master', 0, 100000+i, 1 FROM n",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    let artist = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO artists (id, name, sort_key, created_at) VALUES (?, 'Night artist', 'night artist', 1)")
+        .bind(&artist)
+        .execute(&database)
+        .await
+        .unwrap();
+    let mut expected = Vec::new();
+    for index in 0..16 {
+        let id = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO recordings
+                (id, title, sort_key, duration_ms, version_kind, explicit, added_at, revision)
+             VALUES (?, ?, ?, 100000, 'master', 0, 1, 1)",
+        )
+        .bind(&id)
+        .bind(format!("Night {index}"))
+        .bind(format!("night {index}"))
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO recording_credits (recording_id, position, artist_id, role)
+             VALUES (?, 0, ?, 'credited')",
+        )
+        .bind(&id)
+        .bind(&artist)
+        .execute(&database)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO recording_tags (recording_id, tag, weight) VALUES (?, 'Night Drive', 1)")
+            .bind(&id)
+            .execute(&database)
+            .await
+            .unwrap();
+        expected.push(id);
+    }
+    let mut actual = thematic_items(&router, &token, "night_drive").await;
+    expected.sort();
+    actual.sort();
+    assert_eq!(actual, expected);
+}

@@ -9,7 +9,7 @@ use crate::auth::AuthFailure;
 use crate::recommendations::models::SeedKind;
 
 use super::{
-    date_string, embedding_scoring, tags, Candidate, Pool, ScoringSource, DAY_MS,
+    date_string, embedding_scoring, tags, Candidate, Pool, ScoringSource, Template, DAY_MS,
     TASTE_CONFIG_VERSION,
 };
 
@@ -64,7 +64,16 @@ pub(crate) async fn build_pool(
     device: Option<&str>,
     now: i64,
 ) -> Result<Pool, AuthFailure> {
-    build(database, user, device, now, None).await
+    build(database, user, device, now, None, &[]).await
+}
+
+pub(crate) async fn build_thematic_pool(
+    database: &mut SqliteConnection,
+    user: &str,
+    now: i64,
+    templates: &[Template],
+) -> Result<Pool, AuthFailure> {
+    build(database, user, None, now, None, templates).await
 }
 
 pub(crate) async fn build_radio_pool(
@@ -76,7 +85,7 @@ pub(crate) async fn build_radio_pool(
     seed_id: &str,
 ) -> Result<Pool, AuthFailure> {
     let neighborhood = super::radio::Neighborhood::load(database, kind, seed_id).await?;
-    build(database, user, device, now, Some(neighborhood)).await
+    build(database, user, device, now, Some(neighborhood), &[]).await
 }
 
 async fn build(
@@ -85,6 +94,7 @@ async fn build(
     device: Option<&str>,
     now: i64,
     radio: Option<super::radio::Neighborhood>,
+    templates: &[Template],
 ) -> Result<Pool, AuthFailure> {
     let raw_profile: Option<(i64, String)> = sqlx::query_as(
         "SELECT version, profile FROM taste_profiles WHERE user_id = ? AND config_version = ?",
@@ -213,6 +223,14 @@ async fn build(
         Some(neighborhood) => neighborhood.recordings(database).await?,
         None => catalog_ids(database, &familiar, &affinity, &followed, now).await?,
     };
+    if !templates.is_empty() {
+        let mut targeted = super::thematic_candidates::ids(database, templates).await?;
+        targeted.append(&mut ids);
+        let mut seen = HashSet::new();
+        targeted.retain(|id| seen.insert(id.clone()));
+        targeted.truncate(TOTAL_LIMIT);
+        ids = targeted;
+    }
     let mut references: Vec<(String, f64)> = match &radio {
         Some(station) if matches!(station.kind, SeedKind::Recording) => {
             vec![(station.seed_id.clone(), 1.0)]
