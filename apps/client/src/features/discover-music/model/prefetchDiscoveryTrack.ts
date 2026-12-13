@@ -1,11 +1,14 @@
 import type { DiscoveryTrack } from '../../../shared/platform'
 import { checkMusicSource, prefetchMusic, readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
+import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 
 // Speculation is deliberately limited to direct HTTP adapters. Never start a
 // yt-dlp process, download audio, change playback or enqueue a library intent.
 export async function prefetchDiscoveryTrack(track: DiscoveryTrack, isCurrent: () => boolean) {
   if (!isCurrent()) return
+  const known = await readDiscoveryRecording(track.id).catch(() => null)
+  if (!isCurrent() || known?.id) return
   const hint = await readDiscoverySource(track).catch(() => null)
   if (hint) {
     if (track.album) await rememberDiscoverySource(track, hint).catch(() => {})

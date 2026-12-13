@@ -294,12 +294,57 @@ pub(crate) async fn lookup_music_sources(
     Ok(items)
 }
 
+// Resolve all exact discovery identities to a single canonical recording.
+// Never choose between conflicting recordings using their display metadata.
+async fn discovery_recording_id(
+    db: &mut sqlx::SqliteConnection,
+    device: Uuid,
+    discovery_id: &str,
+) -> Result<Option<String>, AuthError> {
+    if !(1..=20).contains(&discovery_id.len())
+        || discovery_id.starts_with('0')
+        || !discovery_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthError::ValidationFailed);
+    }
+    let ids: Vec<String> = sqlx::query_scalar(
+        "WITH RECURSIVE known(id) AS (
+           SELECT entity_id FROM cached_entities WHERE kind='recording'
+             AND json_extract(payload,'$.metadata.discovery_id')=?1
+           UNION SELECT recording_id FROM provider_observations WHERE device_id=?2
+             AND recording_id IS NOT NULL AND json_extract(display_metadata,'$.discovery_id')=?1
+           UNION SELECT o.recording_id FROM provider_observations o
+             JOIN discovery_source_hints h ON json_extract(h.payload,'$.provider')=o.provider
+               AND json_extract(h.payload,'$.external_id')=o.external_key
+             WHERE o.device_id=?2 AND o.recording_id IS NOT NULL
+               AND json_extract(h.candidate_key,'$[0]')=?1
+         ), linked(id) AS (
+           SELECT id FROM known
+           UNION SELECT json_extract(r.payload,'$.recording_id') FROM cached_entities r
+             JOIN linked l ON r.entity_id=l.id WHERE r.kind='recording_redirect'
+         )
+         SELECT id FROM linked WHERE id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=linked.id
+         ) LIMIT 2",
+    )
+    .bind(discovery_id)
+    .bind(device.to_string())
+    .fetch_all(db)
+    .await
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    Ok(match ids.as_slice() {
+        [id] if Uuid::parse_str(id).is_ok() => Some(id.clone()),
+        _ => None,
+    })
+}
+
 // Resolve only exact local identities. No provider search or network access.
 #[tauri::command]
 pub(crate) async fn player_recording(
     state: State<'_, AuthClient>,
     recording_id: Option<Uuid>,
     source: Option<SourceInput>,
+    discovery_id: Option<String>,
 ) -> Result<Option<Recording>, AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
@@ -321,6 +366,11 @@ pub(crate) async fn player_recording(
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
         let Some(id) = id else {
+            return Ok(None);
+        };
+        id
+    } else if let Some(discovery_id) = discovery_id {
+        let Some(id) = discovery_recording_id(&mut db, session.device, &discovery_id).await? else {
             return Ok(None);
         };
         id
@@ -361,5 +411,51 @@ pub(crate) async fn player_recording(
     match entry {
         CatalogEntry::Recording { recording, .. } => Ok(Some(recording)),
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod discovery_identity_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn discovery_lookup_uses_exact_ids_and_rejects_ambiguous_recordings() {
+        let root = tempfile::tempdir().unwrap();
+        let mut db = crate::auth::sync_snapshot::open_database(&root.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let old = Uuid::new_v4().to_string();
+        let canonical = Uuid::new_v4().to_string();
+        for id in [&old, &canonical] {
+            sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, ?)")
+                .bind(id)
+                .bind(
+                    serde_json::json!({"id": id, "metadata": {"discovery_id": "123"}}).to_string(),
+                )
+                .execute(&mut db)
+                .await
+                .unwrap();
+        }
+        assert!(discovery_recording_id(&mut db, device, "123")
+            .await
+            .unwrap()
+            .is_none());
+        sqlx::query("INSERT INTO cached_entities VALUES ('recording_redirect', ?, 1, ?)")
+            .bind(&old)
+            .bind(serde_json::json!({"recording_id": canonical}).to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(
+            discovery_recording_id(&mut db, device, "123")
+                .await
+                .unwrap(),
+            Some(canonical)
+        );
+        assert!(discovery_recording_id(&mut db, device, "124")
+            .await
+            .unwrap()
+            .is_none());
     }
 }

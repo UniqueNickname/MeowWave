@@ -8,7 +8,7 @@ import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { provideTrackMetadata } from '../../../entities/catalog-entry'
+import { provideReleaseDownloadInventory, provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
@@ -49,6 +49,10 @@ const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
+provideReleaseDownloadInventory(
+  () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
+  () => player.value?.downloadItems ?? [],
+)
 const albumDownloads = provideAlbumDownloadQueue(
   () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   () => player.value?.queuedDownloads ?? [],

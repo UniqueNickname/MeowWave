@@ -16,6 +16,9 @@
   --color-on-accent: HighlightText;
   --color-focus: Highlight;
   --color-error: CanvasText;
+  --color-download-complete: #52e38b;
+  --color-download-partial: #ffab4a;
+  --color-download-indicator-background: #18181ee6;
   --fill-accent: Highlight;
   --fill-atmosphere: none;
   --fill-workspace-header: none;

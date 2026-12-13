@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UiMediaCard from './UiMediaCard.vue'
 
-withDefaults(defineProps<{ title: string; subtitle?: string; artwork?: string | null; interactive?: boolean; disabled?: boolean; playLabel?: string; pressed?: boolean; fallbackGradient?: boolean }>(), { interactive: true, pressed: undefined })
+withDefaults(defineProps<{ title: string; subtitle?: string; artwork?: string | null; interactive?: boolean; disabled?: boolean; playLabel?: string; pressed?: boolean; fallbackGradient?: boolean; downloadStatus?: { state: 'complete' | 'partial'; label: string } }>(), { interactive: true, pressed: undefined })
 defineEmits<{ open: []; play: [] }>()
 </script>
 
