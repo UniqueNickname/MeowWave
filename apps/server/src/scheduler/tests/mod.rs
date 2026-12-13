@@ -3,7 +3,7 @@
 // снимки БД (backup), агрегаты слушания (aggregate), воркер анализа
 // эмбеддингов (embedding). Общие постановочные помощники — в fixtures.
 
-mod fixtures;
+pub(super) mod fixtures;
 
 mod aggregate;
 mod backup;

@@ -107,6 +107,7 @@ struct SourcePage {
 }
 
 #[cfg(windows)]
+#[derive(Clone)]
 pub(crate) struct ResolvedSource {
     pub(crate) recording: Uuid,
     pub(crate) title: String,

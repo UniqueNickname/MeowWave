@@ -10,7 +10,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <div :class="$style.actions">
+  <div data-collection-actions :class="$style.actions">
     <UiIconButton v-if="playable" variant="primary" :class="$style.play" :label="t('collectionPlay')" :disabled="busy" @click="$emit('play', false)">
       <Play :size="22" aria-hidden="true" />
     </UiIconButton>

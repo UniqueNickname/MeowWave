@@ -1,0 +1,99 @@
+//! Sequential source-only preparation. Never send a native playback request.
+use super::{AudioError, AudioService, AuthClient, Uuid};
+use crate::auth::catalog::{
+    external::{load_playback_sources, profile_scope, SourceInput},
+    prefetched_sources, storage, verified_sources,
+};
+
+static LANE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub(in crate::audio) async fn prefetch_catalog_source(
+    service: &AudioService,
+    auth: &AuthClient,
+    recording: Uuid,
+    generation: u64,
+) -> Result<bool, AudioError> {
+    let scope = profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    let _lane = LANE.lock().await;
+    let epoch = service.playback_generation();
+    let current = || *epoch.borrow() == generation;
+    if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(false);
+    }
+    if storage::has_available(auth, recording).await
+        || verified_sources::read(&scope, recording).await.is_some()
+        || prefetched_sources::read(&scope, recording).await.is_some()
+    {
+        return Ok(current());
+    }
+    if !current() {
+        return Ok(false);
+    }
+    let (sources, target) = load_playback_sources(auth, recording)
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(false);
+    }
+    // A catalog descriptor is not proof of availability. Probe known sources
+    // before searching, so stale entries cannot suppress queue preparation.
+    let worker_epoch = epoch.clone();
+    let available = tauri::async_runtime::spawn_blocking(move || {
+        sources.into_iter().find(|resolved| {
+            if *worker_epoch.borrow() != generation {
+                return false;
+            }
+            resolved
+                .source
+                .provider
+                .probe(&resolved.source.external_key)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    if !current() {
+        return Ok(false);
+    }
+    if let Some(resolved) = available {
+        if let Some(target) = target.as_ref().filter(|target| target.scope == scope) {
+            prefetched_sources::remember(auth, target, &resolved.source)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        }
+        eprintln!("meowwave: queue source preparation verified: {recording}");
+        return Ok(current());
+    }
+    let Some(target) = target.filter(|target| target.scope == scope) else {
+        return Ok(false);
+    };
+    eprintln!("meowwave: queue source preparation started: {recording}");
+    let (artist, title, duration) = (
+        target.artist.clone(),
+        target.title.clone(),
+        target.duration_ms,
+    );
+    let worker_epoch = epoch.clone();
+    let candidate = tauri::async_runtime::spawn_blocking(move || {
+        meowwave_native_music::source_resolution::find_source(&artist, &title, duration, || {
+            *worker_epoch.borrow() == generation
+        })
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    let Some(candidate) = candidate.filter(|_| current()) else {
+        eprintln!("meowwave: queue source preparation incomplete: {recording}");
+        return Ok(false);
+    };
+    let source = SourceInput {
+        provider: candidate.provider,
+        external_key: candidate.external_id,
+    };
+    prefetched_sources::remember(auth, &target, &source)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    eprintln!("meowwave: queue source preparation saved: {recording}");
+    Ok(current())
+}

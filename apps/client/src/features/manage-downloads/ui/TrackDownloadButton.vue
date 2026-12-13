@@ -4,7 +4,7 @@ import { Check, Download, LoaderCircle } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { UiIconButton } from '../../../shared/ui'
 
-defineProps<{ title: string; downloaded?: boolean; downloading?: boolean; disabled?: boolean; compact?: boolean }>()
+defineProps<{ title: string; downloaded?: boolean; downloading?: boolean; disabled?: boolean; compact?: boolean; tooltip?: string }>()
 defineEmits<{ download: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
@@ -20,6 +20,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   <UiIconButton
     v-else
     :compact="compact" :label="t(downloading ? 'trackDownloading' : 'trackDownload', { title })"
+    :title="tooltip ?? t(downloading ? 'trackDownloading' : 'trackDownload', { title })"
     :disabled="disabled" :busy="downloading" @click="$emit('download')"
   >
     <LoaderCircle v-if="downloading" :size="19" aria-hidden="true" :class="$style.spinner" />

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
+pub mod source_resolution;
 mod ytdlp;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
