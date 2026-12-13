@@ -70,8 +70,7 @@ defineExpose({ focus: () => input.value?.focus() })
   color: var(--color-text-secondary);
 
   @include type.text-style(secondary);
-
-  font-weight: 600;
+  @include type.text-weight(semibold);
 }
 
 .screen-reader {
@@ -147,7 +146,8 @@ defineExpose({ focus: () => input.value?.focus() })
   border: 0;
   background: transparent;
   color: var(--color-text-primary);
-  font: inherit;
+
+  @include type.text-inherit;
 }
 
 :where(.field) textarea {

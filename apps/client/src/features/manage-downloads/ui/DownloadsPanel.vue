@@ -305,6 +305,8 @@ onUnmounted(() => {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .panel {
   display: grid;
   gap: var(--space-md);
@@ -329,8 +331,9 @@ onUnmounted(() => {
   background: transparent;
   box-shadow: none;
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
-  font-weight: 500;
+
+  @include type.text-style(secondary);
+  @include type.text-weight(medium);
 }
 
 .tabs .tab:hover {
@@ -341,7 +344,8 @@ onUnmounted(() => {
 .tabs .tab[aria-pressed='true'] {
   border-block-end-color: var(--color-accent);
   color: var(--color-accent);
-  font-weight: 600;
+
+  @include type.text-weight(semibold);
 }
 
 .tabs .tab:focus-visible {
@@ -376,8 +380,9 @@ onUnmounted(() => {
 .group-header h2 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: 1.05rem;
-  font-weight: 780;
+
+  @include type.text-style(body);
+  @include type.text-weight(extra-bold);
 }
 
 .count, .problem-count {
@@ -385,8 +390,9 @@ onUnmounted(() => {
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
-  font-size: 0.79rem;
-  font-variant-numeric: tabular-nums;
+
+  @include type.text-style(compact);
+  @include type.text-tabular;
 }
 
 .problem-count, .problem {
@@ -394,7 +400,8 @@ onUnmounted(() => {
 }
 
 .problem {
-  font-size: 0.85rem;
+  @include type.text-style(secondary);
+
   overflow-wrap: anywhere;
 }
 
@@ -421,7 +428,8 @@ onUnmounted(() => {
   gap: var(--space-sm);
   padding: var(--space-xl) var(--space-md);
   color: var(--color-text-secondary);
-  text-align: center;
+
+  @include type.text-align-center;
 }
 
 .empty p {

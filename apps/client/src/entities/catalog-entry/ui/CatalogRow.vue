@@ -204,7 +204,9 @@ function duration(milliseconds: number) {
 
 .version {
   margin-inline-start: var(--space-xs);
-  font-weight: 400;
+
+  @include type.text-weight(regular);
+
   color: var(--color-text-secondary);
 }
 
@@ -218,14 +220,16 @@ function duration(milliseconds: number) {
   padding: 0;
   border: 0;
   color: inherit;
-  font: inherit;
-  text-decoration: underline;
+
+  @include type.text-inherit;
+  @include type.text-underline;
+
   background: transparent;
   cursor: pointer;
 }
 
 .duration {
-  font-variant-numeric: tabular-nums;
+  @include type.text-tabular;
 }
 
 .reports {

@@ -64,6 +64,8 @@ function close() {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .content {
   display: grid;
   gap: var(--space-md);
@@ -74,7 +76,7 @@ function close() {
 }
 
 .content h2 {
-  font-size: 1.125rem;
+  @include type.text-style(section);
 }
 
 .content p, .paths span {
@@ -100,7 +102,7 @@ function close() {
 }
 
 .status {
-  font-size: 0.875rem;
+  @include type.text-style(secondary);
 }
 
 .actions {

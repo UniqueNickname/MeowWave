@@ -39,11 +39,6 @@
   --radius-panel: 1rem;
   --radius-control: 0.75rem;
   --radius-pill: 100rem;
-  --font-ui: 'Manrope Variable', sans-serif;
-  --font-display: var(--font-ui);
-  --heading-transform: none;
-  --heading-style: normal;
-  --heading-weight: 750;
 }
 
 @supports (color: light-dark(black, white)) {
@@ -93,7 +88,6 @@ body {
   background: var(--color-background);
   background-image: var(--fill-shell);
   color: var(--color-text-primary);
-  font: 1rem/1.5 var(--font-ui);
 }
 
 :where(button, select, summary, input[type='checkbox'], input[type='radio'], input[type='range'], input[type='file']):focus-visible {

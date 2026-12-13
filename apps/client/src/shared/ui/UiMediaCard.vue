@@ -49,6 +49,8 @@ watch(() => props.artwork, () => { failed.value = false })
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .card {
   position: relative;
   min-inline-size: 0;
@@ -73,8 +75,9 @@ watch(() => props.artwork, () => { failed.value = false })
   border: 0;
   background: transparent;
   color: inherit;
-  font: inherit;
-  text-align: start;
+
+  @include type.text-inherit;
+  @include type.text-align-start;
 }
 
 button.content {
@@ -134,7 +137,7 @@ button.content:disabled {
 }
 
 .circle .content {
-  text-align: center;
+  @include type.text-align-center;
 }
 
 .content strong, .subtitle {
@@ -144,13 +147,14 @@ button.content:disabled {
 }
 
 .content strong {
-  font-size: 0.875rem;
-  font-weight: 650;
+  @include type.text-style(secondary);
+  @include type.text-weight(semibold);
 }
 
 .subtitle {
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
+
+  @include type.text-style(compact);
 }
 
 .play {

@@ -89,9 +89,12 @@ void more()
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .heading {
   margin: 0 0 var(--space-md);
-  font-size: 1.125rem;
+
+  @include type.text-style(section);
 }
 
 .grid {
@@ -111,6 +114,7 @@ void more()
 
 .feedback {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+
+  @include type.text-style(secondary);
 }
 </style>

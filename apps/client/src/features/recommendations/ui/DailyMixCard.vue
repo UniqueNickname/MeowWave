@@ -41,6 +41,8 @@ const title = computed(() => {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -52,8 +54,10 @@ const title = computed(() => {
   border-radius: var(--radius-panel);
   background: var(--color-elevated);
   color: var(--color-text-primary);
-  font: inherit;
-  text-align: start;
+
+  @include type.text-inherit;
+  @include type.text-align-start;
+
   cursor: pointer;
 }
 
@@ -69,9 +73,10 @@ const title = computed(() => {
 
 .label {
   color: var(--color-accent);
-  font-size: 0.75rem;
-  font-weight: 650;
-  text-transform: uppercase;
+
+  @include type.text-style(compact);
+  @include type.text-weight(semibold);
+  @include type.text-uppercase;
 }
 
 .summary, .count, .arrow {
@@ -80,7 +85,9 @@ const title = computed(() => {
 
 .summary, .count {
   overflow: hidden;
-  font-size: 0.8125rem;
+
+  @include type.text-style(compact);
+
   text-overflow: ellipsis;
   white-space: nowrap;
 }
