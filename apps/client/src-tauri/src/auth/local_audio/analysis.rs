@@ -305,7 +305,7 @@ async fn next_file(
 
 async fn file_digest(file: &File) -> Result<[u8; 32], ()> {
     let mut check = file.try_clone().map_err(|_| ())?;
-    tauri::async_runtime::spawn_blocking(move || runtime::hash(&mut check, 40 * 1024 * 1024))
+    tauri::async_runtime::spawn_blocking(move || runtime::hash(&mut check, i64::MAX as u64))
         .await
         .map_err(|_| ())?
         .map_err(|_| ())

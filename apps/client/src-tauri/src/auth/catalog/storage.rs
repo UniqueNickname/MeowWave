@@ -15,8 +15,6 @@ use super::{
 };
 use crate::{audio::AudioError, music::PreparedAudio};
 
-const LIMIT: u64 = 40 * 1024 * 1024;
-
 #[derive(Deserialize)]
 struct Reply {
     grant: Option<Grant>,
@@ -73,7 +71,10 @@ async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<Prepa
         _ => return None,
     };
     let ticket = Zeroizing::new(grant.ticket);
-    if ticket.len() > 4096 || !(1..=LIMIT).contains(&grant.size_bytes) {
+    if ticket.len() > 4096 || grant.size_bytes == 0 || i64::try_from(grant.size_bytes).is_err() {
+        return None;
+    }
+    if !progress(grant.size_bytes) {
         return None;
     }
     let url = object_url(&grant.endpoint, &grant.object_key)?;
@@ -83,7 +84,8 @@ async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<Prepa
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(2))
-        .timeout(Duration::from_secs(20))
+        .read_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(300))
         .build()
         .ok()?;
     let mut response = http

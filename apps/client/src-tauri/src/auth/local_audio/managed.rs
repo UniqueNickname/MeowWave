@@ -19,8 +19,6 @@ use crate::auth::{
     catalog::external::SourceInput,
 };
 
-const LIMIT: u64 = 40 * 1024 * 1024;
-
 pub(crate) struct DownloadDisplay {
     pub(crate) title: Option<String>,
     pub(crate) artist: Option<String>,
@@ -71,7 +69,8 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
     let metadata = fs::symlink_metadata(path).map_err(|_| AudioError::FileMissing)?;
     if !metadata.is_file()
         || metadata.file_attributes() & 0x400 != 0
-        || !(1..=LIMIT).contains(&metadata.len())
+        || metadata.len() == 0
+        || i64::try_from(metadata.len()).is_err()
     {
         return Err(AudioError::AudioFormatUnsupported);
     }
@@ -87,7 +86,7 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
             break;
         }
         size += read as u64;
-        if size > LIMIT {
+        if size > metadata.len() {
             return Err(AudioError::AudioFormatUnsupported);
         }
         hash.update(&buffer[..read]);
@@ -324,8 +323,11 @@ impl LocalAudioProfile<'_> {
                 .tempfile_in(parent)
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
-            let copied = std::io::copy(&mut Read::by_ref(&mut input).take(LIMIT + 1), &mut part)
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            let copied = std::io::copy(
+                &mut Read::by_ref(&mut input).take(size as u64 + 1),
+                &mut part,
+            )
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             if copied != size as u64 {
                 return Err(AudioError::AudioFormatUnsupported);
             }
@@ -475,6 +477,15 @@ mod tests {
         }
         assert!(asset_path(directory.path(), "../mp3", "Artist/Album/Track.mp3").is_err());
         assert!(asset_path(directory.path(), "mp3", "flat.mp3").is_err());
+    }
+
+    #[test]
+    fn hashes_audio_larger_than_the_old_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("track.flac");
+        let size = 41 * 1024 * 1024;
+        File::create(&path).unwrap().set_len(size).unwrap();
+        assert_eq!(digest(&path).unwrap().0, size as i64);
     }
 
     #[test]

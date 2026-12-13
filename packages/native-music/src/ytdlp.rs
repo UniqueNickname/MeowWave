@@ -266,8 +266,6 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
         "--check-formats",
         "--format",
         format,
-        "--max-filesize",
-        "40M",
         "--match-filters",
         "duration <= 1200 & !is_live",
         "--print",
@@ -295,7 +293,6 @@ pub(super) fn prepare(
     root: Option<&std::path::Path>,
     progress: impl Fn(u64) -> bool,
 ) -> Result<super::PreparedAudio, MusicError> {
-    const FILE_LIMIT: u64 = 40 * 1024 * 1024;
     if !provider.valid_id(id) {
         return Err(MusicError::InvalidQuery);
     }
@@ -313,8 +310,6 @@ pub(super) fn prepare(
         "--abort-on-unavailable-fragments",
         "--format",
         format,
-        "--max-filesize",
-        "40M",
         "--match-filters",
         "duration <= 1200 & !is_live",
         "--no-overwrites",
@@ -327,10 +322,10 @@ pub(super) fn prepare(
             entries
                 .map(|entry| entry.and_then(|entry| entry.metadata()).map(|m| m.len()))
                 .try_fold(0_u64, |sum, size| size.map(|size| sum.saturating_add(size)))
-                .is_ok_and(|size| size <= FILE_LIMIT && progress(size))
+                .is_ok_and(|size| i64::try_from(size).is_ok() && progress(size))
         })
     })?;
-    let path = downloaded_path(directory.path(), FILE_LIMIT)?;
+    let path = downloaded_path(directory.path(), i64::MAX as u64)?;
     Ok(super::PreparedAudio { path, directory })
 }
 
@@ -388,6 +383,20 @@ mod tests {
         assert!(downloaded_path(directory.path(), 8).is_err());
         std::fs::remove_file(mp3).unwrap();
         assert_eq!(downloaded_path(directory.path(), 8).unwrap(), m4a);
+    }
+
+    #[test]
+    fn accepts_audio_larger_than_the_old_limit() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("audio.mp3");
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(41 * 1024 * 1024)
+            .unwrap();
+        assert_eq!(
+            downloaded_path(directory.path(), i64::MAX as u64).unwrap(),
+            path
+        );
     }
 
     #[test]

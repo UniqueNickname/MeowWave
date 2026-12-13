@@ -22,7 +22,8 @@ use super::{
 };
 
 const TTL_MS: i64 = 60_000;
-const MAX_AUDIO_BYTES: i64 = 40 * 1024 * 1024;
+// SQLite stores sizes as signed 64-bit integers; this is not a media size policy.
+const MAX_AUDIO_BYTES: i64 = i64::MAX;
 const MAX_ARTWORK_BYTES: i64 = 8 * 1024 * 1024;
 
 pub(super) fn router() -> Router<Arc<AuthState>> {
