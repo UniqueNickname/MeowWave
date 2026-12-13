@@ -123,7 +123,7 @@ async fn windows_claims_are_exclusive_and_fenced_across_restart() {
 }
 
 #[tokio::test]
-async fn one_trusted_device_can_hold_five_distinct_claims_but_not_six() {
+async fn one_trusted_device_can_hold_twenty_distinct_claims_but_not_twenty_one() {
     let directory = tempfile::tempdir().unwrap();
     let (db, app) = setup(directory.path()).await;
     seed(&db).await;
@@ -135,7 +135,7 @@ async fn one_trusted_device_can_hold_five_distinct_claims_but_not_six() {
         .execute(&db)
         .await
         .unwrap();
-    for index in 0..6 {
+    for index in 0..21 {
         let recording = Uuid::new_v4();
         sqlx::query("INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision) VALUES (?,'Track','track','unknown',0,1)")
             .bind(recording.to_string()).execute(&db).await.unwrap();
@@ -152,6 +152,6 @@ async fn one_trusted_device_can_hold_five_distinct_claims_but_not_six() {
         });
         let (status, reply) = request(&app, "/v1/me/embedding-analysis/claims", &token, body).await;
         assert_eq!(status, StatusCode::OK, "{reply}");
-        assert_eq!(reply["state"], if index < 5 { "leased" } else { "busy" });
+        assert_eq!(reply["state"], if index < 20 { "leased" } else { "busy" });
     }
 }

@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
 import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiSelect } from '../../../shared/ui'
 import DownloadRow from './DownloadRow.vue'
 
 const props = defineProps<{ kind: 'lyrics' | 'embeddings'; profile: string; items: DownloadItem[] }>()
@@ -18,7 +18,7 @@ const retrying = ref(false)
 const retryFailed = ref(false)
 const savingParallelism = ref(false)
 const parallelismFailed = ref(false)
-const parallelismOptions = [1, 2, 3, 4, 5]
+const parallelismOptions = Array.from({ length: 20 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
@@ -33,6 +33,7 @@ const stage = computed(() => isLyrics.value
   ? activeId.value ? 'searching' : (lyrics.value?.pending ?? 0) > 0 ? 'waiting' : 'idle'
   : embeddings.value?.phase ?? 'checking')
 const activeStages = ['searching', 'verifying', 'claiming', 'analyzing', 'publishing']
+const blockedStages = ['package_missing', 'package_invalid', 'model_missing', 'not_trusted', 'server_unavailable', 'paused', 'unsupported']
 const pending = computed(() => Math.max(0, (total.value ?? 0) - done.value))
 const trackById = computed(() => new Map(props.items.map(item => [item.recording_id, item])))
 const rows = computed(() => {
@@ -146,27 +147,27 @@ onUnmounted(() => {
     <template v-if="loaded && !unavailable">
       <div :class="$style.summary">
         <h2>{{ t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings') }}</h2>
-        <p role="status" :class="$style.stage">{{ label(stage) }}</p>
+        <p v-if="isLyrics || blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
         <div v-if="!isLyrics && embeddings?.phase !== 'unsupported'" :class="$style.parallelism">
           <div>
             <strong>{{ t('downloadWorkParallelism') }}</strong>
             <small>{{ t('downloadWorkParallelismHint') }}</small>
           </div>
-          <div :class="$style['parallelism-controls']" role="group" :aria-label="t('downloadWorkParallelism')">
-            <UiButton
-              v-for="value in parallelismOptions" :id="`embedding-parallelism-${value}`" :key="value"
-              variant="ghost" :class="$style['parallelism-option']" :aria-pressed="embeddings?.parallelism === value"
-              :disabled="savingParallelism" @click="changeParallelism(value)"
-            >{{ value }}</UiButton>
+          <div :class="$style['parallelism-controls']">
+            <UiSelect
+              id="embedding-parallelism" :label="t('downloadWorkParallelism')" :options="parallelismOptions"
+              :model-value="String(embeddings?.parallelism ?? 1)" :disabled="savingParallelism"
+              @update:model-value="changeParallelism(Number($event))"
+            />
           </div>
-          <small :class="$style['active-count']">{{ t('downloadWorkActiveCount', { count: embeddings?.active_count ?? 0 }) }}</small>
           <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
         </div>
         <template v-if="known">
           <div :class="$style.metrics">
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong></div>
-            <div v-else><span>{{ t('downloadWork_complete') }}</span><strong>{{ done }}</strong></div>
+            <div v-else><span>{{ t('downloadWorkDone') }}</span><strong>{{ done }}</strong></div>
+            <div v-if="!isLyrics"><span>{{ t('downloadWorkActive') }}</span><strong>{{ embeddings?.active_count ?? 0 }} / {{ embeddings?.parallelism ?? 1 }}</strong></div>
             <div><span>{{ t('downloadWorkRemaining') }}</span><strong>{{ pending }}</strong></div>
             <div><span>{{ t('downloadWork_retry') }}</span><strong>{{ retryCount }}</strong></div>
           </div>
@@ -234,7 +235,7 @@ onUnmounted(() => {
 
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--space-sm);
 }
 
@@ -275,27 +276,8 @@ onUnmounted(() => {
 }
 
 .parallelism-controls {
-  display: flex;
-  gap: var(--space-xs);
-}
-
-.parallelism-controls .parallelism-option {
-  min-block-size: 1.8rem;
-  min-inline-size: 1.8rem;
-  padding: var(--space-xs);
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-}
-
-.parallelism-controls .parallelism-option[aria-pressed='true'] {
-  background: var(--color-selected);
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.active-count {
-  flex-basis: 100%;
+  inline-size: 6rem;
+  flex: none;
 }
 
 .timing {

@@ -61,29 +61,27 @@ async fn record(
     Ok(())
 }
 
-pub(super) async fn record_batch(
+pub(super) async fn record_flow(
     db: &mut SqliteConnection,
     device: &str,
     model: &str,
     parallelism: u8,
     elapsed_ms: i64,
-    completed: i64,
 ) -> Result<(), sqlx::Error> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     sqlx::query(
-        "INSERT INTO embedding_analysis_batch_timings
-         (device_id,model_key,parallelism,elapsed_ms,completed) VALUES (?,?,?,?,?)",
+        "INSERT INTO embedding_analysis_flow_timings
+         (device_id,model_key,parallelism,elapsed_ms) VALUES (?,?,?,?)",
     )
     .bind(device)
     .bind(model)
     .bind(i64::from(parallelism))
-    .bind(elapsed_ms.max(SCAN.as_millis() as i64))
-    .bind(completed)
+    .bind(elapsed_ms.max(1))
     .execute(&mut *tx)
     .await?;
     sqlx::query(
-        "DELETE FROM embedding_analysis_batch_timings WHERE device_id=?1 AND model_key=?2 AND parallelism=?3
-         AND sample_id NOT IN (SELECT sample_id FROM embedding_analysis_batch_timings
+        "DELETE FROM embedding_analysis_flow_timings WHERE device_id=?1 AND model_key=?2 AND parallelism=?3
+         AND sample_id NOT IN (SELECT sample_id FROM embedding_analysis_flow_timings
            WHERE device_id=?1 AND model_key=?2 AND parallelism=?3 ORDER BY sample_id DESC LIMIT ?4)",
     )
     .bind(device)
@@ -111,8 +109,8 @@ pub(super) async fn read(
     .fetch_one(&mut *db)
     .await?;
     let rate: Option<i64> = sqlx::query_scalar(
-        "SELECT CAST(sum(elapsed_ms)/sum(completed) AS INTEGER)
-         FROM embedding_analysis_batch_timings WHERE device_id=? AND model_key=? AND parallelism=?",
+        "SELECT CAST(avg(elapsed_ms) AS INTEGER)
+         FROM embedding_analysis_flow_timings WHERE device_id=? AND model_key=? AND parallelism=?",
     )
     .bind(device)
     .bind(model)
@@ -172,10 +170,15 @@ mod tests {
         record(&mut db, "other", "model", 100, 1).await.unwrap();
         record(&mut db, "pc", "new", 200, 1).await.unwrap();
         record(&mut db, "pc", "model", 40_000, 5).await.unwrap();
-        record_batch(&mut db, "pc", "model", 5, 50_000, 5)
+        for elapsed in [50_000, 1, 1, 4_998] {
+            record_flow(&mut db, "pc", "model", 5, elapsed)
+                .await
+                .unwrap();
+        }
+        record(&mut db, "pc", "model", 90_000, 20)
             .await
             .unwrap();
-        record_batch(&mut db, "pc", "model", 5, 60_000, 3)
+        record_flow(&mut db, "pc", "model", 20, 6_000)
             .await
             .unwrap();
         db.close().await.unwrap();
@@ -200,6 +203,10 @@ mod tests {
         assert_eq!(
             read(&mut db, "pc", "model", 3).await.unwrap(),
             (0, None, None)
+        );
+        assert_eq!(
+            read(&mut db, "pc", "model", 20).await.unwrap(),
+            (1, Some(90_000), Some(6_000))
         );
     }
 }

@@ -10,11 +10,9 @@ use super::*;
 async fn next<F: Future>(jobs: &mut [Option<Pin<Box<F>>>]) -> F::Output {
     poll_fn(|cx| {
         for job in jobs.iter_mut() {
-            if let Some(future) = job {
-                if let Poll::Ready(value) = future.as_mut().poll(cx) {
-                    *job = None;
-                    return Poll::Ready(value);
-                }
+            if let Some(Poll::Ready(value)) = job.as_mut().map(|future| future.as_mut().poll(cx)) {
+                *job = None;
+                return Poll::Ready(value);
             }
         }
         Poll::Pending
@@ -81,7 +79,10 @@ pub(super) async fn run(
                     }
                     Ok(Some(false)) => {}
                     Ok(None) => exhausted = true,
-                    Err(()) => failed = true,
+                    Err(()) => {
+                        failed = true;
+                        exhausted = true;
+                    }
                 }
             }
             _ = tick.tick() => {
@@ -118,4 +119,33 @@ pub(super) async fn run(
     };
     activity::phase(auth, phase);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_fast_slot_can_be_refilled_while_the_slow_slot_is_still_running() {
+        async fn work(delay: Duration, id: u8) -> u8 {
+            tokio::time::sleep(delay).await;
+            id
+        }
+        let mut jobs = [
+            Some(Box::pin(work(Duration::from_secs(30), 1))),
+            Some(Box::pin(work(Duration::from_millis(5), 2))),
+        ];
+        let first = tokio::time::timeout(Duration::from_secs(1), next(&mut jobs))
+            .await
+            .unwrap();
+        assert_eq!(first, 2);
+        assert!(jobs[0].is_some());
+        assert!(jobs[1].is_none());
+        jobs[1] = Some(Box::pin(work(Duration::from_millis(5), 3)));
+        let replacement = tokio::time::timeout(Duration::from_secs(1), next(&mut jobs))
+            .await
+            .unwrap();
+        assert_eq!(replacement, 3);
+        assert!(jobs[0].is_some());
+    }
 }
