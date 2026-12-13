@@ -6,13 +6,13 @@ fn reviews_latest_rename_and_preserves_item_edits() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sync.sqlite");
         let mut database = open_database(&path).await.unwrap();
-        let [playlist, blocked, latest, item] = std::array::from_fn(|_| Uuid::new_v4());
+        let [playlist, blocked, latest, item, cover] = std::array::from_fn(|_| Uuid::new_v4());
         let entity = playlist.to_string();
         for (op, kind, payload, state) in [
             (
                 blocked,
                 "playlist_edit",
-                json!({"title":"First mix","description":"Local notes"}),
+                json!({"title":"First mix","description":"Local notes","cover":cover}),
                 "conflict",
             ),
             (
@@ -45,6 +45,7 @@ fn reviews_latest_rename_and_preserves_item_edits() {
         assert_eq!(conflicts[0].op_id, blocked.to_string());
         assert_eq!(conflicts[0].title.as_deref(), Some("Latest mix"));
         assert_eq!(conflicts[0].description.as_deref(), Some("Local notes"));
+        assert_eq!(conflicts[0].cover, Some(cover.to_string()));
         assert_eq!(conflicts[0].server_title.as_deref(), Some("Server mix"));
         assert!(!conflicts[0].can_retry);
         assert_eq!(
@@ -85,7 +86,7 @@ fn reviews_latest_rename_and_preserves_item_edits() {
         assert_eq!(retry.base_version, 5);
         assert_eq!(
             retry.request().unwrap()["payload"],
-            json!({"title":"Latest mix","description":"Local notes"})
+            json!({"title":"Latest mix","description":"Local notes","cover":cover})
         );
         assert_eq!(operations[1].op_id, item.to_string());
         assert_eq!(operations[1].base_version, 3);
@@ -96,6 +97,13 @@ fn reviews_latest_rename_and_preserves_item_edits() {
                 .unwrap()
                 .title,
             "Latest mix"
+        );
+        assert_eq!(
+            cache::projected_playlist(&mut projection, &entity)
+                .await
+                .unwrap()
+                .cover,
+            Some(cover.to_string())
         );
         projection.commit().await.unwrap();
 

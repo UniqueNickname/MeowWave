@@ -92,7 +92,7 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
     }
   }
 
-  watch([profile, playlists], ([scope, cards]) => {
+  watch([profile, () => [...playlists()]], ([scope, cards]) => {
     if (scope !== previousProfile) {
       previousProfile = scope
       generation++

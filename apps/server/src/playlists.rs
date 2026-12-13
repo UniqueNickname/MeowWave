@@ -66,10 +66,32 @@ pub(crate) struct Playlist {
     description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cover: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    cover_tracks: Option<sqlx::types::Json<Vec<String>>>,
+    #[sqlx(try_from = "Option<String>")]
+    #[serde(default, skip_serializing_if = "CoverTracks::is_absent")]
+    cover_tracks: CoverTracks,
     pub(crate) revision: i64,
     item_count: i64,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(transparent)]
+struct CoverTracks(Option<Vec<String>>);
+
+impl CoverTracks {
+    fn is_absent(&self) -> bool {
+        self.0.is_none()
+    }
+}
+
+impl TryFrom<Option<String>> for CoverTracks {
+    type Error = serde_json::Error;
+
+    fn try_from(raw: Option<String>) -> Result<Self, Self::Error> {
+        raw.as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map(Self)
+    }
 }
 
 #[derive(Deserialize)]
