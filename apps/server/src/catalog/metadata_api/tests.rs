@@ -29,10 +29,13 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .extension(peer)
-                .body(Body::from(json!({
-                    "username": "Owner", "password": password,
-                    "device": {"id": Uuid::new_v4(), "name": "Test", "platform": "windows"}
-                }).to_string()))
+                .body(Body::from(
+                    json!({
+                        "username": "Owner", "password": password,
+                        "device": {"id": Uuid::new_v4(), "name": "Test", "platform": "windows"}
+                    })
+                    .to_string(),
+                ))
                 .unwrap(),
         )
         .await
@@ -42,7 +45,10 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
     let login: Value = serde_json::from_slice(&body).unwrap();
     let token = login["access_token"].as_str().unwrap();
     let mut headers = HeaderMap::new();
-    headers.insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+    headers.insert(
+        header::AUTHORIZATION,
+        format!("Bearer {token}").parse().unwrap(),
+    );
 
     let calls = Arc::new(AtomicUsize::new(0));
     let source = Router::new()
@@ -86,20 +92,29 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         .route("/discovery", get(discover))
         .with_state(catalog);
     for _ in 0..65 {
-        let response = api.clone().oneshot(
-            Request::get("/discovery?scope=release&id=123")
-                .extension(ConnectInfo(peer))
-                .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                .body(Body::empty()).unwrap()
-        ).await.unwrap();
+        let response = api
+            .clone()
+            .oneshot(
+                Request::get("/discovery?scope=release&id=123")
+                    .extension(ConnectInfo(peer))
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    let response = api.oneshot(
-        Request::get("/discovery?scope=release&id=123")
-            .extension(ConnectInfo(peer))
-            .body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = api
+        .oneshot(
+            Request::get("/discovery?scope=release&id=123")
+                .extension(ConnectInfo(peer))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     task.abort();
 }
