@@ -2,10 +2,10 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { PlaylistItem } from '../../../shared/platform'
 import { Check, Download, LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readPlaylistDownloadEnabled, setPlaylistDownloadEnabled } from '../../../shared/platform/downloads'
-import { notify, UiButton, UiIconButton } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{
   playlistId: string
@@ -22,7 +22,6 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const enabled = ref(false)
 const loaded = ref(false)
 const saving = ref(false)
-const dialog = ref<HTMLDialogElement>()
 const optionsOpen = ref(false)
 let generation = 0
 onScopeDispose(() => { generation++ })
@@ -78,16 +77,14 @@ async function change(next: boolean) {
 async function action() {
   if (enabled.value || downloaded.value || downloading.value) {
     optionsOpen.value = true
-    await nextTick()
-    if (dialog.value?.showModal) dialog.value.showModal()
-    else dialog.value?.setAttribute('open', '')
+
   } else {
     await change(true)
   }
 }
 
 function close() {
-  dialog.value?.close?.()
+
   optionsOpen.value = false
 }
 </script>
@@ -105,14 +102,14 @@ function close() {
     {{ downloaded ? t('playlistDownloadComplete') : total === undefined ? t('albumDownloadCount', { count }) : t('albumDownloadProgress', { count, total }) }}
   </span>
   <span v-if="enabled" :class="$style.progress" role="status">{{ t('playlistDownloadEnabled') }}</span>
-  <dialog v-if="optionsOpen" ref="dialog" :class="$style.dialog" :aria-label="t('playlistDownloadManage')" @cancel.prevent="close">
+  <UiModal :open="optionsOpen" :dismissible="!saving" :aria-label="t('playlistDownloadManage')" @close="close">
     <h2>{{ t('playlistDownloadManage') }}</h2>
     <p>{{ t(enabled ? 'playlistDownloadDisableInfo' : 'playlistDownloadEnableInfo') }}</p>
     <div :class="$style.actions">
       <UiButton :disabled="saving" @click="change(!enabled)">{{ t(enabled ? 'playlistDownloadDisable' : 'playlistDownloadEnable') }}</UiButton>
       <UiButton variant="ghost" :disabled="saving" @click="close">{{ t('playlistCancel') }}</UiButton>
     </div>
-  </dialog>
+  </UiModal>
 </template>
 
 <style module lang="scss">
@@ -120,19 +117,6 @@ function close() {
   color: var(--color-text-secondary);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
-}
-
-.dialog {
-  inline-size: min(28rem, calc(100% - 2rem));
-  padding: var(--space-md);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-elevated);
-  color: var(--color-text-primary);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 60%);
 }
 
 .actions {

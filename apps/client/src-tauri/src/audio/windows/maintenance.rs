@@ -4,6 +4,20 @@ use super::{AudioError, AudioService, AuthClient, JobRequest, Reply};
 use crate::auth::local_audio::retention;
 
 impl AudioService {
+    pub(crate) async fn migrate_download_directory(
+        &self,
+        auth: &AuthClient,
+        root: Option<String>,
+        progress: tauri::ipc::Channel<crate::auth::local_audio::directory::DirectoryProgress>,
+    ) -> Result<bool, AudioError> {
+        let _picker = self
+            .picker
+            .try_lock()
+            .map_err(|_| AudioError::DownloadBusy)?;
+        self.control(crate::audio::Action::Stop).await?;
+        crate::auth::local_audio::directory::change(auth, root, progress).await
+    }
+
     pub(crate) async fn remove_managed(
         &self,
         auth: &AuthClient,

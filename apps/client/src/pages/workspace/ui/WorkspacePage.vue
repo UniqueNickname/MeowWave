@@ -303,6 +303,7 @@ function navigateHistory(direction: -1 | 1) {
 }
 
 function handleSearchShortcut(event: KeyboardEvent) {
+  if (document.querySelector('dialog[open]')) return
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
   if (!topbar.value) return
   if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return
