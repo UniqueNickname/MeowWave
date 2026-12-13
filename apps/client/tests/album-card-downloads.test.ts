@@ -91,7 +91,7 @@ it('matches canonical recording IDs and aliases in catalog release cards', async
     setup() {
       provideReleaseDownloadInventory(() => 'profile', () => inventory.value)
       return () => h(CatalogMediaCard, {
-        entry: { kind: 'release', release: { id: 'canonical-album', title: album.title, artists: [artist] } },
+        entry: { kind: 'release', release: { id: 'canonical-album', title: album.title, artists: [{ id: artist.id, name: artist.name }] } },
       })
     },
   })
