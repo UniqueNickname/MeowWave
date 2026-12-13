@@ -314,7 +314,11 @@ async fn expired_positive_discovery_cache_survives_provider_outage() {
             result,
         },
     );
-    provider.deezer_gate.lock().await.failure("test outage", None);
+    provider
+        .deezer_gate
+        .lock()
+        .await
+        .failure("test outage", None);
     let stale = provider.discover(query()).await.unwrap();
     assert!(stale.partial);
     assert_eq!(stale.artists[0].id, "123");
@@ -341,6 +345,10 @@ async fn expired_empty_discovery_cache_does_not_hide_provider_outage() {
             result: DiscoveryResult::default(),
         },
     );
-    provider.deezer_gate.lock().await.failure("test outage", None);
+    provider
+        .deezer_gate
+        .lock()
+        .await
+        .failure("test outage", None);
     assert!(provider.discover(query()).await.is_err());
 }
