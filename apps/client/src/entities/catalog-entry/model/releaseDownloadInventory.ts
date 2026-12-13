@@ -33,7 +33,7 @@ function mayContain(item: DownloadItem, target: ReleaseCardTarget) {
     || target.artists.some(artist => item.artist?.split(', ').some(name => normalize(name) === normalize(artist)))
 }
 
-async function readMembership(target: ReleaseCardTarget): Promise<Membership> {
+async function readMembership(target: ReleaseCardTarget, current: () => boolean): Promise<Membership> {
   const tracks: string[][] = []
   let complete = true
   try {
@@ -41,6 +41,7 @@ async function readMembership(target: ReleaseCardTarget): Promise<Membership> {
       let offset: number | null = 0
       const seen = new Set<number>()
       while (offset !== null) {
+        if (!current()) throw new Error('Release no longer visible')
         if (seen.has(offset)) throw new Error('Repeated release offset')
         seen.add(offset)
         const page = await discoverCatalog({ scope: 'release', id: target.discoveryId, offset })
@@ -52,6 +53,7 @@ async function readMembership(target: ReleaseCardTarget): Promise<Membership> {
       let cursor: string | null = null
       const seen = new Set<string>()
       do {
+        if (!current()) throw new Error('Release no longer visible')
         const page = await readCatalogPage({ kind: 'release', id: target.catalogId, title: target.title }, cursor)
         for (const entry of page.items) {
           if (entry.kind !== 'recording') continue
@@ -72,6 +74,7 @@ async function readMembership(target: ReleaseCardTarget): Promise<Membership> {
 function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   const memberships = shallowReactive(new Map<string, Membership>())
   const pending = new Set<string>()
+  const subscribers = new Map<string, number>()
   let queue: { key: string; target: ReleaseCardTarget; generation: number }[] = []
   let active = 0
   let generation = 0
@@ -89,14 +92,35 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   function drain() {
     while (!disposed && active < 2 && queue.length) {
       const job = queue.shift()!
+      if (!subscribers.has(job.key)) {
+        pending.delete(job.key)
+        continue
+      }
+      const current = () => job.generation === generation && subscribers.has(job.key)
       active++
-      void readMembership(job.target).then((membership) => {
-        if (job.generation === generation) memberships.set(job.key, membership)
+      void readMembership(job.target, current).then((membership) => {
+        if (current()) memberships.set(job.key, membership)
       }).finally(() => {
         active--
         if (job.generation === generation) pending.delete(job.key)
         drain()
       })
+    }
+  }
+
+  function subscribe(key: string) {
+    subscribers.set(key, (subscribers.get(key) ?? 0) + 1)
+    return () => {
+      const remaining = (subscribers.get(key) ?? 1) - 1
+      if (remaining > 0) {
+        subscribers.set(key, remaining)
+        return
+      }
+      subscribers.delete(key)
+      if (queue.some(job => job.key === key)) {
+        queue = queue.filter(job => job.key !== key)
+        pending.delete(key)
+      }
     }
   }
 
@@ -118,14 +142,15 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
 
   function status(target: ReleaseCardTarget) {
     const membership = memberships.get(releaseKey(target))
-    const count = membership?.tracks.filter(keys => keys.some(key => identities.value.has(key))).length ?? 0
-    if (membership?.complete) return { count, total: membership.tracks.length }
+    if (!membership) return { count: 0, total: undefined }
+    const count = membership.tracks.filter(keys => keys.some(key => identities.value.has(key))).length
+    if (membership.complete) return { count, total: membership.tracks.length }
     // An explicit local release association proves a saved file, but without a
     // complete tracklist it cannot prove that the entire release is downloaded.
     return { count: Math.max(count, inventory().filter(item => associated(item, target)).length), total: undefined }
   }
 
-  return { scope, inventorySignature, ensure, status, candidate: (target: ReleaseCardTarget) => inventory().some(item => mayContain(item, target)) }
+  return { scope, inventorySignature, subscribe, ensure, status, candidate: (target: ReleaseCardTarget) => inventory().some(item => mayContain(item, target)) }
 }
 
 const key: InjectionKey<ReturnType<typeof createStore>> = Symbol('release-download-inventory')
@@ -136,6 +161,9 @@ export function provideReleaseDownloadInventory(scope: () => string, inventory: 
 export function useReleaseDownloadStatus(source: () => ReleaseCardTarget) {
   const store = inject(key, undefined)
   if (store) {
+    watch(() => releaseKey(source()), (id, _, onCleanup) => {
+      onCleanup(store.subscribe(id))
+    }, { immediate: true, flush: 'sync' })
     watch([() => releaseKey(source()), store.scope, store.inventorySignature], () => {
       const target = source()
       if (store.candidate(target)) store.ensure(target)

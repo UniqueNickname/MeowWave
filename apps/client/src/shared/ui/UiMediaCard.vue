@@ -35,7 +35,7 @@ watch(() => props.artwork, () => { failed.value = false })
           <UserRound v-if="shape === 'circle'" :size="40" aria-hidden="true" />
           <Disc3 v-else :size="40" aria-hidden="true" />
         </slot>
-        <span v-if="downloadStatus" :class="[$style.downloadStatus, $style[downloadStatus.state]]" :data-release-download-status="downloadStatus.state" role="img" :aria-label="downloadStatus.label" :title="downloadStatus.label">
+        <span v-if="downloadStatus" :class="[$style['download-status'], $style[downloadStatus.state]]" :data-release-download-status="downloadStatus.state" role="img" :aria-label="downloadStatus.label" :title="downloadStatus.label">
           <Check :size="16" aria-hidden="true" />
         </span>
       </span>
@@ -98,7 +98,7 @@ button.content:disabled {
   color: var(--color-text-muted);
 }
 
-.downloadStatus {
+.download-status {
   position: absolute;
   inset-block-end: var(--space-sm);
   inset-inline-end: var(--space-sm);

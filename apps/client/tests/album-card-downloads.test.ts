@@ -1,11 +1,13 @@
 import type { DiscoveryResult, DownloadItem } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import { provideReleaseDownloadInventory, ReleaseDownloadCard } from '../src/entities/catalog-entry'
+import { CatalogMediaCard, provideReleaseDownloadInventory, ReleaseDownloadCard } from '../src/entities/catalog-entry'
 import { createAppI18n } from '../src/shared/i18n'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+beforeEach(() => vi.mocked(invoke).mockReset())
 
 const artist = { id: '12', name: 'Band', artwork: null }
 const album = { id: '34', title: 'Release', artist, artwork: null }
@@ -64,7 +66,41 @@ it('shows only verified local downloads and reacts to completion and removal wit
 
 it('never shows complete for a partial provider response', async () => {
   vi.mocked(invoke).mockImplementation(async () => page(['1'], null, true))
-  const { status } = mountCards([downloaded('1')])
+  const { status } = mountCards([{ ...downloaded('1'), discovery_album_id: undefined }])
   await vi.waitFor(() => expect(status()?.getAttribute('data-release-download-status')).toBe('partial'))
   expect(status()?.getAttribute('title')).toBe('Downloaded: 1')
+})
+
+it('matches canonical recording IDs and aliases in catalog release cards', async () => {
+  const inventory = ref<DownloadItem[]>([
+    { ...downloaded('1'), recording_id: 'canonical-one', discovery_track_id: undefined },
+    { ...downloaded('2'), discovery_track_id: undefined, identity_keys: ['discovery:2'] },
+  ])
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'catalog_page') return {
+      items: [
+        { kind: 'recording', recording: { id: 'canonical-one' } },
+        { kind: 'recording', recording: { id: 'canonical-two', metadata: { discovery_id: '2' } } },
+      ],
+      next_cursor: null,
+    }
+    return null
+  })
+  const root = document.createElement('div')
+  const app = createApp({
+    setup() {
+      provideReleaseDownloadInventory(() => 'profile', () => inventory.value)
+      return () => h(CatalogMediaCard, {
+        entry: { kind: 'release', release: { id: 'canonical-album', title: album.title, artists: [artist] } },
+      })
+    },
+  })
+  app.use(createAppI18n('en'))
+  app.mount(root)
+  onTestFinished(() => app.unmount())
+  const status = () => root.querySelector('[data-release-download-status]')
+  await vi.waitFor(() => expect(status()?.getAttribute('data-release-download-status')).toBe('complete'))
+  inventory.value = inventory.value.slice(0, 1)
+  await nextTick()
+  expect(status()?.getAttribute('title')).toBe('Downloaded 1/2')
 })
