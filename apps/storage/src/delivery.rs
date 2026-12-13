@@ -27,6 +27,7 @@ use super::{
 
 const MAX_AUDIO: u64 = 40 * 1024 * 1024;
 const MAX_ARTWORK: u64 = 8 * 1024 * 1024;
+const MAX_LYRICS: u64 = 2 * 1024 * 1024;
 const TTL_MS: i64 = 60_000;
 
 struct ReadState {
@@ -39,6 +40,9 @@ struct ReadState {
 struct Claims {
     issuer: String,
     scope: String,
+    asset_id: String,
+    #[serde(default)]
+    audio_object_key: Option<String>,
     node_id: String,
     generation: i64,
     object_key: String,
@@ -92,6 +96,13 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
                     claims.mime_type.as_str(),
                     "image/jpeg" | "image/png" | "image/webp"
                 )
+        }
+        "lyrics" => {
+            claims.scope == "lyrics:read"
+                && (1..=MAX_LYRICS).contains(&claims.size_bytes)
+                && claims.mime_type == "application/json"
+                && uuid::Uuid::parse_str(&claims.asset_id).is_ok()
+                && claims.audio_object_key.as_deref().is_some_and(valid_digest)
         }
         _ => false,
     };
@@ -208,24 +219,35 @@ async fn read(
     if authorized.size_bytes != claims.size_bytes || authorized.mime_type != claims.mime_type {
         return no_store(StatusCode::FORBIDDEN);
     }
-    let stored: Option<i64> = match sqlx::query_scalar(
-        "SELECT size_bytes FROM staged_objects
-         WHERE kind = ? AND digest = ? AND state = 'verified_bytes'",
-    )
-    .bind(&kind)
-    .bind(&digest)
-    .fetch_optional(&state.storage.database)
-    .await
-    {
-        Ok(stored) => stored,
-        Err(_) => return no_store(StatusCode::SERVICE_UNAVAILABLE),
-    };
     let size = claims.size_bytes;
-    if stored != Some(size as i64) {
-        return no_store(StatusCode::NOT_FOUND);
-    }
-    let Ok(path) = state.storage.object_path(&kind, &digest).await else {
-        return no_store(StatusCode::NOT_FOUND);
+    let path = if kind == "lyrics" {
+        let Some(audio_digest) = claims.audio_object_key.as_deref() else {
+            return no_store(StatusCode::FORBIDDEN);
+        };
+        let Ok(path) = state.storage.lyrics_object_path(&claims.asset_id, audio_digest).await else {
+            return no_store(StatusCode::NOT_FOUND);
+        };
+        path
+    } else {
+        let stored: Option<i64> = match sqlx::query_scalar(
+            "SELECT size_bytes FROM staged_objects
+             WHERE kind = ? AND digest = ? AND state = 'verified_bytes'",
+        )
+        .bind(&kind)
+        .bind(&digest)
+        .fetch_optional(&state.storage.database)
+        .await
+        {
+            Ok(stored) => stored,
+            Err(_) => return no_store(StatusCode::SERVICE_UNAVAILABLE),
+        };
+        if stored != Some(size as i64) {
+            return no_store(StatusCode::NOT_FOUND);
+        }
+        let Ok(path) = state.storage.object_path(&kind, &digest).await else {
+            return no_store(StatusCode::NOT_FOUND);
+        };
+        path
     };
     let etag = format!("\"{digest}\"");
     let matches_if_range = headers

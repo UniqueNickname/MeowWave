@@ -50,3 +50,35 @@ pub struct LyricsQuery {
     pub version_kind: Option<String>,
 }
 
+
+/// Portable sidecar exchanged directly between an authorized Storage and a
+/// native client. The Server registry never receives this payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredLyrics {
+    pub recording_id: String,
+    pub asset_id: String,
+    pub provider: String,
+    pub query: LyricsQuery,
+    pub format: LyricsFormat,
+    pub original: String,
+    pub checked_at: i64,
+}
+
+impl StoredLyrics {
+    pub fn format_name(&self) -> &'static str {
+        match self.format {
+            LyricsFormat::Lrc => "lrc",
+            LyricsFormat::Plain => "plain",
+        }
+    }
+
+    pub fn original_text(&self) -> Option<(&'static str, String)> {
+        let value: serde_json::Value = serde_json::from_str(&self.original).ok()?;
+        let (extension, key) = match self.format {
+            LyricsFormat::Lrc => ("lrc", "syncedLyrics"),
+            LyricsFormat::Plain => ("txt", "plainLyrics"),
+        };
+        let text = value[key].as_str()?;
+        (!text.trim().is_empty()).then(|| (extension, text.to_owned()))
+    }
+}

@@ -193,6 +193,7 @@ impl Storage {
         let mut cursor = 0;
         let mut inventory = super::inventory::Inventory::default();
         let mut deletion = super::deletion::Deletion::default();
+        let lyrics = meowwave_native_music::lyrics::service::LyricsService::new().ok();
         loop {
             let heartbeat = self.heartbeat(&client, &credentials);
             let result = tokio::select! {
@@ -221,7 +222,22 @@ impl Storage {
                     }
                     // One bounded job per heartbeat; manual batches also work with auto-fill off.
                     tokio::select! {
-                        result = self.work_once(&client, &credentials, &policy, &mut cursor) => {
+                        result = async {
+                            let (audio, text) = tokio::join!(
+                                self.work_once(&client, &credentials, &policy, &mut cursor),
+                                async {
+                                    if let Some(service) = lyrics.as_ref() {
+                                        self.lyrics_step(&client, &credentials, service).await
+                                    } else {
+                                        Ok(())
+                                    }
+                                },
+                            );
+                            if text.is_err() {
+                                eprintln!("Storage lyrics temporarily unavailable");
+                            }
+                            audio
+                        } => {
                             if result.is_err() {
                                 eprintln!("Storage worker temporarily unavailable");
                             }
