@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 export interface CollectionListeningContext {
   kind: 'album' | 'playlist' | 'radio' | 'mix' | 'weekly' | 'thematic'
@@ -35,4 +36,14 @@ export function openAudioFile(recordingId?: string): Promise<AudioSnapshot | nul
 
 export function controlAudio(action: AudioAction): Promise<AudioSnapshot> {
   return invoke('audio_control', { action })
+}
+
+// Native catalog playback can switch between source resolution and opening
+// several times; generation makes delayed events from previous tracks harmless.
+export type AudioResolutionPhase = 'searching' | 'opening'
+
+export function observeAudioResolution(onPhase: (generation: number, phase: AudioResolutionPhase) => void): Promise<() => void> {
+  return listen<{ generation: number; phase: AudioResolutionPhase }>('meowwave-audio-resolution', ({ payload }) => {
+    onPhase(payload.generation, payload.phase)
+  })
 }

@@ -148,8 +148,10 @@ describe('profile source hints', () => {
   it('tries the persisted source before doing any provider search', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async () => true)
-    expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
+    const searching = vi.fn()
+    expect(await resolveDiscoveryTrack(track, accept, () => true, undefined, searching)).toBe(true)
     expect(accept).toHaveBeenCalledWith(source)
+    expect(searching).not.toHaveBeenCalled()
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
   })
@@ -157,7 +159,9 @@ describe('profile source hints', () => {
   it('falls back from a stale hint, without trying the same source twice', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(source)
     const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'soundcloud')
-    expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
+    const searching = vi.fn()
+    expect(await resolveDiscoveryTrack(track, accept, () => true, undefined, searching)).toBe(true)
+    expect(searching).toHaveBeenCalled()
     expect(accept.mock.calls.map(([candidate]) => candidate)).toEqual([source, fallback])
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: fallback })
   })

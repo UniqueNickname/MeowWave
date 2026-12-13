@@ -28,7 +28,10 @@ pub(in crate::audio) async fn open_catalog_source(
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let mut current = service.playback_generation();
     let generation = generation.unwrap_or(*current.borrow());
-    let launch = PlaybackLaunch { generation, context };
+    let launch = PlaybackLaunch {
+        generation,
+        context,
+    };
     let play = async {
         match open_managed(service, auth, recording, Some(generation), context).await {
             Err(AudioError::FileMissing) => {}

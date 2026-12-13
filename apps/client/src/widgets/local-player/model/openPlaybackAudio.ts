@@ -1,8 +1,8 @@
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AudioSnapshot, ExternalTrack } from '../../../shared/platform'
-import { listen } from '@tauri-apps/api/event'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { controlAudio, openCatalogSource, openExternalAudio, openManagedAudio } from '../../../shared/platform'
+import { observeAudioResolution } from '../../../shared/platform/audio'
 
 export type PlaybackPhase = 'searching' | 'opening'
 
@@ -31,15 +31,15 @@ export async function openPlaybackAudio(
   const { current, generation, phase } = options
   if (entry.kind === 'catalog') {
     phase('opening')
-    const unlisten = await Promise.resolve().then(() => listen<{ generation: number; phase: PlaybackPhase }>('meowwave-audio-resolution', ({ payload }) => {
-      if (current() && payload.generation === generation) phase(payload.phase)
+    const unlisten = await Promise.resolve().then(() => observeAudioResolution((nativeGeneration, nativePhase) => {
+      if (current() && nativeGeneration === generation) phase(nativePhase)
     })).catch(() => undefined)
     try {
       if (!current()) return null
       return await openCatalogSource(entry.recording.id, generation, true, entry.listeningContext)
     } finally {
       try {
-        unlisten?.()
+        await unlisten?.()
       } catch {
         // Playback remains usable if the native event listener has already been removed.
       }

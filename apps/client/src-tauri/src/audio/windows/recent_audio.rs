@@ -1,5 +1,9 @@
 //! Bounded session-only playback buffers. Never part of managed downloads.
-use std::{collections::VecDeque, sync::Arc, time::{Duration, Instant}};
+use std::{
+    collections::VecDeque,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use crate::{
     auth::catalog::external::{ProfileScope, SourceInput},
@@ -98,5 +102,29 @@ mod tests {
         assert!(Arc::ptr_eq(&recent.get(&scope, &source).unwrap(), &audio));
         assert!(recent.get(&other, &source).is_none());
         assert!(recent.get(&scope, &source).is_none());
+    }
+
+    #[test]
+    fn temporary_audio_is_bounded_and_expires() {
+        let scope = ProfileScope {
+            path: "profile".into(),
+            device: uuid::Uuid::nil(),
+        };
+        let mut recent = RecentAudio::default();
+        for index in 1..=MAX_TRACKS + 1 {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("audio.mp3");
+            std::fs::write(&path, b"fixture").unwrap();
+            let source = SourceInput {
+                provider: MusicProvider::HitmosFm,
+                external_key: index.to_string(),
+            };
+            recent.put(&scope, source, Arc::new(PreparedAudio { path, directory }));
+        }
+        assert_eq!(recent.entries.len(), MAX_TRACKS);
+        assert_eq!(recent.entries.front().unwrap().source.external_key, "2");
+        recent.entries.front_mut().unwrap().touched = Instant::now() - TTL;
+        recent.prune(Some(&scope));
+        assert_eq!(recent.entries.len(), MAX_TRACKS - 1);
     }
 }
