@@ -31,6 +31,8 @@ const RESP_LIMIT: usize = 96 * 1024;
 #[derive(Deserialize)]
 struct ActiveModel {
     model: Option<Model>,
+    // Older servers omit this field; retain compatibility.
+    parallelism_limit: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -47,7 +49,7 @@ struct Model {
 enum Claim {
     Leased { id: Uuid, fence: i64 },
     Cached,
-    Busy,
+    Busy { reason: Option<String> },
 }
 
 struct Scope {
@@ -166,6 +168,15 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
             return Ok(());
         }
     };
+    let server_limit = model.parallelism_limit;
+    auth.analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .server_limit(server_limit);
+    if server_limit == Some(0) {
+        activity::phase(auth, "server_capacity_disabled");
+        return Ok(());
+    }
     let Some(model) = model
         .model
         .filter(|m| (1..=2048).contains(&m.dim) && runtime::digest_format(&m.artifact_digest))
@@ -332,8 +343,9 @@ async fn process(
     dim: usize,
     slot: usize,
 ) -> bool {
-    let mut result = run(auth, scope, file, package, id, fence, dim).await;
+    let mut result = run(auth, scope, file, package, id, fence, dim, slot).await;
     if result.is_ok() {
+        activity::slot_phase(auth, slot, "publishing");
         let still_ready = match LocalAudioProfile::open(auth, Some(&scope.path)).await {
             Ok(mut profile) => profile
                 .managed(file.recording)
@@ -355,9 +367,6 @@ async fn process(
             result = Err(true);
         }
     }
-    if result.is_ok() {
-        activity::slot_phase(auth, slot, "publishing");
-    }
     let (action, vector) = match result {
         Ok(vector) => ("complete", Some(vector)),
         Err(true) => ("release", None),
@@ -370,9 +379,19 @@ async fn process(
     let response: Result<Value, _> = scope
         .request(auth, &format!("{BASE}/claims/{id}/{action}"), Some(body))
         .await;
-    response.is_ok_and(|value| value["state"] == "complete")
+    match response {
+        Ok(value) => value["state"] == "complete",
+        Err(error) => {
+            eprintln!(
+                "Embedding analysis {}: {action} failed: {error:?}",
+                file.recording
+            );
+            false
+        }
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run(
     auth: &AuthClient,
     scope: &Scope,
@@ -381,9 +400,17 @@ async fn run(
     id: Uuid,
     fence: i64,
     dim: usize,
+    slot: usize,
 ) -> Result<Vec<f32>, bool> {
     let gpu = auth.data_root.join("analysis").join("directml").is_file();
-    let mut process = package.launch(&file.path, gpu).map_err(|_| false)?;
+    let mut process = package.launch(&file.path, gpu).map_err(|error| {
+        eprintln!(
+            "Embedding analysis {}: launch failed: {error}",
+            file.recording
+        );
+        false
+    })?;
+    activity::slot_phase(auth, slot, "analyzing");
     let start = Instant::now();
     let mut renewed = start;
     loop {
@@ -391,9 +418,16 @@ async fn run(
             return Err(true);
         }
         if start.elapsed() >= MAX_RUNTIME {
+            eprintln!("Embedding analysis {}: analyzer timed out", file.recording);
             return Err(false);
         }
-        if let Some(result) = process.result(dim).await.map_err(|_| false)? {
+        if let Some(result) = process.result(dim).await.map_err(|error| {
+            eprintln!(
+                "Embedding analysis {}: analyzer failed: {error}",
+                file.recording
+            );
+            false
+        })? {
             return Ok(result);
         }
         if renewed.elapsed() >= Duration::from_secs(27) {
@@ -405,6 +439,10 @@ async fn run(
                 )
                 .await;
             if !response.is_ok_and(|value| value["state"] == "leased") {
+                eprintln!(
+                    "Embedding analysis {}: lease renewal failed",
+                    file.recording
+                );
                 return Err(true);
             }
             renewed = Instant::now();

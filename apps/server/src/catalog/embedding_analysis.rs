@@ -95,7 +95,11 @@ async fn model(
     } else {
         Value::Null
     };
-    Ok(response(json!({ "model": model })))
+    let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
+    Ok(response(json!({
+        "model": model,
+        "parallelism_limit": config.embedding_concurrent_analyses.min(20)
+    })))
 }
 
 #[derive(Deserialize)]
@@ -226,7 +230,17 @@ async fn grant(
     .bind(now).bind(until).bind(&id).bind(cap.min(64) as i64).bind(&account.device_id)
     .fetch_optional(&mut *db).await?;
     let Some(fence) = fence else {
-        return Ok(json!({ "state": "busy" }));
+        let reason: String = sqlx::query_scalar(
+            "SELECT CASE
+                WHEN status='retry' AND next_attempt_at>?2 THEN 'retry'
+                WHEN status='running' AND lease_until>?2 THEN 'leased'
+                ELSE 'capacity' END FROM jobs WHERE id=?1",
+        )
+        .bind(&id)
+        .bind(now)
+        .fetch_one(&mut *db)
+        .await?;
+        return Ok(json!({ "state": "busy", "reason": reason }));
     };
     sqlx::query(
         "INSERT INTO embedding_analysis_leases

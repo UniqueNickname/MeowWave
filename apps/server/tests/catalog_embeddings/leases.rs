@@ -64,6 +64,7 @@ async fn windows_claims_are_exclusive_and_fenced_across_restart() {
         (&b, &a, right.1, left.1)
     };
     assert_eq!(busy["state"], "busy");
+    assert_eq!(busy["reason"], "leased");
     assert_eq!(grant["recording_id"], COMET);
     let id = grant["id"].as_str().unwrap();
     let renew = format!("{CLAIMS}/{id}/renew");
@@ -153,5 +154,8 @@ async fn one_trusted_device_can_hold_twenty_distinct_claims_but_not_twenty_one()
         let (status, reply) = request(&app, "/v1/me/embedding-analysis/claims", &token, body).await;
         assert_eq!(status, StatusCode::OK, "{reply}");
         assert_eq!(reply["state"], if index < 20 { "leased" } else { "busy" });
+        if index == 20 {
+            assert_eq!(reply["reason"], "capacity");
+        }
     }
 }

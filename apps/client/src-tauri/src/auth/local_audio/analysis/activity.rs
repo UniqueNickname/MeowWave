@@ -24,7 +24,7 @@ impl Track {
     fn active(&self) -> bool {
         matches!(
             self.phase,
-            "verifying" | "claiming" | "analyzing" | "publishing"
+            "verifying" | "claiming" | "analyzing" | "publishing" | "waiting_capacity" | "rate_limited"
         )
     }
 }
@@ -37,6 +37,7 @@ struct Current {
     slots: [Option<Track>; settings::MAX_PARALLELISM as usize],
     claims: HashSet<Uuid>,
     parallelism: u8,
+    server_limit: Option<u8>,
     flow_started: Instant,
 }
 
@@ -61,6 +62,7 @@ impl Activity {
             slots: Default::default(),
             claims: HashSet::new(),
             parallelism,
+            server_limit: None,
             flow_started: Instant::now(),
         });
     }
@@ -111,11 +113,21 @@ impl Activity {
         }
     }
 
-    pub(super) fn limit(&self, scope: &Scope) -> Option<u8> {
+    pub(super) fn server_limit(&mut self, value: Option<u8>) {
+        if let Some(current) = &mut self.current {
+            current.server_limit = value;
+        }
+    }
+
+    pub(super) fn effective_limit(&self, scope: &Scope) -> Option<u8> {
         self.current
             .as_ref()
             .filter(|current| current.matches(scope))
-            .map(|current| current.parallelism)
+            .map(|current| {
+                current
+                    .parallelism
+                    .min(current.server_limit.unwrap_or(settings::MAX_PARALLELISM))
+            })
     }
 
     pub(super) fn set_limit(&mut self, scope: &Scope, value: u8) {
@@ -171,7 +183,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     let scope = Scope::read(auth)
         .await
         .ok_or(AudioError::AudioProfileUnavailable)?;
-    let (phase, model, slots, pool_parallelism) = {
+    let (phase, model, slots, pool_parallelism, server_limit) = {
         let activity = auth
             .analysis_activity
             .lock()
@@ -180,12 +192,13 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
             .current
             .as_ref()
             .filter(|current| current.matches(&scope))
-            .map_or(("checking", None, Vec::new(), 1), |current| {
+            .map_or(("checking", None, Vec::new(), 1, None), |current| {
                 (
                     current.phase,
                     current.model_key.clone(),
                     current.slots.iter().flatten().cloned().collect::<Vec<_>>(),
                     current.parallelism,
+                    current.server_limit,
                 )
             })
     };
@@ -268,6 +281,11 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
         model_known: model.is_some(),
         parallelism,
         active_count: active.len() as u8,
+        analyzing_count: active
+            .iter()
+            .filter(|track| track.phase == "analyzing")
+            .count() as u8,
+        server_limit,
         timing_samples,
         average_analysis_ms,
         estimated_remaining_ms: model.as_ref().and(estimated_remaining_ms),
@@ -291,6 +309,9 @@ mod tests {
         };
         let mut activity = Activity::default();
         activity.begin(&first, 5);
+        activity.server_limit(Some(2));
+        assert_eq!(activity.effective_limit(&first), Some(2));
+        assert_eq!(activity.effective_limit(&other), None);
         activity.model(Some("model".into()));
         let one = Uuid::new_v4();
         let two = Uuid::new_v4();

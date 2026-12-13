@@ -176,7 +176,7 @@ impl AnalysisProcess {
             return Ok(None);
         };
         if !status.success() {
-            return Err(invalid());
+            return Err(io::Error::other(format!("analyzer exited with {status}")));
         }
         let bytes = self
             .output

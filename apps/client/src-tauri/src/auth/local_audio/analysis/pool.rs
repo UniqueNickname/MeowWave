@@ -43,7 +43,7 @@ pub(super) async fn run(
             .analysis_activity
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .limit(scope)
+            .effective_limit(scope)
             .unwrap_or(initial_limit);
         if paused(auth) {
             stopping = true;
