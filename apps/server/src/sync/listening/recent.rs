@@ -3,6 +3,16 @@ use uuid::Uuid;
 
 use crate::{auth::iso_time, sync::*};
 
+use super::collection_history::{collection_page, CollectionView};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::sync) struct RecentQuery {
+    cursor: Option<String>,
+    limit: Option<u16>,
+    view: Option<CollectionView>,
+}
+
 #[derive(sqlx::FromRow)]
 struct RecentEntity {
     kind: String,
@@ -14,11 +24,11 @@ pub(in crate::sync) async fn list_recent(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(sync): State<Arc<SyncState>>,
     headers: HeaderMap,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    query: Result<Query<RecentQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     local_peer(source)?;
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let limit = usize::from(query.limit()?);
+    let limit = usize::from(page_limit(query.limit, query.cursor.as_deref())?);
     let mut transaction = sync.database.begin().await?;
     let account = require_active(&mut *transaction, &headers).await?;
     let (epoch, revision): (String, i64) = sqlx::query_as(
@@ -29,6 +39,20 @@ pub(in crate::sync) async fn list_recent(
     .fetch_one(&mut *transaction)
     .await?;
     let scope = format!("listening/recent/{}/{epoch}/{revision}", account.user_id);
+    if let Some(view) = query.view {
+        let response = collection_page(
+            &mut transaction,
+            &sync,
+            &account.user_id,
+            &scope,
+            view,
+            query.cursor.as_deref(),
+            limit,
+        )
+        .await?;
+        transaction.commit().await?;
+        return Ok(response);
+    }
     let (last_played_at, kind, entity): (i64, String, String) = query
         .cursor
         .as_deref()

@@ -2734,6 +2734,10 @@ export interface components {
             kind: "track" | "album" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
             /** Format: date-time */
             last_played_at: string;
+            listened_ms?: number;
+            release?: components["schemas"]["Release"];
+            playlist_title?: string;
+            station?: components["schemas"]["Station"];
         };
         Collection: {
             /** Format: uuid */
@@ -5227,6 +5231,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                view?: "collections" | "frequent";
             };
             header?: never;
             path?: never;

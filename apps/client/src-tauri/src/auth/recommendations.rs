@@ -22,6 +22,13 @@ pub(crate) enum CollectionKind {
     Thematic,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ListeningView {
+    Collections,
+    Frequent,
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SeedKind {
@@ -41,6 +48,10 @@ pub(crate) enum Action {
         cursor: Option<String>,
     },
     Radios {
+        cursor: Option<String>,
+    },
+    ListeningCollections {
+        view: ListeningView,
         cursor: Option<String>,
     },
     PrepareDiscoveryArtist {
@@ -96,6 +107,16 @@ impl Request {
                 }
                 set_cursor(&mut query, cursor)?;
                 format!("{BASE}/collections/{collection_id}/items")
+            }
+            Action::ListeningCollections { view, cursor } => {
+                let view = match view {
+                    ListeningView::Collections => "collections",
+                    ListeningView::Frequent => "frequent",
+                };
+                query.push(("view", view.to_owned()));
+                query.push(("limit", "10".to_owned()));
+                set_cursor(&mut query, cursor)?;
+                "v1/me/listening/recent".to_owned()
             }
             Action::Radios { cursor } => {
                 set_cursor(&mut query, cursor)?;
