@@ -6,9 +6,9 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { mixArtworkTracks, snapshotArtworkOrder } from '../model/dailyMixSummary'
 
-const props = defineProps<{ tracks: CatalogTrack[]; releases?: { id: string }[]; seed: string }>()
+const props = defineProps<{ tracks: CatalogTrack[]; releases?: { id: string; discovery_artwork?: string | null }[]; seed: string; compact?: boolean }>()
 const tiles = computed(() => props.releases
-  ? snapshotArtworkOrder(props.releases, props.seed).slice(0, 4).map(release => ({ kind: 'release' as const, id: release.id, url: undefined }))
+  ? snapshotArtworkOrder(props.releases, props.seed).slice(0, 4).map(release => ({ kind: 'release' as const, id: release.id, url: release.discovery_artwork }))
   : mixArtworkTracks(props.tracks, props.seed).map(track => ({ kind: 'recording' as const, id: track.id, url: track.metadata?.artwork_url })))
 const identity = computed(() => JSON.stringify(tiles.value))
 const artwork = ref<(string | null)[]>([])
@@ -26,7 +26,7 @@ watch(identity, (_, __, onCleanup) => {
 </script>
 
 <template>
-  <span :class="$style.collage" aria-hidden="true">
+  <span :class="[$style.collage, { [$style.compact]: compact }]" aria-hidden="true">
     <span v-for="index in 4" :key="index" :class="$style.tile">
       <img v-if="artwork[index - 1]" :src="artwork[index - 1] ?? undefined" alt="" @error="artwork[index - 1] = null">
       <Music2 v-else :size="18" />
@@ -43,6 +43,10 @@ watch(identity, (_, __, onCleanup) => {
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--radius-control);
+}
+
+.compact {
+  inline-size: 5rem;
 }
 
 .tile {

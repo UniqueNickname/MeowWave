@@ -27,7 +27,7 @@ const title = computed(() => {
 
 <template>
   <button type="button" :class="$style.card" @click="$emit('open')">
-    <RecommendationCollage :class="$style.collage" :tracks="tracks" :seed="collection.id" />
+    <RecommendationCollage compact :tracks="tracks" :seed="collection.id" />
     <span :class="$style.info">
       <span :class="$style.label">{{ t('recommendationDailyMix') }}</span>
       <strong>{{ title }}</strong>
@@ -59,10 +59,6 @@ const title = computed(() => {
 
 .card:hover, .card:focus-visible {
   background: var(--color-hover);
-}
-
-.collage {
-  inline-size: 5rem;
 }
 
 .info {

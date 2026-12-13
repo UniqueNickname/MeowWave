@@ -38,7 +38,11 @@ export async function openPlaybackAudio(
       if (!current()) return null
       return await openCatalogSource(entry.recording.id, generation, true, entry.listeningContext)
     } finally {
-      unlisten?.()
+      try {
+        unlisten?.()
+      } catch {
+        // Playback remains usable if the native event listener has already been removed.
+      }
     }
   }
   if (options.savedId) {

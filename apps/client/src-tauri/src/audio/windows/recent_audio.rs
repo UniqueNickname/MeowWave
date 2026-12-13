@@ -34,7 +34,10 @@ impl RecentAudio {
         source: &SourceInput,
     ) -> Option<Arc<PreparedAudio>> {
         self.prune(Some(scope));
-        let index = self.entries.iter().position(|entry| same(entry, scope, source))?;
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| same(entry, scope, source))?;
         let mut entry = self.entries.remove(index)?;
         entry.touched = Instant::now();
         let audio = entry.audio.clone();
@@ -46,12 +49,7 @@ impl RecentAudio {
         self.entries.retain(|entry| !same(entry, scope, source));
     }
 
-    pub(super) fn put(
-        &mut self,
-        scope: &ProfileScope,
-        source: SourceInput,
-        audio: Arc<PreparedAudio>,
-    ) {
+    pub(super) fn put(&mut self, scope: &ProfileScope, source: SourceInput, audio: Arc<PreparedAudio>) {
         self.prune(Some(scope));
         self.remove(scope, &source);
         self.entries.push_back(Entry {
@@ -79,9 +77,18 @@ mod tests {
 
     #[test]
     fn reuses_exact_source_and_isolates_profiles() {
-        let scope = ProfileScope { path: "one".into(), device: uuid::Uuid::nil() };
-        let other = ProfileScope { path: "two".into(), device: uuid::Uuid::nil() };
-        let source = SourceInput { provider: MusicProvider::HitmosFm, external_key: "123".into() };
+        let scope = ProfileScope {
+            path: "one".into(),
+            device: uuid::Uuid::nil(),
+        };
+        let other = ProfileScope {
+            path: "two".into(),
+            device: uuid::Uuid::nil(),
+        };
+        let source = SourceInput {
+            provider: MusicProvider::HitmosFm,
+            external_key: "123".into(),
+        };
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("audio.mp3");
         std::fs::write(&path, b"fixture").unwrap();

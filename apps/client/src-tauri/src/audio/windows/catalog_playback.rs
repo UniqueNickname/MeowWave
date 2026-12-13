@@ -43,7 +43,10 @@ pub(in crate::audio) async fn open_catalog_source(
         // Try the exact last successful source before remote catalog or Storage
         // requests. A network outage must not delay a recent playable track.
         if let Some(resolved) = verified_sources::read(&scope, recording).await {
-            seen.insert((resolved.source.provider.as_str(), resolved.source.external_key.clone()));
+            seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            ));
             match try_source(service, auth, resolved, launch, search_app).await {
                 Err(error) if retry_source(error) => last_error = error,
                 result => return result,
@@ -71,7 +74,9 @@ pub(in crate::audio) async fn open_catalog_source(
                 .await;
             if matches!(&result, Ok(None))
                 || result.as_ref().is_ok_and(|snapshot| {
-                    snapshot.as_ref().is_some_and(|snapshot| snapshot.error.is_none())
+                    snapshot
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.error.is_none())
                 })
             {
                 return result;
@@ -81,7 +86,10 @@ pub(in crate::audio) async fn open_catalog_source(
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         for resolved in sources {
-            if !seen.insert((resolved.source.provider.as_str(), resolved.source.external_key.clone())) {
+            if !seen.insert((
+                resolved.source.provider.as_str(),
+                resolved.source.external_key.clone(),
+            )) {
                 continue;
             }
             match try_source(service, auth, resolved, launch, search_app).await {
@@ -90,7 +98,10 @@ pub(in crate::audio) async fn open_catalog_source(
             }
         }
         if let Some((app, target)) = search_app.zip(search) {
-            return catalog_search::open_discovered(app, service, auth, target, launch, last_error, seen).await;
+            return catalog_search::open_discovered(
+                app, service, auth, target, launch, last_error, seen,
+            )
+            .await;
         }
         Err(last_error)
     };
