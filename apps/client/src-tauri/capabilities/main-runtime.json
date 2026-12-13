@@ -75,6 +75,7 @@
     "allow-set-download-directory",
     "allow-download-status",
     "allow-embedding-analysis-status",
+    "allow-set-embedding-parallelism",
     "allow-download-cancel",
     "allow-download-list",
     "allow-download-remove",

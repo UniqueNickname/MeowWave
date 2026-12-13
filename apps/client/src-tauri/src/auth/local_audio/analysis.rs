@@ -138,7 +138,7 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
     auth.analysis_activity
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .begin(&scope);
+        .begin(&scope, parallelism);
     if paused(auth) {
         activity::phase(auth, "paused");
         return Ok(());
@@ -203,6 +203,7 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         }
     };
     if paused(auth) || !scope.current(auth).await {
+        activity::phase(auth, "paused");
         return Ok(());
     }
     activity::phase(auth, "claiming");

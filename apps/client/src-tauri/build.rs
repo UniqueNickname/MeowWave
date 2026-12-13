@@ -70,6 +70,7 @@ fn main() {
             "set_download_directory",
             "download_status",
             "embedding_analysis_status",
+            "set_embedding_parallelism",
             "download_cancel",
             "download_list",
             "download_remove",
