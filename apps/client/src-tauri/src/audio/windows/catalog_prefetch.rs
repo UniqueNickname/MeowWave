@@ -50,12 +50,9 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     );
     let worker_epoch = epoch.clone();
     let candidate = tauri::async_runtime::spawn_blocking(move || {
-        meowwave_native_music::source_resolution::find_source(
-            &artist,
-            &title,
-            duration,
-            || *worker_epoch.borrow() == generation,
-        )
+        meowwave_native_music::source_resolution::find_source(&artist, &title, duration, || {
+            *worker_epoch.borrow() == generation
+        })
     })
     .await
     .map_err(|_| AudioError::ExternalAudioUnavailable)?;

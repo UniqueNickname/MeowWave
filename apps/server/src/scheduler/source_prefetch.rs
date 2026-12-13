@@ -192,10 +192,11 @@ mod tests {
             next_target(&db, 1000 + RETRY_MS).await.unwrap().unwrap().id,
             "rec-2"
         );
-        let observations: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_source_observations")
-            .fetch_one(&db)
-            .await
-            .unwrap();
+        let observations: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM playback_source_observations")
+                .fetch_one(&db)
+                .await
+                .unwrap();
         assert_eq!(observations, 0);
         let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM audio_assets")
             .fetch_one(&db)
