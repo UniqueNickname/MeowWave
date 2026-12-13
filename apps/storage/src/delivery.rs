@@ -224,7 +224,11 @@ async fn read(
         let Some(audio_digest) = claims.audio_object_key.as_deref() else {
             return no_store(StatusCode::FORBIDDEN);
         };
-        let Ok(path) = state.storage.lyrics_object_path(&claims.asset_id, audio_digest).await else {
+        let Ok(path) = state
+            .storage
+            .lyrics_object_path(&claims.asset_id, audio_digest)
+            .await
+        else {
             return no_store(StatusCode::NOT_FOUND);
         };
         path

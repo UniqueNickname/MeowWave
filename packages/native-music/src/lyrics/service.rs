@@ -4,9 +4,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use reqwest::Url;
 use reqwest::{redirect::Policy, Client, StatusCode};
 use tokio::sync::Mutex;
-use reqwest::Url;
 
 use super::{
     lrclib::LrclibAdapter,

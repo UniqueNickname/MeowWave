@@ -130,7 +130,9 @@ async fn issue_lyrics(
             None
         };
     tx.commit().await?;
-    let Some((asset_id,node_id,generation,endpoint,audio_digest,digest,size_bytes)) = candidate else {
+    let Some((asset_id, node_id, generation, endpoint, audio_digest, digest, size_bytes)) =
+        candidate
+    else {
         return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
     };
     let claims = Claims {
@@ -150,11 +152,14 @@ async fn issue_lyrics(
     };
     let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
     let ticket = state.grant.sign_storage(&payload);
-    Ok(respond(StatusCode::OK, Some(json!({"grant":{
-        "ticket":ticket,"endpoint":endpoint,"object_key":claims.object_key,
-        "size_bytes":claims.size_bytes,"mime_type":claims.mime_type,
-        "duration_ms":null,"expires_at_ms":claims.expires_at_ms
-    }}))))
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"grant":{
+            "ticket":ticket,"endpoint":endpoint,"object_key":claims.object_key,
+            "size_bytes":claims.size_bytes,"mime_type":claims.mime_type,
+            "duration_ms":null,"expires_at_ms":claims.expires_at_ms
+        }})),
+    ))
 }
 
 async fn issue_for(
@@ -287,7 +292,10 @@ async fn authorize(
         .ok_or(AuthFailure::Forbidden)?;
     let claims: Claims = serde_json::from_slice(&payload).map_err(|_| AuthFailure::Forbidden)?;
     if claims.issuer != state.grant.storage_public_key()
-        || !matches!(claims.scope.as_str(), "audio:read" | "artwork:read" | "lyrics:read")
+        || !matches!(
+            claims.scope.as_str(),
+            "audio:read" | "artwork:read" | "lyrics:read"
+        )
         || claims.node_id != node
         || claims.generation != input.generation
         || claims.object_key != input.object_key
@@ -320,7 +328,7 @@ async fn authorize(
         .bind(&claims.device_id)
         .bind(now)
         .bind(input.generation)
-        .bind(now-TTL_MS)
+        .bind(now - TTL_MS)
         .bind(&claims.audio_object_key)
         .bind(&claims.object_key)
         .bind(claims.size_bytes)
@@ -330,9 +338,12 @@ async fn authorize(
         if !allowed {
             return Err(AuthFailure::Forbidden);
         }
-        return Ok(respond(StatusCode::OK, Some(json!({
-            "size_bytes":claims.size_bytes,"mime_type":claims.mime_type
-        }))));
+        return Ok(respond(
+            StatusCode::OK,
+            Some(json!({
+                "size_bytes":claims.size_bytes,"mime_type":claims.mime_type
+            })),
+        ));
     }
     let allowed: bool = sqlx::query_scalar(
         "SELECT EXISTS(

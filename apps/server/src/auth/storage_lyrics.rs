@@ -71,9 +71,11 @@ async fn next(
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
-        Some(json!({"target":target.map(|(asset_id,recording_id,audio_digest,query)| json!({
-            "asset_id":asset_id,"recording_id":recording_id,"audio_digest":audio_digest,"query":query
-        }))})),
+        Some(
+            json!({"target":target.map(|(asset_id,recording_id,audio_digest,query)| json!({
+                "asset_id":asset_id,"recording_id":recording_id,"audio_digest":audio_digest,"query":query
+            }))}),
+        ),
     ))
 }
 
@@ -91,24 +93,28 @@ struct CompleteInput {
 }
 
 fn valid_digest(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| {
-        byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-    })
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 impl CompleteInput {
     fn valid(&self) -> bool {
-        if !valid_digest(&self.audio_digest)
-            || self.query.len() > 4096
-            || self.generation <= 0
-        {
+        if !valid_digest(&self.audio_digest) || self.query.len() > 4096 || self.generation <= 0 {
             return false;
         }
         match self.status.as_str() {
-            "ready" => self.digest.as_deref().is_some_and(valid_digest)
-                && self.size_bytes.is_some_and(|size| (1..=MAX_SIZE).contains(&size))
-                && matches!(self.format.as_deref(), Some("lrc" | "plain")),
-            "missing" | "retry" => self.digest.is_none() && self.size_bytes.is_none() && self.format.is_none(),
+            "ready" => {
+                self.digest.as_deref().is_some_and(valid_digest)
+                    && self
+                        .size_bytes
+                        .is_some_and(|size| (1..=MAX_SIZE).contains(&size))
+                    && matches!(self.format.as_deref(), Some("lrc" | "plain"))
+            }
+            "missing" | "retry" => {
+                self.digest.is_none() && self.size_bytes.is_none() && self.format.is_none()
+            }
             _ => false,
         }
     }

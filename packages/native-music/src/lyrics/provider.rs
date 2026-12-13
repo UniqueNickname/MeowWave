@@ -4,8 +4,8 @@
 //! ID search) and its cache/licensing rules. Cache rules are stored together
 //! with the text; offline reading is permitted only by the provider license.
 
-use serde::{Deserialize, Serialize};
 use reqwest::Url;
+use serde::{Deserialize, Serialize};
 
 use super::{LyricsError, LyricsQuery, LyricsText};
 

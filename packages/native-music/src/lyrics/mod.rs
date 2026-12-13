@@ -50,7 +50,6 @@ pub struct LyricsQuery {
     pub version_kind: Option<String>,
 }
 
-
 /// Portable sidecar exchanged directly between an authorized Storage and a
 /// native client. The Server registry never receives this payload.
 #[derive(Debug, Clone, Serialize, Deserialize)]

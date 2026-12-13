@@ -51,8 +51,8 @@ async fn post<T: DeserializeOwned>(
     action: &str,
     input: &Value,
 ) -> Result<T> {
-    let endpoint = server_origin(&credentials.server)?
-        .join(&format!("v1/storage/lyrics/{action}"))?;
+    let endpoint =
+        server_origin(&credentials.server)?.join(&format!("v1/storage/lyrics/{action}"))?;
     let response = client
         .post(endpoint)
         .bearer_auth(&credentials.credential)
@@ -100,7 +100,9 @@ fn save(path: &Path, bytes: &[u8], previous: Option<&[u8]>) -> Result<()> {
     if !safe_metadata(parent)?.is_dir() {
         return Err("invalid lyrics parent".into());
     }
-    let mut part = tempfile::Builder::new().suffix(".part").tempfile_in(parent)?;
+    let mut part = tempfile::Builder::new()
+        .suffix(".part")
+        .tempfile_in(parent)?;
     part.write_all(bytes)?;
     part.as_file().sync_all()?;
     if existing.is_some() {
@@ -154,13 +156,21 @@ impl Storage {
         credentials: &Credentials,
         service: &LyricsService,
     ) -> Result<()> {
-        let reply: Reply = post(client, credentials, "next", &json!({
-            "generation":credentials.generation
-        })).await?;
+        let reply: Reply = post(
+            client,
+            credentials,
+            "next",
+            &json!({
+                "generation":credentials.generation
+            }),
+        )
+        .await?;
         let Some(target) = reply.target else {
             return Ok(());
         };
-        let mut outcome = self.acquire_lyrics(service, &target).await
+        let mut outcome = self
+            .acquire_lyrics(service, &target)
+            .await
             .unwrap_or_else(|_| json!({"status":"retry"}));
         outcome["generation"] = json!(credentials.generation);
         outcome["asset_id"] = json!(target.asset_id);
@@ -175,15 +185,21 @@ impl Storage {
             return Err("invalid lyrics target".into());
         }
         let query: LyricsQuery = serde_json::from_str(&target.query)?;
-        let path = self.lyrics_object_path(&target.asset_id, &target.audio_digest).await?;
+        let path = self
+            .lyrics_object_path(&target.asset_id, &target.audio_digest)
+            .await?;
         let previous = owned_manifest(&path, &target.asset_id);
-        let usable = previous.as_ref().map(|(_, manifest)| manifest).filter(|manifest| {
-            manifest.recording_id == target.recording_id
-                && manifest.query == query
-                && LrclibAdapter::decode_original(&query, &manifest.original).is_ok()
-        });
+        let usable = previous
+            .as_ref()
+            .map(|(_, manifest)| manifest)
+            .filter(|manifest| {
+                manifest.recording_id == target.recording_id
+                    && manifest.query == query
+                    && LrclibAdapter::decode_original(&query, &manifest.original).is_ok()
+            });
         if let Some(manifest) = usable.filter(|manifest| {
-            manifest.format == LyricsFormat::Lrc || now().saturating_sub(manifest.checked_at) < MONTH_MS
+            manifest.format == LyricsFormat::Lrc
+                || now().saturating_sub(manifest.checked_at) < MONTH_MS
         }) {
             return ready(&path, manifest);
         }
@@ -213,12 +229,22 @@ impl Storage {
             checked_at: now(),
         };
         let bytes = serde_json::to_vec(&manifest)?;
-        save(&path, &bytes, previous.as_ref().map(|(bytes, _)| bytes.as_slice()))?;
+        save(
+            &path,
+            &bytes,
+            previous.as_ref().map(|(bytes, _)| bytes.as_slice()),
+        )?;
         if let Some((extension, text)) = manifest.original_text() {
             let text_path = path.with_extension(extension);
-            let old = previous.as_ref().and_then(|(_, manifest)| manifest.original_text())
+            let old = previous
+                .as_ref()
+                .and_then(|(_, manifest)| manifest.original_text())
                 .filter(|(old_extension, _)| *old_extension == extension);
-            let _ = save(&text_path, text.as_bytes(), old.as_ref().map(|(_, text)| text.as_bytes()));
+            let _ = save(
+                &text_path,
+                text.as_bytes(),
+                old.as_ref().map(|(_, text)| text.as_bytes()),
+            );
         }
         ready(&path, &manifest)
     }

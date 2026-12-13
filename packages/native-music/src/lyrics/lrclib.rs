@@ -1,6 +1,6 @@
 //! LRCLIB adapter: only high-confidence metadata matches are accepted.
-use serde::{Deserialize, Serialize};
 use reqwest::Url;
+use serde::{Deserialize, Serialize};
 
 use super::lrc::parse_lrc;
 use super::provider::{
@@ -36,7 +36,10 @@ pub struct LrclibAdapter {
 impl LrclibAdapter {
     /// Validate a previously selected provider record against a current query.
     /// No network request is performed.
-    pub fn decode_original(query: &LyricsQuery, original: &str) -> Result<ResolvedLyrics, LyricsError> {
+    pub fn decode_original(
+        query: &LyricsQuery,
+        original: &str,
+    ) -> Result<ResolvedLyrics, LyricsError> {
         let adapter = Self::new(true);
         if query.external_id.is_some() {
             adapter.decode(query, original.as_bytes())
