@@ -158,9 +158,7 @@ pub(crate) async fn read_display(
     id: &str,
 ) -> Option<Value> {
     let id = Uuid::parse_str(id).ok()?;
-    let mut records = read_batch_with_state(db, device, &[id], false)
-        .await
-        .ok()?;
+    let mut records = read_batch_with_state(db, device, &[id], false).await.ok()?;
     serde_json::to_value(records.remove(&id.to_string())?).ok()
 }
 

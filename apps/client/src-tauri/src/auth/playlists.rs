@@ -136,7 +136,14 @@ pub(crate) async fn playlist_items(
     }
     let mut profile = super::api::ReadProfile::new(session);
     drop(current);
-    let online = read_items(&state, &mut profile, playlist_id, version, cursor.as_deref()).await;
+    let online = read_items(
+        &state,
+        &mut profile,
+        playlist_id,
+        version,
+        cursor.as_deref(),
+    )
+    .await;
     let current = state.session.lock().await;
     let session = current
         .as_ref()
