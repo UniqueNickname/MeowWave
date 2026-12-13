@@ -1,7 +1,7 @@
 import type { InjectionKey } from 'vue'
-import type { DownloadItem } from '../../../shared/platform'
-import { computed, inject, onScopeDispose, provide, shallowReactive, watch } from 'vue'
-import { discoverCatalog, readCatalogPage } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
+import { computed, inject, provide, shallowReactive, watch } from 'vue'
+import { readPreference, writePreference } from '../../../shared/preferences'
 
 export interface ReleaseCardTarget {
   catalogId?: string
@@ -10,139 +10,62 @@ export interface ReleaseCardTarget {
   artists: string[]
 }
 
-interface Membership {
-  tracks: string[][]
-  complete: boolean
-  checkedAt: number
+type ReleaseIdentity = Pick<ReleaseCardTarget, 'catalogId' | 'discoveryId'>
+type Membership = string[][]
+
+function releaseKeys(target: ReleaseIdentity) {
+  return [
+    ...(target.discoveryId ? [`discovery:${target.discoveryId}`] : []),
+    ...(target.catalogId ? [`catalog:${target.catalogId}`] : []),
+  ]
 }
 
-const normalize = (value: string) => value.trim().normalize('NFKC').toLowerCase()
-const releaseKey = (target: ReleaseCardTarget) => target.discoveryId ? `discovery:${target.discoveryId}` : `catalog:${target.catalogId}`
-
-function associated(item: DownloadItem, target: ReleaseCardTarget) {
-  return Boolean((target.discoveryId && item.discovery_album_id === target.discoveryId)
-    || (target.catalogId && item.artwork_key === target.catalogId))
+export function catalogReleaseMembers(tracks: readonly CatalogTrack[]): Membership {
+  return tracks.map(track => [
+    `catalog:${track.id}`,
+    ...(track.metadata?.discovery_id ? [`discovery:${track.metadata.discovery_id}`] : []),
+  ])
 }
 
-// Do not enumerate an artist's entire discography just to paint badges.
-// A title hint can schedule verification, but only exact IDs count files.
-function mayContain(item: DownloadItem, target: ReleaseCardTarget) {
-  if (associated(item, target)) return true
-  if (target.discoveryId && item.discovery_album_id) return false
-  return Boolean(item.album && normalize(item.album) === normalize(target.title)
-    && (!item.artist || !target.artists.length
-      || target.artists.some(artist => item.artist?.split(', ').some(name => normalize(name) === normalize(artist)))))
+export function discoveryReleaseMembers(tracks: readonly DiscoveryTrack[]): Membership {
+  return tracks.map(track => [`discovery:${track.id}`])
 }
 
-async function readMembership(target: ReleaseCardTarget, current: () => boolean): Promise<Membership> {
-  const tracks: string[][] = []
-  let complete = true
+function decode(raw: string | null): Membership | undefined {
+  if (!raw) return undefined
   try {
-    if (target.discoveryId) {
-      let offset: number | null = 0
-      const seen = new Set<number>()
-      while (offset !== null) {
-        if (!current()) throw new Error('Release no longer visible')
-        if (seen.has(offset)) throw new Error('Repeated release offset')
-        seen.add(offset)
-        const page = await discoverCatalog({ scope: 'release', id: target.discoveryId, offset })
-        tracks.push(...page.tracks.map(track => [`discovery:${track.id}`]))
-        if (page.partial) complete = false
-        offset = page.next_offset
-      }
-    } else if (target.catalogId) {
-      let cursor: string | null = null
-      const seen = new Set<string>()
-      do {
-        if (!current()) throw new Error('Release no longer visible')
-        const page = await readCatalogPage({ kind: 'release', id: target.catalogId, title: target.title }, cursor)
-        for (const entry of page.items) {
-          if (entry.kind !== 'recording') continue
-          const track = entry.recording
-          tracks.push([`catalog:${track.id}`, ...(track.metadata?.discovery_id ? [`discovery:${track.metadata.discovery_id}`] : [])])
-        }
-        cursor = page.next_cursor
-        if (cursor && seen.has(cursor)) throw new Error('Repeated release cursor')
-        if (cursor) seen.add(cursor)
-      } while (cursor)
+    const value: unknown = JSON.parse(raw)
+    if (Array.isArray(value) && value.length && value.every(row => Array.isArray(row)
+      && row.length && row.every(key => typeof key === 'string' && /^(catalog|discovery):.+$/.test(key)))) {
+      return value as Membership
     }
   } catch {
-    complete = false
+    // Invalid local presentation cache is not a library or audio error.
   }
-  return { tracks, complete: complete && tracks.length > 0, checkedAt: Date.now() }
 }
 
 function createStore(scope: () => string, inventory: () => DownloadItem[]) {
+  // One preference per exact release and profile. No remote reads, expiry
+  // polling or file scans: refresh membership only from a real album view.
   const memberships = shallowReactive(new Map<string, Membership>())
-  const pending = new Set<string>()
-  const subscribers = new Map<string, number>()
-  let queue: { key: string; target: ReleaseCardTarget; generation: number }[] = []
-  let active = 0
-  let generation = 0
-  let disposed = false
-  let cooldownUntil = 0
+  const storageKey = (key: string) => `meowwave.release-members.v1.${JSON.stringify([scope(), key])}`
+  watch(scope, () => memberships.clear(), { flush: 'sync' })
 
-  function reset() {
-    generation++
-    memberships.clear()
-    pending.clear()
-    queue = []
-    cooldownUntil = 0
-  }
-  watch(scope, reset, { flush: 'sync' })
-  onScopeDispose(() => { disposed = true; reset() })
-
-  function drain() {
-    if (disposed) return
-    if (Date.now() < cooldownUntil) {
-      for (const job of queue) pending.delete(job.key)
-      queue = []
-      return
-    }
-    while (active < 1 && queue.length) {
-      const job = queue.shift()!
-      if (!subscribers.has(job.key)) {
-        pending.delete(job.key)
-        continue
-      }
-      const current = () => job.generation === generation && subscribers.has(job.key)
-      active++
-      void readMembership(job.target, current).then((membership) => {
-        if (current()) {
-          memberships.set(job.key, membership)
-          if (!membership.complete) cooldownUntil = Date.now() + 30_000
-        }
-      }).finally(() => {
-        active--
-        if (job.generation === generation) pending.delete(job.key)
-        drain()
-      })
+  function remember(target: ReleaseIdentity, tracks: Membership) {
+    if (!tracks.length) return
+    const payload = JSON.stringify(tracks)
+    for (const key of releaseKeys(target)) {
+      if (JSON.stringify(memberships.get(key)) === payload) continue
+      memberships.set(key, tracks)
+      writePreference(storageKey(key), payload)
     }
   }
 
-  function subscribe(key: string) {
-    subscribers.set(key, (subscribers.get(key) ?? 0) + 1)
-    return () => {
-      const remaining = (subscribers.get(key) ?? 1) - 1
-      if (remaining > 0) {
-        subscribers.set(key, remaining)
-        return
-      }
-      subscribers.delete(key)
-      if (queue.some(job => job.key === key)) {
-        queue = queue.filter(job => job.key !== key)
-        pending.delete(key)
-      }
+  function membership(target: ReleaseIdentity) {
+    for (const key of releaseKeys(target)) {
+      const known = memberships.get(key) ?? decode(readPreference(storageKey(key)))
+      if (known) return known
     }
-  }
-
-  function ensure(target: ReleaseCardTarget) {
-    const key = releaseKey(target)
-    const previous = memberships.get(key)
-    if (Date.now() < cooldownUntil || pending.has(key) || (previous && Date.now() - previous.checkedAt < (previous.complete ? 300_000 : 30_000))) return
-    pending.add(key)
-    queue = [...queue, { key, target, generation }]
-    drain()
   }
 
   const identities = computed(() => new Set(inventory().flatMap(item => [
@@ -150,36 +73,48 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
     ...(item.discovery_track_id ? [`discovery:${item.discovery_track_id}`] : []),
     ...(item.identity_keys ?? []),
   ])))
-  const inventorySignature = computed(() => JSON.stringify(inventory().map(item => [item.recording_id, item.discovery_track_id, item.discovery_album_id, item.artwork_key, item.artist, item.album, item.identity_keys])))
+  const associated = computed(() => {
+    const releases = new Map<string, Set<string>>()
+    for (const item of inventory()) {
+      const keys = [
+        ...(item.discovery_album_id ? [`discovery:${item.discovery_album_id}`] : []),
+        ...(item.artwork_key && !item.artwork_key.startsWith('https://') ? [`catalog:${item.artwork_key}`] : []),
+      ]
+      for (const key of keys) {
+        const ids = releases.get(key) ?? new Set<string>()
+        ids.add(item.recording_id)
+        releases.set(key, ids)
+      }
+    }
+    return releases
+  })
 
-  function status(target: ReleaseCardTarget) {
-    const membership = memberships.get(releaseKey(target))
-    if (!membership) return { count: inventory().filter(item => associated(item, target)).length, total: undefined }
-    const count = membership.tracks.filter(keys => keys.some(key => identities.value.has(key))).length
-    if (membership.complete) return { count, total: membership.tracks.length }
-    // An explicit local release association proves a saved file, but without a
-    // complete tracklist it cannot prove that the entire release is downloaded.
-    return { count: Math.max(count, inventory().filter(item => associated(item, target)).length), total: undefined }
+  function status(target: ReleaseIdentity) {
+    const known = membership(target)
+    if (known) {
+      const count = known.filter(keys => keys.some(key => identities.value.has(key))).length
+      return { count, total: known.length }
+    }
+    // A precise local album ID proves a partial association, not completeness.
+    const ids = new Set(releaseKeys(target).flatMap(key => [...(associated.value.get(key) ?? [])]))
+    return { count: ids.size, total: undefined }
   }
 
-  return { scope, inventorySignature, subscribe, ensure, status, candidate: (target: ReleaseCardTarget) => inventory().some(item => mayContain(item, target)) }
+  return { remember, membership, status }
 }
 
 const key: InjectionKey<ReturnType<typeof createStore>> = Symbol('release-download-inventory')
 export function provideReleaseDownloadInventory(scope: () => string, inventory: () => DownloadItem[]) {
-  provide(key, createStore(scope, inventory))
+  const store = createStore(scope, inventory)
+  provide(key, store)
+  return store
+}
+
+export function useReleaseDownloadInventory() {
+  return inject(key, undefined)
 }
 
 export function useReleaseDownloadStatus(source: () => ReleaseCardTarget) {
-  const store = inject(key, undefined)
-  if (store) {
-    watch(() => releaseKey(source()), (id, _, onCleanup) => {
-      onCleanup(store.subscribe(id))
-    }, { immediate: true, flush: 'sync' })
-    watch([() => releaseKey(source()), store.scope, store.inventorySignature], () => {
-      const target = source()
-      if (store.candidate(target)) store.ensure(target)
-    }, { immediate: true })
-  }
+  const store = useReleaseDownloadInventory()
   return computed(() => store?.status(source()))
 }

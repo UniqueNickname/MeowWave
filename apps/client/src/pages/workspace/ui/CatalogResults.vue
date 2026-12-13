@@ -6,7 +6,7 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
+import { CatalogMediaCard, catalogReleaseMembers, CatalogRow, discoveryReleaseMembers, useReleaseDownloadInventory } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
 import { CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
@@ -45,6 +45,7 @@ const props = defineProps<{
 const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
+const releaseInventory = useReleaseDownloadInventory()
 const matched = ref<CatalogTrack[]>([])
 const externalQuery = computed(() => props.sourcePlayback && props.view.kind === 'search' ? props.view.query : undefined)
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
@@ -106,6 +107,20 @@ const albumTracks = computed(() => trackEntries.value.map(item => item.recording
 const albumDownloadCount = computed(() => albumTracks.value.filter(track => props.downloadedIds?.has(track.id)).length)
 const albumTrackTotal = computed(() => props.cursor || props.loading || props.error ? undefined : albumTracks.value.length)
 const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDownloadCount.value === albumTrackTotal.value)
+
+// The explicit album page has already loaded the tracklist. Reuse it for
+// badges; never issue a second request from an album card.
+watch([() => props.view, discovery, discoveryLoading, () => props.items, () => props.loading, () => props.cursor, () => props.error, () => props.cached], () => {
+  const view = props.view
+  if (view.kind === 'discovery' && view.scope === 'release') {
+    const page = discovery.value
+    if (!discoveryLoading.value && page && !page.partial && page.next_offset === null) {
+      releaseInventory?.remember({ discoveryId: view.id }, discoveryReleaseMembers(page.tracks))
+    }
+  } else if (view.kind === 'release' && !props.loading && !props.cursor && !props.error && !props.cached) {
+    releaseInventory?.remember({ catalogId: view.id }, catalogReleaseMembers(props.items.flatMap(item => item.kind === 'recording' ? [item.recording] : [])))
+  }
+}, { immediate: true, flush: 'post' })
 
 watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () => {
   if (props.view.kind === 'release') {
