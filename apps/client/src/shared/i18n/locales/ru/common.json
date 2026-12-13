@@ -1,4 +1,9 @@
 {
+  "librarySort": "Сортировка",
+  "librarySortName": "По названию",
+  "librarySortArtist": "По исполнителю",
+  "librarySortAdded": "По дате добавления",
+  "librarySortReleased": "По дате релиза",
   "playlistAddedAt": "Добавлено",
   "radioTitle": "Радио",
   "radioNowPlaying": "Сейчас играет",

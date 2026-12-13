@@ -12,8 +12,8 @@ const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, cached, load, loading, cursor, loadFailed, create, creating, createFailed } = props.playlists
 const visible = computed(() => items.value.filter(item => !props.query?.trim() || item.title.toLocaleLowerCase().includes(props.query.trim().toLocaleLowerCase())))
-watch([() => props.manage, () => props.query, cursor, loading, loadFailed], ([manage, query, next, busy, failed]) => {
-  if (manage && query?.trim() && next && !busy && !failed) void load()
+watch([() => props.manage, () => props.query, cursor, loading, loadFailed], ([manage, , next, busy, failed]) => {
+  if (manage && next && !busy && !failed) void load()
 })
 const formOpen = ref(false)
 const title = ref('')
@@ -69,15 +69,13 @@ async function submitPlaylist() {
         {{ t('playlistReload') }}
       </UiButton>
     </div>
-    <div v-if="manage && !formOpen" :class="$style['create-action']">
-      <UiButton id="library-new-playlist" variant="ghost" @click="showForm">
-        <Plus :size="16" aria-hidden="true" /> {{ t('playlistCreate') }}
-      </UiButton>
-    </div>
     <component
       :is="manage ? UiMediaGrid : UiMediaSlider" :title="t('libraryPlaylists')"
-      v-bind="manage ? { count: visible.length + 1 } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
+      v-bind="manage ? { count: visible.length + 2 } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
     >
+      <UiAlbumCard v-if="manage" id="library-new-playlist" :title="t('playlistCreate')" @open="showForm">
+        <template #fallback><Plus :size="36" aria-hidden="true" /></template>
+      </UiAlbumCard>
       <UiAlbumCard :title="t('libraryLikedTracks')" @open="$emit('openLikedTracks')">
         <template #fallback><Heart :size="36" aria-hidden="true" /></template>
       </UiAlbumCard>
@@ -119,12 +117,6 @@ async function submitPlaylist() {
   gap: var(--space-sm);
   max-inline-size: 30rem;
   margin-block-end: var(--space-md);
-}
-
-.create-action {
-  display: flex;
-  justify-content: flex-end;
-  margin-block-end: var(--space-sm);
 }
 
 .actions {

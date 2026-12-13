@@ -1,4 +1,9 @@
 {
+  "librarySort": "Sort by",
+  "librarySortName": "Name",
+  "librarySortArtist": "Artist",
+  "librarySortAdded": "Date added",
+  "librarySortReleased": "Release date",
   "playlistAddedAt": "Date added",
   "radioTitle": "Radio",
   "radioNowPlaying": "Now playing",

@@ -2,9 +2,10 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import type { LibrarySection } from '../model/section'
+import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiAlbumCard, UiButton, UiField, UiMediaGrid } from '../../../shared/ui'
 import { LibraryAlbumList, LibraryArtistList } from '../../../widgets/library-panel'
 
 defineProps<{ section: LibrarySection; albumRevision: number; artistRevision: number }>()
@@ -21,16 +22,30 @@ const sections = [
 
 <template>
   <div :class="$style.page">
-    <nav :class="$style.filters" :aria-label="t('libraryCategories')">
+    <UiMediaGrid v-if="section === 'library'" :title="t('libraryCategories')" :count="4">
+      <UiAlbumCard :title="t('libraryPlaylists')" @open="$emit('navigate', 'library-playlists')">
+        <template #fallback><ListMusic :size="36" /></template>
+      </UiAlbumCard>
+      <UiAlbumCard :title="t('libraryAlbums')" @open="$emit('navigate', 'library-albums')">
+        <template #fallback><Disc3 :size="36" /></template>
+      </UiAlbumCard>
+      <UiAlbumCard :title="t('libraryArtists')" @open="$emit('navigate', 'library-artists')">
+        <template #fallback><UserRound :size="36" /></template>
+      </UiAlbumCard>
+      <UiAlbumCard :title="t('libraryLikedTracks')" @open="$emit('liked')">
+        <template #fallback><Heart :size="36" /></template>
+      </UiAlbumCard>
+    </UiMediaGrid>
+    <nav v-else :class="$style.filters" :aria-label="t('libraryCategories')">
       <UiButton v-for="item in sections" :key="item.id" variant="ghost" :aria-current="section === item.id ? 'page' : undefined" @click="$emit('navigate', item.id)">
         {{ t(item.label) }}
       </UiButton>
       <UiButton variant="ghost" @click="$emit('liked')">{{ t('libraryLikedTracks') }}</UiButton>
     </nav>
-    <UiField id="library-page-search" v-model="query" type="search" :label="t('librarySearchItems')" :max-length="200" inline-label />
-    <slot v-if="section === 'library' || section === 'library-playlists'" :query="query" />
-    <LibraryAlbumList v-if="section === 'library' || section === 'library-albums'" :revision="albumRevision" :query="query" grid @open="$emit('open', $event)" />
-    <LibraryArtistList v-if="section === 'library' || section === 'library-artists'" :revision="artistRevision" :query="query" grid @open="$emit('open', $event)" />
+    <UiField v-if="section !== 'library'" id="library-page-search" v-model="query" type="search" :label="t('librarySearchItems')" :max-length="200" inline-label />
+    <slot v-if="section === 'library-playlists'" :query="query" />
+    <LibraryAlbumList v-if="section === 'library-albums'" :revision="albumRevision" :query="query" grid @open="$emit('open', $event)" />
+    <LibraryArtistList v-if="section === 'library-artists'" :revision="artistRevision" :query="query" grid @open="$emit('open', $event)" />
   </div>
 </template>
 

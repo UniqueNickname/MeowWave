@@ -124,6 +124,8 @@ pub(crate) struct Release {
     discovery_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     discovery_artwork: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    saved_at: Option<String>,
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow)]

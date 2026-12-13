@@ -24,7 +24,7 @@ type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
   | { kind: 'artist'; artist: Artist }
-  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string; discovery_id?: string; discovery_artwork?: string } }
+  | { kind: 'release'; release: Pick<components['schemas']['Release'], 'id' | 'title'> & { artists: Artist[]; group_id?: string; type?: string; release_date?: string; discovery_id?: string; discovery_artwork?: string; saved_at?: string } }
 
 interface CatalogPage {
   items: CatalogEntry[]
@@ -93,6 +93,7 @@ export function importMetadataRelease(mbid: string): Promise<{ id: string; title
 export type ArtistIdentity = Omit<components['schemas']['ArtistIdentity'], 'discovery_id' | 'artwork'> & {
   discovery_id?: string | null
   artwork?: string | null
+  followed_at?: string
 }
 
 export function readFollowedArtists(): Promise<ArtistIdentity[]> {
