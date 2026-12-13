@@ -51,23 +51,23 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
       </UiButton>
     </header>
     <div v-if="!compact" :class="$style.controls">
-        <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
-          <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
-            {{ t('libraryAll') }}
-          </UiButton>
-          <UiButton
-            v-for="category in categories" :key="category.id" variant="ghost"
-            :aria-pressed="selected === category.id" @click="selected = category.id"
-          >
-            {{ t(category.title) }}
-          </UiButton>
-        </div>
-        <UiField
-          v-if="active" id="library-search" v-model="search" type="search"
-          :label="t('librarySearchItems')" :max-length="200" inline-label
+      <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
+        <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
+          {{ t('libraryAll') }}
+        </UiButton>
+        <UiButton
+          v-for="category in categories" :key="category.id" variant="ghost"
+          :aria-pressed="selected === category.id" @click="selected = category.id"
         >
-          <template #icon><Search :size="16" /></template>
-        </UiField>
+          {{ t(category.title) }}
+        </UiButton>
+      </div>
+      <UiField
+        v-if="active" id="library-search" v-model="search" type="search"
+        :label="t('librarySearchItems')" :max-length="200" inline-label
+      >
+        <template #icon><Search :size="16" /></template>
+      </UiField>
     </div>
     <div id="library-content" :class="[$style.content, { [$style.rail]: compact }]">
       <UiMediaListItem

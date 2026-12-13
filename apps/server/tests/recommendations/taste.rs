@@ -87,3 +87,92 @@ async fn library_taste_and_explicit_feedback_refresh_the_profile() {
     );
     assert_eq!(negative(&profile(&router, &token).await), 0.0);
 }
+
+#[tokio::test]
+async fn artist_dislike_is_independent_and_only_filters_future_generation() {
+    use super::helpers::{all_items, collections, kind_of};
+
+    let directory = tempfile::tempdir().unwrap();
+    let (db, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&db, "Владелец").await;
+    seed_catalog(&db, &owner, &device.to_string()).await;
+    let artist: String = sqlx::query_scalar(
+        "SELECT artist_id FROM recording_credits WHERE recording_id = ?",
+    )
+    .bind(REC_FRESH_ONE)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO followed_artists VALUES (?, ?, 1, 1, 1)")
+        .bind(&owner)
+        .bind(&artist)
+        .execute(&db)
+        .await
+        .unwrap();
+    let listing = collections(&router, &token, "").await;
+    let daily = kind_of(&listing, "daily_mix");
+    let id = daily["id"].as_str().unwrap();
+    let published = all_items(&router, &token, id, 50).await;
+    assert!(published.iter().any(|item| item["recording_id"] == REC_FRESH_ONE));
+
+    let path = format!("/v1/me/taste/disliked-artists/{artist}");
+    let (status, before) = call(&router, Method::GET, &path, Some(&token), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(before["active"], false);
+    for _ in 0..2 {
+        assert_eq!(
+            call(&router, Method::PUT, &path, Some(&token), None, None)
+                .await
+                .0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let (_, after) = call(&router, Method::GET, &path, Some(&token), None, None).await;
+    assert_eq!(after["active"], true);
+    let still_followed: bool = sqlx::query_scalar(
+        "SELECT active FROM followed_artists WHERE user_id = ? AND entity_id = ?",
+    )
+    .bind(&owner)
+    .bind(&artist)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(still_followed);
+    assert_eq!(all_items(&router, &token, id, 50).await, published);
+
+    let (status, wave) = call(
+        &router,
+        Method::POST,
+        "/v1/me/recommendations/streams",
+        Some(&token),
+        Some(Uuid::new_v4()),
+        Some(serde_json::json!({ "kind": "wave" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{wave}");
+    let blocked: Vec<String> = sqlx::query_scalar(
+        "SELECT recording_id FROM recommendation_disliked_recordings WHERE user_id = ?",
+    )
+    .bind(&owner)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert!(!blocked.is_empty());
+    let items = wave["items"].as_array().unwrap();
+    assert!(!items.is_empty());
+    for item in items {
+        assert!(!blocked.iter().any(|id| item["recording_id"] == id.as_str()));
+    }
+
+    assert_eq!(
+        call(&router, Method::DELETE, &path, Some(&token), None, None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, restored) = call(&router, Method::GET, &path, Some(&token), None, None).await;
+    assert_eq!(restored["active"], false);
+    assert_eq!(all_items(&router, &token, id, 50).await, published);
+}

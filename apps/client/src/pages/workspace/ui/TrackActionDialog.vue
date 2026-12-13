@@ -232,7 +232,7 @@ onUnmounted(() => {
     </div>
     <div v-else :class="$style.menu" role="menu" :aria-label="label">
       <template v-if="mode === 'actions'">
-        <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :disabled="busy || action.disabled" @click="action.run(); close()">
+        <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :aria-label="action.label" :disabled="busy || action.disabled" @click="action.run(); close()">
           <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
         </button>
         <button v-if="radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">

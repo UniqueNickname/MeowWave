@@ -129,3 +129,12 @@ export async function openAccountSettings() {
   await vi.waitFor(() => expect(mount.querySelector(item)).not.toBeNull())
   mount.querySelector<HTMLButtonElement>(item)!.click()
 }
+
+export async function openQueueAction(title: string, label: string) {
+  const selector = `#playback-panel [aria-label="More actions for ${title}"]`
+  await vi.waitFor(() => expect(mount.querySelector(selector)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(selector)!.click()
+  const action = `main [role="menuitem"][aria-label="${label}"]`
+  await vi.waitFor(() => expect(mount.querySelector(action)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(action)!.click()
+}
