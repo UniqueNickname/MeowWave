@@ -170,12 +170,9 @@ pub(super) async fn collection_page(
                     json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);
             }
             "mix" | "weekly" | "thematic" => {
-                let collection = crate::recommendations::read_collection_metadata(
-                    db,
-                    owner,
-                    &row.entity_id,
-                )
-                .await?;
+                let collection =
+                    crate::recommendations::read_collection_metadata(db, owner, &row.entity_id)
+                        .await?;
                 let Some(collection) = collection else {
                     continue;
                 };
