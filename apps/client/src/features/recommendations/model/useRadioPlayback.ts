@@ -33,6 +33,7 @@ export function useRadioPlayback(
   const exhausted = ref(false)
   const played = shallowRef<ContextItem[]>([])
   const audible = shallowRef<ContextItem>()
+  const preparing = shallowRef<ContextItem>()
   const skipped = shallowRef(new Set<string>())
   let refill: Promise<void> | undefined
   const { sequence, context, revision } = playback
@@ -46,6 +47,7 @@ export function useRadioPlayback(
     exhausted.value = false
     played.value = []
     audible.value = undefined
+    preparing.value = undefined
     skipped.value = new Set()
     refill = undefined
   }
@@ -66,8 +68,8 @@ export function useRadioPlayback(
     seedKind: launch.value?.kind,
     seedId: launch.value?.id,
     status: status.value,
-    current: audible.value,
-    played: played.value.filter(item => item.id !== audible.value?.id),
+    current: preparing.value ?? audible.value,
+    played: played.value.filter(item => item.id !== (preparing.value ?? audible.value)?.id),
     upcoming: upcoming.value,
   }))
   const active = computed(() => Boolean(current()))
@@ -81,7 +83,7 @@ export function useRadioPlayback(
   }
 
   function settle() {
-    if (!audible.value && !upcoming.value.length && exhausted.value && status.value !== 'error') status.value = 'ended'
+    if (!preparing.value && !audible.value && !upcoming.value.length && exhausted.value && status.value !== 'error') status.value = 'ended'
   }
 
   function fill(): Promise<void> | undefined {
@@ -122,7 +124,13 @@ export function useRadioPlayback(
     while (next) {
       if (current() !== active || operation !== selection) return false
       sequence.select(next.id)
-      const playing = await playOne(next)
+      preparing.value = next
+      let playing: boolean
+      try {
+        playing = await playOne(next)
+      } finally {
+        if (current() === active && operation === selection) preparing.value = undefined
+      }
       if (current() !== active || operation !== selection) return false
       if (playing) {
         skipped.value = new Set([...skipped.value].filter(id => id !== next?.id))

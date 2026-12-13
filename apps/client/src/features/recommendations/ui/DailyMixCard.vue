@@ -6,7 +6,7 @@ import { ChevronRight } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mixArtists, mixCounts } from '../model/dailyMixSummary'
-import RecommendationCollage from './RecommendationCollage.vue'
+import DailyMixCollage from './DailyMixCollage.vue'
 
 const props = defineProps<{ collection: RecommendationCollection; tracks: CatalogTrack[] }>()
 defineEmits<{ open: [] }>()
@@ -27,7 +27,7 @@ const title = computed(() => {
 
 <template>
   <button type="button" :class="$style.card" @click="$emit('open')">
-    <RecommendationCollage compact :tracks="tracks" :seed="collection.id" />
+    <DailyMixCollage compact :id="collection.id" :collection="collection" :tracks="tracks" />
     <span :class="$style.info">
       <span :class="$style.label">{{ t('recommendationDailyMix') }}</span>
       <strong>{{ title }}</strong>

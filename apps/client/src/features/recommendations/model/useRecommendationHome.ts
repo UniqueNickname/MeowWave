@@ -2,6 +2,7 @@ import type { RecommendationCollection, RecommendationItem, RecommendationStatio
 import type { ThematicCollection } from './thematicCollections'
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
+import { readCollectionSnapshot } from './collectionSnapshot'
 import { latestThematicCollections } from './thematicCollections'
 
 export function useRecommendationHome(
@@ -44,13 +45,18 @@ export function useRecommendationHome(
         if (kind === 'weekly_releases' && !weekly.value) weekly.value = items[0]
         return
       }
-      const page = await readRecommendationItems(current.id, kind === 'weekly_releases', undefined, cacheOnly)
-      if (!active) return
       if (kind === 'daily_mix') {
-        daily.value = current
-        mix.value = page.items
-        mixCached.value = page.cached === true
+        const snapshot = await readCollectionSnapshot(current.id, () => active,
+          (id, home, cursor) => readRecommendationItems(id, home, cursor, cacheOnly))
+        if (!active || !snapshot) return
+        const published = snapshot.collection ?? current
+        if (daily.value?.id === published.id && daily.value.published_at > published.published_at) return
+        daily.value = published
+        mix.value = snapshot.items
+        mixCached.value = snapshot.cached
       } else {
+        const page = await readRecommendationItems(current.id, true, undefined, cacheOnly)
+        if (!active) return
         weekly.value = current
         releases.value = page.items
       }

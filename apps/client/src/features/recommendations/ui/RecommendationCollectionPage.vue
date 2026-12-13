@@ -17,6 +17,7 @@ import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
+import DailyMixCollage from './DailyMixCollage.vue'
 import RecommendationCollage from './RecommendationCollage.vue'
 import RecommendationMix from './RecommendationMix.vue'
 
@@ -187,7 +188,8 @@ async function save() {
       {{ heading }}
     </h1>
     <template v-if="kind !== 'thematic'" #fallback>
-      <RecommendationCollage :tracks="recordings" :releases="kind === 'weekly_releases' ? releases : undefined" :seed="id" />
+      <DailyMixCollage v-if="kind === 'daily_mix'" :id="id" :collection="snapshot?.collection" :tracks="recordings" />
+      <RecommendationCollage v-else :releases="releases" :seed="id" />
     </template>
     <template v-if="details" #details>
       {{ details }}

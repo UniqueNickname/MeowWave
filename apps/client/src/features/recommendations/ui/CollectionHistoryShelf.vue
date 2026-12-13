@@ -14,6 +14,7 @@ import { historyPlayback } from '../model/historyPlayback'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { useCollectionHistory } from '../model/useCollectionHistory'
+import DailyMixCollage from './DailyMixCollage.vue'
 import RadioStationCard from './RadioStationCard.vue'
 
 const props = defineProps<{
@@ -144,7 +145,11 @@ async function play(item: ListeningCollection) {
           subtitle="MeowWave" :artwork="item.collection.kind === 'thematic' ? thematicArtwork(item.collection.template_id ?? item.id) : undefined"
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
-        />
+        >
+          <template v-if="item.collection.kind === 'daily_mix'" #fallback>
+            <DailyMixCollage :id="item.collection.id" :collection="item.collection" fetch-missing />
+          </template>
+        </UiAlbumCard>
         <UiAlbumCard
           v-else-if="item.playlist_title" :title="item.playlist_title"
           :subtitle="t('collectionPlaylist')"

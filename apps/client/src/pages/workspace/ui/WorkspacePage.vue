@@ -13,7 +13,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, hasActiveRadioView, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -65,6 +65,7 @@ const artistRevision = ref(0)
 const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) !== 'false')
 provideDiscoveryCredits()
+provideDailyMixArtwork(() => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
 const { items: queueItems, saveFailed } = queue
@@ -374,12 +375,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
       <RadioPage
-        v-else-if="section === 'radio'" :station="radioStation" :can-next="player?.radioCanNext"
+        v-else-if="section === 'radio'" :station="radioStation"
         :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
         @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
         :downloads="player?.downloadItems"
         :playing="player?.playing" :waiting="Boolean(player?.busy || player?.phase)"
-        @home="openHome" @next="player?.nextTrack()" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
+        @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
       />
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"
