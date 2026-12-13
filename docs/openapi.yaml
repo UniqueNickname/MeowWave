@@ -3297,6 +3297,93 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/lyrics-ticket":
+    "post":
+      "operationId": "issueStorageLyricsTicket"
+      "summary": "Разрешение на прямое чтение текста песни"
+      "description": "Активная пользовательская сессия; отсутствие доступной копии возвращает null."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageReadInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageReadResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/lyrics/next":
+    "post":
+      "operationId": "nextStorageLyrics"
+      "summary": "Следующая запись для сверки текста"
+      "description": "Credential узла; при отсутствии работы возвращает null."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageLyricsNextInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageLyricsNextResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/lyrics/complete":
+    "post":
+      "operationId": "completeStorageLyrics"
+      "summary": "Сохранить результат сверки текста"
+      "description": "Credential узла; только метаданные результата."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageLyricsCompleteInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageLyricsCompleteResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/read/authorize":
     "post":
       "operationId": "authorizeStorageRead"
@@ -5221,6 +5308,11 @@
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageLyricsNextInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"}},"required":["generation"]}
+    "StorageLyricsTarget": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string","format":"uuid"},"recording_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"}},"required":["asset_id","recording_id","audio_digest","query"]}
+    "StorageLyricsNextResult": {"type":"object","additionalProperties":false,"properties":{"target":{"oneOf":[{"$ref":"#/components/schemas/StorageLyricsTarget"},{"type":"null"}]}},"required":["target"]}
+    "StorageLyricsCompleteInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"asset_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"},"status":{"type":"string","enum":["ready","missing","retry"]},"digest":{"type":["string","null"]},"size_bytes":{"type":["integer","null"]},"format":{"type":["string","null"],"enum":["plain","lrc",null]}},"required":["generation","asset_id","audio_digest","query","status"]}
+    "StorageLyricsCompleteResult": {"type":"object","additionalProperties":false,"properties":{"accepted":{"type":"boolean"}},"required":["accepted"]}
     "StorageReadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"object_key":{"type":"string"},"ticket":{"type":"string"}},"required":["generation","object_key","ticket"]}
     "StorageReadAuthorized": {"type":"object","additionalProperties":false,"properties":{"size_bytes":{"type":"integer"},"mime_type":{"type":"string"}},"required":["size_bytes","mime_type"]}
     "ProviderPolicy":

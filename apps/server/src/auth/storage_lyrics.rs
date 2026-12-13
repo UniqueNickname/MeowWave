@@ -55,7 +55,7 @@ async fn next(
             "SELECT c.asset_id,c.recording_id,c.audio_digest,c.query
              FROM storage_lyrics_candidates c LEFT JOIN storage_lyrics l
                  ON l.node_id=c.node_id AND l.asset_id=c.asset_id
-             WHERE c.node_id=?1 AND c.generation=?2
+             WHERE c.node_id=?1 AND c.generation=?2 AND length(c.query)<=4096
                AND (l.asset_id IS NULL OR l.generation<>c.generation
                     OR l.query<>c.query OR l.next_attempt_at<=?3)
              ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1",
