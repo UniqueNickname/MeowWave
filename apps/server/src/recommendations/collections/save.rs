@@ -82,14 +82,10 @@ pub(crate) async fn save_collection(
         return Err(AuthFailure::Validation);
     }
     let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT i.recording_id FROM recommendation_run_items i
-         WHERE i.run_id = ? AND NOT EXISTS (
-             SELECT 1 FROM recommendation_disliked_recordings d
-             WHERE d.user_id = ? AND d.recording_id = i.recording_id
-         ) ORDER BY i.position LIMIT 251",
+        "SELECT recording_id FROM recommendation_run_items
+         WHERE run_id = ? ORDER BY position LIMIT 251",
     )
     .bind(&collection_id)
-    .bind(&account.user_id)
     .fetch_all(&mut *tx)
     .await?;
     if ids.is_empty() || ids.len() > 250 {

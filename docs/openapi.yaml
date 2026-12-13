@@ -1610,6 +1610,67 @@
           "$ref": "#/components/responses/Error404"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/me/taste/disliked-artists/{artist_id}":
+    "parameters":
+      - {"name":"artist_id","in":"path","required":true,"schema":{"type":"string","minLength":1,"maxLength":36}}
+    "get":
+      "operationId": "getDislikedArtist"
+      "summary": "Прочитать исключение исполнителя"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "200":
+          "description": "Состояние исключения"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required": ["active"]
+                "properties":
+                  "active": {"type":"boolean"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "put":
+      "operationId": "setDislikedArtist"
+      "summary": "Исключить исполнителя из будущих рекомендаций"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Исключение сохранено"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "503":
+          "$ref": "#/components/responses/Error503"
+    "delete":
+      "operationId": "removeDislikedArtist"
+      "summary": "Снять исключение исполнителя"
+      "security": [{"deviceToken":[]}]
+      "responses":
+        "204":
+          "description": "Исключение отсутствует"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          "$ref": "#/components/responses/Error404"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/me/listening/recent":
     "get":
       "operationId": "getRecent"
