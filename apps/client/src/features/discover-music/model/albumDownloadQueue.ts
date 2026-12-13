@@ -2,7 +2,7 @@ import type { InjectionKey } from 'vue'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
-import { isPendingDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
@@ -106,8 +106,13 @@ export function provideAlbumDownloadQueue(
     if (!next) return
     const [id, job] = next
     if (job.kind === 'catalog' && transferBusy()) return
+    if (native().some(row => sameTrack(job, row) && isPendingDownload(row))) {
+      jobs.delete(id)
+      void run()
+      return
+    }
     const attempt = generation
-    const current = () => attempt === generation
+    const current = () => attempt === generation && jobs.get(id) === job
     running = true
     job.phase = 'resolving'
     try {
@@ -190,7 +195,22 @@ export function provideAlbumDownloadQueue(
     if (job) enqueue([job])
   }
 
-  const queue = { enqueuePages, pending, retry, rows }
+  async function discard(id: string) {
+    const job = jobs.get(id)
+    if (!job || job.phase === 'resolving') return false
+    const attempt = generation
+    if (job.phase === 'syncing') {
+      const queued = await readDownloadQueue()
+      if (attempt !== generation || jobs.get(id) !== job) return false
+      const row = queued.find(row => sameTrack(job, row) && row.source_key === job.source)
+      if (!row || !await discardDownload(row.operation_id)) return false
+    }
+    if (attempt !== generation || jobs.get(id) !== job) return false
+    jobs.delete(id)
+    return true
+  }
+
+  const queue = { enqueuePages, pending, retry, discard, rows }
   provide(albumQueueKey, queue)
   return queue
 }

@@ -7,13 +7,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
-import { readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean> }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
@@ -43,6 +43,7 @@ const canClearHistory = computed(() => visibleItems.value.length > 0 || failedCo
 const error = ref(false)
 const loaded = ref(false)
 const retrying = ref<string>()
+const discarding = ref<string>()
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
@@ -120,6 +121,25 @@ async function retry(item?: QueuedDownload) {
     notify.error(t('downloadListFailed'))
   } finally {
     retrying.value = undefined
+    await refresh()
+  }
+}
+
+async function discard(item?: QueuedDownload) {
+  if (discarding.value) return
+  if (!item) {
+    if (status.value) history.dismissStatus(status.value)
+    return
+  }
+  discarding.value = item.operation_id
+  try {
+    const local = props.albumQueue?.some(row => row.operation_id === item.operation_id)
+    const removed = local ? await props.discardAlbum?.(item.operation_id) : await discardDownload(item.operation_id)
+    if (!removed) notify.error(t('downloadDiscardFailed'))
+  } catch {
+    notify.error(t('downloadDiscardFailed'))
+  } finally {
+    discarding.value = undefined
     await refresh()
   }
 }
@@ -210,6 +230,9 @@ onUnmounted(() => {
               >
                 <RotateCw :size="17" aria-hidden="true" />
               </UiIconButton>
+              <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
+                <Trash2 :size="17" aria-hidden="true" />
+              </UiIconButton>
             </template>
           </DownloadRow>
         </li>
@@ -223,9 +246,12 @@ onUnmounted(() => {
             <template v-if="item.error" #feedback>
               <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
             </template>
-            <template v-if="item.phase === 'retry'" #actions>
-              <UiIconButton compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
+            <template #actions>
+              <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                 <RotateCw :size="17" aria-hidden="true" />
+              </UiIconButton>
+              <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
+                <Trash2 :size="17" aria-hidden="true" />
               </UiIconButton>
             </template>
           </DownloadRow>

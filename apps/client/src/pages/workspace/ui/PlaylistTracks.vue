@@ -349,8 +349,8 @@ onUnmounted(() => { disposed = true })
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
     <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
       <PlaylistDownloadAction
-        v-if="sourcePlayback && playlist" :title="playlist.title" :items="items" :complete="complete" :remaining="Boolean(cursor)"
-        :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :load-all="completeItems"
+        v-if="sourcePlayback && playlist" :playlist-id="playlist.id" :title="playlist.title" :items="items" :complete="complete" :remaining="Boolean(cursor)"
+        :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :update-library="updateLibrary"
       />
       <UiIconButton
         v-if="playlist && !playlist.creation_status && playlist.metadata_status !== 'conflict'"
