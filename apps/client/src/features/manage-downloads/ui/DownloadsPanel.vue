@@ -11,14 +11,18 @@ import { discardDownload, readDownloadQueue, retryDownload, startDownload } from
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
-import DownloadWorkPanel from './DownloadWorkPanel.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
+import DownloadWorkPanel from './DownloadWorkPanel.vue'
 
 const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const tab = ref<'audio' | 'lyrics' | 'embeddings'>('audio')
 const tabs = ['audio', 'lyrics', 'embeddings'] as const
+const tab = ref<typeof tabs[number]>('audio')
+
+function selectTab(name: typeof tabs[number]) {
+  tab.value = name
+}
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
 const queue = ref<QueuedDownload[]>([])
@@ -187,7 +191,7 @@ onUnmounted(() => {
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
     <nav :class="$style.tabs" :aria-label="t('downloadsTitle')">
-      <UiButton v-for="name in tabs" :key="name" :id="`downloads-tab-${name}`" :variant="tab === name ? 'primary' : 'ghost'" :aria-pressed="tab === name" @click="tab = name">
+      <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" :variant="tab === name ? 'primary' : 'ghost'" :aria-pressed="tab === name" @click="selectTab(name)">
         {{ t(`downloadsTab_${name}`) }}
       </UiButton>
     </nav>

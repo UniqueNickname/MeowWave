@@ -102,7 +102,9 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     .bind(&model)
     .bind(
         recording_id
-            .filter(|_| matches!(phase, "verifying" | "claiming" | "analyzing" | "publishing"))
+            .filter(|_| {
+                matches!(phase, "verifying" | "claiming" | "analyzing" | "publishing")
+            })
             .map(|id| id.to_string()),
     )
     .fetch_one(&mut profile.database)

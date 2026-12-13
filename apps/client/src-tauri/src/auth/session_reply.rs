@@ -1,6 +1,8 @@
-use super::{
-    api::valid_token, AuthError, OfflineAccess, Session, SessionReply, Url, Uuid, Zeroizing,
-};
+use reqwest::Url;
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use super::{api::valid_token, AuthError, OfflineAccess, Session, SessionReply};
 
 impl SessionReply {
     pub(super) fn into_session(
