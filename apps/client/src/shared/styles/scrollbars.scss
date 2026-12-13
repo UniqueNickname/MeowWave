@@ -1,7 +1,9 @@
 /* Global theme-aware scrollbars. Explicitly hidden carousel bars stay hidden. */
-:where(*) {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-text-muted) transparent;
+@supports not selector(::-webkit-scrollbar) {
+  :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-text-muted) transparent;
+  }
 }
 
 :where(*)::-webkit-scrollbar {

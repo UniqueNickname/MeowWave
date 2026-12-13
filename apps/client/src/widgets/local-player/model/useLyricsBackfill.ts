@@ -46,9 +46,17 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
     }
   }
 
-  onMounted(() => { timer = setInterval(tick, 2500) })
+  function retry() {
+    nextCheck.clear()
+    void tick()
+  }
+  onMounted(() => {
+    timer = setInterval(tick, 2500)
+    window.addEventListener('meowwave:lyrics-retry', retry)
+  })
   onUnmounted(() => {
     disposed = true
     clearInterval(timer)
+    window.removeEventListener('meowwave:lyrics-retry', retry)
   })
 }

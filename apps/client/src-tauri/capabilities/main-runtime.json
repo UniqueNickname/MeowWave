@@ -88,6 +88,8 @@
     "allow-audio-open",
     "allow-audio-control",
     "allow-lyrics-resolve",
-    "allow-lyrics-offline-cache"
+    "allow-lyrics-offline-cache",
+    "allow-lyrics-library-status",
+    "allow-lyrics-retry-missing"
   ]
 }
