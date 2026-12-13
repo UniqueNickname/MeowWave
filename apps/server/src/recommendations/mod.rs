@@ -31,7 +31,9 @@ use collections::{list_collection_items, list_collections, save_collection};
 use radio::list_radios;
 use streams::{next_batch, start_stream};
 
-pub(crate) use collections::{ensure_runs, ensure_scheduled_runs, read_collection_metadata};
+#[cfg(test)]
+pub(crate) use collections::ensure_runs;
+pub(crate) use collections::{ensure_scheduled_runs, read_collection_metadata};
 pub(crate) use models::CollectionKind;
 pub(crate) use radio::refresh_radio_seeds;
 pub(crate) use slots::current_slots;
