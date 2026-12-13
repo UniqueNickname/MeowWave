@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/graphify-refresh-main.yml'
+      # Refresh after updating the canonical implementation snapshot as well.
+      - 'docs/IMPLEMENTATION_PROGRESS.md'
   workflow_dispatch:
 permissions:
   contents: read
