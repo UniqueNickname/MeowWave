@@ -34,6 +34,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
     routes: [
       ...Object.entries(sectionPaths).map(([name, path]) => record(name, path, name as WorkspaceSection)),
       record('search', '/search', 'catalog'),
+      record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
       record('saved_albums', '/library/saved-albums', 'catalog'),
       record('playlist', '/playlist/:id', 'catalog'),
@@ -96,4 +97,10 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
     }
   }
   return { kind: 'recent' }
+}
+
+export function readRecommendationRoute(route: RouteLocationNormalizedLoaded) {
+  const { kind, id } = route.params
+  if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic')) return undefined
+  return { kind, id }
 }

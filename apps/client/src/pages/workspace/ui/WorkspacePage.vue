@@ -13,7 +13,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, RadioPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, RadioPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -26,7 +26,7 @@ import { useCatalog } from '../model/useCatalog'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
 import { useWorkspaceScroll } from '../model/useWorkspaceScroll'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
-import { catalogLocation, playlistLocation, readCatalogRoute } from '../model/workspaceRouter'
+import { catalogLocation, playlistLocation, readCatalogRoute, readRecommendationRoute } from '../model/workspaceRouter'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
@@ -86,6 +86,7 @@ watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in vi
 }, { immediate: true, flush: 'sync' })
 const router = useRouter()
 const route = useRoute()
+const recommendationRoute = computed(() => readRecommendationRoute(route))
 const mainScroll = ref<HTMLElement>()
 const { isHistoryNavigation } = useWorkspaceScroll(mainScroll)
 const canBack = computed(() => Boolean(route.fullPath && router.options.history.state.back))
@@ -277,6 +278,11 @@ function openHome() {
 watch([() => route.fullPath, () => route.name, () => account.status, () => account.id], () => {
   if (account.status !== 'active' || route.meta.section !== 'catalog') return
   pendingTrack.value = undefined
+  if (recommendationRoute.value) {
+    selectedPlaylist.value = undefined
+    query.value = ''
+    return
+  }
   if (route.name === 'playlist' && typeof route.params.id === 'string') {
     const id = route.params.id
     selectedPlaylist.value = pendingPlaylist?.id === id ? pendingPlaylist
@@ -329,7 +335,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main ref="mainScroll" :class="$style.main">
-      <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
+      <WorkspaceHeading v-if="!recommendationRoute" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -353,8 +359,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           {{ t(addError) }}
         </p>
       </form>
+      <RecommendationCollectionPage
+        v-if="recommendationRoute && account.status === 'active'" :key="route.fullPath"
+        :id="recommendationRoute.id" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
+        :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()" :pending="pendingDownloadIds"
+        :active-recording="player?.activeRecordingId" :playing="player?.playing" :like-state="likeState"
+        @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
+        @open="openCatalog" @download="recording => player?.downloadRecording(recording)" @like="toggleLike"
+        @saved="() => { void playlists.load(true); void updateLibrary().catch(() => undefined) }"
+      />
       <PlaylistTracks
-        v-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
+        v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
         :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
@@ -372,6 +387,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
           @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
+          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })"
         >
           <CatalogResults
             :view="view"

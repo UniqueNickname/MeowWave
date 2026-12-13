@@ -1,4 +1,5 @@
 import type { components } from '@meowwave/api-client'
+import type { Playlist } from './playlists'
 import { invoke } from '@tauri-apps/api/core'
 
 export type RecommendationCollection = components['schemas']['Collection']
@@ -19,8 +20,12 @@ export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releas
   return invoke('recommendations', { action: { operation: 'collections', kind } })
 }
 
-export function readRecommendationItems(collectionId: string, home = false, cursor?: string): Promise<RecommendationPage<RecommendationItem>> {
+export function readRecommendationItems(collectionId: string, home = false, cursor?: string): Promise<RecommendationPage<RecommendationItem> & { collection?: RecommendationCollection }> {
   return invoke('recommendations', { action: { operation: 'items', collection_id: collectionId, home, cursor } })
+}
+
+export function saveRecommendationPlaylist(collectionId: string, title: string, operationId: string): Promise<Playlist> {
+  return invoke('recommendations', { action: { operation: 'save_collection', collection_id: collectionId, title, operation_id: operationId } })
 }
 
 export function readRecommendationStations(cursor?: string): Promise<RecommendationPage<RecommendationStation>> {
