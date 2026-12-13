@@ -16,9 +16,11 @@ use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
 
 pub(crate) mod activity;
 mod runtime;
-mod timing;
+pub(crate) mod settings;
+mod slots;
 #[cfg(test)]
 mod tests;
+mod timing;
 
 const BASE: &str = "v1/me/embedding-analysis";
 const SCAN: Duration = Duration::from_secs(8);
@@ -125,6 +127,14 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
     let Some(scope) = Scope::read(auth).await else {
         return Ok(());
     };
+    let parallelism = {
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
+            .await
+            .map_err(|_| ())?;
+        settings::read(&mut profile.database, scope.device)
+            .await
+            .map_err(|_| ())?
+    };
     auth.analysis_activity
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -174,12 +184,15 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         activity::phase(auth, "package_missing");
         return Ok(());
     }
-    let Some(file) = next_file(auth, &scope, &key).await? else {
+    // Avoid rehashing the model on every idle tick.
+    if !has_pending(auth, &scope, &key).await? {
+        activity::phase(auth, "idle");
         return Ok(());
-    };
+    }
     let digest = model.artifact_digest.clone();
+    let manifest = model.manifest.clone();
     let package = match tauri::async_runtime::spawn_blocking(move || {
-        runtime::Package::load(&package_dir, &digest, &model.manifest)
+        runtime::Package::load(&package_dir, &digest, &manifest)
     })
     .await
     {
@@ -193,36 +206,53 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         return Ok(());
     }
     activity::phase(auth, "claiming");
-    let claim: Claim = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
-        "recording_id": file.recording, "model_id": model.id, "model_version": model.version,
-        "artifact_digest": model.artifact_digest, "file_digest": file.digest,
-    }))).await.map_err(|_| ())?;
-    let (complete, elapsed_ms) = match claim {
-        Claim::Cached => (true, None),
-        Claim::Busy => {
-            activity::phase(auth, "busy");
-            (false, None)
-        }
-        Claim::Leased { id, fence } => {
-            activity::phase(auth, "analyzing");
-            let complete = process(auth, &scope, &file, package, id, fence, model.dim).await;
-            if !complete {
-                activity::phase(auth, "retry");
-            }
-            let elapsed = complete.then(|| started.elapsed().as_millis().max(1) as i64);
-            (complete, elapsed)
-        }
-    };
-    if complete {
+    let results = tokio::join!(
+        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 0),
+        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 1),
+        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 2),
+        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 3),
+        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 4),
+    );
+    let results = [results.0, results.1, results.2, results.3, results.4];
+    let completed = results.iter().filter(|result| matches!(result, Ok(true))).count() as i64;
+    if completed > 0 {
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
             .await
             .map_err(|_| ())?;
-        timing::complete(&mut profile.database, &scope, &file, &key, elapsed_ms)
-            .await
-            .map_err(|_| ())?;
+        timing::record_batch(
+            &mut profile.database,
+            &scope.device.to_string(),
+            &key,
+            parallelism,
+            started.elapsed().as_millis().max(1) as i64,
+            completed,
+        )
+        .await
+        .map_err(|_| ())?;
+    }
+    if results.iter().any(Result::is_err) {
+        activity::phase(auth, "retry");
+    } else {
         activity::phase(auth, "complete");
     }
     Ok(())
+}
+
+async fn has_pending(auth: &AuthClient, scope: &Scope, model: &str) -> Result<bool, ()> {
+    let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
+        .await
+        .map_err(|_| ())?;
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM managed_audio a LEFT JOIN local_embedding_analysis j
+          ON j.device_id=?1 AND j.model_key=?2 AND j.recording_id=a.recording_id
+          AND j.asset_id=a.asset_id
+          WHERE j.recording_id IS NULL OR (j.complete=0 AND j.retry_after<=unixepoch()))",
+    )
+    .bind(scope.device.to_string())
+    .bind(model)
+    .fetch_one(&mut profile.database)
+    .await
+    .map_err(|_| ())
 }
 
 struct VerifiedFile {
@@ -237,28 +267,34 @@ async fn next_file(
     auth: &AuthClient,
     scope: &Scope,
     model: &str,
+    slot: usize,
 ) -> Result<Option<VerifiedFile>, ()> {
     let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
         .await
         .map_err(|_| ())?;
     let device = scope.device.to_string();
+    let reserved = auth
+        .analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .reserved();
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT a.recording_id, a.asset_id FROM managed_audio a
          LEFT JOIN local_embedding_analysis j
            ON j.device_id = ?1 AND j.model_key = ?2 AND j.recording_id = a.recording_id AND j.asset_id = a.asset_id
-         WHERE j.recording_id IS NULL OR (j.complete = 0 AND j.retry_after <= unixepoch())
+         WHERE (j.recording_id IS NULL OR (j.complete = 0 AND j.retry_after <= unixepoch()))
+           AND a.recording_id NOT IN (SELECT value FROM json_each(?3))
          ORDER BY a.saved_at DESC, a.recording_id LIMIT 1",
     )
-    .bind(&device).bind(model).fetch_optional(&mut profile.database).await.map_err(|_| ())?;
+    .bind(&device).bind(model).bind(reserved).fetch_optional(&mut profile.database).await.map_err(|_| ())?;
     let Some((id, asset_id)) = row else {
-        activity::phase(auth, "idle");
         return Ok(None);
     };
     let recording = Uuid::parse_str(&id).map_err(|_| ())?;
     auth.analysis_activity
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .recording(recording);
+        .recording(slot, recording);
     sqlx::query(
         "INSERT INTO local_embedding_analysis VALUES (?1, ?2, ?3, ?4, 0, unixepoch() + 300)
          ON CONFLICT(device_id, recording_id, model_key) DO UPDATE SET asset_id = excluded.asset_id,
@@ -272,7 +308,7 @@ async fn next_file(
     .await
     .map_err(|_| ())?;
     let Some(asset) = profile.managed(recording).await.map_err(|_| ())? else {
-        activity::phase(auth, "retry");
+        activity::slot_phase(auth, slot, "retry");
         return Ok(None);
     };
     let directory = profile.managed_directory().map_err(|_| ())?;
@@ -281,12 +317,12 @@ async fn next_file(
     drop(profile);
     let read = runtime::open_read_lease(&path).map_err(|_| ())?;
     if read.metadata().map_err(|_| ())?.len() != asset.size_bytes as u64 {
-        activity::phase(auth, "retry");
+        activity::slot_phase(auth, slot, "retry");
         return Ok(None);
     }
     let hash = file_digest(&read).await?;
     if hash.as_slice() != asset.sha256 {
-        activity::phase(auth, "retry");
+        activity::slot_phase(auth, slot, "retry");
         return Ok(None);
     }
     Ok(Some(VerifiedFile {
@@ -306,16 +342,18 @@ async fn file_digest(file: &File) -> Result<[u8; 32], ()> {
         .map_err(|_| ())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn process(
     auth: &AuthClient,
     scope: &Scope,
     file: &VerifiedFile,
-    package: runtime::Package,
+    package: &runtime::Package,
     id: Uuid,
     fence: i64,
     dim: usize,
+    slot: usize,
 ) -> bool {
-    let mut result = run(auth, scope, file, &package, id, fence, dim).await;
+    let mut result = run(auth, scope, file, package, id, fence, dim).await;
     if result.is_ok() {
         let still_ready = match LocalAudioProfile::open(auth, Some(&scope.path)).await {
             Ok(mut profile) => profile
@@ -339,7 +377,7 @@ async fn process(
         }
     }
     if result.is_ok() {
-        activity::phase(auth, "publishing");
+        activity::slot_phase(auth, slot, "publishing");
     }
     let (action, vector) = match result {
         Ok(vector) => ("complete", Some(vector)),

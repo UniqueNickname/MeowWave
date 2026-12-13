@@ -218,10 +218,9 @@ async fn grant(
          WHERE id = ?3 AND (status <> 'running' OR lease_until <= ?1)
            AND (status <> 'retry' OR next_attempt_at <= ?1)
            AND (SELECT count(*) FROM jobs WHERE kind = 'embedding_analysis' AND status = 'running' AND lease_until > ?1) < ?4
-           AND NOT EXISTS (
-               SELECT 1 FROM embedding_analysis_leases l JOIN jobs j ON j.id = l.job_id
+           AND (SELECT count(*) FROM embedding_analysis_leases l JOIN jobs j ON j.id = l.job_id
                WHERE l.device_id = ?5 AND l.outcome = 'leased' AND j.fence = l.fence AND j.status = 'running' AND j.lease_until > ?1
-           )
+           ) < 5
          RETURNING fence",
     )
     .bind(now).bind(until).bind(&id).bind(cap.min(64) as i64).bind(&account.device_id)
