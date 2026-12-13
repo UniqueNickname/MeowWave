@@ -67,9 +67,12 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
         let mut requested = 0;
         for album in albums {
             if !album.release_date.as_deref().is_some_and(|date| {
-                date.parse::<Date>().is_ok_and(|day| (from..=today).contains(&day))
-            }) || !matches!(album.release_type.as_deref(), Some("album" | "ep" | "single"))
-            {
+                date.parse::<Date>()
+                    .is_ok_and(|day| (from..=today).contains(&day))
+            }) || !matches!(
+                album.release_type.as_deref(),
+                Some("album" | "ep" | "single")
+            ) {
                 continue;
             }
             let known: bool = sqlx::query_scalar(
@@ -136,15 +139,24 @@ async fn store(
     let Some(album) = data.albums.into_iter().next() else {
         return Ok(false);
     };
-    if album.artist.as_ref().is_none_or(|artist| artist.id != provider_artist)
-        || !matches!(album.release_type.as_deref(), Some("album" | "ep" | "single"))
+    if album
+        .artist
+        .as_ref()
+        .is_none_or(|artist| artist.id != provider_artist)
+        || !matches!(
+            album.release_type.as_deref(),
+            Some("album" | "ep" | "single")
+        )
     {
         return Ok(false);
     }
     let Some(date) = album.release_date.as_deref() else {
         return Ok(false);
     };
-    if !date.parse::<Date>().is_ok_and(|day| (from..=today).contains(&day)) {
+    if !date
+        .parse::<Date>()
+        .is_ok_and(|day| (from..=today).contains(&day))
+    {
         return Ok(false);
     }
     // A provider edition date alone cannot supersede a known earlier release.

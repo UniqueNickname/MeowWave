@@ -274,7 +274,9 @@ impl Deezer {
         let path = format!("/artist/{}/albums", primary.id);
         let data = self.get(&path, None, 0, ARTIST_RELEASE_PAGE).await?;
         Ok(unique(
-            rows(&data)?.iter().filter_map(|row| album(row, Some(primary))),
+            rows(&data)?
+                .iter()
+                .filter_map(|row| album(row, Some(primary))),
             |album| &album.id,
         ))
     }

@@ -4,59 +4,26 @@ import { readCatalogArtwork, readCatalogMetadata } from '../../../shared/platfor
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { readPreference } from '../../../shared/preferences'
 
-const SIZE = 256
 const CAPACITY = 60
 
 export function playlistCoverIds(playlist: Pick<Playlist, 'cover' | 'cover_tracks'>): string[] {
-  return playlist.cover && playlist.cover !== 'auto'
-    ? [playlist.cover]
-    : Array.from(new Set(playlist.cover_tracks ?? [])).slice(0, 4)
-}
-
-async function compose(artwork: string[]): Promise<string | null> {
-  const sources = Array.from(new Set(artwork))
-  if (sources.length < 2) return sources[0] ?? null
-  try {
-    const images = await Promise.all(sources.map(async (src) => {
-      const image = new Image()
-      image.src = src
-      await image.decode()
-      return image
-    }))
-    const canvas = document.createElement('canvas')
-    canvas.width = SIZE
-    canvas.height = SIZE
-    const context = canvas.getContext('2d')
-    if (!context) return sources[0] ?? null
-    const half = SIZE / 2
-    for (const [index, image] of images.entries()) {
-      const wide = images.length === 2 || (images.length === 3 && index === 0)
-      const x = images.length === 3 ? (index ? half : 0) : (index % 2) * half
-      const y = images.length === 3 ? (index === 2 ? half : 0) : Math.floor(index / 2) * half
-      const width = half
-      const height = wide ? SIZE : half
-      const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight)
-      const sw = width / scale
-      const sh = height / scale
-      context.drawImage(image, (image.naturalWidth - sw) / 2, (image.naturalHeight - sh) / 2, sw, sh, x, y, width, height)
-    }
-    return canvas.toDataURL('image/webp', 0.85)
-  } catch {
-    return sources[0] ?? null
-  }
+  const candidates = playlist.cover_tracks ?? []
+  const selected = playlist.cover && playlist.cover !== 'auto' ? [playlist.cover] : []
+  return Array.from(new Set([...selected, ...candidates])).slice(0, 50)
 }
 
 async function load(playlist: Playlist): Promise<string | null> {
   const ids = playlistCoverIds(playlist)
   if (!ids.length) return null
   const metadata = await readCatalogMetadata(ids).catch(() => ({} as Awaited<ReturnType<typeof readCatalogMetadata>>))
-  const artwork = await Promise.all(ids.map(async (id) => {
+  for (const id of ids) {
     const track = metadata?.[id]
     const local = await readCatalogArtwork('recording', track?.id ?? id).catch(() => null)
     const url = track?.metadata?.artwork_url
-    return local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
-  }))
-  return compose(artwork.filter((image): image is string => Boolean(image)))
+    const artwork = local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
+    if (artwork) return artwork
+  }
+  return null
 }
 
 export function usePlaylistArtwork(profile: () => string, playlists: () => readonly Playlist[], legacyKey: (id: string) => string) {

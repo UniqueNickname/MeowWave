@@ -358,8 +358,10 @@ async fn collect(
     }
     for (id, version, item) in sqlx::query_as::<_, (String, i64, String)>(
         "SELECT i.id, p.revision, json_object('id', i.id, 'playlist_id', p.id, 'recording_id', i.recording_id,
-                     'position', row_number() OVER (PARTITION BY p.id ORDER BY i.order_key) - 1)
+                     'position', row_number() OVER (PARTITION BY p.id ORDER BY i.order_key) - 1,
+                     'added_order', a.added_order, 'added_at', a.added_at)
          FROM playlists p JOIN playlist_items i ON i.playlist_id = p.id AND i.user_id = p.user_id
+         JOIN playlist_item_additions a ON a.item_id = i.id
          WHERE p.user_id = ? AND p.deleted_at IS NULL AND i.deleted_at IS NULL
          ORDER BY p.id, i.order_key LIMIT ?",
     ).bind(user).bind(limit).fetch_all(&mut *database).await? {

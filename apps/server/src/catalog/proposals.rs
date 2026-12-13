@@ -186,7 +186,10 @@ pub(super) async fn propose_recording(
             // canonical metadata. Never merge unrelated provider identities.
             if search_key(&track.title) != search_key(&proposal.title)
                 || track.artists.is_empty()
-                || !matches!(track.version_kind.as_str(), "unknown" | "master" | "original")
+                || !matches!(
+                    track.version_kind.as_str(),
+                    "unknown" | "master" | "original"
+                )
                 || !track.duration_ms.zip(proposal.duration_ms).is_some_and(
                     |(expected, observed)| expected > 0 && expected.abs_diff(observed) <= 5000,
                 )

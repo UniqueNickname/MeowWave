@@ -4287,7 +4287,7 @@
           "description": "auto или UUID записи из плейлиста"
         "cover_tracks":
           "type": "array"
-          "maxItems": 4
+          "maxItems": 50
           "items":
             "type": "string"
             "format": "uuid"
@@ -4549,6 +4549,9 @@
           "format": "uuid"
         "position":
           "type": "integer"
+        "added_at":
+          "type": "integer"
+          "description": "Milliseconds since Unix epoch; omitted for historical items without a known date."
           "minimum": 0
         "recording":
           "$ref": "#/components/schemas/Track"

@@ -70,6 +70,8 @@ pub(super) struct PlaylistItem {
     pub(super) id: Uuid,
     pub(super) recording_id: Uuid,
     pub(super) position: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    added_at: Option<i64>,
     recording: Option<Recording>,
     #[serde(default, skip_serializing_if = "is_false")]
     pending_insertion: bool,

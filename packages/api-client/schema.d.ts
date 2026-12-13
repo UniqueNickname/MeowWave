@@ -2652,6 +2652,8 @@ export interface components {
             /** Format: uuid */
             recording_id: string;
             position: number;
+            /** @description Milliseconds since Unix epoch; omitted for historical items without a known date. */
+            added_at?: number;
             recording?: components["schemas"]["Track"];
         };
         Applied: {

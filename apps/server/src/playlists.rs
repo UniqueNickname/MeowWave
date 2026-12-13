@@ -31,8 +31,9 @@ pub(crate) const SELECT_PLAYLIST: &str = "
     SELECT p.id, p.title, p.description, p.revision, p.cover,
            nullif((SELECT json_group_array(recording_id) FROM (
                SELECT i.recording_id FROM playlist_items i
+               JOIN playlist_item_additions a ON a.item_id = i.id
                WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL
-               GROUP BY i.recording_id ORDER BY min(i.order_key), i.recording_id LIMIT 4
+               GROUP BY i.recording_id ORDER BY min(a.added_order), i.recording_id LIMIT 50
            )), '[]') AS cover_tracks,
            (SELECT count(*) FROM playlist_items i
             WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL) AS item_count
