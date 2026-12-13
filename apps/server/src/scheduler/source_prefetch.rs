@@ -142,3 +142,65 @@ async fn poll_one(database: &SqlitePool) -> Result<bool, sqlx::Error> {
     }
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meowwave_native_music::MusicProvider;
+
+    #[tokio::test]
+    async fn collects_weekly_album_tracks_and_other_current_snapshots_without_downloads() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = crate::open_database(&directory.path().join("sources.sqlite"))
+            .await
+            .unwrap();
+        crate::scheduler::tests::fixtures::add_radio_seed_fixture(&db, "2026-01-01").await;
+        sqlx::raw_sql(
+            "INSERT INTO recommendation_runs(id,user_id,kind,slot,config_version,state,published_at)
+                 VALUES ('weekly','carol','weekly_releases','2026-01-01','v1','ready',1),
+                        ('daily','carol','daily_mix','2026-01-01','v1','ready',1),
+                        ('old','carol','daily_mix','2025-12-31','v1','ready',0),
+                        ('theme','carol','thematic','2026-01-01','v1','partial',1);
+             INSERT INTO release_tracks(release_id,disc,position,recording_id)
+                 VALUES ('rel-1',1,2,'rec-2');
+             INSERT INTO recommendation_run_items(run_id,position,recording_id,release_id)
+                 VALUES ('weekly',0,'rec-1','rel-1'),('daily',0,'rec-3',NULL),
+                        ('old',0,'rec-4',NULL),('theme',0,'rec-3',NULL);",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let first = next_target(&db, 1000).await.unwrap().unwrap();
+        assert_eq!(first.id, "rec-1");
+        let source = ExternalTrack {
+            provider: MusicProvider::HitmosFm,
+            external_id: "123".into(),
+            title: first.title.clone(),
+            channel: None,
+            artists: vec![first.artist.clone()],
+            duration_ms: Some(first.duration_ms as u64),
+        };
+        store_source(&db, &first, &source).await.unwrap();
+        let second = next_target(&db, 1000).await.unwrap().unwrap();
+        assert_eq!(second.id, "rec-2");
+        defer(&db, &second.id, 1000).await.unwrap();
+        let third = next_target(&db, 1000).await.unwrap().unwrap();
+        assert_eq!(third.id, "rec-3");
+        defer(&db, &third.id, 1000).await.unwrap();
+        assert!(next_target(&db, 1000).await.unwrap().is_none());
+        assert_eq!(
+            next_target(&db, 1000 + RETRY_MS).await.unwrap().unwrap().id,
+            "rec-2"
+        );
+        let observations: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_source_observations")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(observations, 0);
+        let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM audio_assets")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(assets, 0);
+    }
+}
