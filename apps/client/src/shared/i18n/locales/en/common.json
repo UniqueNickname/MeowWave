@@ -688,5 +688,11 @@
   "downloadWorkDone": "Done",
   "downloadWorkActive": "In progress",
   "downloadWorkLyricsAverage": "Average lookup per track",
-  "downloadWorkLyricsEstimateHint": "At the current speed, excluding future pauses and retries"
+  "downloadWorkLyricsEstimateHint": "At the current speed, excluding future pauses and retries",
+  "downloadWorkAnalyzers": "Running analyzers",
+  "downloadWorkOtherActive": "Other active stages: {count}",
+  "downloadWorkServerLimit": "Server allows up to {count} simultaneous analyses. Check MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES.",
+  "downloadWork_waiting_capacity": "Waiting for server capacity",
+  "downloadWork_rate_limited": "Waiting for request limit",
+  "downloadWork_server_capacity_disabled": "Analysis disabled by server concurrency limit"
 }

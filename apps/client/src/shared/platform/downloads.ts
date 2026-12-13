@@ -160,6 +160,8 @@ export interface EmbeddingAnalysisStatus {
   model_known: boolean
   parallelism: number
   active_count: number
+  analyzing_count: number
+  server_limit: number | null
   timing_samples: number
   average_analysis_ms: number | null
   estimated_remaining_ms: number | null

@@ -688,5 +688,11 @@
   "downloadWorkDone": "Готово",
   "downloadWorkActive": "В работе",
   "downloadWorkLyricsAverage": "Среднее время поиска текста",
-  "downloadWorkLyricsEstimateHint": "При текущей скорости, без будущих пауз и повторных попыток"
+  "downloadWorkLyricsEstimateHint": "При текущей скорости, без будущих пауз и повторных попыток",
+  "downloadWorkAnalyzers": "Запущено анализаторов",
+  "downloadWorkOtherActive": "На других стадиях: {count}",
+  "downloadWorkServerLimit": "Сервер разрешает до {count} одновременных анализов. Проверьте MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES.",
+  "downloadWork_waiting_capacity": "Ожидание свободного слота сервера",
+  "downloadWork_rate_limited": "Ожидание снятия лимита запросов",
+  "downloadWork_server_capacity_disabled": "Анализ отключён ограничением на сервере"
 }

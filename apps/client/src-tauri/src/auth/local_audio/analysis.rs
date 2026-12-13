@@ -372,6 +372,9 @@ async fn process(
         Err(true) => ("release", None),
         Err(false) => ("fail", None),
     };
+    if vector.is_none() {
+        activity::slot_phase(auth, slot, "retry");
+    }
     let mut body = json!({ "fence": fence });
     if let Some(vector) = vector {
         body["vector"] = json!(vector);

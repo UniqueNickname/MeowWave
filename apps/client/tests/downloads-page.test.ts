@@ -97,7 +97,7 @@ it('switches between songs, lyric checks and real embedding activity', async () 
       parallelism = (args as { parallelism: number }).parallelism
       return undefined
     }
-    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', parallelism, active_count: parallelism === 1 ? 1 : 2, timing_samples: 5, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'song', phase: 'analyzing' }, ...(parallelism === 1 ? [] : [{ recording_id: 'another', phase: 'publishing' }])] }
+    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', parallelism, active_count: parallelism === 1 ? 1 : 2, analyzing_count: 1, server_limit: 5, timing_samples: 5, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'song', phase: 'analyzing' }, ...(parallelism === 1 ? [] : [{ recording_id: 'another', phase: 'publishing' }])] }
     return fallback(command, args)
   })
   await signIn()
@@ -142,7 +142,9 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   await vi.waitFor(() => {
     expect(invoke).toHaveBeenCalledWith('set_embedding_parallelism', { parallelism: 20 })
     expect(panel()?.querySelector('#embedding-parallelism')?.textContent).toContain('20')
-    expect(panel()?.textContent).toContain('2 / 20')
+    expect(panel()?.textContent).toContain('1 / 20')
+    expect(panel()?.textContent).toContain('Other active stages: 1')
+    expect(panel()?.textContent).toContain('Server allows up to 5 simultaneous analyses')
     expect(panel()?.textContent).toContain('Publishing embedding to server')
   }, { timeout: 4000 })
   await selectTab('audio')

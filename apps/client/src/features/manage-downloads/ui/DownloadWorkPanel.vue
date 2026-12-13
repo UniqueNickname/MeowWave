@@ -32,8 +32,8 @@ const activeId = computed(() => isLyrics.value
 const stage = computed(() => isLyrics.value
   ? activeId.value ? 'searching' : (lyrics.value?.pending ?? 0) > 0 ? 'waiting' : 'idle'
   : embeddings.value?.phase ?? 'checking')
-const activeStages = ['searching', 'verifying', 'claiming', 'analyzing', 'publishing']
-const blockedStages = ['package_missing', 'package_invalid', 'model_missing', 'not_trusted', 'server_unavailable', 'paused', 'unsupported']
+const activeStages = ['searching', 'verifying', 'claiming', 'analyzing', 'publishing', 'waiting_capacity', 'rate_limited']
+const blockedStages = ['package_missing', 'package_invalid', 'model_missing', 'not_trusted', 'server_unavailable', 'server_capacity_disabled', 'paused', 'unsupported']
 const pending = computed(() => Math.max(0, (total.value ?? 0) - done.value))
 const trackById = computed(() => new Map(props.items.map(item => [item.recording_id, item])))
 const rows = computed(() => {
@@ -164,12 +164,19 @@ onUnmounted(() => {
         </div>
         <p v-if="!isLyrics && blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
         <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
+        <small v-if="!isLyrics && embeddings?.server_limit != null && embeddings.server_limit < embeddings.parallelism" :class="$style['capacity-note']">
+          {{ t('downloadWorkServerLimit', { count: embeddings.server_limit }) }}
+        </small>
         <template v-if="known">
           <div :class="$style.metrics">
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong></div>
             <div v-else><span>{{ t('downloadWorkDone') }}</span><strong>{{ done }}</strong></div>
-            <div v-if="!isLyrics"><span>{{ t('downloadWorkActive') }}</span><strong>{{ embeddings?.active_count ?? 0 }} / {{ embeddings?.parallelism ?? 1 }}</strong></div>
+            <div v-if="!isLyrics">
+              <span>{{ t('downloadWorkAnalyzers') }}</span>
+              <strong>{{ embeddings?.analyzing_count ?? 0 }} / {{ embeddings?.parallelism ?? 1 }}</strong>
+              <small>{{ t('downloadWorkOtherActive', { count: Math.max(0, (embeddings?.active_count ?? 0) - (embeddings?.analyzing_count ?? 0)) }) }}</small>
+            </div>
             <div><span>{{ t('downloadWorkRemaining') }}</span><strong>{{ pending }}</strong></div>
             <div><span>{{ t('downloadWork_retry') }}</span><strong>{{ retryCount }}</strong></div>
           </div>
@@ -247,6 +254,11 @@ onUnmounted(() => {
   padding: var(--space-sm);
   border-radius: var(--radius-control);
   background: var(--color-field);
+}
+
+.metrics small, .capacity-note {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
 }
 
 .metrics span {

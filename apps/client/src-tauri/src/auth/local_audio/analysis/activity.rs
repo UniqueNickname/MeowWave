@@ -45,6 +45,11 @@ impl Current {
     fn matches(&self, scope: &Scope) -> bool {
         self.path == scope.path && self.device == scope.device
     }
+
+    fn effective_limit(&self) -> u8 {
+        self.parallelism
+            .min(self.server_limit.unwrap_or(settings::MAX_PARALLELISM))
+    }
 }
 
 impl Activity {
@@ -123,11 +128,7 @@ impl Activity {
         self.current
             .as_ref()
             .filter(|current| current.matches(scope))
-            .map(|current| {
-                current
-                    .parallelism
-                    .min(current.server_limit.unwrap_or(settings::MAX_PARALLELISM))
-            })
+            .map(Current::effective_limit)
     }
 
     pub(super) fn set_limit(&mut self, scope: &Scope, value: u8) {
@@ -145,7 +146,7 @@ impl Activity {
         let current = self
             .current
             .as_mut()
-            .filter(|current| current.matches(scope) && current.parallelism == parallelism)?;
+            .filter(|current| current.matches(scope) && current.effective_limit() == parallelism)?;
         let now = Instant::now();
         let elapsed = now.duration_since(current.flow_started).as_millis().max(1) as i64;
         current.flow_started = now;
@@ -197,7 +198,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
                     current.phase,
                     current.model_key.clone(),
                     current.slots.iter().flatten().cloned().collect::<Vec<_>>(),
-                    current.parallelism,
+                    current.effective_limit(),
                     current.server_limit,
                 )
             })
@@ -261,13 +262,14 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
             track.phase = current.phase.into();
         }
     }
+    let effective = parallelism.min(server_limit.unwrap_or(settings::MAX_PARALLELISM));
     let (timing_samples, average_analysis_ms, rate_ms) = match model.as_deref() {
-        Some(key) => timing::read(&mut profile.database, &device, key, parallelism)
+        Some(key) => timing::read(&mut profile.database, &device, key, effective)
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
         None => (0, None, None),
     };
-    let estimated_remaining_ms = if !active.is_empty() && pool_parallelism != parallelism {
+    let estimated_remaining_ms = if !active.is_empty() && pool_parallelism != effective {
         None
     } else {
         timing::estimate(phase, total - complete, rate_ms)
