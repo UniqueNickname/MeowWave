@@ -58,7 +58,9 @@ impl OfflineAccess {
         *self.verified.get_or_init(|| {
             let grant = Grant::parse(token)?;
             let identity = (grant.claims.sub, grant.claims.device_id);
-            grant.verify(&self.key, identity.0, identity.1).then_some(identity)
+            grant
+                .verify(&self.key, identity.0, identity.1)
+                .then_some(identity)
         }) == Some((account, device))
     }
 }

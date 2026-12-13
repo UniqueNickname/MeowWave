@@ -55,7 +55,7 @@ describe('shared daily mix collage', () => {
     try {
       await vi.waitFor(() => {
         for (const id of ['home', 'history', 'page']) {
-          expect([...element.querySelectorAll(`#${id} img`)].map(image => image.getAttribute('src'))).toEqual(expected)
+          expect(Array.from(element.querySelectorAll(`#${id} img`), image => image.getAttribute('src'))).toEqual(expected)
         }
       })
       expect(readCatalogArtwork).toHaveBeenCalledTimes(4)
