@@ -1,7 +1,7 @@
 //! Sequential source-only preparation. Never send a native playback request.
 use super::{AudioError, AudioService, AuthClient, Uuid};
 use crate::auth::catalog::{
-    external::{load_playback_sources, profile_scope},
+    external::{load_playback_sources, profile_scope, SourceInput},
     prefetched_sources, storage, verified_sources,
 };
 
@@ -41,13 +41,15 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     // before searching, so stale entries cannot suppress queue preparation.
     let worker_epoch = epoch.clone();
     let available = tauri::async_runtime::spawn_blocking(move || {
-        sources.into_iter().any(|resolved| {
-            *worker_epoch.borrow() == generation
-                && resolved
-                    .source
-                    .provider
-                    .probe(&resolved.source.external_key)
-                    .is_ok()
+        sources.into_iter().find(|resolved| {
+            if *worker_epoch.borrow() != generation {
+                return false;
+            }
+            resolved
+                .source
+                .provider
+                .probe(&resolved.source.external_key)
+                .is_ok()
         })
     })
     .await
@@ -55,8 +57,14 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     if !current() {
         return Ok(false);
     }
-    if available {
-        return Ok(true);
+    if let Some(resolved) = available {
+        if let Some(target) = target.as_ref().filter(|target| target.scope == scope) {
+            prefetched_sources::remember(auth, target, &resolved.source)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        }
+        eprintln!("meowwave: queue source preparation verified: {recording}");
+        return Ok(current());
     }
     let Some(target) = target.filter(|target| target.scope == scope) else {
         return Ok(false);
@@ -79,7 +87,11 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         eprintln!("meowwave: queue source preparation incomplete: {recording}");
         return Ok(false);
     };
-    prefetched_sources::remember(auth, &target, &candidate)
+    let source = SourceInput {
+        provider: candidate.provider,
+        external_key: candidate.external_id,
+    };
+    prefetched_sources::remember(auth, &target, &source)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
     eprintln!("meowwave: queue source preparation saved: {recording}");

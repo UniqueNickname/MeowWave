@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     auth::sync_snapshot::open_database,
-    music::{ExternalTrack, MusicProvider},
+    music::MusicProvider,
 };
 
 pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<ResolvedSource> {
@@ -43,7 +43,7 @@ pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<Resolv
 pub(crate) async fn remember(
     auth: &AuthClient,
     target: &PlaybackSearch,
-    candidate: &ExternalTrack,
+    source: &SourceInput,
 ) -> Result<(), AuthError> {
     let _lease = hold_profile_scope(auth, &target.scope).await?;
     let mut db = open_database(&target.scope.path).await?;
@@ -59,8 +59,8 @@ pub(crate) async fn remember(
     .bind(&target.title)
     .bind(&target.artist)
     .bind(target.duration_ms as i64)
-    .bind(candidate.provider.as_str())
-    .bind(&candidate.external_id)
+    .bind(source.provider.as_str())
+    .bind(&source.external_key)
     .execute(&mut db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;

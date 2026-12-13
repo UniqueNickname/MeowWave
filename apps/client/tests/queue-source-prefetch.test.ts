@@ -1,4 +1,5 @@
 import type { PlaybackTrack } from '../src/entities/playback-queue'
+import type { ExternalTrack } from '../src/shared/platform'
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
@@ -41,6 +42,31 @@ describe('queue source prefetch', () => {
       await vi.waitFor(() => expect(prepared).toEqual(['next', 'last', 'radio-refill']))
     } finally {
       finish()
+      scope.stop()
+    }
+  })
+
+  it('hands a prepared descriptor to playback only within the same profile and queue', async () => {
+    const scope = effectScope()
+    const profile = ref('one')
+    const source: ExternalTrack = { provider: 'hitmos_fm', external_id: '123', title: 'next', channel: 'Artist', duration_ms: 180000 }
+    const prepare = vi.fn(async () => source)
+    try {
+      const { playback, takePreparedSource } = scope.run(() => {
+        const playback = usePlaybackContext(() => [])
+        playback.begin(['first', 'next', 'last'].map(track), 0)
+        return { playback, ...useQueueSourcePrefetch(playback, () => ({
+          profile: profile.value, generation: 1, downloaded: new Set(), downloads: [],
+        }), prepare) }
+      })!
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2))
+      expect(takePreparedSource(track('next'))).toEqual(source)
+      expect(takePreparedSource(track('next'))).toBeUndefined()
+      profile.value = 'two'
+      expect(takePreparedSource(track('last'))).toBeUndefined()
+      playback.begin(['first', 'last'].map(track), 0)
+      expect(takePreparedSource(track('last'))).toBeUndefined()
+    } finally {
       scope.stop()
     }
   })
