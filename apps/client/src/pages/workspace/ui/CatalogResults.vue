@@ -3,7 +3,7 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { Heart, Music2 } from '@lucide/vue'
+import { Heart, Music2, Radio } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
@@ -193,7 +193,9 @@ const filters = [
       @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
     >
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
-      <UiButton v-if="sourcePlayback && !cached" variant="ghost" @click="$emit('radio', view.id)">{{ t('recommendationStartRadio') }}</UiButton>
+      <UiIconButton v-if="sourcePlayback && !cached" :label="t('recommendationStartRadio')" :disabled="audioBusy" @click="$emit('radio', view.id)">
+        <Radio :size="20" aria-hidden="true" />
+      </UiIconButton>
     </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
@@ -285,13 +287,13 @@ const filters = [
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="$emit('collectionSubtitle', $event)"
     >
       <template #artist-actions>
-        <UiButton
+        <UiIconButton
           v-if="sourcePlayback && view.kind === 'discovery' && view.scope === 'artist'"
-          variant="ghost" :disabled="audioBusy"
+          :label="t('recommendationStartRadio')" :disabled="audioBusy"
           @click="$emit('discoveryRadio', view.id)"
         >
-          {{ t('recommendationStartRadio') }}
-        </UiButton>
+          <Radio :size="20" aria-hidden="true" />
+        </UiIconButton>
         <FollowArtistButton
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id" :artist-id="view.id"
           :title="view.title" discovery :library-revision="libraryRevision" @changed="$emit('artistChanged')"

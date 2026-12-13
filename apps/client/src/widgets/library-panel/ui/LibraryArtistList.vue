@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
-import { UserRound } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readFollowedArtists } from '../../../shared/platform'
@@ -60,7 +59,7 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
   </UiMediaGrid>
   <section v-else-if="visible.length" :aria-label="t('libraryArtists')" :aria-busy="loading">
     <h3 v-if="!compact" id="library-artists">
-      <UserRound :size="17" aria-hidden="true" /> {{ t('libraryArtists') }}
+      {{ t('libraryArtists') }}
     </h3>
     <ul :class="[$style.artists, { [$style.compact]: compact }]">
       <li v-for="artist in visible" :key="artist.id">

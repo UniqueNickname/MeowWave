@@ -2,7 +2,6 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import type { LibrarySort } from '../model/librarySort'
-import { Disc3 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -46,7 +45,7 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
   </UiMediaGrid>
   <section v-else-if="visible.length" :aria-label="t('libraryAlbums')" :aria-busy="loading">
     <h3 v-if="!compact" id="library-albums">
-      <Disc3 :size="17" aria-hidden="true" /> {{ t('libraryAlbums') }}
+      {{ t('libraryAlbums') }}
     </h3>
     <ul :class="[$style.albums, { [$style.compact]: compact }]">
       <li v-for="item in visible" :key="item.release.id">

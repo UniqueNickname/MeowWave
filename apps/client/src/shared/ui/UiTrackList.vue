@@ -3,18 +3,18 @@ import type { AppLocale, Messages } from '../i18n'
 import { Clock3 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 
-defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean; showAdded?: boolean }>()
+defineProps<{ ordered?: boolean; actionsWidth?: string; hideHeader?: boolean; showAdded?: boolean; compact?: boolean }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <div :class="[$style.list, { [$style['with-added']]: showAdded }]" :style="{ '--track-list-actions': actionsWidth }">
+  <div :class="[$style.list, { [$style['with-added']]: showAdded, [$style.compact]: compact }]" :style="{ '--track-list-actions': actionsWidth }">
     <div v-if="!hideHeader" :class="$style.header" aria-hidden="true">
       <span :class="$style.number">#</span>
       <span>{{ t('trackListTitle') }}</span>
-      <span :class="$style.album">{{ t('trackListAlbum') }}</span>
-      <span v-if="showAdded" :class="$style.added">{{ t('playlistAddedAt') }}</span>
-      <span :class="$style.duration"><Clock3 :size="15" /></span>
+      <span v-if="!compact" :class="$style.album">{{ t('trackListAlbum') }}</span>
+      <span v-if="showAdded && !compact" :class="$style.added">{{ t('playlistAddedAt') }}</span>
+      <span v-if="!compact" :class="$style.duration"><Clock3 :size="15" /></span>
       <span :class="$style.actions" />
     </div>
     <component :is="ordered ? 'ol' : 'ul'" :class="$style.items">
@@ -80,5 +80,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   .actions {
     display: none;
   }
+}
+.compact .header {
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
 }
 </style>

@@ -183,7 +183,7 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :collage="kind !== 'thematic'" :artwork="artwork" :label="t(kind === 'daily_mix' ? 'recommendationDailyMix' : kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
+  <UiCollectionHeader featured :collage="kind !== 'thematic'" :artwork="artwork" :label="kind === 'daily_mix' ? undefined : t(kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
     <h1 id="workspace-heading" tabindex="-1">
       {{ heading }}
     </h1>

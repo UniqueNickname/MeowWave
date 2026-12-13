@@ -440,6 +440,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :local-audio="localPlayer"
       :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
       :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
+      :like-state="likeState" :like-saving="likeSaving" @like="toggleLike"
       @download="recording => player?.downloadRecording(recording)"
       @close="rightPanel = null" @seek="player?.seekLyrics($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove" @play-recent="track => player?.playContext([track], 0)"

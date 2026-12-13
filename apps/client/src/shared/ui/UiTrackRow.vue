@@ -12,6 +12,7 @@ const props = defineProps<{
   addedAt?: string
   showAdded?: boolean
   duration?: string
+  compact?: boolean
   position?: number
   playLabel?: string
   disabled?: boolean
@@ -28,7 +29,7 @@ watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <div :class="[$style.row, { [$style.active]: active, [$style.playing]: isPlaying }]" :aria-current="active ? 'true' : undefined">
+  <div :class="[$style.row, { [$style.active]: active, [$style.playing]: isPlaying, [$style.compact]: compact }]" :aria-current="active ? 'true' : undefined">
     <component
       :is="playLabel ? 'button' : 'span'" :type="playLabel ? 'button' : undefined"
       :disabled="playLabel ? disabled : undefined" :aria-label="label" :title="label"
@@ -54,9 +55,9 @@ watch(() => props.artwork, () => { failed.value = false })
         <slot name="details" />
       </div>
     </div>
-    <span :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
-    <span v-if="showAdded" :class="$style.added">{{ addedAt || '—' }}</span>
-    <span :class="$style.duration">{{ duration || '—' }}</span>
+    <span v-if="!compact" :class="$style.album" :title="album"><slot name="album">{{ album || '—' }}</slot></span>
+    <span v-if="showAdded && !compact" :class="$style.added">{{ addedAt || '—' }}</span>
+    <span v-if="!compact" :class="$style.duration">{{ duration || '—' }}</span>
     <div v-if="$slots.actions" :class="$style.actions"><slot name="actions" /></div>
     <div v-if="$slots.feedback" :class="$style.feedback"><slot name="feedback" /></div>
   </div>
@@ -235,5 +236,23 @@ button.position:disabled {
   .actions {
     grid-column: 2 / -1;
   }
+}
+.row.compact {
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+}
+
+.compact .actions {
+  grid-column: 3;
+  flex-wrap: nowrap;
+}
+
+.compact .track {
+  gap: var(--space-xs);
+}
+
+.compact .artwork {
+  inline-size: 2rem;
+  block-size: 2rem;
 }
 </style>
