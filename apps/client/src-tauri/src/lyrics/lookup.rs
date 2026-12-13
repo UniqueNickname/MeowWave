@@ -54,11 +54,26 @@ pub(super) async fn save(
     status: &str,
     previous: Option<&Check>,
 ) {
-    let Ok(query) = serde_json::to_string(query) else {
-        return;
-    };
+    if save_with_reason(db, recording, provider, query, status, previous, None)
+        .await
+        .is_err()
+    {
+        eprintln!("Lyrics: lookup state write failed");
+    }
+}
+
+pub(super) async fn save_with_reason(
+    db: &mut SqliteConnection,
+    recording: Uuid,
+    provider: &str,
+    query: &LyricsQuery,
+    status: &str,
+    previous: Option<&Check>,
+    reason: Option<&str>,
+) -> Result<(), LyricsError> {
+    let query = serde_json::to_string(query).map_err(|_| LyricsError::LyricsUnavailable)?;
     if query.len() > 4096 {
-        return;
+        return Err(LyricsError::LyricsUnavailable);
     }
     let failures = if status == "retry" {
         previous
@@ -72,24 +87,25 @@ pub(super) async fn save(
     } else {
         MONTH_MS
     };
-    if sqlx::query(
-        "INSERT INTO lyrics_checks(recording_id,provider,query,status,next_attempt_at,failures)
-         VALUES (?,?,?,?,?,?) ON CONFLICT(recording_id,provider) DO UPDATE SET
+    let checked_at = now();
+    sqlx::query(
+        "INSERT INTO lyrics_checks(recording_id,provider,query,status,next_attempt_at,failures,last_error,checked_at)
+         VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(recording_id,provider) DO UPDATE SET
          query=excluded.query,status=excluded.status,next_attempt_at=excluded.next_attempt_at,
-         failures=excluded.failures",
+         failures=excluded.failures,last_error=excluded.last_error,checked_at=excluded.checked_at",
     )
     .bind(recording.to_string())
     .bind(provider)
     .bind(query)
     .bind(status)
-    .bind(now().saturating_add(delay))
+    .bind(checked_at.saturating_add(delay))
     .bind(failures)
+    .bind(reason)
+    .bind(checked_at)
     .execute(db)
     .await
-    .is_err()
-    {
-        eprintln!("Lyrics: lookup state write failed");
-    }
+    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    Ok(())
 }
 
 impl Check {
@@ -115,6 +131,12 @@ mod tests {
                 .execute(&mut db)
                 .await
                 .unwrap();
+            sqlx::raw_sql(include_str!(
+                "../../migrations/0055_lyrics_retry_diagnostics.sql"
+            ))
+            .execute(&mut db)
+            .await
+            .unwrap();
             let id = Uuid::new_v4();
             let mut query = LyricsQuery {
                 title: "fixture".into(),
@@ -130,7 +152,26 @@ mod tests {
             assert!(check.next_attempt_at > now() + MONTH_MS - 1000);
             query.title = "corrected".into();
             assert!(read(&mut db, id, "lrclib", &query).await.is_none());
-            save(&mut db, id, "lrclib", &query, "retry", None).await;
+            save_with_reason(
+                &mut db,
+                id,
+                "lrclib",
+                &query,
+                "retry",
+                None,
+                Some("network"),
+            )
+            .await
+            .unwrap();
+            let diagnostic: (String, i64) = sqlx::query_as(
+                "SELECT last_error, checked_at FROM lyrics_checks WHERE recording_id=?",
+            )
+            .bind(id.to_string())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+            assert_eq!(diagnostic.0, "network");
+            assert!(diagnostic.1 > 0);
             let retry = read(&mut db, id, "lrclib", &query).await.unwrap();
             assert_eq!(retry.error(), LyricsError::LyricsUnavailable);
             assert_eq!(retry.failures, 1);

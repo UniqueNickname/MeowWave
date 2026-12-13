@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod backfill;
 mod cache;
 pub mod commands;
 pub mod library;

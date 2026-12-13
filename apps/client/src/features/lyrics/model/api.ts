@@ -11,6 +11,17 @@
 import type { LyricsErrorCode, LyricsQuery, LyricsText } from './types'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
+export interface LyricsBackfillPlan {
+  deferred_until: number[]
+  wait_ms: number
+}
+
+/** Inspect durable native outcomes before displaying a background search. */
+export async function planLyricsBackfill(queries: LyricsQuery[]): Promise<LyricsBackfillPlan> {
+  const candidates = queries.map(({ recording_id, ...query }) => ({ recording_id, query }))
+  return invoke<LyricsBackfillPlan>('lyrics_backfill_plan', { candidates })
+}
+
 export interface NativeLyricsResponse {
   text: LyricsText | null
   error: LyricsErrorCode | null

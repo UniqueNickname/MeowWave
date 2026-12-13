@@ -1,4 +1,4 @@
-export { readOfflineLyrics, resolveLyrics } from './model/api'
+export { planLyricsBackfill, readOfflineLyrics, resolveLyrics } from './model/api'
 export type {
   LyricsErrorCode,
   LyricsFormat,
