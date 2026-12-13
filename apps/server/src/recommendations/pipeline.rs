@@ -106,6 +106,9 @@ pub(crate) struct Template {
 #[derive(Debug, Default)]
 pub(crate) struct Predicate {
     pub(crate) decade: Option<i64>,
+    pub(crate) min_year: Option<i64>,
+    pub(crate) max_year: Option<i64>,
+    pub(crate) tags_any: Vec<String>,
 }
 
 pub(crate) fn score_cmp(left: &f64, right: &f64) -> Ordering {

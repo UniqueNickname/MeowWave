@@ -26,15 +26,28 @@ pub(crate) async fn ensure_runs(
     let slots = current_slots(transaction, now).await?;
     let daily = slots.daily;
     let weekly = slots.weekly;
+    let thematic = slots.thematic;
     let need_daily = kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
         && !daily::current_run(transaction, user, &daily).await?;
     let need_weekly = kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
         && !weekly::current_run(transaction, user, &weekly).await?;
     let mut missing_templates = Vec::new();
+    let mut published = 0usize;
     if kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
-        for template in pipeline::templates(&mut *transaction).await? {
-            if !has_run(transaction, user, "thematic", &daily, Some(&template.id)).await? {
-                missing_templates.push(template);
+        let count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM recommendation_runs
+             WHERE user_id = ? AND kind = 'thematic' AND slot = ?",
+        )
+        .bind(user)
+        .bind(&thematic)
+        .fetch_one(&mut *transaction)
+        .await?;
+        published = usize::try_from(count).map_err(|_| AuthFailure::Unavailable)?;
+        if published < pipeline::TEMPLATE_LIMIT {
+            for template in pipeline::templates(&mut *transaction).await? {
+                if !has_run(transaction, user, "thematic", &thematic, Some(&template.id)).await? {
+                    missing_templates.push(template);
+                }
             }
         }
     }
@@ -50,12 +63,37 @@ pub(crate) async fn ensure_runs(
             .bind(user).bind(&weekly).execute(&mut *transaction).await?;
         publish_weekly(transaction, account, &pool, &weekly, now).await?;
     }
-    let mut published = 0usize;
-    for template in missing_templates {
+    let mut ranked = missing_templates
+        .into_iter()
+        .filter_map(|template| {
+            let matching: Vec<_> = pool
+                .candidates
+                .iter()
+                .filter(|candidate| pipeline::matches(&template.predicate, candidate))
+                .collect();
+            if matching.len() < template.min_candidates {
+                return None;
+            }
+            let affinity = matching
+                .iter()
+                .map(|candidate| pool.score(candidate, now))
+                .sum::<f64>()
+                / matching.len() as f64;
+            let coverage = (matching.len() as f64 / template.size as f64).min(1.0);
+            let novelty = matching.iter().filter(|candidate| !candidate.familiar).count() as f64
+                / matching.len() as f64;
+            let score = 0.6 * affinity + 0.25 * coverage + 0.15 * novelty;
+            Some((template, score))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by(|(a, left), (b, right)| {
+        right.total_cmp(left).then_with(|| a.id.cmp(&b.id))
+    });
+    for (template, _) in ranked {
         if published >= pipeline::TEMPLATE_LIMIT {
             break;
         }
-        if publish_thematic(transaction, account, &pool, &daily, now, &template).await? {
+        if publish_thematic(transaction, account, &pool, &thematic, now, &template).await? {
             published += 1;
         }
     }

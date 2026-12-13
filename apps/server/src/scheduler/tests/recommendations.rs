@@ -29,7 +29,18 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
         job_status(&database, "weekly_releases").await.0,
         "succeeded"
     );
-    assert_eq!(job_status(&database, "thematic").await.0, "superseded");
+    let thematic: Vec<(String, String)> =
+        sqlx::query_as("SELECT slot, status FROM jobs WHERE kind = 'thematic' ORDER BY slot")
+            .fetch_all(&database)
+            .await
+            .unwrap();
+    assert_eq!(
+        thematic,
+        [
+            ("2000-01-01".to_owned(), "superseded".to_owned()),
+            (slots.thematic.clone(), "succeeded".to_owned()),
+        ]
+    );
     assert_eq!(job_status(&database, "taste_refresh").await.0, "queued");
 
     // Снимки текущего слота опубликованы, устаревший слот — нет.

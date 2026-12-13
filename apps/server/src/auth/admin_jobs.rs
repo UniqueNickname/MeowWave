@@ -268,6 +268,7 @@ pub(super) async fn create_job(
     let slot = match input.kind {
         JobKind::TasteRefresh => "current".to_owned(),
         JobKind::WeeklyReleases => slots.weekly,
+        JobKind::Thematic => slots.thematic,
         _ => slots.daily,
     };
     let target = format!("{}:{scope}:{slot}", input.kind.as_str());

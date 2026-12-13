@@ -92,6 +92,8 @@ pub(crate) async fn publish_thematic(
     let title_vars = json!({
         "title_key": template.title_key,
         "template_version": template.version,
+        "familiar_count": selected.iter().filter(|candidate| candidate.familiar).count(),
+        "new_count": selected.iter().filter(|candidate| !candidate.familiar).count(),
         "decade": template.predicate.decade.map(|decade| decade.to_string()).unwrap_or_default(),
     });
     insert_run(

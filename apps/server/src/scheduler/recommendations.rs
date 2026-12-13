@@ -20,6 +20,7 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
              SELECT 'daily_mix' AS kind, ?1 AS slot
              UNION ALL SELECT 'weekly_releases', ?2
              UNION ALL SELECT 'radio_seeds', ?1
+             UNION ALL SELECT 'thematic', ?4
          ) r WHERE u.status = 'active' AND (
            NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = r.kind AND j.scope = u.id AND j.slot = r.slot)
            OR (r.kind = 'weekly_releases' AND NOT EXISTS (
@@ -36,6 +37,7 @@ pub(super) async fn enqueue(database: &SqlitePool, now: i64) -> Result<(), sqlx:
     .bind(&slots.daily)
     .bind(&slots.weekly)
     .bind(now)
+    .bind(&slots.thematic)
     .execute(&mut *connection)
     .await?;
     Ok(())
@@ -70,6 +72,7 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         .map_err(|_| sqlx::Error::Protocol("Unknown snapshot kind".into()))?;
     let current = match kind {
         CollectionKind::WeeklyReleases => slots.weekly,
+        CollectionKind::Thematic => slots.thematic,
         _ => slots.daily,
     };
     if current != job.slot {

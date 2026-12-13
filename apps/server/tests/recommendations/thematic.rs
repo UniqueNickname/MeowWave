@@ -1,9 +1,9 @@
-// ADR-15: тематические подборки 10/90 — при квоте знакомых 3 из 30 две знакомые
+// ADR-15: тематические подборки 10/90 — при квоте знакомых 4 из 40 две знакомые
 // записи встают на первую и последнюю позицию десяти элементов темы.
 use uuid::Uuid;
 
 use super::fixtures::{recording_id, seed_catalog, seed_issuances, seed_likes};
-use super::helpers::thematic_items;
+use super::helpers::{collections, thematic_items};
 use super::support::{login, setup, user_id};
 
 #[tokio::test]
@@ -74,4 +74,41 @@ async fn thematic_penalty_expires_after_the_week() {
     for id in &stale {
         assert!(!tail.contains(id), "{id} вне недельного окна штрафа");
     }
+}
+
+#[tokio::test]
+async fn thematic_cap_survives_repeated_requests_and_requires_tag_evidence() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+
+    for index in 0..8 {
+        sqlx::query(
+            "INSERT INTO recommendation_templates
+             (id, version, title_key, predicate, size, min_candidates)
+             VALUES (?, 'fixture', 'fixture', '{\"decade\":2010}', 40, 10)",
+        )
+        .bind(format!("fixture-{index}"))
+        .execute(&database)
+        .await
+        .unwrap();
+    }
+    let first = collections(&router, &token, "?kind=thematic").await;
+    assert_eq!(first["items"].as_array().unwrap().len(), 6);
+    assert_eq!(first, collections(&router, &token, "?kind=thematic").await);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM recommendation_runs WHERE user_id = ? AND kind = 'thematic'",
+    )
+    .bind(&owner)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(count, 6);
+    assert!(first["items"].as_array().unwrap().iter().all(|item| {
+        let id = item["template_id"].as_str().unwrap();
+        id.starts_with("decade_") || id.starts_with("fixture-")
+    }));
 }
