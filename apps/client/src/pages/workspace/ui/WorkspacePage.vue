@@ -286,7 +286,7 @@ watch([() => route.fullPath, () => account.status, () => account.id], () => {
     ? pendingView : readCatalogRoute(route)
   pendingView = undefined
   query.value = target.kind === 'search' ? target.query : ''
-  if (target.kind === 'search') searchRevision.value++
+  if (target.kind === 'search' && (view.value.kind !== 'search' || view.value.query !== target.query)) searchRevision.value++
   if (target.kind === 'recent') homeRevision.value++
   show(target)
 }, { immediate: true })

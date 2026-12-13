@@ -104,7 +104,7 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon' }, cursor: 'search-cursor' })
     mount.querySelector<HTMLButtonElement>('[data-catalog-filter=artist]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Meadow Lines'))
-    expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal'))
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'artist' }, cursor: null })
     mount.querySelector<HTMLButtonElement>('[data-catalog-filter=release]')!.click()
     await vi.waitFor(() => expect(mount.textContent).toContain('Moon Album'))

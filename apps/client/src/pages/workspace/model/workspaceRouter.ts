@@ -1,4 +1,4 @@
-import type { RouteLocationNormalizedLoaded, RouteLocationRaw, RouterHistory, RouteRecordRaw } from 'vue-router'
+import type { RouteLocationNormalizedLoaded, RouteLocationRaw, RouteRecordRaw, RouterHistory } from 'vue-router'
 import type { CatalogView } from '../../../shared/platform'
 import type { WorkspaceSection } from './section'
 import { createRouter, createWebHashHistory } from 'vue-router'
