@@ -1,6 +1,8 @@
+import type { ThematicCollection } from './thematicCollections'
 import type { RecommendationCollection, RecommendationItem, RecommendationStation } from '../../../shared/platform/recommendations'
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
+import { latestThematicCollections } from './thematicCollections'
 
 export function useRecommendationHome(
   scope: () => string | undefined,
@@ -11,6 +13,7 @@ export function useRecommendationHome(
   const mix = ref<RecommendationItem[]>([])
   const releases = ref<RecommendationItem[]>([])
   const stations = ref<RecommendationStation[]>([])
+  const thematic = ref<ThematicCollection[]>([])
   const stationsCached = ref(false)
   const mixCached = ref(false)
   const loading = ref(false)
@@ -27,6 +30,7 @@ export function useRecommendationHome(
     mix.value = []
     releases.value = []
     stations.value = []
+    thematic.value = []
     stationsCached.value = false
     mixCached.value = false
     loading.value = Boolean(identity)
@@ -48,13 +52,33 @@ export function useRecommendationHome(
       }
     }
 
+    async function themes() {
+      const listing = await readRecommendationCollections('thematic')
+      if (!active) return
+      const current = latestThematicCollections(listing.items)
+      const previous = new Map(thematic.value.map(item => [item.collection.id, item]))
+      const pages = await Promise.allSettled(current.map(async (collection): Promise<ThematicCollection> => {
+        const existing = previous.get(collection.id)
+        if (existing && !existing.cached) return existing
+        const page = await readRecommendationItems(collection.id)
+        return { collection, items: page.items, cached: Boolean(listing.cached || page.cached) }
+      }))
+      if (!active) return
+      const available = pages.flatMap((page, index) => {
+        if (page.status === 'fulfilled') return [page.value]
+        const old = previous.get(current[index]!.id)
+        return old ? [old] : []
+      })
+      if (available.length || !current.length) thematic.value = available
+    }
+
     async function radio() {
       const { items, cached } = await readRecommendationStations()
       if (!active) return
       stations.value = items
       stationsCached.value = cached === true
     }
-    void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio()]).then(() => {
+    void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), themes()]).then(() => {
       if (active) loading.value = false
     })
     let refreshing = false
@@ -62,7 +86,7 @@ export function useRecommendationHome(
       if (!active || loading.value || refreshing || !canRefresh()) return
       refreshing = true
       try {
-        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio()])
+        await Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), themes()])
       } catch {
         // Keep the last published mix available during a temporary request failure.
       } finally {
@@ -71,5 +95,5 @@ export function useRecommendationHome(
     }, 30_000)
   }, { immediate: true })
 
-  return { daily, weekly, mix, releases, stations, stationsCached, mixCached, loading }
+  return { daily, weekly, mix, releases, stations, thematic, stationsCached, mixCached, loading }
 }

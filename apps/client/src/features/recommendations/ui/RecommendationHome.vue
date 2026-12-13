@@ -3,6 +3,7 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
 import type { RecommendationItem, RecommendationSeed } from '../../../shared/platform/recommendations'
+import type { ThematicCollection } from '../model/thematicCollections'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
@@ -10,11 +11,13 @@ import { isNativeApp, readCatalogPage } from '../../../shared/platform'
 import { readRecommendationItems } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import { interleaveRadioStations } from '../model/homeStations'
+import { thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
 import { useRecommendationHome } from '../model/useRecommendationHome'
 import DailyMixCard from './DailyMixCard.vue'
 import RadioStationCard from './RadioStationCard.vue'
 import RecommendationMix from './RecommendationMix.vue'
+import ThematicCard from './ThematicCard.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -36,11 +39,12 @@ const emit = defineEmits<{
 }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const native = isNativeApp()
-const { daily, weekly, mix, releases, stations, stationsCached, mixCached, loading } = useRecommendationHome(
+const { daily, weekly, mix, releases, stations, thematic, stationsCached, mixCached, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
   () => props.sourcePlayback && !props.offline,
 )
-const detail = ref<'mix' | 'weekly'>()
+const detail = ref<'mix' | 'weekly' | 'thematic'>()
+const selectedTheme = ref<ThematicCollection>()
 const releaseFeed = ref<RecommendationItem[]>([])
 const cursor = ref<string>()
 const loadingReleases = ref(false)
@@ -54,11 +58,16 @@ const playableMix = computed(() => mixTracks.value.filter(track => track.kind ==
   && (!mixOffline.value || props.downloaded.has(track.recording.id))))
 const recordings = computed(() => mixTracks.value.flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
 const weeklyReleases = computed(() => releases.value.flatMap(item => item.release ? [item.release] : []).slice(0, 10))
+const themeTracks = computed(() => recommendationTracks(selectedTheme.value?.items ?? []))
+const themeRecordings = computed(() => themeTracks.value.flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
+const themeOffline = computed(() => Boolean(props.offline || selectedTheme.value?.cached))
+const playableTheme = computed(() => themeTracks.value.filter(track => track.kind === 'catalog' && (!themeOffline.value || props.downloaded.has(track.recording.id))))
 const fullReleases = computed(() => releaseFeed.value.flatMap(item => item.release ? [item.release] : []))
 
 function reset() {
   request++
   detail.value = undefined
+  selectedTheme.value = undefined
   releaseFeed.value = []
   cursor.value = undefined
   loadingReleases.value = false
@@ -66,6 +75,15 @@ function reset() {
 }
 watch([() => props.visible, () => props.profile], reset)
 onScopeDispose(reset)
+
+function openTheme(theme: ThematicCollection) {
+  selectedTheme.value = theme
+  detail.value = 'thematic'
+}
+
+function playTheme(shuffled = false) {
+  if (playableTheme.value.length) emit('play', playableTheme.value, 0, shuffled)
+}
 
 function playMix(shuffled = false) {
   if (playableMix.value.length) emit('play', playableMix.value, 0, shuffled)
@@ -154,6 +172,19 @@ async function playReleases() {
       @download="$emit('download', $event)" @like="$emit('like', $event)"
     />
   </template>
+  <template v-else-if="visible && native && detail === 'thematic' && selectedTheme">
+    <UiButton variant="ghost" @click="reset">{{ t('recommendationBack') }}</UiButton>
+    <h2>{{ t(thematicTitleKey(selectedTheme.collection)) }}</h2>
+    <p>{{ t('recommendationTrackCount', { count: themeRecordings.length }) }}</p>
+    <p v-if="themeOffline">{{ t('catalogCached') }}</p>
+    <UiCollectionActions :playable="sourcePlayback && playableTheme.length > 0" :busy="busy" @play="playTheme" />
+    <RecommendationMix
+      :tracks="themeRecordings" :downloaded="downloaded" :offline="themeOffline" :enabled="sourcePlayback"
+      :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
+      @play="(tracks, index) => $emit('play', tracks, index)" @open="$emit('open', $event)"
+      @download="$emit('download', $event)" @like="$emit('like', $event)"
+    />
+  </template>
   <template v-else-if="visible && native && detail === 'weekly'">
     <UiButton variant="ghost" @click="reset">{{ t('recommendationBack') }}</UiButton>
     <h2 v-if="!fullReleases.length">{{ t('recommendationWeekly') }}</h2>
@@ -188,6 +219,9 @@ async function playReleases() {
           v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable"
           @play="$emit('radio', station.seed_kind, station.seed_id, station.title)"
         />
+      </UiMediaSlider>
+      <UiMediaSlider v-if="thematic.length" :title="t('recommendationThematic')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+        <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" @open="openTheme(theme)" />
       </UiMediaSlider>
     </template>
     <slot name="library" />

@@ -1,0 +1,36 @@
+import type { Messages } from '../../../shared/i18n'
+import type { RecommendationCollection, RecommendationItem } from '../../../shared/platform/recommendations'
+
+export interface ThematicCollection {
+  collection: RecommendationCollection
+  items: RecommendationItem[]
+  cached: boolean
+}
+
+const titleKeys: Readonly<Record<string, keyof Messages>> = {
+  'thematic.decade_2010s': 'thematicDecade2010s',
+  'thematic.decade_2020s': 'thematicDecade2020s',
+  'thematic.rock': 'thematicRock',
+  'thematic.metal': 'thematicMetal',
+  'thematic.electronic': 'thematicElectronic',
+  'thematic.hip_hop': 'thematicHipHop',
+  'thematic.game_music': 'thematicGameMusic',
+  'thematic.anime': 'thematicAnime',
+}
+
+export function thematicTitleKey(collection: RecommendationCollection): keyof Messages {
+  const title = collection.title_vars?.title_key
+  return typeof title === 'string' && Object.hasOwn(titleKeys, title) ? titleKeys[title]! : 'recommendationThematic'
+}
+
+export function latestThematicCollections(items: readonly RecommendationCollection[]): RecommendationCollection[] {
+  const valid = items.filter(item => item.kind === 'thematic' && (item.state === 'ready' || item.state === 'partial'))
+  const slot = valid[0]?.slot
+  const seen = new Set<string>()
+  return valid.filter((item) => {
+    const key = item.template_id ?? item.id
+    if (item.slot !== slot || seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).slice(0, 6)
+}

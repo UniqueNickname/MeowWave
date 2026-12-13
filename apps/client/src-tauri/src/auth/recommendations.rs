@@ -19,6 +19,7 @@ const BASE: &str = "v1/me/recommendations";
 pub(crate) enum CollectionKind {
     DailyMix,
     WeeklyReleases,
+    Thematic,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -76,12 +77,13 @@ impl Request {
         let mut query = Vec::new();
         let path = match action {
             Action::Collections { kind } => {
-                let kind = match kind {
-                    CollectionKind::DailyMix => "daily_mix",
-                    CollectionKind::WeeklyReleases => "weekly_releases",
+                let (kind, limit) = match kind {
+                    CollectionKind::DailyMix => ("daily_mix", "3"),
+                    CollectionKind::WeeklyReleases => ("weekly_releases", "3"),
+                    CollectionKind::Thematic => ("thematic", "6"),
                 };
                 query.push(("kind", kind.to_owned()));
-                query.push(("limit", "3".to_owned()));
+                query.push(("limit", limit.to_owned()));
                 format!("{BASE}/collections")
             }
             Action::Items {
@@ -355,6 +357,20 @@ mod tests {
             ),
             Err(AuthError::ValidationFailed)
         ));
+    }
+
+    #[test]
+    fn thematic_requests_up_to_six_collections() {
+        let origin = Url::parse("https://server.example/").unwrap();
+        let request = Request::new(
+            &origin,
+            Action::Collections {
+                kind: CollectionKind::Thematic,
+            },
+        )
+        .unwrap();
+        let query = request.url.query().unwrap();
+        assert_eq!(query, "kind=thematic&limit=6");
     }
 
     #[test]
