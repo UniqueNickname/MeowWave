@@ -10,7 +10,7 @@ import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '..
 import { discoverCatalog } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { AlbumDownloadBadge, TrackDownloadButton } from '../../manage-downloads'
+import { AlbumDownloadBadge, CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
 import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -140,14 +140,14 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
   collectionBusy.value = true
   try {
     if (action === 'download') {
-      const entries = (rows: DiscoveryTrack[]) => rows.filter(track => !downloaded(track) && !pending(track))
+      const entries = (rows: DiscoveryTrack[]) => rows.filter(track => !downloaded(track))
         .map(track => ({ kind: 'discovery' as const, track }))
       if (props.result.partial) notify.error(t('discoveryPartial'))
       await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset) => {
         const page = await discoverCatalog({ scope: 'release', id: destination.id, offset })
         if (page.partial && generation === attempt) notify.error(t('discoveryPartial'))
         return { entries: page.tracks.map(track => ({ kind: 'discovery' as const, track })), next: page.next_offset }
-      }, () => notify.error(t('catalogUnavailable')))
+      }, () => notify.error(t('catalogUnavailable')), { id: `discovery-album:${destination.id}`, title: destination.title })
       return
     }
     const list = [...tracks.value]
@@ -239,10 +239,11 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       :busy="audioBusy || loading || collectionBusy || Boolean(busy)" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')"
     >
       <slot name="album-actions" />
-      <TrackDownloadButton
-        v-if="sourcePlayback && tracks.length" :title="destination.title" :downloaded="albumDownloaded"
-        :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="albumDownloaded || audioBusy || loading || Boolean(busy)"
-        @download="albumAction('download')"
+      <CollectionDownloadButton
+        v-if="sourcePlayback && tracks.length" :title="destination.title" :complete="albumDownloaded"
+        :active="albumDownloads?.active(`discovery-album:${destination.id}`)"
+        :downloading="collectionBusy || tracks.some(track => pending(track))" :disabled="audioBusy || loading || Boolean(busy)"
+        @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`discovery-album:${destination.id}`)"
       />
       <AlbumDownloadBadge :count="albumDownloadCount" :total="albumTrackTotal" />
     </UiCollectionActions>

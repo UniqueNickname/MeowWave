@@ -11,7 +11,7 @@ import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../../discover-music'
-import { TrackDownloadButton } from '../../manage-downloads'
+import { CollectionDownloadButton } from '../../manage-downloads'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
@@ -121,7 +121,7 @@ async function play(shuffled = false) {
 
 function downloadAll() {
   if (!queue || cached.value || complete.value || downloading.value || !entries.value.length) return
-  void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')))
+  void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')), { id: `snapshot:${props.id}`, title: title.value })
 }
 
 async function showSave() {
@@ -176,9 +176,10 @@ async function save() {
       :busy="busy || preparing" @play="play"
     >
       <template v-if="kind !== 'weekly_releases' && recordings.length">
-        <TrackDownloadButton
-          v-if="sourcePlayback && queue" :title="title" :downloaded="complete" :downloading="downloading"
-          :disabled="cached || complete" @download="downloadAll"
+        <CollectionDownloadButton
+          v-if="sourcePlayback && queue" :title="title" :complete="complete" :downloading="downloading"
+          :active="queue.active(`snapshot:${id}`)" :disabled="cached"
+          @download="downloadAll" @cancel="queue.cancelCollection(`snapshot:${id}`)"
         />
         <span v-if="downloadedCount" role="status">{{ complete ? t('playlistDownloadComplete') : t('albumDownloadProgress', { count: downloadedCount, total: recordings.length }) }}</span>
         <UiIconButton ref="saveTrigger" :label="t('recommendationSavePlaylist')" :disabled="cached || saving || Boolean(saved)" @click="showSave">

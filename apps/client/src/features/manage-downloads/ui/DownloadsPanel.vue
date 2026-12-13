@@ -13,8 +13,8 @@ import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean> }>()
-const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
+const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
@@ -197,6 +197,13 @@ onUnmounted(() => {
       </UiButton>
     </div>
 
+    <section v-if="collections?.length" :class="$style.group" :aria-label="t('collectionDownloadManage')">
+      <div v-for="collection in collections" :key="collection.id" :class="$style['group-header']">
+        <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
+        <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">{{ t('collectionDownloadCancel') }}</UiButton>
+      </div>
+    </section>
+
     <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
       <header :class="$style['group-header']">
         <ArrowDownToLine :size="19" aria-hidden="true" />
@@ -275,7 +282,7 @@ onUnmounted(() => {
       </ul>
     </section>
 
-    <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus" :class="$style.empty">
+    <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus && !collections?.length" :class="$style.empty">
       <ArrowDownToLine :size="29" aria-hidden="true" />
       <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
     </div>
