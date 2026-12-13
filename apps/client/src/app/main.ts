@@ -7,6 +7,7 @@ import '@fontsource-variable/literata'
 import '@fontsource-variable/roboto-condensed'
 import '../shared/theme/tokens.css'
 import '../shared/theme/editions.scss'
+import '../shared/styles/scrollbars.scss'
 
 const router = createWorkspaceRouter()
 const app = createApp(App)

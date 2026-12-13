@@ -7,6 +7,7 @@ import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useRecentPlayback, useTrackMenu } from '../../../entities/playback-queue'
+import { useLyricsWorkspace } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, startDownload } from '../../../shared/platform'
@@ -17,6 +18,7 @@ import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudi
 import { pendingTrack } from '../model/pendingTrack'
 import { message } from '../model/playbackErrors'
 import { useDownloadInventory } from '../model/useDownloadInventory'
+import { useLyricsBackfill } from '../model/useLyricsBackfill'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
@@ -104,14 +106,19 @@ const { removing, removalTarget, requestRemove, confirmRemove } = usePlayerDownl
   inventory, busy, () => !disposed, title => notify.success(t('downloadRemoved', { title })), key => notify.error(t(key)),
 )
 const radio = useRadioPlayback(playback, playContextItem, () => notify.error(t('recommendationRadioError')))
-const lyricsOffset = ref(0)
-const lyricsQuery = computed(() => buildLyricsQuery(snapshot.value, currentRecording.value, actions.entry.value, actions.saved.value))
+const lyricsQuery = computed(() => !phase.value && snapshot.value?.title && !snapshot.value.error ? buildLyricsQuery(snapshot.value, currentRecording.value, actions.entry.value, actions.saved.value) : undefined)
 const lyricsPosition = computed(() => ({
   position_ms: snapshot.value?.position_ms ?? 0,
   duration_ms: snapshot.value?.duration_ms ?? undefined,
-  user_offset_ms: lyricsOffset.value,
+  user_offset_ms: 0,
   can_seek: !busy.value && snapshot.value?.can_seek === true,
 }))
+const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition)
+const { text: lyricsText, loading: lyricsLoading, error: lyricsError } = lyricsWorkspace
+useLyricsBackfill(downloadItems, lyricsQuery, lyricsLoading)
+watch([lyricsText, lyricsLoading, lyricsError, () => props.panel], ([text, loading, error, panel]) => {
+  if (panel === 'lyrics' && !loading && !text?.lines.length && !error) emit('togglePanel', 'lyrics')
+})
 let generation = 0
 let polling = false
 let timer: ReturnType<typeof setInterval> | undefined
@@ -183,7 +190,6 @@ function openedTrack(recording?: CatalogTrack, queueId?: string) {
   activeTrackKey.value = recording ? playbackTrackKey({ kind: 'catalog', recording }) : undefined
   if (!recording) setExternalArtwork()
   activeArtist.value = recording?.artists.map(artist => artist.name).join(', ') ?? ''
-  lyricsOffset.value = 0
 }
 
 function openRecording(recording: CatalogTrack, queueId?: string) {
@@ -362,11 +368,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-function setLyricsOffset(value: number) {
-  lyricsOffset.value = value
-}
-
-defineExpose({ recentTracks, lyricsQuery, lyricsPosition, seekLyrics, setLyricsOffset, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -462,7 +464,7 @@ onUnmounted(() => {
           :downloading="actions.downloading.value" :disabled="busy || Boolean(phase) || downloading || removing || Boolean(actions.submitting.value)"
           @download="playerDownload"
         />
-        <UiIconButton v-if="snapshot?.title" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">
+        <UiIconButton v-if="lyricsText?.lines.length" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">
           <MicVocal :size="17" aria-hidden="true" />
         </UiIconButton>
         <UiIconButton id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="panel === 'queue'" :aria-expanded="panel === 'queue'" aria-controls="playback-panel" @click="$emit('togglePanel', 'queue')">

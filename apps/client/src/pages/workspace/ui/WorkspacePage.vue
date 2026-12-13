@@ -432,14 +432,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </main>
     <PlaybackPanel
       v-if="account.status === 'active'"
-      v-show="rightPanel !== null" :mode="rightPanel" :lyrics-query="player?.lyricsQuery" :lyrics-position="player?.lyricsPosition"
+      v-show="rightPanel !== null" :mode="rightPanel" :lyrics-workspace="player?.lyricsWorkspace"
       :items="queueItems" :context-items="player?.contextItems ?? []" v-model="queueTab" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
       :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
       :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
       @download="recording => player?.downloadRecording(recording)"
-      @close="rightPanel = null" @seek="player?.seekLyrics($event)" @offset="player?.setLyricsOffset($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
+      @close="rightPanel = null" @seek="player?.seekLyrics($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
       @remove="queue.remove" @play-recent="track => player?.playContext([track], 0)"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
     />

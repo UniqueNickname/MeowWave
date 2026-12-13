@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextItem, PlaybackTrack, QueueItem, RecentPlayback } from '../../../entities/playback-queue'
-import type { LyricsPositionSubscription, LyricsQuery } from '../../../features/lyrics'
+import type { LyricsWorkspace } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
@@ -12,8 +12,8 @@ import { LyricsPanel } from '../../../features/lyrics'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ mode: 'queue' | 'lyrics' | null; lyricsQuery?: LyricsQuery; lyricsPosition?: LyricsPositionSubscription; items: QueueItem[]; recentItems: RecentPlayback[]; activeTrackKey?: string; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
-defineEmits<{ close: []; seek: [positionMs: number]; offset: [milliseconds: number]; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; playRecent: [track: PlaybackTrack]; download: [recording: CatalogTrack] }>()
+const props = defineProps<{ mode: 'queue' | 'lyrics' | null; lyricsWorkspace?: LyricsWorkspace; items: QueueItem[]; recentItems: RecentPlayback[]; activeTrackKey?: string; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
+defineEmits<{ close: []; seek: [positionMs: number]; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; playRecent: [track: PlaybackTrack]; download: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const root = ref<HTMLElement>()
 const active = defineModel<'queue' | 'recent'>({ required: true })
@@ -29,7 +29,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           <X :size="18" aria-hidden="true" />
         </UiIconButton>
       </div>
-      <LyricsPanel v-if="lyricsPosition" :query="lyricsQuery" :position="lyricsPosition" @seek="$emit('seek', $event)" @offset="$emit('offset', $event)" />
+      <LyricsPanel v-if="lyricsWorkspace" :workspace="lyricsWorkspace" @seek="$emit('seek', $event)" />
     </UiPanel>
     <UiPanel v-else :class="$style.playback">
       <div :class="$style.tabs">
