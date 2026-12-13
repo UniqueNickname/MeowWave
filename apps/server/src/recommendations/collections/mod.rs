@@ -37,9 +37,11 @@ pub(crate) async fn ensure_runs(
     .bind(now - 86_400_000)
     .fetch_one(&mut *transaction)
     .await?;
-    let need_daily = ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
+    let need_daily = ready
+        && kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
         && !daily::current_run(transaction, user, &daily).await?;
-    let need_weekly = ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
+    let need_weekly = ready
+        && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
         && !weekly::current_run(transaction, user, &weekly).await?;
     let mut missing_templates = Vec::new();
     let mut published = 0usize;

@@ -41,9 +41,11 @@ pub(super) async fn import(
     if let Some(release) = existing(database, &album.id).await? {
         return Ok(release);
     }
-    if album.release_type.as_deref() != Some("album") {
-        return Err(AuthFailure::Validation);
-    }
+    let kind = album
+        .release_type
+        .as_deref()
+        .filter(|kind| matches!(*kind, "album" | "ep" | "single"))
+        .ok_or(AuthFailure::Validation)?;
     let artist = album.artist.ok_or(AuthFailure::Validation)?;
     let artist = artist_identity::import(database, artist).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -55,11 +57,12 @@ pub(super) async fn import(
     let precision = if date.is_some() { "day" } else { "unknown" };
     sqlx::query(
         "INSERT INTO release_groups (id,title,sort_key,type,first_date,date_precision,created_at)
-         VALUES (?,?,?,'album',?,?,?)",
+         VALUES (?,?,?,?,?,?,?)",
     )
     .bind(&group_id)
     .bind(&album.title)
     .bind(search_key(&album.title))
+    .bind(kind)
     .bind(&date)
     .bind(precision)
     .bind(now)

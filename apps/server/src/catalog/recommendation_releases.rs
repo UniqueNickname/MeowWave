@@ -5,6 +5,8 @@ use super::{release_import, Catalog};
 use crate::auth::{now_ms, AuthFailure};
 use crate::metadata::release_discovery::ReleaseGroupResult;
 
+pub(super) mod deezer;
+
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 

@@ -64,7 +64,11 @@ pub(super) fn start(catalog: &Arc<Catalog>) {
             let Some(catalog) = releases_catalog.upgrade() else {
                 break;
             };
-            if super::recommendation_releases::refresh(&catalog).await.is_err() {
+            let (official, discovery) = tokio::join!(
+                super::recommendation_releases::refresh(&catalog),
+                super::recommendation_releases::deezer::refresh(&catalog),
+            );
+            if official.is_err() || discovery.is_err() {
                 eprintln!("Recommendation release discovery failed");
             }
         }

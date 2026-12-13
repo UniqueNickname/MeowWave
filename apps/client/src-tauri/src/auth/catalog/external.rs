@@ -152,7 +152,7 @@ pub(crate) async fn load_playback_sources(
         .artists
         .first()
         .zip(track.duration_ms)
-        .filter(|_| matches!(track.version_kind.as_str(), "unknown" | "master"))
+        .filter(|_| matches!(track.version_kind.as_str(), "unknown" | "master" | "original"))
         .map(|(artist, duration_ms)| PlaybackSearch {
             recording: track.id,
             title: track.title.clone(),
