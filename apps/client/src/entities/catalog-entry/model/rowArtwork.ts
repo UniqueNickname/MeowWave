@@ -5,7 +5,9 @@ export function createArtworkQueue(limit = 6) {
   let active = 0
   const pending: (() => void)[] = []
   function pump() {
-    while (active < limit && pending.length) pending.shift()!()
+    for (let capacity = limit - active; capacity > 0 && pending.length; capacity = limit - active) {
+      pending.shift()!()
+    }
   }
   return (load: () => Promise<string | null>, relevant: () => boolean): Promise<string | null> => new Promise(resolve => {
     pending.push(() => {
