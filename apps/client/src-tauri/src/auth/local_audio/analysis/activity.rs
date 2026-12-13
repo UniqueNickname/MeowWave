@@ -85,7 +85,11 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
             .as_ref()
             .filter(|current| current.matches(&scope))
             .map_or(("checking", None, None), |current| {
-                (current.phase, current.model_key.clone(), current.recording_id)
+                (
+                    current.phase,
+                    current.model_key.clone(),
+                    current.recording_id,
+                )
             })
     };
     let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
@@ -102,9 +106,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     .bind(&model)
     .bind(
         recording_id
-            .filter(|_| {
-                matches!(phase, "verifying" | "claiming" | "analyzing" | "publishing")
-            })
+            .filter(|_| matches!(phase, "verifying" | "claiming" | "analyzing" | "publishing"))
             .map(|id| id.to_string()),
     )
     .fetch_one(&mut profile.database)

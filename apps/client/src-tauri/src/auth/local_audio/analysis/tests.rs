@@ -115,7 +115,10 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         .unwrap();
     let activity = activity::read(&client).await.unwrap();
     assert_eq!(activity.phase, "complete");
-    assert_eq!((activity.total, activity.complete, activity.retry), (1, 1, 0));
+    assert_eq!(
+        (activity.total, activity.complete, activity.retry),
+        (1, 1, 0)
+    );
     assert!(activity.model_known);
     assert_eq!(activity.tracks.len(), 1);
     assert_eq!(activity.tracks[0].phase, "complete");
