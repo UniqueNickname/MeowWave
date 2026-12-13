@@ -24,6 +24,7 @@ pub(crate) mod lyrics_storage;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod recommendations;
+mod session_reply;
 pub(crate) mod storage_admin;
 pub(crate) mod sync_snapshot;
 #[cfg(windows)]
@@ -201,6 +202,8 @@ pub(crate) struct AuthClient {
     snapshot: Mutex<()>,
     unreadable_session: AtomicBool,
     network_reauth_required: AtomicBool,
+    #[cfg(windows)]
+    analysis_activity: std::sync::Mutex<local_audio::analysis::activity::Activity>,
 }
 
 impl AuthClient {
@@ -214,6 +217,8 @@ impl AuthClient {
             snapshot: Mutex::new(()),
             unreadable_session: AtomicBool::new(unreadable),
             network_reauth_required: AtomicBool::new(false),
+            #[cfg(windows)]
+            analysis_activity: std::sync::Mutex::default(),
         })
     }
 
@@ -438,31 +443,6 @@ impl Session {
         }
         *self = next;
         Ok(())
-    }
-}
-
-impl SessionReply {
-    fn into_session(
-        self,
-        origin: Url,
-        device: Uuid,
-        previous: Option<&OfflineAccess>,
-    ) -> Result<Session, AuthError> {
-        let access = Zeroizing::new(self.access_token);
-        let refresh = Zeroizing::new(self.refresh_token);
-        if !valid_token(&access) || !valid_token(&refresh) {
-            return Err(AuthError::UnexpectedResponse);
-        }
-        let offline = OfflineAccess::from_reply(previous, self.offline_grant, self.user.id, device);
-        Ok(Session {
-            origin,
-            device,
-            access,
-            refresh,
-            pending_refresh: None,
-            user: self.user,
-            offline,
-        })
     }
 }
 

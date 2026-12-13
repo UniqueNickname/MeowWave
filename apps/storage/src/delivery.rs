@@ -25,7 +25,6 @@ use super::{
     hash_file, safe_metadata, valid_digest, Result, Storage,
 };
 
-const MAX_AUDIO: u64 = 40 * 1024 * 1024;
 const MAX_ARTWORK: u64 = 8 * 1024 * 1024;
 const MAX_LYRICS: u64 = 2 * 1024 * 1024;
 const TTL_MS: i64 = 60_000;
@@ -83,7 +82,8 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
     let valid_media = match kind {
         "audio" => {
             claims.scope == "audio:read"
-                && (1..=MAX_AUDIO).contains(&claims.size_bytes)
+                && claims.size_bytes > 0
+                && i64::try_from(claims.size_bytes).is_ok()
                 && matches!(
                     claims.mime_type.as_str(),
                     "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"

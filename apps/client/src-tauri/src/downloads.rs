@@ -402,3 +402,74 @@ pub(crate) async fn request_external_playlist(
         Err(AuthError::ServiceUnavailable)
     }
 }
+
+#[derive(Serialize)]
+#[cfg_attr(windows, derive(sqlx::FromRow))]
+pub(crate) struct AnalysisTrack {
+    pub recording_id: String,
+    pub phase: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct AnalysisStatus {
+    pub phase: &'static str,
+    pub recording_id: Option<Uuid>,
+    pub total: i64,
+    pub complete: i64,
+    pub retry: i64,
+    pub model_known: bool,
+    pub parallelism: u8,
+    pub active_count: u8,
+    pub analyzing_count: u8,
+    pub server_limit: Option<u8>,
+    pub timing_samples: i64,
+    pub average_analysis_ms: Option<i64>,
+    pub estimated_remaining_ms: Option<i64>,
+    pub tracks: Vec<AnalysisTrack>,
+}
+
+#[tauri::command]
+pub(crate) async fn embedding_analysis_status(
+    auth: State<'_, AuthClient>,
+) -> Result<AnalysisStatus, AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::analysis::activity::read(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = auth;
+        Ok(AnalysisStatus {
+            phase: "unsupported",
+            recording_id: None,
+            total: 0,
+            complete: 0,
+            retry: 0,
+            model_known: false,
+            parallelism: 1,
+            active_count: 0,
+            analyzing_count: 0,
+            server_limit: None,
+            timing_samples: 0,
+            average_analysis_ms: None,
+            estimated_remaining_ms: None,
+            tracks: Vec::new(),
+        })
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn set_embedding_parallelism(
+    auth: State<'_, AuthClient>,
+    parallelism: u8,
+) -> Result<(), AudioError> {
+    #[cfg(windows)]
+    {
+        crate::auth::local_audio::analysis::settings::write(&auth, parallelism).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (auth, parallelism);
+        Err(AudioError::AudioUnavailable)
+    }
+}

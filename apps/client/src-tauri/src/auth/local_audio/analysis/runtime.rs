@@ -28,13 +28,13 @@ const OUTPUT_LIMIT: usize = 96 * 1024;
 const PACKAGE_FILE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const MEMORY_LIMIT: usize = 1024 * 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(super) struct Manifest {
     runtime: String,
     windows: Windows,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Windows {
     runner_sha256: String,
     onnxruntime_sha256: String,
@@ -176,7 +176,7 @@ impl AnalysisProcess {
             return Ok(None);
         };
         if !status.success() {
-            return Err(invalid());
+            return Err(io::Error::other(format!("analyzer exited with {status}")));
         }
         let bytes = self
             .output

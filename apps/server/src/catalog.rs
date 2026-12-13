@@ -95,6 +95,7 @@ pub(crate) struct Catalog {
     database: SqlitePool,
     cursor_cipher: XChaCha20Poly1305,
     embedding_attempts: Mutex<Limiter<String>>,
+    embedding_claim_attempts: Mutex<Limiter<String>>,
     metadata_attempts: Mutex<Limiter<String>>,
     discovery_recording_attempts: Mutex<Limiter<String>>,
     discovery_artwork_attempts: Mutex<Limiter<String>>,
@@ -142,6 +143,14 @@ impl Catalog {
             )
             .map_err(AuthFailure::RateLimited)
     }
+
+    fn charge_embedding_claim(&self, user_id: &str) -> Result<(), AuthFailure> {
+        self.embedding_claim_attempts
+            .lock()
+            .map_err(|_| AuthFailure::Unavailable)?
+            .consume(user_id.to_owned(), 120, EMBEDDING_WINDOW)
+            .map_err(AuthFailure::RateLimited)
+    }
 }
 
 pub(crate) fn router(
@@ -187,6 +196,7 @@ pub(crate) fn router(
         database,
         cursor_cipher,
         embedding_attempts: Mutex::default(),
+        embedding_claim_attempts: Mutex::default(),
         metadata_attempts: Mutex::default(),
         discovery_recording_attempts: Mutex::default(),
         discovery_artwork_attempts: Mutex::default(),

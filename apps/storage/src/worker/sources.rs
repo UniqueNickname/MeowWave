@@ -54,7 +54,7 @@ impl Drop for Cancel {
     }
 }
 
-async fn audio(root: &Path, target: &Target) -> Result<Acquired, Failure> {
+async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     for source in target.sources.iter().take(8) {
         let Some(provider) = MusicProvider::from_name(&source.provider) else {
@@ -77,8 +77,8 @@ async fn audio(root: &Path, target: &Target) -> Result<Acquired, Failure> {
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
         let prepared = tokio::task::spawn_blocking(move || {
-            provider.prepare_download(&key, &title, &temporary, |_| {
-                !stopped.load(Ordering::Relaxed)
+            provider.prepare_download(&key, &title, &temporary, |bytes| {
+                bytes <= budget && !stopped.load(Ordering::Relaxed)
             })
         })
         .await;
@@ -92,7 +92,7 @@ async fn audio(root: &Path, target: &Target) -> Result<Acquired, Failure> {
                 continue;
             }
         };
-        let (digest, size) = verified_bytes(&prepared.path, 40 * 1024 * 1024)?;
+        let (digest, size) = verified_bytes(&prepared.path, budget)?;
         return Ok(Acquired {
             path: prepared.path,
             digest,
@@ -205,12 +205,16 @@ async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
     Err(Failure::SourceUnavailable)
 }
 
-pub(super) async fn acquire(root: &Path, target: &Target) -> Result<Acquired, Failure> {
+pub(super) async fn acquire(
+    root: &Path,
+    target: &Target,
+    budget: u64,
+) -> Result<Acquired, Failure> {
     let is_artwork = target.kind == "artwork";
     if is_artwork {
         artwork(root, target).await
     } else {
-        audio(root, target).await
+        audio(root, target, budget).await
     }
 }
 
@@ -230,6 +234,16 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert!(verified_bytes(&path, 2).is_err());
+    }
+
+    #[test]
+    fn verifies_large_audio_within_actual_budget() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("audio.flac");
+        let size = 41 * 1024 * 1024;
+        File::create(&path).unwrap().set_len(size).unwrap();
+        assert_eq!(verified_bytes(&path, size).ok().unwrap().1, size);
+        assert!(verified_bytes(&path, size - 1).is_err());
     }
 
     #[test]

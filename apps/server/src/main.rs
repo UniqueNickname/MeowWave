@@ -15,7 +15,10 @@ use meowwave_server::{
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
+mod embedding_setup;
 mod local_env;
+
+const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
 
 fn main() -> Result<(), Box<dyn Error>> {
     local_env::load()?;
@@ -35,7 +38,14 @@ async fn run() -> Result<(), Box<dyn Error>> {
             let username = username.to_str().ok_or("Username must be valid Unicode")?;
             create_initial_admin(&database_path, username).await
         }
-        _ => Err("Usage: meowwave-server [bootstrap-admin <username>]".into()),
+        [command] if command == "embedding-devices" => {
+            embedding_setup::devices(&database_path).await
+        }
+        [command, definition, device] if command == "embedding-setup" => {
+            let device = device.to_str().ok_or("Device ID must be Unicode")?;
+            embedding_setup::setup(&database_path, Path::new(definition), device).await
+        }
+        _ => Err(USAGE.into()),
     }
 }
 

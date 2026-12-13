@@ -149,7 +149,7 @@ async fn download(
                 &source.external_key,
                 &title_hint,
                 &directory,
-                |bytes| worker.progress(bytes),
+                |bytes| worker.transfer_progress(bytes),
             )
         })
         .await
@@ -201,6 +201,8 @@ async fn download(
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
         }
+        job.check_commit_budget(&mut profile, &prepared.path)
+            .await?;
         job.advance(Phase::Committing)?;
         profile
             .commit_managed(

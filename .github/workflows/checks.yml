@@ -128,7 +128,7 @@ jobs:
 
   client-rust:
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,6 +153,22 @@ jobs:
       - if: ${{ !cancelled() }}
         working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
+
+      - name: Build verified CLAP package
+        shell: pwsh
+        run: ./scripts/windows-analyzer/build-package.ps1
+      - name: Verify installation and real embedding inference
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            $env:PATH += ";$env:ChocolateyInstall\bin"
+          }
+          $clientRoot = Join-Path $env:RUNNER_TEMP 'meowwave-analysis-install'
+          ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
+          ./scripts/windows-analyzer/install-package.ps1 -InstallOnly -ClientDataRoot $clientRoot
+          ./scripts/windows-analyzer/test-package.ps1
 
   client-tauri-build:
     runs-on: windows-2025

@@ -12,10 +12,17 @@ import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
+import DownloadWorkPanel from './DownloadWorkPanel.vue'
 
 const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const tabs = ['audio', 'lyrics', 'embeddings'] as const
+const tab = ref<typeof tabs[number]>('audio')
+
+function selectTab(name: typeof tabs[number]) {
+  tab.value = name
+}
 const items = ref<DownloadItem[]>([])
 const status = ref<DownloadStatus | null>(null)
 const queue = ref<QueuedDownload[]>([])
@@ -183,109 +190,117 @@ onUnmounted(() => {
 
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
-    <div v-if="error" :class="$style.notice" role="alert">
-      <span>{{ t('downloadListFailed') }}</span>
-      <UiButton variant="ghost" @click="refresh">
-        {{ t('downloadsRefresh') }}
+    <nav :class="$style.tabs" :aria-label="t('downloadsTitle')">
+      <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" variant="ghost" :class="$style.tab" :aria-pressed="tab === name" @click="selectTab(name)">
+        {{ t(`downloadsTab_${name}`) }}
       </UiButton>
-    </div>
-
-    <div v-if="canClearHistory" :class="$style.toolbar">
-      <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
-        <Trash2 :size="17" aria-hidden="true" />
-        {{ t('downloadsClearHistory') }}
-      </UiButton>
-    </div>
-
-    <section v-if="collections?.length" :class="$style.group" :aria-label="t('collectionDownloadManage')">
-      <div v-for="collection in collections" :key="collection.id" :class="$style['group-header']">
-        <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
-        <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">{{ t('collectionDownloadCancel') }}</UiButton>
+    </nav>
+    <DownloadWorkPanel v-if="tab !== 'audio'" :key="`${historyProfile}:${tab}`" :kind="tab" :profile="historyProfile" :items="items" />
+    <template v-else>
+      <div v-if="error" :class="$style.notice" role="alert">
+        <span>{{ t('downloadListFailed') }}</span>
+        <UiButton variant="ghost" @click="refresh">
+          {{ t('downloadsRefresh') }}
+        </UiButton>
       </div>
-    </section>
 
-    <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
-      <header :class="$style['group-header']">
-        <ArrowDownToLine :size="19" aria-hidden="true" />
-        <h2 id="download-queue-heading">{{ t('downloadsQueue') }}</h2>
-        <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
-        <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
-      </header>
-      <ul :class="$style.items">
-        <li v-if="visibleStatus">
-          <DownloadRow
-            :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
-            :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id"
-            :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
-          >
-            <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
-            <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
-            <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
-            <template v-if="visibleStatus.error" #feedback>
-              <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
-            </template>
-            <template #actions>
-              <UiIconButton
-                v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)"
-                id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
-              >
-                <X :size="17" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton
-                v-if="visibleStatus.phase === 'failed'" compact :label="t('downloadRetry')"
-                :disabled="Boolean(retrying) || downloadBusy" @click="retry()"
-              >
-                <RotateCw :size="17" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
-                <Trash2 :size="17" aria-hidden="true" />
-              </UiIconButton>
-            </template>
-          </DownloadRow>
-        </li>
-        <li v-for="item in pending" :key="item.operation_id">
-          <DownloadRow
-            :title="item.title" :artist="item.artist" :album="item.album"
-            :artwork-key="item.artwork_key" :recording-id="item.recording_id" :status="t(`download_${item.phase}`)"
-            :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
-          >
-            <span v-if="provider(item)">{{ provider(item) }}</span>
-            <template v-if="item.error" #feedback>
-              <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
-            </template>
-            <template #actions>
-              <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
-                <RotateCw :size="17" aria-hidden="true" />
-              </UiIconButton>
-              <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
-                <Trash2 :size="17" aria-hidden="true" />
-              </UiIconButton>
-            </template>
-          </DownloadRow>
-        </li>
-      </ul>
-    </section>
+      <div v-if="canClearHistory" :class="$style.toolbar">
+        <UiButton id="clear-download-history" variant="ghost" @click="clearHistory">
+          <Trash2 :size="17" aria-hidden="true" />
+          {{ t('downloadsClearHistory') }}
+        </UiButton>
+      </div>
 
-    <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
-      <header :class="$style['group-header']">
-        <CircleCheck :size="19" aria-hidden="true" />
-        <h2 id="download-saved-heading">{{ t('downloadsSaved') }}</h2>
-        <span :class="$style.count">{{ visibleItems.length }}</span>
-      </header>
-      <ul :class="$style.items">
-        <li v-for="item in visibleItems" :key="item.recording_id">
-          <DownloadTrackRow
-            :item="item" :active="activeRecordingId === item.recording_id" :playing="playing"
-            :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
-          />
-        </li>
-      </ul>
-    </section>
+      <section v-if="collections?.length" :class="$style.group" :aria-label="t('collectionDownloadManage')">
+        <div v-for="collection in collections" :key="collection.id" :class="$style['group-header']">
+          <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
+          <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">{{ t('collectionDownloadCancel') }}</UiButton>
+        </div>
+      </section>
 
-    <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus && !collections?.length" :class="$style.empty">
-      <ArrowDownToLine :size="29" aria-hidden="true" />
-      <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
-    </div>
+      <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
+        <header :class="$style['group-header']">
+          <ArrowDownToLine :size="19" aria-hidden="true" />
+          <h2 id="download-queue-heading">{{ t('downloadsQueue') }}</h2>
+          <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
+          <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
+        </header>
+        <ul :class="$style.items">
+          <li v-if="visibleStatus">
+            <DownloadRow
+              :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
+              :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id"
+              :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
+            >
+              <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
+              <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
+              <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
+              <template v-if="visibleStatus.error" #feedback>
+                <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
+              </template>
+              <template #actions>
+                <UiIconButton
+                  v-if="['resolving', 'downloading', 'verifying'].includes(visibleStatus.phase)"
+                  id="cancel-active-download" compact :label="t('downloadCancel')" @click="cancel"
+                >
+                  <X :size="17" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton
+                  v-if="visibleStatus.phase === 'failed'" compact :label="t('downloadRetry')"
+                  :disabled="Boolean(retrying) || downloadBusy" @click="retry()"
+                >
+                  <RotateCw :size="17" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
+                  <Trash2 :size="17" aria-hidden="true" />
+                </UiIconButton>
+              </template>
+            </DownloadRow>
+          </li>
+          <li v-for="item in pending" :key="item.operation_id">
+            <DownloadRow
+              :title="item.title" :artist="item.artist" :album="item.album"
+              :artwork-key="item.artwork_key" :recording-id="item.recording_id" :status="t(`download_${item.phase}`)"
+              :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
+            >
+              <span v-if="provider(item)">{{ provider(item) }}</span>
+              <template v-if="item.error" #feedback>
+                <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
+              </template>
+              <template #actions>
+                <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
+                  <RotateCw :size="17" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
+                  <Trash2 :size="17" aria-hidden="true" />
+                </UiIconButton>
+              </template>
+            </DownloadRow>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
+        <header :class="$style['group-header']">
+          <CircleCheck :size="19" aria-hidden="true" />
+          <h2 id="download-saved-heading">{{ t('downloadsSaved') }}</h2>
+          <span :class="$style.count">{{ visibleItems.length }}</span>
+        </header>
+        <ul :class="$style.items">
+          <li v-for="item in visibleItems" :key="item.recording_id">
+            <DownloadTrackRow
+              :item="item" :active="activeRecordingId === item.recording_id" :playing="playing"
+              :audio-busy="audioBusy" :download-busy="downloadBusy" @play="emit('play', item)" @remove="emit('remove', item)"
+            />
+          </li>
+        </ul>
+      </section>
+
+      <div v-if="!error && !visibleItems.length && !pending.length && !visibleStatus && !collections?.length" :class="$style.empty">
+        <ArrowDownToLine :size="29" aria-hidden="true" />
+        <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
+      </div>
+    </template>
   </UiPanel>
 </template>
 
@@ -294,6 +309,44 @@ onUnmounted(() => {
   display: grid;
   gap: var(--space-md);
   container-type: inline-size;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  border-block-end: var(--border-width) solid var(--color-panel-border);
+}
+
+.tabs .tab {
+  min-block-size: 2rem;
+  padding: var(--space-xs) var(--space-xs);
+  margin-block-end: calc(-1 * var(--border-width));
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.tabs .tab:hover {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.tabs .tab[aria-pressed='true'] {
+  border-block-end-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.tabs .tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .toolbar {

@@ -24,6 +24,8 @@ pub(crate) struct DownloadService {
 struct Job {
     scope: ProfileScope,
     state: Mutex<DownloadStatus>,
+    byte_budget: u64,
+    automatic: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
@@ -55,6 +57,27 @@ impl Job {
             state.bytes = bytes;
             true
         })
+    }
+
+    fn transfer_progress(&self, bytes: u64) -> bool {
+        bytes <= self.byte_budget && self.progress(bytes)
+    }
+
+    async fn check_commit_budget(
+        &self,
+        profile: &mut LocalAudioProfile<'_>,
+        path: &Path,
+    ) -> Result<(), AudioError> {
+        let size = std::fs::metadata(path)
+            .map_err(|_| AudioError::FileMissing)?
+            .len();
+        let recording = lock(&self.state)?.recording_id;
+        if size > self.byte_budget
+            || (self.automatic && size > profile.auto_download_capacity(recording, 1).await?)
+        {
+            return Err(AudioError::AudioUnavailable);
+        }
+        Ok(())
     }
 
     fn finish(&self, result: &Result<(), AudioError>) {
@@ -122,18 +145,27 @@ impl DownloadService {
         if expected.is_some_and(|expected| expected != &scope) {
             return Err(AudioError::AudioProfileUnavailable);
         }
-        if automatic {
+        let byte_budget = {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
             if profile.device != scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
             }
-            // A transient budget or policy restriction is not a user cancellation.
-            if !profile.auto_download_allowed(recording).await? {
-                return Err(AudioError::AudioUnavailable);
+            if automatic {
+                profile.auto_download_capacity(recording, 2).await?
+            } else {
+                let directory = profile.managed_directory()?;
+                std::fs::create_dir_all(&directory)
+                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+                crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
             }
+        };
+        if byte_budget == 0 {
+            return Err(AudioError::AudioUnavailable);
         }
         let job = Arc::new(Job {
             scope,
+            byte_budget,
+            automatic,
             state: Mutex::new(DownloadStatus {
                 recording_id: recording,
                 phase: Phase::Resolving,
@@ -207,7 +239,10 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         }
     }
     if let Some(shared) =
-        crate::auth::catalog::storage::fetch(auth, recording, |bytes| job.progress(bytes)).await?
+        crate::auth::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
+            job.transfer_progress(bytes)
+        })
+        .await?
     {
         if shared.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
@@ -224,6 +259,8 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
         }
+        job.check_commit_budget(&mut profile, &shared.audio.path)
+            .await?;
         job.advance(Phase::Committing)?;
         profile
             .commit_managed(

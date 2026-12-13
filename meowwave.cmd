@@ -8,12 +8,15 @@ if /i "%~1"=="server" goto server
 if /i "%~1"=="client" goto client
 if /i "%~1"=="bootstrap" goto bootstrap
 if /i "%~1"=="package" goto package
+if /i "%~1"=="embeddings-setup" goto embeddings_setup
+if /i "%~1"=="embeddings-devices" goto embeddings_devices
 if /i "%~1"=="storage-build" goto storage_build
 if /i "%~1"=="storage-check" goto storage_check
 if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
+echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
 popd
 exit /b 2
@@ -47,6 +50,20 @@ if not exist "apps\client\dist\index.html" (
     goto failed
 )
 cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
+goto finish
+
+:embeddings_setup
+call :database || goto failed
+if "%~2"=="" (
+    pwsh -NoProfile -File scripts/windows-analyzer/install-package.ps1
+) else (
+    pwsh -NoProfile -File scripts/windows-analyzer/install-package.ps1 -DeviceId "%~2"
+)
+goto finish
+
+:embeddings_devices
+call :database || goto failed
+cargo run --locked -p meowwave-server --bin meowwave-server -- embedding-devices
 goto finish
 
 :storage_build

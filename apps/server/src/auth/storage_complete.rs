@@ -232,7 +232,7 @@ impl Complete {
                 .digest
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            && (1..=40 * 1024 * 1024).contains(&self.size_bytes)
+            && self.size_bytes > 0
             && (1..=512).contains(&self.provenance.len())
             && !self.provenance.chars().any(char::is_control)
             && match &self.media {

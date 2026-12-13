@@ -95,7 +95,11 @@ async fn model(
     } else {
         Value::Null
     };
-    Ok(response(json!({ "model": model })))
+    let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
+    Ok(response(json!({
+        "model": model,
+        "parallelism_limit": config.embedding_concurrent_analyses.min(20)
+    })))
 }
 
 #[derive(Deserialize)]
@@ -140,7 +144,7 @@ async fn claim(
     let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = trusted(&mut tx, &headers).await?;
-    catalog.charge_embedding(&account.user_id)?;
+    catalog.charge_embedding_claim(&account.user_id)?;
     let model = active_model(&mut tx)
         .await?
         .filter(|m| {
@@ -218,16 +222,25 @@ async fn grant(
          WHERE id = ?3 AND (status <> 'running' OR lease_until <= ?1)
            AND (status <> 'retry' OR next_attempt_at <= ?1)
            AND (SELECT count(*) FROM jobs WHERE kind = 'embedding_analysis' AND status = 'running' AND lease_until > ?1) < ?4
-           AND NOT EXISTS (
-               SELECT 1 FROM embedding_analysis_leases l JOIN jobs j ON j.id = l.job_id
+           AND (SELECT count(*) FROM embedding_analysis_leases l JOIN jobs j ON j.id = l.job_id
                WHERE l.device_id = ?5 AND l.outcome = 'leased' AND j.fence = l.fence AND j.status = 'running' AND j.lease_until > ?1
-           )
+           ) < 20
          RETURNING fence",
     )
     .bind(now).bind(until).bind(&id).bind(cap.min(64) as i64).bind(&account.device_id)
     .fetch_optional(&mut *db).await?;
     let Some(fence) = fence else {
-        return Ok(json!({ "state": "busy" }));
+        let reason: String = sqlx::query_scalar(
+            "SELECT CASE
+                WHEN status='retry' AND next_attempt_at>?2 THEN 'retry'
+                WHEN status='running' AND lease_until>?2 THEN 'leased'
+                ELSE 'capacity' END FROM jobs WHERE id=?1",
+        )
+        .bind(&id)
+        .bind(now)
+        .fetch_one(&mut *db)
+        .await?;
+        return Ok(json!({ "state": "busy", "reason": reason }));
     };
     sqlx::query(
         "INSERT INTO embedding_analysis_leases

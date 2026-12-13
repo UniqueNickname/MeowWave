@@ -205,3 +205,137 @@ fn download_registry_reset_keeps_files_links_and_pending_likes() {
         }
     });
 }
+
+#[test]
+fn size_limit_migration_preserves_audio_and_dependent_state() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sync.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(47, &mut previous).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO managed_audio VALUES
+                 ('old','asset','Old',41943040,zeroblob(32),1000,0,'flac','Artist/Album/Old.flac');
+             INSERT INTO managed_retention VALUES ('old','revision',1,2,3);
+             INSERT INTO local_embedding_analysis VALUES ('device','old','asset','model',1,0);",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+
+        let mut database = open_database(&path).await.unwrap();
+        let original: (String, i64, String, String, i64, i64) = sqlx::query_as(
+            "SELECT asset_id,size_bytes,extension,relative_path,
+                (SELECT count(*) FROM managed_retention),
+                (SELECT complete FROM local_embedding_analysis)
+             FROM managed_audio WHERE recording_id='old'",
+        )
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+        assert_eq!(
+            original,
+            (
+                "asset".into(),
+                41943040,
+                "flac".into(),
+                "Artist/Album/Old.flac".into(),
+                1,
+                1
+            )
+        );
+        sqlx::query(
+            "INSERT INTO managed_audio VALUES
+                ('large','large-asset','Large',104857600,zeroblob(32),1000,0,'flac','Artist/Album/Large.flac')",
+        )
+        .execute(&mut database)
+        .await
+        .unwrap();
+        assert!(
+            sqlx::query("UPDATE managed_audio SET size_bytes=0 WHERE recording_id='large'")
+                .execute(&mut database)
+                .await
+                .is_err()
+        );
+        assert!(
+            sqlx::query("UPDATE managed_audio SET relative_path='artist/album/old.flac' WHERE recording_id='large'")
+                .execute(&mut database)
+                .await
+                .is_err()
+        );
+        sqlx::query("DELETE FROM managed_audio WHERE recording_id='old'")
+            .execute(&mut database)
+            .await
+            .unwrap();
+        let count: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM managed_retention)
+                  + (SELECT count(*) FROM local_embedding_analysis)",
+        )
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+        assert_eq!(count, 0);
+    });
+}
+
+#[test]
+fn concurrent_profile_opens_apply_pending_migrations_once() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let upgraded = directory.path().join("existing.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&upgraded)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(47, &mut previous).await.unwrap();
+        sqlx::query(
+            "INSERT INTO managed_audio VALUES
+             ('old','asset','Old',41943040,zeroblob(32),1000,0,'flac','Artist/Album/Old.flac')",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+
+        for (path, expected_audio) in [
+            (upgraded, 1_i64),
+            (directory.path().join("fresh.sqlite"), 0),
+        ] {
+            let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(8));
+            let mut tasks = Vec::new();
+            for _ in 0..8 {
+                let barrier = barrier.clone();
+                let path = path.clone();
+                tasks.push(tauri::async_runtime::spawn(async move {
+                    barrier.wait().await;
+                    let mut database = open_database(&path).await.unwrap();
+                    let applied: i64 = sqlx::query_scalar(
+                        "SELECT count(*) FROM _sqlx_migrations WHERE version=48 AND success=1",
+                    )
+                    .fetch_one(&mut database)
+                    .await
+                    .unwrap();
+                    let audio: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_audio")
+                        .fetch_one(&mut database)
+                        .await
+                        .unwrap();
+                    assert_eq!((applied, audio), (1, expected_audio));
+                    database.close().await.unwrap();
+                }));
+            }
+            for task in tasks {
+                task.await.unwrap();
+            }
+        }
+    });
+}

@@ -19,8 +19,6 @@ use crate::auth::{
     catalog::external::SourceInput,
 };
 
-const LIMIT: u64 = 40 * 1024 * 1024;
-
 pub(crate) struct DownloadDisplay {
     pub(crate) title: Option<String>,
     pub(crate) artist: Option<String>,
@@ -71,7 +69,8 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
     let metadata = fs::symlink_metadata(path).map_err(|_| AudioError::FileMissing)?;
     if !metadata.is_file()
         || metadata.file_attributes() & 0x400 != 0
-        || !(1..=LIMIT).contains(&metadata.len())
+        || metadata.len() == 0
+        || i64::try_from(metadata.len()).is_err()
     {
         return Err(AudioError::AudioFormatUnsupported);
     }
@@ -87,7 +86,7 @@ pub(crate) fn digest(path: &std::path::Path) -> Result<(i64, Vec<u8>), AudioErro
             break;
         }
         size += read as u64;
-        if size > LIMIT {
+        if size > metadata.len() {
             return Err(AudioError::AudioFormatUnsupported);
         }
         hash.update(&buffer[..read]);
@@ -319,13 +318,19 @@ impl LocalAudioProfile<'_> {
                 .parent()
                 .ok_or(AudioError::AudioLinkStorageUnavailable)?;
             layout::ensure_directory(parent)?;
+            if !super::auto_download::free_bytes(parent).is_some_and(|free| free >= size as u64) {
+                return Err(AudioError::AudioLinkStorageUnavailable);
+            }
             let mut part = tempfile::Builder::new()
                 .suffix(".part")
                 .tempfile_in(parent)
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             let mut input = File::open(&input_path).map_err(|_| AudioError::FileMissing)?;
-            let copied = std::io::copy(&mut Read::by_ref(&mut input).take(LIMIT + 1), &mut part)
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            let copied = std::io::copy(
+                &mut Read::by_ref(&mut input).take(size as u64 + 1),
+                &mut part,
+            )
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
             if copied != size as u64 {
                 return Err(AudioError::AudioFormatUnsupported);
             }
@@ -455,37 +460,4 @@ fn display_name(value: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn managed_path_uses_only_supported_extensions() {
-        let directory = tempfile::tempdir().unwrap();
-        for extension in ["m4a", "mp3", "flac", "wav"] {
-            let relative = format!("Artist/Album/Track.{extension}");
-            let path = asset_path(directory.path(), extension, &relative).unwrap();
-            assert_eq!(
-                path,
-                directory
-                    .path()
-                    .join("Artist")
-                    .join("Album")
-                    .join(format!("Track.{extension}"))
-            );
-        }
-        assert!(asset_path(directory.path(), "../mp3", "Artist/Album/Track.mp3").is_err());
-        assert!(asset_path(directory.path(), "mp3", "flat.mp3").is_err());
-    }
-
-    #[test]
-    fn detects_changed_and_empty_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("track.m4a");
-        fs::write(&path, b"first").unwrap();
-        let first = digest(&path).unwrap();
-        fs::write(&path, b"other").unwrap();
-        assert_ne!(digest(&path).unwrap(), first);
-        fs::write(&path, b"").unwrap();
-        assert!(digest(&path).is_err());
-    }
-}
+mod tests;

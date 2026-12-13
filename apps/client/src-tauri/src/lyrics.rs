@@ -7,6 +7,7 @@ mod cache;
 pub mod commands;
 pub mod library;
 mod lookup;
+mod timing;
 
 pub(crate) use meowwave_native_music::lyrics::{
     provider, service, LyricsError, LyricsFormat, LyricsQuery, LyricsText,

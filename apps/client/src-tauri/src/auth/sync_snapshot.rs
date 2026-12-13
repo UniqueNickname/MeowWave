@@ -20,6 +20,9 @@ const RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
 const MAX_ROWS: u32 = 25_000;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
+// run_direct does not serialize concurrent SQLite migration readers/writers.
+// Background workers share this gate; never hold it for ordinary database work.
+static MIGRATION_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthError> {
     let parent = path.parent().ok_or(AuthError::SyncStorageUnavailable)?;
@@ -27,6 +30,8 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         eprintln!("meowwave: profile directory creation failed: {error}");
         AuthError::SyncStorageUnavailable
     })?;
+    // Acquire before connecting: fresh profiles may also race while creating the DB.
+    let _migration = MIGRATION_GATE.lock().await;
     let mut database = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()
             .filename(path)

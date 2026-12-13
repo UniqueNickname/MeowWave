@@ -209,6 +209,7 @@ fn test_catalog(database: sqlx::SqlitePool, discovery: Deezer) -> Catalog {
         database,
         cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
         embedding_attempts: Default::default(),
+        embedding_claim_attempts: Default::default(),
         metadata_attempts: Default::default(),
         discovery_recording_attempts: Default::default(),
         discovery_artwork_attempts: Default::default(),

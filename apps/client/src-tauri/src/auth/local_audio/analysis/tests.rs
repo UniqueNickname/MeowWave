@@ -113,6 +113,18 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         .await
         .unwrap()
         .unwrap();
+    let activity = activity::read(&client).await.unwrap();
+    assert_eq!(activity.phase, "complete");
+    assert_eq!(
+        (activity.total, activity.complete, activity.retry),
+        (1, 1, 0)
+    );
+    assert!(activity.model_known);
+    assert_eq!(activity.timing_samples, 1);
+    assert!(activity.average_analysis_ms.is_some_and(|ms| ms > 0));
+    assert_eq!(activity.estimated_remaining_ms, Some(0));
+    assert_eq!(activity.tracks.len(), 1);
+    assert_eq!(activity.tracks[0].phase, "complete");
     let (dim, trust, bytes): (i64, i64, Vec<u8>) = sqlx::query_as(
         "SELECT dim, trust, vector FROM embeddings WHERE recording_id = ? AND model_id = ?",
     )
@@ -133,7 +145,10 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         })
         .sum();
     assert!((norm - 1.0).abs() < 0.00001);
-    assert_eq!(super::super::managed::digest(&file).unwrap(), (size, sha));
+    assert_eq!(
+        super::super::managed::digest(&file).unwrap(),
+        (size, sha.clone())
+    );
     let mut profile = LocalAudioProfile::open(&client, Some(&scope.path))
         .await
         .unwrap();
@@ -142,5 +157,58 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         .await
         .unwrap();
     assert!(completed);
+    drop(profile);
+
+    // Reuse the installed model for three distinct recordings with two rolling slots.
+    settings::write(&client, 2).await.unwrap();
+    let mut profile = LocalAudioProfile::open(&client, Some(&scope.path))
+        .await
+        .unwrap();
+    let mut additional = Vec::new();
+    for index in 0..3 {
+        let recording = Uuid::new_v4().to_string();
+        let relative = format!("Test artist/Test album/tone-{index}.mp3");
+        fs::copy(&file, audio_root.join(&relative)).unwrap();
+        sqlx::query("INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision) VALUES (?,'Tone','tone','unknown',0,1)")
+            .bind(&recording).execute(&database).await.unwrap();
+        sqlx::query("INSERT INTO device_availability VALUES (?, ?, ?, 'available', 1, 0)")
+            .bind(user.id.to_string())
+            .bind(scope.device.to_string())
+            .bind(&recording)
+            .execute(&database)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,extension,relative_path)
+             VALUES (?,?,'Tone',?,?,6000,0,'mp3',?)",
+        )
+        .bind(&recording)
+        .bind(Uuid::new_v4().to_string())
+        .bind(size)
+        .bind(&sha)
+        .bind(relative)
+        .execute(&mut profile.database)
+        .await
+        .unwrap();
+        additional.push(recording);
+    }
+    drop(profile);
+    tokio::time::timeout(Duration::from_secs(120), analyze_next(&client))
+        .await
+        .unwrap()
+        .unwrap();
+    let activity = activity::read(&client).await.unwrap();
+    assert_eq!(activity.parallelism, 2);
+    assert_eq!((activity.total, activity.complete), (4, 4));
+    assert_eq!(activity.timing_samples, 3);
+    assert_eq!(activity.estimated_remaining_ms, Some(0));
+    for recording in additional {
+        let trusted: i64 = sqlx::query_scalar("SELECT trust FROM embeddings WHERE recording_id=?")
+            .bind(recording)
+            .fetch_one(&database)
+            .await
+            .unwrap();
+        assert_eq!(trusted, 1);
+    }
     server.abort();
 }

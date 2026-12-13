@@ -15,8 +15,6 @@ pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
 pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{read, write};
 
-const MAX_ASSET_BYTES: i64 = 40 * 1024 * 1024;
-
 pub(crate) struct Candidate {
     pub(crate) scope: ProfileScope,
     pub(crate) recording: Uuid,
@@ -26,7 +24,7 @@ fn storage_error(_: sqlx::Error) -> AudioError {
     AudioError::AudioLinkStorageUnavailable
 }
 
-fn free_bytes(path: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(path: &Path) -> Option<u64> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut free = 0;
     let ok = unsafe {
@@ -77,6 +75,14 @@ impl LocalAudioProfile<'_> {
         &mut self,
         recording: Uuid,
     ) -> Result<bool, AudioError> {
+        Ok(self.auto_download_capacity(recording, 2).await? > 0)
+    }
+
+    pub(crate) async fn auto_download_capacity(
+        &mut self,
+        recording: Uuid,
+        copies: u64,
+    ) -> Result<u64, AudioError> {
         let policy: Option<(i64, i64, i64)> = sqlx::query_as(
             "SELECT max_managed_bytes, reserve_free_bytes,
                     (SELECT coalesce(sum(size_bytes), 0) FROM managed_audio)
@@ -92,15 +98,18 @@ impl LocalAudioProfile<'_> {
         .await
         .map_err(storage_error)?;
         let Some((budget, reserve, used)) = policy else {
-            return Ok(false);
+            return Ok(0);
         };
         let directory = self.managed_directory()?;
         if std::fs::create_dir_all(&directory).is_err() {
-            return Ok(false);
+            return Ok(0);
         }
-        Ok(used.saturating_add(MAX_ASSET_BYTES) <= budget
-            && free_bytes(&directory)
-                .is_some_and(|free| free >= reserve.saturating_add(MAX_ASSET_BYTES) as u64))
+        let remaining = budget.saturating_sub(used).max(0) as u64;
+        let disk = free_bytes(&directory)
+            .unwrap_or(0)
+            .saturating_sub(reserve as u64)
+            / copies.max(1);
+        Ok(remaining.min(disk))
     }
 }
 

@@ -331,7 +331,7 @@ pub(super) fn probe(provider: MusicProvider, id: &str) -> Result<(), MusicError>
                 }),
             _ => None,
         };
-        if !length.is_some_and(|size| (3..=40 * 1024 * 1024).contains(&size)) {
+        if !length.is_some_and(|size| size >= 3 && i64::try_from(size).is_ok()) {
             eprintln!(
                 "meowwave: {provider:?} probe rejected HTTP {} or invalid length",
                 response.status()
@@ -365,7 +365,6 @@ pub(super) fn prepare(
 ) -> Result<super::PreparedAudio, MusicError> {
     use std::io::Write;
 
-    const LIMIT: u64 = 40 * 1024 * 1024;
     block_on(async {
         if !progress(0) {
             return Err(MusicError::ProviderFailed);
@@ -376,7 +375,7 @@ pub(super) fn prepare(
             return Err(MusicError::ProviderFailed);
         }
         let expected = response.content_length();
-        if expected.is_some_and(|length| !(1..=LIMIT).contains(&length)) {
+        if expected.is_some_and(|length| length == 0 || i64::try_from(length).is_err()) {
             return Err(MusicError::ProviderFailed);
         }
         let mut builder = tempfile::Builder::new();
@@ -399,8 +398,13 @@ pub(super) fn prepare(
             .await
             .map_err(|_| MusicError::ProviderFailed)?
         {
-            size = size.saturating_add(chunk.len() as u64);
-            if size > LIMIT || expected.is_some_and(|length| size > length) || !progress(size) {
+            size = size
+                .checked_add(chunk.len() as u64)
+                .ok_or(MusicError::ProviderFailed)?;
+            if i64::try_from(size).is_err()
+                || expected.is_some_and(|length| size > length)
+                || !progress(size)
+            {
                 return Err(MusicError::ProviderFailed);
             }
             signature.extend_from_slice(&chunk[..chunk.len().min(3 - signature.len())]);
