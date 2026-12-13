@@ -25,7 +25,6 @@ pub(crate) mod embedding;
 mod maintenance;
 mod queue;
 mod recommendations;
-mod source_prefetch;
 
 pub(crate) use backup::BACKUP_JOB_KIND;
 
@@ -34,18 +33,22 @@ pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
 const POLL: Duration = Duration::from_secs(15);
 
 pub async fn run_snapshot_jobs(database: SqlitePool, config: crate::config::ServerConfig) {
-    tokio::join!(
-        run_snapshot_loop(&database, &config),
-        source_prefetch::run(&database)
-    );
+    run_snapshot_loop(&database, &config).await;
 }
 
 async fn run_snapshot_loop(database: &SqlitePool, config: &crate::config::ServerConfig) {
+    let started_at = match clock() {
+        Ok(now) => now,
+        Err(_) => {
+            eprintln!("Could not start snapshot jobs: invalid clock");
+            return;
+        }
+    };
     let mut ticks = time::interval(POLL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
-        if poll(database, config).await.is_err() {
+        if poll_since(database, config, started_at).await.is_err() {
             eprintln!("Could not process the snapshot jobs queue");
         }
     }
@@ -55,9 +58,18 @@ fn clock() -> Result<i64, sqlx::Error> {
     now_ms().ok_or_else(|| sqlx::Error::Protocol("Clock is out of range".into()))
 }
 
+#[cfg(test)]
 async fn poll(
     database: &SqlitePool,
     config: &crate::config::ServerConfig,
+) -> Result<(), sqlx::Error> {
+    poll_since(database, config, clock()?).await
+}
+
+async fn poll_since(
+    database: &SqlitePool,
+    config: &crate::config::ServerConfig,
+    started_at: i64,
 ) -> Result<(), sqlx::Error> {
     aggregate::enqueue(database, clock()?).await?;
     // Агрегаты пересчитываются до снимков рекомендаций: планировщик обещает
@@ -72,7 +84,7 @@ async fn poll(
             queue::retry(database, &job, clock()?, aggregate::AGGREGATE_ERROR).await?;
         }
     }
-    recommendations::enqueue(database, clock()?).await?;
+    recommendations::enqueue(database, clock()?, started_at).await?;
     for _ in 0..4 {
         let Some(job) = queue::claim(database, clock()?).await? else {
             break;

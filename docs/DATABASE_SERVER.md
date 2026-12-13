@@ -129,6 +129,6 @@ MW-11 (миграции 0040/0041): до MW-14 журнал `user_deletions` н�
 
 - [0095](../apps/server/migrations/0095_storage_lyrics.sql): `storage_lyrics` хранит состояние, generation, точный запрос, digest/размер/формат и срок повтора по паре (node_id, asset_id); внешняя связь с объектом аудио, view `storage_lyrics_candidates` вычисляет метаданные с учётом canonical redirects. Байты текстов остаются на Storage, общая выдача по умолчанию выключена. [LYRICS.md](LYRICS.md).
 
-- [0096](../apps/server/migrations/0096_recommendation_source_attempts.sql): `recommendation_source_attempts(recording_id PK/FK, retry_after)` хранит момент следующей допустимой попытки поиска в миллисекундах Unix; запись удаляется каскадно при удалении recording. Результат поиска сохраняется в существующем `recording_sources`, без создания playback observation, audio asset или Storage-intent.
+- [0096](../apps/server/migrations/0096_recommendation_source_attempts.sql): историческая таблица `recommendation_source_attempts(recording_id PK/FK, retry_after)` сохранена для совместимости миграций. После удаления серверного воркера подготовки источников таблица не используется; существующие записи `recording_sources` сохранены.
 
 Полные ограничения определяются SQL-миграциями, а сетевые поля — [OpenAPI](openapi.yaml).

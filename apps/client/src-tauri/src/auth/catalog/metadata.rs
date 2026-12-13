@@ -102,7 +102,43 @@ pub(crate) async fn catalog_discovery(
     state: State<'_, AuthClient>,
     request: DiscoveryRequest,
 ) -> Result<Value, AuthError> {
-    let (origin, account, device, access) = credentials(&state).await?;
+    let scope = match request.scope.as_deref() {
+        None | Some("all") => "all",
+        Some("artist") => "artist",
+        Some("release") => "release",
+        Some("recording") => "recording",
+        Some("recording_aliases") => "recording_aliases",
+        _ => "invalid",
+    };
+    let started = std::time::Instant::now();
+    let debug = std::env::var("MEOWWAVE_METADATA_DEBUG")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "on"));
+    if debug {
+        eprintln!("meowwave: metadata scope={scope} stage=start");
+    }
+    let result = discover(&state, request, debug, scope).await;
+    if let Err(error) = &result {
+        eprintln!(
+            "meowwave: metadata scope={scope} stage=failed code={} elapsed_ms={}",
+            crate::downloads::error_code(error),
+            started.elapsed().as_millis()
+        );
+    } else if debug {
+        eprintln!(
+            "meowwave: metadata scope={scope} stage=complete elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+    }
+    result
+}
+
+async fn discover(
+    state: &AuthClient,
+    request: DiscoveryRequest,
+    debug: bool,
+    kind: &str,
+) -> Result<Value, AuthError> {
+    let (origin, account, device, access) = credentials(state).await?;
     let mut url = endpoint(&origin, "v1/catalog/discovery")?;
     {
         let mut pairs = url.query_pairs_mut();
@@ -124,12 +160,15 @@ pub(crate) async fn catalog_discovery(
         2 * 1024 * 1024,
     )
     .await?;
-    verify_profile(&state, &origin, account, device).await?;
+    if debug {
+        eprintln!("meowwave: metadata scope={kind} stage=http_response");
+    }
+    verify_profile(state, &origin, account, device).await?;
     let scope = super::external::ProfileScope {
         path: crate::auth::sync_snapshot::profile_path(&state.data_root, &origin, account),
         device,
     };
     // Optional presentation recovery must not prevent metadata search.
-    let _ = super::display_metadata::recover_search(&scope, &state, &result).await;
+    let _ = super::display_metadata::recover_search(&scope, state, &result).await;
     Ok(result)
 }

@@ -17,10 +17,6 @@ export function searchMusic(provider: MusicSearchProvider, query: string, playba
   return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }) })
 }
 
-export function prefetchMusic(provider: 'hitmos_fm', query: string): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query, background: true })
-}
-
 export function checkMusicSource(track: ExternalTrack, background = false): Promise<boolean> {
   return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}) })
 }
