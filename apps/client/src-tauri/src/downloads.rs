@@ -312,6 +312,7 @@ pub(crate) struct AutoDownloadSettings {
     pub(crate) storage_directory: String,
     pub(crate) storage_directory_available: bool,
     pub(crate) storage_root: Option<String>,
+    pub(crate) migration_cleanup_pending: bool,
 }
 
 #[tauri::command]
@@ -329,25 +330,33 @@ pub(crate) async fn auto_download_policy(
     }
 }
 
+#[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn set_download_directory(
     service: State<'_, DownloadService>,
     auth: State<'_, AuthClient>,
     root: Option<String>,
+    audio: State<'_, crate::audio::AudioService>,
+    progress: tauri::ipc::Channel<crate::auth::local_audio::directory::DirectoryProgress>,
 ) -> Result<AutoDownloadSettings, AudioError> {
-    #[cfg(windows)]
-    {
-        let _lease = service
-            .maintenance_guard()
-            .ok_or(AudioError::DownloadBusy)?;
-        crate::auth::local_audio::directory::change(&auth, root).await?;
-        crate::auth::local_audio::auto_download::read(&auth).await
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (service, auth, root);
-        Err(AudioError::AudioUnavailable)
-    }
+    let _lease = service
+        .maintenance_guard()
+        .ok_or(AudioError::DownloadBusy)?;
+    let cleanup_pending = audio
+        .migrate_download_directory(&auth, root, progress)
+        .await?;
+    let mut settings = crate::auth::local_audio::auto_download::read(&auth).await?;
+    settings.migration_cleanup_pending = cleanup_pending;
+    Ok(settings)
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn set_download_directory(
+    root: Option<String>,
+) -> Result<AutoDownloadSettings, AudioError> {
+    let _ = root;
+    Err(AudioError::AudioUnavailable)
 }
 
 #[tauri::command]

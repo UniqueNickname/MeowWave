@@ -1,7 +1,9 @@
-//! Profile-local music location. Never relocate or overwrite an existing asset.
+//! Profile-local music location and verified relocation.
+mod migration;
+pub(crate) use migration::DirectoryProgress;
 use std::{
     fs,
-    os::windows::fs::MetadataExt,
+    os::windows::{ffi::OsStringExt, fs::MetadataExt},
     path::{Component, Path, PathBuf, Prefix},
 };
 
@@ -113,45 +115,66 @@ fn empty_directory(path: &Path) -> bool {
     }
 }
 
-pub(crate) async fn change(auth: &AuthClient, root: Option<String>) -> Result<(), AudioError> {
+pub(crate) async fn change(
+    auth: &AuthClient,
+    root: Option<String>,
+    progress: tauri::ipc::Channel<DirectoryProgress>,
+) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let root = root.as_deref().map(local_root).transpose()?;
     if root == profile.managed_root {
-        return Ok(());
+        return Ok(false);
+    }
+    let source = profile.managed_directory()?;
+    let target = managed_path(&profile.path, root.as_deref(), false)?;
+    super::layout::check_parents(&source)?;
+    super::layout::check_parents(&target)?;
+    let parent = target.parent().ok_or(ERROR)?;
+    super::layout::ensure_directory(parent)?;
+    let source_key = migration::directory_key(&source)?;
+    let target_key = migration::directory_key(&target)?;
+    if source_key == target_key {
+        return Ok(false);
+    }
+    if source_key.starts_with(&target_key) || target_key.starts_with(&source_key) {
+        return Err(AudioError::DownloadDirectoryInvalid);
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_audio")
         .fetch_one(&mut profile.database)
         .await
         .map_err(|_| ERROR)?;
-    if count != 0 || !empty_directory(&profile.managed_directory()?) {
-        return Err(AudioError::DownloadDirectoryNotEmpty);
+    if count > 0 && !source.is_dir() {
+        return Err(ERROR);
     }
-    let target = managed_path(&profile.path, root.as_deref(), false)?;
-    if !empty_directory(&target) {
-        return Err(AudioError::DownloadDirectoryNotEmpty);
-    }
-    // Check/create each component of the app-owned directory. A pre-existing
-    // junction must never redirect managed writes into another profile.
-    if let Some(base) = &root {
-        let relative = target.strip_prefix(base).map_err(|_| ERROR)?;
-        let mut directory = base.clone();
-        for part in relative.components() {
-            directory.push(part);
-            match fs::create_dir(&directory) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(_) => return Err(ERROR),
-            }
-            if !fs::symlink_metadata(&directory)
-                .is_ok_and(|metadata| metadata.is_dir() && metadata.file_attributes() & 0x400 == 0)
-            {
+    // A manually linked file is not owned by the download directory migration.
+    let links: Vec<Vec<u8>> = sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
+        .fetch_all(&mut profile.database)
+        .await
+        .map_err(|_| ERROR)?;
+    for bytes in links {
+        let wide: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        let path = PathBuf::from(std::ffi::OsString::from_wide(&wide));
+        if let Ok(key) = migration::directory_key(&path) {
+            if key.starts_with(&source_key) || key.starts_with(&target_key) {
                 return Err(AudioError::DownloadDirectoryInvalid);
             }
         }
-    } else {
-        fs::create_dir_all(&target).map_err(|_| ERROR)?;
     }
-    // No files are moved or deleted. Commit the new root only after creation.
+
+    // The session lock and download/audio maintenance leases remain held.
+    // Copy and verify off the async executor; never delete the old tree before
+    // the database has committed the new root.
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        migration::prepare(source, target, progress)
+    })
+    .await
+    .map_err(|_| ERROR)??;
+
     if let Some(root) = root {
         let root = root.to_str().ok_or(AudioError::DownloadDirectoryInvalid)?;
         sqlx::query("INSERT INTO local_audio_directory (singleton,root,layout) VALUES (1,?,1) ON CONFLICT(singleton) DO UPDATE SET root=excluded.root,layout=1")
@@ -165,7 +188,12 @@ pub(crate) async fn change(auth: &AuthClient, root: Option<String>) -> Result<()
             .await
             .map_err(|_| ERROR)?;
     }
-    Ok(())
+
+    // If cleanup fails, the new verified directory is already authoritative.
+    // Report the leftover copy instead of pretending the move fully completed.
+    Ok(tauri::async_runtime::spawn_blocking(move || prepared.cleanup())
+        .await
+        .unwrap_or(true))
 }
 
 #[cfg(test)]
