@@ -16,9 +16,10 @@ describe('queue source prefetch', () => {
     let finish!: () => void
     const pending = new Promise<void>(resolve => { finish = resolve })
     const prepare = vi.fn(async (entry: PlaybackTrack) => {
-      if (entry.kind !== 'catalog') return
+      if (entry.kind !== 'catalog') return true
       prepared.push(entry.recording.id)
       if (entry.recording.id === 'next') await pending
+      return true
     })
     try {
       const playback = scope.run(() => {
@@ -48,7 +49,7 @@ describe('queue source prefetch', () => {
     const scope = effectScope()
     const generation = ref<number | undefined>(1)
     const downloaded = ref(new Set(['first', 'second']))
-    const prepare = vi.fn(async () => {})
+    const prepare = vi.fn(async () => true)
     try {
       const playback = scope.run(() => {
         const playback = usePlaybackContext(() => [])

@@ -91,9 +91,15 @@ pub(in crate::audio) async fn open_catalog_source(
                 resolved.source.external_key.clone(),
             )) {
                 // A failed probe hint must not prevent a new search on playback.
-                prefetched_sources::forget(auth, &resolved).await;
-                match try_source(service, auth, resolved, launch, search_app).await {
-                    Err(error) if retry_source(error) => last_error = error,
+                match try_source(service, auth, resolved.clone(), launch, search_app).await {
+                    Err(error) if retry_source(error) => {
+                        prefetched_sources::forget(auth, &resolved).await;
+                        last_error = error;
+                    }
+                    Ok(Some(snapshot)) => {
+                        prefetched_sources::forget(auth, &resolved).await;
+                        return Ok(Some(snapshot));
+                    }
                     result => return result,
                 }
             }

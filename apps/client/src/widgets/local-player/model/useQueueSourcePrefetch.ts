@@ -15,13 +15,14 @@ interface PrefetchState {
 
 async function prepareSource(track: PlaybackTrack, generation: number, current: () => boolean) {
   if (track.kind === 'catalog') {
-    await prefetchCatalogSource(track.recording.id, generation)
+    return prefetchCatalogSource(track.recording.id, generation)
   } else if (track.kind === 'discovery') {
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
-    await resolveDiscoveryTrack(track.track, candidate => current()
+    return resolveDiscoveryTrack(track.track, candidate => current()
       ? checkMusicSource(candidate, true) : Promise.resolve(false), current, generation)
   }
+  return true
 }
 
 export function sourcePrefetchCandidates(items: readonly ContextItem[], state: PrefetchState, currentKey?: string) {
@@ -46,7 +47,8 @@ export function useQueueSourcePrefetch(
   let disposed = false
   let running = false
   let attemptedScope = ''
-  let attempted = new Set<string>()
+  let attempted = new Map<string, number>()
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   const scope = computed(() => JSON.stringify([state().profile, playback.revision.value]))
   const candidates = computed(() => {
     const current = playback.items.value.find(item => item.id === playback.sequence.currentId.value)
@@ -55,23 +57,31 @@ export function useQueueSourcePrefetch(
 
   function schedule() {
     if (disposed || running) return
+    clearTimeout(retryTimer)
     if (attemptedScope !== scope.value) {
       attemptedScope = scope.value
-      attempted = new Set()
+      attempted = new Map()
     }
     const generation = state().generation
     if (generation === undefined || !playback.sequence.currentId.value) return
-    const item = candidates.value.find(item => !attempted.has(playbackTrackKey(item.track)))
-    if (!item) return
+    const now = Date.now()
+    const item = candidates.value.find(item => (attempted.get(playbackTrackKey(item.track)) ?? 0) <= now)
+    if (!item) {
+      const retryAt = Math.min(...candidates.value.map(item => attempted.get(playbackTrackKey(item.track)) ?? now))
+      if (Number.isFinite(retryAt)) retryTimer = setTimeout(schedule, Math.max(0, retryAt - now))
+      return
+    }
     const key = playbackTrackKey(item.track)
     const requestScope = scope.value
     const current = () => !disposed && requestScope === scope.value && generation === state().generation
       && candidates.value.some(item => playbackTrackKey(item.track) === key)
     running = true
-    void Promise.resolve().then(() => current() ? prepare(item.track, generation, current) : undefined)
-      .catch(() => undefined)
+    void Promise.resolve().then(() => current() ? prepare(item.track, generation, current) : false)
+      .catch(() => false)
+      .then((resolved) => {
+        if (current()) attempted.set(key, resolved ? Infinity : Date.now() + 15 * 60 * 1000)
+      })
       .finally(() => {
-        if (current()) attempted.add(key)
         running = false
         schedule()
       })
@@ -79,5 +89,8 @@ export function useQueueSourcePrefetch(
 
   watch(() => JSON.stringify([scope.value, state().generation, playback.sequence.currentId.value,
     candidates.value.map(item => playbackTrackKey(item.track))]), schedule, { immediate: true, flush: 'post' })
-  onScopeDispose(() => { disposed = true })
+  onScopeDispose(() => {
+    disposed = true
+    clearTimeout(retryTimer)
+  })
 }
