@@ -2,6 +2,7 @@ import type { AppLocale } from '../src/shared/i18n'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import App from '../src/app/App.vue'
+import { createWorkspaceRouter } from '../src/pages/workspace/model/workspaceRouter'
 import { createAppI18n, getInitialLocale } from '../src/shared/i18n'
 import { getInitialTheme, themeOptions } from '../src/shared/theme'
 
@@ -9,7 +10,7 @@ const container = document.createElement('div')
 let app: ReturnType<typeof createApp> | undefined
 
 function open(locale: AppLocale) {
-  app = createApp(App).use(createAppI18n(locale))
+  app = createApp(App).use(createAppI18n(locale)).use(createWorkspaceRouter())
   app.mount(container)
 }
 

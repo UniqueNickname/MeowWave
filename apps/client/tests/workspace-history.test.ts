@@ -1,21 +1,35 @@
-import { describe, expect, it } from 'vitest'
-import { useWorkspaceHistory } from '../src/pages/workspace/model/useWorkspaceHistory'
+import { describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import { catalogLocation, createWorkspaceRouter, playlistLocation, readCatalogRoute, routeSection } from '../src/pages/workspace/model/workspaceRouter'
 
-describe('workspace navigation history', () => {
-  it('navigates between sections and catalog views and truncates forward history', () => {
-    const history = useWorkspaceHistory()
-    history.record({ section: 'catalog', view: { kind: 'recent' } })
-    history.record({ section: 'catalog', view: { kind: 'search', query: 'music' } })
-    history.record({ section: 'settings', view: { kind: 'search', query: 'music' } })
-    expect(history.canBack.value).toBe(true)
-    expect(history.go(-1)).toEqual({ section: 'catalog', view: { kind: 'search', query: 'music' } })
-    expect(history.canForward.value).toBe(true)
-    expect(history.go(-1)?.view.kind).toBe('recent')
-    expect(history.canBack.value).toBe(false)
-    history.record({ section: 'catalog', view: { kind: 'liked' } })
-    expect(history.canForward.value).toBe(false)
-    expect(history.go(-1)?.view.kind).toBe('recent')
-    history.reset()
-    expect(history.canBack.value).toBe(false)
+describe('workspace router', () => {
+  it('uses the same navigation history for sections, search and collections', async () => {
+    const router = createWorkspaceRouter(createMemoryHistory())
+    await router.push('/')
+    await router.push(catalogLocation({ kind: 'search', query: 'music & sound', filter: 'release' }))
+    const search = router.currentRoute.value.fullPath
+    expect(readCatalogRoute(router.currentRoute.value)).toEqual({ kind: 'search', query: 'music & sound', filter: 'release' })
+    await router.push(playlistLocation('playlist-one'))
+    expect(router.currentRoute.value.path).toBe('/playlist/playlist-one')
+    await router.push({ name: 'settings' })
+    expect(routeSection(router.currentRoute.value)).toBe('settings')
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('playlist'))
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(search))
+    router.forward()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('playlist'))
+    await router.push({ name: 'liked' })
+    router.forward()
+    expect(router.currentRoute.value.name).toBe('liked')
+  })
+
+  it('preserves metadata but never serializes artwork into the address', async () => {
+    const router = createWorkspaceRouter(createMemoryHistory())
+    await router.push(catalogLocation({ kind: 'discovery', scope: 'release', id: 'a/b', title: 'A & B', artwork: 'data:image/webp;base64,private' }))
+    expect(router.currentRoute.value.fullPath).not.toContain('private')
+    expect(readCatalogRoute(router.currentRoute.value)).toEqual({ kind: 'discovery', scope: 'release', id: 'a/b', title: 'A & B' })
+    await router.push('/account')
+    expect(routeSection(router.currentRoute.value)).toBe('account')
   })
 })

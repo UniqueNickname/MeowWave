@@ -3,14 +3,16 @@ import type { WorkspaceSection } from '../pages/workspace'
 import type { AppLocale, Messages } from '../shared/i18n'
 import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
+import { computed, nextTick, ref, watch, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
 import { SettingsPage, StorageSettingsPage } from '../pages/settings'
 import { WorkspacePage } from '../pages/workspace'
+import { routeSection, sectionLocation } from '../pages/workspace/model/workspaceRouter'
 import { applyLocale } from '../shared/i18n'
 import { isNativeApp } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
@@ -29,85 +31,34 @@ const updateLibrary = useLibrarySync(
   () => { void session.loadProfile() },
   () => { libraryRevision.value++ },
 )
-const section = ref<WorkspaceSection>(readSection())
+const router = useRouter()
+const route = useRoute()
+const section = computed(() => routeSection(route))
 const canManageStorage = computed(() => account.value?.status === 'active' && account.value.role === 'admin')
 const settingsChild = computed(() => ['general-settings', 'storage-settings', 'account', 'import'].includes(section.value))
-const sectionHashes: Record<WorkspaceSection, string> = {
-  catalog: '#/',
-  library: '#/library',
-  'library-playlists': '#/library/playlists',
-  'library-albums': '#/library/albums',
-  'library-artists': '#/library/artists',
-  settings: '#/settings',
-  'general-settings': '#/settings/general',
-  'storage-settings': '#/settings/storage',
-  account: '#/settings/account',
-  import: '#/settings/transfer',
-  downloads: '#/downloads',
-  radio: '#/radio',
-  history: '#/history',
-  frequent: '#/frequent',
-}
-
-function readSection(): WorkspaceSection {
-  switch (location.hash) {
-    case '#/account':
-    case '#/settings/account': return 'account'
-    case '#/settings': return 'settings'
-    case '#/settings/general': return 'general-settings'
-    case '#/settings/storage': return 'storage-settings'
-    case '#/import':
-    case '#/settings/transfer': return 'import'
-    case '#/library': return 'library'
-    case '#/library/playlists': return 'library-playlists'
-    case '#/library/albums': return 'library-albums'
-    case '#/library/artists': return 'library-artists'
-    case '#/downloads': return 'downloads'
-    case '#/radio': return 'radio'
-    case '#/history': return 'history'
-    case '#/frequent': return 'frequent'
-    default: return 'catalog'
-  }
-}
-
 function allowed(next: WorkspaceSection): WorkspaceSection {
   if (next === 'storage-settings' && !canManageStorage.value) return 'settings'
   if (next === 'import' && account.value?.status !== 'active') return 'settings'
   return next
 }
 
-function syncSection() {
-  const requested = readSection()
-  // Wait for the session to restore before rejecting an administrator's deep link.
-  const next = account.value ? allowed(requested) : requested
-  if (next !== requested) history.replaceState(null, '', sectionHashes[next])
-  section.value = next
-}
-
 function navigate(requested: WorkspaceSection, replace = false) {
-  const next = allowed(requested)
-  if (next === section.value) return
-  const hash = sectionHashes[next]
-  if (replace) history.replaceState(null, '', hash)
-  else history.pushState(null, '', hash)
-  syncSection()
+  const target = sectionLocation(allowed(requested))
+  void (replace ? router.replace(target) : router.push(target))
 }
 
-onMounted(() => {
-  window.addEventListener('popstate', syncSection)
-  window.addEventListener('hashchange', syncSection)
-})
-onUnmounted(() => {
-  window.removeEventListener('popstate', syncSection)
-  window.removeEventListener('hashchange', syncSection)
-})
+function enforceSection() {
+  if (account.value && allowed(section.value) !== section.value) navigate('settings', true)
+}
+
 watch(section, async () => {
+  enforceSection()
   await nextTick()
-  document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus()
+  document.querySelector<HTMLElement>('#workspace-heading, #standalone-settings-heading')?.focus({ preventScroll: true })
 })
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
-  else if (current) syncSection()
+  else if (current) enforceSection()
 })
 
 watchSyncEffect(() => applyLocale(locale.value))

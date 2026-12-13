@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
 import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
@@ -23,8 +24,8 @@ import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
-import { useWorkspaceHistory } from '../model/useWorkspaceHistory'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
+import { catalogLocation, playlistLocation, readCatalogRoute } from '../model/workspaceRouter'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
@@ -82,9 +83,12 @@ const playlistArtwork = computed(() => selectedPlaylist.value ? libraryPlaylistA
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
   collectionSubtitle.value = ''
 }, { immediate: true, flush: 'sync' })
-const navigation = useWorkspaceHistory()
-const { canBack, canForward } = navigation
-let restoringLocation = false
+const router = useRouter()
+const route = useRoute()
+const canBack = computed(() => Boolean(route.fullPath && router.options.history.state.back))
+const canForward = computed(() => Boolean(route.fullPath && router.options.history.state.forward))
+let pendingPlaylist: Playlist | undefined
+let pendingView: CatalogView | undefined
 const pendingTrack = ref<CatalogTrack>()
 const targetPlaylist = ref('')
 const adding = ref(false)
@@ -109,6 +113,7 @@ async function removePlaylist(playlist: Playlist, operationId: string, cached: b
   if (selectedPlaylist.value?.id !== playlist.id) return
   selectedPlaylist.value = undefined
   if (section !== 'catalog') return
+  await router.replace({ name: 'catalog' })
   await nextTick()
   workspaceHeading.value?.focus()
 }
@@ -124,19 +129,16 @@ function artistChanged() {
 }
 
 function openPlaylist(playlist: Playlist) {
-  selectedPlaylist.value = playlist
-  pendingTrack.value = undefined
-  emit('navigate', 'catalog')
+  if (route.name === 'playlist' && route.params.id === playlist.id) {
+    refreshPlaylist(playlist)
+    return
+  }
+  pendingPlaylist = playlist
+  void router.push(playlistLocation(playlist.id))
 }
 
-async function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
-  selectedPlaylist.value = undefined
-  pendingTrack.value = undefined
-  query.value = ''
-  show({ kind })
-  emit('navigate', 'catalog')
-  await nextTick()
-  workspaceHeading.value?.focus()
+function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
+  openView({ kind })
 }
 
 function pickPlaylist(track: CatalogTrack) {
@@ -233,11 +235,7 @@ function search() {
     openHome()
     return
   }
-  searchRevision.value++
-  selectedPlaylist.value = undefined
-  pendingTrack.value = undefined
-  show({ kind: 'search', query: term })
-  emit('navigate', 'catalog')
+  openView({ kind: 'search', query: term })
 }
 
 function searchAlternatives(recording: CatalogTrack) {
@@ -248,53 +246,53 @@ function searchAlternatives(recording: CatalogTrack) {
 
 function filterResults(filter?: CatalogFilter) {
   if (view.value.kind === 'search' && filter !== view.value.filter) {
-    show({ kind: 'search', query: view.value.query, ...(filter ? { filter } : {}) })
+    openView({ kind: 'search', query: view.value.query, ...(filter ? { filter } : {}) })
   }
+}
+
+function openView(destination: CatalogView) {
+  const target = catalogLocation(destination)
+  if (router.resolve(target).fullPath === route.fullPath) {
+    if (destination.kind === 'recent') homeRevision.value++
+    if (destination.kind === 'search') searchRevision.value++
+    show(destination)
+    return
+  }
+  pendingView = destination
+  void router.push(target)
 }
 
 function openCatalog(destination: CatalogDestination | DiscoveryDestination) {
-  selectedPlaylist.value = undefined
-  pendingTrack.value = undefined
-  show(destination)
-  emit('navigate', 'catalog')
-  void nextTick(() => workspaceHeading.value?.focus())
-}
-
-function home() {
-  homeRevision.value++
-  selectedPlaylist.value = undefined
-  pendingTrack.value = undefined
-  query.value = ''
-  show({ kind: 'recent' })
+  openView(destination)
 }
 
 function openHome() {
-  home()
-  emit('navigate', 'catalog')
+  openView({ kind: 'recent' })
 }
 
-watch([() => section, view, () => selectedPlaylist.value?.id, () => account.status], () => {
-  if (restoringLocation || account.status !== 'active') return
-  navigation.record({ section, view: { ...view.value }, playlist: selectedPlaylist.value })
-}, { flush: 'post', immediate: true })
-
-watch(() => account.id, () => navigation.reset())
-
-async function navigateHistory(direction: -1 | 1) {
-  const target = navigation.go(direction)
-  if (!target) return
-  restoringLocation = true
+watch([() => route.fullPath, () => account.status, () => account.id], () => {
+  if (account.status !== 'active' || route.meta.section !== 'catalog') return
   pendingTrack.value = undefined
-  selectedPlaylist.value = target.playlist && (playlists.items.value.find(item => item.id === target.playlist?.id) ?? target.playlist)
-  query.value = target.view.kind === 'search' ? target.view.query : ''
-  if (JSON.stringify(view.value) !== JSON.stringify(target.view)) {
-    if (target.view.kind === 'search') searchRevision.value++
-    show(target.view)
+  if (route.name === 'playlist' && typeof route.params.id === 'string') {
+    const id = route.params.id
+    selectedPlaylist.value = pendingPlaylist?.id === id ? pendingPlaylist
+      : playlists.items.value.find(item => item.id === id) ?? { id, title: '', revision: 0, item_count: 0 }
+    pendingPlaylist = undefined
+    query.value = ''
+    return
   }
-  emit('navigate', target.section, true)
-  await nextTick()
-  restoringLocation = false
-  workspaceHeading.value?.focus()
+  selectedPlaylist.value = undefined
+  const target = pendingView && router.resolve(catalogLocation(pendingView)).fullPath === route.fullPath
+    ? pendingView : readCatalogRoute(route)
+  pendingView = undefined
+  query.value = target.kind === 'search' ? target.query : ''
+  if (target.kind === 'search') searchRevision.value++
+  if (target.kind === 'recent') homeRevision.value++
+  show(target)
+}, { immediate: true })
+
+function navigateHistory(direction: -1 | 1) {
+  router.go(direction)
 }
 
 function handleSearchShortcut(event: KeyboardEvent) {
@@ -305,9 +303,6 @@ function handleSearchShortcut(event: KeyboardEvent) {
   topbar.value.focusSearch()
 }
 
-watch(() => account.status, (status) => {
-  if (status === 'active') home()
-}, { immediate: true })
 watch(libraryCompact, (compact) => writePreference(libraryPreference, String(compact)))
 onMounted(() => window.addEventListener('keydown', handleSearchShortcut))
 onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
