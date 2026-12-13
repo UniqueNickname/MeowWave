@@ -36,6 +36,7 @@ export const recording = {
   },
 }
 let app: ReturnType<typeof createApp>
+export let router: ReturnType<typeof createWorkspaceRouter>
 
 beforeEach(async () => {
   history.replaceState(null, '', location.pathname)
@@ -67,7 +68,8 @@ beforeEach(async () => {
     }
     return null
   })
-  app = createApp(App).use(createAppI18n('en')).use(createWorkspaceRouter())
+  router = createWorkspaceRouter()
+  app = createApp(App).use(createAppI18n('en')).use(router)
   document.body.append(mount)
   app.mount(mount)
   await vi.waitFor(() => expect(mount.querySelector('#auth-username')).not.toBeNull())
@@ -105,7 +107,8 @@ export function unmountApp() {
 }
 
 export function mountApp() {
-  app = createApp(App).use(createAppI18n('en')).use(createWorkspaceRouter())
+  router = createWorkspaceRouter()
+  app = createApp(App).use(createAppI18n('en')).use(router)
   app.mount(mount)
 }
 

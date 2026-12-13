@@ -1,8 +1,9 @@
 import type { DirectoryProgress } from '../src/shared/platform/downloads'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { launchConfetti } from '../src/shared/ui/confetti'
-import { enter, mount, signIn, submit } from './support/authHarness'
+import { enter, mount, router, signIn, submit } from './support/authHarness'
 
 vi.mock('../src/shared/ui/confetti', () => ({ launchConfetti: vi.fn() }))
 
@@ -133,10 +134,13 @@ describe('local download settings', () => {
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
     dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
     expect(mount.querySelector('#close-directory-migration')).toBeNull()
-    // Directly invoke navigation to simulate history/hardware navigation.
-    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
-    await vi.waitFor(() => expect(location.hash).toBe('#/settings/general'))
+    // Wait for the actual navigation guard before resolving the native transfer.
+    const failure = await router.push({ name: 'settings' })
+    expect(isNavigationFailure(failure, NavigationFailureType.aborted)).toBe(true)
+    expect(router.currentRoute.value.name).toBe('general-settings')
+    expect(location.hash).toBe('#/settings/general')
     expect(mount.querySelector('dialog[data-modal-blocking="true"][open]')).not.toBeNull()
+    expect(complete).toBeTypeOf('function')
     complete?.()
     await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete'))
     expect(mount.querySelector('dialog[open]')?.hasAttribute('data-modal-blocking')).toBe(false)
