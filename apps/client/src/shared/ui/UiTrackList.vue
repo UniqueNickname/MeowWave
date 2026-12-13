@@ -8,7 +8,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 </script>
 
 <template>
-  <div :class="[$style.list, { [$style.withAdded]: showAdded }]" :style="{ '--track-list-actions': actionsWidth }">
+  <div :class="[$style.list, { [$style['with-added']]: showAdded }]" :style="{ '--track-list-actions': actionsWidth }">
     <div v-if="!hideHeader" :class="$style.header" aria-hidden="true">
       <span :class="$style.number">#</span>
       <span>{{ t('trackListTitle') }}</span>
@@ -40,7 +40,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   font-size: 0.75rem;
 }
 
-.withAdded {
+.with-added {
   --track-list-columns: 2rem minmax(0, 2fr) minmax(0, 1fr) 6.5rem 3.5rem var(--track-list-actions, 8rem);
 }
 

@@ -44,24 +44,24 @@ async function submitPlaylist() {
 <template>
   <div ref="shelf" :class="$style.shelf">
     <dialog v-if="manage && formOpen" ref="dialog" :class="$style.dialog" :aria-label="t('playlistCreate')" @cancel.prevent="!creating && (formOpen = false)">
-    <form id="library-create-playlist" :class="$style.form" @submit.prevent="submitPlaylist">
-      <UiField
-        id="playlist-title" v-model="title" :label="t('playlistName')"
-        :max-length="200" :disabled="creating" required
-      />
-      <UiField id="playlist-create-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="creating" />
-      <div :class="$style.actions">
-        <UiButton type="submit" :disabled="creating || !title.trim()">
-          {{ t('playlistSave') }}
-        </UiButton>
-        <UiButton variant="ghost" :disabled="creating" @click="formOpen = false">
-          {{ t('playlistCancel') }}
-        </UiButton>
-      </div>
-      <p v-if="createFailed" role="alert">
-        {{ t('playlistCreateError') }}
-      </p>
-    </form>
+      <form id="library-create-playlist" :class="$style.form" @submit.prevent="submitPlaylist">
+        <UiField
+          id="playlist-title" v-model="title" :label="t('playlistName')"
+          :max-length="200" :disabled="creating" required
+        />
+        <UiField id="playlist-create-description" v-model="description" :label="t('playlistDescription')" :max-length="2000" :rows="3" :disabled="creating" />
+        <div :class="$style.actions">
+          <UiButton type="submit" :disabled="creating || !title.trim()">
+            {{ t('playlistSave') }}
+          </UiButton>
+          <UiButton variant="ghost" :disabled="creating" @click="formOpen = false">
+            {{ t('playlistCancel') }}
+          </UiButton>
+        </div>
+        <p v-if="createFailed" role="alert">
+          {{ t('playlistCreateError') }}
+        </p>
+      </form>
     </dialog>
     <div v-if="manage && cached" :class="$style.actions">
       <span role="status">{{ t('playlistCached') }}</span>
