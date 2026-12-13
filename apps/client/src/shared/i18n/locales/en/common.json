@@ -632,5 +632,12 @@
   "storageRemoveJobHint": "Removing a task stops automatic attempts for that catalogue item. You can retry it from task history. Existing files, likes and playlists are not deleted.",
   "storageForgetNode": "Remove device",
   "storageForgetConfirm": "Remove this disconnected device from the list? Its files remain on disk. A new pairing is required to reconnect it.",
-  "storageNodeForgotten": "Device removed from the storage list."
+  "storageNodeForgotten": "Device removed from the storage list.",
+  "lyricsLibraryTitle": "Song lyrics",
+  "lyricsLibraryFound": "With lyrics",
+  "lyricsLibraryMissing": "Without lyrics",
+  "lyricsLibraryPending": "Awaiting check",
+  "lyricsLibraryProgress": "Checked {checked} of {total} local downloads",
+  "lyricsLibraryRetry": "Retry missing lyrics",
+  "lyricsLibraryRetryFailed": "Couldn't restart lyrics lookup"
 }

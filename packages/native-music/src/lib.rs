@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 mod hitmos;
+pub mod lyrics;
 pub mod matching;
 mod ytdlp;
 

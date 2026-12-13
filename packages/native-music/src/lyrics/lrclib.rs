@@ -1,6 +1,6 @@
 //! LRCLIB adapter: only high-confidence metadata matches are accepted.
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 use super::lrc::parse_lrc;
 use super::provider::{
@@ -9,7 +9,7 @@ use super::provider::{
 };
 use super::{LyricsError, LyricsFormat, LyricsLine, LyricsQuery, LyricsText};
 
-pub(crate) fn lrclib_provider(enabled: bool) -> ProviderPolicy {
+pub fn lrclib_provider(enabled: bool) -> ProviderPolicy {
     ProviderPolicy {
         name: "lrclib".into(),
         capabilities: ProviderCapabilities {
@@ -29,11 +29,25 @@ pub(crate) fn lrclib_provider(enabled: bool) -> ProviderPolicy {
     }
 }
 
-pub(crate) struct LrclibAdapter {
+pub struct LrclibAdapter {
     policy: ProviderPolicy,
 }
 
 impl LrclibAdapter {
+    /// Validate a previously selected provider record against a current query.
+    /// No network request is performed.
+    pub fn decode_original(
+        query: &LyricsQuery,
+        original: &str,
+    ) -> Result<ResolvedLyrics, LyricsError> {
+        let adapter = Self::new(true);
+        if query.external_id.is_some() {
+            adapter.decode(query, original.as_bytes())
+        } else {
+            adapter.decode(query, format!("[{original}]").as_bytes())
+        }
+    }
+
     pub fn new(enabled: bool) -> Self {
         Self {
             policy: lrclib_provider(enabled),

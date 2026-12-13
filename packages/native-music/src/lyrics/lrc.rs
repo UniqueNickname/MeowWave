@@ -10,7 +10,7 @@ use super::{LyricsFormat, LyricsLine, LyricsText};
 ///
 /// Returns `None` when the source has no usable markers — the caller then
 /// falls back to plain text (docs/LYRICS.md: empty LRC → plain).
-pub(crate) fn parse_lrc(source: &str) -> Option<LyricsText> {
+pub fn parse_lrc(source: &str) -> Option<LyricsText> {
     let mut offset_ms = 0i64;
     let mut lines = Vec::new();
 
@@ -53,7 +53,7 @@ pub(crate) fn parse_lrc(source: &str) -> Option<LyricsText> {
 /// the signed user offset (docs/LYRICS.md: current line — last marker ≤
 /// position with user offset). A positive offset pushes the effective
 /// position forward; a negative offset pulls it back.
-pub(crate) fn current_line(
+pub fn current_line(
     text: &LyricsText,
     position_ms: u64,
     user_offset_ms: i64,

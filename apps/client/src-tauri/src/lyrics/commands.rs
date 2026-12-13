@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
 
 use super::{
-    cache, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsQuery, LyricsText,
+    cache, lookup, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsFormat,
+    LyricsQuery, LyricsText,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,27 +50,116 @@ async fn resolve(
     query: &LyricsQuery,
 ) -> Result<(LyricsText, bool), LyricsError> {
     let policy = service.adapter.policy();
-    let mut profile = LyricsProfile::open(auth, None)
+    let profile = LyricsProfile::open(auth, None)
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
-    if let Some(recording) = recording_id {
-        match cache::read(&mut profile.database, recording, policy, Some(query)).await {
-            Ok(Some(text)) => return Ok((text, true)),
-            Ok(None) => {}
-            Err(_) => eprintln!("Lyrics: local cache read failed"),
-        }
-    }
     let scope = profile.scope.clone();
     drop(profile);
-    let resolved = service.resolve(query).await?;
+    // Recheck the cache after acquiring the single-flight gate. Playback and
+    // library backfill must not fetch the same recording concurrently.
+    let _resolution = service.resolution.lock().await;
+    let mut profile = LyricsProfile::open(auth, Some(&scope))
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let mut previous = None;
+    let mut check = None;
+    let mut deferred = None;
+    if let Some(recording) = recording_id {
+        previous = match cache::read_profile(&mut profile, recording, policy, Some(query)).await {
+            Ok(text) => text,
+            Err(_) => {
+                eprintln!("Lyrics: local cache read failed");
+                None
+            }
+        };
+        if let Some(text) = previous
+            .as_ref()
+            .filter(|text| text.format == LyricsFormat::Lrc)
+        {
+            return Ok((text.clone(), true));
+        }
+        check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
+        if let Some(entry) = check
+            .as_ref()
+            .filter(|entry| entry.next_attempt_at > lookup::now())
+        {
+            if let Some(text) = previous.as_ref() {
+                return Ok((text.clone(), true));
+            }
+            deferred = Some(entry.error());
+        }
+        if let Some(text) = previous.as_ref().filter(|_| check.is_none()) {
+            lookup::save(
+                &mut profile.database,
+                recording,
+                &policy.name,
+                query,
+                "plain",
+                None,
+            )
+            .await;
+            return Ok((text.clone(), true));
+        }
+    }
+    drop(profile);
+    let shared = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
+        crate::auth::lyrics_storage::fetch(auth, &scope, recording, query).await
+    } else {
+        None
+    };
+    let result = if let Some(resolved) = shared {
+        Ok(resolved)
+    } else if let Some(error) = deferred {
+        return Err(error);
+    } else {
+        service.resolve(query).await
+    };
     // A logout or profile switch while HTTP was in flight must not disclose
     // the old user's result or write it into another account's cache.
     let mut profile = LyricsProfile::open(auth, Some(&scope))
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let resolved = match result {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            if let Some(recording) = recording_id {
+                let status = match error {
+                    LyricsError::LyricsNotFound if previous.is_some() => Some("plain"),
+                    LyricsError::LyricsNotFound => Some("missing"),
+                    LyricsError::LyricsUnavailable => Some("retry"),
+                    _ => None,
+                };
+                if let Some(status) = status {
+                    lookup::save(
+                        &mut profile.database,
+                        recording,
+                        &policy.name,
+                        query,
+                        status,
+                        check.as_ref(),
+                    )
+                    .await;
+                }
+            }
+            return previous.map(|text| (text, true)).ok_or(error);
+        }
+    };
     let cached = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
-        match cache::write(&mut profile.database, recording, policy, query, &resolved).await {
-            Ok(()) => true,
+        match cache::write_profile(&mut profile, recording, policy, query, &resolved).await {
+            Ok(()) => {
+                if resolved.text.format == LyricsFormat::Plain {
+                    lookup::save(
+                        &mut profile.database,
+                        recording,
+                        &policy.name,
+                        query,
+                        "plain",
+                        None,
+                    )
+                    .await;
+                }
+                true
+            }
             Err(_) => {
                 eprintln!("Lyrics: local cache write failed");
                 false
@@ -90,11 +180,5 @@ pub async fn lyrics_offline_cache(
     let mut profile = LyricsProfile::open(&auth, None)
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
-    cache::read(
-        &mut profile.database,
-        recording_id,
-        service.adapter.policy(),
-        None,
-    )
-    .await
+    cache::read_profile(&mut profile, recording_id, service.adapter.policy(), None).await
 }

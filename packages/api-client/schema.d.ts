@@ -1959,6 +1959,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/lyrics-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешение на прямое чтение текста песни
+         * @description Активная пользовательская сессия; отсутствие доступной копии возвращает null.
+         */
+        post: operations["issueStorageLyricsTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/lyrics/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Следующая запись для сверки текста
+         * @description Credential узла; при отсутствии работы возвращает null.
+         */
+        post: operations["nextStorageLyrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/lyrics/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сохранить результат сверки текста
+         * @description Credential узла; только метаданные результата.
+         */
+        post: operations["completeStorageLyrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/read/authorize": {
         parameters: {
             query?: never;
@@ -3345,6 +3405,36 @@ export interface components {
         };
         StorageReadResult: {
             grant: components["schemas"]["StorageReadGrant"] | null;
+        };
+        StorageLyricsNextInput: {
+            generation: number;
+        };
+        StorageLyricsTarget: {
+            /** Format: uuid */
+            asset_id: string;
+            /** Format: uuid */
+            recording_id: string;
+            audio_digest: string;
+            query: string;
+        };
+        StorageLyricsNextResult: {
+            target: components["schemas"]["StorageLyricsTarget"] | null;
+        };
+        StorageLyricsCompleteInput: {
+            generation: number;
+            /** Format: uuid */
+            asset_id: string;
+            audio_digest: string;
+            query: string;
+            /** @enum {string} */
+            status: "ready" | "missing" | "retry";
+            digest?: string | null;
+            size_bytes?: number | null;
+            /** @enum {string|null} */
+            format?: "plain" | "lrc" | null;
+        };
+        StorageLyricsCompleteResult: {
+            accepted: boolean;
         };
         StorageReadAuthorize: {
             generation: number;
@@ -6987,6 +7077,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageReadResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    issueStorageLyricsTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageReadInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageReadResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    nextStorageLyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageLyricsNextInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLyricsNextResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    completeStorageLyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageLyricsCompleteInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLyricsCompleteResult"];
                 };
             };
             400: components["responses"]["Error400"];

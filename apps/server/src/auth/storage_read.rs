@@ -29,6 +29,7 @@ pub(super) fn router() -> Router<Arc<AuthState>> {
     Router::new()
         .route("/v1/storage/read-ticket", post(issue))
         .route("/v1/storage/artwork-ticket", post(issue_artwork))
+        .route("/v1/storage/lyrics-ticket", post(issue_lyrics))
         .route("/v1/storage/read/authorize", post(authorize))
 }
 
@@ -71,6 +72,8 @@ struct Claims {
     device_id: String,
     session_id: String,
     expires_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    audio_object_key: Option<String>,
 }
 
 async fn issue(
@@ -93,6 +96,70 @@ async fn issue_artwork(
     local_peer(source)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
     issue_for(&state, &headers, input.release_id, true).await
+}
+
+async fn issue_lyrics(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<AuthState>>,
+    headers: HeaderMap,
+    input: Result<Json<ReadInput>, JsonRejection>,
+) -> Result<Response, AuthFailure> {
+    local_peer(source)?;
+    let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
+    let mut tx = state.database.begin().await?;
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(&mut *tx, &headers, now).await?;
+    if session.user.status != "active" {
+        return Err(AuthFailure::Forbidden);
+    }
+    let candidate: Option<(String, String, i64, String, String, String, i64)> =
+        if super::storage_lyrics::enabled() {
+            sqlx::query_as(
+                "SELECT c.asset_id,c.node_id,c.generation,c.endpoint,c.audio_digest,l.digest,l.size_bytes
+                 FROM storage_lyrics_candidates c JOIN storage_lyrics l
+                   ON l.node_id=c.node_id AND l.asset_id=c.asset_id
+                 WHERE c.recording_id=?1 AND l.status='ready' AND l.generation=c.generation
+                   AND l.query=c.query AND c.last_heartbeat>?2
+                 ORDER BY CASE l.format WHEN 'lrc' THEN 0 ELSE 1 END,c.asset_id,c.node_id LIMIT 1",
+            )
+            .bind(input.recording_id.to_string())
+            .bind(now-TTL_MS)
+            .fetch_optional(&mut *tx)
+            .await?
+        } else {
+            None
+        };
+    tx.commit().await?;
+    let Some((asset_id, node_id, generation, endpoint, audio_digest, digest, size_bytes)) =
+        candidate
+    else {
+        return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
+    };
+    let claims = Claims {
+        issuer: state.grant.storage_public_key(),
+        scope: "lyrics:read".into(),
+        asset_id,
+        node_id,
+        generation,
+        object_key: digest,
+        size_bytes,
+        mime_type: "application/json".into(),
+        user_id: session.user.id,
+        device_id: session.device_id,
+        session_id: session.session_id,
+        expires_at_ms: now + TTL_MS,
+        audio_object_key: Some(audio_digest),
+    };
+    let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
+    let ticket = state.grant.sign_storage(&payload);
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"grant":{
+            "ticket":ticket,"endpoint":endpoint,"object_key":claims.object_key,
+            "size_bytes":claims.size_bytes,"mime_type":claims.mime_type,
+            "duration_ms":null,"expires_at_ms":claims.expires_at_ms
+        }})),
+    ))
 }
 
 async fn issue_for(
@@ -182,6 +249,7 @@ async fn issue_for(
         device_id: session.device_id,
         session_id: session.session_id,
         expires_at_ms: now + TTL_MS,
+        audio_object_key: None,
     };
     let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
     let ticket = state.grant.sign_storage(&payload);
@@ -224,7 +292,10 @@ async fn authorize(
         .ok_or(AuthFailure::Forbidden)?;
     let claims: Claims = serde_json::from_slice(&payload).map_err(|_| AuthFailure::Forbidden)?;
     if claims.issuer != state.grant.storage_public_key()
-        || !matches!(claims.scope.as_str(), "audio:read" | "artwork:read")
+        || !matches!(
+            claims.scope.as_str(),
+            "audio:read" | "artwork:read" | "lyrics:read"
+        )
         || claims.node_id != node
         || claims.generation != input.generation
         || claims.object_key != input.object_key
@@ -232,6 +303,47 @@ async fn authorize(
         || claims.expires_at_ms > now + TTL_MS
     {
         return Err(AuthFailure::Forbidden);
+    }
+    if claims.scope == "lyrics:read" {
+        if !super::storage_lyrics::enabled() || claims.mime_type != "application/json" {
+            return Err(AuthFailure::Forbidden);
+        }
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(
+               SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+               JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+               JOIN storage_lyrics_candidates c ON c.node_id=?1 AND c.asset_id=?2
+               JOIN storage_lyrics l ON l.node_id=c.node_id AND l.asset_id=c.asset_id
+               WHERE s.id=?3 AND s.user_id=?4 AND s.device_id=?5 AND s.revoked_at IS NULL
+                 AND s.expires_at>?6 AND d.revoked_at IS NULL AND u.status='active'
+                 AND c.generation=?7 AND c.last_heartbeat>?8 AND c.audio_digest=?9
+                 AND l.generation=c.generation AND l.query=c.query AND l.status='ready'
+                 AND l.digest=?10 AND l.size_bytes=?11
+             )",
+        )
+        .bind(&node)
+        .bind(&claims.asset_id)
+        .bind(&claims.session_id)
+        .bind(&claims.user_id)
+        .bind(&claims.device_id)
+        .bind(now)
+        .bind(input.generation)
+        .bind(now - TTL_MS)
+        .bind(&claims.audio_object_key)
+        .bind(&claims.object_key)
+        .bind(claims.size_bytes)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if !allowed {
+            return Err(AuthFailure::Forbidden);
+        }
+        return Ok(respond(
+            StatusCode::OK,
+            Some(json!({
+                "size_bytes":claims.size_bytes,"mime_type":claims.mime_type
+            })),
+        ));
     }
     let allowed: bool = sqlx::query_scalar(
         "SELECT EXISTS(

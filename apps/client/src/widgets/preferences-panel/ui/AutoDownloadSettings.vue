@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AutoDownloadPolicy, DirectoryProgress } from '../../../shared/platform/downloads'
+import type { AutoDownloadPolicy, DirectoryProgress, LyricsLibraryStatus } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { readAutoDownloadPolicy, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
+import { readAutoDownloadPolicy, readLyricsLibraryStatus, retryMissingLyrics, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
 import DirectoryMigrationDialog from './DirectoryMigrationDialog.vue'
 
@@ -27,6 +27,9 @@ const migrationError = ref('')
 const migrationSource = ref('')
 const migrationTarget = ref('')
 const busy = ref(false)
+const lyricsStatus = ref<LyricsLibraryStatus>()
+const lyricsRetrying = ref(false)
+const lyricsChecked = computed(() => (lyricsStatus.value?.found ?? 0) + (lyricsStatus.value?.missing ?? 0))
 const gb = 1000000000
 const mb = 1000000
 const maxBytes = 1099511627776
@@ -88,6 +91,8 @@ async function refresh() {
     directoryAvailable.value = policy.storage_directory_available !== false
     storageRoot.value = policy.storage_root ?? null
     if (initial) rootDraft.value = storageRoot.value ?? ''
+    const status = await readLyricsLibraryStatus().catch(() => undefined)
+    if (!disposed) lyricsStatus.value = status
   } catch {
     // No native download runtime or active local profile.
   } finally {
@@ -138,6 +143,19 @@ async function saveDirectory(root: string | null) {
     }
   } finally {
     changingDirectory.value = false
+  }
+}
+
+async function retryLyrics() {
+  if (lyricsRetrying.value) return
+  lyricsRetrying.value = true
+  try {
+    await retryMissingLyrics()
+    void refresh()
+  } catch {
+    if (!disposed) notify.error(t('lyricsLibraryRetryFailed'))
+  } finally {
+    lyricsRetrying.value = false
   }
 }
 
@@ -207,6 +225,23 @@ async function save() {
         <UiButton id="save-auto-download" type="submit" variant="primary" :disabled="busy || changingDirectory || !valid || !dirty">{{ t('autoDownloadSave') }}</UiButton>
       </div>
     </form>
+  </UiPanel>
+  <UiPanel v-if="lyricsStatus" aria-labelledby="lyrics-library-heading">
+    <h2 id="lyrics-library-heading">{{ t('lyricsLibraryTitle') }}</h2>
+    <div :class="$style.usage">
+      <div :class="$style.row">
+        <span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyricsStatus.found }}</strong>
+      </div>
+      <div :class="$style.row">
+        <span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyricsStatus.missing }}</strong>
+      </div>
+      <div :class="$style.row">
+        <span>{{ t('lyricsLibraryPending') }}</span><strong>{{ lyricsStatus.pending }}</strong>
+      </div>
+      <progress v-if="lyricsStatus.total" :class="$style.progress" :value="lyricsChecked" :max="lyricsStatus.total" :aria-label="t('lyricsLibraryTitle')" />
+      <p :class="$style.hint">{{ t('lyricsLibraryProgress', { checked: lyricsChecked, total: lyricsStatus.total }) }}</p>
+      <UiButton :disabled="lyricsRetrying || !lyricsStatus.total" @click="retryLyrics">{{ t('lyricsLibraryRetry') }}</UiButton>
+    </div>
   </UiPanel>
   <DirectoryMigrationDialog
     v-if="migrationState"

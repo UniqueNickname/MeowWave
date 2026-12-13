@@ -73,7 +73,14 @@ export function useLyricsWorkspace(
   // metadata rather than object identity: playback snapshots arrive often.
   watch([() => JSON.stringify(toValue(query)), attempt], async (_, __, onCleanup) => {
     let obsolete = false
-    onCleanup(() => { obsolete = true })
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    onCleanup(() => {
+      obsolete = true
+      clearTimeout(retryTimer)
+    })
+    function retryLater() {
+      retryTimer = setTimeout(() => { if (!obsolete) attempt.value++ }, 60_000)
+    }
     const requested = toValue(query)
     text.value = null
     error.value = null
@@ -87,8 +94,12 @@ export function useLyricsWorkspace(
       text.value = response.text
       error.value = response.error
       offlineCached.value = response.cached === true
+      if (response.error === 'LYRICS_UNAVAILABLE') retryLater()
     } catch {
-      if (!obsolete) error.value = 'LYRICS_UNAVAILABLE'
+      if (!obsolete) {
+        error.value = 'LYRICS_UNAVAILABLE'
+        retryLater()
+      }
     } finally {
       if (!obsolete) loading.value = false
     }
