@@ -103,6 +103,18 @@ pub(crate) async fn refresh_radio_seeds(
     for recording_id in hidden {
         signals.remove(&recording_id);
     }
+    let disliked: HashSet<String> =
+        sqlx::query_scalar("SELECT artist_id FROM disliked_artists WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&mut *transaction)
+            .await?
+            .into_iter()
+            .collect();
+    signals.retain(|id, _| {
+        !credits_by_recording
+            .get(id)
+            .is_some_and(|artists| artists.iter().any(|artist| disliked.contains(artist)))
+    });
     let mut max_signal = RecordingSignals::default();
     for signal in signals.values() {
         max_signal.time = max_signal.time.max(signal.time);
@@ -154,6 +166,7 @@ pub(crate) async fn refresh_radio_seeds(
         let signal = artist_signals.entry(artist).or_default();
         signal.liked_tracks = signal.liked_tracks.max(1.0);
     }
+    artist_signals.retain(|artist, _| !disliked.contains(artist));
     let mut max_artist = ArtistSignals::default();
     for signal in artist_signals.values() {
         max_artist.sum_time = max_artist.sum_time.max(signal.sum_time);

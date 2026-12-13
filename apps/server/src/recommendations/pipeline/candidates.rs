@@ -114,7 +114,7 @@ async fn build(
         ),
         None => (ProfileJson::default(), None),
     };
-    let followed: HashSet<String> = sqlx::query_scalar(
+    let mut followed: HashSet<String> = sqlx::query_scalar(
         "SELECT entity_id FROM followed_artists WHERE user_id = ? AND active = 1",
     )
     .bind(user)
@@ -216,6 +216,15 @@ async fn build(
         }
     }
     super::discovery::add_familiar_artists(database, &familiar, &mut affinity).await?;
+    let disliked: HashSet<String> =
+        sqlx::query_scalar("SELECT artist_id FROM disliked_artists WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&mut *database)
+            .await?
+            .into_iter()
+            .collect();
+    followed.retain(|artist| !disliked.contains(artist));
+    affinity.retain(|artist, _| !disliked.contains(artist));
     let max_affinity = affinity.values().copied().fold(0.0, f64::max);
     if max_affinity > 0.0 {
         affinity
@@ -322,6 +331,9 @@ async fn build(
             let artists: Vec<String> = artists
                 .map(|list| list.split(',').map(str::to_owned).collect())
                 .unwrap_or_default();
+            if artists.iter().any(|artist| disliked.contains(artist)) {
+                continue;
+            }
             // Credited metadata supports a lazy lookup by title and artist at playback.
             if !available.contains(&id)
                 && !known_source

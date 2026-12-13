@@ -60,9 +60,11 @@ pub(crate) async fn publish_weekly(
          )
          SELECT l.*, (SELECT json_group_object(t.tag, t.weight) FROM artist_tags t
                        WHERE t.artist_id = l.lead_artist) AS artist_tags
-         FROM leaders l",
+         FROM leaders l
+         WHERE NOT EXISTS (SELECT 1 FROM recommendation_disliked_releases d
+                           WHERE d.user_id = ? AND d.release_id = l.release_id)",
     )
-    .bind(from).bind(today)
+    .bind(from).bind(today).bind(&account.user_id)
     .fetch_all(&mut *db).await?;
     let day = pipeline::days_from_date(slot).ok_or(AuthFailure::Unavailable)?;
     let mut ranked = Vec::new();

@@ -46,6 +46,12 @@ pub(crate) fn router(database: SqlitePool, cursor: XChaCha20Poly1305) -> Router 
             "/v1/me/taste/less-like-this/{recording_id}",
             axum::routing::put(taste::record_less_like_this).delete(taste::undo_less_like_this),
         )
+        .route(
+            "/v1/me/taste/disliked-artists/{artist_id}",
+            get(taste::get_artist_feedback)
+                .put(taste::set_artist_feedback)
+                .delete(taste::remove_artist_feedback),
+        )
         .route("/v1/sync/snapshots", post(snapshots::create))
         .route("/v1/sync/snapshots/{snapshot_id}", get(snapshots::page))
         .with_state(Arc::new(SyncState { database, cursor }))

@@ -221,6 +221,10 @@ pub(crate) async fn list_collection_items(
          FROM items i LEFT JOIN releases r ON r.id = i.release_id
          LEFT JOIN release_groups g ON g.id = r.group_id
          WHERE i.rank > ?3 AND (NOT ?4 OR (g.date_precision = 'day' AND g.first_date BETWEEN ?5 AND ?6))
+           AND NOT EXISTS (SELECT 1 FROM recommendation_disliked_recordings d
+                           WHERE d.user_id = ?8 AND d.recording_id = i.recording_id)
+           AND (NOT ?4 OR NOT EXISTS (SELECT 1 FROM recommendation_disliked_releases d
+                           WHERE d.user_id = ?8 AND d.release_id = i.release_id))
          ORDER BY i.rank LIMIT ?7",
     )
     .bind(home)
@@ -230,6 +234,7 @@ pub(crate) async fn list_collection_items(
     .bind(&from)
     .bind(&today)
     .bind(i64::from(limit) + 1)
+    .bind(&account.user_id)
     .fetch_all(&mut *transaction)
     .await?;
     let has_more = rows.len() > usize::from(limit);

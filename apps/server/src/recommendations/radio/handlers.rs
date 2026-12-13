@@ -60,7 +60,11 @@ pub(crate) async fn list_radios(
                         ORDER BY observed_at DESC LIMIT 1)
                 END AS artwork_url
          FROM radio_stations s
-         WHERE user_id = ? AND (updated_at, id) < (?, ?)
+         WHERE s.user_id = ? AND (updated_at, id) < (?, ?)
+           AND NOT EXISTS (SELECT 1 FROM disliked_artists d
+             WHERE d.user_id = s.user_id AND s.seed_kind = 'artist' AND d.artist_id = s.seed_id)
+           AND NOT EXISTS (SELECT 1 FROM recommendation_disliked_recordings d
+             WHERE d.user_id = s.user_id AND s.seed_kind = 'recording' AND d.recording_id = s.seed_id)
          ORDER BY updated_at DESC, id DESC LIMIT ?",
     )
     .bind(&account.user_id)
