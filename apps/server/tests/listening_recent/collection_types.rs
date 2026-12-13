@@ -13,11 +13,13 @@ async fn artist_and_liked_contexts_are_ranked_without_attributing_plain_tracks()
         .unwrap();
     let artist = Uuid::new_v4().to_string();
     let recording = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO artists (id,name,sort_key,created_at) VALUES (?, 'Artist', 'artist', 0)")
-        .bind(&artist)
-        .execute(&database)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO artists (id,name,sort_key,created_at) VALUES (?, 'Artist', 'artist', 0)",
+    )
+    .bind(&artist)
+    .execute(&database)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
          VALUES (?, 'Track', 'track', 'original', 0, 1)",

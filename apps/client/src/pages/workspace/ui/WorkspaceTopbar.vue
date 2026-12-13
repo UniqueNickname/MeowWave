@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { WorkspaceSection } from '../model/section'
-import { ArrowLeft, ArrowRight, Download, House, Library, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Download, House, LibraryBig, LogOut, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
 import { isLibrarySection, isSettingsSection } from '../model/section'
 
-const props = defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
+const props = defineProps<{ active: boolean; localPlayer: boolean; section: WorkspaceSection; homeActive?: boolean; libraryActive?: boolean; canBack: boolean; canForward: boolean; username: string; accountBusy: boolean }>()
 const emit = defineEmits<{ navigate: [section: WorkspaceSection]; home: []; search: []; back: []; forward: []; logout: [] }>()
 const query = defineModel<string>({ required: true })
 const searchField = ref<InstanceType<typeof UiField>>()
@@ -36,7 +36,7 @@ function accountAction(id: string) {
       </UiIconButton>
     </div>
     <form v-if="active" id="catalog-search" role="search" :class="$style.search" @submit.prevent="$emit('search')">
-      <UiIconButton :label="t('home')" @click="$emit('home')">
+      <UiIconButton :label="t('home')" :aria-current="homeActive ? 'page' : undefined" @click="$emit('home')">
         <House :size="20" aria-hidden="true" />
       </UiIconButton>
       <UiField
@@ -47,24 +47,18 @@ function accountAction(id: string) {
           <Search :size="18" aria-hidden="true" />
         </template>
       </UiField>
-      <UiIconButton id="open-library" :label="t('library')" :aria-current="isLibrarySection(section) ? 'page' : undefined" @click="$emit('navigate', 'library')">
-        <Library :size="19" aria-hidden="true" />
+      <UiIconButton id="open-library" :label="t('library')" :aria-current="(libraryActive || isLibrarySection(section)) ? 'page' : undefined" @click="$emit('navigate', 'library')">
+        <LibraryBig :size="19" aria-hidden="true" />
       </UiIconButton>
       <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
         <Download :size="19" aria-hidden="true" />
       </UiIconButton>
     </form>
     <nav :class="$style.navigation" :aria-label="t('appNavigation')">
-      <UiIconButton
-        v-if="localPlayer" id="open-radio" :label="t('radioTitle')"
-        :aria-current="section === 'radio' ? 'page' : undefined" @click="$emit('navigate', 'radio')"
-      >
-        <Radio :size="19" aria-hidden="true" />
-      </UiIconButton>
-      <UiIconButton id="open-settings" :label="t('settings')" :aria-current="isSettingsSection(section) ? 'page' : undefined" @click="$emit('navigate', 'settings')">
+      <UiIconButton id="open-settings" :label="t('settings')" :aria-current="section !== 'account' && isSettingsSection(section) ? 'page' : undefined" @click="$emit('navigate', 'settings')">
         <Settings :size="19" aria-hidden="true" />
       </UiIconButton>
-      <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" full-size @select="accountAction">
+      <UiDropdownMenu trigger-id="open-account" :label="t('authAccount')" :header="username" :actions="accountActions" :current="section === 'account'" full-size @select="accountAction">
         <template #trigger>
           <UserRound :size="19" aria-hidden="true" />
         </template>

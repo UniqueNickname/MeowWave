@@ -10,6 +10,8 @@ describe('collection listening context', () => {
 
   it('only uses stable canonical collection identities', () => {
     expect(context).toEqual({ kind: 'playlist', id })
+    expect(collectionListeningContext('artist', id)).toEqual({ kind: 'artist', id })
+    expect(collectionListeningContext('liked', id)).toEqual({ kind: 'liked', id })
     expect(collectionListeningContext('album', '12345')).toBeUndefined()
     expect(collectionListeningContext('mix')).toBeUndefined()
   })
