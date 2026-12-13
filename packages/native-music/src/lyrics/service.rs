@@ -153,14 +153,16 @@ impl LyricsService {
     }
 
     pub async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
-        self.resolve_detailed(query).await.map_err(|failure| failure.error)
+        self.resolve_detailed(query)
+            .await
+            .map_err(|failure| failure.error)
     }
 
-    pub async fn resolve_detailed(
-        &self,
-        query: &LyricsQuery,
-    ) -> Result<ResolvedLyrics, ResolveFailure> {
-        let mut url = self.adapter.request_url(query).map_err(ResolveFailure::request)?;
+    pub async fn resolve_detailed(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, ResolveFailure> {
+        let mut url = self
+            .adapter
+            .request_url(query)
+            .map_err(ResolveFailure::request)?;
         let limit = self.budget.lock().await.limit;
         let has_album = query.album.is_some() && query.external_id.is_none();
         let fallback = has_album && lookup_slots(query, limit) == 2;
@@ -175,13 +177,18 @@ impl LyricsService {
         let bytes = self.fetch(url).await?;
         match self.adapter.decode(query, &bytes) {
             Err(LyricsError::LyricsNotFound) if fallback => {
-                let mut url = self.adapter.request_url(query).map_err(ResolveFailure::request)?;
+                let mut url = self
+                    .adapter
+                    .request_url(query)
+                    .map_err(ResolveFailure::request)?;
                 url.query_pairs_mut()
                     .clear()
                     .append_pair("track_name", &query.title)
                     .append_pair("artist_name", &query.artist);
                 let bytes = self.fetch(url).await?;
-                self.adapter.decode(query, &bytes).map_err(ResolveFailure::decode)
+                self.adapter
+                    .decode(query, &bytes)
+                    .map_err(ResolveFailure::decode)
             }
             result => result.map_err(ResolveFailure::decode),
         }
@@ -226,7 +233,10 @@ impl LyricsService {
             };
             return Err(ResolveFailure::unavailable(reason));
         }
-        if response.content_length().is_some_and(|length| length > RESPONSE_LIMIT as u64) {
+        if response
+            .content_length()
+            .is_some_and(|length| length > RESPONSE_LIMIT as u64)
+        {
             return Err(ResolveFailure::unavailable("response_size"));
         }
         let mut bytes = Vec::new();

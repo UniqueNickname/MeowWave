@@ -6,3 +6,5 @@ interface BackfillActivity {
 }
 
 export const lyricsBackfillActivity = shallowRef<BackfillActivity>()
+
+export const lyricsBackfillWait = shallowRef<{ profile: string; until: number }>()

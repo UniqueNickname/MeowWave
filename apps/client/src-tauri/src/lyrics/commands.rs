@@ -163,6 +163,14 @@ async fn resolve(
                     )
                     .await;
                 }
+                if resolved.text.format == LyricsFormat::Lrc {
+                    // A previous failure is obsolete once a durable LRC exists.
+                    let _ = sqlx::query("DELETE FROM lyrics_checks WHERE recording_id=? AND provider=?")
+                        .bind(recording.to_string())
+                        .bind(&policy.name)
+                        .execute(&mut profile.database)
+                        .await;
+                }
                 let device = profile.scope.device;
                 timing::record(&mut profile.database, device, recording, started).await;
                 true

@@ -5,7 +5,7 @@ import type { EmbeddingAnalysisStatus, LyricsLibraryStatus, WorkTrack } from '..
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
-import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
+import { lyricsBackfillActivity, lyricsBackfillWait } from '../../../shared/platform/lyrics-activity'
 import { UiButton, UiSelect } from '../../../shared/ui'
 import DownloadRow from './DownloadRow.vue'
 
@@ -29,6 +29,7 @@ const retryCount = computed(() => isLyrics.value ? lyrics.value?.retry ?? 0 : em
 const activeId = computed(() => isLyrics.value
   ? (lyricsBackfillActivity.value?.profile === props.profile ? lyricsBackfillActivity.value.recordingId : undefined)
   : embeddings.value?.recording_id ?? undefined)
+const rateLimited = computed(() => isLyrics.value && lyricsBackfillWait.value?.profile === props.profile)
 const stage = computed(() => isLyrics.value
   ? activeId.value ? 'searching' : (lyrics.value?.pending ?? 0) > 0 ? 'waiting' : 'idle'
   : embeddings.value?.phase ?? 'checking')
@@ -201,6 +202,7 @@ onUnmounted(() => {
               <span>{{ t('downloadWorkEstimate') }}</span>
               <strong>{{ estimateLabel }}</strong>
               <small v-if="hasEstimate">{{ t(isLyrics ? 'downloadWorkLyricsEstimateHint' : 'downloadWorkEstimateHint') }}</small>
+              <small v-if="rateLimited" role="status">{{ t('downloadWork_rate_limited') }}</small>
             </div>
           </div>
         </template>

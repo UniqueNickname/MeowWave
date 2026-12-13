@@ -2,7 +2,7 @@ import type { DownloadItem } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { createApp, ref } from 'vue'
-import { lyricsBackfillActivity } from '../src/shared/platform/lyrics-activity'
+import { lyricsBackfillActivity, lyricsBackfillWait } from '../src/shared/platform/lyrics-activity'
 import { useLyricsBackfill } from '../src/widgets/local-player/model/useLyricsBackfill'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -42,10 +42,12 @@ it('skips persisted results and waits for provider capacity without flashing an 
     await vi.advanceTimersByTimeAsync(2500)
     expect(lyricsBackfillActivity.value).toBeUndefined()
     expect(activity).toEqual([])
+    expect(lyricsBackfillWait.value).toEqual({ profile: 'profile', until: Date.now() + 5000 })
     await vi.advanceTimersByTimeAsync(2500)
     expect(invoke).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(2500)
     expect(activity).toEqual(['new'])
+    expect(lyricsBackfillWait.value).toBeUndefined()
     expect(lyricsBackfillActivity.value).toBeUndefined()
     expect(invoke).toHaveBeenCalledWith('lyrics_resolve', {
       recordingId: 'new',

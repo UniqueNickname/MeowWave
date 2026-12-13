@@ -3,7 +3,7 @@ import type { LyricsQuery } from '../../../features/lyrics'
 import type { DownloadItem } from '../../../shared/platform'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { planLyricsBackfill, resolveLyrics } from '../../../features/lyrics'
-import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
+import { lyricsBackfillActivity, lyricsBackfillWait } from '../../../shared/platform/lyrics-activity'
 
 const RETRY_MS = 60_000
 const BATCH_SIZE = 40
@@ -34,11 +34,13 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
     generation++
     nextCheck.clear()
     waitUntil = 0
+    lyricsBackfillWait.value = undefined
     lyricsBackfillActivity.value = undefined
   })
 
   async function tick() {
     if (disposed || running || activeLoading.value || !navigator.onLine || Date.now() < waitUntil) return
+    if (lyricsBackfillWait.value?.profile === profile()) lyricsBackfillWait.value = undefined
     const candidates = items.value.flatMap((item) => {
       const query = downloadLyricsQuery(item)
       return query ? [{ query, key: JSON.stringify([query, item.saved_at]) }] : []
@@ -61,6 +63,7 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
       })
       if (plan.wait_ms > 0) {
         waitUntil = Date.now() + plan.wait_ms
+        lyricsBackfillWait.value = { profile: scope, until: waitUntil }
         return
       }
       const candidate = batch[plan.deferred_until.length]
@@ -98,6 +101,7 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
   onUnmounted(() => {
     disposed = true
     if (lyricsBackfillActivity.value?.profile === profile()) lyricsBackfillActivity.value = undefined
+    if (lyricsBackfillWait.value?.profile === profile()) lyricsBackfillWait.value = undefined
     clearInterval(timer)
     window.removeEventListener('meowwave:lyrics-retry', retry)
   })

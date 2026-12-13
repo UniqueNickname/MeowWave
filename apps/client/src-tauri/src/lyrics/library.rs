@@ -79,8 +79,12 @@ pub async fn lyrics_library_status(
         "SELECT a.recording_id, 'retry' AS phase, l.last_error, l.failures
          FROM managed_audio a JOIN lyrics_checks l ON l.recording_id=a.recording_id
          WHERE l.provider='lrclib' AND l.status='retry' AND l.last_error IS NOT NULL
+         AND NOT EXISTS(SELECT 1 FROM text_cache c WHERE c.recording_id=a.recording_id
+            AND c.provider='lrclib' AND c.version='2' AND c.locale='und'
+            AND (c.expires_at IS NULL OR c.expires_at > ?1) AND json_valid(c.payload))
          ORDER BY l.checked_at DESC, a.recording_id LIMIT 1",
     )
+    .bind(super::lookup::now())
     .fetch_optional(&mut profile.database)
     .await
     .map_err(|_| LyricsError::LyricsUnavailable)?;
