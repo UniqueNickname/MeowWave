@@ -116,3 +116,57 @@ fn unknown_version_and_alternate_release_are_searchable() {
         Err(LyricsError::LyricsNotFound)
     ));
 }
+
+#[test]
+fn malformed_search_rows_do_not_discard_verified_candidates() {
+    let adapter = LrclibAdapter::new(true);
+    let mut bad = fixture(1, "Other", 180.0, None);
+    bad["duration"] = Value::Null;
+    let mut good = fixture(2, "Song", 180.0, Some("[00:01.00]Correct"));
+    good["albumName"] = Value::Null;
+    let body = json!([bad.clone(), good.clone()]);
+    let result = adapter
+        .decode(&query(), body.to_string().as_bytes())
+        .unwrap();
+    assert_eq!(result.text.lines[0].text, "Correct");
+    assert_eq!(
+        adapter
+            .decode(&query(), json!([bad]).to_string().as_bytes())
+            .err(),
+        Some(LyricsError::LyricsUnavailable)
+    );
+    good["duration"] = json!(190.0);
+    assert_eq!(
+        adapter
+            .decode(&query(), json!([good]).to_string().as_bytes())
+            .err(),
+        Some(LyricsError::LyricsNotFound)
+    );
+}
+
+#[test]
+fn exact_metadata_fallback_checks_duration_and_identity() {
+    let adapter = LrclibAdapter::new(true);
+    let url = adapter.exact_url(&query()).unwrap();
+    assert_eq!(url.path(), "/api/get");
+    assert!(url
+        .query_pairs()
+        .any(|(key, value)| key == "duration" && value == "180"));
+    let body = fixture(1, "Song", 180.0, Some("[00:01.00]Correct"));
+    let text = adapter
+        .decode_exact(&query(), body.to_string().as_bytes())
+        .unwrap();
+    assert_eq!(text.text.format, LyricsFormat::Lrc);
+    assert!(adapter
+        .decode_exact(
+            &query(),
+            fixture(2, "Other", 180.0, None).to_string().as_bytes()
+        )
+        .is_err());
+    assert!(adapter
+        .decode_exact(
+            &query(),
+            fixture(3, "Song", 190.0, None).to_string().as_bytes()
+        )
+        .is_err());
+}

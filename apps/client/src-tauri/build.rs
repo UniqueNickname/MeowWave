@@ -87,6 +87,7 @@ fn main() {
             "audio_open_external",
             "audio_open",
             "audio_control",
+            "lyrics_backfill_plan",
             "lyrics_resolve",
             "lyrics_offline_cache",
             "lyrics_library_status",
