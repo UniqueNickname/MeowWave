@@ -79,3 +79,5 @@ erDiagram
 - [0054](../apps/client/src-tauri/migrations/0054_prefetched_catalog_sources.sql): `prefetched_catalog_sources` с PK (device_id, recording_id), title, artist, duration_ms, provider, external_key. Это локальная подсказка источника после фоновой проверки, не доказательство успешного воспроизведения, не аудиофайл и не синхронизируемое намерение скачивания.
 
 Семантика синхронизации и загрузок — [SYNC.md](SYNC.md), [DOWNLOADS.md](DOWNLOADS.md).
+
+- [0055](../apps/client/src-tauri/migrations/0055_lyrics_retry_diagnostics.sql): `lyrics_checks.last_error` и `checked_at` для диагностики фонового поиска. Для профилей, созданных на незавершённой ветке с прежним номером 0054, при открытии проверяется точный checksum и наличие обеих колонок; только известная успешная запись журнала переносится на 0055, а миграция prefetch 0054 выполняется штатно. Данные не удаляются, неизвестные checksum не исправляются автоматически.
