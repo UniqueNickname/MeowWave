@@ -23,7 +23,10 @@ pub(crate) async fn remember(
     else {
         return Ok(());
     };
-    if resolved.duration_ms.is_some_and(|expected| expected.abs_diff(duration) > 5000) {
+    if resolved
+        .duration_ms
+        .is_some_and(|expected| expected.abs_diff(duration) > 5000)
+    {
         return Ok(());
     }
     let _lease = hold_profile_scope(auth, &resolved.scope).await?;
@@ -72,7 +75,10 @@ pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<Resolv
         title,
         artist,
         duration_ms: u64::try_from(duration).ok(),
-        source: SourceInput { provider, external_key: key },
+        source: SourceInput {
+            provider,
+            external_key: key,
+        },
         scope: scope.clone(),
         registered: !pending,
     })
@@ -115,15 +121,27 @@ async fn flush_pending(
     });
     let result: Result<Recording, AuthError> = {
         let mut current = auth.session.lock().await;
-        let session = current.as_mut().filter(|s| s.can_read_offline())
+        let session = current
+            .as_mut()
+            .filter(|s| s.can_read_offline())
             .ok_or(AuthError::AuthSessionExpired)?;
-        if crate::auth::sync_snapshot::profile_path(&auth.data_root, &session.origin, session.user.id)
-            != scope.path || session.device != scope.device {
+        if crate::auth::sync_snapshot::profile_path(
+            &auth.data_root,
+            &session.origin,
+            session.user.id,
+        ) != scope.path
+            || session.device != scope.device
+        {
             return Err(AuthError::AuthSessionExpired);
         }
-        session.request_json(auth, "v1/catalog/recordings", 64 * 1024, |url| {
-            auth.http.post(url).header("Idempotency-Key", &operation).json(&body)
-        }).await
+        session
+            .request_json(auth, "v1/catalog/recordings", 64 * 1024, |url| {
+                auth.http
+                    .post(url)
+                    .header("Idempotency-Key", &operation)
+                    .json(&body)
+            })
+            .await
     };
     let _lease = hold_profile_scope(auth, scope).await?;
     sqlx::query(

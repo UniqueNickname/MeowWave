@@ -15,7 +15,8 @@ async fn catalog_candidates_do_not_require_downloads() {
     let teen_one = recording_id(40);
     let unresolved = recording_id(49);
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DELETE FROM device_availability;
+        "UPDATE users SET created_at = 1 WHERE id = '{owner}';
+         DELETE FROM device_availability;
          DELETE FROM recording_credits WHERE recording_id = '{unresolved}';
          INSERT INTO recording_sources (id, recording_id, provider, external_key)
             VALUES ('4f2f6d9c-9a1f-4d1e-9d3e-0a1b2c3d4e99', '{teen_one}', 'youtube', 'dQw4w9WgXcQ');",

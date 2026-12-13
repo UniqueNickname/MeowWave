@@ -19,14 +19,14 @@ pub(crate) mod followed_artists;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
-#[cfg(windows)]
-pub(crate) mod verified_sources;
 pub(crate) mod projection;
 mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
 #[cfg(windows)]
 pub(crate) mod storage;
+#[cfg(windows)]
+pub(crate) mod verified_sources;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;

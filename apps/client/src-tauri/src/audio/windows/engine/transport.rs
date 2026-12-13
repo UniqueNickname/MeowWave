@@ -8,12 +8,12 @@ use windows::{
     core::{Result, HSTRING},
     Foundation::TypedEventHandler,
     Media::{
+        MediaPlaybackType,
         Playback::{
             MediaCommandEnablingRule, MediaPlaybackCommandManager,
             MediaPlaybackCommandManagerNextReceivedEventArgs,
             MediaPlaybackCommandManagerPreviousReceivedEventArgs, MediaPlaybackItem, MediaPlayer,
         },
-        MediaPlaybackType,
     },
 };
 
@@ -30,8 +30,12 @@ impl Transport {
     pub(super) fn attach(player: &MediaPlayer) -> Result<Self> {
         let manager = player.CommandManager()?;
         manager.SetIsEnabled(true)?;
-        manager.NextBehavior()?.SetEnablingRule(MediaCommandEnablingRule::Always)?;
-        manager.PreviousBehavior()?.SetEnablingRule(MediaCommandEnablingRule::Always)?;
+        manager
+            .NextBehavior()?
+            .SetEnablingRule(MediaCommandEnablingRule::Always)?;
+        manager
+            .PreviousBehavior()?
+            .SetEnablingRule(MediaCommandEnablingRule::Always)?;
         let pending = Arc::new(AtomicU8::new(0));
         let next_pending = pending.clone();
         let next = manager.NextReceived(&TypedEventHandler::<
@@ -86,7 +90,12 @@ impl Drop for Transport {
     }
 }
 
-pub(super) fn display(item: &MediaPlaybackItem, title: &str, artist: &str, album: &str) -> Result<()> {
+pub(super) fn display(
+    item: &MediaPlaybackItem,
+    title: &str,
+    artist: &str,
+    album: &str,
+) -> Result<()> {
     let properties = item.GetDisplayProperties()?;
     properties.SetType(MediaPlaybackType::Music)?;
     let music = properties.MusicProperties()?;

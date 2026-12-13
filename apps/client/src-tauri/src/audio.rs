@@ -62,8 +62,12 @@ pub(crate) enum Action {
     Snapshot,
     Play,
     Pause,
-    Seek { position_ms: u64 },
-    Volume { value: f64 },
+    Seek {
+        position_ms: u64,
+    },
+    Volume {
+        value: f64,
+    },
     Metadata {
         generation: u64,
         title: String,

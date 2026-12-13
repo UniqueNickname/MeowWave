@@ -12,7 +12,10 @@ pub(super) async fn acquire(
 ) -> Result<(), AudioError> {
     let mut seen = std::collections::HashSet::new();
     for resolved in &sources {
-        seen.insert((resolved.source.provider.as_str(), resolved.source.external_key.clone()));
+        seen.insert((
+            resolved.source.provider.as_str(),
+            resolved.source.external_key.clone(),
+        ));
     }
     let mut last_error = match download(auth, job, sources).await {
         Ok(()) => return Ok(()),
@@ -23,7 +26,10 @@ pub(super) async fn acquire(
         return Err(last_error);
     };
     let query: String = format!("{} {}", target.artist, target.title)
-        .chars().filter(|ch| !ch.is_control()).take(200).collect();
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .take(200)
+        .collect();
     for provider in [
         MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
@@ -38,24 +44,39 @@ pub(super) async fn acquire(
         let worker = job.clone();
         let results = tauri::async_runtime::spawn_blocking(move || {
             provider.search(&query, || worker.progress(0))
-        }).await.map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         let Ok(results) = results else {
             continue;
         };
-        let candidates = results.into_iter().filter(|candidate| {
-            meowwave_native_music::matching::matches_track(
-                &target.artist, &target.title, target.duration_ms, candidate,
-            )
-        }).filter(|candidate| seen.insert((candidate.provider.as_str(), candidate.external_id.clone())))
-            .take(2).map(|candidate| ResolvedSource {
+        let candidates = results
+            .into_iter()
+            .filter(|candidate| {
+                meowwave_native_music::matching::matches_track(
+                    &target.artist,
+                    &target.title,
+                    target.duration_ms,
+                    candidate,
+                )
+            })
+            .filter(|candidate| {
+                seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
+            })
+            .take(2)
+            .map(|candidate| ResolvedSource {
                 recording: target.recording,
                 title: target.title.clone(),
                 artist: Some(target.artist.clone()),
                 duration_ms: Some(target.duration_ms),
-                source: SourceInput { provider: candidate.provider, external_key: candidate.external_id },
+                source: SourceInput {
+                    provider: candidate.provider,
+                    external_key: candidate.external_id,
+                },
                 scope: target.scope.clone(),
                 registered: false,
-            }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
         if candidates.is_empty() {
             continue;
         }
@@ -72,9 +93,14 @@ pub(super) async fn acquire(
 }
 
 fn retry_source(error: AudioError) -> bool {
-    matches!(error, AudioError::ExternalSourceMissing | AudioError::ExternalAudioUnavailable
-        | AudioError::ExternalProviderUnavailable | AudioError::DownloadIdentityMismatch
-        | AudioError::AudioFormatUnsupported)
+    matches!(
+        error,
+        AudioError::ExternalSourceMissing
+            | AudioError::ExternalAudioUnavailable
+            | AudioError::ExternalProviderUnavailable
+            | AudioError::DownloadIdentityMismatch
+            | AudioError::AudioFormatUnsupported
+    )
 }
 
 async fn download(
@@ -160,10 +186,17 @@ async fn download(
         )
         .await;
         let remembered = crate::auth::catalog::verified_sources::remember(
-            auth, &resolved, u64::try_from(duration).ok(),
-        ).await.is_ok();
-        let registered = resolved.registered || (remembered
-            && crate::auth::catalog::verified_sources::publish(auth, &resolved).await.is_ok());
+            auth,
+            &resolved,
+            u64::try_from(duration).ok(),
+        )
+        .await
+        .is_ok();
+        let registered = resolved.registered
+            || (remembered
+                && crate::auth::catalog::verified_sources::publish(auth, &resolved)
+                    .await
+                    .is_ok());
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
             return Err(AudioError::AudioProfileUnavailable);
@@ -183,4 +216,3 @@ async fn download(
     }
     Err(last_error)
 }
-

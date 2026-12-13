@@ -87,7 +87,12 @@ impl Engine {
                 return Ok(None);
             }
             Request::Control(Action::Snapshot) => {}
-            Request::Control(Action::Metadata { generation, title, artist, album }) => {
+            Request::Control(Action::Metadata {
+                generation,
+                title,
+                artist,
+                album,
+            }) => {
                 if generation == self.generation {
                     if let Some(track) = &self.track {
                         track.update_metadata(&title, &artist, &album);
@@ -122,7 +127,10 @@ impl Engine {
         }
         let mut snapshot = self.snapshot()?;
         if read_commands {
-            snapshot.media_command = self.track.as_ref().and_then(|track| track.transport.as_ref()?.take());
+            snapshot.media_command = self
+                .track
+                .as_ref()
+                .and_then(|track| track.transport.as_ref()?.take());
         }
         Ok(Some(snapshot))
     }
