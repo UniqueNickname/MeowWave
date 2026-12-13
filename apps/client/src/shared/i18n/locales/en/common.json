@@ -686,5 +686,7 @@
   "downloadWorkActiveCount": "Active tracks: {count}",
   "downloadWorkParallelismFailed": "Could not save parallel analysis setting.",
   "downloadWorkDone": "Done",
-  "downloadWorkActive": "In progress"
+  "downloadWorkActive": "In progress",
+  "downloadWorkLyricsAverage": "Average lookup per track",
+  "downloadWorkLyricsEstimateHint": "At the current speed, excluding future pauses and retries"
 }

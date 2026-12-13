@@ -92,7 +92,7 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   const fallback = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return [{ recording_id: 'song', title: 'Local song', size_bytes: 1024, duration_ms: 90000 }]
-    if (command === 'lyrics_library_status') return { total: 3, found: 1, missing: 1, pending: 1, retry: 1, tracks: [{ recording_id: 'song', phase: 'retry' }] }
+    if (command === 'lyrics_library_status') return { total: 3, found: 1, missing: 1, pending: 1, retry: 1, timing_samples: 8, average_lookup_ms: 4000, estimated_remaining_ms: 5000, tracks: [{ recording_id: 'song', phase: 'retry' }] }
     if (command === 'set_embedding_parallelism') {
       parallelism = (args as { parallelism: number }).parallelism
       return undefined
@@ -117,6 +117,12 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   await vi.waitFor(() => {
     expect(panel()?.textContent).toContain('Processed 2 of 3')
     expect(panel()?.textContent).toContain('Waiting to retry')
+    expect(panel()?.textContent).toContain('Average lookup per track')
+    expect(panel()?.textContent).toContain('4 s')
+    expect(panel()?.textContent).toContain('Estimated time remaining')
+    expect(panel()?.textContent).toContain('5 s')
+    expect(panel()?.textContent).toContain('Measured tracks: 8')
+    expect(panel()?.querySelector('[role="status"]')).toBeNull()
   })
   await selectTab('embeddings')
   await vi.waitFor(() => {

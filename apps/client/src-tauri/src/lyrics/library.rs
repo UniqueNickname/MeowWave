@@ -13,6 +13,9 @@ pub struct LibraryStatus {
     missing: i64,
     pending: i64,
     retry: i64,
+    timing_samples: i64,
+    average_lookup_ms: Option<i64>,
+    estimated_remaining_ms: Option<i64>,
     tracks: Vec<LibraryTrack>,
 }
 
@@ -68,12 +71,21 @@ pub async fn lyrics_library_status(
     .fetch_all(&mut profile.database)
     .await
     .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let device = profile.scope.device;
+    let (timing_samples, average_lookup_ms, cycle_ms) =
+        super::timing::read(&mut profile.database, device)
+            .await
+            .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let pending = total - found - missing;
     Ok(LibraryStatus {
         total,
         found,
         missing,
-        pending: total - found - missing,
+        pending,
         retry,
+        timing_samples,
+        average_lookup_ms,
+        estimated_remaining_ms: super::timing::estimate(pending, cycle_ms),
         tracks,
     })
 }

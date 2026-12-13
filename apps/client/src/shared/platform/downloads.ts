@@ -131,6 +131,9 @@ export interface LyricsLibraryStatus {
   missing: number
   pending: number
   retry?: number
+  timing_samples?: number
+  average_lookup_ms?: number | null
+  estimated_remaining_ms?: number | null
   tracks?: WorkTrack[]
 }
 

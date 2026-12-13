@@ -1,4 +1,6 @@
 //! Profile-bound lyrics commands. Cached text is never sent to the server.
+use std::time::Instant;
+
 use serde::{Deserialize, Serialize};
 use tauri::{command, State};
 use uuid::Uuid;
@@ -6,8 +8,8 @@ use uuid::Uuid;
 use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
 
 use super::{
-    cache, lookup, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsFormat,
-    LyricsQuery, LyricsText,
+    cache, lookup, provider::LyricsProvider, service::LyricsService, timing, LyricsError,
+    LyricsFormat, LyricsQuery, LyricsText,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +104,7 @@ async fn resolve(
         }
     }
     drop(profile);
+    let started = Instant::now();
     let shared = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
         crate::auth::lyrics_storage::fetch(auth, &scope, recording, query).await
     } else {
@@ -139,6 +142,10 @@ async fn resolve(
                         check.as_ref(),
                     )
                     .await;
+                    if status == "missing" {
+                        let device = profile.scope.device;
+                        timing::record(&mut profile.database, device, recording, started).await;
+                    }
                 }
             }
             return previous.map(|text| (text, true)).ok_or(error);
@@ -158,6 +165,8 @@ async fn resolve(
                     )
                     .await;
                 }
+                let device = profile.scope.device;
+                timing::record(&mut profile.database, device, recording, started).await;
                 true
             }
             Err(_) => {

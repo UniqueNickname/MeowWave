@@ -58,14 +58,17 @@ function formatDuration(ms: number) {
 }
 
 const averageLabel = computed(() => {
-  const ms = embeddings.value?.average_analysis_ms
+  const ms = isLyrics.value ? lyrics.value?.average_lookup_ms : embeddings.value?.average_analysis_ms
   return ms == null ? t('downloadWorkTimingPending') : formatDuration(ms)
 })
 const estimateLabel = computed(() => {
-  const ms = embeddings.value?.estimated_remaining_ms
+  const ms = isLyrics.value ? lyrics.value?.estimated_remaining_ms : embeddings.value?.estimated_remaining_ms
   if (ms === 0) return t('downloadWorkFinished')
   return ms == null ? t('downloadWorkEstimateUnavailable') : formatDuration(ms)
 })
+
+const timingSamples = computed(() => isLyrics.value ? lyrics.value?.timing_samples ?? 0 : embeddings.value?.timing_samples ?? 0)
+const hasEstimate = computed(() => (isLyrics.value ? lyrics.value?.estimated_remaining_ms ?? 0 : embeddings.value?.estimated_remaining_ms ?? 0) > 0)
 
 function label(phase: string) {
   return t(`downloadWork_${phase}`)
@@ -159,7 +162,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <p v-if="isLyrics || blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
+        <p v-if="!isLyrics && blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
         <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
         <template v-if="known">
           <div :class="$style.metrics">
@@ -172,16 +175,16 @@ onUnmounted(() => {
           </div>
           <progress v-if="total" :value="done" :max="total" :aria-label="t('downloadWorkProgress', { done, total })" />
           <p>{{ t('downloadWorkProgress', { done, total: total ?? 0 }) }}</p>
-          <div v-if="!isLyrics" :class="$style.timing">
+          <div :class="$style.timing">
             <div>
-              <span>{{ t('downloadWorkAverage') }}</span>
+              <span>{{ t(isLyrics ? 'downloadWorkLyricsAverage' : 'downloadWorkAverage') }}</span>
               <strong>{{ averageLabel }}</strong>
-              <small v-if="embeddings?.timing_samples">{{ t('downloadWorkTimingSamples', { count: embeddings.timing_samples }) }}</small>
+              <small v-if="timingSamples">{{ t('downloadWorkTimingSamples', { count: timingSamples }) }}</small>
             </div>
             <div>
               <span>{{ t('downloadWorkEstimate') }}</span>
               <strong>{{ estimateLabel }}</strong>
-              <small v-if="embeddings?.estimated_remaining_ms">{{ t('downloadWorkEstimateHint') }}</small>
+              <small v-if="hasEstimate">{{ t(isLyrics ? 'downloadWorkLyricsEstimateHint' : 'downloadWorkEstimateHint') }}</small>
             </div>
           </div>
         </template>

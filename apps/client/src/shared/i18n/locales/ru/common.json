@@ -686,5 +686,7 @@
   "downloadWorkActiveCount": "Активных песен: {count}",
   "downloadWorkParallelismFailed": "Не удалось сохранить настройку параллельного анализа.",
   "downloadWorkDone": "Готово",
-  "downloadWorkActive": "В работе"
+  "downloadWorkActive": "В работе",
+  "downloadWorkLyricsAverage": "Среднее время поиска текста",
+  "downloadWorkLyricsEstimateHint": "При текущей скорости, без будущих пауз и повторных попыток"
 }
