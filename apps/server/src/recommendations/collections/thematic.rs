@@ -43,7 +43,8 @@ pub(crate) async fn publish_thematic(
     let mut scores = score_map(pool, &matching, &account.user_id, slot, now);
     for candidate in &matching {
         if let Some(score) = scores.get_mut(&candidate.id) {
-            *score = 0.75 * *score + 0.25 * pipeline::template_match(&template.predicate, candidate);
+            *score =
+                0.75 * *score + 0.25 * pipeline::template_match(&template.predicate, candidate);
         }
     }
     if !penalized.is_empty() {

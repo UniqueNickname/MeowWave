@@ -37,7 +37,10 @@ pub(super) async fn apply(
             let key = crate::catalog::search_key(&tag);
             if !key.is_empty() && weight.is_finite() && weight > 0.0 {
                 if recording {
-                    recording_tags.entry(id.clone()).or_default().insert(key.clone());
+                    recording_tags
+                        .entry(id.clone())
+                        .or_default()
+                        .insert(key.clone());
                 }
                 rows.entry(id)
                     .or_default()
