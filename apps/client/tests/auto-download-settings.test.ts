@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { launchConfetti } from '../src/shared/ui/confetti'
-import { enter, mount, router, signIn, submit } from './support/authHarness'
+import { enter, getRouter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('../src/shared/ui/confetti', () => ({ launchConfetti: vi.fn() }))
 
@@ -135,6 +135,7 @@ describe('local download settings', () => {
     dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
     expect(mount.querySelector('#close-directory-migration')).toBeNull()
     // Wait for the actual navigation guard before resolving the native transfer.
+    const router = getRouter()
     const failure = await router.push({ name: 'settings' })
     expect(isNavigationFailure(failure, NavigationFailureType.aborted)).toBe(true)
     expect(router.currentRoute.value.name).toBe('general-settings')

@@ -36,7 +36,11 @@ export const recording = {
   },
 }
 let app: ReturnType<typeof createApp>
-export let router: ReturnType<typeof createWorkspaceRouter>
+let router: ReturnType<typeof createWorkspaceRouter>
+
+export function getRouter() {
+  return router
+}
 
 beforeEach(async () => {
   history.replaceState(null, '', location.pathname)
