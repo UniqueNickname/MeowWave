@@ -397,7 +397,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         <slot />
       </div>
       <CatalogResults
-        :key="route.fullPath"
+        :key="view.kind === 'discovery' ? `${view.scope}:${view.id}` : view.kind === 'artist' || view.kind === 'release' ? `${view.kind}:${view.id}` : view.kind"
         v-if="account.status === 'active' && (section === 'library' || (section === 'catalog' && !selectedPlaylist && !recommendationRoute && view.kind !== 'recent'))"
         :view="view"
         :items="items"

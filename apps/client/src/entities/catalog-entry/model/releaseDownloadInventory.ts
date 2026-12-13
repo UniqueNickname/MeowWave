@@ -48,7 +48,7 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   // One preference per exact release and profile. No remote reads, expiry
   // polling or file scans: refresh membership only from a real album view.
   const memberships = shallowReactive(new Map<string, Membership>())
-  const storageKey = (key: string) => `meowwave.release-members.v1.${JSON.stringify([scope(), key])}`
+  const storageKey = (profile: string, key: string) => `meowwave.release-members.v1.${JSON.stringify([profile, key])}`
   const persisted = new Map<string, Membership | undefined>()
   watch(scope, () => {
     memberships.clear()
@@ -61,15 +61,16 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
     for (const key of releaseKeys(target)) {
       if (JSON.stringify(memberships.get(key)) === payload) continue
       memberships.set(key, tracks)
-      writePreference(storageKey(key), payload)
+      writePreference(storageKey(scope(), key), payload)
     }
   }
 
   function membership(target: ReleaseIdentity) {
+    const profile = scope()
     for (const key of releaseKeys(target)) {
       const current = memberships.get(key)
       if (current) return current
-      if (!persisted.has(key)) persisted.set(key, decode(readPreference(storageKey(key))))
+      if (!persisted.has(key)) persisted.set(key, decode(readPreference(storageKey(profile, key))))
       const known = persisted.get(key)
       if (known) return known
     }
