@@ -1,0 +1,64 @@
+//! Profile-scoped summary and explicit retry of unresolved local downloads.
+use serde::Serialize;
+use tauri::{command, State};
+
+use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
+
+use super::LyricsError;
+
+#[derive(Serialize)]
+pub struct LibraryStatus {
+    total: i64,
+    found: i64,
+    missing: i64,
+    pending: i64,
+}
+
+#[command]
+pub async fn lyrics_library_status(
+    auth: State<'_, AuthClient>,
+) -> Result<LibraryStatus, LyricsError> {
+    let mut profile = LyricsProfile::open(&auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let (total, found, missing): (i64, i64, i64) = sqlx::query_as(
+        "WITH status AS (
+            SELECT a.recording_id, EXISTS(
+                SELECT 1 FROM text_cache c WHERE c.recording_id=a.recording_id
+                AND c.provider='lrclib' AND c.version='2' AND c.locale='und'
+                AND (c.expires_at IS NULL OR c.expires_at > ?1)
+                AND json_valid(c.payload)
+            ) AS found, EXISTS(
+                SELECT 1 FROM lyrics_checks l WHERE l.recording_id=a.recording_id
+                AND l.provider='lrclib' AND l.status='missing'
+            ) AS missing FROM managed_audio a
+         )
+         SELECT COUNT(*), COALESCE(SUM(found),0),
+            COALESCE(SUM(CASE WHEN found=0 THEN missing ELSE 0 END),0) FROM status",
+    )
+    .bind(super::lookup::now())
+    .fetch_one(&mut profile.database)
+    .await
+    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    Ok(LibraryStatus {
+        total,
+        found,
+        missing,
+        pending: total - found - missing,
+    })
+}
+
+#[command]
+pub async fn lyrics_retry_missing(auth: State<'_, AuthClient>) -> Result<(), LyricsError> {
+    let mut profile = LyricsProfile::open(&auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    sqlx::query(
+        "UPDATE lyrics_checks SET next_attempt_at=0, failures=0
+         WHERE provider='lrclib' AND recording_id IN (SELECT recording_id FROM managed_audio)",
+    )
+    .execute(&mut profile.database)
+    .await
+    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    Ok(())
+}

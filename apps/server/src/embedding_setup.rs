@@ -123,7 +123,10 @@ async fn register(db: &SqlitePool, model: &Definition, device: &str) -> Result<(
     .fetch_one(&mut *tx)
     .await?;
     if other {
-        return Err("Another Windows model is already allowed; migration requires an explicit decision".into());
+        return Err(
+            "Another Windows model is already allowed; migration requires an explicit decision"
+                .into(),
+        );
     }
     type StoredModel = (String, String, i64, String, String, String, String);
     let existing: Option<StoredModel> = sqlx::query_as(

@@ -76,7 +76,7 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>(open)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(local.title))
     expect(invoke).toHaveBeenCalledWith('audio_open', { recordingId: recording.recording.id })
-    mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click()
+    await vi.waitFor(() => mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click())
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel')?.textContent).toContain('Fixture chorus'))
     expect(mount.querySelector('#local-player #lyrics-panel')).toBeNull()
     expect(mount.querySelector('#playback-panel')).toBeNull()

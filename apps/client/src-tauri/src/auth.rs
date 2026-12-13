@@ -20,6 +20,7 @@ pub(crate) mod likes;
 pub(crate) mod local_audio;
 pub(crate) mod local_profile;
 pub(crate) mod lyrics_profile;
+pub(crate) mod lyrics_storage;
 mod offline;
 pub(crate) mod playlists;
 pub(crate) mod recommendations;

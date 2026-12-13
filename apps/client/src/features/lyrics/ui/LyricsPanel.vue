@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { LyricsErrorCode, LyricsLine, LyricsPositionSubscription, LyricsQuery } from '../model/types'
-import { computed, nextTick, onUnmounted, ref, toRef, watch } from 'vue'
+import type { LyricsErrorCode, LyricsLine } from '../model/types'
+import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
-import { useLyricsWorkspace } from '../model/useLyricsWorkspace'
 
-const props = defineProps<{ query?: LyricsQuery; position: LyricsPositionSubscription }>()
-const emit = defineEmits<{ seek: [positionMs: number]; offset: [milliseconds: number] }>()
+const props = defineProps<{ workspace: LyricsWorkspace }>()
+const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, loading, retry, offlineCached, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll } = useLyricsWorkspace(toRef(props, 'query'), toRef(props, 'position'))
+const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll } = props.workspace
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -36,7 +36,7 @@ watch([currentLine, autoScrollPaused], async () => {
   if (row.top < bounds.top || row.bottom > bounds.bottom) {
     container.scrollTop += row.top - bounds.top - (container.clientHeight - row.height) / 2
   }
-}, { flush: 'post' })
+}, { flush: 'post', immediate: true })
 
 function resume() {
   clearTimeout(resumeTimer)
@@ -55,12 +55,7 @@ function seekLine(line: LyricsLine) {
   emit('seek', seekByLine(line))
 }
 
-function changeOffset(event: Event) {
-  const value = (event.target as HTMLInputElement).valueAsNumber
-  if (Number.isFinite(value)) emit('offset', Math.max(-60_000, Math.min(60_000, Math.round(value))))
-}
-
-onUnmounted(() => clearTimeout(resumeTimer))
+onUnmounted(resume)
 </script>
 
 <template>
@@ -80,15 +75,9 @@ onUnmounted(() => clearTimeout(resumeTimer))
       {{ t('lyricsEmpty') }}
     </p>
     <template v-else>
-      <div v-if="format === 'lrc'" :class="$style.toolbar">
-        <label>
-          {{ t('lyricsOffset') }}
-          <input type="number" min="-60000" max="60000" step="100" :value="position.user_offset_ms" @change="changeOffset">
-        </label>
-        <UiButton v-if="autoScrollPaused" variant="ghost" @click="resume">
-          {{ t('lyricsResumeScroll') }}
-        </UiButton>
-      </div>
+      <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
+        {{ t('lyricsResumeScroll') }}
+      </UiButton>
       <div ref="scrollRef" :class="$style.scroll" tabindex="0" @wheel.passive="onManualScroll" @touchmove.passive="onManualScroll" @pointerdown="onManualScroll" @keydown="onManualScroll">
         <ul :class="$style.lines">
           <li v-for="(line, index) in lines" :key="index" :class="[$style.line, { [$style.current]: format === 'lrc' && line === currentLine }]" :aria-current="format === 'lrc' && line === currentLine ? 'true' : undefined">
@@ -98,10 +87,6 @@ onUnmounted(() => clearTimeout(resumeTimer))
             <span v-else>{{ line.text }}</span>
           </li>
         </ul>
-      </div>
-      <div :class="$style.toolbar">
-        <span>{{ t(format === 'lrc' ? 'lyricsFormatLrc' : 'lyricsFormatPlain') }}</span>
-        <span v-if="offlineCached">{{ t('lyricsOfflineCached') }}</span>
       </div>
     </template>
   </section>
@@ -121,13 +106,6 @@ onUnmounted(() => clearTimeout(resumeTimer))
 
 .error {
   color: var(--color-error);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
 }
 
 .scroll {

@@ -17,6 +17,7 @@ export interface DownloadItem {
   duration_ms: number
   saved_at?: number
   artist?: string | null
+  version_kind?: string | null
   album?: string | null
   artwork_key?: string | null
   artist_artwork_url?: string | null
@@ -122,4 +123,20 @@ export function readPlaylistDownloadEnabled(playlistId: string): Promise<boolean
 
 export function setPlaylistDownloadEnabled(playlistId: string, enabled: boolean): Promise<boolean> {
   return invoke('set_playlist_download_enabled', { playlistId, enabled })
+}
+
+export interface LyricsLibraryStatus {
+  total: number
+  found: number
+  missing: number
+  pending: number
+}
+
+export function readLyricsLibraryStatus(): Promise<LyricsLibraryStatus> {
+  return invoke('lyrics_library_status')
+}
+
+export async function retryMissingLyrics(): Promise<void> {
+  await invoke('lyrics_retry_missing')
+  window.dispatchEvent(new Event('meowwave:lyrics-retry'))
 }

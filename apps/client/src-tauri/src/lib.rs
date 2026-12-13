@@ -180,6 +180,8 @@ pub fn run() {
             audio::audio_control,
             lyrics::commands::lyrics_resolve,
             lyrics::commands::lyrics_offline_cache,
+            lyrics::library::lyrics_library_status,
+            lyrics::library::lyrics_retry_missing,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start MeowWave");

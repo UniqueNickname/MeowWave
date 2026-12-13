@@ -11,10 +11,20 @@ pub(crate) struct LocalScope {
     pub(crate) device: Uuid,
 }
 
+impl LocalScope {
+    pub(super) fn matches(&self, session: &Session) -> bool {
+        self.origin == session.origin
+            && self.user == session.user.id
+            && self.device == session.device
+    }
+}
+
 pub(crate) struct LocalProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
     pub scope: LocalScope,
     pub database: SqliteConnection,
+    #[cfg(windows)]
+    pub(crate) path: std::path::PathBuf,
 }
 
 impl<'a> LocalProfile<'a> {
@@ -41,6 +51,8 @@ impl<'a> LocalProfile<'a> {
             _session: current,
             scope,
             database,
+            #[cfg(windows)]
+            path,
         })
     }
 }
