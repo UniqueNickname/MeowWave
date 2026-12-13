@@ -141,6 +141,8 @@ onBeforeUnmount(close)
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .select {
   min-inline-size: 0;
 }
@@ -157,8 +159,10 @@ onBeforeUnmount(close)
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
-  font: inherit;
-  text-align: start;
+
+  @include type.text-inherit;
+  @include type.text-align-start;
+
   cursor: pointer;
 }
 

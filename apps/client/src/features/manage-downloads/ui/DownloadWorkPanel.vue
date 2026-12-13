@@ -233,6 +233,8 @@ onUnmounted(() => {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .work, .summary, .group {
   display: grid;
   gap: var(--space-md);
@@ -251,7 +253,8 @@ onUnmounted(() => {
 
 .stage {
   color: var(--color-accent);
-  font-weight: 600;
+
+  @include type.text-weight(semibold);
 }
 
 .metrics {
@@ -270,17 +273,19 @@ onUnmounted(() => {
 
 .metrics small, .capacity-note {
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
+
+  @include type.text-style(compact);
 }
 
 .metrics span {
   color: var(--color-text-secondary);
-  font-size: 0.85rem;
+
+  @include type.text-style(secondary);
 }
 
 .metrics strong {
-  font-size: 1.4rem;
-  font-variant-numeric: tabular-nums;
+  @include type.text-style(title);
+  @include type.text-tabular;
 }
 
 .summary-header, .parallelism {
@@ -296,7 +301,8 @@ onUnmounted(() => {
 
 .parallelism {
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+
+  @include type.text-style(secondary);
 }
 
 .parallelism-controls {
@@ -320,13 +326,15 @@ onUnmounted(() => {
 
 .timing span, .timing small {
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
+
+  @include type.text-style(compact);
 }
 
 .timing strong {
   color: var(--color-text-primary);
-  font-size: 1.05rem;
-  font-variant-numeric: tabular-nums;
+
+  @include type.text-style(body);
+  @include type.text-tabular;
 }
 
 .items {
