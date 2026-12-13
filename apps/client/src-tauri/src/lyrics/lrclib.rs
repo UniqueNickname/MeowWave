@@ -86,6 +86,7 @@ fn validate_query(query: &LyricsQuery) -> Result<(), LyricsError> {
         }
         if let Some(kind) = query.version_kind.as_deref() {
             if kind != "original"
+                && kind != "unknown"
                 && !normalized(&query.title).contains(&normalized(kind))
                 && !query
                     .album
@@ -134,7 +135,8 @@ impl LyricsProvider for LrclibAdapter {
         } else {
             serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?
         };
-        let mut best: Option<(u64, LyricsText, Track)> = None;
+        type MatchRank = (bool, u64, bool);
+        let mut best: Option<(MatchRank, LyricsText, Track)> = None;
         let mut ambiguous = false;
         for track in tracks {
             let Some(distance) = match_distance(query, &track) else {
@@ -143,24 +145,27 @@ impl LyricsProvider for LrclibAdapter {
             let Some(text) = track_text(&track) else {
                 continue;
             };
+            let other_album = query
+                .album
+                .as_deref()
+                .is_some_and(|album| normalized(album) != normalized(&track.album_name));
+            let rank = (other_album, distance, text.format != LyricsFormat::Lrc);
             match best.as_ref() {
-                None => best = Some((distance, text, track)),
+                None => best = Some((rank, text, track)),
                 Some((previous, old_text, _)) => {
-                    let rank = (distance, text.format != LyricsFormat::Lrc);
-                    let old_rank = (*previous, old_text.format != LyricsFormat::Lrc);
-                    if rank < old_rank {
-                        best = Some((distance, text, track));
+                    if rank < *previous {
+                        best = Some((rank, text, track));
                         ambiguous = false;
-                    } else if rank == old_rank && text != *old_text {
+                    } else if rank == *previous && text != *old_text {
                         ambiguous = true;
                     }
                 }
             }
         }
         if ambiguous {
-            return Err(LyricsError::LyricsUnavailable);
+            return Err(LyricsError::LyricsNotFound);
         }
-        let (_, text, track) = best.ok_or(LyricsError::LyricsUnavailable)?;
+        let (_, text, track) = best.ok_or(LyricsError::LyricsNotFound)?;
         let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
         Ok(ResolvedLyrics { text, original })
     }
@@ -173,10 +178,6 @@ fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
         || track.duration > 86_400.0
         || normalized(&track.track_name) != normalized(&query.title)
         || normalized(&track.artist_name) != normalized(&query.artist)
-        || query
-            .album
-            .as_deref()
-            .is_some_and(|album| normalized(album) != normalized(&track.album_name))
         || query
             .external_id
             .as_deref()
