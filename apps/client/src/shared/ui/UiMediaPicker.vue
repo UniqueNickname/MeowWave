@@ -12,8 +12,8 @@ const props = defineProps<{
   busy?: boolean
   error?: string
 }>()
-const selected = defineModel<string>({ required: true })
 const emit = defineEmits<{ submit: []; cancel: [] }>()
+const selected = defineModel<string>({ required: true })
 const canSubmit = computed(() => !props.busy && props.items.some(item => item.id === selected.value))
 
 function submit() {
