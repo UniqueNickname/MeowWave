@@ -105,7 +105,7 @@ impl ResolveFailure {
 }
 
 fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
-    if query.album.is_some() && query.external_id.is_none() && limit > 1 {
+    if query.external_id.is_none() && limit > 1 {
         2
     } else {
         1
@@ -168,7 +168,7 @@ impl LyricsService {
             .map_err(ResolveFailure::request)?;
         let limit = self.budget.lock().await.limit;
         let has_album = query.album.is_some() && query.external_id.is_none();
-        let fallback = has_album && lookup_slots(query, limit) == 2;
+        let fallback = lookup_slots(query, limit) == 2;
         // A one-request budget cannot support a two-request lookup. Search
         // broadly and still rank and validate candidates against the full query.
         if has_album && !fallback {
@@ -177,9 +177,25 @@ impl LyricsService {
                 .append_pair("track_name", &query.title)
                 .append_pair("artist_name", &query.artist);
         }
-        let bytes = self.fetch(url).await?;
-        match self.adapter.decode(query, &bytes) {
-            Err(LyricsError::LyricsNotFound) if fallback => {
+        let first = match self.fetch(url).await {
+            Ok(bytes) => self
+                .adapter
+                .decode(query, &bytes)
+                .map_err(ResolveFailure::decode),
+            Err(failure) => Err(failure),
+        };
+        match first {
+            // Search returns a list; an incompatible response must not block
+            // an independent single-record metadata lookup.
+            Err(failure) if fallback && failure.reason == "response" => {
+                match self.resolve_exact(query).await {
+                    Err(exact) if exact.error == LyricsError::LyricsNotFound => Err(failure),
+                    result => result,
+                }
+            }
+            Err(failure)
+                if fallback && has_album && failure.error == LyricsError::LyricsNotFound =>
+            {
                 let mut url = self
                     .adapter
                     .request_url(query)
@@ -193,8 +209,19 @@ impl LyricsService {
                     .decode(query, &bytes)
                     .map_err(ResolveFailure::decode)
             }
-            result => result.map_err(ResolveFailure::decode),
+            result => result,
         }
+    }
+
+    async fn resolve_exact(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, ResolveFailure> {
+        let url = self
+            .adapter
+            .exact_url(query)
+            .map_err(ResolveFailure::request)?;
+        let bytes = self.fetch(url).await?;
+        self.adapter
+            .decode_exact(query, &bytes)
+            .map_err(ResolveFailure::decode)
     }
 
     async fn fetch(&self, url: Url) -> Result<Vec<u8>, ResolveFailure> {
@@ -208,6 +235,7 @@ impl LyricsService {
         if !budget.reserve(Instant::now()) {
             return Err(ResolveFailure::unavailable("rate_limited"));
         }
+        let exact = url.path().starts_with("/api/get");
         let mut response = self
             .http
             .get(url)
@@ -227,6 +255,9 @@ impl LyricsService {
                 .unwrap_or(60)
                 .clamp(1, 86_400);
             budget.retry_until = Instant::now().checked_add(Duration::from_secs(seconds));
+        }
+        if exact && response.status() == StatusCode::NOT_FOUND {
+            return Err(ResolveFailure::new(LyricsError::LyricsNotFound, "missing"));
         }
         if !response.status().is_success() {
             let reason = match response.status() {

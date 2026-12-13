@@ -48,6 +48,36 @@ impl LrclibAdapter {
         }
     }
 
+    /// Single-record metadata lookup, independent of the search index.
+    pub(super) fn exact_url(&self, query: &LyricsQuery) -> Result<Url, LyricsError> {
+        self.policy.check_query(query)?;
+        validate_query(query)?;
+        let mut url = Url::parse("https://lrclib.net/api/get")
+            .map_err(|_| LyricsError::LyricsUnavailable)?;
+        url.query_pairs_mut()
+            .append_pair("track_name", &query.title)
+            .append_pair("artist_name", &query.artist);
+        if let Some(album) = query.album.as_ref() {
+            url.query_pairs_mut().append_pair("album_name", album);
+        }
+        if let Some(duration) = query.duration_ms {
+            url.query_pairs_mut()
+                .append_pair("duration", &((duration as f64) / 1000.0).to_string());
+        }
+        Ok(url)
+    }
+
+    pub(super) fn decode_exact(
+        &self,
+        query: &LyricsQuery,
+        bytes: &[u8],
+    ) -> Result<ResolvedLyrics, LyricsError> {
+        self.policy.check_query(query)?;
+        validate_query(query)?;
+        let track = serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?;
+        select_track(query, vec![track], false)
+    }
+
     pub fn new(enabled: bool) -> Self {
         Self {
             policy: lrclib_provider(enabled),
@@ -61,7 +91,8 @@ struct Track {
     id: u64,
     track_name: String,
     artist_name: String,
-    album_name: String,
+    #[serde(default)]
+    album_name: Option<String>,
     duration: f64,
     #[serde(default)]
     instrumental: bool,
@@ -144,49 +175,74 @@ impl LyricsProvider for LrclibAdapter {
     fn decode(&self, query: &LyricsQuery, bytes: &[u8]) -> Result<ResolvedLyrics, LyricsError> {
         self.policy.check_query(query)?;
         validate_query(query)?;
-        let tracks: Vec<Track> = if query.external_id.is_some() {
-            vec![serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?]
-        } else {
-            serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?
-        };
-        type MatchRank = (bool, u64, bool);
-        let mut best: Option<(MatchRank, LyricsText, Track)> = None;
-        let mut ambiguous = false;
-        for track in tracks {
-            let Some(distance) = match_distance(query, &track) else {
-                continue;
-            };
-            let Some(text) = track_text(&track) else {
-                continue;
-            };
-            let other_album = query
-                .album
-                .as_deref()
-                .is_some_and(|album| normalized(album) != normalized(&track.album_name));
-            let rank = (other_album, distance, text.format != LyricsFormat::Lrc);
-            match best.as_ref() {
-                None => best = Some((rank, text, track)),
-                Some((previous, old_text, _)) => {
-                    if rank < *previous {
-                        best = Some((rank, text, track));
-                        ambiguous = false;
-                    } else if rank == *previous && text != *old_text {
-                        ambiguous = true;
-                    }
-                }
+        if query.external_id.is_some() {
+            return self.decode_exact(query, bytes);
+        }
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?;
+        let mut tracks = Vec::with_capacity(rows.len());
+        let mut incomplete = false;
+        for row in rows {
+            match serde_json::from_value::<Track>(row) {
+                Ok(track) => tracks.push(track),
+                Err(_) => incomplete = true,
             }
         }
-        if ambiguous {
-            return Err(LyricsError::LyricsNotFound);
-        }
-        let (_, text, track) = best.ok_or(LyricsError::LyricsNotFound)?;
-        let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
-        Ok(ResolvedLyrics { text, original })
+        select_track(query, tracks, incomplete)
     }
 }
 
+fn select_track(
+    query: &LyricsQuery,
+    tracks: Vec<Track>,
+    incomplete: bool,
+) -> Result<ResolvedLyrics, LyricsError> {
+    type MatchRank = (bool, u64, bool);
+    let mut best: Option<(MatchRank, LyricsText, Track)> = None;
+    let mut ambiguous = false;
+    for track in tracks {
+        let Some(distance) = match_distance(query, &track) else {
+            continue;
+        };
+        let Some(text) = track_text(&track) else {
+            continue;
+        };
+        let other_album = query
+            .album
+            .as_deref()
+            .is_some_and(|album| {
+                track.album_name.as_deref().is_none_or(|candidate| {
+                    normalized(album) != normalized(candidate)
+                })
+            });
+        let rank = (other_album, distance, text.format != LyricsFormat::Lrc);
+        match best.as_ref() {
+            None => best = Some((rank, text, track)),
+            Some((previous, old_text, _)) => {
+                if rank < *previous {
+                    best = Some((rank, text, track));
+                    ambiguous = false;
+                } else if rank == *previous && text != *old_text {
+                    ambiguous = true;
+                }
+            }
+        }
+    }
+    if ambiguous {
+        return Err(LyricsError::LyricsNotFound);
+    }
+    let (_, text, track) = best.ok_or(if incomplete {
+        LyricsError::LyricsUnavailable
+    } else {
+        LyricsError::LyricsNotFound
+    })?;
+    let original = serde_json::to_string(&track).map_err(|_| LyricsError::LyricsUnavailable)?;
+    Ok(ResolvedLyrics { text, original })
+}
+
 fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
-    if track.instrumental
+    if track.id == 0
+        || track.instrumental
         || !track.duration.is_finite()
         || track.duration <= 0.0
         || track.duration > 86_400.0

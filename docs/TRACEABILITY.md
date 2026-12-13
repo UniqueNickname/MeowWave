@@ -85,3 +85,5 @@
 | AC-27: анализ | [leases](../apps/server/tests/catalog_embeddings/leases.rs), [Windows worker](../apps/client/src-tauri/src/auth/local_audio/analysis/tests.rs), [package test](../scripts/windows-analyzer/test-package.ps1) | Целевой Windows, модель и бюджет ресурсов. |
 
 Наличие теста не означает успешный прогон или приёмку; результаты текущего среза см. [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
+
+Регрессия LRCLIB: `packages/native-music/src/lyrics/lrclib/tests.rs` — частично несовместимый массив, nullable albumName, проверка метаданных точного запроса; неразбираемый ответ не считается отсутствием текста.
