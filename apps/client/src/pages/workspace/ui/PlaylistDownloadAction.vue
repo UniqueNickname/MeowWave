@@ -30,12 +30,12 @@ const ids = computed(() => new Set((props.complete ?? props.items).flatMap(item 
 const count = computed(() => Array.from(ids.value).filter(id => props.downloadedIds?.has(id)).length)
 const total = computed(() => props.complete?.every(item => item.recording) ? ids.value.size : undefined)
 const downloaded = computed(() => total.value !== undefined && total.value > 0 && count.value === total.value)
+const downloading = computed(() => Array.from(ids.value).some(id => props.pendingIds?.has(id)))
 const progress = computed(() => count.value
   ? t(downloaded.value ? 'playlistDownloadComplete' : total.value === undefined ? 'albumDownloadCount' : 'albumDownloadProgress', { count: count.value, total: total.value })
   : undefined)
 const tooltip = computed(() => [progress.value, enabled.value ? t('playlistDownloadEnabled') : undefined].filter(Boolean).join(' · ')
   || t(downloading.value ? 'trackDownloading' : 'trackDownload', { title: props.title }))
-const downloading = computed(() => Array.from(ids.value).some(id => props.pendingIds?.has(id)))
 
 watch(() => props.playlistId, async (id) => {
   const request = ++generation
@@ -106,7 +106,9 @@ function close() {
   <UiModal :open="optionsOpen" :dismissible="!saving" :aria-label="t('playlistDownloadManage')" @close="close">
     <h2>{{ t('playlistDownloadManage') }}</h2>
     <p>{{ t(enabled ? 'playlistDownloadDisableInfo' : 'playlistDownloadEnableInfo') }}</p>
-    <p v-if="progress">{{ progress }}</p>
+    <p v-if="progress">
+      {{ progress }}
+    </p>
     <div :class="$style.actions">
       <UiButton :disabled="saving" @click="change(!enabled)">{{ t(enabled ? 'playlistDownloadDisable' : 'playlistDownloadEnable') }}</UiButton>
       <UiButton variant="ghost" :disabled="saving" @click="close">{{ t('playlistCancel') }}</UiButton>
