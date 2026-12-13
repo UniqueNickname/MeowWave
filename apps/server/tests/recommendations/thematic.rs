@@ -217,6 +217,7 @@ async fn seed_thematic_history(
                  cast(strftime('%s','now') as integer)*1000 - ?*86400000)",
     )
     .bind(&run)
+    .bind(owner)
     .bind(format!("-{age} day"))
     .bind(template)
     .bind(age)
