@@ -158,7 +158,10 @@ impl LyricsService {
             .map_err(|failure| failure.error)
     }
 
-    pub async fn resolve_detailed(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, ResolveFailure> {
+    pub async fn resolve_detailed(
+        &self,
+        query: &LyricsQuery,
+    ) -> Result<ResolvedLyrics, ResolveFailure> {
         let mut url = self
             .adapter
             .request_url(query)
