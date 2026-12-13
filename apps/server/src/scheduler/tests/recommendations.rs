@@ -7,6 +7,28 @@ use crate::scheduler::{clock, poll};
 
 use super::fixtures::{add_job, add_radio_seed_fixture, add_user, daily_seed_rows, job_status};
 
+// A poll deliberately handles at most four snapshot jobs. Fixture insertion
+// adds another user and a stale job can consume a slot; drain all due work
+// without relying on random UUID tie-breaking or increasing production limits.
+async fn drain(database: &sqlx::SqlitePool, config: &ServerConfig) {
+    for _ in 0..8 {
+        poll(database, config).await.unwrap();
+        let pending: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE kind IN
+             ('daily_mix','weekly_releases','thematic','radio_seeds')
+             AND status IN ('queued','retry') AND next_attempt_at <= ?)",
+        )
+        .bind(clock().unwrap())
+        .fetch_one(database)
+        .await
+        .unwrap();
+        if !pending {
+            return;
+        }
+    }
+    panic!("due recommendation jobs did not drain");
+}
+
 #[tokio::test]
 async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     let directory = tempfile::tempdir().unwrap();
@@ -22,10 +44,7 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     add_job(&database, "thematic", "alice", "2000-01-01").await;
     add_job(&database, "taste_refresh", "alice", "current").await;
     let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
-    // Five snapshot jobs (including the superseded one) exceed the four-job
-    // budget of one poll. The second poll must drain the remaining current job.
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
 
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
     assert_eq!(
@@ -75,7 +94,7 @@ async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams
         current_slots(&mut connection, now).await.unwrap().weekly
     };
     let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
 
     add_radio_seed_fixture(&database, &day).await;
     sqlx::query(
@@ -93,7 +112,7 @@ async fn poll_republishes_weekly_after_catalog_import_and_cleans_expired_streams
     crate::scheduler::maintenance::poll(&database, now + 3_600_000)
         .await
         .unwrap();
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
     let items: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM recommendation_run_items i JOIN recommendation_runs r ON r.id = i.run_id
          WHERE r.user_id = 'alice' AND r.kind = 'weekly_releases' AND r.slot = ?",
@@ -138,7 +157,7 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     };
     add_job(&database, "radio_seeds", "carol", &slots.daily).await;
     let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
 
     assert_eq!(job_status(&database, "radio_seeds").await.0, "succeeded");
     // Не более одного семени-записи на ведущего исполнителя: rec-2 уступает
@@ -213,7 +232,7 @@ async fn radio_seeds_materializes_daily_station_carousels() {
     .await
     .unwrap();
     let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
     let after: Vec<i64> = sqlx::query_scalar(
         "SELECT carousel_updated_at FROM radio_stations
              WHERE user_id = 'carol' AND source = 'daily' ORDER BY id",
@@ -241,7 +260,7 @@ async fn radio_seeds_without_history_and_stale_slot() {
     // карусель пуста, доступен ручной старт (docs/RADIO.md).
     add_job(&database, "radio_seeds", "carol", "2000-01-01").await;
     let config = ServerConfig::from_env().unwrap();
-    poll(&database, &config).await.unwrap();
+    drain(&database, &config).await;
     let statuses: Vec<(String, String)> =
         sqlx::query_as("SELECT slot, status FROM jobs WHERE kind = 'radio_seeds' ORDER BY slot")
             .fetch_all(&database)

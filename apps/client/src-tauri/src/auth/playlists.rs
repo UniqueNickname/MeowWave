@@ -21,7 +21,7 @@ pub(crate) struct Playlist {
     description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cover: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "no_cover_tracks")]
     cover_tracks: Option<Vec<Uuid>>,
     revision: i64,
     item_count: u64,
@@ -40,6 +40,10 @@ pub(crate) struct Playlist {
 enum PlaylistSyncStatus {
     Pending,
     Conflict,
+}
+
+fn no_cover_tracks(value: &Option<Vec<Uuid>>) -> bool {
+    value.as_ref().is_none_or(Vec::is_empty)
 }
 
 fn is_zero(value: &u64) -> bool {

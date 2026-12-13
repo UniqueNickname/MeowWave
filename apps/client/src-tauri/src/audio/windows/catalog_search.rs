@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use meowwave_native_music::matching::matches_track;
 use tauri::{AppHandle, Manager};
 
-use super::{open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch};
+use super::{
+    open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch,
+};
 use crate::auth::catalog::external::{PlaybackSearch, SourceInput};
 use crate::music::{search_music, ExternalTrack, MusicSearchProvider};
 
