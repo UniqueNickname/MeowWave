@@ -22,7 +22,7 @@ export function localCollectionDownloads(view: CatalogView, items: DownloadItem[
       ? item.discovery_album_id === view.id || Boolean(view.catalogId && item.artwork_key === view.catalogId)
       : item.discovery_artist_id === view.id))
   const unique = new Map([...known, ...associated].map(item => [item.recording_id, item]))
-  return [...unique.values()].map(item => ({
+  return Array.from(unique.values(), item => ({
     kind: 'recording' as const,
     recording: {
       id: item.recording_id,

@@ -31,12 +31,14 @@ export function discoveryReleaseMembers(tracks: readonly DiscoveryTrack[]): Memb
   return tracks.map(track => [`discovery:${track.id}`])
 }
 
+const trackKeyPattern = /^(?:catalog|discovery):.+$/
+
 function decode(raw: string | null): Membership | undefined {
   if (!raw) return undefined
   try {
     const value: unknown = JSON.parse(raw)
     if (Array.isArray(value) && value.length && value.every(row => Array.isArray(row)
-      && row.length && row.every(key => typeof key === 'string' && /^(catalog|discovery):.+$/.test(key)))) {
+      && row.length && row.every(key => typeof key === 'string' && trackKeyPattern.test(key)))) {
       return value as Membership
     }
   } catch {
