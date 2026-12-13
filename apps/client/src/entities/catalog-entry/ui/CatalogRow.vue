@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, DiscoveryDestination, DownloadItem } from '../../../shared/platform'
 import { Disc3, UserRound } from '@lucide/vue'
@@ -8,25 +9,53 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { UiTrackRow } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
-import { useTrackMetadata } from '../model/metadataStore'
+import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
+import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
 
 const props = defineProps<{ entry: CatalogEntry; navigable?: boolean; playLabel?: string; disabled?: boolean; active?: boolean; playing?: boolean; resolving?: boolean; position?: number; addedAt?: number; showAdded?: boolean; album?: string; download?: DownloadItem; discoveryArtwork?: string }>()
 const emit = defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination]; play: [] }>()
 const recording = useTrackMetadata(() => props.entry.kind === 'recording' ? props.entry.recording : undefined)
 const artwork = ref<string | null>(null)
+const row = ref<HTMLElement | ComponentPublicInstance | null>(null)
+const visible = useRowVisibility(row)
+const store = useTrackMetadataStore()
+const owner = store ?? {}
+const profile = () => store?.scope() ?? ''
 const artworkKind = computed(() => props.entry.kind)
 const artworkId = computed(() => props.entry.kind === 'artist' ? props.entry.artist.id : props.entry.kind === 'release' ? props.entry.release.id : recording.value?.id ?? props.entry.recording.id)
 const artworkUrl = computed(() => props.entry.kind === 'artist' ? props.entry.artist.artwork
   : props.entry.kind === 'release' ? props.entry.release.discovery_artwork
     : props.discoveryArtwork ?? recording.value?.metadata?.artwork_url)
-watch([artworkKind, artworkId, artworkUrl, () => recording.value?.metadata?.revision], async ([kind, id, url], previous, onCleanup) => {
-  if (!previous || previous[0] !== kind || previous[1] !== id) artwork.value = null
+watch([artworkKind, artworkId, artworkUrl, profile, visible, () => props.active], ([kind, id, url, scope, shown, playing], previous, onCleanup) => {
+  const key = JSON.stringify([kind, id, url])
+  if (!previous || previous[0] !== kind || previous[1] !== id || previous[2] !== url || previous[3] !== scope) artwork.value = null
+  const cache = rowArtworkCache(owner, scope)
+  const saved = cache.get(key)
+  if (saved) {
+    artwork.value = saved
+    return
+  }
+  if (!shown && !playing) return
   let active = true
-  onCleanup(() => { active = false })
-  const discovery = url ? await readDiscoveryArtwork(url).catch(() => null) : null
-  if (!active) return
-  const value = discovery ?? (kind === 'artist' ? null : await readCatalogArtwork(kind, id).catch(() => null))
-  if (active) artwork.value = value
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let attempt = 0
+  onCleanup(() => { active = false; clearTimeout(timer) })
+  const relevant = () => active && profile() === scope
+  async function load() {
+    const value = await queueRowArtwork(async () => {
+      const local = kind === 'artist' ? null : await readCatalogArtwork(kind, id).catch(() => null)
+      if (local || !relevant()) return local
+      return url ? readDiscoveryArtwork(url).catch(() => null) : null
+    }, relevant)
+    if (!relevant()) return
+    if (value) {
+      cache.set(key, value)
+      artwork.value = value
+    } else if (attempt++ < 2) {
+      timer = setTimeout(load, 5_000 * attempt)
+    }
+  }
+  void load()
 }, { immediate: true })
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const versions: Record<string, keyof Messages> = {
@@ -64,7 +93,7 @@ function duration(milliseconds: number) {
 
 <template>
   <UiTrackRow
-    v-if="entry.kind === 'recording' && recording"
+    v-if="entry.kind === 'recording' && recording" ref="row"
     :title="recording.title" :artwork="artwork" :position="position" :album="album ?? recording.metadata?.album_title ?? download?.album ?? undefined" :playing="playing"
     :show-added="showAdded" :added-at="addedDate"
     :duration="recording.duration_ms != null ? duration(recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
@@ -110,7 +139,7 @@ function duration(milliseconds: number) {
       <slot name="feedback" />
     </template>
   </UiTrackRow>
-  <div v-else-if="entry.kind !== 'recording'" :class="$style['catalog-row']">
+  <div v-else-if="entry.kind !== 'recording'" ref="row" :class="$style['catalog-row']">
     <span :class="$style.artwork" aria-hidden="true">
       <img v-if="artwork" :src="artwork" alt="" :class="$style.cover" @error="artwork = null">
       <Disc3 v-else-if="entry.kind === 'release'" :size="18" />

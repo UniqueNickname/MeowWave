@@ -23,17 +23,18 @@ async fn targets(profile: &mut LocalAudioProfile<'_>, key: &str) -> Vec<Target> 
         WHERE device_id=?2 AND json_extract(display_metadata,'$.artwork_url')=?1
         UNION SELECT recording_id,'artist' FROM provider_observations
         WHERE device_id=?2 AND json_extract(display_metadata,'$.artist_artwork_url')=?1
+        UNION SELECT substr(?1,12),'cover' WHERE ?1 LIKE 'recordings/%'
+        UNION SELECT json_extract(t.value,'$.recording_id'),'cover'
+        FROM cached_entities r,json_each(r.payload,'$.tracks') t
+        WHERE r.kind='release' AND r.entity_id=substr(?1,10) AND ?1 LIKE 'releases/%'
         UNION SELECT json_extract(r.payload,'$.recording_id'),l.stem
         FROM linked l JOIN cached_entities r ON r.kind='recording_redirect' AND r.entity_id=l.id
+        UNION SELECT r.entity_id,l.stem
+        FROM linked l JOIN cached_entities r ON r.kind='recording_redirect'
+          AND json_extract(r.payload,'$.recording_id')=l.id
       )
       SELECT DISTINCT m.extension,m.relative_path,m.size_bytes,l.stem
-      FROM managed_audio m JOIN linked l ON l.id=m.recording_id
-      UNION
-      SELECT m.extension,m.relative_path,m.size_bytes,'cover' FROM managed_audio m
-      WHERE 'recordings/' || m.recording_id=?1
-         OR EXISTS(SELECT 1 FROM cached_entities r,json_each(r.payload,'$.tracks') t
-            WHERE r.kind='release' AND 'releases/' || r.entity_id=?1
-              AND json_extract(t.value,'$.recording_id')=m.recording_id)";
+      FROM linked l JOIN managed_audio m ON m.recording_id=l.id";
     sqlx::query_as(query)
         .bind(key)
         .bind(profile.device.to_string())
