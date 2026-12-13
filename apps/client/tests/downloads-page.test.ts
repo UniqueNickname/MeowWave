@@ -92,7 +92,7 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return [{ recording_id: 'song', title: 'Local song', size_bytes: 1024, duration_ms: 90000 }]
     if (command === 'lyrics_library_status') return { total: 3, found: 1, missing: 1, pending: 1, retry: 1, tracks: [{ recording_id: 'song', phase: 'retry' }] }
-    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', tracks: [{ recording_id: 'song', phase: 'retry' }] }
+    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', timing_samples: 5, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'song', phase: 'retry' }] }
     return fallback(command, args)
   })
   await signIn()
@@ -117,6 +117,11 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   await vi.waitFor(() => {
     expect(panel()?.textContent).toContain('Generating embedding')
     expect(panel()?.textContent).toContain('Processed 1 of 3')
+    expect(panel()?.textContent).toContain('Average per track')
+    expect(panel()?.textContent).toContain('30 s')
+    expect(panel()?.textContent).toContain('Estimated time remaining')
+    expect(panel()?.textContent).toContain('1 min')
+    expect(panel()?.textContent).toContain('Measured tracks: 5')
     expect(panel()?.textContent).toContain('Local song')
   })
   await selectTab('audio')

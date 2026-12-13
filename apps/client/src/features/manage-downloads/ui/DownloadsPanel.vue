@@ -191,7 +191,7 @@ onUnmounted(() => {
 <template>
   <UiPanel id="downloads-panel" :class="$style.panel">
     <nav :class="$style.tabs" :aria-label="t('downloadsTitle')">
-      <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" :variant="tab === name ? 'primary' : 'ghost'" :aria-pressed="tab === name" @click="selectTab(name)">
+      <UiButton v-for="name in tabs" :id="`downloads-tab-${name}`" :key="name" variant="ghost" :class="$style.tab" :aria-pressed="tab === name" @click="selectTab(name)">
         {{ t(`downloadsTab_${name}`) }}
       </UiButton>
     </nav>
@@ -314,7 +314,39 @@ onUnmounted(() => {
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xs);
+  align-items: center;
+  gap: var(--space-md);
+  border-block-end: var(--border-width) solid var(--color-panel-border);
+}
+
+.tabs .tab {
+  min-block-size: 2rem;
+  padding: var(--space-xs) var(--space-xs);
+  margin-block-end: calc(-1 * var(--border-width));
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.tabs .tab:hover {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.tabs .tab[aria-pressed='true'] {
+  border-block-end-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.tabs .tab:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .toolbar {

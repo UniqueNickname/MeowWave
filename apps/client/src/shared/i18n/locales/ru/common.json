@@ -668,5 +668,17 @@
   "downloadWork_found": "Текст сохранён",
   "downloadWork_missing": "Текст не найден",
   "downloadWork_unsupported": "Анализ музыки доступен только на Windows",
-  "downloadWorkRemaining": "Осталось"
+  "downloadWorkRemaining": "Осталось",
+  "downloadWorkAverage": "Среднее время на песню",
+  "downloadWorkEstimate": "Примерно до завершения",
+  "downloadWorkTimingPending": "Собирается статистика…",
+  "downloadWorkTimingSamples": "Измерено песен: {count}",
+  "downloadWorkEstimateUnavailable": "Пока нет прогноза",
+  "downloadWorkEstimateHint": "При текущей скорости, без пауз",
+  "downloadWorkFinished": "Завершено",
+  "downloadWorkSeconds": "{seconds} сек.",
+  "downloadWorkMinutes": "{minutes} мин.",
+  "downloadWorkMinutesSeconds": "{minutes} мин. {seconds} сек.",
+  "downloadWorkHoursMinutes": "{hours} ч. {minutes} мин.",
+  "downloadWorkDaysHours": "{days} д. {hours} ч."
 }

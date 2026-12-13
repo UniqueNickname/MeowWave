@@ -668,5 +668,17 @@
   "downloadWork_found": "Lyrics saved",
   "downloadWork_missing": "Lyrics not found",
   "downloadWork_unsupported": "Audio analysis is available only on Windows",
-  "downloadWorkRemaining": "Remaining"
+  "downloadWorkRemaining": "Remaining",
+  "downloadWorkAverage": "Average per track",
+  "downloadWorkEstimate": "Estimated time remaining",
+  "downloadWorkTimingPending": "Collecting timings…",
+  "downloadWorkTimingSamples": "Measured tracks: {count}",
+  "downloadWorkEstimateUnavailable": "Not available yet",
+  "downloadWorkEstimateHint": "At the current speed, without pauses",
+  "downloadWorkFinished": "Finished",
+  "downloadWorkSeconds": "{seconds} s",
+  "downloadWorkMinutes": "{minutes} min",
+  "downloadWorkMinutesSeconds": "{minutes} min {seconds} s",
+  "downloadWorkHoursMinutes": "{hours} h {minutes} min",
+  "downloadWorkDaysHours": "{days} d {hours} h"
 }

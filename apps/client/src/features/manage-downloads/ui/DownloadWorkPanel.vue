@@ -40,6 +40,28 @@ const rows = computed(() => {
 const loaded = computed(() => isLyrics.value ? !!lyrics.value : !!embeddings.value)
 const known = computed(() => isLyrics.value || embeddings.value?.model_known === true)
 
+function formatDuration(ms: number) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000))
+  const days = Math.floor(seconds / 86400)
+  const hours = Math.floor(seconds / 3600) % 24
+  const minutes = Math.floor(seconds / 60) % 60
+  const rest = seconds % 60
+  if (days) return t('downloadWorkDaysHours', { days, hours })
+  if (hours) return t('downloadWorkHoursMinutes', { hours, minutes })
+  if (minutes) return rest ? t('downloadWorkMinutesSeconds', { minutes, seconds: rest }) : t('downloadWorkMinutes', { minutes })
+  return t('downloadWorkSeconds', { seconds })
+}
+
+const averageLabel = computed(() => {
+  const ms = embeddings.value?.average_analysis_ms
+  return ms == null ? t('downloadWorkTimingPending') : formatDuration(ms)
+})
+const estimateLabel = computed(() => {
+  const ms = embeddings.value?.estimated_remaining_ms
+  if (ms === 0) return t('downloadWorkFinished')
+  return ms == null ? t('downloadWorkEstimateUnavailable') : formatDuration(ms)
+})
+
 function label(phase: string) {
   return t(`downloadWork_${phase}`)
 }
@@ -114,6 +136,18 @@ onUnmounted(() => {
           </div>
           <progress v-if="total" :value="done" :max="total" :aria-label="t('downloadWorkProgress', { done, total })" />
           <p>{{ t('downloadWorkProgress', { done, total: total ?? 0 }) }}</p>
+          <div v-if="!isLyrics" :class="$style.timing">
+            <div>
+              <span>{{ t('downloadWorkAverage') }}</span>
+              <strong>{{ averageLabel }}</strong>
+              <small v-if="embeddings?.timing_samples">{{ t('downloadWorkTimingSamples', { count: embeddings.timing_samples }) }}</small>
+            </div>
+            <div>
+              <span>{{ t('downloadWorkEstimate') }}</span>
+              <strong>{{ estimateLabel }}</strong>
+              <small v-if="embeddings?.estimated_remaining_ms">{{ t('downloadWorkEstimateHint') }}</small>
+            </div>
+          </div>
         </template>
         <p v-else-if="embeddings?.phase !== 'unsupported'">{{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}</p>
         <UiButton v-if="isLyrics && total" :disabled="retrying" @click="retry">{{ t('lyricsLibraryRetry') }}</UiButton>
@@ -183,6 +217,31 @@ onUnmounted(() => {
 
 .metrics strong {
   font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-sm) var(--space-lg);
+  border-block-start: var(--border-width) solid var(--color-panel-border);
+  padding-block-start: var(--space-sm);
+}
+
+.timing > div {
+  display: grid;
+  gap: var(--space-xs);
+  align-content: start;
+}
+
+.timing span, .timing small {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.timing strong {
+  color: var(--color-text-primary);
+  font-size: 1.05rem;
   font-variant-numeric: tabular-nums;
 }
 

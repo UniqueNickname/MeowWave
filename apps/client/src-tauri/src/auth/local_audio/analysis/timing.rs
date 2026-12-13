@@ -24,10 +24,8 @@ pub(super) async fn complete(
     .bind(model)
     .execute(&mut *tx)
     .await?;
-    if result.rows_affected() == 1 {
-        if let Some(ms) = elapsed_ms {
-            record(&mut tx, &device, model, ms).await?;
-        }
+    if let Some(ms) = elapsed_ms.filter(|_| result.rows_affected() == 1) {
+        record(&mut tx, &device, model, ms).await?;
     }
     tx.commit().await
 }
@@ -122,7 +120,10 @@ mod tests {
             read(&mut db, "pc", "model").await.unwrap(),
             (30, Some(20_500))
         );
-        assert_eq!(read(&mut db, "other", "model").await.unwrap(), (1, Some(100)));
+        assert_eq!(
+            read(&mut db, "other", "model").await.unwrap(),
+            (1, Some(100))
+        );
         assert_eq!(read(&mut db, "pc", "new").await.unwrap(), (1, Some(200)));
     }
 }
