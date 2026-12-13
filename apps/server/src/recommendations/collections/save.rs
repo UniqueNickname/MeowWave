@@ -71,14 +71,13 @@ pub(crate) async fn save_collection(
         tx.commit().await?;
         return Ok(response(StatusCode::CREATED, playlist));
     }
-    let kind: String = sqlx::query_scalar(
-        "SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?",
-    )
-    .bind(&collection_id)
-    .bind(&account.user_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AuthFailure::RecommendationNotFound)?;
+    let kind: String =
+        sqlx::query_scalar("SELECT kind FROM recommendation_runs WHERE id = ? AND user_id = ?")
+            .bind(&collection_id)
+            .bind(&account.user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(AuthFailure::RecommendationNotFound)?;
     if kind != "daily_mix" && kind != "thematic" {
         return Err(AuthFailure::Validation);
     }
@@ -108,7 +107,8 @@ pub(crate) async fn save_collection(
         let item = Uuid::new_v5(&id, recording.as_bytes());
         let operation = ItemOperation::synced_insertion(playlist.revision, item, recording, after);
         let item_request = format!("recommendation:{item}");
-        (playlist, _) = apply_item(&mut tx, &account, &playlist_id, &item_request, operation).await?;
+        (playlist, _) =
+            apply_item(&mut tx, &account, &playlist_id, &item_request, operation).await?;
         after = Some(item);
     }
     tx.commit().await?;
