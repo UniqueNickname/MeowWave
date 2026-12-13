@@ -32,7 +32,7 @@ use windows::{
 
 use super::{
     journal::{Journal, Meter, Target},
-    Action, AudioError, AudioSnapshot, ListeningContext, PlaybackState,
+    Action, AudioError, AudioSnapshot, ListeningContext, MediaCommand, PlaybackState,
 };
 use crate::auth::{
     catalog::external::load_playback_sources, local_audio::LocalAudioProfile, AuthClient,

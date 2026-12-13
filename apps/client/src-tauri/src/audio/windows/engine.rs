@@ -1,4 +1,8 @@
 use super::*;
+use windows::Media::Playback::MediaPlaybackItem;
+
+mod transport;
+use transport::Transport;
 
 pub(super) struct Engine {
     track: Option<Track>,
@@ -20,6 +24,7 @@ impl Engine {
     }
 
     pub(super) fn handle(&mut self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
+        let read_commands = matches!(&request, Request::Control(Action::Snapshot));
         match request {
             Request::Open {
                 path,
@@ -43,6 +48,7 @@ impl Engine {
                 let path: Vec<u16> = audio.path.as_os_str().encode_wide().collect();
                 let mut track = Track::open(&path, self.volume)?;
                 track.title = title;
+                track.update_metadata(&track.title, "", "");
                 track._temporary_audio = Some(audio.directory);
                 track.control(Action::Play)?;
                 self.interrupt();
@@ -61,6 +67,7 @@ impl Engine {
             } if generation == self.generation => {
                 let mut track = Track::open(&path, self.volume)?;
                 track.title = title;
+                track.update_metadata(&track.title, "", "");
                 if autoplay {
                     track.control(Action::Play)?;
                 }
@@ -80,6 +87,13 @@ impl Engine {
                 return Ok(None);
             }
             Request::Control(Action::Snapshot) => {}
+            Request::Control(Action::Metadata { generation, title, artist, album }) => {
+                if generation == self.generation {
+                    if let Some(track) = &self.track {
+                        track.update_metadata(&title, &artist, &album);
+                    }
+                }
+            }
             Request::Control(Action::Stop) => {
                 self.generation = self.generation.wrapping_add(1);
                 self.interrupt();
@@ -106,7 +120,11 @@ impl Engine {
                 }
             }
         }
-        self.snapshot().map(Some)
+        let mut snapshot = self.snapshot()?;
+        if read_commands {
+            snapshot.media_command = self.track.as_ref().and_then(|track| track.transport.as_ref()?.take());
+        }
+        Ok(Some(snapshot))
     }
 
     pub(super) fn sample(&mut self) {
@@ -150,6 +168,7 @@ impl Engine {
                 can_seek: false,
                 volume: self.volume,
                 error: None,
+                media_command: None,
             }),
         }
     }
@@ -168,6 +187,8 @@ struct Track {
     title: String,
     path: Vec<u16>,
     player: MediaPlayer,
+    item: MediaPlaybackItem,
+    transport: Option<Transport>,
     event: Arc<AtomicU8>,
     ended_token: i64,
     failed_token: i64,
@@ -189,7 +210,8 @@ impl Track {
             .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let player = playback(MediaPlayer::new())?;
         playback(player.SetAutoPlay(false))?;
-        playback(playback(player.CommandManager())?.SetIsEnabled(false))?;
+        let transport = Transport::attach(&player).ok();
+        let item = playback(MediaPlaybackItem::Create(&source))?;
         playback(player.SetVolume(volume))?;
         let event = Arc::new(AtomicU8::new(TrackEvent::Active as u8));
         let failed_event = event.clone();
@@ -229,6 +251,8 @@ impl Track {
             title: file_name.to_string_lossy().into_owned(),
             path: path.to_vec(),
             player,
+            item,
+            transport,
             event,
             ended_token,
             failed_token,
@@ -236,8 +260,15 @@ impl Track {
             seek_token,
             _temporary_audio: None,
         };
-        playback(track.player.SetSource(&source))?;
+        track.update_metadata(&track.title, "", "");
+        playback(track.player.SetSource(&track.item))?;
         Ok(track)
+    }
+
+    fn update_metadata(&self, title: &str, artist: &str, album: &str) {
+        if let Err(error) = transport::display(&self.item, title, artist, album) {
+            eprintln!("meowwave: system media metadata unavailable: {error}");
+        }
     }
 
     fn control(&self, action: Action) -> Result<(), AudioError> {
@@ -317,6 +348,7 @@ impl Track {
             can_seek,
             volume,
             error,
+            media_command: None,
         })
     }
 }
@@ -329,6 +361,7 @@ impl Drop for Track {
         if let Ok(session) = self.player.PlaybackSession() {
             let _ = session.RemoveSeekCompleted(self.seek_token);
         }
+        self.transport.take();
         let _ = self.player.Close();
     }
 }

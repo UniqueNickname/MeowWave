@@ -64,6 +64,12 @@ pub(crate) enum Action {
     Pause,
     Seek { position_ms: u64 },
     Volume { value: f64 },
+    Metadata {
+        generation: u64,
+        title: String,
+        artist: String,
+        album: String,
+    },
     Stop,
 }
 
@@ -78,6 +84,13 @@ enum PlaybackState {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MediaCommand {
+    Next,
+    Previous,
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct AudioSnapshot {
     generation: u64,
@@ -88,6 +101,8 @@ pub(crate) struct AudioSnapshot {
     can_seek: bool,
     volume: f64,
     error: Option<AudioError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media_command: Option<MediaCommand>,
 }
 
 #[cfg(not(windows))]

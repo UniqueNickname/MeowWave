@@ -256,7 +256,7 @@ describe('catalog and playback', () => {
     expect(invoke).not.toHaveBeenCalledWith('audio_open_catalog_source', expect.anything())
     mount.querySelector<HTMLButtonElement>(selector)!.click()
     expect(mount.querySelector('#catalog-source-playback')).toBeNull()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: canonical.id, searchUnregistered: true }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(canonical.title))
   })
 

@@ -24,7 +24,7 @@ import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
-const emit = defineEmits<{ available: [value: boolean]; alternatives: [recording: CatalogTrack]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
+const emit = defineEmits<{ available: [value: boolean]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
 const playback = usePlaybackContext(() => props.queueItems)
 const { context: contextItems, sequence } = playback
 const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
@@ -157,7 +157,11 @@ async function poll() {
   polling = true
   try {
     const next = await controlAudio({ kind: 'snapshot' })
-    if (request === generation) snapshot.value = next
+    if (request === generation) {
+      snapshot.value = next
+      if (next.media_command === 'next') nextTrack()
+      else if (next.media_command === 'previous') previousTrack()
+    }
   } catch (reason) {
     if (request === generation) error.value = message(reason)
   } finally {
@@ -376,6 +380,11 @@ function time(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
+
+watch([() => snapshot.value?.generation, () => snapshot.value?.title, artistLabel, () => currentRecording.value?.metadata?.album_title, phase], ([nativeGeneration, title, artist, album, preparing]) => {
+  if (nativeGeneration === undefined || !title || preparing || !supported.value) return
+  void controlAudio({ kind: 'metadata', generation: nativeGeneration, title, artist, album: album ?? '' }).catch(() => undefined)
+})
 
 onMounted(async () => {
   try {

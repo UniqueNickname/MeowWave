@@ -44,7 +44,7 @@ describe('refreshed workspace', () => {
     const play = 'main [aria-label="Play Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector(play)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(play)!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: track.id }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: track.id, searchUnregistered: true }))
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Meadow Lines'))
     const download = 'main [aria-label="Download Moonlit Signal"]'
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(download)?.disabled).toBe(false))
@@ -115,7 +115,7 @@ describe('refreshed workspace', () => {
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(recording.recording.title))
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     ended = true
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }), { timeout: 2000 })
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id, searchUnregistered: true }), { timeout: 2000 })
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title))
   })
   it('shares the current recording like between the player and catalog across navigation', async () => {

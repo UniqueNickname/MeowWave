@@ -15,6 +15,7 @@ export type AudioAction =
   | { kind: 'snapshot' | 'play' | 'pause' | 'stop' }
   | { kind: 'seek'; position_ms: number }
   | { kind: 'volume'; value: number }
+  | { kind: 'metadata'; generation: number; title: string; artist: string; album: string }
 
 export interface AudioSnapshot {
   generation?: number
@@ -25,6 +26,7 @@ export interface AudioSnapshot {
   can_seek: boolean
   volume: number
   error?: string | null
+  media_command?: 'next' | 'previous'
 }
 
 export function openAudioFile(recordingId?: string): Promise<AudioSnapshot | null> {

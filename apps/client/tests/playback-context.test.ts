@@ -106,7 +106,7 @@ describe('playback from visible results', () => {
       await click('main [aria-label="Play Moonlit Signal"]')
       await playerTitle('Moonlit Signal')
       await click(next)
-      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id }))
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_catalog_source', { recordingId: second.recording.id, searchUnregistered: true }))
       await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>(next)?.disabled).toBe(false))
       expect((mount.querySelector('#catalog-query') as HTMLInputElement).value).toBe('moon')
       expect(mount.querySelector('#local-player')?.textContent).toContain(second.recording.title)
