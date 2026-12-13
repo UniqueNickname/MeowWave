@@ -52,8 +52,8 @@ impl LrclibAdapter {
     pub(super) fn exact_url(&self, query: &LyricsQuery) -> Result<Url, LyricsError> {
         self.policy.check_query(query)?;
         validate_query(query)?;
-        let mut url = Url::parse("https://lrclib.net/api/get")
-            .map_err(|_| LyricsError::LyricsUnavailable)?;
+        let mut url =
+            Url::parse("https://lrclib.net/api/get").map_err(|_| LyricsError::LyricsUnavailable)?;
         url.query_pairs_mut()
             .append_pair("track_name", &query.title)
             .append_pair("artist_name", &query.artist);

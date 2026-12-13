@@ -187,9 +187,7 @@ impl LyricsService {
         match first {
             // Search returns a list; an incompatible response must not block
             // an independent single-record metadata lookup.
-            Err(failure)
-                if fallback && matches!(failure.reason, "response" | "response_size") =>
-            {
+            Err(failure) if fallback && matches!(failure.reason, "response" | "response_size") => {
                 match self.resolve_exact(query).await {
                     Err(exact) if exact.error == LyricsError::LyricsNotFound => Err(failure),
                     result => result,
