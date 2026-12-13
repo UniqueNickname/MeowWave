@@ -3,5 +3,5 @@ export { discoveryContributors, downloadDiscoveryId, downloadedAlbum, downloaded
 export { type ContextItem, type PlaybackTrack, playbackTrackKey, usePlaybackContext } from './model/usePlaybackContext'
 export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'
 export { type RepeatMode, usePlaybackSequence } from './model/usePlaybackSequence'
-export { default as TrackMenuButton } from './ui/TrackMenuButton.vue'
 export { type RecentPlayback, useRecentPlayback } from './model/useRecentPlayback'
+export { default as TrackMenuButton } from './ui/TrackMenuButton.vue'

@@ -42,7 +42,7 @@ export function useRecentPlayback(profile: () => string) {
 
   function remember(track: PlaybackTrack, aliases: string[] = []) {
     // Replaying history must not attribute listening to the original collection.
-    const { listeningContext: _context, ...entry } = track
+    const entry = { ...track, listeningContext: undefined }
     items.value = rememberRecent(items.value, entry, aliases)
     writePreference(key(), JSON.stringify(items.value))
   }

@@ -38,6 +38,10 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#toggle-playback-panel')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
+    await vi.waitFor(() => expect(mount.querySelectorAll('#recent-playback-list li')).toHaveLength(1))
     const slider = mount.querySelector<HTMLInputElement>('#audio-position')!
     slider.value = '3000'
     slider.dispatchEvent(new Event('change', { bubbles: true }))
@@ -466,10 +470,12 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
     await nextTick()
     expect(mount.querySelector(queue)?.children).toHaveLength(2)
-    expect(mount.querySelector('#recent-tab')).toBeNull()
-    mount.querySelector<HTMLButtonElement>('[aria-label="Close queue"]')!.click()
+    mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
     await nextTick()
-    expect(mount.querySelector('#toggle-playback-panel')?.getAttribute('aria-expanded')).toBe('false')
+    expect(mount.querySelector('#playback-panel')?.textContent).toContain('Nothing played recently')
+    mount.querySelector<HTMLButtonElement>('#queue-tab')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(2)
 
     unmountApp()
     history.replaceState(null, '', location.pathname)

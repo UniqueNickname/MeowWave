@@ -62,7 +62,8 @@ watch([playing, activeTrackKey, actions.id, phase], ([isPlaying, key, id, prepar
     kind: 'catalog', recording: { id: saved.recording_id, title: saved.title, duration_ms: saved.duration_ms, version_kind: 'unknown', artists: [] },
     album: saved.album ?? undefined,
   } : undefined)
-  if (entry) recent.remember(entry, [key, ...(id ? [`catalog:${id}`] : [])])
+  const source = actions.source.value
+  if (entry) recent.remember(entry, [key, ...(id ? [`catalog:${id}`] : []), ...(source ? [`external:${source.provider}:${source.external_id}`] : [])])
 })
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => currentRecording.value)
 const openTrackMenu = useTrackMenu()
