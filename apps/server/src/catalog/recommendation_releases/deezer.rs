@@ -12,7 +12,11 @@ const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
 pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
-    let Some(provider) = catalog.discovery.as_ref().filter(|p| p.ready_for_background()) else {
+    let Some(provider) = catalog
+        .discovery
+        .as_ref()
+        .filter(|p| p.ready_for_background())
+    else {
         return Ok(());
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;

@@ -108,7 +108,10 @@ async fn missing_snapshots_retry_without_waiting_for_the_next_day() {
     assert_eq!(job_status(&database, "weekly_releases").await.0, "queued");
     drain(&database, &config).await;
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
-    assert_eq!(job_status(&database, "weekly_releases").await.0, "succeeded");
+    assert_eq!(
+        job_status(&database, "weekly_releases").await.0,
+        "succeeded"
+    );
 }
 
 #[tokio::test]

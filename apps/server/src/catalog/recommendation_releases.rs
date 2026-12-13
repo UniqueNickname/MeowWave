@@ -13,7 +13,10 @@ const RELEASES_PER_RUN: usize = 2;
 // On startup, an eligible account without a usable current snapshot may have
 // missed discovery while the server was offline, even if refresh deadlines
 // from an earlier empty/provider-incomplete result are still in the future.
-pub(super) async fn recover_missing(database: &sqlx::SqlitePool, now: i64) -> Result<(), AuthFailure> {
+pub(super) async fn recover_missing(
+    database: &sqlx::SqlitePool,
+    now: i64,
+) -> Result<(), AuthFailure> {
     let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
     let slots = crate::recommendations::current_slots(&mut tx, now).await?;
     let missing: bool = sqlx::query_scalar(
