@@ -122,10 +122,10 @@ async function play(item: ListeningCollection) {
           @open="open(item)" @play="play(item)"
         />
         <UiAlbumCard
-          v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')"
+          v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')" fallback-gradient
           :play-label="canPlay ? t('collectionPlay') : undefined" @open="open(item)" @play="play(item)"
         >
-          <template #fallback><Heart :size="30" aria-hidden="true" /></template>
+          <template #fallback><Heart :size="36" aria-hidden="true" /></template>
         </UiAlbumCard>
         <RadioStationCard
           v-else-if="item.station" :station="item.station" :enabled="radioEnabled" separate-open

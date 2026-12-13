@@ -13,12 +13,47 @@ pub(super) async fn attach(
     device: Uuid,
     items: &mut [CatalogEntry],
 ) -> Result<(), sqlx::Error> {
+    let ids: Vec<_> = items
+        .iter()
+        .filter_map(|entry| match entry {
+            CatalogEntry::Recording { recording, .. } => Some(recording.id),
+            _ => None,
+        })
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "WITH RECURSIVE linked(requested,id) AS (
+           SELECT value,value FROM json_each(?1)
+           UNION SELECT l.requested,r.entity_id FROM cached_entities r JOIN linked l
+             ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+         ), ranked AS (
+           SELECT l.requested, p.display_metadata,
+                  row_number() OVER (PARTITION BY l.requested
+                    ORDER BY json_extract(p.display_metadata,'$.album') IS NULL,p.operation_id) AS priority
+           FROM linked l JOIN provider_observations p ON p.recording_id=l.id
+           WHERE p.device_id=?2 AND p.display_metadata IS NOT NULL
+         ) SELECT requested,display_metadata FROM ranked WHERE priority=1",
+    )
+    .bind(json!(ids).to_string())
+    .bind(device.to_string())
+    .fetch_all(&mut *db)
+    .await?;
+    let hints: HashMap<_, _> = rows
+        .into_iter()
+        .filter_map(|(id, payload)| {
+            let hint = serde_json::from_str::<display_metadata::DisplayMetadata>(&payload)
+                .ok()?
+                .validated()?;
+            Some((id, hint))
+        })
+        .collect();
     for entry in items {
         let CatalogEntry::Recording { recording, .. } = entry else {
             continue;
         };
-        let Some(hint) = display_metadata::read(db, device, &recording.id.to_string()).await?
-        else {
+        let Some(hint) = hints.get(&recording.id.to_string()).cloned() else {
             continue;
         };
         let metadata = recording

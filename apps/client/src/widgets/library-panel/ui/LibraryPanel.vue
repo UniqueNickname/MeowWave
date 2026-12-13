@@ -71,11 +71,11 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
         </UiField>
       </template>
       <UiMediaListItem
-        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact"
+        v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact" fallback-gradient
         @open="emit('openLikedTracks')"
       >
         <template #fallback>
-          <Heart :class="$style.heart" :size="19" aria-hidden="true" />
+          <Heart :size="19" aria-hidden="true" />
         </template>
       </UiMediaListItem>
       <template v-if="active">
@@ -200,11 +200,6 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 
 .liked {
   margin-block: var(--space-md);
-}
-
-.heart {
-  fill: currentcolor;
-  color: var(--color-accent);
 }
 
 .filters {

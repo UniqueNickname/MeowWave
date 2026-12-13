@@ -45,7 +45,7 @@ const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
 const homeRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -117,7 +117,6 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
-  invalidateHistory()
   void playlists.load(true)
   if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) void refreshCatalog()
 })

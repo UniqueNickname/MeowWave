@@ -240,7 +240,7 @@ async fn read_page(
         .as_mut()
         .filter(|session| profile.matches(session))
         .ok_or(AuthError::AuthSessionExpired)?;
-    let result = session.handle_auth_result(&state.data_root, result);
+    let result = profile.finish(session, state, result);
     if matches!(view, CatalogView::Recent)
         && cursor.is_none()
         && result

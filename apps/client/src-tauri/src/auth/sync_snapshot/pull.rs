@@ -144,11 +144,14 @@ pub(super) async fn sync(
     let mut last_seq = 0;
     loop {
         let page: Page = {
-            let mut current = state.session.lock().await;
-            let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-            require_profile(session, origin, account)?;
-            session
-                .request_sync_json(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
+            let mut profile = {
+                let current = state.session.lock().await;
+                let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+                require_profile(session, origin, account)?;
+                super::super::api::ReadProfile::new(session)
+            };
+            profile
+                .request(state, "v1/sync/pull", RESPONSE_LIMIT, |mut url| {
                     url.query_pairs_mut()
                         .append_pair("cursor", &cursor)
                         .append_pair("limit", &PAGE_SIZE.to_string())

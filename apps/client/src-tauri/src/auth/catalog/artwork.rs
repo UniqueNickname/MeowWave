@@ -76,7 +76,7 @@ pub(crate) async fn catalog_artwork(
         }
     }
     if matches!(&kind, Kind::Recording) {
-        if let Some(image) = super::display_metadata::artwork(&state, &images, id).await? {
+        if let Ok(Some(image)) = super::display_metadata::artwork(&state, &images, id).await {
             return Ok(Some(image));
         }
     }
@@ -124,8 +124,7 @@ async fn get(
     };
     #[cfg(windows)]
     if let Some(bytes) = crate::auth::local_audio::artwork::read(state, &scope, &key).await {
-        let _lease = super::external::hold_profile_scope(state, &scope).await?;
-        remove_cached(&scope.path, &key).await;
+        super::external::hold_profile_scope(state, &scope).await?;
         return Ok(files::data_url(&bytes));
     }
     let cache_path = path.clone();
@@ -136,7 +135,7 @@ async fn get(
             .ok()
             .flatten()
     {
-        persist(state, &scope, &key, &bytes).await?;
+        super::external::hold_profile_scope(state, &scope).await?;
         return Ok(data_url(&bytes));
     }
     let now = clock()?;

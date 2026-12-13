@@ -307,11 +307,10 @@ impl AuthClient {
                     Err(error)
                 }
             }
-            Err(error) if error.is_unavailable() && session.offline.is_some() => {
-                vault::clear(&self.data_root)?;
-                *current = None;
-                Ok(None)
-            }
+            // A transport failure is not proof of revocation. Keep credentials
+            // for the next successful connection; do not grant offline access
+            // to a profile without a valid signed grant.
+            Err(error) if error.is_unavailable() => Err(error),
             Err(error) => Err(error),
         }
     }
@@ -366,8 +365,11 @@ impl Session {
         data_root: &Path,
         result: Result<T, AuthError>,
     ) -> Result<T, AuthError> {
-        if result.as_ref().is_err_and(|error| error.ends_session()) {
-            self.invalidate_access(data_root)?;
+        if let Err(error) = &result {
+            if error.ends_session() {
+                eprintln!("MeowWave: session invalidated by server response: {error:?}");
+                self.invalidate_access(data_root)?;
+            }
         }
         result
     }

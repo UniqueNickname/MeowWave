@@ -46,7 +46,7 @@ export function useAccountSession() {
   async function loadProfile() {
     if (busy.value) return
     busy.value = true
-    checkingProfile.value = true
+    checkingProfile.value = !account.value
     profileFailed.value = false
     errorKey.value = undefined
     try {

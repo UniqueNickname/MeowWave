@@ -85,6 +85,7 @@ pub(crate) async fn read(state: &AuthClient, scope: &ProfileScope, key: &str) ->
         return None;
     }
     let directories = directories(&mut profile, key).await;
+    drop(profile);
     tauri::async_runtime::spawn_blocking(move || {
         directories
             .into_iter()
@@ -112,6 +113,7 @@ pub(crate) async fn save(
         return false;
     }
     let bytes = bytes.to_vec();
+    drop(profile);
     tauri::async_runtime::spawn_blocking(move || {
         let mut saved = true;
         for (directory, stem) in directories {

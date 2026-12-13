@@ -141,6 +141,24 @@ impl ReadProfile {
             .as_mut()
             .filter(|session| self.matches(session))
             .ok_or(AuthError::AuthSessionExpired)?;
+        self.finish(session, state, result)
+    }
+
+    pub(super) fn finish<T>(
+        &self,
+        session: &mut Session,
+        state: &AuthClient,
+        result: Result<T, AuthError>,
+    ) -> Result<T, AuthError> {
+        // A concurrent request can rotate the access token after this request
+        // was sent. An expired response to the old token must not revoke the
+        // newly issued session. Explicit account/device revocations still win.
+        if matches!(&result, Err(AuthError::AuthSessionExpired))
+            && session.access != self.access
+            && !session.access.is_empty()
+        {
+            return Err(AuthError::ServiceUnavailable);
+        }
         session.handle_auth_result(&state.data_root, result)
     }
 }
