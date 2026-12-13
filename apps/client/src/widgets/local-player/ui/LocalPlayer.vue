@@ -6,7 +6,7 @@ import type { PlaybackPhase } from '../model/openPlaybackAudio'
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
+import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useRecentPlayback, useTrackMenu } from '../../../entities/playback-queue'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, startDownload } from '../../../shared/platform'
@@ -22,7 +22,7 @@ import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
-const props = defineProps<{ panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
+const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
 const emit = defineEmits<{ available: [value: boolean]; togglePanel: [panel: 'queue' | 'lyrics']; toggleLike: [recording: CatalogTrack] }>()
 const playback = usePlaybackContext(() => props.queueItems)
 const { context: contextItems, sequence } = playback
@@ -53,6 +53,17 @@ const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
+const recent = useRecentPlayback(() => props.profile)
+const recentTracks = recent.items
+watch([playing, activeTrackKey, actions.id, phase], ([isPlaying, key, id, preparing]) => {
+  if (!isPlaying || !key || preparing) return
+  const saved = actions.saved.value
+  const entry: PlaybackTrack | undefined = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog', recording: currentRecording.value } : saved ? {
+    kind: 'catalog', recording: { id: saved.recording_id, title: saved.title, duration_ms: saved.duration_ms, version_kind: 'unknown', artists: [] },
+    album: saved.album ?? undefined,
+  } : undefined)
+  if (entry) recent.remember(entry, [key, ...(id ? [`catalog:${id}`] : [])])
+})
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => currentRecording.value)
 const openTrackMenu = useTrackMenu()
 const credits = useDiscoveryCredits()
@@ -352,7 +363,7 @@ function setLyricsOffset(value: number) {
   lyricsOffset.value = value
 }
 
-defineExpose({ lyricsQuery, lyricsPosition, seekLyrics, setLyricsOffset, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ recentTracks, lyricsQuery, lyricsPosition, seekLyrics, setLyricsOffset, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement

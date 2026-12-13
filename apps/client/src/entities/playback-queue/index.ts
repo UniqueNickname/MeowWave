@@ -4,3 +4,4 @@ export { type ContextItem, type PlaybackTrack, playbackTrackKey, usePlaybackCont
 export { type QueueItem, usePlaybackQueue } from './model/usePlaybackQueue'
 export { type RepeatMode, usePlaybackSequence } from './model/usePlaybackSequence'
 export { default as TrackMenuButton } from './ui/TrackMenuButton.vue'
+export { type RecentPlayback, useRecentPlayback } from './model/useRecentPlayback'

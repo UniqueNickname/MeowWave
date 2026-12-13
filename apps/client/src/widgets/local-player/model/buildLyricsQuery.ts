@@ -2,6 +2,8 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AudioSnapshot, CatalogTrack, DownloadItem } from '../../../shared/platform'
 
+const topicSuffix = / - Topic$/i
+
 /** Use track metadata before source/uploader hints; never invent a recording ID. */
 export function buildLyricsQuery(
   snapshot?: AudioSnapshot,
@@ -16,7 +18,7 @@ export function buildLyricsQuery(
   const title = (discovery?.title ?? catalog?.title ?? saved?.title ?? external?.title ?? snapshot.title).trim()
   const artist = (discovery?.artist.name || catalog?.artists.map(item => item.name).join(', ')
     || catalog?.metadata?.artist_label || saved?.artist || external?.artists?.join(', ')
-    || external?.channel?.replace(/ - Topic$/i, '') || '').trim()
+    || external?.channel?.replace(topicSuffix, '') || '').trim()
   const album = (discovery?.album?.title || catalog?.metadata?.album_title
     || (entry?.kind === 'catalog' ? entry.album : undefined) || saved?.album)?.trim()
   const duration = discovery?.duration_ms ?? catalog?.duration_ms ?? saved?.duration_ms ?? external?.duration_ms ?? snapshot.duration_ms

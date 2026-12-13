@@ -46,6 +46,7 @@ const searchRevision = ref(0)
 const homeRevision = ref(0)
 const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
+const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
 const player = ref<InstanceType<typeof LocalPlayer>>()
 const albumDownloads = provideAlbumDownloadQueue(
@@ -197,7 +198,7 @@ function openQueuedRecording(id: string) {
 
 function enqueue(track: CatalogTrack) {
   queue.add(track)
-  rightPanel.value = 'queue'
+  rightPanel.value = 'queue'; queueTab.value = 'queue'
 }
 
 function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate = true) {
@@ -214,7 +215,7 @@ const trackMenu = useWorkspaceTrackMenu({
   enqueue: (track, next) => {
     if (player.value && (player.value.contextItems.length || track.kind !== 'catalog' || player.value.activeQueueId)) player.value.enqueueTrack(track, next)
     else if (track.kind === 'catalog') queue.add(track.recording, next)
-    rightPanel.value = 'queue'
+    rightPanel.value = 'queue'; queueTab.value = 'queue'
   },
 })
 
@@ -468,14 +469,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     <PlaybackPanel
       v-if="account.status === 'active'"
       v-show="rightPanel !== null" :mode="rightPanel" :lyrics-query="player?.lyricsQuery" :lyrics-position="player?.lyricsPosition"
-      :items="queueItems" :context-items="player?.contextItems ?? []"
+      :items="queueItems" :context-items="player?.contextItems ?? []" v-model="queueTab" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
       :save-failed="saveFailed"
       :local-audio="localPlayer"
       :audio-busy="player?.busy" :active-queue-id="player?.activeQueueId" :playing="player?.playing"
       :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems" :download-busy="player?.downloading"
       @download="recording => player?.downloadRecording(recording)"
       @close="rightPanel = null" @seek="player?.seekLyrics($event)" @offset="player?.setLyricsOffset($event)" @move="queue.move" @play-context="item => player?.toggleContextItem(item)"
-      @remove="queue.remove"
+      @remove="queue.remove" @play-recent="track => player?.playContext([track], 0)"
       @open-recording="openQueuedRecording" @play-item="id => player?.playQueueItem(id)"
     />
     <div v-if="account.status === 'active' && !localPlayer" :class="$style['queue-fallback']">
@@ -484,7 +485,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </UiIconButton>
     </div>
     <LocalPlayer
-      v-if="account.status === 'active'" ref="player" :panel="rightPanel" :queue-items="queueItems"
+      v-if="account.status === 'active'" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
       :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" @toggle-like="toggleLike"
       @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event"
     />
