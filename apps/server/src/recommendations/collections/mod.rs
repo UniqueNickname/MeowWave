@@ -80,15 +80,16 @@ pub(crate) async fn ensure_runs(
                 .sum::<f64>()
                 / matching.len() as f64;
             let coverage = (matching.len() as f64 / template.size as f64).min(1.0);
-            let novelty = matching.iter().filter(|candidate| !candidate.familiar).count() as f64
+            let novelty = matching
+                .iter()
+                .filter(|candidate| !candidate.familiar)
+                .count() as f64
                 / matching.len() as f64;
             let score = 0.6 * affinity + 0.25 * coverage + 0.15 * novelty;
             Some((template, score))
         })
         .collect::<Vec<_>>();
-    ranked.sort_by(|(a, left), (b, right)| {
-        right.total_cmp(left).then_with(|| a.id.cmp(&b.id))
-    });
+    ranked.sort_by(|(a, left), (b, right)| right.total_cmp(left).then_with(|| a.id.cmp(&b.id)));
     for (template, _) in ranked {
         if published >= pipeline::TEMPLATE_LIMIT {
             break;

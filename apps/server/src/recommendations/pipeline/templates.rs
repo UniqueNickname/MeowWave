@@ -23,8 +23,12 @@ pub(crate) async fn templates(
         let unknown = value
             .as_object()
             .map(|map| {
-                map.keys()
-                    .any(|key| !matches!(key.as_str(), "decade" | "min_year" | "max_year" | "tags_any"))
+                map.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "decade" | "min_year" | "max_year" | "tags_any"
+                    )
+                })
             })
             .unwrap_or(true);
         if unknown {
@@ -67,14 +71,23 @@ pub(crate) async fn templates(
 pub(crate) fn matches(predicate: &Predicate, candidate: &Candidate) -> bool {
     let date = candidate.first_date.as_deref();
     let year = date.and_then(|date| date.get(..4)?.parse::<i64>().ok());
-    if predicate.decade.is_some_and(|decade| date.and_then(decade_of) != Some(decade))
-        || predicate.min_year.is_some_and(|min| year.is_none_or(|year| year < min))
-        || predicate.max_year.is_some_and(|max| year.is_none_or(|year| year > max))
+    if predicate
+        .decade
+        .is_some_and(|decade| date.and_then(decade_of) != Some(decade))
+        || predicate
+            .min_year
+            .is_some_and(|min| year.is_none_or(|year| year < min))
+        || predicate
+            .max_year
+            .is_some_and(|max| year.is_none_or(|year| year > max))
     {
         return false;
     }
     if !predicate.tags_any.is_empty()
-        && !predicate.tags_any.iter().any(|tag| candidate.tags.get(tag).is_some_and(|weight| *weight > 0.0))
+        && !predicate
+            .tags_any
+            .iter()
+            .any(|tag| candidate.tags.get(tag).is_some_and(|weight| *weight > 0.0))
     {
         return false;
     }
