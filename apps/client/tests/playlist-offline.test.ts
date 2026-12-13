@@ -168,7 +168,14 @@ describe('offline playlists', () => {
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()
-    await nextTick()
+    await vi.waitFor(() => expect(mount.querySelector('dialog #playlist-add-track')).not.toBeNull())
+    const picker = mount.querySelector('#playlist-add-track')!
+    expect(picker.querySelector('select')).toBeNull()
+    expect(picker.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    const card = picker.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!
+    expect(card.textContent).toContain('Desk Mix')
+    card.click()
+    await vi.waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('true'))
     submit('#playlist-add-track')
     await vi.waitFor(() => expect(mount.querySelector('main h1')?.textContent?.trim()).toBe('Desk Mix'))
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
@@ -204,7 +211,14 @@ describe('offline playlists', () => {
     const add = '[aria-label="Add Moonlit Signal to playlist"]'
     await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
     mount.querySelector<HTMLButtonElement>(add)!.click()
-    await nextTick()
+    await vi.waitFor(() => expect(mount.querySelector('dialog #playlist-add-track')).not.toBeNull())
+    const picker = mount.querySelector('#playlist-add-track')!
+    expect(picker.querySelector('select')).toBeNull()
+    expect(picker.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    const card = picker.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!
+    expect(card.textContent).toContain('Desk Mix')
+    card.click()
+    await vi.waitFor(() => expect(card.getAttribute('aria-pressed')).toBe('true'))
     submit('#playlist-add-track')
     await vi.waitFor(() => expect(mount.querySelector('main ol')?.textContent).toContain('Moonlit Signal'))
     expect(invoke).toHaveBeenCalledWith('playlist_insert', expect.objectContaining({ playlistId: playlist.id, cached: true }))

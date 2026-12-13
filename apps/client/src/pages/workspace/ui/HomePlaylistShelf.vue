@@ -74,7 +74,7 @@ async function submitPlaylist() {
       <UiAlbumCard v-if="manage" id="library-new-playlist" :title="t('playlistCreate')" @open="showForm">
         <template #fallback><Plus :size="36" aria-hidden="true" /></template>
       </UiAlbumCard>
-      <UiAlbumCard :title="t('libraryLikedTracks')" @open="$emit('openLikedTracks')">
+      <UiAlbumCard :title="t('libraryLikedTracks')" fallback-gradient @open="$emit('openLikedTracks')">
         <template #fallback><Heart :size="36" aria-hidden="true" /></template>
       </UiAlbumCard>
       <UiAlbumCard
