@@ -1,5 +1,5 @@
-import type { ThematicCollection } from './thematicCollections'
 import type { RecommendationCollection, RecommendationItem, RecommendationStation } from '../../../shared/platform/recommendations'
+import type { ThematicCollection } from './thematicCollections'
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
 import { latestThematicCollections } from './thematicCollections'
