@@ -62,7 +62,11 @@ fn object_url(endpoint: &str, digest: &str) -> Option<Url> {
     endpoint.join(&format!("v1/objects/audio/{digest}")).ok()
 }
 
-async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<PreparedAudio> {
+async fn transfer(
+    grant: Grant,
+    byte_budget: u64,
+    progress: &impl Fn(u64) -> bool,
+) -> Option<PreparedAudio> {
     let extension = match grant.mime_type.as_str() {
         "audio/mp4" => "m4a",
         "audio/flac" => "flac",
@@ -71,10 +75,12 @@ async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<Prepa
         _ => return None,
     };
     let ticket = Zeroizing::new(grant.ticket);
-    if ticket.len() > 4096 || grant.size_bytes == 0 || i64::try_from(grant.size_bytes).is_err() {
-        return None;
-    }
-    if !progress(grant.size_bytes) {
+    if ticket.len() > 4096
+        || grant.size_bytes == 0
+        || grant.size_bytes > byte_budget
+        || i64::try_from(grant.size_bytes).is_err()
+        || !progress(0)
+    {
         return None;
     }
     let url = object_url(&grant.endpoint, &grant.object_key)?;
@@ -142,6 +148,7 @@ async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<Prepa
 pub(crate) async fn fetch(
     state: &AuthClient,
     recording: Uuid,
+    byte_budget: u64,
     progress: impl Fn(u64) -> bool,
 ) -> Result<Option<SharedAudio>, AudioError> {
     let (grant, track, scope) = {
@@ -188,7 +195,7 @@ pub(crate) async fn fetch(
         eprintln!("meowwave: shared audio has no verified duration");
         return Ok(None);
     };
-    let Some(audio) = transfer(grant, &progress).await else {
+    let Some(audio) = transfer(grant, byte_budget, &progress).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);
     };

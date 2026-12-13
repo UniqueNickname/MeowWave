@@ -238,9 +238,13 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
             return Ok(());
         }
     }
-    if let Some(shared) =
-        crate::auth::catalog::storage::fetch(auth, recording, |bytes| job.transfer_progress(bytes))
-            .await?
+    if let Some(shared) = crate::auth::catalog::storage::fetch(
+        auth,
+        recording,
+        job.byte_budget,
+        |bytes| job.transfer_progress(bytes),
+    )
+    .await?
     {
         if shared.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
