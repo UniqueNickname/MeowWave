@@ -78,10 +78,11 @@ export function createDailyMixArtworkStore() {
     const request = (async () => {
       await read(true).catch(() => undefined)
       if (current()) await read(false).catch(() => undefined)
-    })().finally(() => {
+    })()
+    pending.set(key, request)
+    void request.finally(() => {
       if (pending.get(key) === request) pending.delete(key)
     })
-    pending.set(key, request)
     return request
   }
 

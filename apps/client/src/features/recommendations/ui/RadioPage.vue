@@ -33,7 +33,7 @@ function download(item: ContextItem) {
           <li>
             <RadioTrackRow
               :item="station.current" :download="download(station.current)"
-              active :playing="playing" :disabled="waiting" @play="$emit('play', $event)"
+              active :playing="playing && !waiting" :disabled="waiting" @play="$emit('play', $event)"
             />
           </li>
         </UiTrackList>

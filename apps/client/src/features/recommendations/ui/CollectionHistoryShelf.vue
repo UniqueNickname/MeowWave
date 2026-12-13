@@ -40,16 +40,16 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const foreground = ref(true)
 let wasDeactivated = false
 onDeactivated(() => { foreground.value = false; wasDeactivated = true })
-onActivated(() => {
-  foreground.value = true
-  if (wasDeactivated && !props.offline) void load(true)
-  wasDeactivated = false
-})
 const { items, cursor, cached, loading, failed, load } = useCollectionHistory(
   () => props.profile,
   () => props.view,
   () => foreground.value && !props.full && !props.offline,
 )
+onActivated(() => {
+  foreground.value = true
+  if (wasDeactivated && !props.offline) void load(true)
+  wasDeactivated = false
+})
 const title = computed(() => t(props.view === 'collections' ? 'historyRecentCollections' : 'historyFrequentCollections'))
 const cards = computed(() => props.full ? items.value : items.value.slice(0, 10))
 const pending = ref(false)

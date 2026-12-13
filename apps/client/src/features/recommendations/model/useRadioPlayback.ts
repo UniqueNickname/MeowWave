@@ -56,6 +56,7 @@ export function useRadioPlayback(
     return station.value?.context === revision.value ? station.value : undefined
   }
 
+  const displayed = computed(() => preparing.value ?? audible.value)
   const upcoming = computed(() => {
     if (!current()) return []
     const index = context.value.findIndex(item => item.id === sequence.currentId.value)
@@ -68,8 +69,8 @@ export function useRadioPlayback(
     seedKind: launch.value?.kind,
     seedId: launch.value?.id,
     status: status.value,
-    current: preparing.value ?? audible.value,
-    played: played.value.filter(item => item.id !== (preparing.value ?? audible.value)?.id),
+    current: displayed.value,
+    played: played.value.filter(item => item.id !== displayed.value?.id),
     upcoming: upcoming.value,
   }))
   const active = computed(() => Boolean(current()))
