@@ -1,6 +1,6 @@
 import type { Playlist, PlaylistItem } from '../src/shared/platform'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { playlistDuration, readCompletePlaylistItems } from '../src/pages/workspace/model/playlistCollection'
+import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../src/pages/workspace/model/playlistCollection'
 import { readPlaylistItems } from '../src/shared/platform'
 
 vi.mock('../src/shared/platform', () => ({ readPlaylistItems: vi.fn() }))
@@ -20,6 +20,16 @@ describe('complete playlist collection', () => {
     expect(playlistDuration(items, 2)).toBe(180000)
     expect(playlistDuration(items, 3)).toBeUndefined()
     expect(playlistDuration([item('a')], 1)).toBeUndefined()
+  })
+
+  it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {
+    const unavailable = { id: 'missing', recording_id: 'missing', position: 0 } as PlaylistItem
+    const items = [unavailable, item('a'), item('b'), item('c')]
+    const result = playlistPlayback(items, 'b')
+    expect(result?.tracks.map(track => track.recording.id)).toEqual(['a', 'b', 'c'])
+    expect(result?.index).toBe(1)
+    expect(playlistPlayback(items, 'missing')).toBeUndefined()
+    expect(playlistPlayback(items, 'deleted')).toBeUndefined()
   })
 
   it('rejects a changed revision and repeated cursors', async () => {

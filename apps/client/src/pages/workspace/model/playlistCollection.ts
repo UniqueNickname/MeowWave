@@ -20,3 +20,10 @@ export function playlistDuration(items: readonly PlaylistItem[], expectedCount: 
   if (items.length !== expectedCount || items.some(item => item.recording?.duration_ms == null)) return undefined
   return items.reduce((sum, item) => sum + (item.recording?.duration_ms ?? 0), 0)
 }
+
+export function playlistPlayback(items: readonly PlaylistItem[], selectedId: string) {
+  const playable = items.flatMap(item => item.recording ? [{ id: item.id, recording: item.recording }] : [])
+  const index = playable.findIndex(item => item.id === selectedId)
+  if (index < 0) return undefined
+  return { tracks: playable.map(item => ({ kind: 'catalog' as const, recording: item.recording })), index }
+}

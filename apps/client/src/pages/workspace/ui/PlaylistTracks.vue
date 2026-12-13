@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { playlistDuration, readCompletePlaylistItems } from '../model/playlistCollection'
+import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../model/playlistCollection'
 import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
 import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
@@ -79,10 +79,21 @@ watch([playlist, items, cursor], (_, __, onCleanup) => {
   }).catch(() => { /* Keep the item count when the remaining pages are unavailable. */ })
 }, { immediate: true })
 
-function play(index: number) {
-  const list: PlaybackTrack[] = items.value.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
-  const selected = items.value.slice(0, index).filter(item => item.recording).length
-  emit('playContext', list, selected)
+async function play(index: number) {
+  const selected = items.value[index]
+  const card = playlist.value
+  if (!selected?.recording || !card || playingCollection.value) return
+  playingCollection.value = true
+  try {
+    const list = complete.value ?? (cursor.value ? await completeItems() : items.value)
+    if (disposed || card.revision !== playlist.value?.revision) return
+    const result = playlistPlayback(list, selected.id)
+    if (result) emit('playContext', result.tracks, result.index)
+  } catch {
+    if (!disposed) notify.error(t('playlistLoadError'))
+  } finally {
+    playingCollection.value = false
+  }
 }
 const editCard = ref<Playlist>()
 const title = ref('')
