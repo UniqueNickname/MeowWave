@@ -72,18 +72,32 @@ async fn resolve(
                 None
             }
         };
-        if let Some(text) = previous.as_ref().filter(|text| text.format == LyricsFormat::Lrc) {
+        if let Some(text) = previous
+            .as_ref()
+            .filter(|text| text.format == LyricsFormat::Lrc)
+        {
             return Ok((text.clone(), true));
         }
         check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
-        if let Some(entry) = check.as_ref().filter(|entry| entry.next_attempt_at > lookup::now()) {
+        if let Some(entry) = check
+            .as_ref()
+            .filter(|entry| entry.next_attempt_at > lookup::now())
+        {
             if let Some(text) = previous.as_ref() {
                 return Ok((text.clone(), true));
             }
             deferred = Some(entry.error());
         }
         if let Some(text) = previous.as_ref().filter(|_| check.is_none()) {
-            lookup::save(&mut profile.database, recording, &policy.name, query, "plain", None).await;
+            lookup::save(
+                &mut profile.database,
+                recording,
+                &policy.name,
+                query,
+                "plain",
+                None,
+            )
+            .await;
             return Ok((text.clone(), true));
         }
     }
@@ -116,7 +130,15 @@ async fn resolve(
                     _ => None,
                 };
                 if let Some(status) = status {
-                    lookup::save(&mut profile.database, recording, &policy.name, query, status, check.as_ref()).await;
+                    lookup::save(
+                        &mut profile.database,
+                        recording,
+                        &policy.name,
+                        query,
+                        status,
+                        check.as_ref(),
+                    )
+                    .await;
                 }
             }
             return previous.map(|text| (text, true)).ok_or(error);
@@ -126,7 +148,15 @@ async fn resolve(
         match cache::write_profile(&mut profile, recording, policy, query, &resolved).await {
             Ok(()) => {
                 if resolved.text.format == LyricsFormat::Plain {
-                    lookup::save(&mut profile.database, recording, &policy.name, query, "plain", None).await;
+                    lookup::save(
+                        &mut profile.database,
+                        recording,
+                        &policy.name,
+                        query,
+                        "plain",
+                        None,
+                    )
+                    .await;
                 }
                 true
             }
@@ -150,11 +180,5 @@ pub async fn lyrics_offline_cache(
     let mut profile = LyricsProfile::open(&auth, None)
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
-    cache::read_profile(
-        &mut profile,
-        recording_id,
-        service.adapter.policy(),
-        None,
-    )
-    .await
+    cache::read_profile(&mut profile, recording_id, service.adapter.policy(), None).await
 }

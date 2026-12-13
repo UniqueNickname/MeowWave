@@ -33,7 +33,9 @@ async fn transfer(grant: Grant) -> Option<StoredLyrics> {
     let digest = grant.object_key;
     if ticket.len() > 4096
         || digest.len() != 64
-        || !digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         || !(1..=LIMIT).contains(&grant.size_bytes)
         || grant.mime_type != "application/json"
     {
@@ -51,11 +53,21 @@ async fn transfer(grant: Grant) -> Option<StoredLyrics> {
         .timeout(Duration::from_secs(6))
         .build()
         .ok()?;
-    let mut response = http.get(url).bearer_auth(ticket.as_str()).send().await.ok()?;
+    let mut response = http
+        .get(url)
+        .bearer_auth(ticket.as_str())
+        .send()
+        .await
+        .ok()?;
     if response.status() != StatusCode::OK
         || response.content_length() != Some(grant.size_bytes)
         || response.headers().get(header::ETAG)?.to_str().ok()? != format!("\"{digest}\"")
-        || response.headers().get(header::CONTENT_TYPE)?.to_str().ok()? != grant.mime_type
+        || response
+            .headers()
+            .get(header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?
+            != grant.mime_type
     {
         return None;
     }
@@ -83,10 +95,18 @@ pub(crate) async fn fetch(
     }
     let grant = {
         let mut current = state.session.lock().await;
-        let session = current.as_mut().filter(|s| s.can_read_offline() && scope.matches(s))?;
-        let reply: Reply = session.request_json(state, "v1/storage/lyrics-ticket", 8192, |url| {
-            state.http.post(url).json(&serde_json::json!({"recording_id": recording}))
-        }).await.ok()?;
+        let session = current
+            .as_mut()
+            .filter(|s| s.can_read_offline() && scope.matches(s))?;
+        let reply: Reply = session
+            .request_json(state, "v1/storage/lyrics-ticket", 8192, |url| {
+                state
+                    .http
+                    .post(url)
+                    .json(&serde_json::json!({"recording_id": recording}))
+            })
+            .await
+            .ok()?;
         reply.grant?
     };
     let stored = transfer(grant).await?;

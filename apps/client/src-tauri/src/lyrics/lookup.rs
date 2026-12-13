@@ -61,7 +61,9 @@ pub(super) async fn save(
         return;
     }
     let failures = if status == "retry" {
-        previous.map_or(1, |check| check.failures.saturating_add(1)).min(16)
+        previous
+            .map_or(1, |check| check.failures.saturating_add(1))
+            .min(16)
     } else {
         0
     };

@@ -85,7 +85,9 @@ pub(crate) async fn read(
     policy: &ProviderPolicy,
     query: Option<&LyricsQuery>,
 ) -> Result<Option<LyricsText>, LyricsError> {
-    Ok(read_entry(db, recording, policy, query).await?.map(|entry| entry.text))
+    Ok(read_entry(db, recording, policy, query)
+        .await?
+        .map(|entry| entry.text))
 }
 
 pub(crate) async fn read_profile(
@@ -98,13 +100,29 @@ pub(crate) async fn read_profile(
     #[cfg(windows)]
     if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
         if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
-            &mut profile.database, &profile.path, recording,
-        ).await {
+            &mut profile.database,
+            &profile.path,
+            recording,
+        )
+        .await
+        {
             if let Some(entry) = entry.as_ref() {
                 managed::save(audio, recording, &policy.name, entry).await;
-            } else if let Some(entry) = managed::restore(audio, recording, &policy.name, query).await {
-                let resolved = ResolvedLyrics { text: entry.text.clone(), original: entry.original };
-                let _ = write(&mut profile.database, recording, policy, &entry.query, &resolved).await;
+            } else if let Some(entry) =
+                managed::restore(audio, recording, &policy.name, query).await
+            {
+                let resolved = ResolvedLyrics {
+                    text: entry.text.clone(),
+                    original: entry.original,
+                };
+                let _ = write(
+                    &mut profile.database,
+                    recording,
+                    policy,
+                    &entry.query,
+                    &resolved,
+                )
+                .await;
                 return Ok(Some(resolved.text));
             }
         }
@@ -123,8 +141,12 @@ pub(crate) async fn write_profile(
     #[cfg(windows)]
     if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
         if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
-            &mut profile.database, &profile.path, recording,
-        ).await {
+            &mut profile.database,
+            &profile.path,
+            recording,
+        )
+        .await
+        {
             let entry = Entry {
                 query: query.clone(),
                 text: resolved.text.clone(),

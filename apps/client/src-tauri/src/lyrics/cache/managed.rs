@@ -40,7 +40,9 @@ pub(super) async fn save(audio: PathBuf, recording: Uuid, provider: &str, entry:
     let _ = tauri::async_runtime::spawn_blocking(move || {
         let path = files::path(&audio, recording, "lyrics.json");
         let previous = files::read(&path);
-        let old = previous.as_deref().and_then(|bytes| serde_json::from_slice::<Manifest>(bytes).ok())
+        let old = previous
+            .as_deref()
+            .and_then(|bytes| serde_json::from_slice::<Manifest>(bytes).ok())
             .filter(|manifest| manifest.recording_id == recording && manifest.provider == provider);
         if previous.is_some() && old.is_none() {
             return;
@@ -49,12 +51,19 @@ pub(super) async fn save(audio: PathBuf, recording: Uuid, provider: &str, entry:
             return;
         }
         if let Some((extension, text)) = text {
-            let old_text = old.as_ref().and_then(|manifest| original_text(&manifest.entry))
+            let old_text = old
+                .as_ref()
+                .and_then(|manifest| original_text(&manifest.entry))
                 .filter(|(old_extension, _)| *old_extension == extension);
             let path = files::path(&audio, recording, extension);
-            let _ = files::write(&path, text.as_bytes(), old_text.as_ref().map(|(_, text)| text.as_bytes()));
+            let _ = files::write(
+                &path,
+                text.as_bytes(),
+                old_text.as_ref().map(|(_, text)| text.as_bytes()),
+            );
         }
-    }).await;
+    })
+    .await;
 }
 
 pub(super) async fn restore(
@@ -72,5 +81,8 @@ pub(super) async fn restore(
             && manifest.provider == provider
             && manifest.entry.valid(query.as_ref()))
         .then_some(manifest.entry)
-    }).await.ok().flatten()
+    })
+    .await
+    .ok()
+    .flatten()
 }

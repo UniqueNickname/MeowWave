@@ -13,7 +13,9 @@ pub(crate) struct LocalScope {
 
 impl LocalScope {
     pub(super) fn matches(&self, session: &Session) -> bool {
-        self.origin == session.origin && self.user == session.user.id && self.device == session.device
+        self.origin == session.origin
+            && self.user == session.user.id
+            && self.device == session.device
     }
 }
 

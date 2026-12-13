@@ -79,7 +79,11 @@ pub(crate) fn write(path: &Path, bytes: &[u8], previous: Option<&[u8]>) -> bool 
     let Ok(mut part) = tempfile::Builder::new().suffix(".part").tempfile_in(parent) else {
         return false;
     };
-    if part.write_all(bytes).and_then(|_| part.as_file().sync_all()).is_err() {
+    if part
+        .write_all(bytes)
+        .and_then(|_| part.as_file().sync_all())
+        .is_err()
+    {
         return false;
     }
     if existing.is_some() {
