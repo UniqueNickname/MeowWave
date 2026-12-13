@@ -54,7 +54,7 @@ const activeRecordingId = computed(() => activeTrackKey.value?.startsWith('catal
 const activeArtist = ref('')
 const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
-useQueueSourcePrefetch(playback, () => ({
+const { takePreparedSource } = useQueueSourcePrefetch(playback, () => ({
   profile: props.profile, downloaded: downloadedIds.value, downloads: downloadItems.value,
   generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
     && ['playing', 'paused', 'loading'].includes(snapshot.value.state) ? snapshot.value.generation : undefined,
@@ -228,6 +228,7 @@ async function playContextItem(item: ContextItem) {
     if (!current()) return false
     const next = await openPlaybackAudio(entry, {
       current, generation: stopped?.generation, savedId: actions.saved.value?.recording_id,
+      preparedSource: takePreparedSource(entry),
       phase: value => { phase.value = value },
       source: value => { actions.source.value = value },
     })

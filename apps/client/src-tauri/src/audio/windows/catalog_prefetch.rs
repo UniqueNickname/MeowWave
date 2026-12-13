@@ -37,12 +37,31 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
         return Ok(false);
     }
-    if !sources.is_empty() {
+    // A catalog descriptor is not proof of availability. Probe known sources
+    // before searching, so stale entries cannot suppress queue preparation.
+    let worker_epoch = epoch.clone();
+    let available = tauri::async_runtime::spawn_blocking(move || {
+        sources.into_iter().any(|resolved| {
+            *worker_epoch.borrow() == generation
+                && resolved
+                    .source
+                    .provider
+                    .probe(&resolved.source.external_key)
+                    .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    if !current() {
+        return Ok(false);
+    }
+    if available {
         return Ok(true);
     }
     let Some(target) = target.filter(|target| target.scope == scope) else {
         return Ok(false);
     };
+    eprintln!("meowwave: queue source preparation started: {recording}");
     let (artist, title, duration) = (
         target.artist.clone(),
         target.title.clone(),
@@ -57,10 +76,12 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     .await
     .map_err(|_| AudioError::ExternalAudioUnavailable)?;
     let Some(candidate) = candidate.filter(|_| current()) else {
+        eprintln!("meowwave: queue source preparation incomplete: {recording}");
         return Ok(false);
     };
     prefetched_sources::remember(auth, &target, &candidate)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    eprintln!("meowwave: queue source preparation saved: {recording}");
     Ok(current())
 }

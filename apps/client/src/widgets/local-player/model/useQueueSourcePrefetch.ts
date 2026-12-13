@@ -1,5 +1,5 @@
 import type { ContextItem, PlaybackTrack, usePlaybackContext } from '../../../entities/playback-queue'
-import type { DownloadItem } from '../../../shared/platform'
+import type { DownloadItem, ExternalTrack } from '../../../shared/platform'
 import { computed, onScopeDispose, watch } from 'vue'
 import { downloadDiscoveryId, playbackTrackKey } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
@@ -19,8 +19,13 @@ async function prepareSource(track: PlaybackTrack, generation: number, current: 
   } else if (track.kind === 'discovery') {
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
-    return resolveDiscoveryTrack(track.track, candidate => current()
-      ? checkMusicSource(candidate, true) : Promise.resolve(false), current, generation)
+    let source: ExternalTrack | undefined
+    const resolved = await resolveDiscoveryTrack(track.track, async (candidate) => {
+      if (!current() || !await checkMusicSource(candidate)) return false
+      source = candidate
+      return current()
+    }, current, generation)
+    return resolved && source ? source : false
   }
   return true
 }
@@ -48,6 +53,7 @@ export function useQueueSourcePrefetch(
   let running = false
   let attemptedScope = ''
   let attempted = new Map<string, number>()
+  const prepared = new Map<string, ExternalTrack>()
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   const scope = computed(() => JSON.stringify([state().profile, playback.revision.value]))
   const candidates = computed(() => {
@@ -61,6 +67,7 @@ export function useQueueSourcePrefetch(
     if (attemptedScope !== scope.value) {
       attemptedScope = scope.value
       attempted = new Map()
+      prepared.clear()
     }
     const generation = state().generation
     if (generation === undefined || !playback.sequence.currentId.value) return
@@ -77,9 +84,15 @@ export function useQueueSourcePrefetch(
       && candidates.value.some(item => playbackTrackKey(item.track) === key)
     running = true
     void Promise.resolve().then(() => current() ? prepare(item.track, generation, current) : false)
-      .catch(() => false)
+      .catch((error: unknown) => {
+        if (current()) console.warn('[music] queue source preparation failed', key, error)
+        return false
+      })
       .then((resolved) => {
-        if (current()) attempted.set(key, resolved ? Infinity : Date.now() + 15 * 60 * 1000)
+        if (!current()) return
+        if (typeof resolved === 'object') prepared.set(key, resolved)
+        if (!resolved) console.warn('[music] queue source not ready; will retry', key)
+        attempted.set(key, resolved ? Infinity : Date.now() + 30_000)
       })
       .finally(() => {
         running = false
@@ -89,8 +102,18 @@ export function useQueueSourcePrefetch(
 
   watch(() => JSON.stringify([scope.value, state().generation, playback.sequence.currentId.value,
     candidates.value.map(item => playbackTrackKey(item.track))]), schedule, { immediate: true, flush: 'post' })
+  function takePreparedSource(track: PlaybackTrack) {
+    if (attemptedScope !== scope.value) return undefined
+    const key = playbackTrackKey(track)
+    const source = prepared.get(key)
+    prepared.delete(key)
+    return source
+  }
+
   onScopeDispose(() => {
     disposed = true
     clearTimeout(retryTimer)
+    prepared.clear()
   })
+  return { takePreparedSource }
 }
