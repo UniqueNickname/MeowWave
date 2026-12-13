@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2700f85c`
+- Built from commit: `c2d6c0d1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -365,24 +365,24 @@
 ## Import Cycles
 - 1-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth.rs`
 - 1-file cycle: `apps/client/src-tauri/src/auth/catalog/verified_sources.rs -> apps/client/src-tauri/src/auth/catalog/verified_sources.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio.rs -> apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio.rs`
+- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/engine.rs -> apps/client/src-tauri/src/audio/windows.rs`
 - 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/catalog_playback.rs -> apps/client/src-tauri/src/audio/windows.rs`
 - 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/catalog_prefetch.rs -> apps/client/src-tauri/src/audio/windows.rs`
-- 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/engine.rs -> apps/client/src-tauri/src/audio/windows.rs`
 - 2-file cycle: `apps/client/src-tauri/src/audio/windows.rs -> apps/client/src-tauri/src/audio/windows/provider.rs -> apps/client/src-tauri/src/audio/windows.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/auto_download.rs -> apps/client/src-tauri/src/auth/local_audio/auto_download/manual.rs -> apps/client/src-tauri/src/auth/local_audio/auto_download.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/auto_download.rs -> apps/client/src-tauri/src/auth/local_audio/auto_download/playlists.rs -> apps/client/src-tauri/src/auth/local_audio/auto_download.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/retention.rs -> apps/client/src-tauri/src/auth/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/auth/local_audio/retention.rs`
-- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/retention.rs -> apps/client/src-tauri/src/auth/local_audio/retention/removal.rs -> apps/client/src-tauri/src/auth/local_audio/retention.rs`
-- 2-file cycle: `apps/client/src-tauri/src/downloads.rs -> apps/client/src-tauri/src/downloads/windows.rs -> apps/client/src-tauri/src/downloads.rs`
 - 2-file cycle: `apps/client/src-tauri/src/auth.rs -> apps/client/src-tauri/src/auth/api.rs -> apps/client/src-tauri/src/auth.rs`
 - 2-file cycle: `apps/client/src-tauri/src/auth/catalog.rs -> apps/client/src-tauri/src/auth/catalog/fetch_page.rs -> apps/client/src-tauri/src/auth/catalog.rs`
-- 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth.rs`
-- 2-file cycle: `apps/server/src/auth.rs -> apps/server/src/auth/login.rs -> apps/server/src/auth.rs`
-- 2-file cycle: `apps/server/src/auth/admin_backups.rs -> apps/server/src/auth/login.rs -> apps/server/src/auth/admin_backups.rs`
-- 2-file cycle: `apps/server/src/auth/admin_backups.rs -> apps/server/src/auth/admin_backups/restore_plans.rs -> apps/server/src/auth/admin_backups.rs`
-- 2-file cycle: `apps/server/src/restore.rs -> apps/server/src/restore/journal.rs -> apps/server/src/restore.rs`
-- 2-file cycle: `packages/native-music/src/ytdlp.rs -> packages/native-music/src/ytdlp/metadata.rs -> packages/native-music/src/ytdlp.rs`
+- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/retention.rs -> apps/client/src-tauri/src/auth/local_audio/retention/quarantine.rs -> apps/client/src-tauri/src/auth/local_audio/retention.rs`
+- 2-file cycle: `apps/client/src-tauri/src/auth/local_audio/retention.rs -> apps/client/src-tauri/src/auth/local_audio/retention/removal.rs -> apps/client/src-tauri/src/auth/local_audio/retention.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/login/failure.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_delete.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_queue.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/password.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/preferences.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/session.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_admin.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_complete.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_inventory.rs -> apps/server/src/auth/login.rs`
+- 2-file cycle: `apps/server/src/auth/login.rs -> apps/server/src/auth/storage_lyrics.rs -> apps/server/src/auth/login.rs`
 
 ## Communities (333 total, 29 thin omitted)
 
@@ -1603,23 +1603,23 @@ Cohesion: 0.67
 Nodes (3): Предварительное разрешение аудиоисточников, Рекомендательная система MeowWave, Фоновые запросы к провайдерам
 
 ## Knowledge Gaps
-- **391 isolated node(s):** `AudioUnavailable`, `ExternalProviderUnavailable`, `ExternalAudioUnavailable`, `ExternalSourceMissing`, `DownloadBusy` (+386 more)
+- **391 isolated node(s):** `Collections`, `Feedback`, `Items`, `ListeningCollections`, `Next` (+386 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3062 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `AuthFailure` connect `AuthFailure` to `create_preview`, `sync/taste.rs`, `Catalog`, `embedding_scoring.rs`, `auth/storage_queue.rs`, `seeds.rs`, `auth/login.rs`, `Catalog`, `src/imports.rs`, `admin.rs`, `save.rs`, `push.rs`, `start.rs`, `listening.rs`, `src/catalog.rs`, `src/playlists.rs`, `json`, `src/sync.rs`, `responses.rs`, `auth/preferences.rs`, `embedding_analysis.rs`, `list`, `search.rs`, `require_active`, `sync/snapshots.rs`, `collection.rs`, `respond`, `proposals.rs`, `set`, `collections/handlers.rs`, `weekly.rs`, `pipeline.rs`, `stats.rs`, `storage_lyrics.rs`, `src/catalog/artwork.rs`, `local_peer`, `confirm`, `now_ms`, `hashset`, `auth/admin_jobs.rs`, `catalog/embeddings.rs`, `candidates.rs`, `list`, `auth/refresh.rs`, `storage_complete.rs`, `now_ms`, `thematic_candidates.rs`, `auth/admin_backups.rs`, `Catalog`, `auth/storage_read.rs`, `storage_inventory.rs`, `catalog/sources.rs`, `deserialize`, `album_identity.rs`, `auth/storage_delete.rs`, `release_import.rs`, `sync/availability.rs`, `imports/matching.rs`, `list_history`, `start.rs`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+- **Why does `vue` connect `vue` to `client/package.json`, `UiDropdownMenu.vue`, `LikeConflicts.vue`, `PlaylistTracks.vue`, `LocalPlayer.vue`, `CatalogResults.vue`, `RecommendationCollectionPage.vue`, `parsers.ts`, `WorkspacePage.vue`, `AutoDownloadSettings.vue`, `CatalogRow.vue`, `rowArtwork.ts`, `useLibrarySync`, `App.vue`, `ui/index.ts`, `DownloadsPanel.vue`, `UiModal.vue`, `writePreference`, `AccountPage.vue`, `LyricsPanel.vue`, `useWorkspaceScroll`, `platform/index.ts`, `StorageAdminPanel.vue`, `@tauri-apps/api`, `ExternalSearchPanel.vue`, `useDownloadHistory.ts`, `AccountDevices.vue`, `UiSelect.vue`?**
+  _High betweenness centrality (0.088) - this node is a cross-community bridge._
 - **Are the 69 inferred relationships involving `AuthFailure` (e.g. with `create_user()` and `reset_password()`) actually correct?**
   _`AuthFailure` has 69 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `AudioUnavailable`, `ExternalProviderUnavailable`, `ExternalAudioUnavailable` to the rest of the system?**
+- **What connects `Collections`, `Feedback`, `Items` to the rest of the system?**
   _391 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `user_id` be split into smaller, more focused modules?**
   _Cohesion score 0.11139240506329114 - nodes in this community are weakly interconnected._
-- **Why does `vue` connect `vue` to `client/package.json`, `UiDropdownMenu.vue`, `LikeConflicts.vue`, `PlaylistTracks.vue`, `LocalPlayer.vue`, `CatalogResults.vue`, `RecommendationCollectionPage.vue`, `parsers.ts`, `WorkspacePage.vue`, `AutoDownloadSettings.vue`, `CatalogRow.vue`, `rowArtwork.ts`, `useLibrarySync`, `App.vue`, `ui/index.ts`, `DownloadsPanel.vue`, `UiModal.vue`, `writePreference`, `AccountPage.vue`, `LyricsPanel.vue`, `useWorkspaceScroll`, `platform/index.ts`, `StorageAdminPanel.vue`, `@tauri-apps/api`, `ExternalSearchPanel.vue`, `useDownloadHistory.ts`, `AccountDevices.vue`, `UiSelect.vue`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+- **Why does `AuthFailure` connect `AuthFailure` to `create_preview`, `sync/taste.rs`, `Catalog`, `embedding_scoring.rs`, `auth/storage_queue.rs`, `seeds.rs`, `auth/login.rs`, `Catalog`, `src/imports.rs`, `admin.rs`, `save.rs`, `push.rs`, `start.rs`, `listening.rs`, `src/catalog.rs`, `src/playlists.rs`, `json`, `src/sync.rs`, `responses.rs`, `auth/preferences.rs`, `embedding_analysis.rs`, `list`, `search.rs`, `require_active`, `sync/snapshots.rs`, `collection.rs`, `respond`, `proposals.rs`, `set`, `collections/handlers.rs`, `weekly.rs`, `pipeline.rs`, `stats.rs`, `storage_lyrics.rs`, `src/catalog/artwork.rs`, `local_peer`, `confirm`, `now_ms`, `hashset`, `auth/admin_jobs.rs`, `catalog/embeddings.rs`, `candidates.rs`, `list`, `auth/refresh.rs`, `storage_complete.rs`, `now_ms`, `thematic_candidates.rs`, `auth/admin_backups.rs`, `Catalog`, `auth/storage_read.rs`, `storage_inventory.rs`, `catalog/sources.rs`, `deserialize`, `album_identity.rs`, `auth/storage_delete.rs`, `release_import.rs`, `sync/availability.rs`, `imports/matching.rs`, `list_history`, `start.rs`?**
+  _High betweenness centrality (0.054) - this node is a cross-community bridge._
 - **Are the 36 inferred relationships involving `AuthError` (e.g. with `discovery_album_state()` and `group()`) actually correct?**
   _`AuthError` has 36 INFERRED edges - model-reasoned connections that need verification._
 - **Should `client/package.json` be split into smaller, more focused modules?**
