@@ -1,8 +1,31 @@
 use super::*;
 use crate::audio::journal::SourceRef;
 use crate::auth::catalog::external::{
-    hold_profile_scope, profile_scope, ProfileScope, SourceInput,
+    hold_profile_scope, profile_scope, ProfileScope, ResolvedSource, SourceInput,
 };
+use tauri::{AppHandle, Manager};
+
+// Save the verified identity before returning to the UI. The existing durable
+// outbox retries publication after outages; an online client need not wait for
+// the next periodic sync tick to share the source with other devices.
+pub(super) async fn remember_playable(
+    auth: &AuthClient,
+    resolved: ResolvedSource,
+    observed: Option<u64>,
+    app: Option<&AppHandle>,
+) {
+    use crate::auth::catalog::verified_sources;
+    if let Err(error) = verified_sources::remember(auth, &resolved, observed).await {
+        eprintln!("meowwave: could not remember playable source: {error:?}");
+        return;
+    }
+    if let Some(app) = app.cloned() {
+        tauri::async_runtime::spawn(async move {
+            let auth = app.state::<AuthClient>();
+            let _ = verified_sources::publish(&auth, &resolved).await;
+        });
+    }
+}
 
 pub(in crate::audio) async fn open_external(
     service: &AudioService,

@@ -362,8 +362,11 @@ pub(super) async fn open_catalog_source(
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         let mut last_error = AudioError::ExternalSourceMissing;
+        let mut seen = std::collections::HashSet::new();
         for resolved in sources {
             let source = resolved.source.clone();
+            seen.insert((source.provider.as_str(), source.external_key.clone()));
+            eprintln!("meowwave: playback: trying saved catalog source");
             let result = open_provider_audio(
                 service,
                 auth,
@@ -379,12 +382,8 @@ pub(super) async fn open_catalog_source(
             .await;
             match result {
                 Ok(Some(snapshot)) if snapshot.error.is_none() => {
-                    let _ = crate::auth::catalog::verified_sources::remember(
-                        auth,
-                        &resolved,
-                        snapshot.duration_ms,
-                    )
-                    .await;
+                    provider::remember_playable(auth, resolved, snapshot.duration_ms, search_app)
+                        .await;
                     return Ok(Some(snapshot));
                 }
                 Ok(Some(snapshot)) => {
@@ -413,6 +412,7 @@ pub(super) async fn open_catalog_source(
                     context,
                 },
                 last_error,
+                seen,
             )
             .await;
         }

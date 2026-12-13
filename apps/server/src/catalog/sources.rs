@@ -147,7 +147,12 @@ pub(super) async fn list(
                 o.observed_at AS last_success_at
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
          LEFT JOIN playback_source_observations o ON o.source_id = s.id
-         WHERE (?2 IS NULL OR s.id > ?2) ORDER BY s.id LIMIT ?3",
+         WHERE (?2 IS NULL OR
+            (-coalesce(o.observed_at, 0), s.id) > (
+                -coalesce((SELECT observed_at FROM playback_source_observations WHERE source_id=?2), 0),
+                ?2
+            ))
+         ORDER BY coalesce(o.observed_at, 0) DESC, s.id LIMIT ?3",
     )
     .bind(track.id.to_string())
     .bind(after.map(|id| id.to_string()))

@@ -16,6 +16,7 @@ pub(super) async fn open_discovered(
     target: PlaybackSearch,
     launch: PlaybackLaunch,
     mut last_error: AudioError,
+    mut seen: HashSet<(&'static str, String)>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let generation = launch.generation;
     let query: String = format!("{} {}", target.artist, target.title)
@@ -23,7 +24,7 @@ pub(super) async fn open_discovered(
         .filter(|character| !character.is_control())
         .take(200)
         .collect();
-    let mut seen = HashSet::new();
+    eprintln!("meowwave: playback: searching providers after saved sources failed");
     for provider in [
         MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
@@ -89,10 +90,11 @@ pub(super) async fn open_discovered(
                     last_error = error;
                 }
                 Ok(Some(snapshot)) => {
-                    let _ = crate::auth::catalog::verified_sources::remember(
+                    super::provider::remember_playable(
                         auth,
-                        &resolved,
+                        resolved,
                         snapshot.duration_ms,
+                        Some(app),
                     )
                     .await;
                     return Ok(Some(snapshot));

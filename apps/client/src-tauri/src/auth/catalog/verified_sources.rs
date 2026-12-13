@@ -12,23 +12,23 @@ fn storage_error(_: sqlx::Error) -> AuthError {
     AuthError::SyncStorageUnavailable
 }
 
+fn verified_duration(expected: Option<u64>, observed: Option<u64>) -> Option<u64> {
+    let duration = observed.filter(|value| *value > 0).or(expected)?;
+    if !(1..=1_205_000).contains(&duration)
+        || expected.is_some_and(|expected| expected.abs_diff(duration) > 5000)
+    {
+        return None;
+    }
+    Some(duration)
+}
+
 pub(crate) async fn remember(
     auth: &AuthClient,
     resolved: &ResolvedSource,
     observed: Option<u64>,
 ) -> Result<(), AuthError> {
-    let Some(duration) = observed
-        .or(resolved.duration_ms)
-        .filter(|value| (1..=1_205_000).contains(value))
-    else {
-        return Ok(());
-    };
-    if resolved
-        .duration_ms
-        .is_some_and(|expected| expected.abs_diff(duration) > 5000)
-    {
-        return Ok(());
-    }
+    let duration = verified_duration(resolved.duration_ms, observed)
+        .ok_or(AuthError::ValidationFailed)?;
     let _lease = hold_profile_scope(auth, &resolved.scope).await?;
     let mut db = open_database(&resolved.scope.path).await?;
     sqlx::query(
@@ -154,5 +154,22 @@ async fn flush_pending(
     .execute(&mut db)
     .await
     .map_err(storage_error)?;
+    if let Err(error) = &result {
+        eprintln!("meowwave: could not publish verified playback source: {error:?}");
+    }
     result.map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::verified_duration;
+
+    #[test]
+    fn opening_without_native_duration_uses_matched_metadata() {
+        assert_eq!(verified_duration(Some(100_000), None), Some(100_000));
+        assert_eq!(verified_duration(Some(100_000), Some(0)), Some(100_000));
+        assert_eq!(verified_duration(Some(100_000), Some(102_000)), Some(102_000));
+        assert_eq!(verified_duration(Some(100_000), Some(106_000)), None);
+        assert_eq!(verified_duration(None, None), None);
+    }
 }

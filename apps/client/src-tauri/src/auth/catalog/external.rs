@@ -140,14 +140,36 @@ pub(crate) async fn load_playback_sources(
         path: profile_path(&state.data_root, &session.origin, session.user.id),
         device: session.device,
     };
+    let remembered = super::verified_sources::read(&scope, recording).await;
     let path = format!("v1/catalog/recordings/{recording}");
-    let track: Recording = session
+    let track: Recording = match session
         .request_json(state, &path, 64 * 1024, |url| state.http.get(url))
-        .await?;
+        .await
+    {
+        Ok(track) => track,
+        Err(error) => {
+            return remembered
+                .map(|source| (vec![source], None))
+                .ok_or(error);
+        }
+    };
     let path = format!("v1/catalog/recordings/{}/sources", track.id);
-    let page: SourcePage = session
+    let page: SourcePage = match session
         .request_json(state, &path, 128 * 1024, |url| state.http.get(url))
-        .await?;
+        .await
+    {
+        Ok(page) => page,
+        Err(error) => {
+            let remembered = if track.id == recording {
+                remembered
+            } else {
+                super::verified_sources::read(&scope, track.id).await
+            };
+            return remembered
+                .map(|source| (vec![source], None))
+                .ok_or(error);
+        }
+    };
     let search = track
         .artists
         .first()
@@ -193,7 +215,12 @@ pub(crate) async fn load_playback_sources(
         })
         .take(8)
         .collect();
-    if let Some(mut local) = super::verified_sources::read(&scope, track.id).await {
+    let local = if track.id == recording {
+        remembered
+    } else {
+        super::verified_sources::read(&scope, track.id).await
+    };
+    if let Some(mut local) = local {
         sources.retain(|source| {
             let same = source.source.provider == local.source.provider
                 && source.source.external_key == local.source.external_key;
