@@ -1,3 +1,5 @@
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+
 use super::*;
 
 impl LocalAudioProfile<'_> {
@@ -15,6 +17,6 @@ impl LocalAudioProfile<'_> {
             hash.update(asset.as_bytes());
             hash.update([0]);
         }
-        Ok(format!("{:x}", hash.finalize()))
+        Ok(URL_SAFE_NO_PAD.encode(hash.finalize()))
     }
 }

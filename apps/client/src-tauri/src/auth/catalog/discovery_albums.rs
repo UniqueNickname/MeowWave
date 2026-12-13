@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use super::{saved_albums, *};
+use crate::auth::api::send_json_bounded;
 
 fn storage_error(_: sqlx::Error) -> AuthError {
     AuthError::SyncStorageUnavailable
