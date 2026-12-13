@@ -15,7 +15,6 @@ import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
-  saveCover: (cover: string) => boolean
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
@@ -123,13 +122,39 @@ function closeOptions() {
   deleteCard.value = undefined
 }
 
-function changeCover(cover: string) {
-  if (disposed) return
-  if (props.saveCover(cover)) {
+let coverOperation: { cover: string; version: number; id: string } | undefined
+async function changeCover(cover: string) {
+  const card = playlist.value
+  if (!card || disposed || editDisabled.value) return
+  if (coverOperation?.cover !== cover || coverOperation.version !== card.revision) {
+    coverOperation = { cover, version: card.revision, id: crypto.randomUUID() }
+  }
+  const operation = coverOperation
+  const send = () => editPlaylist(card.id, operation.id, operation.version, { cover })
+  editing.value = true
+  try {
+    const updated = await send().catch(async (reason: unknown) => {
+      if (cached.value || !navigator.onLine || !['SERVER_UNREACHABLE', 'PLAYLIST_NOT_FOUND', 'SYNC_CONFLICT'].includes(String(reason))) throw reason
+      await props.updateLibrary().catch((error: unknown) => { if (error !== 'OUTBOX_CONFLICT') throw error })
+      if (disposed) return undefined
+      return send()
+    })
+    if (disposed || !updated) return
+    coverOperation = undefined
+    playlist.value = updated
+    emit('refreshed', updated)
     notify.success(t('playlistCoverSaved'))
+    editing.value = false
     closeOptions()
-  } else {
-    notify.error(t('playlistCoverFailed'))
+    await load(true, items.value.length)
+    if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
+  } catch (reason) {
+    if (!disposed) {
+      notify.error(t('playlistCoverFailed'))
+      if (requiresProfileRefresh(reason)) emit('expired')
+    }
+  } finally {
+    editing.value = false
   }
 }
 

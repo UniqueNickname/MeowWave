@@ -283,6 +283,7 @@
   "playlistCover": "Сменить обложку",
   "playlistCoverChoose": "Выберите обложку плейлиста",
   "playlistCoverDefault": "Стандартная обложка",
+  "playlistCoverTrack": "Обложка выбранного трека",
   "playlistCoverEmpty": "Обложки треков недоступны.",
   "playlistCoverSaved": "Обложка плейлиста сохранена на этом устройстве",
   "playlistCoverFailed": "Не удалось сохранить обложку плейлиста.",

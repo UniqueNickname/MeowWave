@@ -28,7 +28,7 @@ pub(crate) use items::{apply_item, ItemOperation};
 pub(crate) use likes::{apply_like, snapshot_likes, LikeOutcome, LikeState, SetSaved};
 
 pub(crate) const SELECT_PLAYLIST: &str = "
-    SELECT p.id, p.title, p.description, p.revision,
+    SELECT p.id, p.title, p.description, p.revision, p.cover,
            (SELECT count(*) FROM playlist_items i
             WHERE i.user_id = p.user_id AND i.playlist_id = p.id AND i.deleted_at IS NULL) AS item_count
     FROM playlists p WHERE p.deleted_at IS NULL AND p.user_id = ";
@@ -59,6 +59,8 @@ pub(crate) struct Playlist {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
     pub(crate) revision: i64,
     item_count: i64,
 }
@@ -197,6 +199,8 @@ pub(crate) struct PlaylistPatch {
     title: Option<String>,
     #[serde(default, deserialize_with = "present_string")]
     description: Option<String>,
+    #[serde(default, deserialize_with = "present_string")]
+    cover: Option<String>,
 }
 
 fn present_string<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
@@ -210,7 +214,9 @@ pub(crate) async fn apply_edit(
     base_version: i64,
     patch: PlaylistPatch,
 ) -> Result<(Playlist, bool), AuthFailure> {
-    if base_version < 1 || (patch.title.is_none() && patch.description.is_none()) {
+    if base_version < 1
+        || (patch.title.is_none() && patch.description.is_none() && patch.cover.is_none())
+    {
         return Err(AuthFailure::Validation);
     }
     validate_metadata(patch.title.as_deref(), patch.description.as_deref())?;
@@ -220,20 +226,42 @@ pub(crate) async fn apply_edit(
     if playlist.revision != base_version {
         return Err(AuthFailure::SyncConflict);
     }
+    if let Some(cover) = &patch.cover {
+        if cover != "auto" {
+            let recording = Uuid::parse_str(cover).map_err(|_| AuthFailure::Validation)?;
+            if recording.to_string() != *cover {
+                return Err(AuthFailure::Validation);
+            }
+            let member: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM playlist_items
+                 WHERE user_id = ? AND playlist_id = ? AND recording_id = ? AND deleted_at IS NULL)",
+            )
+            .bind(&account.user_id)
+            .bind(id)
+            .bind(cover)
+            .fetch_one(&mut *database)
+            .await?;
+            if !member {
+                return Err(AuthFailure::Validation);
+            }
+        }
+    }
     let title = patch.title.unwrap_or_else(|| playlist.title.clone());
     let description = patch.description.or_else(|| playlist.description.clone());
-    if title == playlist.title && description == playlist.description {
+    let cover = patch.cover.or_else(|| playlist.cover.clone());
+    if title == playlist.title && description == playlist.description && cover == playlist.cover {
         return Ok((playlist, true));
     }
     let revision = base_version
         .checked_add(1)
         .ok_or(AuthFailure::Unavailable)?;
     let updated = sqlx::query(
-        "UPDATE playlists SET title = ?, description = ?, revision = ?
+        "UPDATE playlists SET title = ?, description = ?, cover = ?, revision = ?
          WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL",
     )
     .bind(&title)
     .bind(&description)
+    .bind(&cover)
     .bind(revision)
     .bind(&account.user_id)
     .bind(id)
@@ -245,6 +273,7 @@ pub(crate) async fn apply_edit(
     }
     playlist.title = title;
     playlist.description = description;
+    playlist.cover = cover;
     playlist.revision = revision;
     let body = serde_json::to_string(&playlist).map_err(|_| AuthFailure::Unavailable)?;
     publish_change(database, &account.user_id, &playlist, &body).await?;

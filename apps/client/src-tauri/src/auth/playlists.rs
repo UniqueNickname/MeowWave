@@ -19,6 +19,8 @@ pub(crate) struct Playlist {
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
     revision: i64,
     item_count: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -209,6 +211,7 @@ pub(crate) async fn playlist_rename(
     base_version: i64,
     title: Option<String>,
     description: Option<String>,
+    cover: Option<String>,
 ) -> Result<Playlist, AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
@@ -218,7 +221,11 @@ pub(crate) async fn playlist_rename(
         playlist_id,
         operation_id,
         base_version,
-        outbox::MetadataPatch { title, description },
+        outbox::MetadataPatch {
+            title,
+            description,
+            cover,
+        },
     )
     .await
 }

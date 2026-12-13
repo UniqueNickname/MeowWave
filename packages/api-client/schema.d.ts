@@ -2516,6 +2516,8 @@ export interface components {
             id: string;
             title: string;
             description?: string;
+            /** @description auto или UUID записи из плейлиста */
+            cover?: string;
             revision: number;
             item_count: number;
         };
@@ -3426,6 +3428,8 @@ export interface components {
         PlaylistPatchPayload: {
             title?: string;
             description?: string;
+            /** @description auto или UUID записи из плейлиста */
+            cover?: string;
         };
         PlaylistItemPayload: {
             /** @enum {string} */

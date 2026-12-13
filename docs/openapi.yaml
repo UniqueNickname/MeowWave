@@ -4235,6 +4235,9 @@
           "type": "string"
         "description":
           "type": "string"
+        "cover":
+          "type": "string"
+          "description": "auto или UUID записи из плейлиста"
         "revision":
           "type": "integer"
         "item_count":
@@ -5363,6 +5366,9 @@
         "description":
           "type": "string"
           "maxLength": 2000
+        "cover":
+          "type": "string"
+          "description": "auto или UUID записи из плейлиста"
     "PlaylistItemPayload":
       "type": "object"
       "additionalProperties": false

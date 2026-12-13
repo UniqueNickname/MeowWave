@@ -123,7 +123,10 @@ pub(in crate::auth) async fn edit_metadata(
     patch: MetadataPatch,
 ) -> Result<Playlist, AuthError> {
     if base_version < 1
-        || (patch.title.is_none() && patch.description.is_none())
+        || (patch.title.is_none() && patch.description.is_none() && patch.cover.is_none())
+        || patch.cover.as_ref().is_some_and(|cover| {
+            cover != "auto" && Uuid::parse_str(cover).is_err()
+        })
         || patch.title.as_ref().is_some_and(|title| {
             title.trim().is_empty()
                 || title.chars().count() > 200

@@ -11,7 +11,7 @@ import { UiAlbumCard, UiButton, UiSkeleton } from '../../../shared/ui'
 const props = defineProps<{ loadAll: () => Promise<PlaylistItem[]> }>()
 defineEmits<{ select: [cover: string]; cancel: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const tracks = ref<CatalogTrack[]>([])
+const tracks = ref<{ id: string; recording: CatalogTrack }[]>([])
 const covers = ref<{ id: string; title: string; artwork: string }[]>([])
 const position = ref(0)
 const loading = ref(false)
@@ -28,20 +28,20 @@ async function more() {
       const items = await props.loadAll()
       if (disposed) return
       const seen = new Set<string>()
-      tracks.value = items.flatMap(({ recording }) => {
+      tracks.value = items.flatMap(({ recording, recording_id }) => {
         if (!recording) return []
         const key = recording.metadata?.release_id ?? recording.id
         if (seen.has(key)) return []
         seen.add(key)
-        return [recording]
+        return [{ id: recording_id, recording }]
       })
     }
     const batch = tracks.value.slice(position.value, position.value + 12)
-    const images = await Promise.all(batch.map(async (track) => {
+    const images = await Promise.all(batch.map(async ({ id, recording: track }) => {
       const local = await readCatalogArtwork('recording', track.id).catch(() => null)
       const url = track.metadata?.artwork_url
       const artwork = local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
-      return artwork ? { id: track.id, title: track.metadata?.album_title ?? track.title, artwork } : undefined
+      return artwork ? { id, title: track.metadata?.album_title ?? track.title, artwork } : undefined
     }))
     if (disposed) return
     const seen = new Set(covers.value.map(item => item.artwork))
@@ -66,12 +66,12 @@ void more()
       {{ t('playlistCoverChoose') }}
     </h2>
     <div :class="$style.grid">
-      <UiAlbumCard :title="t('playlistCoverDefault')" @open="$emit('select', '')">
+      <UiAlbumCard :title="t('playlistCoverDefault')" @open="$emit('select', 'auto')">
         <template #fallback>
           <ListMusic :size="30" aria-hidden="true" />
         </template>
       </UiAlbumCard>
-      <UiAlbumCard v-for="cover in covers" :key="cover.id" :title="cover.title" :artwork="cover.artwork" @open="$emit('select', cover.artwork)" />
+      <UiAlbumCard v-for="cover in covers" :key="cover.id" :title="cover.title" :artwork="cover.artwork" @open="$emit('select', cover.id)" />
       <UiSkeleton v-if="loading" shape="square" />
     </div>
     <p v-if="!loading && !failed && !covers.length && position >= tracks.length" :class="$style.feedback">

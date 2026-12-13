@@ -283,6 +283,7 @@
   "playlistCover": "Change cover",
   "playlistCoverChoose": "Choose a playlist cover",
   "playlistCoverDefault": "Default cover",
+  "playlistCoverTrack": "Selected track",
   "playlistCoverEmpty": "No track covers are available.",
   "playlistCoverSaved": "Playlist cover saved on this device",
   "playlistCoverFailed": "Could not save the playlist cover.",

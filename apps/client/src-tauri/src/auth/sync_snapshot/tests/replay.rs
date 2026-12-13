@@ -178,6 +178,7 @@ fn replay_recovers_lost_receipts_for_playlists_likes_and_availability() {
                 outbox::MetadataPatch {
                     title: Some("Studio mix".into()),
                     description: Some("Studio notes".into()),
+                    cover: None,
                 },
             )
             .await

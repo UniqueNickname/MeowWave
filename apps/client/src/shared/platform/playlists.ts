@@ -23,7 +23,7 @@ export function createPlaylist(input: { id: string; title: string }, operationId
   return invoke('playlist_create', { input, operationId, ...(cached ? { cached } : {}) })
 }
 
-export function editPlaylist(playlistId: string, operationId: string, baseVersion: number, patch: { title?: string; description?: string }): Promise<Playlist> {
+export function editPlaylist(playlistId: string, operationId: string, baseVersion: number, patch: { title?: string; description?: string; cover?: string }): Promise<Playlist> {
   return invoke('playlist_rename', { playlistId, operationId, baseVersion, ...patch })
 }
 
