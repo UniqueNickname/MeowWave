@@ -90,7 +90,8 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   onScopeDispose(() => { disposed = true; reset() })
 
   function drain() {
-    while (!disposed && active < 2 && queue.length) {
+    if (disposed) return
+    while (active < 2 && queue.length) {
       const job = queue.shift()!
       if (!subscribers.has(job.key)) {
         pending.delete(job.key)

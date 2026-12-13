@@ -1,6 +1,6 @@
 export { artistDestination, trackAlbumDestination } from './model/destinations'
 export { provideTrackMetadata, type TrackMetadataStore, useTrackMetadata, useTrackMetadataStore } from './model/metadataStore'
+export { provideReleaseDownloadInventory } from './model/releaseDownloadInventory'
 export { default as CatalogMediaCard } from './ui/CatalogMediaCard.vue'
 export { default as CatalogRow } from './ui/CatalogRow.vue'
-export { provideReleaseDownloadInventory } from './model/releaseDownloadInventory'
 export { default as ReleaseDownloadCard } from './ui/ReleaseDownloadCard.vue'
