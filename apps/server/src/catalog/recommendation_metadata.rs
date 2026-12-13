@@ -254,7 +254,7 @@ mod tests {
             cursor_cipher: XChaCha20Poly1305::new(&[0; 32].into()),
             embedding_attempts: Default::default(),
             embedding_claim_attempts: Default::default(),
-            metadata_attempts: Default::default(),
+            metadata_import_attempts: Default::default(),
             discovery_recording_attempts: Default::default(),
             discovery_artwork_attempts: Default::default(),
             metadata: Some(provider),

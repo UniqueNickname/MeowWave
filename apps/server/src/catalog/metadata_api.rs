@@ -31,44 +31,32 @@ pub(super) struct SearchQuery {
     scope: Option<DiscoveryScope>,
 }
 
-async fn charge(
+// Read-only catalog requests are authenticated, but not charged to an
+// account quota. Upstream adapters enforce their own admission and backoff.
+async fn authenticate(
     catalog: &Catalog,
     source: SocketAddr,
     headers: &HeaderMap,
-) -> Result<(), AuthFailure> {
-    charge_metadata(catalog, source, headers, false).await
-}
-
-async fn charge_metadata(
-    catalog: &Catalog,
-    source: SocketAddr,
-    headers: &HeaderMap,
-    recording_details: bool,
-) -> Result<(), AuthFailure> {
+) -> Result<String, AuthFailure> {
     local_peer(source)?;
     let mut tx = catalog.database.begin().await?;
     let account = require_active(&mut *tx, headers).await?;
     tx.commit().await?;
-    let (limiter, limit) = if recording_details {
-        (&catalog.discovery_recording_attempts, 60)
-    } else {
-        (&catalog.metadata_attempts, 10)
-    };
-    limiter
-        .lock()
-        .map_err(|_| AuthFailure::Unavailable)?
-        .consume(account.user_id, limit, Duration::from_secs(60))
-        .map_err(AuthFailure::RateLimited)?;
-    Ok(())
+    Ok(account.user_id)
 }
 
-async fn authorize<'a>(
-    catalog: &'a Catalog,
+async fn charge_import(
+    catalog: &Catalog,
     source: SocketAddr,
     headers: &HeaderMap,
-) -> Result<&'a MusicBrainz, AuthFailure> {
-    charge(catalog, source, headers).await?;
-    catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)
+) -> Result<(), AuthFailure> {
+    let user = authenticate(catalog, source, headers).await?;
+    catalog
+        .metadata_import_attempts
+        .lock()
+        .map_err(|_| AuthFailure::Unavailable)?
+        .consume(user, 10, Duration::from_secs(60))
+        .map_err(AuthFailure::RateLimited)
 }
 
 fn failure(error: MetadataError) -> AuthFailure {
@@ -88,7 +76,8 @@ pub(super) async fn search(
     query: Result<Query<SearchQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let provider = authorize(&catalog, source, &headers).await?;
+    authenticate(&catalog, source, &headers).await?;
+    let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     let offset = query.offset.unwrap_or(0);
     let result = if let Some(scope) = query.scope {
         if query.artist.is_some() {
@@ -111,7 +100,8 @@ pub(super) async fn import_release(
     path: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AuthFailure> {
     let Path(mbid) = path.map_err(|_| AuthFailure::Validation)?;
-    let provider = authorize(&catalog, source, &headers).await?;
+    charge_import(&catalog, source, &headers).await?;
+    let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     // Only server-fetched metadata, never a client-supplied track list.
     let result = provider.release(mbid).await.map_err(failure)?;
     if result.stale {
@@ -137,16 +127,14 @@ pub(super) async fn discover(
     query: Result<Query<DiscoveryQuery>, QueryRejection>,
 ) -> Result<Response, AuthFailure> {
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
-    let recording_details =
-        query.id.is_some() && matches!(query.scope, Scope::Recording | Scope::RecordingAliases);
     let started = std::time::Instant::now();
     let scope = query.scope;
     if crate::metadata::debug_enabled() {
         eprintln!("Metadata discovery: scope={scope:?} stage=start");
     }
-    if let Err(error) = charge_metadata(&catalog, source, &headers, recording_details).await {
+    if let Err(error) = authenticate(&catalog, source, &headers).await {
         eprintln!(
-            "Metadata discovery: scope={scope:?} stage=authorization_or_quota error={error:?} elapsed_ms={}",
+            "Metadata discovery: scope={scope:?} stage=authorization error={error:?} elapsed_ms={}",
             started.elapsed().as_millis()
         );
         return Err(error);
@@ -206,7 +194,7 @@ pub(super) async fn import_artist(
     {
         return Err(AuthFailure::Validation);
     }
-    charge(&catalog, source, &headers).await?;
+    charge_import(&catalog, source, &headers).await?;
     if query.radio {
         let identity =
             super::recommendation_artists::prepare(&catalog, &provider_id, &headers).await?;
@@ -256,7 +244,7 @@ pub(super) async fn import_album(
             return Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response());
         }
     }
-    charge(&catalog, source, &headers).await?;
+    charge_import(&catalog, source, &headers).await?;
     let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
     let album = provider
         .album_identity(&provider_id)
@@ -268,3 +256,6 @@ pub(super) async fn import_album(
     tx.commit().await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
 }
+
+#[cfg(test)]
+mod tests;
