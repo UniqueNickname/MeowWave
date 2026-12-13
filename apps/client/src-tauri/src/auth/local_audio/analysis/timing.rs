@@ -162,7 +162,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("profile.sqlite");
         let mut db = open_database(&path).await.unwrap();
-        assert_eq!(read(&mut db, "pc", "model", 1).await.unwrap(), (0, None, None));
+        assert_eq!(
+            read(&mut db, "pc", "model", 1).await.unwrap(),
+            (0, None, None)
+        );
         for n in 1..=35 {
             record(&mut db, "pc", "model", n * 1000, 1).await.unwrap();
         }
@@ -194,6 +197,9 @@ mod tests {
             read(&mut db, "pc", "model", 5).await.unwrap(),
             (1, Some(40_000), Some(13_750))
         );
-        assert_eq!(read(&mut db, "pc", "model", 3).await.unwrap(), (0, None, None));
+        assert_eq!(
+            read(&mut db, "pc", "model", 3).await.unwrap(),
+            (0, None, None)
+        );
     }
 }

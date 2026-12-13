@@ -680,5 +680,9 @@
   "downloadWorkMinutes": "{minutes} мин.",
   "downloadWorkMinutesSeconds": "{minutes} мин. {seconds} сек.",
   "downloadWorkHoursMinutes": "{hours} ч. {minutes} мин.",
-  "downloadWorkDaysHours": "{days} д. {hours} ч."
+  "downloadWorkDaysHours": "{days} д. {hours} ч.",
+  "downloadWorkParallelism": "Параллельный анализ",
+  "downloadWorkParallelismHint": "От 1 до 5 песен одновременно · со следующей группы",
+  "downloadWorkActiveCount": "Активных песен: {count}",
+  "downloadWorkParallelismFailed": "Не удалось сохранить настройку параллельного анализа."
 }

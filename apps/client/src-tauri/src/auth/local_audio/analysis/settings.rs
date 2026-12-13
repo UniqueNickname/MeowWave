@@ -31,3 +31,34 @@ pub(crate) async fn write(auth: &AuthClient, parallelism: u8) -> Result<(), Audi
     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::sync_snapshot::open_database;
+
+    #[tokio::test]
+    async fn preference_is_persistent_and_device_scoped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.sqlite");
+        let device = Uuid::new_v4();
+        let mut db = open_database(&path).await.unwrap();
+        assert_eq!(read(&mut db, device).await.unwrap(), 1);
+        sqlx::query("INSERT INTO embedding_analysis_settings VALUES (?,5)")
+            .bind(device.to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert!(
+            sqlx::query("UPDATE embedding_analysis_settings SET parallelism=6")
+                .execute(&mut db)
+                .await
+                .is_err()
+        );
+        use sqlx::Connection;
+        db.close().await.unwrap();
+        let mut db = open_database(&path).await.unwrap();
+        assert_eq!(read(&mut db, device).await.unwrap(), 5);
+        assert_eq!(read(&mut db, Uuid::new_v4()).await.unwrap(), 1);
+    }
+}

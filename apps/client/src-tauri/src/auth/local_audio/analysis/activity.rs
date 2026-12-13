@@ -204,10 +204,11 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     .await
     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     for track in &mut tracks {
-        if track.phase != "complete" {
-            if let Some(current) = active.iter().find(|t| t.id.to_string() == track.recording_id) {
-                track.phase = current.phase.into();
-            }
+        if let Some(current) = active
+            .iter()
+            .find(|t| track.phase != "complete" && t.id.to_string() == track.recording_id)
+        {
+            track.phase = current.phase.into();
         }
     }
     let (timing_samples, average_analysis_ms, rate_ms) = match model.as_deref() {

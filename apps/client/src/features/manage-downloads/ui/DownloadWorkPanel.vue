@@ -4,7 +4,7 @@ import type { DownloadItem } from '../../../shared/platform'
 import type { EmbeddingAnalysisStatus, LyricsLibraryStatus, WorkTrack } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics } from '../../../shared/platform/downloads'
+import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
 import { lyricsBackfillActivity } from '../../../shared/platform/lyrics-activity'
 import { UiButton } from '../../../shared/ui'
 import DownloadRow from './DownloadRow.vue'
@@ -16,6 +16,9 @@ const embeddings = ref<EmbeddingAnalysisStatus>()
 const unavailable = ref(false)
 const retrying = ref(false)
 const retryFailed = ref(false)
+const savingParallelism = ref(false)
+const parallelismFailed = ref(false)
+const parallelismOptions = [1, 2, 3, 4, 5]
 let timer: ReturnType<typeof setInterval> | undefined
 let disposed = false
 let refreshing = false
@@ -34,6 +37,7 @@ const pending = computed(() => Math.max(0, (total.value ?? 0) - done.value))
 const trackById = computed(() => new Map(props.items.map(item => [item.recording_id, item])))
 const rows = computed(() => {
   const tracks = isLyrics.value ? lyrics.value?.tracks ?? [] : embeddings.value?.tracks ?? []
+  if (!isLyrics.value) return tracks
   const current = activeId.value
   return current ? [{ recording_id: current, phase: stage.value }, ...tracks.filter(item => item.recording_id !== current)].slice(0, 40) : tracks
 })
@@ -73,6 +77,23 @@ function tone(row: WorkTrack): 'active' | 'ready' | 'error' | undefined {
   return undefined
 }
 
+async function changeParallelism(value: number) {
+  if (savingParallelism.value || !embeddings.value || value === embeddings.value.parallelism) return
+  savingParallelism.value = true
+  parallelismFailed.value = false
+  try {
+    await setEmbeddingParallelism(value)
+    if (!disposed && embeddings.value) {
+      embeddings.value = { ...embeddings.value, parallelism: value, timing_samples: 0, average_analysis_ms: null, estimated_remaining_ms: null }
+    }
+  } catch {
+    if (!disposed) parallelismFailed.value = true
+  } finally {
+    savingParallelism.value = false
+    if (!disposed) void refresh()
+  }
+}
+
 async function refresh() {
   if (refreshing || disposed) return
   refreshing = true
@@ -82,7 +103,7 @@ async function refresh() {
       if (!disposed) lyrics.value = result
     } else {
       const result = await readEmbeddingAnalysisStatus()
-      if (!disposed) embeddings.value = result
+      if (!disposed && !savingParallelism.value) embeddings.value = result
     }
     if (!disposed) unavailable.value = false
   } catch {
@@ -126,6 +147,21 @@ onUnmounted(() => {
       <div :class="$style.summary">
         <h2>{{ t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings') }}</h2>
         <p role="status" :class="$style.stage">{{ label(stage) }}</p>
+        <div v-if="!isLyrics && embeddings?.phase !== 'unsupported'" :class="$style.parallelism">
+          <div>
+            <strong>{{ t('downloadWorkParallelism') }}</strong>
+            <small>{{ t('downloadWorkParallelismHint') }}</small>
+          </div>
+          <div :class="$style['parallelism-controls']" role="group" :aria-label="t('downloadWorkParallelism')">
+            <UiButton
+              v-for="value in parallelismOptions" :id="`embedding-parallelism-${value}`" :key="value"
+              variant="ghost" :class="$style['parallelism-option']" :aria-pressed="embeddings?.parallelism === value"
+              :disabled="savingParallelism" @click="changeParallelism(value)"
+            >{{ value }}</UiButton>
+          </div>
+          <small :class="$style['active-count']">{{ t('downloadWorkActiveCount', { count: embeddings?.active_count ?? 0 }) }}</small>
+          <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
+        </div>
         <template v-if="known">
           <div :class="$style.metrics">
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
@@ -218,6 +254,48 @@ onUnmounted(() => {
 .metrics strong {
   font-size: 1.4rem;
   font-variant-numeric: tabular-nums;
+}
+
+.parallelism {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+}
+
+.parallelism > div:first-child {
+  display: grid;
+  gap: var(--space-xs);
+  flex: 1;
+}
+
+.parallelism small {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.parallelism-controls {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.parallelism-controls .parallelism-option {
+  min-block-size: 1.8rem;
+  min-inline-size: 1.8rem;
+  padding: var(--space-xs);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.parallelism-controls .parallelism-option[aria-pressed='true'] {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.active-count {
+  flex-basis: 100%;
 }
 
 .timing {

@@ -88,11 +88,16 @@ it('clears only download history, persists it across navigation and keeps new do
 })
 
 it('switches between songs, lyric checks and real embedding activity', async () => {
+  let parallelism = 1
   const fallback = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return [{ recording_id: 'song', title: 'Local song', size_bytes: 1024, duration_ms: 90000 }]
     if (command === 'lyrics_library_status') return { total: 3, found: 1, missing: 1, pending: 1, retry: 1, tracks: [{ recording_id: 'song', phase: 'retry' }] }
-    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', timing_samples: 5, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'song', phase: 'retry' }] }
+    if (command === 'set_embedding_parallelism') {
+      parallelism = (args as { parallelism: number }).parallelism
+      return undefined
+    }
+    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', parallelism, active_count: parallelism === 1 ? 1 : 2, timing_samples: 5, average_analysis_ms: 30000, estimated_remaining_ms: 60000, tracks: [{ recording_id: 'song', phase: 'analyzing' }, ...(parallelism === 1 ? [] : [{ recording_id: 'another', phase: 'publishing' }])] }
     return fallback(command, args)
   })
   await signIn()
@@ -124,6 +129,13 @@ it('switches between songs, lyric checks and real embedding activity', async () 
     expect(panel()?.textContent).toContain('Measured tracks: 5')
     expect(panel()?.textContent).toContain('Local song')
   })
+  panel()?.querySelector<HTMLButtonElement>('#embedding-parallelism-5')?.click()
+  await vi.waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith('set_embedding_parallelism', { parallelism: 5 })
+    expect(panel()?.querySelector('#embedding-parallelism-5')?.getAttribute('aria-pressed')).toBe('true')
+    expect(panel()?.textContent).toContain('Active tracks: 2')
+    expect(panel()?.textContent).toContain('Publishing embedding to server')
+  }, { timeout: 4000 })
   await selectTab('audio')
   await vi.waitFor(() => expect(panel()?.textContent).toContain('Saved on this device'))
 })

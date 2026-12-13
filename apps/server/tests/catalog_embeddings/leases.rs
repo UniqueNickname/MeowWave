@@ -121,3 +121,30 @@ async fn windows_claims_are_exclusive_and_fenced_across_restart() {
         "cached"
     );
 }
+
+#[tokio::test]
+async fn one_trusted_device_can_hold_five_distinct_claims_but_not_six() {
+    let directory = tempfile::tempdir().unwrap();
+    let (db, app) = setup(directory.path()).await;
+    seed(&db).await;
+    let device = Uuid::new_v4();
+    let token = login(&app, "owner", device).await;
+    sqlx::query("UPDATE embedding_models SET manifest=json_set(manifest,'$.runtime','onnxruntime') WHERE id=?")
+        .bind(MODEL_ID).execute(&db).await.unwrap();
+    sqlx::query("INSERT INTO embedding_analysis_trusted_devices SELECT user_id,id FROM devices")
+        .execute(&db).await.unwrap();
+    for index in 0..6 {
+        let recording = Uuid::new_v4();
+        sqlx::query("INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision) VALUES (?,'Track','track','unknown',0,1)")
+            .bind(recording.to_string()).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO device_availability SELECT user_id,id,?,'available',1,0 FROM devices")
+            .bind(recording.to_string()).execute(&db).await.unwrap();
+        let body = json!({
+            "recording_id": recording, "model_id": MODEL_ID, "model_version": MODEL_VERSION,
+            "artifact_digest": MODEL_DIGEST, "file_digest": MODEL_DIGEST,
+        });
+        let (status, reply) = request(&app, "/v1/me/embedding-analysis/claims", &token, body).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        assert_eq!(reply["state"], if index < 5 { "leased" } else { "busy" });
+    }
+}

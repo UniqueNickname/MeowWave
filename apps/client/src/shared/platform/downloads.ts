@@ -155,6 +155,8 @@ export interface EmbeddingAnalysisStatus {
   complete: number
   retry: number
   model_known: boolean
+  parallelism: number
+  active_count: number
   timing_samples: number
   average_analysis_ms: number | null
   estimated_remaining_ms: number | null
@@ -163,4 +165,8 @@ export interface EmbeddingAnalysisStatus {
 
 export function readEmbeddingAnalysisStatus(): Promise<EmbeddingAnalysisStatus> {
   return invoke('embedding_analysis_status')
+}
+
+export function setEmbeddingParallelism(parallelism: number): Promise<void> {
+  return invoke('set_embedding_parallelism', { parallelism })
 }
