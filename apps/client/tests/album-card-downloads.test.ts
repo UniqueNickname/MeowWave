@@ -7,7 +7,7 @@ import { createAppI18n } from '../src/shared/i18n'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-beforeEach(() => vi.mocked(invoke).mockReset())
+beforeEach(() => { vi.mocked(invoke).mockReset() })
 
 const artist = { id: '12', name: 'Band', artwork: null }
 const album = { id: '34', title: 'Release', artist, artwork: null }
