@@ -18,7 +18,7 @@ use crate::{
     metadata::{
         aliases,
         deezer::{DiscoveryQuery, DiscoveryResult, Scope},
-        DiscoveryScope, MetadataError, MusicBrainz,
+        DiscoveryScope, MetadataError,
     },
 };
 
