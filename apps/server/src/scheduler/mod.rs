@@ -25,7 +25,6 @@ pub(crate) mod embedding;
 mod maintenance;
 mod queue;
 mod recommendations;
-mod source_prefetch;
 
 pub(crate) use backup::BACKUP_JOB_KIND;
 
@@ -34,10 +33,7 @@ pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
 const POLL: Duration = Duration::from_secs(15);
 
 pub async fn run_snapshot_jobs(database: SqlitePool, config: crate::config::ServerConfig) {
-    tokio::join!(
-        run_snapshot_loop(&database, &config),
-        source_prefetch::run(&database)
-    );
+    run_snapshot_loop(&database, &config).await;
 }
 
 async fn run_snapshot_loop(database: &SqlitePool, config: &crate::config::ServerConfig) {

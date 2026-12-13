@@ -15,7 +15,6 @@ import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDow
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
-import { useDiscoveryPrefetch } from '../model/useDiscoveryPrefetch'
 
 const props = defineProps<{
   result: DiscoveryResult
@@ -83,12 +82,6 @@ function releaseSubtitle(album: DiscoveryAlbum) {
   return [album.release_date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
 }
 
-useDiscoveryPrefetch(
-  () => discoveryRoot.value,
-  () => visibleTracks.value.filter(track => !downloaded(track)),
-  () => props.sourcePlayback && !props.audioBusy && !props.audioResolving && !busy.value && !props.loading && !props.hideTracks,
-  () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
-)
 
 function downloaded(track: DiscoveryTrack) {
   return props.downloadItems?.find(item => item.discovery_track_id === track.id || item.identity_keys?.includes(`discovery:${track.id}`)
