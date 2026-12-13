@@ -24,3 +24,4 @@ tasks.*.json
 .env
 .env.*
 !.env.example
+*.tmp
