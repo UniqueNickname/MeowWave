@@ -4,7 +4,7 @@ use uuid::Uuid;
 use super::{AuthClient, LocalAudioProfile};
 use crate::audio::AudioError;
 
-pub(super) const MAX_PARALLELISM: u8 = 5;
+pub(super) const MAX_PARALLELISM: u8 = 20;
 
 pub(super) async fn read(db: &mut SqliteConnection, device: Uuid) -> Result<u8, sqlx::Error> {
     let value: Option<i64> =
@@ -45,20 +45,20 @@ mod tests {
         let device = Uuid::new_v4();
         let mut db = open_database(&path).await.unwrap();
         assert_eq!(read(&mut db, device).await.unwrap(), 1);
-        sqlx::query("INSERT INTO embedding_analysis_settings VALUES (?,5)")
+        sqlx::query("INSERT INTO embedding_analysis_settings VALUES (?,20)")
             .bind(device.to_string())
             .execute(&mut db)
             .await
             .unwrap();
         assert!(
-            sqlx::query("UPDATE embedding_analysis_settings SET parallelism=6")
+            sqlx::query("UPDATE embedding_analysis_settings SET parallelism=21")
                 .execute(&mut db)
                 .await
                 .is_err()
         );
         db.close().await.unwrap();
         let mut db = open_database(&path).await.unwrap();
-        assert_eq!(read(&mut db, device).await.unwrap(), 5);
+        assert_eq!(read(&mut db, device).await.unwrap(), 20);
         assert_eq!(read(&mut db, Uuid::new_v4()).await.unwrap(), 1);
     }
 }

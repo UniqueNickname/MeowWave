@@ -140,7 +140,7 @@ async fn claim(
     let config = crate::config::ServerConfig::from_env().map_err(|_| AuthFailure::Unavailable)?;
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = trusted(&mut tx, &headers).await?;
-    catalog.charge_embedding(&account.user_id)?;
+    catalog.charge_embedding_claim(&account.user_id)?;
     let model = active_model(&mut tx)
         .await?
         .filter(|m| {
@@ -220,7 +220,7 @@ async fn grant(
            AND (SELECT count(*) FROM jobs WHERE kind = 'embedding_analysis' AND status = 'running' AND lease_until > ?1) < ?4
            AND (SELECT count(*) FROM embedding_analysis_leases l JOIN jobs j ON j.id = l.job_id
                WHERE l.device_id = ?5 AND l.outcome = 'leased' AND j.fence = l.fence AND j.status = 'running' AND j.lease_until > ?1
-           ) < 5
+           ) < 20
          RETURNING fence",
     )
     .bind(now).bind(until).bind(&id).bind(cap.min(64) as i64).bind(&account.device_id)

@@ -7,18 +7,14 @@ pub(super) async fn analyze_slot(
     model: &Model,
     package: &runtime::Package,
     key: &str,
-    started: Instant,
     parallelism: u8,
     slot: usize,
-) -> Result<bool, ()> {
-    if slot >= usize::from(parallelism) {
-        return Ok(false);
-    }
-    let result = analyze_track(auth, scope, model, package, key, started, parallelism, slot).await;
+) -> (usize, u8, Result<Option<bool>, ()>) {
+    let result = analyze_track(auth, scope, model, package, key, parallelism, slot).await;
     if result.is_err() {
         activity::slot_phase(auth, slot, "retry");
     }
-    result
+    (slot, parallelism, result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -28,16 +24,16 @@ async fn analyze_track(
     model: &Model,
     package: &runtime::Package,
     key: &str,
-    started: Instant,
     parallelism: u8,
     slot: usize,
-) -> Result<bool, ()> {
+) -> Result<Option<bool>, ()> {
+    let started = Instant::now();
     let Some(file) = next_file(auth, scope, key, slot).await? else {
-        return Ok(false);
+        return Ok(None);
     };
     if paused(auth) || !scope.current(auth).await {
         activity::slot_phase(auth, slot, "paused");
-        return Ok(false);
+        return Ok(Some(false));
     }
     activity::slot_phase(auth, slot, "claiming");
     let claim: Claim = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
@@ -52,7 +48,7 @@ async fn analyze_track(
         }
         Claim::Leased { id, fence } => {
             // A canonical alias may resolve to an already owned lease. Never
-            // launch another process for the same server job in this batch.
+            // launch another process for the same active server job.
             if !auth
                 .analysis_activity
                 .lock()
@@ -60,10 +56,14 @@ async fn analyze_track(
                 .claim(id)
             {
                 activity::slot_phase(auth, slot, "busy");
-                return Ok(false);
+                return Ok(Some(false));
             }
             activity::slot_phase(auth, slot, "analyzing");
             let complete = process(auth, scope, &file, package, id, fence, model.dim, slot).await;
+            auth.analysis_activity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .release_claim(id);
             if !complete {
                 activity::slot_phase(auth, slot, "retry");
             }
@@ -87,5 +87,5 @@ async fn analyze_track(
         .map_err(|_| ())?;
         activity::slot_phase(auth, slot, "complete");
     }
-    Ok(complete && elapsed_ms.is_some())
+    Ok(Some(complete && elapsed_ms.is_some()))
 }

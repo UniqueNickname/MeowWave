@@ -1,4 +1,4 @@
-//! Profile-scoped activity of the bounded analysis batch.
+//! Profile-scoped activity of the rolling analysis pool.
 use std::{collections::HashSet, path::PathBuf};
 
 use uuid::Uuid;
@@ -34,7 +34,7 @@ struct Current {
     device: Uuid,
     model_key: Option<String>,
     phase: &'static str,
-    slots: [Option<Track>; 5],
+    slots: [Option<Track>; settings::MAX_PARALLELISM as usize],
     claims: HashSet<Uuid>,
     parallelism: u8,
 }
@@ -103,6 +103,24 @@ impl Activity {
         serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into())
     }
 
+    pub(super) fn clear_slot(&mut self, slot: usize) {
+        if let Some(current) = &mut self.current {
+            current.slots[slot] = None;
+        }
+    }
+
+    pub(super) fn parallelism(&mut self, value: u8) {
+        if let Some(current) = &mut self.current {
+            current.parallelism = value;
+        }
+    }
+
+    pub(super) fn release_claim(&mut self, id: Uuid) {
+        if let Some(current) = &mut self.current {
+            current.claims.remove(&id);
+        }
+    }
+
     pub(super) fn claim(&mut self, id: Uuid) -> bool {
         self.current
             .as_mut()
@@ -128,7 +146,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     let scope = Scope::read(auth)
         .await
         .ok_or(AudioError::AudioProfileUnavailable)?;
-    let (phase, model, slots, batch_parallelism) = {
+    let (phase, model, slots, pool_parallelism) = {
         let activity = auth
             .analysis_activity
             .lock()
@@ -220,7 +238,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
         None => (0, None, None),
     };
-    let estimated_remaining_ms = if !active.is_empty() && batch_parallelism != parallelism {
+    let estimated_remaining_ms = if !active.is_empty() && pool_parallelism != parallelism {
         None
     } else {
         timing::estimate(phase, total - complete, rate_ms)
@@ -268,6 +286,10 @@ mod tests {
         assert!(activity.claim(one));
         assert!(!activity.claim(one));
         assert!(activity.claim(two));
+        activity.release_claim(one);
+        assert!(activity.claim(one));
+        activity.clear_slot(0);
+        assert!(!activity.reserved().contains(&one.to_string()));
         assert!(!activity.current.as_ref().unwrap().matches(&other));
         activity.begin(&first, 2);
         let same = activity.current.as_ref().unwrap();

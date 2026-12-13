@@ -17,7 +17,7 @@ impl ServerConfig {
         Ok(Self {
             embedding_cpu_time_ms: parse_env("MEOWWAVE_EMBEDDING_CPU_TIME_MS", 2000)?,
             embedding_memory_bytes: parse_env("MEOWWAVE_EMBEDDING_MEMORY_BYTES", 64 * 1024 * 1024)?,
-            embedding_concurrent_analyses: parse_env("MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES", 5)?,
+            embedding_concurrent_analyses: parse_env("MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES", 20)?,
             embedding_enqueue_rate_per_minute: parse_env(
                 "MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE",
                 10,

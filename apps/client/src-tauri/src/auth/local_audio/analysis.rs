@@ -15,6 +15,7 @@ use super::{AuthClient, LocalAudioProfile};
 use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
 
 pub(crate) mod activity;
+mod pool;
 mod runtime;
 pub(crate) mod settings;
 mod slots;
@@ -147,7 +148,6 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         activity::phase(auth, "package_missing");
         return Ok(());
     }
-    let started = Instant::now();
     let model: ActiveModel = match scope.request(auth, &format!("{BASE}/model"), None).await {
         Ok(model) => model,
         Err(error) => {
@@ -207,45 +207,7 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         return Ok(());
     }
     activity::phase(auth, "claiming");
-    let slot = |index| {
-        slots::analyze_slot(
-            auth,
-            &scope,
-            &model,
-            &package,
-            &key,
-            started,
-            parallelism,
-            index,
-        )
-    };
-    let results = tokio::join!(slot(0), slot(1), slot(2), slot(3), slot(4));
-    let results = [results.0, results.1, results.2, results.3, results.4];
-    let completed = results
-        .iter()
-        .filter(|result| matches!(result, Ok(true)))
-        .count() as i64;
-    if completed > 0 {
-        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
-            .await
-            .map_err(|_| ())?;
-        timing::record_batch(
-            &mut profile.database,
-            &scope.device.to_string(),
-            &key,
-            parallelism,
-            started.elapsed().as_millis().max(1) as i64,
-            completed,
-        )
-        .await
-        .map_err(|_| ())?;
-    }
-    if results.iter().any(Result::is_err) {
-        activity::phase(auth, "retry");
-    } else {
-        activity::phase(auth, "complete");
-    }
-    Ok(())
+    pool::run(auth, &scope, &model, &package, &key, parallelism).await
 }
 
 async fn has_pending(auth: &AuthClient, scope: &Scope, model: &str) -> Result<bool, ()> {
@@ -282,6 +244,9 @@ async fn next_file(
     let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
         .await
         .map_err(|_| ())?;
+    if profile.device != scope.device {
+        return Err(());
+    }
     let device = scope.device.to_string();
     let reserved = auth
         .analysis_activity
