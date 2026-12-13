@@ -54,7 +54,11 @@ goto finish
 
 :embeddings_setup
 call :database || goto failed
-pwsh -NoProfile -File scripts/windows-analyzer/install-package.ps1 -DeviceId "%~2"
+if "%~2"=="" (
+    pwsh -NoProfile -File scripts/windows-analyzer/install-package.ps1
+) else (
+    pwsh -NoProfile -File scripts/windows-analyzer/install-package.ps1 -DeviceId "%~2"
+)
 goto finish
 
 :embeddings_devices

@@ -18,6 +18,8 @@ use zeroize::Zeroizing;
 mod embedding_setup;
 mod local_env;
 
+const USAGE: &str = "Usage: meowwave-server [bootstrap-admin <username> | embedding-devices | embedding-setup <model.json> <device-id>]";
+
 fn main() -> Result<(), Box<dyn Error>> {
     local_env::load()?;
     run()
@@ -43,10 +45,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             let device = device.to_str().ok_or("Device ID must be Unicode")?;
             embedding_setup::setup(&database_path, Path::new(definition), device).await
         }
-        _ => Err(
-            "Usage: meowwave-server [bootstrap-admin <username> | embedding-devices | embedding-setup <model.json> <device-id>]"
-                .into(),
-        ),
+        _ => Err(USAGE.into()),
     }
 }
 

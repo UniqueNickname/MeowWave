@@ -54,6 +54,9 @@ try {
     if (!(Test-Path -LiteralPath $modelPath -PathType Leaf)) {
         $defaultBundle = Join-Path $repo 'target/analysis-package/bundle'
         if ($PackageDirectory -ne $defaultBundle) { throw 'Specified bundle has no model.json.' }
+        if (!(Get-Command cmake -ErrorAction SilentlyContinue)) {
+            throw 'CMake is required to build the package. Install it or supply the original unpacked bundle.'
+        }
         & (Join-Path $PSScriptRoot 'build-package.ps1') | Write-Host
     }
     $modelPath = (Resolve-Path -LiteralPath $modelPath).Path

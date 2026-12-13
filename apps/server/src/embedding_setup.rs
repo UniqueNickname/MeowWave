@@ -19,12 +19,10 @@ struct Definition {
     manifest: Value,
 }
 
-fn digest(value: &Value) -> bool {
-    value.as_str().is_some_and(|s| {
-        s.len() == 64
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+fn digest(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 impl Definition {
@@ -34,10 +32,14 @@ impl Definition {
             || self.version.trim().is_empty()
             || self.license.trim().is_empty()
             || !(1..=2048).contains(&self.dim)
-            || !digest(&Value::String(self.artifact_digest.clone()))
+            || !digest(&self.artifact_digest)
             || self.manifest["runtime"] != "onnxruntime"
-            || !digest(&self.manifest["windows"]["runner_sha256"])
-            || !digest(&self.manifest["windows"]["onnxruntime_sha256"])
+            || !self.manifest["windows"]["runner_sha256"]
+                .as_str()
+                .is_some_and(digest)
+            || !self.manifest["windows"]["onnxruntime_sha256"]
+                .as_str()
+                .is_some_and(digest)
         {
             return Err("Invalid Windows analyzer model definition".into());
         }
@@ -123,14 +125,14 @@ async fn register(db: &SqlitePool, model: &Definition, device: &str) -> Result<(
     if other {
         return Err("Another Windows model is already allowed; migration requires an explicit decision".into());
     }
-    let existing: Option<(String, String, i64, String, String, String, String)> =
-        sqlx::query_as(
-            "SELECT name, version, dim, artifact_digest, license, manifest, status
-             FROM embedding_models WHERE id = ?",
-        )
-        .bind(&model.id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    type StoredModel = (String, String, i64, String, String, String, String);
+    let existing: Option<StoredModel> = sqlx::query_as(
+        "SELECT name, version, dim, artifact_digest, license, manifest, status
+         FROM embedding_models WHERE id = ?",
+    )
+    .bind(&model.id)
+    .fetch_optional(&mut *tx)
+    .await?;
     if let Some((name, version, dim, artifact, license, manifest, status)) = existing {
         if name != model.name
             || version != model.version
@@ -191,13 +193,13 @@ mod tests {
             .await
             .unwrap();
         sqlx::query(
-            "INSERT INTO users VALUES ('u', 'Owner', 'owner', 'unused', 'admin', 'active', 1, 0, 0)",
+            "INSERT INTO users (id, username, username_key, password_hash, role, status, version, created_at, updated_at) VALUES ('u', 'Owner', 'owner', 'unused', 'admin', 'active', 1, 0, 0)",
         )
         .execute(&db)
         .await
         .unwrap();
         sqlx::query(
-            "INSERT INTO devices VALUES
+            "INSERT INTO devices (id, user_id, name, platform, last_seen, revoked_at) VALUES
              ('w', 'u', 'PC', 'windows', 0, NULL),
              ('a', 'u', 'Phone', 'android', 0, NULL),
              ('r', 'u', 'Old PC', 'windows', 0, 1)",
