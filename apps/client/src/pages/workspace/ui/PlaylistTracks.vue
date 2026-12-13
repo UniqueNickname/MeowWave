@@ -7,7 +7,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
-import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiTrackList, UiTrackRow, UiModal } from '../../../shared/ui'
 import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../model/playlistCollection'
 import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
 import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
@@ -42,7 +42,6 @@ const editError = ref<keyof Messages>()
 const editing = ref(false)
 const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
 const playlist = ref<Playlist>()
-const options = ref<HTMLDialogElement>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
@@ -117,16 +116,14 @@ let renameOperation: { body: string; version: number; id: string } | undefined
 let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
 
-async function openOptions() {
+function openOptions() {
   optionsOpen.value = true
-  await nextTick()
-  if (options.value?.showModal) options.value.showModal()
-  else options.value?.setAttribute('open', '')
+
 }
 
 function closeOptions() {
   if (editing.value) return
-  options.value?.close?.()
+
   optionsOpen.value = false
   coverOpen.value = false
   editCard.value = undefined
@@ -245,7 +242,7 @@ async function rename() {
     })
     if (disposed || !updated) return
     editCard.value = undefined
-    options.value?.close?.()
+
     optionsOpen.value = false
     renameOperation = undefined
     playlist.value = updated
@@ -370,7 +367,7 @@ onUnmounted(() => { disposed = true })
         <Ellipsis :size="22" aria-hidden="true" />
       </UiIconButton>
     </UiCollectionActions>
-    <dialog v-if="optionsOpen" ref="options" :class="$style.dialog" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @cancel.prevent="closeOptions">
+    <UiModal :open="optionsOpen" :dismissible="!editing" :aria-label="t('trackActions', { title: playlist?.title ?? '' })" @close="closeOptions">
       <form v-if="deleteCard" id="playlist-delete-form" ref="deleteForm" aria-labelledby="playlist-delete-question" @submit.prevent="removePlaylist">
         <p id="playlist-delete-question">
           {{ t('playlistDeleteConfirm', { title: deleteCard.title }) }}
@@ -412,7 +409,7 @@ onUnmounted(() => { disposed = true })
         </div>
       </template>
       <p v-if="editError" role="alert">{{ t(editError) }}</p>
-    </dialog>
+    </UiModal>
     <p v-if="cached" role="status">
       {{ t('playlistCached') }}
     </p>

@@ -1,24 +1,50 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+
+defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
+  open?: boolean
   dismissible?: boolean
   blur?: boolean
-}>(), { dismissible: true, blur: false })
+  size?: 'normal' | 'wide'
+  flush?: boolean
+}>(), { open: true, dismissible: true, blur: false, size: 'normal', flush: false })
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
+const closing = ref(false)
+const visible = computed(() => props.open && !closing.value)
+let previous: HTMLElement | undefined
 
-onMounted(() => {
-  if (dialog.value?.showModal) dialog.value.showModal()
-  else dialog.value?.setAttribute('open', '')
+watch(() => props.open, (open) => {
+  if (open) closing.value = false
 })
+
+function show(element: Element) {
+  const panel = element as HTMLDialogElement
+  previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+  if (panel.showModal) panel.showModal()
+  else panel.setAttribute('open', '')
+}
+
+function restoreFocus() {
+  if (!document.querySelector('dialog[open]')) previous?.focus()
+}
+
+function finish(element: Element) {
+  const panel = element as HTMLDialogElement
+  if (panel.open) panel.close?.()
+  restoreFocus()
+  if (closing.value) emit('close')
+}
 
 onBeforeUnmount(() => {
   if (dialog.value?.open) dialog.value.close?.()
+  restoreFocus()
 })
 
 function dismiss() {
-  if (props.dismissible) emit('close')
+  if (props.dismissible && visible.value) closing.value = true
 }
 
 function outside(event: MouseEvent) {
@@ -26,12 +52,22 @@ function outside(event: MouseEvent) {
   const bounds = dialog.value.getBoundingClientRect()
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dismiss()
 }
+
+defineExpose({ dismiss })
 </script>
 
 <template>
-  <dialog ref="dialog" :class="[$style.dialog, { [$style.blur]: blur }]" @cancel.prevent="dismiss" @click="outside">
-    <slot />
-  </dialog>
+  <Transition
+    appear :enter-active-class="$style.enter" :appear-active-class="$style.enter" :leave-active-class="$style.leave"
+    @enter="show" @after-leave="finish"
+  >
+    <dialog
+      v-if="visible" ref="dialog" v-bind="$attrs" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.flush]: flush }]"
+      @cancel.prevent="dismiss" @click="outside"
+    >
+      <slot />
+    </dialog>
+  </Transition>
 </template>
 
 <style module lang="scss">
@@ -45,6 +81,15 @@ function outside(event: MouseEvent) {
   background: var(--color-elevated);
   color: var(--color-text-primary);
   box-shadow: var(--panel-shadow);
+  transform-origin: center bottom;
+}
+
+.wide {
+  inline-size: min(32rem, calc(100% - 2rem));
+}
+
+.flush {
+  padding: 0;
 }
 
 .dialog::backdrop {
@@ -54,5 +99,64 @@ function outside(event: MouseEvent) {
 .blur::backdrop {
   backdrop-filter: blur(8px);
   background: rgb(0 0 0 / 45%);
+}
+
+.enter {
+  animation: modal-enter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.leave {
+  pointer-events: none;
+  animation: modal-leave 200ms ease-in both;
+}
+
+.enter::backdrop {
+  animation: backdrop-enter 300ms ease-out both;
+}
+
+.leave::backdrop {
+  animation: backdrop-leave 200ms ease-in both;
+}
+
+@keyframes modal-enter {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translateY(3rem) scale(0.92) rotateX(18deg);
+  }
+
+  75% {
+    opacity: 1;
+    transform: perspective(900px) translateY(-0.15rem) scale(1.005) rotateX(-1deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translateY(0) scale(1) rotateX(0);
+  }
+}
+
+@keyframes modal-leave {
+  to {
+    opacity: 0;
+    transform: perspective(900px) translateY(1.5rem) scale(0.96) rotateX(10deg);
+  }
+}
+
+@keyframes backdrop-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter, .leave, .enter::backdrop, .leave::backdrop {
+    animation: none;
+  }
 }
 </style>

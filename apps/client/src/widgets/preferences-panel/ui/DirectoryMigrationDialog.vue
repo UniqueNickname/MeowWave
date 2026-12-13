@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DirectoryProgress } from '../../../shared/platform/downloads'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiModal } from '../../../shared/ui'
 
@@ -13,6 +13,7 @@ const props = defineProps<{
   error: string
 }>()
 defineEmits<{ close: [] }>()
+const modal = ref<InstanceType<typeof UiModal>>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const percent = computed(() => {
   if (!props.progress || !props.progress.bytes_total) return undefined
@@ -22,7 +23,7 @@ const percent = computed(() => {
 
 <template>
   <UiModal
-    :key="state === 'moving' ? 'moving' : 'result'"
+    ref="modal"
     :dismissible="state !== 'moving'"
     :blur="state === 'moving'"
     aria-labelledby="directory-migration-title"
@@ -50,7 +51,7 @@ const percent = computed(() => {
         <code>{{ state === 'error' ? source : target }}</code>
         <code v-if="state === 'warning'">{{ source }}</code>
         <div :class="$style.actions">
-          <UiButton id="close-directory-migration" variant="primary" autofocus @click="$emit('close')">{{ t('close') }}</UiButton>
+          <UiButton id="close-directory-migration" variant="primary" autofocus @click="modal?.dismiss()">{{ t('close') }}</UiButton>
         </div>
       </template>
     </div>

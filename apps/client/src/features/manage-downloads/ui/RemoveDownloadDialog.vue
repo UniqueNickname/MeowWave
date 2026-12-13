@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ title: string; busy: boolean }>()
 const emit = defineEmits<{ keep: []; remove: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const modal = ref<InstanceType<typeof UiModal>>()
+
 function keep() {
   if (!props.busy) emit('keep')
 }
@@ -13,13 +16,13 @@ function keep() {
 
 <template>
   <UiModal
-    :dismissible="!busy" aria-labelledby="remove-download-title"
+    ref="modal" :dismissible="!busy" aria-labelledby="remove-download-title"
     aria-describedby="remove-download-description" @close="keep"
   >
     <h2 id="remove-download-title">{{ t('downloadRemoveTitle') }}</h2>
     <p id="remove-download-description">{{ t('downloadRemoveDescription', { title }) }}</p>
     <div :class="$style.actions">
-      <UiButton id="keep-download" autofocus :disabled="busy" @click="keep">
+      <UiButton id="keep-download" autofocus :disabled="busy" @click="modal?.dismiss()">
         {{ t('downloadKeep') }}
       </UiButton>
       <UiButton id="confirm-remove-download" variant="primary" :disabled="busy" @click="$emit('remove')">

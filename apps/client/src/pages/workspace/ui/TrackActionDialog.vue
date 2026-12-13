@@ -3,7 +3,7 @@ import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } 
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
 import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
 import { downloadDiscoveryId, downloadedAlbum, downloadedArtist, useDiscoveryCredits } from '../../../entities/playback-queue'
@@ -11,12 +11,13 @@ import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
-import { notify, UiButton, UiIconButton } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean }>()
 const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const dialog = ref<HTMLDialogElement>()
+const modal = ref<InstanceType<typeof UiModal>>()
+const ready = ref(false)
 const resolved = ref<CatalogTrack>()
 const contributors = ref<TrackDestination[]>()
 const credits = useDiscoveryCredits()
@@ -56,11 +57,10 @@ const album = computed<TrackDestination | undefined>(() => {
 })
 const label = computed(() => t('trackActions', { title: props.target.title }))
 const heading = computed(() => [artists.value.map(artist => artist.title).join(', ') || props.target.artistText || localDownload.value?.artist, props.target.title].filter(Boolean).join(' — '))
-const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
 let disposed = false
 
 function close() {
-  if (!busy.value) emit('close')
+  modal.value?.dismiss()
 }
 function go(destination: TrackDestination) {
   emit('open', destination)
@@ -201,20 +201,17 @@ onMounted(async () => {
     go(artists.value[0]!)
     return
   }
-  await nextTick()
-  if (disposed) return
-  if (dialog.value?.showModal) dialog.value.showModal()
-  else dialog.value?.setAttribute('open', '')
+  ready.value = true
+
 })
 onUnmounted(() => {
   disposed = true
-  dialog.value?.close?.()
-  previous?.focus()
+
 })
 </script>
 
 <template>
-  <dialog ref="dialog" :class="$style.dialog" :aria-label="label" @cancel.prevent="close">
+  <UiModal ref="modal" :open="ready" :dismissible="!busy" size="wide" flush :aria-label="label" @close="$emit('close')">
     <header :class="$style.header">
       <strong :title="heading">{{ heading }}</strong>
       <UiIconButton compact :label="t('close')" :disabled="busy" @click="close"><X :size="20" aria-hidden="true" /></UiIconButton>
@@ -261,26 +258,10 @@ onUnmounted(() => {
         <p v-if="!artists.length">{{ t('trackArtistUnavailable') }}</p>
       </template>
     </div>
-  </dialog>
+  </UiModal>
 </template>
 
 <style module lang="scss">
-.dialog {
-  inline-size: min(32rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 2rem);
-  padding: 0;
-  overflow: auto;
-  border: 1px solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-elevated);
-  color: var(--color-text-primary);
-  box-shadow: var(--panel-shadow);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
-}
-
 .header {
   display: flex;
   align-items: center;

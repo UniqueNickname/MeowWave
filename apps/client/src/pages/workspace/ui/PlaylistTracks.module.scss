@@ -27,19 +27,6 @@
   color: var(--color-text-secondary);
 }
 
-.dialog {
-  inline-size: min(28rem, calc(100% - 2rem));
-  padding: var(--space-lg);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-elevated);
-  color: var(--color-text-primary);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
-}
-
 .options {
   display: grid;
   gap: var(--space-xs);
