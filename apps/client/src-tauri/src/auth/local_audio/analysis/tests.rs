@@ -145,7 +145,10 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         })
         .sum();
     assert!((norm - 1.0).abs() < 0.00001);
-    assert_eq!(super::super::managed::digest(&file).unwrap(), (size, sha.clone()));
+    assert_eq!(
+        super::super::managed::digest(&file).unwrap(),
+        (size, sha.clone())
+    );
     let mut profile = LocalAudioProfile::open(&client, Some(&scope.path))
         .await
         .unwrap();

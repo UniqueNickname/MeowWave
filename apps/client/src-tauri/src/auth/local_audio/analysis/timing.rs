@@ -175,9 +175,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        record(&mut db, "pc", "model", 90_000, 20)
-            .await
-            .unwrap();
+        record(&mut db, "pc", "model", 90_000, 20).await.unwrap();
         record_flow(&mut db, "pc", "model", 20, 6_000)
             .await
             .unwrap();
