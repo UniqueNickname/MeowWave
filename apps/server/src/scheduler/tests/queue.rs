@@ -28,7 +28,9 @@ async fn failed_publish_backs_off_and_keeps_the_fence() {
     };
     add_job(&database, "daily_mix", "alice", &slots.daily).await;
     let config = ServerConfig::from_env().unwrap();
+    let before_poll = clock().unwrap();
     poll(&database, &config).await.unwrap();
+    let after_poll = clock().unwrap();
 
     let (status, error_code): (String, Option<String>) = job_status(&database, "daily_mix").await;
     assert_eq!(
@@ -45,5 +47,5 @@ async fn failed_publish_backs_off_and_keeps_the_fence() {
         .fetch_one(&database)
         .await
         .unwrap();
-    assert!((clock().unwrap() + 60_000..=clock().unwrap() + 66_000).contains(&next));
+    assert!((before_poll + 60_000..=after_poll + 66_000).contains(&next));
 }

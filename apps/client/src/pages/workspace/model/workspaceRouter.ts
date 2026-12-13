@@ -1,5 +1,6 @@
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw, RouteRecordRaw, RouterHistory } from 'vue-router'
 import type { CatalogView } from '../../../shared/platform'
+import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from './section'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
@@ -110,7 +111,7 @@ export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): {
   return { kind, id }
 }
 
-export function readRadioRoute(route: RouteLocationNormalizedLoaded) {
+export function readRadioRoute(route: RouteLocationNormalizedLoaded): { kind: RadioLaunchSeed; id: string; title?: string } | undefined {
   const { kind, id } = route.params
   if (route.name !== 'radio-seed' || typeof id !== 'string'
     || (kind !== 'artist' && kind !== 'recording' && kind !== 'discovery_artist')) return undefined

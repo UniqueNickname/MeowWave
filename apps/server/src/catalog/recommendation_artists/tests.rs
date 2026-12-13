@@ -285,6 +285,12 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
     crate::auth::bootstrap_admin(&database, "Owner", password)
         .await
         .unwrap();
+    // This regression covers an established account with sparse local history,
+    // not the separate first-day eligibility gate for brand-new accounts.
+    sqlx::query("UPDATE users SET created_at = 0")
+        .execute(&database)
+        .await
+        .unwrap();
     let account_api = crate::auth::auth_router(database.clone(), &directory.path().join("key.pem"))
         .await
         .unwrap();

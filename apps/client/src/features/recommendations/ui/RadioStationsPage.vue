@@ -38,8 +38,10 @@ void load(true)
 <template>
   <div :class="$style.page">
     <UiMediaGrid :title="t('recommendationStations')" :count="items.length">
-      <RadioStationCard v-for="station in items" :key="station.id" :station="station" :enabled="props.enabled"
-        @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)" />
+      <RadioStationCard
+        v-for="station in items" :key="station.id" :station="station" :enabled="props.enabled"
+        @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)"
+      />
       <UiSkeleton v-if="loading && !items.length" shape="square" />
     </UiMediaGrid>
     <UiButton v-if="failed || cursor" variant="ghost" :disabled="loading" @click="load(failed && !items.length)">

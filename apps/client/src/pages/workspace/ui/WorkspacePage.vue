@@ -15,7 +15,7 @@ import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
-import { readRecommendationCollections, setLessLikeThis } from '../../../shared/platform/recommendations'
+import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -23,6 +23,7 @@ import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
+import { useCurrentRecommendationRoute } from '../model/useCurrentRecommendationRoute'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
 import { useWorkspaceScroll } from '../model/useWorkspaceScroll'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
@@ -88,17 +89,7 @@ const route = useRoute()
 const recommendationRoute = computed(() => readRecommendationRoute(route))
 const radioRoute = computed(() => readRadioRoute(route))
 const radioStation = computed(() => !radioRoute.value || (player.value?.radioView.seedKind === radioRoute.value.kind && player.value?.radioView.seedId === radioRoute.value.id) ? player.value?.radioView : undefined)
-watch([() => route.name, () => account.status], async ([name, status]) => {
-  if (status !== 'active' || (name !== 'daily-current' && name !== 'weekly-current')) return
-  const path = route.fullPath
-  const kind = name === 'daily-current' ? 'daily_mix' : 'weekly_releases'
-  try {
-    const page = await readRecommendationCollections(kind)
-    if (path !== route.fullPath) return
-    const collection = page.items.find(item => item.state === 'ready' || item.state === 'partial')
-    if (collection) await router.replace({ name: 'recommendation', params: { kind, id: collection.id } })
-  } catch { /* The existing Home content remains available. */ }
-}, { immediate: true })
+useCurrentRecommendationRoute(route, router, () => account.status)
 const mainScroll = ref<HTMLElement>()
 const { isHistoryNavigation } = useWorkspaceScroll(mainScroll)
 const canBack = computed(() => Boolean(route.fullPath && router.options.history.state.back))

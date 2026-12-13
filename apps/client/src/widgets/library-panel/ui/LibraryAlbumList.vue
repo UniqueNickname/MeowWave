@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { LibrarySort } from '../model/librarySort'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
+import type { LibrarySort } from '../model/librarySort'
 import { Disc3 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
