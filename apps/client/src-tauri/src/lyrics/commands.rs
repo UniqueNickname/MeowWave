@@ -64,7 +64,7 @@ async fn resolve(
     let mut previous = None;
     let mut check = None;
     if let Some(recording) = recording_id {
-        previous = match cache::read(&mut profile.database, recording, policy, Some(query)).await {
+        previous = match cache::read_profile(&mut profile, recording, policy, Some(query)).await {
             Ok(text) => text,
             Err(_) => {
                 eprintln!("Lyrics: local cache read failed");
@@ -108,7 +108,7 @@ async fn resolve(
         }
     };
     let cached = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
-        match cache::write(&mut profile.database, recording, policy, query, &resolved).await {
+        match cache::write_profile(&mut profile, recording, policy, query, &resolved).await {
             Ok(()) => {
                 if resolved.text.format == LyricsFormat::Plain {
                     lookup::save(&mut profile.database, recording, &policy.name, query, "plain", None).await;
@@ -135,8 +135,8 @@ pub async fn lyrics_offline_cache(
     let mut profile = LyricsProfile::open(&auth, None)
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
-    cache::read(
-        &mut profile.database,
+    cache::read_profile(
+        &mut profile,
         recording_id,
         service.adapter.policy(),
         None,

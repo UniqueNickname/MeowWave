@@ -6,12 +6,16 @@ use uuid::Uuid;
 
 use super::provider::{CachePolicy, LicensePolicy, ProviderPolicy, ResolvedLyrics};
 use super::{LyricsError, LyricsQuery, LyricsText};
+use crate::auth::lyrics_profile::LyricsProfile;
+
+#[cfg(windows)]
+mod managed;
 
 const VERSION: &str = "2";
 const LOCALE: &str = "und";
 
 #[derive(Serialize, Deserialize)]
-struct Entry {
+pub(super) struct Entry {
     query: LyricsQuery,
     text: LyricsText,
     original: String,
@@ -26,12 +30,12 @@ fn now_ms() -> Result<u64, LyricsError> {
         .ok_or(LyricsError::LyricsUnavailable)
 }
 
-pub(crate) async fn read(
+async fn read_entry(
     db: &mut SqliteConnection,
     recording: Uuid,
     policy: &ProviderPolicy,
     query: Option<&LyricsQuery>,
-) -> Result<Option<LyricsText>, LyricsError> {
+) -> Result<Option<Entry>, LyricsError> {
     if !policy.can_read_offline() {
         return Ok(None);
     }
@@ -59,15 +63,78 @@ pub(crate) async fn read(
     }
     let entry: Entry =
         serde_json::from_str(&payload).map_err(|_| LyricsError::LyricsUnavailable)?;
-    if !entry.rights.allow_display
-        || !entry.rights.allow_cache
-        || !entry.rights.allow_offline
-        || query.is_some_and(|query| query != &entry.query)
-        || offset_ms != entry.text.offset_ms
-    {
+    if !entry.valid(query) || offset_ms != entry.text.offset_ms {
         return Ok(None);
     }
-    Ok(Some(entry.text))
+    Ok(Some(entry))
+}
+
+impl Entry {
+    fn valid(&self, query: Option<&LyricsQuery>) -> bool {
+        self.rights.allow_display
+            && self.rights.allow_cache
+            && self.rights.allow_offline
+            && !self.text.lines.is_empty()
+            && query.is_none_or(|query| query == &self.query)
+    }
+}
+
+pub(crate) async fn read(
+    db: &mut SqliteConnection,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: Option<&LyricsQuery>,
+) -> Result<Option<LyricsText>, LyricsError> {
+    Ok(read_entry(db, recording, policy, query).await?.map(|entry| entry.text))
+}
+
+pub(crate) async fn read_profile(
+    profile: &mut LyricsProfile<'_>,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: Option<&LyricsQuery>,
+) -> Result<Option<LyricsText>, LyricsError> {
+    let entry = read_entry(&mut profile.database, recording, policy, query).await?;
+    #[cfg(windows)]
+    if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
+        if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
+            &mut profile.database, &profile.path, recording,
+        ).await {
+            if let Some(entry) = entry.as_ref() {
+                managed::save(audio, recording, &policy.name, entry).await;
+            } else if let Some(entry) = managed::restore(audio, recording, &policy.name, query).await {
+                let resolved = ResolvedLyrics { text: entry.text.clone(), original: entry.original };
+                let _ = write(&mut profile.database, recording, policy, &entry.query, &resolved).await;
+                return Ok(Some(resolved.text));
+            }
+        }
+    }
+    Ok(entry.map(|entry| entry.text))
+}
+
+pub(crate) async fn write_profile(
+    profile: &mut LyricsProfile<'_>,
+    recording: Uuid,
+    policy: &ProviderPolicy,
+    query: &LyricsQuery,
+    resolved: &ResolvedLyrics,
+) -> Result<(), LyricsError> {
+    write(&mut profile.database, recording, policy, query, resolved).await?;
+    #[cfg(windows)]
+    if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
+        if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
+            &mut profile.database, &profile.path, recording,
+        ).await {
+            let entry = Entry {
+                query: query.clone(),
+                text: resolved.text.clone(),
+                original: resolved.original.clone(),
+                rights: policy.license.clone(),
+            };
+            managed::save(audio, recording, &policy.name, &entry).await;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) async fn write(
