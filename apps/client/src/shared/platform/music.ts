@@ -58,8 +58,8 @@ export function publishExternalRecording(input: ExternalPublication, operationId
   return invoke('publish_external_recording', { input, operationId })
 }
 
-export function prefetchCatalogSource(recordingId: string, generation: number): Promise<boolean> {
-  return invoke('audio_prefetch_catalog_source', { recordingId, generation })
+export function prefetchCatalogSource(recordingId: string, generation: number, allowSearch = true): Promise<boolean> {
+  return invoke('audio_prefetch_catalog_source', { recordingId, generation, ...(allowSearch ? {} : { allowSearch: false }) })
 }
 
 export function openCatalogSource(recordingId: string, generation?: number, searchUnregistered?: boolean, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
