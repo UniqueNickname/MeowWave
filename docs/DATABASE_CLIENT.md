@@ -70,4 +70,9 @@ erDiagram
 - [0043](../apps/client/src-tauri/migrations/0043_playlist_download_intents.sql): локальный PK (device_id, playlist_id), представление `playlist_download_tracks` читает видимые позиции и canonical redirects. Не входит в серверный sync.
 - [0046](../apps/client/src-tauri/migrations/0046_playlist_creation_description.sql) сохраняет описание локального создания плейлиста в проекции.
 
+- [0047](../apps/client/src-tauri/migrations/0047_lyrics_checks.sql): `lyrics_checks` сохраняет результат missing/retry/plain, исходный запрос, срок повторной проверки и число ошибок по записи/провайдеру в профильной БД.
+- [0048](../apps/client/src-tauri/migrations/0048_managed_audio_unlimited_size.sql): пересоздаёт `managed_audio` без фиксированного максимума размера, сохраняя записи, retention, результаты анализа и триггеры.
+- [0049](../apps/client/src-tauri/migrations/0049_embedding_analysis_timings.sql), [0050](../apps/client/src-tauri/migrations/0050_embedding_analysis_parallelism.sql), [0051](../apps/client/src-tauri/migrations/0051_embedding_analysis_rolling_pool.sql): история замеров по устройству и модели, настройка параллелизма 1–20, отдельные интервалы завершения скользящего пула; групповые замеры остаются историческими. Старые завершённые задачи без замера не получают фиктивную длительность.
+- [0052](../apps/client/src-tauri/migrations/0052_lyrics_lookup_timings.sql): история длительности и интервалов фоновых проверок текстов по устройству; сохранённые тексты и результаты поиска не изменяются.
+
 Семантика синхронизации и загрузок — [SYNC.md](SYNC.md), [DOWNLOADS.md](DOWNLOADS.md).

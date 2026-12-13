@@ -118,7 +118,7 @@ MW-11 (миграции 0040/0041): до MW-14 журнал `user_deletions` н�
 
 План ADR-26…28: миграция lease owner device/model version и receipts, существующие совместимые векторы переиспользуются. Личные download intents выводятся из синхронизированных лайков и сохраняются на устройствах, отдельно от глобальных jobs Storage. До реализации claim текущая trust-схема не ослабляется.
 
-## Дополнения к схеме 0071–0094
+## Дополнения к схеме 0071–0095
 
 - [0071](../apps/server/migrations/0071_storage_collection_only.sql) убирает триггеры создания Storage-intent от простого прослушивания; отменяет незавершённые playback-only задачи и удаляет соответствующие намерения без удаления готовых файлов.
 - [0072](../apps/server/migrations/0072_storage_forgotten_nodes.sql): `storage_nodes.forgotten` допустим только для отключённого отозванного узла, его идентичность сохраняется для fencing и повторного pairing.
@@ -126,5 +126,7 @@ MW-11 (миграции 0040/0041): до MW-14 журнал `user_deletions` н�
 - [0089](../apps/server/migrations/0089_playlist_cover.sql): nullable `playlists.cover`, UUID записи или явное `auto`.
 - [0091](../apps/server/migrations/0091_playback_source_observations.sql): `playback_source_observations(source_id PK/FK, observed_at)` — доказательство успешного источника, не наличие файла или Storage-intent.
 - [0094](../apps/server/migrations/0094_playlist_item_additions.sql): `playlist_item_additions(item_id PK/FK, added_order, added_at nullable)`. Для старых строк порядок заполнен из прежнего order_key, дата остаётся NULL. Новые позиции получают порядок и время вставки триггером; перемещение не меняет эти поля.
+
+- [0095](../apps/server/migrations/0095_storage_lyrics.sql): `storage_lyrics` хранит состояние, generation, точный запрос, digest/размер/формат и срок повтора по паре (node_id, asset_id); внешняя связь с объектом аудио, view `storage_lyrics_candidates` вычисляет метаданные с учётом canonical redirects. Байты текстов остаются на Storage, общая выдача по умолчанию выключена. [LYRICS.md](LYRICS.md).
 
 Полные ограничения определяются SQL-миграциями, а сетевые поля — [OpenAPI](openapi.yaml).
