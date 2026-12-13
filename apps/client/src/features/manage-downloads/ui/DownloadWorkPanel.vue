@@ -146,22 +146,21 @@ onUnmounted(() => {
     </div>
     <template v-if="loaded && !unavailable">
       <div :class="$style.summary">
-        <h2>{{ t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings') }}</h2>
-        <p v-if="isLyrics || blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
-        <div v-if="!isLyrics && embeddings?.phase !== 'unsupported'" :class="$style.parallelism">
-          <div>
-            <strong>{{ t('downloadWorkParallelism') }}</strong>
-            <small>{{ t('downloadWorkParallelismHint') }}</small>
+        <div :class="$style['summary-header']">
+          <h2>{{ t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings') }}</h2>
+          <div v-if="!isLyrics && embeddings?.phase !== 'unsupported'" :class="$style.parallelism">
+            <span>{{ t('downloadWorkParallelism') }}</span>
+            <div :class="$style['parallelism-controls']">
+              <UiSelect
+                id="embedding-parallelism" :label="t('downloadWorkParallelism')" :options="parallelismOptions"
+                :model-value="String(embeddings?.parallelism ?? 1)" :disabled="savingParallelism"
+                @update:model-value="changeParallelism(Number($event))"
+              />
+            </div>
           </div>
-          <div :class="$style['parallelism-controls']">
-            <UiSelect
-              id="embedding-parallelism" :label="t('downloadWorkParallelism')" :options="parallelismOptions"
-              :model-value="String(embeddings?.parallelism ?? 1)" :disabled="savingParallelism"
-              @update:model-value="changeParallelism(Number($event))"
-            />
-          </div>
-          <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
         </div>
+        <p v-if="isLyrics || blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
+        <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
         <template v-if="known">
           <div :class="$style.metrics">
             <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
@@ -257,22 +256,20 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.parallelism {
+.summary-header, .parallelism {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm) var(--space-md);
+  gap: var(--space-sm);
 }
 
-.parallelism > div:first-child {
-  display: grid;
-  gap: var(--space-xs);
-  flex: 1;
+.summary-header {
+  justify-content: space-between;
 }
 
-.parallelism small {
+.parallelism {
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 
 .parallelism-controls {

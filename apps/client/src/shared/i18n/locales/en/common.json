@@ -681,7 +681,7 @@
   "downloadWorkMinutesSeconds": "{minutes} min {seconds} s",
   "downloadWorkHoursMinutes": "{hours} h {minutes} min",
   "downloadWorkDaysHours": "{days} d {hours} h",
-  "downloadWorkParallelism": "Parallel analyses",
+  "downloadWorkParallelism": "Simultaneous analyses",
   "downloadWorkParallelismHint": "1–20 tracks at once · free slots refill automatically",
   "downloadWorkActiveCount": "Active tracks: {count}",
   "downloadWorkParallelismFailed": "Could not save parallel analysis setting.",

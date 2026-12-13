@@ -39,15 +39,28 @@ async fn analyze_track(
         return Ok(Some(false));
     }
     activity::slot_phase(auth, slot, "claiming");
-    let claim: Claim = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
+    let claim: Result<Claim, AuthError> = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
         "recording_id": file.recording, "model_id": model.id, "model_version": model.version,
         "artifact_digest": model.artifact_digest, "file_digest": file.digest,
-    }))).await.map_err(|_| ())?;
+    }))).await;
+    let claim = match claim {
+        Ok(claim) => claim,
+        Err(AuthError::RateLimitExceeded) => {
+            activity::slot_phase(auth, slot, "retry");
+            drop(file);
+            tokio::time::sleep(SCAN).await;
+            return Ok(Some(false));
+        }
+        Err(_) => return Err(()),
+    };
     let (complete, elapsed_ms) = match claim {
         Claim::Cached => (true, None),
         Claim::Busy => {
             activity::slot_phase(auth, slot, "busy");
-            (false, None)
+            // Do not drain the queue into retry when the server is full.
+            drop(file);
+            tokio::time::sleep(SCAN).await;
+            return Ok(Some(false));
         }
         Claim::Leased { id, fence } => {
             // A canonical alias may resolve to an already owned lease. Never

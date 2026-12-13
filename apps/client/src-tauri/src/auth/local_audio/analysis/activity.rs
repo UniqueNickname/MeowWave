@@ -130,9 +130,10 @@ impl Activity {
     }
 
     pub(super) fn flow_elapsed(&mut self, scope: &Scope, parallelism: u8) -> Option<i64> {
-        let current = self.current.as_mut().filter(|current| {
-            current.matches(scope) && current.parallelism == parallelism
-        })?;
+        let current = self
+            .current
+            .as_mut()
+            .filter(|current| current.matches(scope) && current.parallelism == parallelism)?;
         let now = Instant::now();
         let elapsed = now.duration_since(current.flow_started).as_millis().max(1) as i64;
         current.flow_started = now;
@@ -193,16 +194,7 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
         .iter()
         .find(|track| track.phase == "analyzing")
         .or_else(|| active.first())
-        .map_or_else(
-            || {
-                if phase == "complete" && !slots.iter().any(|t| t.phase == "complete") {
-                    slots.first().map_or("idle", |track| track.phase)
-                } else {
-                    phase
-                }
-            },
-            |track| track.phase,
-        );
+        .map_or(phase, |track| track.phase);
     let recording_id = active
         .first()
         .copied()
