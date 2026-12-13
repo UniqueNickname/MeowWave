@@ -80,7 +80,7 @@ pub(crate) async fn next_batch(
     let mut issued: HashSet<String> =
         serde_json::from_str(&issued).map_err(|_| AuthFailure::Unavailable)?;
     let wanted = usize::from(input.count);
-    let items = if let Some(station_id) = station_id {
+    let items = if let Some(station_id) = &station_id {
         let (seed_kind, seed_id): (String, String) =
             sqlx::query_as("SELECT seed_kind, seed_id FROM radio_stations WHERE id = ?")
                 .bind(station_id)
@@ -133,7 +133,7 @@ pub(crate) async fn next_batch(
         ordered.sort();
         serde_json::to_string(&ordered).map_err(|_| AuthFailure::Unavailable)?
     };
-    let body = batch_json(
+    let mut body = batch_json(
         &mut transaction,
         &stream_id,
         revision,
@@ -142,6 +142,9 @@ pub(crate) async fn next_batch(
         &items,
     )
     .await?;
+    if let Some(station_id) = station_id {
+        body["station_id"] = json!(station_id);
+    }
     sqlx::query(
         "UPDATE recommendation_streams
          SET revision = ?, issued = ?, last_activity_at = ?, expires_at = ? WHERE id = ?",

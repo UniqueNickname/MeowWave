@@ -38,6 +38,7 @@ pub(crate) enum ListeningContext {
     Track,
     Album { id: uuid::Uuid },
     Playlist { id: uuid::Uuid },
+    Radio { id: uuid::Uuid },
     Mix { id: uuid::Uuid },
     Weekly { id: uuid::Uuid },
     Thematic { id: uuid::Uuid },

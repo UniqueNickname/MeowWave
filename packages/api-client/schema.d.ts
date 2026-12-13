@@ -2823,6 +2823,8 @@ export interface components {
         StreamBatch: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            station_id?: string;
             revision: number;
             /** @enum {string} */
             state: "ready" | "partial" | "exhausted";

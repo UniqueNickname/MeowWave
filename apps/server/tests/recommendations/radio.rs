@@ -60,9 +60,11 @@ async fn radio_station_seed_opens_carousel() {
     assert_eq!(radios["items"][0]["seed_kind"], json!("recording"));
     assert_eq!(radios["items"][0]["seed_id"], json!(seed));
     assert_eq!(radios["items"][0]["source"], json!("user"));
+    assert_eq!(created["station_id"], radios["items"][0]["id"]);
+    assert_ne!(created["station_id"], created["id"]);
 
     // Второй поток с тем же семенем переиспользует станцию.
-    let (status, _) = call(
+    let (status, restarted) = call(
         &router,
         Method::POST,
         "/v1/me/recommendations/streams",
@@ -72,6 +74,8 @@ async fn radio_station_seed_opens_carousel() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(restarted["station_id"], created["station_id"]);
+    assert_ne!(restarted["id"], created["id"]);
     let (status, radios) = call(
         &router,
         Method::GET,
@@ -224,6 +228,7 @@ async fn artist_radio_uses_confirmed_neighbors_and_never_issues_the_session_agai
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{next}");
+    assert_eq!(next["station_id"], stream["station_id"]);
     let next = item_ids(next["items"].as_array().unwrap());
     assert_eq!(next.len(), 5);
     assert!(next

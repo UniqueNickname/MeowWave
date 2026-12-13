@@ -2,6 +2,7 @@ import type { ContextItem, usePlaybackContext } from '../../../entities/playback
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { playbackTrackKey } from '../../../entities/playback-queue'
+import { collectionListeningContext } from '../../../shared/platform/audio'
 import { nextRecommendationRadio, prepareDiscoveryRadioArtist, startRecommendationRadio } from '../../../shared/platform/recommendations'
 import { recommendationTracks } from './tracks'
 
@@ -20,7 +21,7 @@ export function useRadioPlayback(
 ) {
   let generation = 0
   let selection = 0
-  const station = shallowRef<{ id: string; revision: number; context: number; operationId?: string }>()
+  const station = shallowRef<{ id: string; stationId?: string; revision: number; context: number; operationId?: string }>()
   const launch = shallowRef<{ kind: RadioLaunchSeed; id: string; title?: string }>()
   const status = ref<RadioView['status']>('idle')
   const exhausted = ref(false)
@@ -90,7 +91,8 @@ export function useRadioPlayback(
       const tracks = recommendationTracks(batch.items).filter(track => !queued.has(playbackTrackKey(track)))
       exhausted.value = batch.state !== 'ready' || tracks.length === 0
       status.value = 'ready'
-      for (const track of tracks) playback.enqueue(track, false)
+      const listeningContext = collectionListeningContext('radio', active.stationId)
+      for (const track of tracks) playback.enqueue(listeningContext ? { ...track, listeningContext } : track, false)
       settle()
     }).catch(() => {
       if (token !== generation || current() !== active) return
@@ -164,9 +166,10 @@ export function useRadioPlayback(
       }
       if (sequence.shuffle.value) sequence.toggleShuffle()
       sequence.repeat.value = 'off'
-      const first = playback.begin(tracks, 0)
+      const listeningContext = collectionListeningContext('radio', batch.station_id)
+      const first = playback.begin(listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks, 0)
       if (!first) return
-      station.value = { id: batch.id, revision: batch.revision, context: revision.value }
+      station.value = { id: batch.id, stationId: batch.station_id, revision: batch.revision, context: revision.value }
       status.value = 'ready'
       await play(first)
     } catch {

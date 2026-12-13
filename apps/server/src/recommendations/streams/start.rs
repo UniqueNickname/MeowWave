@@ -201,7 +201,7 @@ pub(crate) async fn start_stream(
             .execute(&mut *transaction)
             .await?;
     }
-    let body = batch_json(
+    let mut body = batch_json(
         &mut transaction,
         &stream_id,
         1,
@@ -210,6 +210,9 @@ pub(crate) async fn start_stream(
         &items,
     )
     .await?;
+    if let Some(station_id) = station_id {
+        body["station_id"] = json!(station_id);
+    }
     persist_batch(
         &mut transaction,
         &account,
