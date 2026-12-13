@@ -284,3 +284,58 @@ fn size_limit_migration_preserves_audio_and_dependent_state() {
         assert_eq!(count, 0);
     });
 }
+
+#[test]
+fn concurrent_profile_opens_apply_pending_migrations_once() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let upgraded = directory.path().join("existing.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&upgraded)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(47, &mut previous).await.unwrap();
+        sqlx::query(
+            "INSERT INTO managed_audio VALUES
+             ('old','asset','Old',41943040,zeroblob(32),1000,0,'flac','Artist/Album/Old.flac')",
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+
+        for (path, expected_audio) in [
+            (upgraded, 1_i64),
+            (directory.path().join("fresh.sqlite"), 0),
+        ] {
+            let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(8));
+            let mut tasks = Vec::new();
+            for _ in 0..8 {
+                let barrier = barrier.clone();
+                let path = path.clone();
+                tasks.push(tauri::async_runtime::spawn(async move {
+                    barrier.wait().await;
+                    let mut database = open_database(&path).await.unwrap();
+                    let applied: i64 = sqlx::query_scalar(
+                        "SELECT count(*) FROM _sqlx_migrations WHERE version=48 AND success=1",
+                    )
+                    .fetch_one(&mut database)
+                    .await
+                    .unwrap();
+                    let audio: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_audio")
+                        .fetch_one(&mut database)
+                        .await
+                        .unwrap();
+                    assert_eq!((applied, audio), (1, expected_audio));
+                    database.close().await.unwrap();
+                }));
+            }
+            for task in tasks {
+                task.await.unwrap();
+            }
+        }
+    });
+}
