@@ -120,6 +120,9 @@ async fn windows_worker_publishes_a_real_embedding_for_verified_local_audio() {
         (1, 1, 0)
     );
     assert!(activity.model_known);
+    assert_eq!(activity.timing_samples, 1);
+    assert!(activity.average_analysis_ms.is_some_and(|ms| ms > 0));
+    assert_eq!(activity.estimated_remaining_ms, Some(0));
     assert_eq!(activity.tracks.len(), 1);
     assert_eq!(activity.tracks[0].phase, "complete");
     let (dim, trust, bytes): (i64, i64, Vec<u8>) = sqlx::query_as(

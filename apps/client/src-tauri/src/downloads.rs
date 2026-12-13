@@ -418,6 +418,9 @@ pub(crate) struct AnalysisStatus {
     pub complete: i64,
     pub retry: i64,
     pub model_known: bool,
+    pub timing_samples: i64,
+    pub average_analysis_ms: Option<i64>,
+    pub estimated_remaining_ms: Option<i64>,
     pub tracks: Vec<AnalysisTrack>,
 }
 
@@ -439,6 +442,9 @@ pub(crate) async fn embedding_analysis_status(
             complete: 0,
             retry: 0,
             model_known: false,
+            timing_samples: 0,
+            average_analysis_ms: None,
+            estimated_remaining_ms: None,
             tracks: Vec::new(),
         })
     }

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
-use super::{AuthClient, LocalAudioProfile, Scope};
+use super::{timing, AuthClient, LocalAudioProfile, Scope};
 use crate::{
     audio::AudioError,
     downloads::{AnalysisStatus, AnalysisTrack},
@@ -128,6 +128,13 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
     .fetch_all(&mut profile.database)
     .await
     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let (timing_samples, average_analysis_ms) = match model.as_deref() {
+        Some(key) => timing::read(&mut profile.database, &device, key)
+            .await
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+        None => (0, None),
+    };
+    let estimated_remaining_ms = timing::estimate(phase, total - complete, average_analysis_ms);
     Ok(AnalysisStatus {
         phase,
         recording_id,
@@ -135,6 +142,9 @@ pub(crate) async fn read(auth: &AuthClient) -> Result<AnalysisStatus, AudioError
         complete,
         retry,
         model_known: model.is_some(),
+        timing_samples,
+        average_analysis_ms,
+        estimated_remaining_ms: model.as_ref().and(estimated_remaining_ms),
         tracks,
     })
 }

@@ -155,6 +155,9 @@ export interface EmbeddingAnalysisStatus {
   complete: number
   retry: number
   model_known: boolean
+  timing_samples: number
+  average_analysis_ms: number | null
+  estimated_remaining_ms: number | null
   tracks: WorkTrack[]
 }
 

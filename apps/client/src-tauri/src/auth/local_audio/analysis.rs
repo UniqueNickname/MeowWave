@@ -16,6 +16,7 @@ use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
 
 pub(crate) mod activity;
 mod runtime;
+mod timing;
 #[cfg(test)]
 mod tests;
 
@@ -136,6 +137,7 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         activity::phase(auth, "package_missing");
         return Ok(());
     }
+    let started = Instant::now();
     let model: ActiveModel = match scope.request(auth, &format!("{BASE}/model"), None).await {
         Ok(model) => model,
         Err(error) => {
@@ -195,11 +197,11 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         "recording_id": file.recording, "model_id": model.id, "model_version": model.version,
         "artifact_digest": model.artifact_digest, "file_digest": file.digest,
     }))).await.map_err(|_| ())?;
-    let complete = match claim {
-        Claim::Cached => true,
+    let (complete, elapsed_ms) = match claim {
+        Claim::Cached => (true, None),
         Claim::Busy => {
             activity::phase(auth, "busy");
-            false
+            (false, None)
         }
         Claim::Leased { id, fence } => {
             activity::phase(auth, "analyzing");
@@ -207,24 +209,17 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
             if !complete {
                 activity::phase(auth, "retry");
             }
-            complete
+            let elapsed = complete.then(|| started.elapsed().as_millis().max(1) as i64);
+            (complete, elapsed)
         }
     };
     if complete {
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
             .await
             .map_err(|_| ())?;
-        sqlx::query(
-            "UPDATE local_embedding_analysis SET complete = 1
-            WHERE device_id = ? AND recording_id = ? AND asset_id = ? AND model_key = ?",
-        )
-        .bind(scope.device.to_string())
-        .bind(file.recording.to_string())
-        .bind(&file.asset_id)
-        .bind(key)
-        .execute(&mut profile.database)
-        .await
-        .map_err(|_| ())?;
+        timing::complete(&mut profile.database, &scope, &file, &key, elapsed_ms)
+            .await
+            .map_err(|_| ())?;
         activity::phase(auth, "complete");
     }
     Ok(())
