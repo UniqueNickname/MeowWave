@@ -17,3 +17,5 @@ CGNAT мешает входящему пробросу порта, поэтом�
 ## Граница доверия Storage (план)
 
 Отдельная отзывная credential узла, pairing главным администратором, versioned policy, scoped short-lived read tickets, проверка issuer/audience/expiry/object/node/account/device; server-authorized endpoint, без arbitrary URLs и путей, HTTPS при удалённом доступе. Не раскрывать токены, запрещать traversal/symlink/reparse, проверять digest, MIME/codec, лимиты и SSRF для artwork. Центральный сервер не relay аудио. Отзыв роли/узла и просроченные lease/fence должны блокировать новые операции. Подробности [SHARED_STORAGE.md](SHARED_STORAGE.md), [ARTWORK.md](ARTWORK.md); точные TTL и протокол утверждаются в STORAGE-02.
+
+Чтение метаданных каталога не ограничено числом запросов пользователя за минуту; границы доверия, проверка сессии, валидация, ограничения внешних провайдеров и тяжёлых операций (импорт, запись, получение изображений) сохраняются.

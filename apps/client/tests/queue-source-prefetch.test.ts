@@ -10,6 +10,25 @@ function track(id: string): PlaybackTrack {
 }
 
 describe('queue source prefetch', () => {
+  it('does not prepare any source with no active playback', async () => {
+    const scope = effectScope()
+    const prepare = vi.fn(async () => true)
+    try {
+      const playback = scope.run(() => {
+        const playback = usePlaybackContext(() => [])
+        useQueueSourcePrefetch(playback, () => ({
+          profile: 'one', generation: undefined, downloaded: new Set(), downloads: [],
+        }), prepare)
+        return playback
+      })!
+      playback.enqueue(track('queued-only'), false)
+      await nextTick()
+      expect(prepare).not.toHaveBeenCalled()
+    } finally {
+      scope.stop()
+    }
+  })
+
   it('skips every saved discovery identity, including aliases alongside the primary ID', () => {
     const discovery = (id: string): PlaybackTrack => ({
       kind: 'discovery',

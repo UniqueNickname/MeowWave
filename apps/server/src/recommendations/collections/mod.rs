@@ -7,7 +7,7 @@ mod weekly;
 
 use crate::auth::{ActiveAccount, AuthFailure};
 use crate::recommendations::collections::daily::publish_daily;
-use crate::recommendations::collections::storage::has_run;
+use crate::recommendations::collections::storage::{daily_due, has_run};
 use crate::recommendations::collections::thematic::publish_thematic;
 use crate::recommendations::collections::weekly::publish_weekly;
 use crate::recommendations::models::CollectionKind;
@@ -24,6 +24,25 @@ pub(crate) async fn ensure_runs(
     kind: Option<CollectionKind>,
     now: i64,
 ) -> Result<(), AuthFailure> {
+    ensure_runs_with_mode(transaction, account, kind, now, false).await
+}
+
+pub(crate) async fn ensure_scheduled_runs(
+    transaction: &mut SqliteConnection,
+    account: &ActiveAccount,
+    kind: CollectionKind,
+    now: i64,
+) -> Result<(), AuthFailure> {
+    ensure_runs_with_mode(transaction, account, Some(kind), now, true).await
+}
+
+async fn ensure_runs_with_mode(
+    transaction: &mut SqliteConnection,
+    account: &ActiveAccount,
+    kind: Option<CollectionKind>,
+    now: i64,
+    scheduled: bool,
+) -> Result<(), AuthFailure> {
     let user = &account.user_id;
     let slots = current_slots(transaction, now).await?;
     let daily = slots.daily;
@@ -39,10 +58,18 @@ pub(crate) async fn ensure_runs(
     .await?;
     let need_daily = ready
         && kind.is_none_or(|kind| matches!(kind, CollectionKind::DailyMix))
-        && !daily::current_run(transaction, user, &daily, now).await?;
+        && daily_due(transaction, user, "daily_mix", &daily, now, scheduled).await?;
     let need_weekly = ready
         && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
-        && !weekly::current_run(transaction, user, &weekly, now).await?;
+        && daily_due(
+            transaction,
+            user,
+            "weekly_releases",
+            &weekly,
+            now,
+            scheduled,
+        )
+        .await?;
     let mut missing_templates = Vec::new();
     let mut published = 0usize;
     if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {
@@ -72,8 +99,6 @@ pub(crate) async fn ensure_runs(
             publish_daily(transaction, account, &pool, &daily, now).await?;
         }
         if need_weekly {
-            sqlx::query("DELETE FROM recommendation_runs WHERE user_id = ? AND kind = 'weekly_releases' AND slot = ?")
-                .bind(user).bind(&weekly).execute(&mut *transaction).await?;
             publish_weekly(transaction, account, &pool, &weekly, now).await?;
         }
     }

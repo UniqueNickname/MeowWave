@@ -299,12 +299,6 @@ async fn serve_artwork(
         return Ok(response(None, headers));
     }
     let service = catalog.artwork.as_ref().ok_or(AuthFailure::Unavailable)?;
-    catalog
-        .metadata_attempts
-        .lock()
-        .map_err(|_| AuthFailure::Unavailable)?
-        .consume(account.to_owned(), 10, Duration::from_secs(60))
-        .map_err(AuthFailure::RateLimited)?;
     // One upstream image operation at a time; callers can keep a placeholder.
     let mut next = service
         .next
