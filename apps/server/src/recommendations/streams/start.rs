@@ -211,7 +211,7 @@ pub(crate) async fn start_stream(
     )
     .await?;
     if let Some(station_id) = station_id {
-        body["station_id"] = json!(station_id);
+        body["station_id"] = serde_json::json!(station_id);
     }
     persist_batch(
         &mut transaction,

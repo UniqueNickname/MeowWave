@@ -143,7 +143,7 @@ pub(crate) async fn next_batch(
     )
     .await?;
     if let Some(station_id) = station_id {
-        body["station_id"] = json!(station_id);
+        body["station_id"] = serde_json::json!(station_id);
     }
     sqlx::query(
         "UPDATE recommendation_streams
