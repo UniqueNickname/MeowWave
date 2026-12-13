@@ -52,6 +52,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     try {
       const currentView = view.value
       let currentCursor = cursor.value
+      const collected: CatalogEntry[] = []
       const seen = new Set<string>()
       do {
         if (currentCursor) {
@@ -72,15 +73,20 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         for (const entry of page.items) {
           if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
         }
-        items.value.push(...page.items)
-        cursor.value = page.next_cursor
+        if (fullCollection(currentView)) collected.push(...page.items)
+        else items.value.push(...page.items)
+        if (!fullCollection(currentView)) cursor.value = page.next_cursor
         cached.value = page.cached === true
         likesPending.value = page.likes_pending === true
         currentCursor = page.next_cursor
       } while (fullCollection(currentView) && currentCursor)
+      if (fullCollection(currentView)) {
+        items.value = collected
+        cursor.value = null
+      }
     } catch (reason) {
       if (request !== generation) return
-      if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {
+      if (reason === 'SYNC_CONFLICT' && cached.value && (cursor.value || fullCollection(view.value))) {
         show(view.value)
       } else if (requiresProfileRefresh(reason)) {
         error.value = 'authExpired'

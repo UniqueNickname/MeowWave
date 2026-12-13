@@ -5,6 +5,6 @@ import { invoke } from '@tauri-apps/api/core'
 export type ListeningCollection = components['schemas']['RecentItem']
 export type ListeningCollectionView = 'collections' | 'frequent'
 
-export function readListeningCollections(view: ListeningCollectionView, cursor?: string): Promise<RecommendationPage<ListeningCollection>> {
-  return invoke('recommendations', { action: { operation: 'listening_collections', view, cursor } })
+export function readListeningCollections(view: ListeningCollectionView, cursor?: string, cacheOnly = false): Promise<RecommendationPage<ListeningCollection>> {
+  return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'listening_collections', view, cursor } })
 }

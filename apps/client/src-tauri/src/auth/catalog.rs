@@ -1,13 +1,15 @@
 use std::collections::HashMap;
 
-use reqwest::{Client, Url};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, SqliteConnection};
 use tauri::State;
 use uuid::Uuid;
 
+use fetch_page::fetch_page;
+
 use super::{
-    api::send_json_bounded, availability::FileState, endpoint,
+    availability::FileState, endpoint,
     sync_snapshot::open_offline_database, AuthClient, AuthError, Session,
 };
 
@@ -20,6 +22,7 @@ pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
 pub(crate) mod projection;
+mod fetch_page;
 mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
@@ -28,7 +31,6 @@ pub(crate) mod storage;
 #[cfg(windows)]
 pub(crate) mod verified_sources;
 
-const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;
 const PAGE_SIZE: i64 = 10;
 const LOCAL_PREFIX: &str = "catalog-cache:";
 macro_rules! ranked_likes {
@@ -183,6 +185,11 @@ pub(crate) async fn catalog_page(
     view: CatalogView,
     cursor: Option<String>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    if matches!(view, CatalogView::Liked) && cursor.is_none() {
+        let current = state.session.lock().await;
+        let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+        return cached_recordings(&state, session, None, true, true).await;
+    }
     read_page(&state, view, cursor.as_deref()).await
 }
 
@@ -207,7 +214,7 @@ async fn read_page(
                     .ok_or(AuthError::ValidationFailed)
             })
             .transpose()?;
-        return cached_recordings(state, session, cursor, true).await;
+        return cached_recordings(state, session, cursor, true, false).await;
     }
     if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
         return release_projection::read(state, session, &view, Some(local)).await;
@@ -217,7 +224,7 @@ async fn read_page(
         if !matches!(view, CatalogView::Recent) {
             return Err(AuthError::ValidationFailed);
         }
-        return cached_recordings(state, session, Some(local), false).await;
+        return cached_recordings(state, session, Some(local), false, false).await;
     }
     let mut profile = super::api::ReadProfile::new(session);
     drop(current);
@@ -240,7 +247,7 @@ async fn read_page(
             .as_ref()
             .is_err_and(|error| error.permits_offline_fallback())
     {
-        return cached_recordings(state, session, None, false).await;
+        return cached_recordings(state, session, None, false, false).await;
     }
     let mut page = if matches!(
         view,
@@ -277,6 +284,7 @@ async fn cached_recordings(
     session: &Session,
     cursor: Option<&str>,
     liked: bool,
+    complete: bool,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     let mut database = open_offline_database(state, session).await?;
     let storage_error = |_| AuthError::SyncStorageUnavailable;
@@ -332,14 +340,16 @@ async fn cached_recordings(
          LIMIT ? OFFSET ?"
     };
     let mut items = sqlx::query_scalar::<_, String>(sql)
-        .bind(PAGE_SIZE + 1)
+        .bind(if complete { -1 } else { PAGE_SIZE + 1 })
         .bind(offset)
         .fetch_all(&mut *transaction)
         .await
         .map_err(storage_error)?;
-    let next_cursor = (items.len() > PAGE_SIZE as usize)
+    let next_cursor = (!complete && items.len() > PAGE_SIZE as usize)
         .then(|| format!("{LOCAL_PREFIX}{tag}:{}", offset + PAGE_SIZE));
-    items.truncate(PAGE_SIZE as usize);
+    if !complete {
+        items.truncate(PAGE_SIZE as usize);
+    }
     let mut items: Vec<_> = items
         .into_iter()
         .map(|payload| {
@@ -460,43 +470,6 @@ fn page_url(base: &Url, view: &CatalogView, cursor: Option<&str>) -> Result<Url,
         url.query_pairs_mut().append_pair("cursor", cursor);
     }
     Ok(url)
-}
-
-async fn fetch_page(
-    http: &Client,
-    view: &CatalogView,
-    url: &Url,
-    access: &str,
-) -> Result<CatalogPage<CatalogEntry>, AuthError> {
-    let request = http.get(url.clone()).bearer_auth(access);
-    match view {
-        CatalogView::Recent | CatalogView::Release { .. } => {
-            let page: CatalogPage<Recording> =
-                send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
-            Ok(CatalogPage {
-                items: page.items.into_iter().map(CatalogEntry::from).collect(),
-                next_cursor: page.next_cursor,
-                cached: false,
-                likes_pending: false,
-            })
-        }
-        CatalogView::Artist { .. } => {
-            let page: CatalogPage<Release> =
-                send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await?;
-            Ok(CatalogPage {
-                items: page
-                    .items
-                    .into_iter()
-                    .map(|release| CatalogEntry::Release { release })
-                    .collect(),
-                next_cursor: page.next_cursor,
-                cached: false,
-                likes_pending: false,
-            })
-        }
-        CatalogView::Liked | CatalogView::SavedAlbums => Err(AuthError::ValidationFailed),
-        CatalogView::Search { .. } => send_json_bounded(request, CATALOG_RESPONSE_LIMIT).await,
-    }
 }
 
 #[cfg(test)]

@@ -336,6 +336,10 @@ fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
     Ok(actual)
 }
 
+pub(super) async fn inventory_revision(auth: &AuthClient) -> Result<String, AudioError> {
+    LocalAudioProfile::open(auth, None).await?.inventory_revision().await
+}
+
 pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {
     let scope = scope(auth).await?;
     let assets = {

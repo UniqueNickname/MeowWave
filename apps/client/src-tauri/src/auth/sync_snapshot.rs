@@ -31,18 +31,16 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         AuthError::SyncStorageUnavailable
     })?;
     // Existing profiles need only a read of the complete migration ledger.
-    if path.is_file() {
-        if let Ok(mut database) = SqliteConnection::connect_with(
+    if path.is_file()
+        && let Ok(mut database) = SqliteConnection::connect_with(
             &SqliteConnectOptions::new()
                 .filename(path)
                 .busy_timeout(Duration::from_secs(5)),
         )
         .await
-        {
-            if migrations_current(&mut database).await {
-                return Ok(database);
-            }
-        }
+        && migrations_current(&mut database).await
+    {
+        return Ok(database);
     }
     // Serialize creation and migration, not ordinary profile reads.
     let _migration = MIGRATION_GATE.lock().await;

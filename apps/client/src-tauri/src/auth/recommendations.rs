@@ -319,6 +319,20 @@ pub(crate) async fn recommendations(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn recommendation_cached(
+    state: State<'_, AuthClient>,
+    action: Action,
+) -> Result<Value, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let request = Request::new(&session.origin, action)?;
+    if request.method != Method::GET {
+        return Err(AuthError::ValidationFailed);
+    }
+    read_cache(&state, session, request.url.as_str()).await
+}
+
 async fn write_cache(
     state: &AuthClient,
     session: &Session,

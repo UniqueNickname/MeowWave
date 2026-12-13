@@ -44,6 +44,10 @@ export function removeDownload(recordingId: string): Promise<void> {
   return invoke('download_remove', { recordingId })
 }
 
+export function readDownloadInventoryRevision(): Promise<string> {
+  return invoke('download_inventory_revision')
+}
+
 export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }

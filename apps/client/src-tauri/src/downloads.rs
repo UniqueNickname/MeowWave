@@ -146,6 +146,19 @@ pub(crate) async fn download_list(
     }
 }
 
+#[tauri::command]
+pub(crate) async fn download_inventory_revision(auth: State<'_, AuthClient>) -> Result<String, AudioError> {
+    #[cfg(windows)]
+    {
+        windows::inventory_revision(&auth).await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = auth;
+        Ok(String::new())
+    }
+}
+
 #[derive(Serialize)]
 #[cfg_attr(windows, derive(sqlx::FromRow))]
 pub(crate) struct QueuedDownload {

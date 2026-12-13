@@ -5,7 +5,7 @@ import { downloadDiscoveryId } from '../../../entities/playback-queue'
 import { discoverCatalog, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { isPendingDownload, readDownloadQueue } from '../../../shared/platform/downloads'
+import { isPendingDownload, readDownloadInventoryRevision, readDownloadQueue } from '../../../shared/platform/downloads'
 
 const inventoryInterval = 30_000
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
@@ -27,6 +27,7 @@ export function useDownloadInventory() {
   let polling = false
   let lastInventory = 0
   let inventoryInFlight = false
+  let inventoryStamp: string | undefined
   let recovering = false
   const attempted = new Set<string>()
   const artworkAttempted = new Map<string, number>()
@@ -101,15 +102,18 @@ export function useDownloadInventory() {
     if (polling || disposed) return
     polling = true
     try {
-      const [next, queue] = await Promise.all([
+      const [next, queue, stamp] = await Promise.all([
         readDownloadStatus().catch(() => undefined),
         readDownloadQueue().catch(() => undefined),
+        readDownloadInventoryRevision().catch(() => undefined),
       ])
       if (!disposed) {
         const previous = status.value
         if (next !== undefined) status.value = next
         const committed = next?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== next.recording_id)
-        if (committed) {
+        const changed = typeof stamp === 'string' && stamp !== inventoryStamp
+        if (typeof stamp === 'string') inventoryStamp = stamp
+        if (committed || changed) {
           revision++
           lastInventory = 0
         }
@@ -117,7 +121,7 @@ export function useDownloadInventory() {
           queuedDownloads.value = queue
           queuedIds.value = new Set(queue.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
         }
-        if (committed || !lastInventory || Date.now() - lastInventory >= inventoryInterval) void refresh()
+        if (committed || changed || typeof stamp !== 'string' || !lastInventory || Date.now() - lastInventory >= inventoryInterval) void refresh()
         else void recoverArtwork(downloadItems.value)
       }
     } catch {

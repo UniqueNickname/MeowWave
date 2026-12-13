@@ -337,7 +337,7 @@ const filters = [
       {{ t(likeError) }}
     </p>
     <UiButton
-      v-if="cursor || (error && error !== 'catalogInvalidQuery')"
+      v-if="(cursor && !['release', 'liked'].includes(view.kind)) || (error && error !== 'catalogInvalidQuery')"
       id="catalog-more"
       variant="ghost"
       :disabled="loading"
