@@ -16,6 +16,10 @@ export interface RadioView {
   upcoming: ContextItem[]
 }
 
+export function hasActiveRadioView(view?: RadioView): boolean {
+  return Boolean(view && (view.current || ['starting', 'ready', 'refilling'].includes(view.status)))
+}
+
 export function useRadioPlayback(
   playback: ReturnType<typeof usePlaybackContext>,
   playOne: (item: ContextItem) => Promise<boolean>,

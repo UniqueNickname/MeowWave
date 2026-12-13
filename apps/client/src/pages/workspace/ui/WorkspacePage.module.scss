@@ -55,27 +55,6 @@
   padding: clamp(1rem, 3vw, 2rem);
 }
 
-.playlist-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-}
-
-.playlist-picker select {
-  min-inline-size: 0;
-  min-block-size: var(--control-size);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
-}
-
-.playlist-picker p {
-  flex-basis: 100%;
-  color: var(--color-error);
-}
-
 @include screen.screen-max(tablet) {
   .workspace, .workspace.with-queue, .workspace.with-player {
     block-size: auto;

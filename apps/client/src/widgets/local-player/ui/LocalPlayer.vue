@@ -159,8 +159,10 @@ async function poll() {
     const next = await controlAudio({ kind: 'snapshot' })
     if (request === generation) {
       snapshot.value = next
-      if (next.media_command === 'next') nextTrack()
-      else if (next.media_command === 'previous') previousTrack()
+      if (!document.querySelector('dialog[data-modal-blocking="true"][open]')) {
+        if (next.media_command === 'next') nextTrack()
+        else if (next.media_command === 'previous') previousTrack()
+      }
     }
   } catch (reason) {
     if (request === generation) error.value = message(reason)
@@ -278,7 +280,7 @@ function previousTrack() {
 }
 
 watch(() => snapshot.value?.state, (state, previous) => {
-  if (state !== 'ended' || previous === 'ended' || busy.value) return
+  if (state !== 'ended' || previous === 'ended' || busy.value || document.querySelector('dialog[data-modal-blocking="true"][open]')) return
   if (repeat.value === 'one') void apply({ kind: 'play' })
   else void radio.next(true)
 })
