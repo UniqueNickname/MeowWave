@@ -2,7 +2,11 @@ import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+  Channel: class { onmessage = vi.fn() },
+}))
 
 describe('local download settings', () => {
   it('shows accounted bytes, saves only policy, and preserves unchanged byte limits', async () => {
@@ -82,8 +86,11 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#change-download-directory')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
     await vi.waitFor(() => expect(mount.textContent).toContain('D:/Music/profile'))
-    expect(invoke).toHaveBeenCalledWith('set_download_directory', { root: 'D:/Music' })
+    expect(invoke).toHaveBeenCalledWith('set_download_directory', { root: 'D:/Music', progress: expect.anything() })
     expect(mount.querySelector('#change-download-directory')).toBeNull()
     expect(mount.querySelector('[aria-labelledby="auto-download-heading"]')?.textContent).not.toContain('Download folder changed')
+    expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete')
+    mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
   })
 })

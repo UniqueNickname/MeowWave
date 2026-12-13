@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AutoDownloadPolicy } from '../../../shared/platform/downloads'
+import type { AutoDownloadPolicy, DirectoryProgress } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readAutoDownloadPolicy, setAutoDownloadPolicy, setDownloadDirectory } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiPanel, UiSwitch } from '../../../shared/ui'
+import DirectoryMigrationDialog from './DirectoryMigrationDialog.vue'
 
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const original = ref<AutoDownloadPolicy>()
@@ -17,6 +18,11 @@ const directoryAvailable = ref(true)
 const storageRoot = ref<string | null>(null)
 const rootDraft = ref('')
 const changingDirectory = ref(false)
+const migrationState = ref<'moving' | 'done' | 'warning' | 'error'>()
+const migrationProgress = ref<DirectoryProgress>()
+const migrationError = ref('')
+const migrationSource = ref('')
+const migrationTarget = ref('')
 const busy = ref(false)
 const gb = 1000000000
 const mb = 1000000
@@ -98,18 +104,34 @@ onUnmounted(() => {
 async function saveDirectory(root: string | null) {
   if (busy.value || changingDirectory.value || root === storageRoot.value) return
   changingDirectory.value = true
+  migrationSource.value = directory.value
+  migrationTarget.value = root ?? t('autoDownloadDirectoryReset')
+  migrationProgress.value = undefined
+  migrationError.value = ''
+  migrationState.value = 'moving'
   try {
-    const policy = await setDownloadDirectory(root)
+    const policy = await setDownloadDirectory(root, (progress) => {
+      migrationProgress.value = progress
+    })
     if (disposed) return
     directory.value = policy.storage_directory
     directoryAvailable.value = policy.storage_directory_available
     storageRoot.value = policy.storage_root
     rootDraft.value = policy.storage_root ?? ''
-    notify.success(t('autoDownloadDirectorySaved'))
+    used.value = policy.used_bytes
+    migrationTarget.value = policy.storage_directory
+    migrationState.value = policy.migration_cleanup_pending ? 'warning' : 'done'
   } catch (error) {
-    if (!disposed) notify.error(t(error === 'DOWNLOAD_DIRECTORY_NOT_EMPTY'
-      ? 'autoDownloadDirectoryNotEmpty'
-      : error === 'DOWNLOAD_BUSY' ? 'autoDownloadDirectoryBusy' : 'autoDownloadDirectoryInvalid'))
+    if (!disposed) {
+      migrationError.value = t(error === 'DOWNLOAD_DIRECTORY_NOT_EMPTY'
+        ? 'autoDownloadDirectoryNotEmpty'
+        : error === 'DOWNLOAD_BUSY'
+          ? 'autoDownloadDirectoryBusy'
+          : error === 'DOWNLOAD_DIRECTORY_INVALID'
+            ? 'autoDownloadDirectoryInvalid'
+            : 'autoDownloadMigrationFailed')
+      migrationState.value = 'error'
+    }
   } finally {
     changingDirectory.value = false
   }
@@ -182,6 +204,15 @@ async function save() {
       </div>
     </form>
   </UiPanel>
+  <DirectoryMigrationDialog
+    v-if="migrationState"
+    :state="migrationState"
+    :progress="migrationProgress"
+    :source="migrationSource"
+    :target="migrationTarget"
+    :error="migrationError"
+    @close="migrationState = undefined"
+  />
 </template>
 
 <style module lang="scss">

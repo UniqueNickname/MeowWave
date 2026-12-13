@@ -1,5 +1,5 @@
 import type { AudioSnapshot, CollectionListeningContext } from './audio'
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
@@ -62,6 +62,7 @@ export interface AutoDownloadSettings extends AutoDownloadPolicy {
   storage_directory: string
   storage_directory_available: boolean
   storage_root: string | null
+  migration_cleanup_pending?: boolean
 }
 
 export function readAutoDownloadPolicy(): Promise<AutoDownloadSettings> {
@@ -97,8 +98,18 @@ export function readDownloadQueue(): Promise<QueuedDownload[]> {
   return invoke('download_queue')
 }
 
-export function setDownloadDirectory(root: string | null): Promise<AutoDownloadSettings> {
-  return invoke('set_download_directory', { root })
+export interface DirectoryProgress {
+  phase: 'copying' | 'finishing'
+  files_done: number
+  files_total: number
+  bytes_done: number
+  bytes_total: number
+}
+
+export function setDownloadDirectory(root: string | null, onProgress: (progress: DirectoryProgress) => void): Promise<AutoDownloadSettings> {
+  const progress = new Channel<DirectoryProgress>()
+  progress.onmessage = onProgress
+  return invoke('set_download_directory', { root, progress })
 }
 
 export function discardDownload(operationId: string): Promise<boolean> {
