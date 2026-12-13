@@ -18,7 +18,10 @@ struct Target {
 
 fn enabled(value: Option<&str>) -> bool {
     !value.is_some_and(|value| {
-        matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off")
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "0" | "false" | "off"
+        )
     })
 }
 
