@@ -2,6 +2,7 @@ import type { RecommendationCollection, RecommendationItem, RecommendationStatio
 import type { ThematicCollection } from './thematicCollections'
 import { ref, watch } from 'vue'
 import { readRecommendationCollections, readRecommendationItems, readRecommendationStations } from '../../../shared/platform/recommendations'
+import { readCollectionSnapshot } from './collectionSnapshot'
 import { latestThematicCollections } from './thematicCollections'
 
 export function useRecommendationHome(
@@ -36,35 +37,40 @@ export function useRecommendationHome(
     loading.value = Boolean(identity)
     if (!identity) return
 
-    async function collection(kind: 'daily_mix' | 'weekly_releases') {
-      const { items } = await readRecommendationCollections(kind)
+    async function collection(kind: 'daily_mix' | 'weekly_releases', cacheOnly = false) {
+      const { items } = await readRecommendationCollections(kind, cacheOnly)
       const current = items.find(item => item.state === 'ready' || item.state === 'partial')
       if (!active) return
       if (!current) {
         if (kind === 'weekly_releases' && !weekly.value) weekly.value = items[0]
         return
       }
-      const page = await readRecommendationItems(current.id, kind === 'weekly_releases')
-      if (!active) return
       if (kind === 'daily_mix') {
-        daily.value = current
-        mix.value = page.items
-        mixCached.value = page.cached === true
+        const snapshot = await readCollectionSnapshot(current.id, () => active,
+          (id, home, cursor) => readRecommendationItems(id, home, cursor, cacheOnly))
+        if (!active || !snapshot) return
+        const published = snapshot.collection ?? current
+        if (daily.value?.id === published.id && daily.value.published_at > published.published_at) return
+        daily.value = published
+        mix.value = snapshot.items
+        mixCached.value = snapshot.cached
       } else {
+        const page = await readRecommendationItems(current.id, true, undefined, cacheOnly)
+        if (!active) return
         weekly.value = current
         releases.value = page.items
       }
     }
 
-    async function themes() {
-      const listing = await readRecommendationCollections('thematic')
+    async function themes(cacheOnly = false) {
+      const listing = await readRecommendationCollections('thematic', cacheOnly)
       if (!active) return
       const current = latestThematicCollections(listing.items)
       const previous = new Map(thematic.value.map(item => [item.collection.id, item]))
       const pages = await Promise.allSettled(current.map(async (collection): Promise<ThematicCollection> => {
         const existing = previous.get(collection.id)
         if (existing && !existing.cached) return existing
-        const page = await readRecommendationItems(collection.id)
+        const page = await readRecommendationItems(collection.id, false, undefined, cacheOnly)
         return { collection, items: page.items, cached: Boolean(listing.cached || page.cached) }
       }))
       if (!active) return
@@ -76,13 +82,22 @@ export function useRecommendationHome(
       if (available.length || !current.length) thematic.value = available
     }
 
-    async function radio() {
-      const { items, cached } = await readRecommendationStations()
+    async function radio(cacheOnly = false) {
+      const { items, cached } = await readRecommendationStations(undefined, cacheOnly)
       if (!active) return
       stations.value = items
       stationsCached.value = cached === true
     }
-    void Promise.allSettled([collection('daily_mix'), collection('weekly_releases'), radio(), themes()]).then(() => {
+    const prime = async (load: (cacheOnly?: boolean) => Promise<void>) => {
+      await load(true).catch(() => undefined)
+      if (active) await load()
+    }
+    void Promise.allSettled([
+      prime(cache => collection('daily_mix', cache)),
+      prime(cache => collection('weekly_releases', cache)),
+      prime(radio),
+      prime(themes),
+    ]).then(() => {
       if (active) loading.value = false
     })
     let refreshing = false

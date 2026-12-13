@@ -4,7 +4,7 @@ import { enter, mount, recording, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-it('counts local files when the catalog album has another page without claiming the album is complete', async () => {
+it('automatically loads every album page and reports the complete track count', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const local = { recording_id: recording.recording.id, title: recording.recording.title, duration_ms: 90000, size_bytes: 4096 }
   const second = { ...recording, recording: { ...recording.recording, id: 'later-recording', title: 'Later track' } }
@@ -30,18 +30,18 @@ it('counts local files when the catalog album has another page without claiming 
   await vi.waitFor(() => expect(album()).not.toBeNull())
   album()!.click()
   const badge = () => mount.querySelector('[data-album-download-status]')?.textContent?.trim()
-  await vi.waitFor(() => expect(badge()).toBe('Downloaded: 1'))
-  mount.querySelector<HTMLButtonElement>('#catalog-more')!.click()
   await vi.waitFor(() => expect(badge()).toBe('Downloaded 1/2'))
+  expect(mount.querySelector('main')?.textContent).toContain(second.recording.title)
+  expect(mount.querySelector('#catalog-more')).toBeNull()
 })
 
-it('keeps fetching and queuing catalog album pages after navigating to Downloads', async () => {
+it('loads the complete album before downloading and keeps its queue across navigation', async () => {
   const second = { ...recording, recording: { ...recording.recording, id: 'later-recording', title: 'Later track' } }
   const fallback = vi.mocked(invoke).getMockImplementation()!
   let releasePage!: () => void
   let finishTransfer!: () => void
   const laterPage = new Promise((resolve) => {
-    releasePage = () => resolve({ items: [recording, second], next_cursor: null })
+    releasePage = () => resolve({ items: [second], next_cursor: null })
   })
   const transfer = new Promise<void>((resolve) => { finishTransfer = resolve })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -68,13 +68,15 @@ it('keeps fetching and queuing catalog album pages after navigating to Downloads
   await vi.waitFor(() => expect(album()).not.toBeNull())
   album()!.click()
   const download = () => mount.querySelector<HTMLButtonElement>('[aria-label="Download Moon Album"]')
+  await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([command, args]) => command === 'catalog_page' && (args as { cursor?: string })?.cursor === 'later-page')).toBe(true))
+  expect(download()).toBeNull()
+  releasePage()
   await vi.waitFor(() => expect(download()?.disabled).toBe(false))
   download()!.click()
   try {
     mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     const panel = () => mount.querySelector('#downloads-panel')?.textContent
     await vi.waitFor(() => expect(panel()).toContain(recording.recording.title))
-    releasePage()
     await vi.waitFor(() => expect(panel()).toContain(second.recording.title))
     expect(invoke).not.toHaveBeenCalledWith('download_start', { recordingId: second.recording.id })
   } finally {

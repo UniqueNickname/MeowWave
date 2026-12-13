@@ -28,7 +28,7 @@ fn valid_text(value: &str, max: usize) -> bool {
 }
 
 impl DisplayMetadata {
-    fn validated(mut self) -> Option<Self> {
+    pub(super) fn validated(mut self) -> Option<Self> {
         if !valid_text(&self.title, 300) || !valid_text(&self.artist, 128) {
             return None;
         }

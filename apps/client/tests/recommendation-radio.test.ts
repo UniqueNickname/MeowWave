@@ -203,13 +203,12 @@ describe('recommendation radio', () => {
       title: 'Test station', status: 'ready', current: radio.view.value.current, played: [], upcoming: [next],
     })
     const play = vi.fn()
-    const advance = vi.fn()
     const element = document.createElement('div')
     const app = createApp({
       render: () => h(RadioPage, {
         station: station.value,
         downloads: [{ recording_id: next.id, title: next.id, artist: 'Local artist', album: 'Local album', duration_ms: 65000, size_bytes: 500 }],
-        canNext: true, playing: true, onPlay: play, onNext: advance,
+        playing: true, onPlay: play,
       }),
     }).use(createAppI18n('en'))
     app.mount(element)
@@ -229,9 +228,8 @@ describe('recommendation radio', () => {
       expect(sections.map(section => section.querySelector('strong')?.textContent?.trim())).toEqual([
         'Current song', 'Next song', 'Earlier song',
       ])
-      element.querySelector<HTMLButtonElement>('button[aria-label="Next track"]')?.click()
+      expect(element.querySelector('button[aria-label="Next track"]')).toBeNull()
       sections[1]?.querySelector('button')?.click()
-      expect(advance).toHaveBeenCalledOnce()
       expect(play).toHaveBeenCalledExactlyOnceWith(next)
     } finally {
       app.unmount()
@@ -267,4 +265,29 @@ it('keeps the active radio view during pause, start and refill, but not after an
     expect(hasActiveRadioView({ status, played: [], upcoming: [] })).toBe(false)
   }
   expect(hasActiveRadioView()).toBe(false)
+})
+
+
+it('shows the selected radio track during audio resolution without recording failed preparation as played', async () => {
+  vi.mocked(startRecommendationRadio).mockResolvedValue(batch('pending', 1, ['missing', 'next', 'later', 'last', 'tail']))
+  const scope = effectScope()
+  const resolvers: ((value: boolean) => void)[] = []
+  const radio = scope.run(() => {
+    const playback = usePlaybackContext(() => [])
+    return useRadioPlayback(playback, () => new Promise<boolean>(resolve => resolvers.push(resolve)), vi.fn())
+  })!
+  try {
+    const starting = radio.start('recording', 'missing')
+    await vi.waitFor(() => expect(radio.view.value.current?.track).toMatchObject({ recording: { id: 'missing' } }))
+    expect(radio.view.value.played).toEqual([])
+    resolvers[0]!(false)
+    await vi.waitFor(() => expect(radio.view.value.current?.track).toMatchObject({ recording: { id: 'next' } }))
+    expect(radio.view.value.played).toEqual([])
+    resolvers[1]!(true)
+    await starting
+    expect(radio.view.value.current?.track).toMatchObject({ recording: { id: 'next' } })
+    expect(radio.view.value.played).toEqual([])
+  } finally {
+    scope.stop()
+  }
 })

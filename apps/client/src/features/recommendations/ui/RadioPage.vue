@@ -3,15 +3,14 @@ import type { ContextItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
 import type { RadioView } from '../model/useRadioPlayback'
-import { SkipForward } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiIconButton, UiTrackList } from '../../../shared/ui'
+import { UiButton, UiTrackList } from '../../../shared/ui'
 import RadioHeader from './RadioHeader.vue'
 import RadioTrackRow from './RadioTrackRow.vue'
 
-const props = defineProps<{ station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean; canNext?: boolean; downloads?: DownloadItem[] }>()
-defineEmits<{ home: []; start: []; next: []; retry: []; play: [item: ContextItem] }>()
+const props = defineProps<{ station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean; downloads?: DownloadItem[] }>()
+defineEmits<{ home: []; start: []; retry: []; play: [item: ContextItem] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const groups = computed(() => ([
   { label: 'radioUpcoming', rows: props.station?.upcoming ?? [] },
@@ -34,17 +33,11 @@ function download(item: ContextItem) {
           <li>
             <RadioTrackRow
               :item="station.current" :download="download(station.current)"
-              active :playing="playing" :disabled="waiting" @play="$emit('play', $event)"
+              active :playing="playing && !waiting" :disabled="waiting" @play="$emit('play', $event)"
             />
           </li>
         </UiTrackList>
         <div :class="$style.controls">
-          <UiIconButton
-            v-if="canNext" :label="t('audioNext')" :disabled="station.status === 'starting'"
-            @click="$emit('next')"
-          >
-            <SkipForward :size="19" aria-hidden="true" />
-          </UiIconButton>
           <p v-if="station.status === 'starting' || station.status === 'refilling' || station.status === 'ended'" role="status">
             {{ t(station.status === 'starting' ? 'radioStarting' : station.status === 'refilling' ? 'radioRefilling' : 'radioEnded') }}
           </p>
@@ -90,6 +83,8 @@ function download(item: ContextItem) {
 
 <style module lang="scss">
 .page {
+  padding: var(--space-md);
+  min-inline-size: 0;
   display: grid;
   gap: var(--space-lg);
 }

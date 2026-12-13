@@ -40,7 +40,7 @@ async function submitPlaylist() {
 </script>
 
 <template>
-  <div ref="shelf" :class="$style.shelf">
+  <div ref="shelf" :class="[$style.shelf, { [$style['home-shelf']]: !manage }]">
     <UiModal :open="Boolean(manage && formOpen)" :dismissible="!creating" size="wide" :aria-label="t('playlistCreate')" @close="formOpen = false">
       <form id="library-create-playlist" :class="$style.form" @submit.prevent="submitPlaylist">
         <UiField
@@ -94,6 +94,9 @@ async function submitPlaylist() {
 <style module lang="scss">
 .shelf {
   min-inline-size: 0;
+}
+
+.home-shelf {
   padding: var(--space-md) var(--space-md) 0;
 }
 

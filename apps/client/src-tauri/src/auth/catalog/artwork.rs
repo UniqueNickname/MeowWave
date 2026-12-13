@@ -76,11 +76,17 @@ pub(crate) async fn catalog_artwork(
         }
     }
     if matches!(&kind, Kind::Recording) {
-        if let Some(image) = super::display_metadata::artwork(&state, &images, id).await? {
+        let scope = super::external::profile_scope(&state).await?;
+        if let Some(image) = local_image(&state, &scope, &format!("recordings/{id}")).await? {
             return Ok(Some(image));
         }
+        if let Ok(Some(image)) = super::display_metadata::artwork(&state, &images, id).await {
+            super::external::hold_profile_scope(&state, &scope).await?;
+            return Ok(Some(image));
+        }
+        return get(&state, kind, id, Some(&scope), true).await;
     }
-    get(&state, kind, id, None).await
+    get(&state, kind, id, None, false).await
 }
 
 #[cfg(windows)]
@@ -90,7 +96,7 @@ pub(crate) async fn download_cover(
     kind: Kind,
     id: Uuid,
 ) -> Result<Option<String>, AuthError> {
-    get(state, kind, id, Some(scope)).await
+    get(state, kind, id, Some(scope), false).await
 }
 
 async fn get(
@@ -98,6 +104,7 @@ async fn get(
     kind: Kind,
     id: Uuid,
     expected: Option<&super::external::ProfileScope>,
+    local_checked: bool,
 ) -> Result<Option<String>, AuthError> {
     // Do not hold the session lock or a DB transaction across an optional image request.
     let (origin, user, device, access, path) = {
@@ -122,22 +129,13 @@ async fn get(
         path: path.clone(),
         device,
     };
-    #[cfg(windows)]
-    if let Some(bytes) = crate::auth::local_audio::artwork::read(state, &scope, &key).await {
-        let _lease = super::external::hold_profile_scope(state, &scope).await?;
-        remove_cached(&scope.path, &key).await;
-        return Ok(files::data_url(&bytes));
-    }
-    let cache_path = path.clone();
-    let cache_key = key.clone();
-    if let Some(bytes) =
-        tauri::async_runtime::spawn_blocking(move || files::cache_read(&cache_path, &cache_key))
-            .await
-            .ok()
-            .flatten()
-    {
-        persist(state, &scope, &key, &bytes).await?;
-        return Ok(data_url(&bytes));
+    let local = if local_checked {
+        None
+    } else {
+        local_image(state, &scope, &key).await?
+    };
+    if let Some(image) = local {
+        return Ok(Some(image));
     }
     let now = clock()?;
     let mut db = open_database(&path).await?;
@@ -203,6 +201,26 @@ async fn get(
     drop(current);
     persist(state, &scope, &key, &bytes).await?;
     Ok(output)
+}
+
+async fn local_image(
+    state: &AuthClient,
+    scope: &super::external::ProfileScope,
+    key: &str,
+) -> Result<Option<String>, AuthError> {
+    #[cfg(windows)]
+    if let Some(bytes) = crate::auth::local_audio::artwork::read(state, scope, key).await {
+        super::external::hold_profile_scope(state, scope).await?;
+        return Ok(files::data_url(&bytes));
+    }
+    let path = scope.path.clone();
+    let cache_key = key.to_owned();
+    let bytes = tauri::async_runtime::spawn_blocking(move || files::cache_read(&path, &cache_key))
+        .await
+        .ok()
+        .flatten();
+    super::external::hold_profile_scope(state, scope).await?;
+    Ok(bytes.as_deref().and_then(data_url))
 }
 
 async fn persist(

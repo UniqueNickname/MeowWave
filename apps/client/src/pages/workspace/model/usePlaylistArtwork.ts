@@ -14,6 +14,9 @@ export function playlistCoverIds(playlist: Pick<Playlist, 'cover' | 'cover_track
 async function load(playlist: Playlist): Promise<string | null> {
   const ids = playlistCoverIds(playlist)
   if (!ids.length) return null
+  // Prefer the selected or first locally available cover without waiting for metadata.
+  const first = await readCatalogArtwork('recording', ids[0]!).catch(() => null)
+  if (first) return first
   const metadata = await readCatalogMetadata(ids).catch(() => ({} as Awaited<ReturnType<typeof readCatalogMetadata>>))
   for (const id of ids) {
     const track = metadata?.[id]
@@ -32,6 +35,7 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
   let active = 0
   let queue: { playlist: Playlist; key: string; generation: number }[] = []
   const pending = new Set<string>()
+  const retryAfter = new Map<string, number>()
   const keyOf = (playlist: Playlist) => JSON.stringify([profile(), playlist.id, playlist.cover, playlistCoverIds(playlist)])
   const current = new Map<string, string>()
 
@@ -48,6 +52,8 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
         const next = new Map(images.value)
         next.delete(job.playlist.id)
         next.set(job.playlist.id, { key: job.key, artwork })
+        if (artwork) retryAfter.delete(job.key)
+        else retryAfter.set(job.key, Date.now() + 15_000)
         while (next.size > CAPACITY) next.delete(next.keys().next().value!)
         images.value = next
       }).catch(() => { /* An optional cover must not block the library. */ }).finally(() => {
@@ -58,25 +64,29 @@ export function usePlaylistArtwork(profile: () => string, playlists: () => reado
     }
   }
 
-  watch([profile, () => [...playlists()]], ([scope, cards]) => {
+  function schedule(scope: string, cards: readonly Playlist[]) {
     if (scope !== previousProfile) {
       previousProfile = scope
       generation++
       queue = []
       pending.clear()
+      retryAfter.clear()
       images.value = new Map()
     }
     current.clear()
     for (const playlist of cards) {
       const key = keyOf(playlist)
       current.set(playlist.id, key)
-      if (!playlistCoverIds(playlist).length || images.value.get(playlist.id)?.key === key || pending.has(key)) continue
+      const cached = images.value.get(playlist.id)
+      if (!playlistCoverIds(playlist).length || (cached?.key === key && cached.artwork) || pending.has(key) || (retryAfter.get(key) ?? 0) > Date.now()) continue
       pending.add(key)
       queue.push({ playlist, key, generation })
     }
     pump()
-  }, { immediate: true })
-  onScopeDispose(() => { generation++; queue = []; current.clear(); pending.clear() })
+  }
+  watch([profile, () => [...playlists()]], ([scope, cards]) => schedule(scope, cards), { immediate: true })
+  const retry = setInterval(() => schedule(profile(), playlists()), 15_000)
+  onScopeDispose(() => { clearInterval(retry); generation++; queue = []; current.clear(); pending.clear(); retryAfter.clear() })
 
   return (id: string) => {
     const playlist = playlists().find(item => item.id === id)

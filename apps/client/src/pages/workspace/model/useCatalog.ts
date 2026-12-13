@@ -31,6 +31,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const viewKey = (target: CatalogView) => target.kind === 'search'
     ? JSON.stringify([target.kind, target.query, target.filter])
     : 'id' in target ? JSON.stringify([target.kind, target.id, 'scope' in target ? target.scope : null]) : target.kind
+  const fullCollection = (target: CatalogView) => ['artist', 'release', 'liked'].includes(target.kind)
   const canCache = (target: CatalogView) => target.kind !== 'recent' && target.kind !== 'discovery'
   let generation = 0
   let likeAttempt = 0
@@ -51,10 +52,11 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     try {
       const currentView = view.value
       let currentCursor = cursor.value
+      const collected: CatalogEntry[] = []
       const seen = new Set<string>()
       do {
         if (currentCursor) {
-          if (seen.has(currentCursor)) throw new Error('Repeated artist cursor')
+          if (seen.has(currentCursor)) throw new Error('Repeated collection cursor')
           seen.add(currentCursor)
         }
         const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
@@ -71,15 +73,20 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         for (const entry of page.items) {
           if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
         }
-        items.value.push(...page.items)
-        cursor.value = page.next_cursor
+        if (fullCollection(currentView)) collected.push(...page.items)
+        else items.value.push(...page.items)
+        if (!fullCollection(currentView)) cursor.value = page.next_cursor
         cached.value = page.cached === true
         likesPending.value = page.likes_pending === true
         currentCursor = page.next_cursor
-      } while (currentView.kind === 'artist' && currentCursor)
+      } while (fullCollection(currentView) && currentCursor)
+      if (fullCollection(currentView)) {
+        items.value = collected
+        cursor.value = null
+      }
     } catch (reason) {
       if (request !== generation) return
-      if (reason === 'SYNC_CONFLICT' && cached.value && cursor.value) {
+      if (reason === 'SYNC_CONFLICT' && cached.value && (cursor.value || fullCollection(view.value))) {
         show(view.value)
       } else if (requiresProfileRefresh(reason)) {
         error.value = 'authExpired'
@@ -124,7 +131,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         next = page.next_cursor
         if (next && seen.has(next)) return
         if (next) seen.add(next)
-        if (!next || updated.length >= wanted) {
+        if (!next || (!fullCollection(target) && updated.length >= wanted)) {
           for (const entry of updated) {
             if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
           }
@@ -149,7 +156,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       })
       while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
     }
-    const saved = restore ? snapshots.get(viewKey(next)) : undefined
+    const saved = restore || fullCollection(next) ? snapshots.get(viewKey(next)) : undefined
     if (!saved) {
       show(next)
       return
@@ -163,6 +170,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     loading.value = false
     error.value = undefined
     likeError.value = undefined
+    if (!restore) void refresh()
   }
 
   function invalidateHistory() {

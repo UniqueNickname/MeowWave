@@ -1,4 +1,5 @@
 use super::*;
+use crate::auth::api::send_json_bounded;
 
 #[derive(Deserialize, Serialize, sqlx::FromRow)]
 pub(crate) struct ArtistIdentity {

@@ -13,44 +13,100 @@ pub(super) async fn attach(
     device: Uuid,
     items: &mut [CatalogEntry],
 ) -> Result<(), sqlx::Error> {
+    let ids: Vec<_> = items
+        .iter()
+        .filter_map(|entry| match entry {
+            CatalogEntry::Recording { recording, .. } => Some(recording.id),
+            _ => None,
+        })
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let hints = if ids.len() == 1 {
+        let id = ids[0].to_string();
+        display_metadata::read(db, device, &id)
+            .await?
+            .map(|hint| (id, hint))
+            .into_iter()
+            .collect()
+    } else {
+        read_hints(db, device, &ids).await?
+    };
     for entry in items {
         let CatalogEntry::Recording { recording, .. } = entry else {
             continue;
         };
-        let Some(hint) = display_metadata::read(db, device, &recording.id.to_string()).await?
-        else {
+        let Some(hint) = hints.get(&recording.id.to_string()).cloned() else {
             continue;
         };
-        let metadata = recording
-            .metadata
-            .get_or_insert_with(|| json!({"revision": 0, "status": "incomplete"}));
-        let Some(fields) = metadata.as_object_mut() else {
-            continue;
-        };
-        // Do not fill an unrelated canonical release with a local album's art.
-        let same_album = fields
-            .get("album_title")
-            .and_then(Value::as_str)
-            .is_none_or(|title| hint.album.as_deref() == Some(title));
-        let mut fill = |key: &str, value: Option<String>| {
-            if let Some(value) = value {
-                if fields.get(key).is_none_or(Value::is_null) {
-                    fields.insert(key.into(), json!(value));
-                }
-            }
-        };
-        if recording.artists.is_empty() {
-            fill("artist_label", Some(hint.artist));
-            fill("discovery_artist_id", hint.artist_id);
-        }
-        fill("discovery_id", hint.discovery_id);
-        if same_album {
-            fill("album_title", hint.album);
-            fill("discovery_album_id", hint.album_id);
-            fill("artwork_url", hint.artwork_url);
-        }
+        fill_metadata(recording, hint);
     }
     Ok(())
+}
+
+async fn read_hints(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+) -> Result<HashMap<String, display_metadata::DisplayMetadata>, sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "WITH RECURSIVE linked(requested,id) AS (
+           SELECT value,value FROM json_each(?1)
+           UNION SELECT l.requested,r.entity_id FROM cached_entities r JOIN linked l
+             ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+         ), ranked AS (
+           SELECT l.requested, p.display_metadata,
+                  row_number() OVER (PARTITION BY l.requested
+                    ORDER BY json_extract(p.display_metadata,'$.album') IS NULL,p.operation_id) AS priority
+           FROM linked l JOIN provider_observations p ON p.recording_id=l.id
+           WHERE p.device_id=?2 AND p.display_metadata IS NOT NULL
+         ) SELECT requested,display_metadata FROM ranked WHERE priority=1",
+    )
+    .bind(json!(ids).to_string())
+    .bind(device.to_string())
+    .fetch_all(&mut *db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, payload)| {
+            let hint = serde_json::from_str::<display_metadata::DisplayMetadata>(&payload)
+                .ok()?
+                .validated()?;
+            Some((id, hint))
+        })
+        .collect())
+}
+
+fn fill_metadata(recording: &mut Recording, hint: display_metadata::DisplayMetadata) {
+    let metadata = recording
+        .metadata
+        .get_or_insert_with(|| json!({"revision": 0, "status": "incomplete"}));
+    let Some(fields) = metadata.as_object_mut() else {
+        return;
+    };
+    // Do not fill an unrelated canonical release with a local album's art.
+    let same_album = fields
+        .get("album_title")
+        .and_then(Value::as_str)
+        .is_none_or(|title| hint.album.as_deref() == Some(title));
+    let mut fill = |key: &str, value: Option<String>| {
+        if let Some(value) = value {
+            if fields.get(key).is_none_or(Value::is_null) {
+                fields.insert(key.into(), json!(value));
+            }
+        }
+    };
+    if recording.artists.is_empty() {
+        fill("artist_label", Some(hint.artist));
+        fill("discovery_artist_id", hint.artist_id);
+    }
+    fill("discovery_id", hint.discovery_id);
+    if same_album {
+        fill("album_title", hint.album);
+        fill("discovery_album_id", hint.album_id);
+        fill("artwork_url", hint.artwork_url);
+    }
 }
 
 pub(super) async fn observation_recording(
@@ -93,6 +149,15 @@ async fn read_batch(
     device: Uuid,
     ids: &[Uuid],
 ) -> Result<HashMap<String, Recording>, AuthError> {
+    read_batch_with_state(db, device, ids, true).await
+}
+
+async fn read_batch_with_state(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+    include_state: bool,
+) -> Result<HashMap<String, Recording>, AuthError> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "WITH RECURSIVE linked(requested,id) AS (
            SELECT value,value FROM json_each(?)
@@ -126,9 +191,12 @@ async fn read_batch(
         }
     }
     let (keys, mut entries): (Vec<_>, Vec<_>) = result.into_iter().unzip();
-    attach_local_info(db, device, &mut entries)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    if include_state {
+        attach_local_info(db, device, &mut entries).await
+    } else {
+        attach(db, device, &mut entries).await
+    }
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
     Ok(keys
         .into_iter()
         .zip(entries)
@@ -146,7 +214,7 @@ pub(crate) async fn read_display(
     id: &str,
 ) -> Option<Value> {
     let id = Uuid::parse_str(id).ok()?;
-    let mut records = read_batch(db, device, &[id]).await.ok()?;
+    let mut records = read_batch_with_state(db, device, &[id], false).await.ok()?;
     serde_json::to_value(records.remove(&id.to_string())?).ok()
 }
 

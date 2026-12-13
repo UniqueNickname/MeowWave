@@ -81,6 +81,101 @@ async fn send_json_with_retry_after<T: DeserializeOwned>(
     serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
 }
 
+pub(super) struct ReadProfile {
+    pub(super) origin: Url,
+    user: uuid::Uuid,
+    device: uuid::Uuid,
+    pub(super) access: Zeroizing<String>,
+}
+
+impl ReadProfile {
+    pub(super) fn new(session: &Session) -> Self {
+        Self {
+            origin: session.origin.clone(),
+            user: session.user.id,
+            device: session.device,
+            access: session.access.clone(),
+        }
+    }
+
+    pub(super) fn matches(&self, session: &Session) -> bool {
+        self.origin == session.origin
+            && self.user == session.user.id
+            && self.device == session.device
+    }
+
+    pub(super) async fn refresh(&mut self, state: &AuthClient) -> Result<(), AuthError> {
+        let mut current = state.session.lock().await;
+        let session = current
+            .as_mut()
+            .filter(|session| self.matches(session))
+            .ok_or(AuthError::AuthSessionExpired)?;
+        if session.access == self.access {
+            session.rotate(&state.http, &state.data_root).await?;
+        }
+        self.access = session.access.clone();
+        Ok(())
+    }
+
+    pub(super) async fn request<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+    ) -> Result<T, AuthError> {
+        self.request_sync(state, path, limit, make_request)
+            .await
+            .map_err(AuthError::without_retry_after)
+    }
+
+    pub(super) async fn request_sync<T: DeserializeOwned>(
+        &mut self,
+        state: &AuthClient,
+        path: &str,
+        limit: usize,
+        make_request: impl Fn(Url) -> RequestBuilder,
+    ) -> Result<T, AuthError> {
+        let url = endpoint(&self.origin, path)?;
+        let result = send_json_with_retry_after(
+            make_request(url.clone()).bearer_auth(self.access.as_str()),
+            limit,
+        )
+        .await;
+        let result = if matches!(&result, Err(AuthError::AuthSessionExpired)) {
+            self.refresh(state).await?;
+            send_json_with_retry_after(make_request(url).bearer_auth(self.access.as_str()), limit)
+                .await
+        } else {
+            result
+        };
+        let mut current = state.session.lock().await;
+        let session = current
+            .as_mut()
+            .filter(|session| self.matches(session))
+            .ok_or(AuthError::AuthSessionExpired)?;
+        self.finish(session, state, result)
+    }
+
+    pub(super) fn finish<T>(
+        &self,
+        session: &mut Session,
+        state: &AuthClient,
+        result: Result<T, AuthError>,
+    ) -> Result<T, AuthError> {
+        // A concurrent request can rotate the access token after this request
+        // was sent. An expired response to the old token must not revoke the
+        // newly issued session. Explicit account/device revocations still win.
+        if matches!(&result, Err(AuthError::AuthSessionExpired))
+            && session.access != self.access
+            && !session.access.is_empty()
+        {
+            return Err(AuthError::ServiceUnavailable);
+        }
+        session.handle_auth_result(&state.data_root, result)
+    }
+}
+
 impl Session {
     pub(super) async fn request_json<T: DeserializeOwned>(
         &mut self,

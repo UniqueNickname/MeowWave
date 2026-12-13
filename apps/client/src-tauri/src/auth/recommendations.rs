@@ -244,7 +244,7 @@ pub(crate) async fn recommendations(
     state: State<'_, AuthClient>,
     action: Action,
 ) -> Result<Value, AuthError> {
-    let profile = {
+    let mut profile = {
         let guard = state.session.lock().await;
         let session = guard.as_ref().ok_or(AuthError::AuthSessionExpired)?;
         Profile {
@@ -293,7 +293,10 @@ pub(crate) async fn recommendations(
             }
         };
         result = match current_access {
-            Ok(access) => request.execute(&state, &access).await,
+            Ok(access) => {
+                profile.access = access;
+                request.execute(&state, &profile.access).await
+            }
             Err(error) => Err(error),
         };
     }
@@ -302,7 +305,14 @@ pub(crate) async fn recommendations(
         .as_mut()
         .filter(|s| profile.is_current(s))
         .ok_or(AuthError::AuthSessionExpired)?;
-    let result = session.handle_auth_result(&state.data_root, result);
+    let result = if result == Err(AuthError::AuthSessionExpired)
+        && session.access != profile.access
+        && !session.access.is_empty()
+    {
+        Err(AuthError::ServiceUnavailable)
+    } else {
+        session.handle_auth_result(&state.data_root, result)
+    };
     if request.method != Method::GET {
         return result;
     }
@@ -317,6 +327,20 @@ pub(crate) async fn recommendations(
         }
         Err(error) => Err(error),
     }
+}
+
+#[tauri::command]
+pub(crate) async fn recommendation_cached(
+    state: State<'_, AuthClient>,
+    action: Action,
+) -> Result<Value, AuthError> {
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    let request = Request::new(&session.origin, action)?;
+    if request.method != Method::GET {
+        return Err(AuthError::ValidationFailed);
+    }
+    read_cache(&state, session, request.url.as_str()).await
 }
 
 async fn write_cache(

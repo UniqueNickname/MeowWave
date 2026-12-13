@@ -5,7 +5,7 @@ import type { CatalogView, CollectionListeningContext, Playlist } from '../../..
 import type { ListeningCollection, ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
 import { Heart, ListMusic } from '@lucide/vue'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, readPlaylistItems } from '../../../shared/platform'
@@ -14,6 +14,7 @@ import { historyPlayback } from '../model/historyPlayback'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { useCollectionHistory } from '../model/useCollectionHistory'
+import DailyMixCollage from './DailyMixCollage.vue'
 import RadioStationCard from './RadioStationCard.vue'
 
 const props = defineProps<{
@@ -36,11 +37,19 @@ const emit = defineEmits<{
   showAll: [view: ListeningCollectionView]
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const foreground = ref(true)
+let wasDeactivated = false
+onDeactivated(() => { foreground.value = false; wasDeactivated = true })
 const { items, cursor, cached, loading, failed, load } = useCollectionHistory(
   () => props.profile,
   () => props.view,
-  () => !props.full && !props.offline,
+  () => foreground.value && !props.full && !props.offline,
 )
+onActivated(() => {
+  foreground.value = true
+  if (wasDeactivated && !props.offline) void load(true)
+  wasDeactivated = false
+})
 const title = computed(() => t(props.view === 'collections' ? 'historyRecentCollections' : 'historyFrequentCollections'))
 const cards = computed(() => props.full ? items.value : items.value.slice(0, 10))
 const pending = ref(false)
@@ -100,7 +109,7 @@ async function play(item: ListeningCollection) {
 </script>
 
 <template>
-  <div v-if="full || cards.length || loading" :aria-busy="loading || pending">
+  <div v-if="full || cards.length || loading" :class="{ [$style.page]: full }" :aria-busy="loading || pending">
     <p v-if="full && cached">{{ t('catalogCached') }}</p>
     <component
       :is="full ? UiMediaGrid : UiMediaSlider"
@@ -122,10 +131,10 @@ async function play(item: ListeningCollection) {
           @open="open(item)" @play="play(item)"
         />
         <UiAlbumCard
-          v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')"
+          v-else-if="item.kind === 'liked'" :title="t('libraryLikedTracks')" fallback-gradient
           :play-label="canPlay ? t('collectionPlay') : undefined" @open="open(item)" @play="play(item)"
         >
-          <template #fallback><Heart :size="30" aria-hidden="true" /></template>
+          <template #fallback><Heart :size="36" aria-hidden="true" /></template>
         </UiAlbumCard>
         <RadioStationCard
           v-else-if="item.station" :station="item.station" :enabled="radioEnabled" separate-open
@@ -136,10 +145,14 @@ async function play(item: ListeningCollection) {
           subtitle="MeowWave" :artwork="item.collection.kind === 'thematic' ? thematicArtwork(item.collection.template_id ?? item.id) : undefined"
           :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
-        />
+        >
+          <template v-if="item.collection.kind === 'daily_mix'" #fallback>
+            <DailyMixCollage :id="item.collection.id" :collection="item.collection" fetch-missing />
+          </template>
+        </UiAlbumCard>
         <UiAlbumCard
           v-else-if="item.playlist_title" :title="item.playlist_title"
-          :subtitle="[t('collectionPlaylist'), username].filter(Boolean).join(' · ')"
+          :subtitle="t('collectionPlaylist')"
           :artwork="playlistArtwork?.(item.id)" :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >
@@ -153,3 +166,10 @@ async function play(item: ListeningCollection) {
     <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">{{ t('recommendationMore') }}</UiButton>
   </div>
 </template>
+
+<style module lang="scss">
+.page {
+  min-inline-size: 0;
+  padding: var(--space-md);
+}
+</style>

@@ -154,7 +154,7 @@ async function changeCover(cover: string) {
     notify.success(t('playlistCoverSaved'))
     editing.value = false
     closeOptions()
-    await load(true, items.value.length)
+    await load(true)
     if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
   } catch (reason) {
     if (!disposed) {
@@ -182,22 +182,17 @@ async function playAll(shuffled: boolean) {
   }
 }
 
-async function load(reset = false, minItems = 0) {
+async function load(reset = false) {
   if (loading.value) return
   loading.value = true
   error.value = undefined
   try {
-    let page = await readPlaylistItems(props.playlistId, reset ? null : version.value, reset ? null : cursor.value)
-    const loaded = [...page.items]
-    while (loaded.length < minItems && page.next_cursor) {
-      if (disposed) return
-      page = await readPlaylistItems(props.playlistId, page.playlist.revision, page.next_cursor)
-      loaded.push(...page.items)
-    }
+    const page = await readPlaylistItems(props.playlistId, reset ? null : version.value, reset ? null : cursor.value)
+    const loaded = await readCompletePlaylistItems(props.playlistId, page.playlist.revision, page.items, page.next_cursor, () => !disposed)
     if (disposed) return
-    if (reset) fullRequest = undefined
+    fullRequest = undefined
     items.value = reset ? loaded : [...items.value, ...loaded]
-    cursor.value = page.next_cursor
+    cursor.value = null
     cached.value = page.cached === true
     changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
     version.value = page.playlist.revision
@@ -247,7 +242,7 @@ async function rename() {
     renameOperation = undefined
     playlist.value = updated
     emit('refreshed', updated)
-    await load(true, items.value.length)
+    await load(true)
     if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
   } catch (reason) {
     if (disposed) return
@@ -292,7 +287,7 @@ async function removePlaylist() {
     if (reason === 'SYNC_CONFLICT') {
       deleteCard.value = undefined
       editError.value = 'playlistChanged'
-      await load(true, items.value.length)
+      await load(true)
     } else {
       editError.value = 'playlistDeleteError'
       if (requiresProfileRefresh(reason)) emit('expired')
@@ -305,7 +300,7 @@ async function removePlaylist() {
 watch([() => props.libraryRevision, loading, editing], ([revision, reading, writing]) => {
   if (reading || writing || loadedRevision === revision) return
   loadedRevision = revision
-  if (playlist.value?.metadata_status) void load(true, items.value.length)
+  if (playlist.value?.metadata_status) void load(true)
 })
 
 function move(index: number, direction: -1 | 1) {
@@ -333,13 +328,13 @@ async function edit(itemId: string, anchor?: string | null) {
     pending.delete(editId)
     if (removing) items.value = items.value.filter(item => item.id !== itemId)
     emit('refreshed', playlist)
-    await load(true, items.value.length)
+    await load(true)
   } catch (reason) {
     if (disposed) return
     if (reason === 'SYNC_CONFLICT') {
       pending.delete(editId)
       editError.value = 'playlistChanged'
-      await load(true, items.value.length)
+      await load(true)
     } else {
       editError.value = removing ? 'playlistRemoveError' : 'playlistMoveError'
       if (requiresProfileRefresh(reason)) emit('expired')
@@ -465,8 +460,8 @@ onUnmounted(() => { disposed = true })
     <p v-if="editError && !optionsOpen" role="alert">
       {{ t(editError) }}
     </p>
-    <UiButton v-if="cursor || error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load(Boolean(error))">
-      {{ t(error ? 'authRetry' : 'catalogMore') }}
+    <UiButton v-if="error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load(true)">
+      {{ t('authRetry') }}
     </UiButton>
     <UiButton v-if="cached && !error" variant="ghost" :disabled="loading || editing" @click="load(true)">
       {{ t('playlistReload') }}

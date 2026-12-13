@@ -41,7 +41,7 @@ function scroll(direction: number) {
     <header :class="$style.header">
       <h2>{{ title }}</h2>
       <div :class="$style.controls">
-        <slot name="header-actions" />
+        <div :class="$style['header-actions']"><slot name="header-actions" /></div>
         <button type="button" :aria-label="previousLabel" :title="previousLabel" :disabled="!canPrevious" @click="scroll(-1)">
           <ChevronLeft :size="20" aria-hidden="true" />
         </button>
@@ -79,7 +79,32 @@ function scroll(direction: number) {
   font-size: 1.125rem;
 }
 
-.controls button {
+.controls {
+  flex: 0 0 auto;
+}
+
+.header h2 {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.header-actions:empty {
+  display: none;
+}
+
+.header-actions button {
+  white-space: nowrap;
+  font-size: 0.75rem;
+  padding-inline: var(--space-xs);
+}
+
+.controls > button {
   display: grid;
   place-items: center;
   inline-size: 2rem;
@@ -92,12 +117,12 @@ function scroll(direction: number) {
   cursor: pointer;
 }
 
-.controls button:hover:enabled {
+.controls > button:hover:enabled {
   background: var(--color-hover);
   color: var(--color-text-primary);
 }
 
-.controls button:disabled {
+.controls > button:disabled {
   opacity: 0.35;
   cursor: default;
 }

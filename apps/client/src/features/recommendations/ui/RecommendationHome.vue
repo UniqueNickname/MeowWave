@@ -5,7 +5,7 @@ import type { CatalogTrack, CatalogView, CollectionListeningContext, Playlist } 
 import type { ListeningCollectionView } from '../../../shared/platform/listening'
 import type { RecommendationCollection, RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { ThematicCollection } from '../model/thematicCollections'
-import { computed } from 'vue'
+import { computed, onActivated, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext, isNativeApp } from '../../../shared/platform'
@@ -46,9 +46,12 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const native = isNativeApp()
+const foreground = ref(true)
+onActivated(() => { foreground.value = true })
+onDeactivated(() => { foreground.value = false })
 const { daily, weekly, mix, releases, stations, thematic, stationsCached, loading } = useRecommendationHome(
   () => props.visible && native ? props.profile : undefined,
-  () => !props.offline,
+  () => foreground.value && !props.offline,
 )
 const homeStations = computed(() => interleaveRadioStations(stations.value))
 const radioAvailable = computed(() => props.sourcePlayback && !props.offline && !stationsCached.value)
@@ -67,14 +70,14 @@ function canPlayTheme(theme: ThematicCollection) {
 </script>
 
 <template>
-  <template v-if="thematicOnly">
+  <div v-if="thematicOnly" :class="$style.shelf">
     <UiMediaGrid v-if="thematic.length" :title="t('recommendationThematic')" :count="thematic.length">
       <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" :playable="canPlayTheme(theme)" @open="$emit('collection', theme.collection)" @play="playTheme(theme)" />
     </UiMediaGrid>
     <UiSkeleton v-else-if="loading" />
     <p v-else>{{ t('recommendationEmptyCollection') }}</p>
-  </template>
-  <template v-else>
+  </div>
+  <div v-show="!thematicOnly">
     <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
       <UiSkeleton v-if="loading && !daily" />
       <DailyMixCard v-else-if="daily" :collection="daily" :tracks="recordings" @open="$emit('collection', daily)" />
@@ -121,7 +124,7 @@ function canPlayTheme(theme: ThematicCollection) {
       </UiMediaSlider>
     </template>
     <slot />
-  </template>
+  </div>
 </template>
 
 <style module lang="scss">

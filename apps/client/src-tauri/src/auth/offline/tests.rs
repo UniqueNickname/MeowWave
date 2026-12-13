@@ -91,3 +91,16 @@ fn revocation_takes_the_grant_and_blocks_access() {
     // Double revoke is a no-op (grant already taken).
     assert!(!access.revoke());
 }
+
+#[test]
+fn cached_grant_does_not_authorize_another_profile_or_survive_revocation() {
+    let (account, device) = (Uuid::new_v4(), Uuid::new_v4());
+    let token = signed_grant(account, device, 100, 200, 1);
+    let mut access = OfflineAccess::from_reply(None, Some(token), account, device).unwrap();
+    let _ = access.verified.take();
+    assert!(!access.allows(Uuid::new_v4(), device));
+    assert!(access.allows(account, device));
+    assert_eq!(access.verified.get(), Some(&Some((account, device))));
+    assert!(access.revoke());
+    assert!(!access.allows(account, device));
+}

@@ -158,6 +158,15 @@ fn recent_and_liked_recordings_use_the_verified_local_snapshot() {
             matches!(&liked.items[0], CatalogEntry::Recording { recording, .. }
             if matches!(&recording.like, Some(status) if status.active && !status.pending && !status.conflict))
         );
+        {
+            let current = state.session.lock().await;
+            let session = current.as_ref().unwrap();
+            let complete = cached_recordings(&state, session, None, true, true)
+                .await
+                .unwrap();
+            assert!(complete.items.len() > PAGE_SIZE as usize);
+            assert!(complete.next_cursor.is_none());
+        }
         let liked_cursor = liked.next_cursor.clone().unwrap();
         assert_eq!(
             titles(liked),

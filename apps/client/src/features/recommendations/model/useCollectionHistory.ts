@@ -21,6 +21,15 @@ export function useCollectionHistory(
     loading.value = true
     failed.value = false
     try {
+      if (first && !items.value.length) {
+        const local = await readListeningCollections(view(), undefined, true).catch(() => undefined)
+        if (token !== generation) return
+        if (local?.items) {
+          items.value = local.items
+          cursor.value = local.next_cursor
+          cached.value = true
+        }
+      }
       const page = await readListeningCollections(view(), next)
       if (token !== generation) return
       const combined = first ? page.items : [...items.value, ...page.items]

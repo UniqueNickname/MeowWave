@@ -127,10 +127,12 @@ impl DiscoveryArtwork {
         let local = crate::auth::local_audio::artwork::read(state, scope, &key).await;
         #[cfg(not(windows))]
         let local: Option<Vec<u8>> = None;
-        let cached = if local.is_some() {
-            local
-        } else {
-            let _lease = hold_profile_scope(state, scope).await?;
+        if let Some(bytes) = local {
+            hold_profile_scope(state, scope).await?;
+            return Ok(files::data_url(&bytes));
+        }
+        let cached = {
+            hold_profile_scope(state, scope).await?;
             let path = scope.path.clone();
             let cache_key = key.clone();
             tauri::async_runtime::spawn_blocking(move || files::cache_read(&path, &cache_key))
@@ -138,8 +140,12 @@ impl DiscoveryArtwork {
                 .ok()
                 .flatten()
         };
-        let legacy = if cached.is_none() {
-            let _lease = hold_profile_scope(state, scope).await?;
+        if let Some(bytes) = cached {
+            hold_profile_scope(state, scope).await?;
+            return Ok(files::data_url(&bytes));
+        }
+        let legacy = {
+            hold_profile_scope(state, scope).await?;
             let mut db = open_database(&scope.path).await?;
             let image: Option<String> = sqlx::query_scalar(
                 "SELECT display_cover FROM provider_observations WHERE device_id=?
@@ -151,10 +157,8 @@ impl DiscoveryArtwork {
             .await
             .map_err(|_| AuthError::SyncStorageUnavailable)?;
             image.and_then(|value| files::decode(&value))
-        } else {
-            None
         };
-        let bytes = match cached.or(legacy) {
+        let bytes = match legacy {
             Some(bytes) => Some(bytes),
             None => self.get(url).await.and_then(|image| files::decode(&image)),
         };

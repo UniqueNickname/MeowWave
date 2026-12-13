@@ -134,7 +134,21 @@ pub(crate) async fn playlist_items(
             return Ok(page);
         }
     }
-    let online = read_items(&state, session, playlist_id, version, cursor.as_deref()).await;
+    let mut profile = super::api::ReadProfile::new(session);
+    drop(current);
+    let online = read_items(
+        &state,
+        &mut profile,
+        playlist_id,
+        version,
+        cursor.as_deref(),
+    )
+    .await;
+    let current = state.session.lock().await;
+    let session = current
+        .as_ref()
+        .filter(|session| profile.matches(session))
+        .ok_or(AuthError::AuthSessionExpired)?;
     if cursor.is_none() && cache::can_fallback(&online) {
         return cache::items(&state, session, playlist_id, version, None).await;
     }
@@ -143,19 +157,32 @@ pub(crate) async fn playlist_items(
 
 async fn read_items(
     state: &AuthClient,
-    session: &mut super::Session,
+    profile: &mut super::api::ReadProfile,
     playlist_id: Uuid,
     version: Option<i64>,
     cursor: Option<&str>,
 ) -> Result<PlaylistContents, AuthError> {
     let path = format!("{PATH}/{playlist_id}");
-    let playlist: Playlist = session
-        .request_json(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
+    let playlist: Playlist = profile
+        .request(state, &path, RESPONSE_LIMIT, |url| state.http.get(url))
         .await?;
     let version = version.unwrap_or(playlist.revision);
-    let page = read_versioned_items(state, session, playlist_id, version, cursor, PAGE_SIZE)
-        .await
-        .map_err(AuthError::without_retry_after)?;
+    let page = profile
+        .request(
+            state,
+            &format!("{PATH}/{playlist_id}/items"),
+            RESPONSE_LIMIT,
+            |mut url| {
+                url.query_pairs_mut()
+                    .append_pair("version", &version.to_string())
+                    .append_pair("limit", "50");
+                if let Some(cursor) = cursor {
+                    url.query_pairs_mut().append_pair("cursor", cursor);
+                }
+                state.http.get(url)
+            },
+        )
+        .await?;
     Ok(PlaylistContents {
         playlist,
         page,
@@ -383,8 +410,10 @@ pub(super) async fn read_playlist_page(
             return Ok(page);
         }
     }
-    let online = session
-        .request_json(state, PATH, RESPONSE_LIMIT, |mut url| {
+    let mut profile = super::api::ReadProfile::new(session);
+    drop(current);
+    let online = profile
+        .request(state, PATH, RESPONSE_LIMIT, |mut url| {
             url.query_pairs_mut()
                 .append_pair("limit", &PAGE_SIZE.to_string());
             if let Some(cursor) = &cursor {
@@ -393,6 +422,11 @@ pub(super) async fn read_playlist_page(
             state.http.get(url)
         })
         .await;
+    let current = state.session.lock().await;
+    let session = current
+        .as_ref()
+        .filter(|session| profile.matches(session))
+        .ok_or(AuthError::AuthSessionExpired)?;
     if cursor.is_none() && cache::can_fallback(&online) {
         return cache::list(state, session, None).await;
     }

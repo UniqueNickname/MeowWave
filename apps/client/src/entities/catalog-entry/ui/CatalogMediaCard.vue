@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork, releaseDestination } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
+import { retryOptionalArtwork } from '../../../shared/platform/optionalArtwork'
 import { UiAlbumCard, UiArtistCard } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 
@@ -17,14 +18,10 @@ const discoveryArtwork = computed(() => props.entry.kind === 'release' ? props.e
 watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
   artwork.value = null
   if (!id && !url) return
-  let active = true
-  onCleanup(() => { active = false })
-  void (async () => {
-    const image = url ? await readDiscoveryArtwork(url).catch(() => null) : null
-    return image ?? (id ? await readCatalogArtwork('release', id) : null)
-  })().then((value) => {
-    if (active) artwork.value = value
-  }).catch(() => { /* artwork is optional */ })
+  onCleanup(retryOptionalArtwork(async () => {
+    const local = id ? await readCatalogArtwork('release', id).catch(() => null) : null
+    return local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
+  }, (value) => { artwork.value = value }))
 }, { immediate: true })
 const subtitle = computed(() => {
   if (props.entry.kind !== 'release') return undefined

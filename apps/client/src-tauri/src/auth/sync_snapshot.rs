@@ -30,7 +30,11 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         eprintln!("meowwave: profile directory creation failed: {error}");
         AuthError::SyncStorageUnavailable
     })?;
-    // Acquire before connecting: fresh profiles may also race while creating the DB.
+    // Existing profiles need only a read of the complete migration ledger.
+    if let Some(database) = open_current(path).await {
+        return Ok(database);
+    }
+    // Serialize creation and migration, not ordinary profile reads.
     let _migration = MIGRATION_GATE.lock().await;
     let mut database = SqliteConnection::connect_with(
         &SqliteConnectOptions::new()
@@ -52,6 +56,43 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
             AuthError::SyncStorageUnavailable
         })?;
     Ok(database)
+}
+
+async fn open_current(path: &Path) -> Option<SqliteConnection> {
+    if !path.is_file() {
+        return None;
+    }
+    let mut database = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(path)
+            .busy_timeout(Duration::from_secs(5)),
+    )
+    .await
+    .ok()?;
+    if !migrations_current(&mut database).await {
+        return None;
+    }
+    Some(database)
+}
+
+async fn migrations_current(database: &mut SqliteConnection) -> bool {
+    let Ok(applied) = sqlx::query_as::<_, (i64, Vec<u8>, bool)>(
+        "SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version",
+    )
+    .fetch_all(database)
+    .await
+    else {
+        return false;
+    };
+    applied.len() == MIGRATIONS.iter().count()
+        && applied
+            .iter()
+            .zip(MIGRATIONS.iter())
+            .all(|(row, migration)| {
+                row.2
+                    && row.0 == migration.version
+                    && row.1.as_slice() == migration.checksum.as_ref()
+            })
 }
 
 pub(super) async fn open_offline_database(

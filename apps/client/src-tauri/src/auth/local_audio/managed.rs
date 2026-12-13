@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use sqlx::Connection;
 
+mod inventory;
+
 use super::{layout, AudioError, FileState, LocalAudioProfile};
 use crate::auth::{
     availability::{enqueue_report, DownloadObservation, DownloadPlacement, Report},
@@ -275,6 +277,38 @@ impl LocalAudioProfile<'_> {
         // A manually linked file may still be available.
         if self.linked(recording).await?.is_none() {
             self.observe(recording, false).await?;
+        }
+        Ok(None)
+    }
+
+    pub(crate) async fn verified_managed_for_playback(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<Option<(ManagedAudio, PathBuf)>, AudioError> {
+        if let Some(asset) = self.verified_managed(recording).await? {
+            return Ok(Some(asset));
+        }
+        let aliases: Vec<String> = sqlx::query_scalar(
+            "WITH RECURSIVE linked(id) AS (
+               SELECT ?1
+               UNION SELECT json_extract(r.payload,'$.recording_id') FROM cached_entities r
+               JOIN linked l ON r.entity_id=l.id WHERE r.kind='recording_redirect'
+               UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
+               ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+             )
+             SELECT a.recording_id FROM managed_audio a JOIN linked l ON l.id=a.recording_id
+             WHERE a.recording_id<>?1 ORDER BY a.saved_at DESC",
+        )
+        .bind(recording.to_string())
+        .fetch_all(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        for alias in aliases {
+            if let Ok(id) = Uuid::parse_str(&alias) {
+                if let Some(asset) = self.verified_managed(id).await? {
+                    return Ok(Some(asset));
+                }
+            }
         }
         Ok(None)
     }

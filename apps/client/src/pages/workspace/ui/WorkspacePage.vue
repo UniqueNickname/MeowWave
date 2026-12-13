@@ -13,7 +13,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, hasActiveRadioView, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, hasActiveRadioView, provideDailyMixArtwork, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -44,8 +44,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const homeRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -66,6 +65,7 @@ const artistRevision = ref(0)
 const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) !== 'false')
 provideDiscoveryCredits()
+provideDailyMixArtwork(() => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
 const { items: queueItems, saveFailed } = queue
@@ -117,7 +117,6 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
-  invalidateHistory()
   void playlists.load(true)
   if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) void refreshCatalog()
 })
@@ -224,7 +223,6 @@ function filterResults(filter?: CatalogFilter) {
 function openView(destination: CatalogView) {
   const target = catalogLocation(destination)
   if (router.resolve(target).fullPath === route.fullPath) {
-    if (destination.kind === 'recent') homeRevision.value++
     if (destination.kind === 'search') searchRevision.value++
     show(destination)
     return
@@ -263,9 +261,12 @@ watch([() => route.fullPath, () => route.name, () => account.status, () => accou
   pendingView = undefined
   query.value = target.kind === 'search' ? target.query : ''
   if (target.kind === 'search' && (view.value.kind !== 'search' || view.value.query !== target.query)) searchRevision.value++
-  if (target.kind === 'recent') homeRevision.value++
   navigateCatalog(target, isHistoryNavigation())
 }, { immediate: true })
+
+// Keep the home tree (including its artwork and scrollable shelves) alive
+// while navigating through other pages of the same workspace.
+const homeVisible = computed(() => account.status === 'active' && (route.path === '/' || route.name === 'thematic-list'))
 
 function navigateHistory(direction: -1 | 1) {
   router.go(direction)
@@ -318,6 +319,25 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           @submit="addToPlaylist" @cancel="playlistPickerModal?.dismiss()"
         />
       </UiModal>
+      <KeepAlive v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])">
+        <RecommendationHome
+          v-if="homeVisible" :visible="true" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
+          :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
+          :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
+          :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
+          :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
+          @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
+          @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
+          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
+        >
+          <template #library>
+            <HomePlaylistShelf
+              :playlists="playlists" :artwork="libraryPlaylistArtwork"
+              @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
+            />
+          </template>
+        </RecommendationHome>
+      </KeepAlive>
       <RecommendationCollectionPage
         v-if="recommendationRoute && account.status === 'active'" :key="route.fullPath"
         :id="recommendationRoute.id" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
@@ -337,25 +357,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, collectionListeningContext('playlist', selectedPlaylist?.id))" @download="recording => player?.downloadRecording(recording)"
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
       />
-      <template v-else-if="section === 'catalog' && account.status === 'active'">
-        <RecommendationHome
-          :key="homeRevision" :visible="view.kind === 'recent'" :thematic-only="route.name === 'thematic-list'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
-          :username="account.username" :playlist-artwork="libraryPlaylistArtwork"
-          :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
-          :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
-          :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
-          @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openView" @radio="startRadio"
-          @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
-          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
-        >
-          <template #library>
-            <HomePlaylistShelf
-              v-if="view.kind === 'recent'" :playlists="playlists" :artwork="libraryPlaylistArtwork"
-              @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
-            />
-          </template>
-        </RecommendationHome>
-      </template>
       <LibraryBrowse
         v-else-if="isLibrarySection(section) && account.status === 'active'" :section="section"
         :album-revision="libraryRevision + albumRevision" :artist-revision="libraryRevision + artistRevision"
@@ -374,12 +375,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
       <RadioPage
-        v-else-if="section === 'radio'" :station="radioStation" :can-next="player?.radioCanNext"
+        v-else-if="section === 'radio'" :station="radioStation"
         :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
         @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
         :downloads="player?.downloadItems"
         :playing="player?.playing" :waiting="Boolean(player?.busy || player?.phase)"
-        @home="openHome" @next="player?.nextTrack()" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
+        @home="openHome" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
       />
       <DownloadsPanel
         v-else-if="section === 'downloads' && localPlayer" :audio-busy="player?.busy ?? false"

@@ -293,7 +293,7 @@ pub(super) async fn open_managed(
     }
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let (asset, path) = profile
-        .verified_managed(recording)
+        .verified_managed_for_playback(recording)
         .await?
         .ok_or(AudioError::FileMissing)?;
     service

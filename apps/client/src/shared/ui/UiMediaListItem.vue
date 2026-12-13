@@ -2,7 +2,7 @@
 import { Disc3 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean; compact?: boolean; circle?: boolean }>()
+const props = defineProps<{ title: string; subtitle?: string; artwork?: string | null; active?: boolean; compact?: boolean; circle?: boolean; fallbackGradient?: boolean }>()
 defineEmits<{ open: [] }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
@@ -13,7 +13,7 @@ watch(() => props.artwork, () => { failed.value = false })
     type="button" :class="[$style.item, { [$style.active]: active, [$style.compact]: compact }]"
     :aria-current="active ? 'true' : undefined" :aria-label="compact ? title : undefined" :title="title" @click="$emit('open')"
   >
-    <span :class="[$style.artwork, { [$style.circle]: circle }]" aria-hidden="true">
+    <span :class="[$style.artwork, { [$style.circle]: circle, [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
       <slot v-else name="fallback">
         <Disc3 :size="18" />
@@ -65,6 +65,11 @@ watch(() => props.artwork, () => { failed.value = false })
 .compact {
   inline-size: 2.5rem;
   padding: 0;
+}
+
+.artwork.gradient {
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
 }
 
 .artwork.circle {

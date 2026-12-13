@@ -16,20 +16,20 @@ export interface RecommendationPage<Item> {
   cached?: boolean
 }
 
-export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic'): Promise<RecommendationPage<RecommendationCollection>> {
-  return invoke('recommendations', { action: { operation: 'collections', kind } })
+export function readRecommendationCollections(kind: 'daily_mix' | 'weekly_releases' | 'thematic', cacheOnly = false): Promise<RecommendationPage<RecommendationCollection>> {
+  return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'collections', kind } })
 }
 
-export function readRecommendationItems(collectionId: string, home = false, cursor?: string): Promise<RecommendationPage<RecommendationItem> & { collection?: RecommendationCollection }> {
-  return invoke('recommendations', { action: { operation: 'items', collection_id: collectionId, home, cursor } })
+export function readRecommendationItems(collectionId: string, home = false, cursor?: string, cacheOnly = false): Promise<RecommendationPage<RecommendationItem> & { collection?: RecommendationCollection }> {
+  return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'items', collection_id: collectionId, home, cursor } })
 }
 
 export function saveRecommendationPlaylist(collectionId: string, title: string, operationId: string): Promise<Playlist> {
   return invoke('recommendations', { action: { operation: 'save_collection', collection_id: collectionId, title, operation_id: operationId } })
 }
 
-export function readRecommendationStations(cursor?: string): Promise<RecommendationPage<RecommendationStation>> {
-  return invoke('recommendations', { action: { operation: 'radios', cursor } })
+export function readRecommendationStations(cursor?: string, cacheOnly = false): Promise<RecommendationPage<RecommendationStation>> {
+  return invoke(cacheOnly ? 'recommendation_cached' : 'recommendations', { action: { operation: 'radios', cursor } })
 }
 
 export async function prepareDiscoveryRadioArtist(providerId: string): Promise<string> {
