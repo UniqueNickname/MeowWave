@@ -16,7 +16,19 @@ struct Target {
     artist: String,
 }
 
+fn enabled(value: Option<&str>) -> bool {
+    !value.is_some_and(|value| {
+        matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off")
+    })
+}
+
 pub(super) async fn run(database: &SqlitePool) {
+    let setting = std::env::var("MEOWWAVE_RECOMMENDATION_SOURCE_PREFETCH_ENABLED").ok();
+    if !enabled(setting.as_deref()) {
+        eprintln!("Recommendation source preparation: disabled");
+        return;
+    }
+    eprintln!("Recommendation source preparation: enabled");
     loop {
         match poll_one(database).await {
             Ok(true) => {}
@@ -147,6 +159,15 @@ async fn poll_one(database: &SqlitePool) -> Result<bool, sqlx::Error> {
 mod tests {
     use super::*;
     use meowwave_native_music::MusicProvider;
+
+    #[test]
+    fn source_preparation_is_enabled_by_default_and_can_be_disabled() {
+        assert!(enabled(None));
+        assert!(enabled(Some("true")));
+        for value in ["false", "0", "OFF"] {
+            assert!(!enabled(Some(value)));
+        }
+    }
 
     #[tokio::test]
     async fn collects_weekly_album_tracks_and_other_current_snapshots_without_downloads() {

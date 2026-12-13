@@ -31,15 +31,26 @@ impl Deezer {
         limit: u32,
     ) -> Result<Value, MetadataError> {
         if self.deezer_gate.lock().await.blocked() {
+            if debug_enabled() {
+                eprintln!("Deezer: admission rejected (provider circuit open)");
+            }
             return Err(MetadataError::RateLimited);
         }
         let _permit = self
             .admission
             .try_acquire()
-            .map_err(|_| MetadataError::Busy)?;
+            .map_err(|_| {
+                if debug_enabled() {
+                    eprintln!("Deezer: admission rejected (concurrency limit)");
+                }
+                MetadataError::Busy
+            })?;
         {
             let mut next = self.next_request.lock().await;
             if *next > Instant::now() + Duration::from_secs(2) {
+                if debug_enabled() {
+                    eprintln!("Deezer: admission rejected (request spacing)");
+                }
                 return Err(MetadataError::RateLimited);
             }
             sleep_until(*next).await;

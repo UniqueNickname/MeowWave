@@ -139,8 +139,22 @@ pub(super) async fn discover(
     let Query(query) = query.map_err(|_| AuthFailure::Validation)?;
     let recording_details =
         query.id.is_some() && matches!(query.scope, Scope::Recording | Scope::RecordingAliases);
-    charge_metadata(&catalog, source, &headers, recording_details).await?;
-    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let started = std::time::Instant::now();
+    let scope = query.scope;
+    if crate::metadata::debug_enabled() {
+        eprintln!("Metadata discovery: scope={scope:?} stage=start");
+    }
+    if let Err(error) = charge_metadata(&catalog, source, &headers, recording_details).await {
+        eprintln!(
+            "Metadata discovery: scope={scope:?} stage=authorization_or_quota error={error:?} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+        return Err(error);
+    }
+    let provider = catalog.discovery.as_ref().ok_or_else(|| {
+        eprintln!("Metadata discovery: scope={scope:?} stage=provider_disabled");
+        AuthFailure::Unavailable
+    })?;
     let result = if matches!(query.scope, Scope::RecordingAliases) {
         query.validate().map_err(failure)?;
         let id = query.id.as_deref().ok_or(AuthFailure::Validation)?;
@@ -152,8 +166,21 @@ pub(super) async fn discover(
             ..Default::default()
         }
     } else {
-        provider.discover(query).await.map_err(failure)?
+        provider.discover(query).await.map_err(|error| {
+            eprintln!(
+                "Metadata discovery: scope={scope:?} stage=provider error={error} elapsed_ms={}",
+                started.elapsed().as_millis()
+            );
+            failure(error)
+        })?
     };
+    if crate::metadata::debug_enabled() {
+        eprintln!(
+            "Metadata discovery: scope={scope:?} stage=complete elapsed_ms={} partial={}",
+            started.elapsed().as_millis(),
+            result.partial
+        );
+    }
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 
