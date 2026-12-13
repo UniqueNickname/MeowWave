@@ -73,7 +73,7 @@ watchSyncEffect(() => applyTheme(theme.value))
   </main>
   <template v-else>
     <WorkspacePage
-      v-if="account"
+      v-if="account" :key="account.id"
       :account="account"
       :session="session"
       :section="section"

@@ -18,7 +18,7 @@ onMounted(() => {
   greetingTimer = setInterval(() => { greeting.value = homeGreetingKey(new Date()) }, 30_000)
 })
 onUnmounted(() => clearInterval(greetingTimer))
-defineExpose({ focus: () => heading.value?.focus() })
+defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
 const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {

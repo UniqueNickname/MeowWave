@@ -109,6 +109,17 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('[data-catalog-filter=release]')!.click()
     await vi.waitFor(() => expect(mount.textContent).toContain('Moon Album'))
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'search', query: 'moon', filter: 'release' }, cursor: null })
+    const player = mount.querySelector('#local-player')
+    const requests = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'catalog_page').length
+    history.back()
+    await vi.waitFor(() => expect(location.hash).toContain('filter=artist'))
+    history.back()
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon at Dawn'))
+    expect(mount.querySelector('#local-player')).toBe(player)
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'catalog_page')).toHaveLength(requests)
+    history.forward()
+    await vi.waitFor(() => expect(location.hash).toContain('filter=artist'))
+    expect(mount.querySelector('#local-player')).toBe(player)
   })
 
   it('searches an external source and plays audio directly through the native player', async () => {

@@ -24,6 +24,7 @@ import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
+import { useWorkspaceScroll } from '../model/useWorkspaceScroll'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import { catalogLocation, playlistLocation, readCatalogRoute } from '../model/workspaceRouter'
 import CatalogResults from './CatalogResults.vue'
@@ -42,7 +43,7 @@ const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
 const homeRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, navigate: navigateCatalog, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const queueOpen = ref(false)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -85,6 +86,8 @@ watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in vi
 }, { immediate: true, flush: 'sync' })
 const router = useRouter()
 const route = useRoute()
+const mainScroll = ref<HTMLElement>()
+const { isHistoryNavigation } = useWorkspaceScroll(mainScroll)
 const canBack = computed(() => Boolean(route.fullPath && router.options.history.state.back))
 const canForward = computed(() => Boolean(route.fullPath && router.options.history.state.forward))
 let pendingPlaylist: Playlist | undefined
@@ -99,6 +102,7 @@ let loadedRevision = 0
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
+  invalidateHistory()
   void playlists.load(true)
   if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) show(view.value)
 })
@@ -270,7 +274,7 @@ function openHome() {
   openView({ kind: 'recent' })
 }
 
-watch([() => route.fullPath, () => account.status, () => account.id], () => {
+watch([() => route.fullPath, () => route.name, () => account.status, () => account.id], () => {
   if (account.status !== 'active' || route.meta.section !== 'catalog') return
   pendingTrack.value = undefined
   if (route.name === 'playlist' && typeof route.params.id === 'string') {
@@ -288,7 +292,7 @@ watch([() => route.fullPath, () => account.status, () => account.id], () => {
   query.value = target.kind === 'search' ? target.query : ''
   if (target.kind === 'search' && (view.value.kind !== 'search' || view.value.query !== target.query)) searchRevision.value++
   if (target.kind === 'recent') homeRevision.value++
-  show(target)
+  navigateCatalog(target, isHistoryNavigation())
 }, { immediate: true })
 
 function navigateHistory(direction: -1 | 1) {
@@ -324,7 +328,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
-    <main :class="$style.main">
+    <main ref="mainScroll" :class="$style.main">
       <WorkspaceHeading ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
