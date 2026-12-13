@@ -85,7 +85,7 @@ function releaseSubtitle(album: DiscoveryAlbum) {
 
 useDiscoveryPrefetch(
   () => discoveryRoot.value,
-  () => visibleTracks.value,
+  () => visibleTracks.value.filter(track => !downloaded(track)),
   () => props.sourcePlayback && !props.audioBusy && !props.audioResolving && !busy.value && !props.loading && !props.hideTracks,
   () => `${props.revision}:${props.destination?.scope ?? ''}:${props.destination?.id ?? ''}`,
 )

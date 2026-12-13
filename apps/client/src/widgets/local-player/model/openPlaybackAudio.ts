@@ -3,6 +3,7 @@ import type { AudioSnapshot, ExternalTrack } from '../../../shared/platform'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { controlAudio, openCatalogSource, openExternalAudio, openManagedAudio } from '../../../shared/platform'
 import { observeAudioResolution } from '../../../shared/platform/audio'
+import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 
 export type PlaybackPhase = 'searching' | 'opening'
 
@@ -53,6 +54,16 @@ export async function openPlaybackAudio(
     if (saved?.title && !saved.error && saved.state !== 'error') return saved
   }
   if (entry.kind === 'external') return openExternalAudio(entry.track, generation, entry.listeningContext)
+  // Resolve the exact discovery identity in the native profile, even before
+  // the webview inventory has loaded. Known catalog audio includes Storage.
+  const knownId = options.savedId ?? (await readDiscoveryRecording(entry.track.id).catch(() => null))?.id
+  if (!current()) return null
+  if (knownId) {
+    phase('opening')
+    const saved = await openCatalogSource(knownId, generation, false, entry.listeningContext).catch(() => null)
+    if (!current()) return null
+    if (saved?.title && !saved.error && saved.state !== 'error') return saved
+  }
   phase('opening')
   let snapshot: AudioSnapshot | null = null
   const attempted = new Set<string>()

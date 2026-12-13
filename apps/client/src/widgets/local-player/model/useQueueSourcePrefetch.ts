@@ -1,9 +1,10 @@
 import type { ContextItem, PlaybackTrack, usePlaybackContext } from '../../../entities/playback-queue'
 import type { DownloadItem, ExternalTrack } from '../../../shared/platform'
 import { computed, onScopeDispose, watch } from 'vue'
-import { downloadDiscoveryId, playbackTrackKey } from '../../../entities/playback-queue'
+import { playbackTrackKey } from '../../../entities/playback-queue'
 import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource } from '../../../shared/platform'
+import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { prefetchCatalogSource } from '../../../shared/platform/music'
 
 interface PrefetchState {
@@ -17,6 +18,10 @@ async function prepareSource(track: PlaybackTrack, generation: number, current: 
   if (track.kind === 'catalog') {
     return prefetchCatalogSource(track.recording.id, generation)
   } else if (track.kind === 'discovery') {
+    const known = await readDiscoveryRecording(track.track.id).catch(() => null)
+    if (!current()) return false
+    if (known?.id && await prefetchCatalogSource(known.id, generation, false).catch(() => false)) return current()
+    if (!current()) return false
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
     let source: ExternalTrack | undefined
@@ -31,7 +36,10 @@ async function prepareSource(track: PlaybackTrack, generation: number, current: 
 }
 
 export function sourcePrefetchCandidates(items: readonly ContextItem[], state: PrefetchState, currentKey?: string) {
-  const downloadedDiscovery = new Set(state.downloads.map(downloadDiscoveryId))
+  const downloadedDiscovery = new Set(state.downloads.flatMap(item => [
+    ...(item.discovery_track_id ? [item.discovery_track_id] : []),
+    ...(item.identity_keys ?? []).filter(key => key.startsWith('discovery:')).map(key => key.slice(10)),
+  ]))
   const seen = new Set(currentKey ? [currentKey] : [])
   return items.filter(({ track }) => {
     const key = playbackTrackKey(track)

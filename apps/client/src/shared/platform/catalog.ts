@@ -49,6 +49,10 @@ export function readPlayerRecording(recordingId?: string, source?: ExternalTrack
   })
 }
 
+export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrack | null> {
+  return invoke('player_recording', { discoveryId })
+}
+
 export function readCatalogArtwork(kind: 'recording' | 'release', id: string, fullSize = false): Promise<string | null> {
   if (!isTauri()) return Promise.resolve(null)
   return invoke('catalog_artwork', { kind, id, fullSize })

@@ -1,15 +1,31 @@
 import type { PlaybackTrack } from '../src/entities/playback-queue'
-import type { ExternalTrack } from '../src/shared/platform'
+import type { DiscoveryTrack, ExternalTrack } from '../src/shared/platform'
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
-import { useQueueSourcePrefetch } from '../src/widgets/local-player/model/useQueueSourcePrefetch'
+import { sourcePrefetchCandidates, useQueueSourcePrefetch } from '../src/widgets/local-player/model/useQueueSourcePrefetch'
 
 function track(id: string): PlaybackTrack {
   return { kind: 'catalog', recording: { id, title: id, artists: [], version_kind: 'original' } }
 }
 
 describe('queue source prefetch', () => {
+  it('skips every saved discovery identity, including aliases alongside the primary ID', () => {
+    const discovery = (id: string): PlaybackTrack => ({
+      kind: 'discovery',
+      track: { id, title: 'Song', artist: { id: '1', name: 'Artist', artwork: null },
+        album: null, duration_ms: 182000, explicit: false } satisfies DiscoveryTrack,
+    })
+    const items = ['10', '11', '12', '13'].map(id => ({ id, track: discovery(id) }))
+    const result = sourcePrefetchCandidates(items, {
+      profile: 'one', generation: 1, downloaded: new Set(), downloads: [{
+        recording_id: 'saved', title: 'Song', size_bytes: 4096, duration_ms: 182000,
+        discovery_track_id: '10', identity_keys: ['discovery:11', 'discovery:12'],
+      }],
+    })
+    expect(result.map(item => item.id)).toEqual(['13'])
+  })
+
   it('waits for the current source, scans sequentially and skips downloads and duplicate recordings', async () => {
     const scope = effectScope()
     const generation = ref<number>()
