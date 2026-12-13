@@ -35,6 +35,10 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       ...Object.entries(sectionPaths).map(([name, path]) => record(name, path, name as WorkspaceSection)),
       record('search', '/search', 'catalog'),
       record('thematic-list', '/recommendations/thematic', 'catalog'),
+      record('radio-list', '/recommendations/radio', 'radio'),
+      record('radio-seed', '/radio/:kind(artist|recording|discovery_artist)/:id', 'radio'),
+      record('daily-current', '/recommendations/daily', 'catalog'),
+      record('weekly-current', '/recommendations/weekly', 'catalog'),
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
       record('saved_albums', '/library/saved-albums', 'catalog'),
@@ -104,4 +108,11 @@ export function readRecommendationRoute(route: RouteLocationNormalizedLoaded): {
   const { kind, id } = route.params
   if (route.name !== 'recommendation' || typeof id !== 'string' || (kind !== 'daily_mix' && kind !== 'weekly_releases' && kind !== 'thematic')) return undefined
   return { kind, id }
+}
+
+export function readRadioRoute(route: RouteLocationNormalizedLoaded) {
+  const { kind, id } = route.params
+  if (route.name !== 'radio-seed' || typeof id !== 'string'
+    || (kind !== 'artist' && kind !== 'recording' && kind !== 'discovery_artist')) return undefined
+  return { kind, id, title: typeof route.query.title === 'string' ? route.query.title : undefined }
 }

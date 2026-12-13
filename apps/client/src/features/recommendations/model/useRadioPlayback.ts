@@ -8,6 +8,8 @@ import { recommendationTracks } from './tracks'
 
 export interface RadioView {
   title?: string
+  seedKind?: RadioLaunchSeed
+  seedId?: string
   status: 'idle' | 'starting' | 'ready' | 'refilling' | 'ended' | 'error'
   current?: ContextItem
   played: ContextItem[]
@@ -57,6 +59,8 @@ export function useRadioPlayback(
   })
   const view = computed<RadioView>(() => ({
     title: launch.value?.title,
+    seedKind: launch.value?.kind,
+    seedId: launch.value?.id,
     status: status.value,
     current: audible.value,
     played: played.value.filter(item => item.id !== audible.value?.id),

@@ -39,6 +39,7 @@ const emit = defineEmits<{
   history: [view: ListeningCollectionView]
   collection: [collection: RecommendationCollection]
   allThemes: []
+  allRadio: []
   open: [destination: CatalogDestination | DiscoveryDestination]
   like: [track: CatalogTrack]
   download: [track: CatalogTrack]
@@ -95,6 +96,9 @@ function canPlayTheme(theme: ThematicCollection) {
         <CatalogMediaCard v-for="release in weeklyReleases" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
       </UiMediaSlider>
       <UiMediaSlider v-if="loading || homeStations.length" :class="$style.shelf" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
+        <template #header-actions>
+          <UiButton v-if="homeStations.length" variant="ghost" @click="$emit('allRadio')">{{ t('recommendationShowAll') }}</UiButton>
+        </template>
         <UiSkeleton v-if="loading && !homeStations.length" shape="square" />
         <RadioStationCard
           v-for="station in homeStations" :key="station.id" :station="station" :enabled="radioAvailable"

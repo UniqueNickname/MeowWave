@@ -13,9 +13,9 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, RadioPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
-import { setLessLikeThis } from '../../../shared/platform/recommendations'
+import { readRecommendationCollections, setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { notify, UiButton, UiIconButton } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
@@ -26,7 +26,7 @@ import { useCatalog } from '../model/useCatalog'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
 import { useWorkspaceScroll } from '../model/useWorkspaceScroll'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
-import { catalogLocation, playlistLocation, readCatalogRoute, readRecommendationRoute } from '../model/workspaceRouter'
+import { catalogLocation, playlistLocation, readCatalogRoute, readRadioRoute, readRecommendationRoute } from '../model/workspaceRouter'
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
@@ -86,6 +86,19 @@ watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in vi
 const router = useRouter()
 const route = useRoute()
 const recommendationRoute = computed(() => readRecommendationRoute(route))
+const radioRoute = computed(() => readRadioRoute(route))
+const radioStation = computed(() => !radioRoute.value || (player.value?.radioView.seedKind === radioRoute.value.kind && player.value?.radioView.seedId === radioRoute.value.id) ? player.value?.radioView : undefined)
+watch([() => route.name, () => account.status], async ([name, status]) => {
+  if (status !== 'active' || (name !== 'daily-current' && name !== 'weekly-current')) return
+  const path = route.fullPath
+  const kind = name === 'daily-current' ? 'daily_mix' : 'weekly_releases'
+  try {
+    const page = await readRecommendationCollections(kind)
+    if (path !== route.fullPath) return
+    const collection = page.items.find(item => item.state === 'ready' || item.state === 'partial')
+    if (collection) await router.replace({ name: 'recommendation', params: { kind, id: collection.id } })
+  } catch { /* The existing Home content remains available. */ }
+}, { immediate: true })
 const mainScroll = ref<HTMLElement>()
 const { isHistoryNavigation } = useWorkspaceScroll(mainScroll)
 const canBack = computed(() => Boolean(route.fullPath && router.options.history.state.back))
@@ -202,7 +215,7 @@ function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate 
   if (!localPlayer.value || !player.value) return
   queueOpen.value = false
   pendingTrack.value = undefined
-  if (navigate) emit('navigate', 'radio')
+  if (navigate) void router.push({ name: 'radio-seed', params: { kind, id }, query: { title } })
   void player.value.startRadio(kind, id, title)
   if (navigate) void nextTick(() => workspaceHeading.value?.focus())
 }
@@ -380,7 +393,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
           @playlist="openPlaylist" @history="$emit('navigate', $event === 'collections' ? 'history' : 'frequent')"
-          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })"
+          @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @all-themes="router.push({ name: 'thematic-list' })" @all-radio="router.push({ name: 'radio-list' })"
         >
           <template #library>
             <HomePlaylistShelf
@@ -406,8 +419,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
         @open="openCatalog" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       />
+      <RadioStationsPage v-else-if="route.name === 'radio-list'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
       <RadioPage
-        v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"
+        v-else-if="section === 'radio'" :station="radioStation" :can-next="player?.radioCanNext"
+        :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"
+        @start="radioRoute && startRadio(radioRoute.kind, radioRoute.id, radioRoute.title, false)"
         :downloads="player?.downloadItems"
         :playing="player?.playing" :waiting="Boolean(player?.busy || player?.phase)"
         @home="openHome" @next="player?.nextTrack()" @retry="player?.retryRadio()" @play="player?.toggleContextItem($event)"
