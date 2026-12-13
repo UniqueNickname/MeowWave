@@ -81,7 +81,7 @@ function canPlayTheme(theme: ThematicCollection) {
     </section>
     <template v-if="visible && native">
       <CollectionHistoryShelf
-        view="collections" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
+        :class="$style.shelf" view="collections" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
         :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
         @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @collection="$emit('collection', $event)" @show-all="$emit('history', $event)"
         @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
@@ -107,7 +107,7 @@ function canPlayTheme(theme: ThematicCollection) {
         />
       </UiMediaSlider>
       <CollectionHistoryShelf
-        view="frequent" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
+        :class="$style.shelf" view="frequent" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
         :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
         @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @collection="$emit('collection', $event)" @show-all="$emit('history', $event)"
         @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
