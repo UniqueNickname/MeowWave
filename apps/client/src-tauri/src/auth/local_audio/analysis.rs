@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::{AuthClient, LocalAudioProfile};
 use crate::auth::{api::send_json_bounded, endpoint, sync_snapshot, AuthError};
 
+pub(crate) mod activity;
 mod runtime;
 #[cfg(test)]
 mod tests;
@@ -107,7 +108,9 @@ pub(crate) fn start(app: AppHandle) {
         loop {
             ticks.tick().await;
             let auth = app.state::<AuthClient>();
-            let _ = analyze_next(&auth).await;
+            if analyze_next(&auth).await.is_err() {
+                activity::phase(&auth, "retry");
+            }
         }
     });
 }
@@ -118,50 +121,93 @@ fn paused(auth: &AuthClient) -> bool {
 
 async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
     let root = auth.data_root.join("analysis");
-    if !root.is_dir() || paused(auth) {
-        return Ok(());
-    }
     let Some(scope) = Scope::read(auth).await else {
         return Ok(());
     };
-    let model: ActiveModel = scope
-        .request(auth, &format!("{BASE}/model"), None)
-        .await
-        .map_err(|_| ())?;
+    auth.analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .begin(&scope);
+    if paused(auth) {
+        activity::phase(auth, "paused");
+        return Ok(());
+    }
+    if !root.is_dir() {
+        activity::phase(auth, "package_missing");
+        return Ok(());
+    }
+    let model: ActiveModel = match scope.request(auth, &format!("{BASE}/model"), None).await {
+        Ok(model) => model,
+        Err(error) => {
+            activity::phase(
+                auth,
+                if error == AuthError::AuthForbidden {
+                    "not_trusted"
+                } else {
+                    "server_unavailable"
+                },
+            );
+            return Ok(());
+        }
+    };
     let Some(model) = model
         .model
         .filter(|m| (1..=2048).contains(&m.dim) && runtime::digest_format(&m.artifact_digest))
     else {
+        auth.analysis_activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .model(None);
+        activity::phase(auth, "model_missing");
         return Ok(());
     };
-    let package_dir = root.join(&model.artifact_digest);
-    if !package_dir.is_dir() {
-        return Ok(());
-    }
     let key = serde_json::to_string(&(&model.id, &model.version, &model.artifact_digest))
         .map_err(|_| ())?;
+    auth.analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .model(Some(key.clone()));
+    let package_dir = root.join(&model.artifact_digest);
+    if !package_dir.is_dir() {
+        activity::phase(auth, "package_missing");
+        return Ok(());
+    }
     let Some(file) = next_file(auth, &scope, &key).await? else {
         return Ok(());
     };
     let digest = model.artifact_digest.clone();
-    let package = tauri::async_runtime::spawn_blocking(move || {
+    let package = match tauri::async_runtime::spawn_blocking(move || {
         runtime::Package::load(&package_dir, &digest, &model.manifest)
     })
     .await
-    .map_err(|_| ())?
-    .map_err(|_| ())?;
+    {
+        Ok(Ok(package)) => package,
+        _ => {
+            activity::phase(auth, "package_invalid");
+            return Ok(());
+        }
+    };
     if paused(auth) || !scope.current(auth).await {
         return Ok(());
     }
+    activity::phase(auth, "claiming");
     let claim: Claim = scope.request(auth, &format!("{BASE}/claims"), Some(json!({
         "recording_id": file.recording, "model_id": model.id, "model_version": model.version,
         "artifact_digest": model.artifact_digest, "file_digest": file.digest,
     }))).await.map_err(|_| ())?;
     let complete = match claim {
         Claim::Cached => true,
-        Claim::Busy => false,
+        Claim::Busy => {
+            activity::phase(auth, "busy");
+            false
+        }
         Claim::Leased { id, fence } => {
-            process(auth, &scope, &file, package, id, fence, model.dim).await
+            activity::phase(auth, "analyzing");
+            let complete = process(auth, &scope, &file, package, id, fence, model.dim).await;
+            if !complete {
+                activity::phase(auth, "retry");
+            }
+            complete
         }
     };
     if complete {
@@ -179,6 +225,7 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         .execute(&mut profile.database)
         .await
         .map_err(|_| ())?;
+        activity::phase(auth, "complete");
     }
     Ok(())
 }
@@ -209,8 +256,14 @@ async fn next_file(
     )
     .bind(&device).bind(model).fetch_optional(&mut profile.database).await.map_err(|_| ())?;
     let Some((id, asset_id)) = row else {
+        activity::phase(auth, "idle");
         return Ok(None);
     };
+    let recording = Uuid::parse_str(&id).map_err(|_| ())?;
+    auth.analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .recording(recording);
     sqlx::query(
         "INSERT INTO local_embedding_analysis VALUES (?1, ?2, ?3, ?4, 0, unixepoch() + 300)
          ON CONFLICT(device_id, recording_id, model_key) DO UPDATE SET asset_id = excluded.asset_id,
@@ -223,8 +276,8 @@ async fn next_file(
     .execute(&mut profile.database)
     .await
     .map_err(|_| ())?;
-    let recording = Uuid::parse_str(&id).map_err(|_| ())?;
     let Some(asset) = profile.managed(recording).await.map_err(|_| ())? else {
+        activity::phase(auth, "retry");
         return Ok(None);
     };
     let directory = profile.managed_directory().map_err(|_| ())?;
@@ -233,10 +286,12 @@ async fn next_file(
     drop(profile);
     let read = runtime::open_read_lease(&path).map_err(|_| ())?;
     if read.metadata().map_err(|_| ())?.len() != asset.size_bytes as u64 {
+        activity::phase(auth, "retry");
         return Ok(None);
     }
     let hash = file_digest(&read).await?;
     if hash.as_slice() != asset.sha256 {
+        activity::phase(auth, "retry");
         return Ok(None);
     }
     Ok(Some(VerifiedFile {
@@ -287,6 +342,9 @@ async fn process(
         if !unchanged {
             result = Err(true);
         }
+    }
+    if result.is_ok() {
+        activity::phase(auth, "publishing");
     }
     let (action, vector) = match result {
         Ok(vector) => ("complete", Some(vector)),

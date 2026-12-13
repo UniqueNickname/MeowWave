@@ -165,6 +165,7 @@ pub fn run() {
             downloads::set_auto_download_policy,
             downloads::set_download_directory,
             downloads::download_status,
+            downloads::embedding_analysis_status,
             downloads::download_cancel,
             downloads::download_list,
             downloads::download_remove,

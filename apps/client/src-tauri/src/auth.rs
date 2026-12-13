@@ -201,6 +201,8 @@ pub(crate) struct AuthClient {
     snapshot: Mutex<()>,
     unreadable_session: AtomicBool,
     network_reauth_required: AtomicBool,
+    #[cfg(windows)]
+    analysis_activity: std::sync::Mutex<local_audio::analysis::activity::Activity>,
 }
 
 impl AuthClient {
@@ -214,6 +216,8 @@ impl AuthClient {
             snapshot: Mutex::new(()),
             unreadable_session: AtomicBool::new(unreadable),
             network_reauth_required: AtomicBool::new(false),
+            #[cfg(windows)]
+            analysis_activity: std::sync::Mutex::default(),
         })
     }
 
