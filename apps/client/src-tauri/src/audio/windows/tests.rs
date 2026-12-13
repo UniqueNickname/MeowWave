@@ -89,6 +89,7 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             device: Uuid::new_v4(),
             recording: Uuid::new_v4(),
             source: None,
+            context: ListeningContext::Track,
         };
         let mut database = crate::auth::sync_snapshot::open_database(&target.path)
             .await

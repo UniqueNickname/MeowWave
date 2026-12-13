@@ -32,13 +32,19 @@ use windows::{
 
 use super::{
     journal::{Journal, Meter, Target},
-    Action, AudioError, AudioSnapshot, PlaybackState,
+    Action, AudioError, AudioSnapshot, ListeningContext, PlaybackState,
 };
 use crate::auth::{
     catalog::external::load_playback_sources, local_audio::LocalAudioProfile, AuthClient,
 };
 
 const TICKS_PER_MS: u64 = 10_000;
+
+#[derive(Clone, Copy)]
+struct PlaybackLaunch {
+    generation: u64,
+    context: ListeningContext,
+}
 
 enum Request {
     Open {
@@ -205,6 +211,7 @@ pub(super) async fn open(
                         device: profile.device,
                         recording,
                         source: None,
+                        context: ListeningContext::Track,
                     },
                     autoplay: false,
                 })
@@ -216,6 +223,7 @@ pub(super) async fn open(
                 device: profile.device,
                 recording,
                 source: None,
+                context: ListeningContext::Track,
             };
             match service
                 .request(Request::Open {
@@ -251,6 +259,7 @@ pub(super) async fn open(
                     device: profile.device,
                     recording,
                     source: None,
+                    context: ListeningContext::Track,
                 }),
             })
             .await?;
@@ -273,6 +282,7 @@ pub(super) async fn open_managed(
     auth: &AuthClient,
     recording: Uuid,
     generation: Option<u64>,
+    context: ListeningContext,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let current = service.playback_generation();
     let generation = generation.unwrap_or(*current.borrow());
@@ -296,6 +306,7 @@ pub(super) async fn open_managed(
                 device: profile.device,
                 recording,
                 source: None,
+                context,
             },
             autoplay: true,
         })
@@ -308,11 +319,12 @@ pub(super) async fn open_catalog_source(
     recording: Uuid,
     generation: Option<u64>,
     search_app: Option<&tauri::AppHandle>,
+    context: ListeningContext,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let mut current = service.playback_generation();
     let generation = generation.unwrap_or(*current.borrow());
     let play = async {
-        match open_managed(service, auth, recording, Some(generation)).await {
+        match open_managed(service, auth, recording, Some(generation), context).await {
             Err(AudioError::FileMissing) => {}
             result => return result,
         }
@@ -332,6 +344,7 @@ pub(super) async fn open_catalog_source(
                         device: shared.scope.device,
                         recording: shared.recording,
                         source: None,
+                        context,
                     }),
                 })
                 .await;
@@ -361,7 +374,10 @@ pub(super) async fn open_catalog_source(
                 resolved.title,
                 resolved.scope,
                 Some(resolved.recording),
-                generation,
+                PlaybackLaunch {
+                    generation,
+                    context,
+                },
             )
             .await;
             match result {
@@ -394,7 +410,15 @@ pub(super) async fn open_catalog_source(
         }
         if let Some((app, target)) = search_app.zip(search) {
             return catalog_search::open_discovered(
-                app, service, auth, target, generation, last_error,
+                app,
+                service,
+                auth,
+                target,
+                PlaybackLaunch {
+                    generation,
+                    context,
+                },
+                last_error,
             )
             .await;
         }

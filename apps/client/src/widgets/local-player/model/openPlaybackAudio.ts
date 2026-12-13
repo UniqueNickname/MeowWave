@@ -28,20 +28,20 @@ export async function openPlaybackAudio(
   },
 ): Promise<AudioSnapshot | null> {
   const { current, generation, phase } = options
-  if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id, generation, entry.searchUnregistered)
+  if (entry.kind === 'catalog') return openCatalogSource(entry.recording.id, generation, entry.searchUnregistered, entry.listeningContext)
   if (options.savedId) {
     phase('opening')
-    const saved = await openManagedAudio(options.savedId, generation).catch(() => null)
+    const saved = await openManagedAudio(options.savedId, generation, entry.listeningContext).catch(() => null)
     if (!current()) return null
     if (saved?.title && !saved.error && saved.state !== 'error') return saved
   }
-  if (entry.kind === 'external') return openExternalAudio(entry.track, generation)
+  if (entry.kind === 'external') return openExternalAudio(entry.track, generation, entry.listeningContext)
   phase('searching')
   let snapshot: AudioSnapshot | null = null
   const success = await resolveDiscoveryTrack(entry.track, async candidate => {
     phase('opening')
     try {
-      const next = await openExternalAudio(candidate, generation)
+      const next = await openExternalAudio(candidate, generation, entry.listeningContext)
       if (!current() || !next?.title || next.error || next.state === 'error') return false
       snapshot = next
       options.source(candidate)

@@ -1,4 +1,4 @@
-import type { AudioSnapshot } from './audio'
+import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import { invoke } from '@tauri-apps/api/core'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
@@ -47,8 +47,8 @@ export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }
 
-export function openManagedAudio(recordingId: string, generation?: number): Promise<AudioSnapshot | null> {
-  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }) })
+export function openManagedAudio(recordingId: string, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
+  return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }), ...(context ? { context } : {}) })
 }
 
 export interface AutoDownloadPolicy {

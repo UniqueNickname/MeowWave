@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use meowwave_native_music::matching::matches_track;
 use tauri::{AppHandle, Manager};
 
-use super::{open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient};
+use super::{open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch};
 use crate::auth::catalog::external::{PlaybackSearch, SourceInput};
 use crate::music::{search_music, ExternalTrack, MusicSearchProvider};
 
@@ -12,9 +12,10 @@ pub(super) async fn open_discovered(
     service: &AudioService,
     auth: &AuthClient,
     target: PlaybackSearch,
-    generation: u64,
+    launch: PlaybackLaunch,
     mut last_error: AudioError,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
+    let generation = launch.generation;
     let query: String = format!("{} {}", target.artist, target.title)
         .chars()
         .filter(|character| !character.is_control())
@@ -59,7 +60,7 @@ pub(super) async fn open_discovered(
                 target.title.clone(),
                 target.scope.clone(),
                 Some(target.recording),
-                generation,
+                launch,
             )
             .await
             {

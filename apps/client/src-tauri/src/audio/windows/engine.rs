@@ -29,7 +29,7 @@ impl Engine {
                 let track = Track::open(&path, self.volume)?;
                 self.interrupt();
                 self.meter = target.map(|target| {
-                    let meter = Meter::new(target.recording);
+                    let meter = Meter::new(target.recording, target.context);
                     (target, meter)
                 });
                 self.track = Some(track);
@@ -47,7 +47,7 @@ impl Engine {
                 track.control(Action::Play)?;
                 self.interrupt();
                 self.meter = target.map(|target| {
-                    let meter = Meter::new(target.recording);
+                    let meter = Meter::new(target.recording, target.context);
                     (target, meter)
                 });
                 self.track = Some(track);
@@ -65,7 +65,7 @@ impl Engine {
                     track.control(Action::Play)?;
                 }
                 self.interrupt();
-                let meter = Meter::new(target.recording);
+                let meter = Meter::new(target.recording, target.context);
                 self.meter = Some((target, meter));
                 self.track = Some(track);
             }

@@ -13,7 +13,7 @@ import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { RadioPage, RecommendationHome } from '../../../features/recommendations'
-import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { notify, UiButton, UiIconButton } from '../../../shared/ui'
@@ -364,7 +364,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
         :like-state="likeState" :like-saving="likeSaving"
-        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
+        @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, collectionListeningContext('playlist', selectedPlaylist?.id))" @download="recording => player?.downloadRecording(recording)"
         @collection-subtitle="collectionSubtitle = $event" @enqueue="enqueue" @toggle-like="toggleLike" @expired="session.loadProfile" @refreshed="refreshPlaylist" @open="openCatalog"
       />
       <template v-else-if="section === 'catalog' && account.status === 'active'">
@@ -372,7 +372,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           :key="homeRevision" :visible="view.kind === 'recent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
           :source-playback="localPlayer" :offline="account.network_reauth_required" :busy="player?.busy ?? false"
           :downloaded="player?.downloadedIds ?? new Set<string>()" :active-recording="player?.activeRecordingId" :playing="player?.playing"
-          :like-state="likeState" @play="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)"
+          :like-state="likeState" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
           @like="toggleLike" @download="recording => player?.downloadRecording(recording)" @open="openCatalog" @radio="startRadio"
         >
           <CatalogResults
@@ -393,7 +393,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
             :audio-resolving="Boolean(player?.phase)"
             @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
             @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
-            @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled)" @download="recording => player?.downloadRecording(recording)"
+            @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
             @published="show(view)"
             @filter="filterResults"
             @open-catalog="openCatalog"

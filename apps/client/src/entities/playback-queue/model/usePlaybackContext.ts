@@ -1,12 +1,13 @@
-import type { CatalogTrack, DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { CatalogTrack, CollectionListeningContext, DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
 import type { QueueItem } from './usePlaybackQueue'
 import { computed, ref } from 'vue'
 import { usePlaybackSequence } from './usePlaybackSequence'
 
-export type PlaybackTrack =
+export type PlaybackTrack = (
   | { kind: 'catalog'; recording: CatalogTrack; searchUnregistered?: boolean; album?: string; discoveryArtwork?: string }
   | { kind: 'discovery'; track: DiscoveryTrack; artwork?: string }
   | { kind: 'external'; track: ExternalTrack }
+) & { listeningContext?: CollectionListeningContext }
 
 export function playbackTrackKey(track: PlaybackTrack): string {
   if (track.kind === 'catalog') return `catalog:${track.recording.id}`

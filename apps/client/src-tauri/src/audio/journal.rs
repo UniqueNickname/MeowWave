@@ -8,7 +8,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::PlaybackState;
+use super::{ListeningContext, PlaybackState};
 
 mod storage;
 use storage::save;
@@ -22,6 +22,7 @@ pub(super) struct Target {
     pub(super) device: Uuid,
     pub(super) recording: Uuid,
     pub(super) source: Option<SourceRef>,
+    pub(super) context: ListeningContext,
 }
 
 #[derive(Clone)]
@@ -65,14 +66,9 @@ pub(super) struct Event {
     #[serde(skip_serializing_if = "Option::is_none")]
     replay_of: Option<Uuid>,
     speed: u8,
-    context: Context,
+    context: ListeningContext,
     #[serde(skip)]
     wall_at: OffsetDateTime,
-}
-
-#[derive(Serialize)]
-struct Context {
-    kind: &'static str,
 }
 
 struct Attempt {
@@ -86,6 +82,7 @@ struct Attempt {
 
 pub(super) struct Meter {
     recording: Uuid,
+    context: ListeningContext,
     attempt: Option<Attempt>,
     replay_of: Option<Uuid>,
     anchor: Option<(Instant, u64)>,
@@ -95,9 +92,10 @@ pub(super) struct Meter {
 }
 
 impl Meter {
-    pub(super) fn new(recording: Uuid) -> Self {
+    pub(super) fn new(recording: Uuid, context: ListeningContext) -> Self {
         Self {
             recording,
+            context,
             attempt: None,
             replay_of: None,
             anchor: None,
@@ -223,7 +221,7 @@ impl Meter {
             ranges: attempt.ranges.clone(),
             replay_of: self.replay_of,
             speed: 1,
-            context: Context { kind: "track" },
+            context: self.context,
             wall_at: OffsetDateTime::now_utc(),
         })
     }
@@ -285,7 +283,7 @@ mod tests {
     #[test]
     fn counts_audible_time_and_merges_replayed_ranges() {
         let start = Instant::now();
-        let mut meter = Meter::new(Uuid::new_v4());
+        let mut meter = Meter::new(Uuid::new_v4(), ListeningContext::Track);
         let mut events = Vec::new();
         let mut observe = |ms, position, state| {
             events.extend(meter.observe(
@@ -337,7 +335,7 @@ mod tests {
     #[test]
     fn seek_discards_the_jump_and_replay_starts_a_new_attempt() {
         let start = Instant::now();
-        let mut meter = Meter::new(Uuid::new_v4());
+        let mut meter = Meter::new(Uuid::new_v4(), ListeningContext::Track);
         let mut observe = |ms, position, state, seeking| {
             meter.observe(
                 start + Duration::from_millis(ms),
@@ -373,15 +371,17 @@ mod tests {
     async fn journal_survives_reopen_and_repeating_an_event() {
         let dir = tempfile::tempdir().unwrap();
         let device = Uuid::new_v4();
+        let playlist = Uuid::new_v4();
         let target = Target {
             path: dir.path().join("profile.sqlite"),
             device,
             recording: Uuid::new_v4(),
             source: None,
+            context: ListeningContext::Playlist { id: playlist },
         };
         drop(open_database(&target.path).await.unwrap());
         let start = Instant::now();
-        let mut meter = Meter::new(target.recording);
+        let mut meter = Meter::new(target.recording, target.context);
         meter.observe(start, 0, None, PlaybackState::Playing, false);
         let mut events = meter.observe(
             start + Duration::from_secs(16),
@@ -413,6 +413,14 @@ mod tests {
                 (device.to_string(), 2, true, 32_000)
             ]
         );
+        let contexts: Vec<String> = sqlx::query_scalar(
+            "SELECT json_extract(payload, '$.context.id') FROM playback_journal
+             WHERE json_extract(payload, '$.context.kind') = 'playlist' ORDER BY seq",
+        )
+        .fetch_all(&mut database)
+        .await
+        .unwrap();
+        assert_eq!(contexts, [playlist.to_string(), playlist.to_string()]);
         let path = dir.path().join("other-profile.sqlite");
         let mut other = open_database(&path).await.unwrap();
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM playback_journal")
@@ -430,10 +438,11 @@ mod tests {
             device: Uuid::new_v4(),
             recording: Uuid::new_v4(),
             source: None,
+            context: ListeningContext::Track,
         };
         let mut database = open_database(&target.path).await.unwrap();
         let start = Instant::now();
-        let mut meter = Meter::new(target.recording);
+        let mut meter = Meter::new(target.recording, target.context);
         meter.observe(start, 0, None, PlaybackState::Playing, false);
         let now = start + Duration::from_secs(1);
         let mut journal = Journal::default();

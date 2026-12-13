@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
-export { type AudioAction, type AudioSnapshot, controlAudio, openAudioFile } from './audio'
+export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
 export {
   type Account, type AccountDevice, connectAccount, isSessionInvalidated, logoutAccount, readAccount,
   readAccountDevices, requiresProfileRefresh, revokeAccountDevice,

@@ -11,6 +11,7 @@ pub(in crate::audio) async fn open_external(
     external_id: String,
     title: String,
     generation: Option<u64>,
+    context: ListeningContext,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     if title.trim().is_empty() || title.chars().count() > 300 || title.chars().any(char::is_control)
     {
@@ -32,7 +33,10 @@ pub(in crate::audio) async fn open_external(
             title.clone(),
             scope.clone(),
             None,
-            generation,
+            PlaybackLaunch {
+                generation,
+                context,
+            },
         )
         .await;
         if let Some(snapshot) = result
@@ -67,9 +71,14 @@ pub(super) async fn open_provider_audio(
     title: String,
     scope: ProfileScope,
     recording: Option<Uuid>,
-    generation: u64,
+    launch: PlaybackLaunch,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     use crate::music::MusicError;
+
+    let PlaybackLaunch {
+        generation,
+        context,
+    } = launch;
 
     let current = service.playback_generation();
     if *current.borrow() != generation {
@@ -121,6 +130,7 @@ pub(super) async fn open_provider_audio(
         device: scope.device,
         recording: recording.unwrap_or_else(Uuid::new_v4),
         source: observation,
+        context,
     });
     let result = service
         .request(Request::OpenExternal {

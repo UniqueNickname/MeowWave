@@ -2,7 +2,7 @@
 import type { ContextItem, PlaybackTrack, QueueItem, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { AudioAction, AudioSnapshot, CatalogTrack, DownloadItem } from '../../../shared/platform'
+import type { AudioAction, AudioSnapshot, CatalogTrack, CollectionListeningContext, DownloadItem } from '../../../shared/platform'
 import type { PlaybackPhase } from '../model/openPlaybackAudio'
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -241,7 +241,7 @@ function toggleContextItem(item: ContextItem) {
   return radio.play(item)
 }
 
-function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean) {
+function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean, listeningContext?: CollectionListeningContext) {
   if (busy.value) return
   radio.stop()
   if (shuffled !== undefined) {
@@ -249,8 +249,10 @@ function playContext(tracks: PlaybackTrack[], index: number, shuffled?: boolean)
     index = shuffled ? Math.floor(Math.random() * tracks.length) : 0
   }
   const track = tracks[index]
-  if (shuffled === undefined && track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
-  const item = playback.begin(tracks, index)
+  const previous = contextItems.value.find(item => item.id === activeQueueId.value)?.track.listeningContext
+  const sameContext = previous?.id === listeningContext?.id && previous?.kind === listeningContext?.kind
+  if (sameContext && shuffled === undefined && track && activeTrackKey.value === playbackTrackKey(track) && toggleCurrent()) return
+  const item = playback.begin(listeningContext ? tracks.map(track => ({ ...track, listeningContext })) : tracks, index)
   if (item) return playContextItem(item)
 }
 

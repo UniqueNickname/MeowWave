@@ -1,5 +1,14 @@
 import { invoke } from '@tauri-apps/api/core'
 
+export interface CollectionListeningContext {
+  kind: 'album' | 'playlist' | 'mix' | 'weekly' | 'thematic'
+  id: string
+}
+
+export function collectionListeningContext(kind: CollectionListeningContext['kind'], id?: string): CollectionListeningContext | undefined {
+  return id && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) ? { kind, id } : undefined
+}
+
 export type AudioAction =
   | { kind: 'snapshot' | 'play' | 'pause' | 'stop' }
   | { kind: 'seek'; position_ms: number }

@@ -31,6 +31,18 @@ pub(crate) enum AudioError {
     SeekUnsupported,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum ListeningContext {
+    #[default]
+    Track,
+    Album { id: uuid::Uuid },
+    Playlist { id: uuid::Uuid },
+    Mix { id: uuid::Uuid },
+    Weekly { id: uuid::Uuid },
+    Thematic { id: uuid::Uuid },
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
@@ -107,8 +119,18 @@ pub(crate) async fn audio_open_external(
     external_id: String,
     title: String,
     generation: Option<u64>,
+    context: Option<ListeningContext>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_external(&service, &auth, provider, external_id, title, generation).await
+    windows::open_external(
+        &service,
+        &auth,
+        provider,
+        external_id,
+        title,
+        generation,
+        context.unwrap_or_default(),
+    )
+    .await
 }
 
 #[cfg(not(windows))]
@@ -126,6 +148,7 @@ pub(crate) async fn audio_open_catalog_source(
     recording_id: uuid::Uuid,
     generation: Option<u64>,
     search_unregistered: Option<bool>,
+    context: Option<ListeningContext>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     windows::open_catalog_source(
         &service,
@@ -133,6 +156,7 @@ pub(crate) async fn audio_open_catalog_source(
         recording_id,
         generation,
         search_unregistered.unwrap_or(false).then_some(&app),
+        context.unwrap_or_default(),
     )
     .await
 }
@@ -150,8 +174,16 @@ pub(crate) async fn audio_open_managed(
     auth: tauri::State<'_, crate::auth::AuthClient>,
     recording_id: uuid::Uuid,
     generation: Option<u64>,
+    context: Option<ListeningContext>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
-    windows::open_managed(&service, &auth, recording_id, generation).await
+    windows::open_managed(
+        &service,
+        &auth,
+        recording_id,
+        generation,
+        context.unwrap_or_default(),
+    )
+    .await
 }
 
 #[cfg(not(windows))]

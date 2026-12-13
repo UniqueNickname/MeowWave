@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../../../shared/platform'
+import type { CatalogDestination, CatalogTrack, CollectionListeningContext, DiscoveryDestination } from '../../../shared/platform'
 import type { RecommendationItem, RecommendationSeed } from '../../../shared/platform/recommendations'
 import type { ThematicCollection } from '../model/thematicCollections'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { isNativeApp, readCatalogPage } from '../../../shared/platform'
+import { collectionListeningContext, isNativeApp, readCatalogPage } from '../../../shared/platform'
 import { readRecommendationItems } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiMediaGrid, UiMediaSlider, UiSkeleton } from '../../../shared/ui'
 import { interleaveRadioStations } from '../model/homeStations'
@@ -31,7 +31,7 @@ const props = defineProps<{
   likeState: (track: CatalogTrack) => CatalogTrack['like']
 }>()
 const emit = defineEmits<{
-  play: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]
+  play: [tracks: PlaybackTrack[], index: number, shuffled?: boolean, context?: CollectionListeningContext]
   radio: [kind: RecommendationSeed, id: string, title?: string]
   open: [destination: CatalogDestination | DiscoveryDestination]
   like: [track: CatalogTrack]
@@ -82,11 +82,11 @@ function openTheme(theme: ThematicCollection) {
 }
 
 function playTheme(shuffled = false) {
-  if (playableTheme.value.length) emit('play', playableTheme.value, 0, shuffled)
+  if (playableTheme.value.length) emit('play', playableTheme.value, 0, shuffled, collectionListeningContext('thematic', selectedTheme.value?.collection.id))
 }
 
 function playMix(shuffled = false) {
-  if (playableMix.value.length) emit('play', playableMix.value, 0, shuffled)
+  if (playableMix.value.length) emit('play', playableMix.value, 0, shuffled, collectionListeningContext('mix', daily.value?.id))
 }
 
 async function loadReleases(first = false) {
@@ -151,7 +151,7 @@ async function playReleases() {
   } finally {
     if (token === request) fetchingTracks.value = false
   }
-  if (token === request && tracks.length) emit('play', tracks, 0, false)
+  if (token === request && tracks.length) emit('play', tracks, 0, false, collectionListeningContext('weekly', collection.id))
 }
 </script>
 
@@ -168,7 +168,7 @@ async function playReleases() {
     <RecommendationMix
       :tracks="recordings" :downloaded="downloaded" :offline="mixOffline" :enabled="sourcePlayback"
       :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
-      @play="(tracks, index) => $emit('play', tracks, index)" @open="$emit('open', $event)"
+      @play="(tracks, index) => $emit('play', tracks, index, undefined, collectionListeningContext('mix', daily?.id))" @open="$emit('open', $event)"
       @download="$emit('download', $event)" @like="$emit('like', $event)"
     />
   </template>
@@ -181,7 +181,7 @@ async function playReleases() {
     <RecommendationMix
       :tracks="themeRecordings" :downloaded="downloaded" :offline="themeOffline" :enabled="sourcePlayback"
       :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
-      @play="(tracks, index) => $emit('play', tracks, index)" @open="$emit('open', $event)"
+      @play="(tracks, index) => $emit('play', tracks, index, undefined, collectionListeningContext('thematic', selectedTheme?.collection.id))" @open="$emit('open', $event)"
       @download="$emit('download', $event)" @like="$emit('like', $event)"
     />
   </template>
