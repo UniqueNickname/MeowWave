@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LibrarySort } from '../model/librarySort'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import { Disc3 } from '@lucide/vue'
@@ -6,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { UiButton, UiMediaGrid } from '../../../shared/ui'
-import { compareDate, type LibrarySort } from '../model/librarySort'
+import { compareDate } from '../model/librarySort'
 import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 

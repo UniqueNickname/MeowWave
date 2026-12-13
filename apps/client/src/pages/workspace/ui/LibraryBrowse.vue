@@ -23,13 +23,13 @@ const sections = [
 <template>
   <div :class="$style.page">
     <UiMediaGrid v-if="section === 'library'" :title="t('libraryCategories')" :count="4">
-      <UiAlbumCard :title="t('libraryPlaylists')" @open="$emit('navigate', 'library-playlists')">
+      <UiAlbumCard id="library-playlists-card" :title="t('libraryPlaylists')" @open="$emit('navigate', 'library-playlists')">
         <template #fallback><ListMusic :size="36" /></template>
       </UiAlbumCard>
-      <UiAlbumCard :title="t('libraryAlbums')" @open="$emit('navigate', 'library-albums')">
+      <UiAlbumCard id="library-albums-card" :title="t('libraryAlbums')" @open="$emit('navigate', 'library-albums')">
         <template #fallback><Disc3 :size="36" /></template>
       </UiAlbumCard>
-      <UiAlbumCard :title="t('libraryArtists')" @open="$emit('navigate', 'library-artists')">
+      <UiAlbumCard id="library-artists-card" :title="t('libraryArtists')"  @open="$emit('navigate', 'library-artists')">
         <template #fallback><UserRound :size="36" /></template>
       </UiAlbumCard>
       <UiAlbumCard :title="t('libraryLikedTracks')" @open="$emit('liked')">
