@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import type { ContextItem, PlaybackTrack, QueueItem, TrackMenuTarget } from '../../../entities/playback-queue'
-import type { LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { AudioAction, AudioSnapshot, CatalogTrack, CollectionListeningContext, DownloadItem } from '../../../shared/platform'
 import type { PlaybackPhase } from '../model/openPlaybackAudio'
 import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useTrackMenu } from '../../../entities/playback-queue'
-import { LyricsPanel } from '../../../features/lyrics'
+import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useRecentPlayback, useTrackMenu } from '../../../entities/playback-queue'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, startDownload } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
-import { notify, UiIconButton, UiPanel, UiPlayerBar } from '../../../shared/ui'
+import { notify, UiIconButton, UiPlayerBar } from '../../../shared/ui'
+import { buildLyricsQuery } from '../model/buildLyricsQuery'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
 import { message } from '../model/playbackErrors'
@@ -23,8 +22,8 @@ import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import PlayerTransport from './PlayerTransport.vue'
 
-const props = defineProps<{ queueOpen: boolean; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
-const emit = defineEmits<{ available: [value: boolean]; toggleQueue: []; toggleLike: [recording: CatalogTrack] }>()
+const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
+const emit = defineEmits<{ available: [value: boolean]; togglePanel: [panel: 'queue' | 'lyrics']; toggleLike: [recording: CatalogTrack] }>()
 const playback = usePlaybackContext(() => props.queueItems)
 const { context: contextItems, sequence } = playback
 const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
@@ -54,6 +53,18 @@ const inventory = useDownloadInventory()
 const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, downloading } = inventory
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
+const recent = useRecentPlayback(() => props.profile)
+const recentTracks = recent.items
+watch([playing, activeTrackKey, actions.id, phase], ([isPlaying, key, id, preparing]) => {
+  if (!isPlaying || !key || preparing) return
+  const saved = actions.saved.value
+  const entry: PlaybackTrack | undefined = actions.entry.value ?? (currentRecording.value ? { kind: 'catalog', recording: currentRecording.value } : saved ? {
+    kind: 'catalog', recording: { id: saved.recording_id, title: saved.title, duration_ms: saved.duration_ms, version_kind: 'unknown', artists: [] },
+    album: saved.album ?? undefined,
+  } : undefined)
+  const source = actions.source.value
+  if (entry) recent.remember(entry, [key, ...(id ? [`catalog:${id}`] : []), ...(source ? [`external:${source.provider}:${source.external_id}`] : [])])
+})
 const { artwork, external: setExternalArtwork } = usePlayerArtwork(() => currentRecording.value)
 const openTrackMenu = useTrackMenu()
 const credits = useDiscoveryCredits()
@@ -93,19 +104,8 @@ const { removing, removalTarget, requestRemove, confirmRemove } = usePlayerDownl
   inventory, busy, () => !disposed, title => notify.success(t('downloadRemoved', { title })), key => notify.error(t(key)),
 )
 const radio = useRadioPlayback(playback, playContextItem, () => notify.error(t('recommendationRadioError')))
-const lyricsOpen = ref(false)
 const lyricsOffset = ref(0)
-const lyricsQuery = computed<LyricsQuery | undefined>(() => {
-  const recording = currentRecording.value
-  if (!recording || !snapshot.value?.title || !recording.artists.length) return undefined
-  return {
-    recording_id: recording.id,
-    title: recording.title,
-    artist: recording.artists.map(artist => artist.name).join(', '),
-    duration_ms: recording.duration_ms ?? snapshot.value.duration_ms ?? undefined,
-    version_kind: recording.version_kind,
-  }
-})
+const lyricsQuery = computed(() => buildLyricsQuery(snapshot.value, currentRecording.value, actions.entry.value, actions.saved.value))
 const lyricsPosition = computed(() => ({
   position_ms: snapshot.value?.position_ms ?? 0,
   duration_ms: snapshot.value?.duration_ms ?? undefined,
@@ -362,7 +362,11 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+function setLyricsOffset(value: number) {
+  lyricsOffset.value = value
+}
+
+defineExpose({ recentTracks, lyricsQuery, lyricsPosition, seekLyrics, setLyricsOffset, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -458,10 +462,10 @@ onUnmounted(() => {
           :downloading="actions.downloading.value" :disabled="busy || Boolean(phase) || downloading || removing || Boolean(actions.submitting.value)"
           @download="playerDownload"
         />
-        <UiIconButton v-if="lyricsQuery" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="lyricsOpen" :aria-expanded="lyricsOpen" aria-controls="lyrics-panel" @click="lyricsOpen = !lyricsOpen">
+        <UiIconButton v-if="snapshot?.title" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">
           <MicVocal :size="17" aria-hidden="true" />
         </UiIconButton>
-        <UiIconButton id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="queueOpen" :aria-expanded="queueOpen" aria-controls="playback-panel" @click="$emit('toggleQueue')">
+        <UiIconButton id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="panel === 'queue'" :aria-expanded="panel === 'queue'" aria-controls="playback-panel" @click="$emit('togglePanel', 'queue')">
           <ListMusic :size="18" aria-hidden="true" />
         </UiIconButton>
         <div v-if="snapshot?.title" :class="$style.volume">
@@ -477,9 +481,6 @@ onUnmounted(() => {
       v-if="removalTarget" :title="removalTarget.title" :busy="removing"
       @keep="removalTarget = undefined" @remove="confirmRemove"
     />
-    <UiPanel v-if="lyricsOpen && lyricsQuery">
-      <LyricsPanel :query="lyricsQuery" :position="lyricsPosition" @seek="seekLyrics" @offset="lyricsOffset = $event" />
-    </UiPanel>
   </footer>
 </template>
 

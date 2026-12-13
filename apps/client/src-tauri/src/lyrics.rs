@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum LyricsError {
     LyricsUnavailable,
+    LyricsNotFound,
     LyricsFormatUnsupported,
     LyricsCacheExpired,
     LyricsLicenseDenied,

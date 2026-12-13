@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 import { clampSeek, selectCurrentLine, useLyricsWorkspace } from '../src/features/lyrics'
 import { readOfflineLyrics, resolveLyrics } from '../src/features/lyrics/model/api'
+import { buildLyricsQuery } from '../src/widgets/local-player/model/buildLyricsQuery'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
@@ -186,4 +187,16 @@ it('ignores a late response from a previous track and reloads only when metadata
   } finally {
     scope.stop()
   }
+})
+
+it('builds a lyrics query for an external track without a catalogue record', async () => {
+  const snapshot = { title: 'Song', state: 'playing' as const, position_ms: 0, duration_ms: 180_000, can_seek: true, volume: 1 }
+  const query = buildLyricsQuery(snapshot, undefined, { kind: 'external', track: {
+    provider: 'youtube', external_id: 'video', title: 'Song', artists: ['Artist'], channel: 'Uploader', duration_ms: 180_000,
+  } })
+  expect(query).toEqual({ title: 'Song', artist: 'Artist', duration_ms: 180_000 })
+  vi.mocked(isTauri).mockReturnValue(true)
+  vi.mocked(invoke).mockResolvedValue({ text: null, error: null, cached: false })
+  await resolveLyrics(query!)
+  expect(invoke).toHaveBeenCalledWith('lyrics_resolve', { recordingId: null, query })
 })

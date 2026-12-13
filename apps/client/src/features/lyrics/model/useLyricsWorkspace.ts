@@ -58,7 +58,7 @@ export function clampSeek(position_ms: number, duration_ms?: number): number {
 }
 
 export function useLyricsWorkspace(
-  query: MaybeRefOrGetter<LyricsQuery>,
+  query: MaybeRefOrGetter<LyricsQuery | undefined>,
   position: Ref<LyricsPositionSubscription>,
 ) {
   const text = ref<LyricsText | null>(null)
@@ -79,7 +79,8 @@ export function useLyricsWorkspace(
     error.value = null
     offlineCached.value = false
     resumeAutoScroll()
-    loading.value = true
+    loading.value = Boolean(requested)
+    if (!requested) return
     try {
       const response = await resolveLyrics(requested)
       if (obsolete) return

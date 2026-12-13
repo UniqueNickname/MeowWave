@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { ContextItem, QueueItem } from '../../../entities/playback-queue'
+import type { ContextItem, PlaybackTrack, QueueItem, RecentPlayback } from '../../../entities/playback-queue'
+import type { LyricsPositionSubscription, LyricsQuery } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
 import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
@@ -7,22 +8,31 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { LyricsPanel } from '../../../features/lyrics'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ items: QueueItem[]; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
-defineEmits<{ close: []; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; download: [recording: CatalogTrack] }>()
+const props = defineProps<{ mode: 'queue' | 'lyrics' | null; lyricsQuery?: LyricsQuery; lyricsPosition?: LyricsPositionSubscription; items: QueueItem[]; recentItems: RecentPlayback[]; activeTrackKey?: string; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
+defineEmits<{ close: []; seek: [positionMs: number]; offset: [milliseconds: number]; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; playRecent: [track: PlaybackTrack]; download: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const root = ref<HTMLElement>()
-const discoveryTracks = computed(() => props.contextItems.flatMap(item => item.track.kind === 'discovery' ? [item.track.track] : []))
-const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTracks.value)
 const active = defineModel<'queue' | 'recent'>({ required: true })
+const discoveryTracks = computed(() => [...props.contextItems, ...props.recentItems].flatMap(item => item.track.kind === 'discovery' ? [item.track.track] : []))
+const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTracks.value)
 </script>
 
 <template>
-  <aside id="playback-panel" ref="root" :class="$style['playback-shell']" :aria-label="t('playbackPanel')">
-    <UiPanel :class="$style.playback">
-      <div :class="$style.tabs" role="group" :aria-label="t('playbackPanel')">
+  <aside :id="mode === 'lyrics' ? undefined : 'playback-panel'" ref="root" :class="[$style['playback-shell'], { [$style['lyrics-shell']]: mode === 'lyrics' }]" :aria-label="t(mode === 'lyrics' ? 'lyricsPanel' : 'playbackPanel')">
+    <UiPanel v-if="mode === 'lyrics'" :class="$style['lyrics-content']">
+      <div :class="$style.tabs">
+        <UiIconButton compact :label="t('lyricsClose')" :class="$style.close" @click="$emit('close')">
+          <X :size="18" aria-hidden="true" />
+        </UiIconButton>
+      </div>
+      <LyricsPanel v-if="lyricsPosition" :query="lyricsQuery" :position="lyricsPosition" @seek="$emit('seek', $event)" @offset="$emit('offset', $event)" />
+    </UiPanel>
+    <UiPanel v-else :class="$style.playback">
+      <div :class="$style.tabs">
         <UiButton id="queue-tab" variant="ghost" :aria-pressed="active === 'queue'" @click="active = 'queue'">
           {{ t('queue') }}
         </UiButton>
@@ -110,6 +120,34 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
           <ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}
         </p>
       </template>
+      <UiTrackList v-else-if="recentItems.length" id="recent-playback-list">
+        <li v-for="(item, index) in recentItems" :key="item.keys[0]">
+          <CatalogRow
+            v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+            :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
+            :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
+            :disabled="audioBusy" :position="index + 1" :playing="playing" :active="Boolean(activeTrackKey && item.keys.includes(activeTrackKey))"
+            :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playRecent', item.track)"
+          >
+            <template #actions>
+              <TrackMenuButton :target="trackMenuTarget(item.track)" />
+            </template>
+          </CatalogRow>
+          <UiTrackRow
+            v-else :title="item.track.track.title"
+            :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
+            :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
+            :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined"
+            :album="item.track.kind === 'discovery' ? item.track.track.album?.title : undefined"
+            :position="index + 1" :playing="playing" :active="Boolean(activeTrackKey && item.keys.includes(activeTrackKey))" :disabled="audioBusy"
+            :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playRecent', item.track)"
+          >
+            <template #actions>
+              <TrackMenuButton :target="trackMenuTarget(item.track)" />
+            </template>
+          </UiTrackRow>
+        </li>
+      </UiTrackList>
       <p v-else :class="$style.empty">
         <History :size="24" aria-hidden="true" /> {{ t('recentlyPlayedEmpty') }}
       </p>
@@ -123,6 +161,19 @@ const active = defineModel<'queue' | 'recent'>({ required: true })
 .playback-shell {
   overflow: auto;
   min-inline-size: 0;
+}
+
+.lyrics-shell {
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.lyrics-content {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: var(--space-sm);
 }
 
 .playback {

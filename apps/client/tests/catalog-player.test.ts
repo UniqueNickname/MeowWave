@@ -38,6 +38,10 @@ describe('catalog and playback', () => {
     await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('[aria-label="Pause"]')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#toggle-playback-panel')!.click()
+    await nextTick()
+    mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
+    await vi.waitFor(() => expect(mount.querySelectorAll('#recent-playback-list li')).toHaveLength(1))
     const slider = mount.querySelector<HTMLInputElement>('#audio-position')!
     slider.value = '3000'
     slider.dispatchEvent(new Event('change', { bubbles: true }))
@@ -74,9 +78,16 @@ describe('catalog and playback', () => {
     expect(invoke).toHaveBeenCalledWith('audio_open', { recordingId: recording.recording.id })
     mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel')?.textContent).toContain('Fixture chorus'))
+    expect(mount.querySelector('#local-player #lyrics-panel')).toBeNull()
+    expect(mount.querySelector('#playback-panel')).toBeNull()
+    expect(mount.querySelector('#toggle-playback-panel')?.getAttribute('aria-expanded')).toBe('false')
     expect(invoke).toHaveBeenCalledWith('lyrics_resolve', { recordingId: recording.recording.id, query: expect.objectContaining({ title: recording.recording.title }) })
     mount.querySelector<HTMLButtonElement>('#lyrics-panel li button')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'seek', position_ms: 2100 } }))
+    mount.querySelector<HTMLButtonElement>('#toggle-playback-panel')!.click()
+    await nextTick()
+    expect(mount.querySelector('#lyrics-panel')).toBeNull()
+    expect(mount.querySelector('#playback-panel')).not.toBeNull()
   })
 
   it('shows recent recordings and filters and paginates server search results', async () => {
@@ -435,7 +446,7 @@ describe('catalog and playback', () => {
     expect(mount.querySelector('main')?.textContent).not.toContain('Moonlit Signal')
   })
 
-  it('keeps an ordered queue across navigation and reopen, separate from recently played', async () => {
+  it('keeps an ordered queue across navigation and reopen', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     const another = { ...recording, recording: { ...recording.recording, id: 'another', title: 'Moon at Dawn' } }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -462,7 +473,9 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#recent-tab')!.click()
     await nextTick()
     expect(mount.querySelector('#playback-panel')?.textContent).toContain('Nothing played recently')
-    expect(mount.querySelector(queue)).toBeNull()
+    mount.querySelector<HTMLButtonElement>('#queue-tab')!.click()
+    await nextTick()
+    expect(mount.querySelector(queue)?.children).toHaveLength(2)
 
     unmountApp()
     history.replaceState(null, '', location.pathname)

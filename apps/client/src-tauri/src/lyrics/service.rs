@@ -82,11 +82,30 @@ impl LyricsService {
     pub(crate) async fn resolve(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, LyricsError> {
         let url = self.adapter.request_url(query)?;
         let bytes = self.fetch(url).await?;
-        self.adapter.decode(query, &bytes)
+        match self.adapter.decode(query, &bytes) {
+            Err(LyricsError::LyricsNotFound)
+                if query.album.is_some() && query.external_id.is_none() =>
+            {
+                let mut url = self.adapter.request_url(query)?;
+                url.query_pairs_mut()
+                    .clear()
+                    .append_pair("track_name", &query.title)
+                    .append_pair("artist_name", &query.artist);
+                let bytes = self.fetch(url).await?;
+                self.adapter.decode(query, &bytes)
+            }
+            result => result,
+        }
     }
 
     async fn fetch(&self, url: Url) -> Result<Vec<u8>, LyricsError> {
         let mut budget = self.budget.lock().await;
+        if let Some(last) = budget.requests.back() {
+            let wait = INTERVAL.saturating_sub(last.elapsed());
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+        }
         if !budget.reserve(Instant::now()) {
             return Err(LyricsError::LyricsUnavailable);
         }

@@ -94,3 +94,25 @@ fn disabled_gate_precedes_request_construction() {
         ]
     );
 }
+
+#[test]
+fn unknown_version_and_alternate_release_are_searchable() {
+    let adapter = LrclibAdapter::new(true);
+    let mut query = query();
+    query.version_kind = Some("unknown".into());
+    assert!(adapter.request_url(&query).is_ok());
+    let mut alternate = fixture(1, "Song", 180.0, Some("[00:01.00]Alternate"));
+    alternate["albumName"] = json!("Another release");
+    let body = json!([alternate.clone()]);
+    assert!(adapter.decode(&query, body.to_string().as_bytes()).is_ok());
+    let body = json!([
+        alternate,
+        fixture(2, "Song", 181.0, Some("[00:01.00]Exact album"))
+    ]);
+    let result = adapter.decode(&query, body.to_string().as_bytes()).unwrap();
+    assert_eq!(result.text.lines[0].text, "Exact album");
+    assert!(matches!(
+        adapter.decode(&query, b"[]"),
+        Err(LyricsError::LyricsNotFound)
+    ));
+}
