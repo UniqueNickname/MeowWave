@@ -67,13 +67,13 @@ function canPlayTheme(theme: ThematicCollection) {
 </script>
 
 <template>
-  <template v-if="thematicOnly">
+  <div v-if="thematicOnly" :class="$style.shelf">
     <UiMediaGrid v-if="thematic.length" :title="t('recommendationThematic')" :count="thematic.length">
       <ThematicCard v-for="theme in thematic" :key="theme.collection.id" :theme="theme" :playable="canPlayTheme(theme)" @open="$emit('collection', theme.collection)" @play="playTheme(theme)" />
     </UiMediaGrid>
     <UiSkeleton v-else-if="loading" />
     <p v-else>{{ t('recommendationEmptyCollection') }}</p>
-  </template>
+  </div>
   <template v-else>
     <section v-if="visible && native && (loading || daily)" :class="$style.mix" :aria-busy="loading">
       <UiSkeleton v-if="loading && !daily" />

@@ -7,6 +7,7 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 import { isPendingDownload, readDownloadQueue } from '../../../shared/platform/downloads'
 
+const inventoryInterval = 30_000
 const activePhases = new Set(['resolving', 'downloading', 'verifying', 'committing'])
 
 /** The native profile registry, not server-side availability or last job status. */
@@ -24,6 +25,8 @@ export function useDownloadInventory() {
   let disposed = false
   let timer: ReturnType<typeof setInterval> | undefined
   let polling = false
+  let lastInventory = 0
+  let inventoryInFlight = false
   let recovering = false
   const attempted = new Set<string>()
   const artworkAttempted = new Map<string, number>()
@@ -74,10 +77,13 @@ export function useDownloadInventory() {
   }
 
   async function refresh() {
+    if (inventoryInFlight || disposed) return
+    inventoryInFlight = true
     const request = ++revision
     try {
       const items = await readDownloads()
       if (!disposed && request === revision && Array.isArray(items)) {
+        lastInventory = Date.now()
         downloadItems.value = items
         downloadedIds.value = new Set(items.map(item => item.recording_id))
         void recoverMetadata(items)
@@ -85,6 +91,9 @@ export function useDownloadInventory() {
       }
     } catch {
       // Retain the last successful inventory if the profile is temporarily unavailable.
+    } finally {
+      inventoryInFlight = false
+      if (!disposed && request !== revision) void refresh()
     }
   }
 
@@ -97,12 +106,19 @@ export function useDownloadInventory() {
         readDownloadQueue().catch(() => undefined),
       ])
       if (!disposed) {
+        const previous = status.value
         if (next !== undefined) status.value = next
+        const committed = next?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== next.recording_id)
+        if (committed) {
+          revision++
+          lastInventory = 0
+        }
         if (Array.isArray(queue)) {
           queuedDownloads.value = queue
           queuedIds.value = new Set(queue.flatMap(item => isPendingDownload(item) && item.recording_id ? [item.recording_id] : []))
         }
-        await refresh()
+        if (committed || !lastInventory || Date.now() - lastInventory >= inventoryInterval) void refresh()
+        else void recoverArtwork(downloadItems.value)
       }
     } catch {
       // The download command reports its own failure.
@@ -112,6 +128,7 @@ export function useDownloadInventory() {
   }
 
   function start() {
+    void refresh()
     void poll()
     timer = setInterval(poll, 2000)
   }

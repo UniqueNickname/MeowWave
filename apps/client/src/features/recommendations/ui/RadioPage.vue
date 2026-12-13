@@ -90,6 +90,8 @@ function download(item: ContextItem) {
 
 <style module lang="scss">
 .page {
+  padding: var(--space-md);
+  min-inline-size: 0;
   display: grid;
   gap: var(--space-lg);
 }

@@ -19,12 +19,21 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     loading.value = true
     failed.value = false
     try {
-      const page = await discoverCatalog({ ...current, offset })
-      if (attempt !== generation) return
-      if (!page || !Array.isArray(page.tracks) || !Array.isArray(page.artists) || !Array.isArray(page.albums)) throw new Error('Invalid catalog response')
-      result.value = more && result.value
-        ? { ...result.value, tracks: [...new Map([...result.value.tracks, ...page.tracks].map(track => [track.id, track])).values()], next_offset: page.next_offset, partial: result.value.partial || page.partial }
-        : page
+      let next: number | null | undefined = offset
+      let combined = more ? result.value : undefined
+      const seen = new Set<number>()
+      do {
+        if (next == null || seen.has(next)) throw new Error('Repeated discovery offset')
+        seen.add(next)
+        const page = await discoverCatalog({ ...current, offset: next })
+        if (attempt !== generation) return
+        if (!page || !Array.isArray(page.tracks) || !Array.isArray(page.artists) || !Array.isArray(page.albums)) throw new Error('Invalid catalog response')
+        combined = combined
+          ? { ...combined, tracks: [...new Map([...combined.tracks, ...page.tracks].map(track => [track.id, track])).values()], next_offset: page.next_offset, partial: combined.partial || page.partial }
+          : page
+        next = page.next_offset
+      } while (current.scope === 'release' && next != null)
+      result.value = combined
     } catch {
       if (attempt === generation) failed.value = true
     } finally {

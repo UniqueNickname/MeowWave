@@ -193,6 +193,7 @@ async function save() {
       {{ details }}
     </template>
   </UiCollectionHeader>
+  <div :class="$style.page">
   <UiSkeleton v-if="loading" />
   <template v-else-if="failed">
     <p role="alert">{{ t('recommendationLoadError') }}</p>
@@ -241,9 +242,15 @@ async function save() {
     />
     <p v-else>{{ t('recommendationEmptyCollection') }}</p>
   </template>
+  </div>
 </template>
 
 <style module lang="scss">
+.page {
+  min-inline-size: 0;
+  padding: var(--space-md);
+}
+
 .form {
   display: grid;
   gap: var(--space-md);

@@ -1,11 +1,11 @@
 import type { PlaylistItem } from '../../../shared/platform'
 import { readPlaylistItems } from '../../../shared/platform'
 
-export async function readCompletePlaylistItems(playlistId: string, version: number, items: readonly PlaylistItem[], cursor: string | null) {
+export async function readCompletePlaylistItems(playlistId: string, version: number, items: readonly PlaylistItem[], cursor: string | null, active: () => boolean = () => true) {
   const result = [...items]
   const seen = new Set<string>()
   let next = cursor
-  while (next) {
+  while (next && active()) {
     if (seen.has(next)) throw new Error('Repeated playlist cursor')
     seen.add(next)
     const page = await readPlaylistItems(playlistId, version, next)

@@ -100,7 +100,7 @@ async function play(item: ListeningCollection) {
 </script>
 
 <template>
-  <div v-if="full || cards.length || loading" :aria-busy="loading || pending">
+  <div v-if="full || cards.length || loading" :class="{ [$style.page]: full }" :aria-busy="loading || pending">
     <p v-if="full && cached">{{ t('catalogCached') }}</p>
     <component
       :is="full ? UiMediaGrid : UiMediaSlider"
@@ -139,7 +139,7 @@ async function play(item: ListeningCollection) {
         />
         <UiAlbumCard
           v-else-if="item.playlist_title" :title="item.playlist_title"
-          :subtitle="[t('collectionPlaylist'), username].filter(Boolean).join(' · ')"
+          :subtitle="t('collectionPlaylist')"
           :artwork="playlistArtwork?.(item.id)" :play-label="canPlay ? t('collectionPlay') : undefined"
           @open="open(item)" @play="play(item)"
         >
@@ -153,3 +153,10 @@ async function play(item: ListeningCollection) {
     <UiButton v-else-if="full && cursor" variant="ghost" :disabled="loading" @click="load()">{{ t('recommendationMore') }}</UiButton>
   </div>
 </template>
+
+<style module lang="scss">
+.page {
+  min-inline-size: 0;
+  padding: var(--space-md);
+}
+</style>
