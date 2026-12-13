@@ -109,9 +109,7 @@ fn unknown_version_and_alternate_release_are_searchable() {
         alternate,
         fixture(2, "Song", 181.0, Some("[00:01.00]Exact album"))
     ]);
-    let result = adapter
-        .decode(&query, body.to_string().as_bytes())
-        .unwrap();
+    let result = adapter.decode(&query, body.to_string().as_bytes()).unwrap();
     assert_eq!(result.text.lines[0].text, "Exact album");
     assert!(matches!(
         adapter.decode(&query, b"[]"),
