@@ -207,15 +207,24 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         return Ok(());
     }
     activity::phase(auth, "claiming");
-    let results = tokio::join!(
-        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 0),
-        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 1),
-        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 2),
-        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 3),
-        slots::analyze_slot(auth, &scope, &model, &package, &key, started, parallelism, 4),
-    );
+    let slot = |index| {
+        slots::analyze_slot(
+            auth,
+            &scope,
+            &model,
+            &package,
+            &key,
+            started,
+            parallelism,
+            index,
+        )
+    };
+    let results = tokio::join!(slot(0), slot(1), slot(2), slot(3), slot(4));
     let results = [results.0, results.1, results.2, results.3, results.4];
-    let completed = results.iter().filter(|result| matches!(result, Ok(true))).count() as i64;
+    let completed = results
+        .iter()
+        .filter(|result| matches!(result, Ok(true)))
+        .count() as i64;
     if completed > 0 {
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
             .await

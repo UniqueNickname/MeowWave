@@ -36,6 +36,7 @@ pub(crate) async fn write(auth: &AuthClient, parallelism: u8) -> Result<(), Audi
 mod tests {
     use super::*;
     use crate::auth::sync_snapshot::open_database;
+    use sqlx::Connection;
 
     #[tokio::test]
     async fn preference_is_persistent_and_device_scoped() {
@@ -55,7 +56,6 @@ mod tests {
                 .await
                 .is_err()
         );
-        use sqlx::Connection;
         db.close().await.unwrap();
         let mut db = open_database(&path).await.unwrap();
         assert_eq!(read(&mut db, device).await.unwrap(), 5);

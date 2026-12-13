@@ -89,4 +89,3 @@ async fn analyze_track(
     }
     Ok(complete && elapsed_ms.is_some())
 }
-

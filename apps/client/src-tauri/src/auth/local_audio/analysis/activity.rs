@@ -22,7 +22,10 @@ struct Track {
 
 impl Track {
     fn active(&self) -> bool {
-        matches!(self.phase, "verifying" | "claiming" | "analyzing" | "publishing")
+        matches!(
+            self.phase,
+            "verifying" | "claiming" | "analyzing" | "publishing"
+        )
     }
 }
 
