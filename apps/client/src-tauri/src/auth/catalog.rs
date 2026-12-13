@@ -27,6 +27,8 @@ mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
 #[cfg(windows)]
+pub(crate) mod prefetched_sources;
+#[cfg(windows)]
 pub(crate) mod storage;
 #[cfg(windows)]
 pub(crate) mod verified_sources;

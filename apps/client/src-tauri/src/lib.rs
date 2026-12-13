@@ -178,6 +178,7 @@ pub fn run() {
             downloads::playlist_download_enabled,
             downloads::set_playlist_download_enabled,
             audio::audio_open_catalog_source,
+            audio::audio_prefetch_catalog_source,
             audio::audio_open_managed,
             audio::audio_open_external,
             audio::audio_open,

@@ -207,6 +207,23 @@ pub(crate) async fn audio_open_catalog_source() -> Result<Option<AudioSnapshot>,
 
 #[cfg(windows)]
 #[tauri::command]
+pub(crate) async fn audio_prefetch_catalog_source(
+    service: tauri::State<'_, AudioService>,
+    auth: tauri::State<'_, crate::auth::AuthClient>,
+    recording_id: uuid::Uuid,
+    generation: u64,
+) -> Result<bool, AudioError> {
+    windows::prefetch_catalog_source(&service, &auth, recording_id, generation).await
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub(crate) async fn audio_prefetch_catalog_source() -> Result<bool, AudioError> {
+    Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(windows)]
+#[tauri::command]
 pub(crate) async fn audio_open_managed(
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,

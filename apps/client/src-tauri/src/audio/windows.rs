@@ -362,12 +362,14 @@ fn pick_file(owner: HWND) -> Result<Option<Vec<u16>>, AudioError> {
 mod tests;
 
 mod catalog_playback;
+mod catalog_prefetch;
 mod catalog_search;
 mod engine;
 mod maintenance;
 mod provider;
 mod recent_audio;
 pub(super) use catalog_playback::open_catalog_source;
+pub(super) use catalog_prefetch::prefetch_catalog_source;
 use engine::Engine;
 pub(super) use provider::open_external;
 use provider::open_provider_audio;
