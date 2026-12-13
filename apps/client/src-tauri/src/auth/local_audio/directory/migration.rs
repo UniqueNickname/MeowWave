@@ -41,7 +41,9 @@ fn scan(root: &Path, relative: &Path, manifest: &mut Manifest) -> Result<(), Aud
     let path = root.join(relative);
     let metadata = match fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
-        Err(error) if relative.as_os_str().is_empty() && error.kind() == io::ErrorKind::NotFound => {
+        Err(error)
+            if relative.as_os_str().is_empty() && error.kind() == io::ErrorKind::NotFound =>
+        {
             return Ok(());
         }
         Err(_) => return Err(ERROR),

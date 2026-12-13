@@ -147,11 +147,10 @@ pub(crate) async fn change(
         return Err(ERROR);
     }
     // A manually linked file is not owned by the download directory migration.
-    let links: Vec<Vec<u8>> =
-        sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
-            .fetch_all(&mut profile.database)
-            .await
-            .map_err(|_| ERROR)?;
+    let links: Vec<Vec<u8>> = sqlx::query_scalar("SELECT windows_path FROM local_audio_links")
+        .fetch_all(&mut profile.database)
+        .await
+        .map_err(|_| ERROR)?;
     for bytes in links {
         let wide: Vec<u16> = bytes
             .as_chunks::<2>()
@@ -170,11 +169,10 @@ pub(crate) async fn change(
     // The session lock and download/audio maintenance leases remain held.
     // Copy and verify off the async executor; never delete the old tree before
     // the database has committed the new root.
-    let prepared = tauri::async_runtime::spawn_blocking(move || {
-        migration::prepare(source, target, progress)
-    })
-    .await
-    .map_err(|_| ERROR)??;
+    let prepared =
+        tauri::async_runtime::spawn_blocking(move || migration::prepare(source, target, progress))
+            .await
+            .map_err(|_| ERROR)??;
 
     if let Some(root) = root {
         let root = root.to_str().ok_or(AudioError::DownloadDirectoryInvalid)?;
@@ -192,9 +190,11 @@ pub(crate) async fn change(
 
     // If cleanup fails, the new verified directory is already authoritative.
     // Report the leftover copy instead of pretending the move fully completed.
-    Ok(tauri::async_runtime::spawn_blocking(move || prepared.cleanup())
-        .await
-        .unwrap_or(true))
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || prepared.cleanup())
+            .await
+            .unwrap_or(true),
+    )
 }
 
 #[cfg(test)]
