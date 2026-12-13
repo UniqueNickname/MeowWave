@@ -31,15 +31,7 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
         AuthError::SyncStorageUnavailable
     })?;
     // Existing profiles need only a read of the complete migration ledger.
-    if path.is_file()
-        && let Ok(mut database) = SqliteConnection::connect_with(
-            &SqliteConnectOptions::new()
-                .filename(path)
-                .busy_timeout(Duration::from_secs(5)),
-        )
-        .await
-        && migrations_current(&mut database).await
-    {
+    if let Some(database) = open_current(path).await {
         return Ok(database);
     }
     // Serialize creation and migration, not ordinary profile reads.
@@ -66,6 +58,23 @@ pub(crate) async fn open_database(path: &Path) -> Result<SqliteConnection, AuthE
     Ok(database)
 }
 
+async fn open_current(path: &Path) -> Option<SqliteConnection> {
+    if !path.is_file() {
+        return None;
+    }
+    let mut database = SqliteConnection::connect_with(
+        &SqliteConnectOptions::new()
+            .filename(path)
+            .busy_timeout(Duration::from_secs(5)),
+    )
+    .await
+    .ok()?;
+    if !migrations_current(&mut database).await {
+        return None;
+    }
+    Some(database)
+}
+
 async fn migrations_current(database: &mut SqliteConnection) -> bool {
     let Ok(applied) = sqlx::query_as::<_, (i64, Vec<u8>, bool)>(
         "SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version",
@@ -76,9 +85,14 @@ async fn migrations_current(database: &mut SqliteConnection) -> bool {
         return false;
     };
     applied.len() == MIGRATIONS.iter().count()
-        && applied.iter().zip(MIGRATIONS.iter()).all(|(row, migration)| {
-            row.2 && row.0 == migration.version && row.1.as_slice() == migration.checksum.as_ref()
-        })
+        && applied
+            .iter()
+            .zip(MIGRATIONS.iter())
+            .all(|(row, migration)| {
+                row.2
+                    && row.0 == migration.version
+                    && row.1.as_slice() == migration.checksum.as_ref()
+            })
 }
 
 pub(super) async fn open_offline_database(

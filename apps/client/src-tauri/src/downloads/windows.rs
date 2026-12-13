@@ -337,7 +337,10 @@ fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
 }
 
 pub(super) async fn inventory_revision(auth: &AuthClient) -> Result<String, AudioError> {
-    LocalAudioProfile::open(auth, None).await?.inventory_revision().await
+    LocalAudioProfile::open(auth, None)
+        .await?
+        .inventory_revision()
+        .await
 }
 
 pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {

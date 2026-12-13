@@ -147,7 +147,9 @@ pub(crate) async fn download_list(
 }
 
 #[tauri::command]
-pub(crate) async fn download_inventory_revision(auth: State<'_, AuthClient>) -> Result<String, AudioError> {
+pub(crate) async fn download_inventory_revision(
+    auth: State<'_, AuthClient>,
+) -> Result<String, AudioError> {
     #[cfg(windows)]
     {
         windows::inventory_revision(&auth).await

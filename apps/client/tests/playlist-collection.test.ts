@@ -22,6 +22,17 @@ describe('complete playlist collection', () => {
     expect(playlistDuration([item('a')], 1)).toBeUndefined()
   })
 
+  it('loads more than ten positions without an extra user action', async () => {
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({
+      playlist: { ...playlist, item_count: 23 }, items: Array.from({ length: 10 }, (_, index) => item(String(index + 10))), next_cursor: 'last', cached: false,
+    }).mockResolvedValueOnce({
+      playlist: { ...playlist, item_count: 23 }, items: [item('20'), item('21'), item('22')], next_cursor: null, cached: false,
+    })
+    const initial = Array.from({ length: 10 }, (_, index) => item(String(index)))
+    const items = await readCompletePlaylistItems('list', 3, initial, 'second')
+    expect(items.map(row => row.id)).toEqual(Array.from({ length: 23 }, (_, index) => String(index)))
+  })
+
   it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {
     const unavailable = { id: 'missing', recording_id: 'missing', position: 0 } as PlaylistItem
     const items = [unavailable, item('a'), item('b'), item('c')]

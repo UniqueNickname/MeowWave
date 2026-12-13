@@ -2,13 +2,17 @@ use super::*;
 
 impl LocalAudioProfile<'_> {
     pub(crate) async fn inventory_revision(&mut self) -> Result<String, AudioError> {
-        let ids: Vec<String> = sqlx::query_scalar("SELECT asset_id FROM managed_audio ORDER BY recording_id")
-            .fetch_all(&mut self.database)
-            .await
-            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let ids: Vec<(String, String)> =
+            sqlx::query_as("SELECT recording_id, asset_id FROM managed_audio ORDER BY recording_id")
+                .fetch_all(&mut self.database)
+                .await
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         let mut hash = Sha256::new();
-        for id in ids {
-            hash.update(id.as_bytes());
+        for (recording, asset) in ids {
+            hash.update(recording.as_bytes());
+            hash.update([0]);
+            hash.update(asset.as_bytes());
+            hash.update([0]);
         }
         Ok(format!("{:x}", hash.finalize()))
     }

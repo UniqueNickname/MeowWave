@@ -11,13 +11,37 @@ function item(id: string): ListeningCollection {
 }
 
 describe('collection history', () => {
-  it('keeps pages in server order and deduplicates collection identities', async () => {
-    vi.mocked(readListeningCollections).mockResolvedValueOnce({ items: [item('a')], has_more: true, next_cursor: 'next' })
-      .mockResolvedValueOnce({ items: [item('a'), item('b')], has_more: false })
+  it('shows local history while the server request is still pending', async () => {
+    let finish!: (value: Awaited<ReturnType<typeof readListeningCollections>>) => void
+    vi.mocked(readListeningCollections).mockImplementation(async (_, __, cacheOnly) => {
+      if (cacheOnly) return { items: [item('cached')], has_more: false, cached: true }
+      return new Promise(resolve => { finish = resolve })
+    })
     const scope = effectScope()
     const history = scope.run(() => useCollectionHistory(() => 'profile', () => 'collections', () => false))!
     try {
-      await vi.waitFor(() => expect(history.items.value).toEqual([item('a')]))
+      await vi.waitFor(() => expect(history.items.value).toEqual([item('cached')]))
+      expect(history.loading.value).toBe(true)
+      finish({ items: [item('fresh')], has_more: false })
+      await vi.waitFor(() => expect(history.items.value).toEqual([item('fresh')]))
+      expect(history.cached.value).toBe(false)
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('keeps pages in server order and deduplicates collection identities', async () => {
+    vi.mocked(readListeningCollections).mockImplementation(async (_, cursor, cacheOnly) => {
+      if (cacheOnly) return { items: [], has_more: false }
+      return cursor ? { items: [item('a'), item('b')], has_more: false } : { items: [item('a')], has_more: true, next_cursor: 'next' }
+    })
+    const scope = effectScope()
+    const history = scope.run(() => useCollectionHistory(() => 'profile', () => 'collections', () => false))!
+    try {
+      await vi.waitFor(() => {
+        expect(history.items.value).toEqual([item('a')])
+        expect(history.loading.value).toBe(false)
+      })
       await history.load()
       expect(history.items.value).toEqual([item('a'), item('b')])
       expect(history.cursor.value).toBeUndefined()
@@ -28,12 +52,17 @@ describe('collection history', () => {
 
   it('discards late history from the previous account', async () => {
     let finish!: (value: Awaited<ReturnType<typeof readListeningCollections>>) => void
-    vi.mocked(readListeningCollections).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
-      .mockResolvedValueOnce({ items: [item('new')], has_more: false })
+    let onlineCalls = 0
+    vi.mocked(readListeningCollections).mockImplementation(async (_, __, cacheOnly) => {
+      if (cacheOnly) return { items: [], has_more: false }
+      if (++onlineCalls === 1) return new Promise(resolve => { finish = resolve })
+      return { items: [item('new')], has_more: false }
+    })
     const profile = ref('old')
     const scope = effectScope()
     const history = scope.run(() => useCollectionHistory(() => profile.value, () => 'frequent', () => false))!
     try {
+      await vi.waitFor(() => expect(onlineCalls).toBe(1))
       profile.value = 'new'
       await vi.waitFor(() => expect(history.items.value).toEqual([item('new')]))
       finish({ items: [item('old')], has_more: false })

@@ -1,6 +1,6 @@
-use reqwest::Client;
+use reqwest::{Client, Url};
 
-use super::*;
+use super::{AuthError, CatalogEntry, CatalogPage, CatalogView, Recording, Release};
 use crate::auth::api::send_json_bounded;
 
 const CATALOG_RESPONSE_LIMIT: usize = 512 * 1024;

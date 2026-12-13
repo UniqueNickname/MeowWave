@@ -9,20 +9,20 @@ use uuid::Uuid;
 use fetch_page::fetch_page;
 
 use super::{
-    availability::FileState, endpoint,
-    sync_snapshot::open_offline_database, AuthClient, AuthError, Session,
+    availability::FileState, endpoint, sync_snapshot::open_offline_database, AuthClient, AuthError,
+    Session,
 };
 
 pub(crate) mod artwork;
 pub(crate) mod discovery_albums;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
+mod fetch_page;
 pub(crate) mod followed_artists;
 pub(crate) mod metadata;
 #[cfg(windows)]
 pub(crate) mod observations;
 pub(crate) mod projection;
-mod fetch_page;
 mod release_pages;
 mod release_projection;
 pub(crate) mod saved_albums;
