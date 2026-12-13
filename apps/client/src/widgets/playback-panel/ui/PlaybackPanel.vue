@@ -60,7 +60,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                 <template #actions>
                   <TrackDownloadButton
                     v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
-                    :downloading="pendingIds?.has(item.track.recording.id)" :disabled="audioBusy || downloadBusy"
+                    :downloading="pendingIds?.has(item.track.recording.id)" :disabled="downloadedIds?.has(item.track.recording.id) && (audioBusy || downloadBusy)"
                     @download="$emit('download', item.track.recording)"
                   />
                   <TrackMenuButton :target="trackMenuTarget(item.track)" />
@@ -91,7 +91,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
               <template #actions>
                 <TrackDownloadButton
                   v-if="localAudio" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-                  :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
+                  :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
                   @download="$emit('download', item.recording)"
                 />
                 <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording })" />

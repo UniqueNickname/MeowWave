@@ -70,3 +70,33 @@ it('retains an explicit collection request when a native download reason disappe
     app.unmount()
   }
 })
+
+it('deduplicates manual requests and retains them after collection cancellation', async () => {
+  const busy = ref(true)
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => busy.value)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  try {
+    await queue.enqueuePages([entry('shared'), entry('album-only')], null, async () => ({ entries: [], next: null }), vi.fn(), { id: 'album', title: 'Album' })
+    queue.enqueueTrack(entry('shared'))
+    queue.enqueueTrack(entry('shared'))
+    queue.enqueueTrack(entry('manual-only'))
+    queue.cancelCollection('album')
+    expect(queue.rows.value.map(row => row.recording_id)).toEqual(['shared', 'manual-only'])
+    expect(queue.active('album')).toBe(false)
+    busy.value = false
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'download_start')).toEqual([
+      ['download_start', { recordingId: 'shared' }],
+      ['download_start', { recordingId: 'manual-only' }],
+    ])
+  } finally {
+    app.unmount()
+  }
+})

@@ -54,6 +54,7 @@ const albumDownloads = provideAlbumDownloadQueue(
   () => player.value?.queuedDownloads ?? [],
   () => player.value?.downloadItems ?? [],
   () => player.value?.downloading ?? false,
+  (recording, manual) => player.value?.completeDownload(recording, manual),
 )
 const albumRows = albumDownloads.rows
 const pendingDownloadIds = computed(() => new Set([

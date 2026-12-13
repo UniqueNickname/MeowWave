@@ -7,10 +7,11 @@ import { Heart, ListMusic, MicVocal, Music2, Volume2 } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { downloadDiscoveryId, playbackTrackKey, TrackMenuButton, trackMenuTarget, useDiscoveryCredits, usePlaybackContext, useRecentPlayback, useTrackMenu } from '../../../entities/playback-queue'
+import { useAlbumDownloadQueue } from '../../../features/discover-music'
 import { useLyricsWorkspace } from '../../../features/lyrics'
 import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/manage-downloads'
 import { useRadioPlayback } from '../../../features/recommendations'
-import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio, startDownload } from '../../../shared/platform'
+import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { notify, UiIconButton, UiPlayerBar } from '../../../shared/ui'
 import { buildLyricsQuery } from '../model/buildLyricsQuery'
@@ -61,6 +62,10 @@ const { takePreparedSource } = useQueueSourcePrefetch(playback, () => ({
 }))
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
+const albumDownloads = useAlbumDownloadQueue()
+watch(() => albumDownloads?.activeCatalogId.value, id => { manualId.value = id }, { flush: 'sync' })
+const queuedCurrent = computed(() => currentRecording.value && albumDownloads?.pending({ kind: 'catalog', track: currentRecording.value })
+  || actions.entry.value?.kind === 'discovery' && albumDownloads?.pending({ kind: 'discovery', track: actions.entry.value.track }))
 const recent = useRecentPlayback(() => props.profile)
 const recentTracks = recent.items
 watch([playing, activeTrackKey, actions.id, phase], ([isPlaying, key, id, preparing]) => {
@@ -319,7 +324,7 @@ async function playerDownload() {
     return
   }
   if (currentRecording.value) {
-    await downloadRecording(currentRecording.value)
+    downloadRecording(currentRecording.value)
     return
   }
   try {
@@ -329,30 +334,19 @@ async function playerDownload() {
   }
 }
 
-async function downloadRecording(recording: CatalogTrack) {
+function downloadRecording(recording: CatalogTrack) {
   if (downloadedIds.value.has(recording.id)) {
     requestRemove(recording)
     return
   }
-  if (busy.value || downloading.value || removing.value || pendingIds.value.has(recording.id)) return
-  manualId.value = recording.id
-  try {
-    await startDownload(recording.id)
-    if (!disposed) {
-      inventory.complete(recording.id)
-      notify.success(t('trackDownloaded', { title: recording.title }))
-    }
-  } catch (reason) {
-    if (!disposed) {
-      const key = reason === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadMismatch'
-        : reason === 'DOWNLOAD_BUSY' ? 'downloadBusy'
-          : reason === 'DOWNLOAD_CANCELED' ? 'downloadCanceled'
-            : message(reason)
-      notify.error(t(key))
-    }
-  } finally {
-    if (!disposed) manualId.value = undefined
-  }
+  if (pendingIds.value.has(recording.id)) return
+  albumDownloads?.enqueueTrack({ kind: 'catalog', track: recording })
+}
+
+function completeDownload(recording: CatalogTrack, manual: boolean) {
+  if (disposed) return
+  inventory.complete(recording.id)
+  if (manual) notify.success(t('trackDownloaded', { title: recording.title }))
 }
 
 function openManagedTrack(item: DownloadItem) {
@@ -375,7 +369,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -468,7 +462,7 @@ onUnmounted(() => {
       <template #actions>
         <TrackDownloadButton
           v-if="snapshot?.title && canDownload" id="player-download" compact :title="snapshot.title" :downloaded="actions.downloaded.value"
-          :downloading="actions.downloading.value" :disabled="busy || Boolean(phase) || downloading || removing || Boolean(actions.submitting.value)"
+          :downloading="Boolean(actions.downloading.value || queuedCurrent)" :disabled="removing || Boolean(actions.submitting.value) || (actions.downloaded.value && (busy || downloading)) || (!currentRecording && (busy || Boolean(phase)))"
           @download="playerDownload"
         />
         <UiIconButton v-if="lyricsText?.lines.length" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">

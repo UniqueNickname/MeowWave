@@ -316,7 +316,7 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
               </UiIconButton>
               <TrackDownloadButton
                 compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
-                :disabled="(!track.duration_ms && !downloaded(track)) || audioBusy || downloadBusy" @download="download(track)"
+                :disabled="downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms" @download="download(track)"
               />
               <TrackMenuButton :target="trackMenuTarget({ kind: 'external', track })" />
               <UiIconButton compact :disabled="publishing" :label="t('musicPublishTrack', { title: track.title })" @click="select(track)">

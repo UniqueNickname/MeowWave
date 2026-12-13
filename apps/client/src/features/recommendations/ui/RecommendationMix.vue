@@ -13,6 +13,7 @@ const props = defineProps<{
   tracks: CatalogTrack[]
   offline: boolean
   downloaded: ReadonlySet<string>
+  pending?: ReadonlySet<string>
   enabled: boolean
   busy: boolean
   activeRecording?: string
@@ -54,7 +55,7 @@ function play(id: string) {
           </UiIconButton>
           <TrackDownloadButton
             v-if="enabled" :title="track.title" :downloaded="downloaded.has(track.id)" compact
-            :disabled="offline && !downloaded.has(track.id)" @download="$emit('download', track)"
+            :downloading="pending?.has(track.id)" :disabled="offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy" @download="$emit('download', track)"
           />
           <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />
         </template>

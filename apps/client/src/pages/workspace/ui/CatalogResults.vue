@@ -249,7 +249,7 @@ const filters = [
             </UiIconButton>
             <TrackDownloadButton
               v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-              :downloading="pendingIds?.has(item.recording.id)" :disabled="audioBusy || downloadBusy"
+              :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
               @download="$emit('download', item.recording)"
             />
             <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, view.kind === 'release' ? view : undefined)" />

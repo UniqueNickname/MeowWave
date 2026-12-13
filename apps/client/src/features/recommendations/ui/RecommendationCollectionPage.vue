@@ -236,7 +236,7 @@ async function save() {
         <UiButton v-if="visibleReleases < releases.length" variant="ghost" @click="visibleReleases += 50">{{ t('recommendationMore') }}</UiButton>
       </template>
       <RecommendationMix
-        v-else-if="recordings.length" :tracks="recordings" :downloaded="downloaded" :offline="cached" :enabled="sourcePlayback"
+        v-else-if="recordings.length" :tracks="recordings" :downloaded="downloaded" :pending="pending" :offline="cached" :enabled="sourcePlayback"
         :busy="busy" :active-recording="activeRecording" :playing="playing" :like-state="likeState"
         @play="(tracks, index) => $emit('play', tracks, index, undefined, context)" @open="$emit('open', $event)"
         @download="$emit('download', $event)" @like="$emit('like', $event)"
