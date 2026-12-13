@@ -287,3 +287,60 @@ async fn deezer_endpoint_error_does_not_open_provider_circuit() {
         .is_ok());
     task.abort();
 }
+
+#[tokio::test]
+async fn expired_positive_discovery_cache_survives_provider_outage() {
+    let provider = Deezer::new().unwrap();
+    let query = || DiscoveryQuery {
+        q: None,
+        scope: Scope::Artist,
+        id: Some("123".into()),
+        offset: 0,
+    };
+    let key = serde_json::to_string(&query()).unwrap();
+    let result = DiscoveryResult {
+        artists: vec![DiscoveryArtist {
+            id: "123".into(),
+            name: "Artist".into(),
+            artwork: None,
+            release_count: None,
+        }],
+        ..Default::default()
+    };
+    provider.cache.lock().await.insert(
+        key.clone(),
+        Cached {
+            expires: Instant::now() - Duration::from_secs(1),
+            result,
+        },
+    );
+    provider.deezer_gate.lock().await.failure("test outage", None);
+    let stale = provider.discover(query()).await.unwrap();
+    assert!(stale.partial);
+    assert_eq!(stale.artists[0].id, "123");
+    assert!(provider.cache.lock().await[&key].expires < Instant::now());
+
+    provider.cache.lock().await.get_mut(&key).unwrap().expires =
+        Instant::now() - STALE_TTL - Duration::from_secs(1);
+    assert!(provider.discover(query()).await.is_err());
+}
+
+#[tokio::test]
+async fn expired_empty_discovery_cache_does_not_hide_provider_outage() {
+    let provider = Deezer::new().unwrap();
+    let query = || DiscoveryQuery {
+        q: Some("Artist".into()),
+        scope: Scope::Recording,
+        id: None,
+        offset: 0,
+    };
+    provider.cache.lock().await.insert(
+        serde_json::to_string(&query()).unwrap(),
+        Cached {
+            expires: Instant::now() - Duration::from_secs(1),
+            result: DiscoveryResult::default(),
+        },
+    );
+    provider.deezer_gate.lock().await.failure("test outage", None);
+    assert!(provider.discover(query()).await.is_err());
+}

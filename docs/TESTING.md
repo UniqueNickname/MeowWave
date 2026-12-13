@@ -16,3 +16,5 @@
 Контракт OpenAPI и актуальность типов проверяются командой `npm run check` в `packages/api-client` после `npm ci`. После правок `openapi.yaml` выполните там `npm run generate` и включите полученный `schema.d.ts` в тот же коммит.
 
 [Workflow проверок](../.github/workflows/checks.yml) запускает тесты сервера и пробу SQLite на Windows x64, Linux x64 и Linux ARM64. На Windows он проверяет контракт, запускает тесты Vue и собирает нативный клиент Tauri.
+
+Регрессия сетевой устойчивости: [discovery-resilience](../apps/client/tests/discovery-resilience.test.ts) проверяет сохранение открытой страницы, повтор после online и изоляцию поздних ответов; [Deezer](../apps/server/src/metadata/deezer/tests.rs) — ограниченный резерв положительного кэша при отказе провайдера без продления TTL и отказ от отрицательного резерва; [source_prefetch](../apps/server/src/scheduler/source_prefetch.rs) — предел и сброс общей задержки фонового поиска. Реальный DNS/TLS, восстановление соединения и отзыв токенов на Windows проверяются отдельно.

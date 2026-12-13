@@ -26,6 +26,7 @@ pub(crate) use track_radio::RadioHit;
 
 const BASE: &str = "https://api.deezer.com";
 const MAX_CACHE: usize = 128;
+const STALE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_OFFSET: u32 = 500;
 const TRACK_PAGE: u32 = 25;
 const ARTIST_RELEASE_PAGE: u32 = 100;
@@ -123,6 +124,12 @@ struct Cached {
     result: DiscoveryResult,
 }
 
+impl DiscoveryResult {
+    fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.artists.is_empty() && self.albums.is_empty()
+    }
+}
+
 pub struct Deezer {
     http: Client,
     base: String,
@@ -159,27 +166,40 @@ impl Deezer {
     pub async fn discover(&self, query: DiscoveryQuery) -> Result<DiscoveryResult, MetadataError> {
         query.validate()?;
         let key = serde_json::to_string(&query).map_err(|_| MetadataError::Invalid)?;
-        {
+        let stale = {
+            let now = Instant::now();
             let mut cache = self.cache.lock().await;
-            cache.retain(|_, entry| entry.expires > Instant::now());
-            if let Some(entry) = cache.get(&key) {
-                return Ok(entry.result.clone());
+            cache.retain(|_, entry| {
+                entry.expires > now || (!entry.result.is_empty() && entry.expires + STALE_TTL > now)
+            });
+            match cache.get(&key) {
+                Some(entry) if entry.expires > now => return Ok(entry.result.clone()),
+                Some(entry) => Some(entry.result.clone()),
+                None => None,
             }
-        }
+        };
         let result = if let Some(id) = query.id.as_deref() {
             match query.scope {
-                Scope::Artist => self.artist_page(id).await?,
-                Scope::Release => self.album_page(id).await?,
-                Scope::Recording => self.recording_page(id).await?,
+                Scope::Artist => self.artist_page(id).await,
+                Scope::Release => self.album_page(id).await,
+                Scope::Recording => self.recording_page(id).await,
                 _ => return Err(MetadataError::Invalid),
             }
         } else {
-            self.search(&query).await?
+            self.search(&query).await
+        };
+        let result = match (result, stale) {
+            (Err(MetadataError::Invalid), _) => return Err(MetadataError::Invalid),
+            (Err(_) | Ok(DiscoveryResult { partial: true, .. }), Some(mut cached)) => {
+                cached.partial = true;
+                return Ok(cached);
+            }
+            (result, _) => result?,
         };
         // Do not cache failures or raw provider payloads (including preview URLs).
         if !result.partial {
             let mut cache = self.cache.lock().await;
-            if cache.len() >= MAX_CACHE {
+            if !cache.contains_key(&key) && cache.len() >= MAX_CACHE {
                 if let Some(oldest) = cache
                     .iter()
                     .min_by_key(|(_, entry)| entry.expires)
@@ -188,8 +208,7 @@ impl Deezer {
                     cache.remove(&oldest);
                 }
             }
-            let empty =
-                result.tracks.is_empty() && result.artists.is_empty() && result.albums.is_empty();
+            let empty = result.is_empty();
             cache.insert(
                 key,
                 Cached {

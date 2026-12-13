@@ -16,11 +16,29 @@ struct Target {
     artist: String,
 }
 
+enum Poll {
+    Idle,
+    Found,
+    Missing,
+}
+
+fn probe_delay(failures: &mut u32, found: bool) -> Duration {
+    if found {
+        *failures = 0;
+        return Duration::from_secs(5);
+    }
+    let seconds = (30_u64 << (*failures).min(4)).min(300);
+    *failures = (*failures + 1).min(4);
+    Duration::from_secs(seconds)
+}
+
 pub(super) async fn run(database: &SqlitePool) {
+    let mut failures = 0;
     loop {
         match poll_one(database).await {
-            Ok(true) => {}
-            Ok(false) => time::sleep(Duration::from_secs(2)).await,
+            Ok(Poll::Found) => time::sleep(probe_delay(&mut failures, true)).await,
+            Ok(Poll::Missing) => time::sleep(probe_delay(&mut failures, false)).await,
+            Ok(Poll::Idle) => time::sleep(Duration::from_secs(2)).await,
             Err(error) => {
                 eprintln!("Recommendation source preparation failed: {error}");
                 time::sleep(Duration::from_secs(15)).await;
@@ -123,10 +141,10 @@ async fn store_source(
     Ok(())
 }
 
-async fn poll_one(database: &SqlitePool) -> Result<bool, sqlx::Error> {
+async fn poll_one(database: &SqlitePool) -> Result<Poll, sqlx::Error> {
     let now = super::clock()?;
     let Some(target) = next_target(database, now).await? else {
-        return Ok(false);
+        return Ok(Poll::Idle);
     };
     defer(database, &target.id, now).await?;
     // Network probes and external processes run outside the SQLite write lock.
@@ -139,14 +157,29 @@ async fn poll_one(database: &SqlitePool) -> Result<bool, sqlx::Error> {
             .map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
     if let Some(source) = source {
         store_source(database, &target, &source).await?;
+        Ok(Poll::Found)
+    } else {
+        Ok(Poll::Missing)
     }
-    Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use meowwave_native_music::MusicProvider;
+
+    #[test]
+    fn background_probe_backoff_is_bounded_and_resets_after_success() {
+        let mut failures = 0;
+        assert_eq!(probe_delay(&mut failures, false), Duration::from_secs(30));
+        assert_eq!(probe_delay(&mut failures, false), Duration::from_secs(60));
+        for _ in 0..10 {
+            probe_delay(&mut failures, false);
+        }
+        assert_eq!(probe_delay(&mut failures, false), Duration::from_secs(300));
+        assert_eq!(probe_delay(&mut failures, true), Duration::from_secs(5));
+        assert_eq!(probe_delay(&mut failures, false), Duration::from_secs(30));
+    }
 
     #[tokio::test]
     async fn collects_weekly_album_tracks_and_other_current_snapshots_without_downloads() {

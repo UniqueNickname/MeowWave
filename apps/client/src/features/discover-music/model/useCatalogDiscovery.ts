@@ -8,7 +8,15 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
   const failed = ref(false)
   let generation = 0
 
-  onScopeDispose(() => { generation++ })
+  function reconnect() {
+    if (failed.value && !loading.value && request()) void load()
+  }
+
+  window.addEventListener('online', reconnect)
+  onScopeDispose(() => {
+    generation++
+    window.removeEventListener('online', reconnect)
+  })
 
   async function load(more = false) {
     const current = request()
@@ -41,9 +49,9 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     }
   }
 
-  watch([() => JSON.stringify(request()), revision], () => {
+  watch([() => JSON.stringify(request()), revision], ([key], previous) => {
     generation++
-    result.value = undefined
+    if (key !== previous?.[0]) result.value = undefined
     failed.value = false
     loading.value = false
     if (request()) void load()

@@ -1,34 +1,19 @@
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::*;
-use crate::auth::api::send_json_bounded;
+use crate::auth::api::ReadProfile;
 
-async fn credentials(
-    state: &AuthClient,
-) -> Result<(Url, Uuid, Uuid, zeroize::Zeroizing<String>), AuthError> {
+// The server may fetch several upstream pages (6s each) or wait for the
+// MusicBrainz gate. Keep the short default for local/auth/sync requests.
+const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
+
+async fn credentials(state: &AuthClient) -> Result<(ReadProfile, Uuid, Uuid), AuthError> {
     let current = state.session.lock().await;
     let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    Ok((
-        session.origin.clone(),
-        session.user.id,
-        session.device,
-        session.access.clone(),
-    ))
-}
-
-async fn verify_profile(
-    state: &AuthClient,
-    origin: &Url,
-    account: Uuid,
-    device: Uuid,
-) -> Result<(), AuthError> {
-    let current = state.session.lock().await;
-    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
-    if &session.origin != origin || session.user.id != account || session.device != device {
-        return Err(AuthError::AuthSessionExpired);
-    }
-    Ok(())
+    Ok((ReadProfile::new(session), session.user.id, session.device))
 }
 
 // Metadata network operations must never hold the session mutex while the
@@ -43,21 +28,26 @@ pub(crate) async fn metadata_search(
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
         return Err(AuthError::ValidationFailed);
     }
-    let (origin, account, device, access) = credentials(&state).await?;
-    let mut url = endpoint(&origin, "v1/catalog/metadata/recordings")?;
+    let (mut profile, _, _) = credentials(&state).await?;
     let scope = match filter {
         None => "all",
         Some(CatalogFilter::Recording) => "recording",
         Some(CatalogFilter::Artist) => "artist",
         Some(CatalogFilter::Release) => "release",
     };
-    url.query_pairs_mut()
-        .append_pair("title", query)
-        .append_pair("scope", scope);
-    let result =
-        send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 512 * 1024).await?;
-    verify_profile(&state, &origin, account, device).await?;
-    Ok(result)
+    profile
+        .request(
+            &state,
+            "v1/catalog/metadata/recordings",
+            512 * 1024,
+            |mut url| {
+                url.query_pairs_mut()
+                    .append_pair("title", query)
+                    .append_pair("scope", scope);
+                state.http.get(url).timeout(METADATA_TIMEOUT)
+            },
+        )
+        .await
 }
 
 #[derive(Deserialize)]
@@ -70,22 +60,17 @@ pub(crate) async fn metadata_import_release(
     state: State<'_, AuthClient>,
     mbid: Uuid,
 ) -> Result<Release, AuthError> {
-    let (origin, account, device, access) = credentials(&state).await?;
-    let url = endpoint(
-        &origin,
-        &format!("v1/catalog/metadata/releases/{mbid}/import"),
-    )?;
-    let imported: Imported =
-        send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
-    verify_profile(&state, &origin, account, device).await?;
-    let url = endpoint(
-        &origin,
-        &format!("v1/catalog/releases/{}", imported.release_id),
-    )?;
-    let release =
-        send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 64 * 1024).await?;
-    verify_profile(&state, &origin, account, device).await?;
-    Ok(release)
+    let (mut profile, _, _) = credentials(&state).await?;
+    let path = format!("v1/catalog/metadata/releases/{mbid}/import");
+    let imported: Imported = profile
+        .request(&state, &path, 64 * 1024, |url| {
+            state.http.post(url).timeout(METADATA_TIMEOUT)
+        })
+        .await?;
+    let path = format!("v1/catalog/releases/{}", imported.release_id);
+    profile
+        .request(&state, &path, 64 * 1024, |url| state.http.get(url))
+        .await
 }
 
 #[derive(Deserialize)]
@@ -102,34 +87,110 @@ pub(crate) async fn catalog_discovery(
     state: State<'_, AuthClient>,
     request: DiscoveryRequest,
 ) -> Result<Value, AuthError> {
-    let (origin, account, device, access) = credentials(&state).await?;
-    let mut url = endpoint(&origin, "v1/catalog/discovery")?;
-    {
-        let mut pairs = url.query_pairs_mut();
-        if let Some(q) = request.q {
-            pairs.append_pair("q", &q);
-        }
-        if let Some(scope) = request.scope {
-            pairs.append_pair("scope", &scope);
-        }
-        if let Some(id) = request.id {
-            pairs.append_pair("id", &id);
-        }
-        if let Some(offset) = request.offset {
-            pairs.append_pair("offset", &offset.to_string());
-        }
-    }
-    let result = send_json_bounded(
-        state.http.get(url).bearer_auth(access.as_str()),
-        2 * 1024 * 1024,
-    )
-    .await?;
-    verify_profile(&state, &origin, account, device).await?;
+    discover(&state, request).await
+}
+
+async fn discover(state: &AuthClient, request: DiscoveryRequest) -> Result<Value, AuthError> {
+    let (mut profile, account, device) = credentials(state).await?;
+    let result = profile
+        .request(state, "v1/catalog/discovery", 2 * 1024 * 1024, |mut url| {
+            {
+                let mut pairs = url.query_pairs_mut();
+                if let Some(q) = &request.q {
+                    pairs.append_pair("q", q);
+                }
+                if let Some(scope) = &request.scope {
+                    pairs.append_pair("scope", scope);
+                }
+                if let Some(id) = &request.id {
+                    pairs.append_pair("id", id);
+                }
+                if let Some(offset) = request.offset {
+                    pairs.append_pair("offset", &offset.to_string());
+                }
+            }
+            state.http.get(url).timeout(METADATA_TIMEOUT)
+        })
+        .await?;
     let scope = super::external::ProfileScope {
-        path: crate::auth::sync_snapshot::profile_path(&state.data_root, &origin, account),
+        path: crate::auth::sync_snapshot::profile_path(&state.data_root, &profile.origin, account),
         device,
     };
     // Optional presentation recovery must not prevent metadata search.
-    let _ = super::display_metadata::recover_search(&scope, &state, &result).await;
+    let _ = super::display_metadata::recover_search(&scope, state, &result).await;
     Ok(result)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use axum::{
+        http::StatusCode,
+        response::IntoResponse,
+        routing::{get, post},
+        Json, Router,
+    };
+    use zeroize::Zeroizing;
+
+    #[tokio::test]
+    async fn discovery_refreshes_expired_access_without_dropping_profile() {
+        let directory = tempfile::tempdir().unwrap();
+        let account = Uuid::new_v4();
+        let device = Uuid::new_v4();
+        let user = serde_json::json!({
+            "id": account, "username": "test", "role": "user", "status": "active", "version": 1
+        });
+        let reply = serde_json::json!({
+            "user": user.clone(), "access_token": "a".repeat(43), "refresh_token": "b".repeat(43)
+        });
+        let app = Router::new()
+            .route(
+                "/v1/catalog/discovery",
+                get(|headers: axum::http::HeaderMap| async move {
+                    if headers
+                        .get(axum::http::header::AUTHORIZATION)
+                        .and_then(|value| value.to_str().ok())
+                        == Some("Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                    {
+                        Json(serde_json::json!({"artists": [], "albums": [], "tracks": []}))
+                            .into_response()
+                    } else {
+                        (
+                            StatusCode::UNAUTHORIZED,
+                            Json(serde_json::json!({"code": "AUTH_SESSION_EXPIRED"})),
+                        )
+                            .into_response()
+                    }
+                }),
+            )
+            .route("/v1/auth/refresh", post(move || async move { Json(reply) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let state = AuthClient::new(directory.path().to_owned()).unwrap();
+        *state.session.lock().await = Some(Session {
+            origin,
+            device,
+            access: Zeroizing::new("x".repeat(43)),
+            refresh: Zeroizing::new("y".repeat(43)),
+            pending_refresh: None,
+            user: serde_json::from_value(user).unwrap(),
+            offline: None,
+        });
+        let result = discover(
+            &state,
+            DiscoveryRequest {
+                q: None,
+                scope: Some("artist".into()),
+                id: Some("123".into()),
+                offset: Some(0),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["artists"], serde_json::json!([]));
+        let current = state.session.lock().await;
+        assert_eq!(current.as_ref().unwrap().access.as_str(), "a".repeat(43));
+        task.abort();
+    }
 }
