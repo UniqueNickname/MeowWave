@@ -17,12 +17,15 @@ pub struct LibraryStatus {
     average_lookup_ms: Option<i64>,
     estimated_remaining_ms: Option<i64>,
     tracks: Vec<LibraryTrack>,
+    last_failure: Option<LibraryTrack>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
 struct LibraryTrack {
     recording_id: String,
     phase: String,
+    last_error: Option<String>,
+    failures: i64,
 }
 
 #[command]
@@ -61,7 +64,8 @@ pub async fn lyrics_library_status(
             AND c.provider='lrclib' AND c.version='2' AND c.locale='und'
             AND (c.expires_at IS NULL OR c.expires_at > ?1) AND json_valid(c.payload)
          ) THEN 'found' WHEN l.status='missing' THEN 'missing'
-           WHEN l.status='retry' THEN 'retry' ELSE 'queued' END AS phase
+           WHEN l.status='retry' THEN 'retry' ELSE 'queued' END AS phase,
+           l.last_error, COALESCE(l.failures, 0) AS failures
          FROM managed_audio a LEFT JOIN lyrics_checks l
             ON l.recording_id=a.recording_id AND l.provider='lrclib'
          ORDER BY CASE phase WHEN 'queued' THEN 0 WHEN 'retry' THEN 1 ELSE 2 END,
@@ -69,6 +73,15 @@ pub async fn lyrics_library_status(
     )
     .bind(super::lookup::now())
     .fetch_all(&mut profile.database)
+    .await
+    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let last_failure = sqlx::query_as(
+        "SELECT a.recording_id, 'retry' AS phase, l.last_error, l.failures
+         FROM managed_audio a JOIN lyrics_checks l ON l.recording_id=a.recording_id
+         WHERE l.provider='lrclib' AND l.status='retry' AND l.last_error IS NOT NULL
+         ORDER BY l.checked_at DESC, a.recording_id LIMIT 1",
+    )
+    .fetch_optional(&mut profile.database)
     .await
     .map_err(|_| LyricsError::LyricsUnavailable)?;
     let device = profile.scope.device;
@@ -87,6 +100,7 @@ pub async fn lyrics_library_status(
         average_lookup_ms,
         estimated_remaining_ms: super::timing::estimate(pending, cycle_ms),
         tracks,
+        last_failure,
     })
 }
 
@@ -96,7 +110,7 @@ pub async fn lyrics_retry_missing(auth: State<'_, AuthClient>) -> Result<(), Lyr
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     sqlx::query(
-        "UPDATE lyrics_checks SET next_attempt_at=0, failures=0
+        "UPDATE lyrics_checks SET next_attempt_at=0, failures=0, last_error=NULL
          WHERE provider='lrclib' AND status IN ('missing', 'retry')
          AND recording_id IN (SELECT recording_id FROM managed_audio)",
     )

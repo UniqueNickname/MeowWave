@@ -40,7 +40,12 @@ const rows = computed(() => {
   const tracks = isLyrics.value ? lyrics.value?.tracks ?? [] : embeddings.value?.tracks ?? []
   if (!isLyrics.value) return tracks
   const current = activeId.value
-  return current ? [{ recording_id: current, phase: stage.value }, ...tracks.filter(item => item.recording_id !== current)].slice(0, 40) : tracks
+  const latest = lyrics.value?.last_failure
+  const priority: WorkTrack[] = []
+  if (current) priority.push({ recording_id: current, phase: stage.value })
+  if (latest && latest.recording_id !== current) priority.push(latest)
+  const ids = new Set(priority.map(item => item.recording_id))
+  return [...priority, ...tracks.filter(item => !ids.has(item.recording_id))].slice(0, 40)
 })
 const loaded = computed(() => isLyrics.value ? !!lyrics.value : !!embeddings.value)
 const known = computed(() => isLyrics.value || embeddings.value?.model_known === true)
@@ -72,6 +77,10 @@ const hasEstimate = computed(() => (isLyrics.value ? lyrics.value?.estimated_rem
 
 function label(phase: string) {
   return t(`downloadWork_${phase}`)
+}
+
+function failureLabel(row: WorkTrack) {
+  return t(`lyricsFailure_${row.last_error}`)
 }
 
 function tone(row: WorkTrack): 'active' | 'ready' | 'error' | undefined {
@@ -211,6 +220,7 @@ onUnmounted(() => {
               :recording-id="row.recording_id" :status="label(row.phase)" :tone="tone(row)"
             >
               <progress v-if="activeStages.includes(row.phase)" :aria-label="label(row.phase)" />
+              <span v-if="isLyrics && row.phase === 'retry' && row.last_error">{{ failureLabel(row) }} · {{ t('lyricsFailureAttempts', { count: row.failures ?? 0 }) }}</span>
             </DownloadRow>
           </li>
         </ul>

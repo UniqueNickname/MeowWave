@@ -94,7 +94,7 @@ pub async fn lyrics_backfill_plan(
                 continue;
             }
         }
-        let delay = service.request_delay().await;
+        let delay = service.request_delay(query).await;
         plan.wait_ms = delay.as_millis().min(u64::MAX as u128) as u64;
         if !delay.is_zero() {
             plan.wait_ms = plan.wait_ms.max(1);
