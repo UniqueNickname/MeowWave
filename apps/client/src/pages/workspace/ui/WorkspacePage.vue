@@ -440,7 +440,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :view="section === 'history' ? 'collections' : 'frequent'" :profile="JSON.stringify([session.serverUrl.value, account.id])"
         :username="account.username" :playlist-artwork="libraryPlaylistArtwork" :offline="account.network_reauth_required"
         :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
-        @open="openCatalog" @playlist="openPlaylist" @radio="startRadio" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
+        @open="openCatalog" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       />
       <RadioPage
         v-else-if="section === 'radio'" :station="player?.radioView" :can-next="player?.radioCanNext"

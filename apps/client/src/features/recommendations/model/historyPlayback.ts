@@ -3,12 +3,25 @@ import type { CatalogTrack } from '../../../shared/platform'
 import type { ListeningCollection } from '../../../shared/platform/listening'
 import { readCatalogPage, readPlaylistItems } from '../../../shared/platform'
 
+import { readCollectionSnapshot, weeklyRecordings } from './collectionSnapshot'
+import { recommendationTracks } from './tracks'
+
 export async function historyPlayback(
   item: ListeningCollection,
   downloaded: ReadonlySet<string>,
   offline: boolean,
   current: () => boolean,
 ): Promise<PlaybackTrack[]> {
+  if (item.collection) {
+    const snapshot = await readCollectionSnapshot(item.collection.id, current)
+    if (!snapshot || !current()) return []
+    if (item.collection.kind === 'weekly_releases') {
+      const tracks = await weeklyRecordings(snapshot.items, current, offline || snapshot.cached, downloaded)
+      return tracks.map(recording => ({ kind: 'catalog', recording, searchUnregistered: true }))
+    }
+    return recommendationTracks(snapshot.items).filter(track => track.kind === 'catalog'
+      && (!(offline || snapshot.cached) || downloaded.has(track.recording.id)))
+  }
   const tracks: CatalogTrack[] = []
   const seen = new Set<string>()
   let cursor: string | null = null

@@ -2754,6 +2754,8 @@ export interface components {
             kind: "track" | "album" | "playlist" | "radio" | "mix" | "weekly" | "thematic";
             /** Format: date-time */
             last_played_at: string;
+            identity_key?: string;
+            collection?: components["schemas"]["Collection"];
             listened_ms?: number;
             release?: components["schemas"]["Release"];
             playlist_title?: string;

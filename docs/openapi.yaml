@@ -4767,6 +4767,10 @@
         "last_played_at":
           "type": "string"
           "format": "date-time"
+        "identity_key":
+          "type": "string"
+        "collection":
+          "$ref": "#/components/schemas/Collection"
         "listened_ms":
           "type": "integer"
           "minimum": 0

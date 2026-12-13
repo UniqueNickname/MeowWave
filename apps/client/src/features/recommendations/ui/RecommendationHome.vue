@@ -82,7 +82,7 @@ function canPlayTheme(theme: ThematicCollection) {
       <CollectionHistoryShelf
         view="collections" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
         :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
-        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @show-all="$emit('history', $event)"
+        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @collection="$emit('collection', $event)" @show-all="$emit('history', $event)"
         @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
         @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
       />
@@ -105,7 +105,7 @@ function canPlayTheme(theme: ThematicCollection) {
       <CollectionHistoryShelf
         view="frequent" :profile="profile" :username="username" :playlist-artwork="playlistArtwork"
         :offline="offline" :source-playback="sourcePlayback" :busy="busy" :downloaded="downloaded"
-        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @show-all="$emit('history', $event)"
+        @open="$emit('open', $event)" @playlist="$emit('playlist', $event)" @collection="$emit('collection', $event)" @show-all="$emit('history', $event)"
         @radio="(kind, id, title, navigate) => $emit('radio', kind, id, title, navigate)"
         @play="(tracks, index, shuffled, context) => $emit('play', tracks, index, shuffled, context)"
       />

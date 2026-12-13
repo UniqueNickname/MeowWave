@@ -138,6 +138,22 @@ fn collection_json(row: CollectionRow) -> Result<Value, AuthFailure> {
     Ok(item)
 }
 
+pub(crate) async fn read_collection_metadata(
+    db: &mut sqlx::SqliteConnection,
+    owner: &str,
+    id: &str,
+) -> Result<Option<Value>, AuthFailure> {
+    let row: Option<CollectionRow> = sqlx::query_as(
+        "SELECT id, kind, slot, state, published_at, template_id, title_vars, config_version
+         FROM recommendation_runs WHERE id = ? AND user_id = ?",
+    )
+    .bind(id)
+    .bind(owner)
+    .fetch_optional(db)
+    .await?;
+    row.map(collection_json).transpose()
+}
+
 pub(crate) async fn list_collection_items(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     State(state): State<Arc<Recommendations>>,

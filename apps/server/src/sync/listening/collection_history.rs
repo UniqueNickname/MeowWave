@@ -16,6 +16,7 @@ pub(super) enum CollectionView {
 struct RankedCollection {
     kind: String,
     entity_id: String,
+    identity_key: String,
     last_played_at: i64,
     rank: i64,
     listened_ms: i64,
@@ -56,24 +57,41 @@ pub(super) async fn collection_page(
         ));
     let mut rows: Vec<RankedCollection> = sqlx::query_as(
         "WITH attempts AS (
-            SELECT json_extract(context, '$.kind') AS kind,
-                   json_extract(context, '$.id') AS entity_id,
-                   started_at, listened_ms
-            FROM playback_attempts
-            WHERE user_id = ?1 AND qualified AND started_at <= ?3
-              AND (NOT ?2 OR started_at >= ?3 - 2592000000)
-              AND json_extract(context, '$.kind') IN ('album', 'playlist', 'radio')
+            SELECT json_extract(p.context, '$.kind') AS kind,
+                   json_extract(p.context, '$.id') AS entity_id,
+                   CASE json_extract(p.context, '$.kind')
+                     WHEN 'mix' THEN 'daily_mix'
+                     WHEN 'weekly' THEN 'weekly_releases'
+                     WHEN 'thematic' THEN coalesce(run.template_id, run.id)
+                     ELSE json_extract(p.context, '$.id') END AS identity_key,
+                   p.started_at, p.listened_ms
+            FROM playback_attempts p
+            LEFT JOIN recommendation_runs run
+              ON run.id = json_extract(p.context, '$.id') AND run.user_id = p.user_id
+             AND run.kind = CASE json_extract(p.context, '$.kind')
+                  WHEN 'mix' THEN 'daily_mix' WHEN 'weekly' THEN 'weekly_releases'
+                  WHEN 'thematic' THEN 'thematic' END
+            WHERE p.user_id = ?1 AND p.qualified AND p.started_at <= ?3
+              AND (NOT ?2 OR p.started_at >= ?3 - 2592000000)
+              AND (json_extract(p.context, '$.kind') IN ('album', 'playlist', 'radio')
+                   OR run.id IS NOT NULL)
+         ), ordered AS (
+            SELECT *, row_number() OVER (
+                PARTITION BY kind, identity_key ORDER BY started_at DESC, entity_id DESC
+            ) AS latest
+            FROM attempts WHERE identity_key IS NOT NULL AND entity_id IS NOT NULL
          ), grouped AS (
-            SELECT kind, entity_id, max(started_at) AS last_played_at,
+            SELECT kind, identity_key, max(CASE WHEN latest = 1 THEN entity_id END) AS entity_id,
+                   max(started_at) AS last_played_at,
                    sum(listened_ms) AS listened_ms,
                    CASE WHEN ?2 THEN
                      sum((listened_ms + 15000) *
                          (31 - min(30, max(0, (?3 - started_at) / 86400000))))
                      + 900000 * count(DISTINCT started_at / 86400000)
                    ELSE max(started_at) END AS rank
-            FROM attempts WHERE entity_id IS NOT NULL GROUP BY kind, entity_id
+            FROM ordered GROUP BY kind, identity_key
          )
-         SELECT g.kind, g.entity_id, g.last_played_at, g.rank, g.listened_ms,
+         SELECT g.kind, g.entity_id, g.identity_key, g.last_played_at, g.rank, g.listened_ms,
                 p.title AS playlist_title, s.seed_kind, s.seed_id, s.source, s.updated_at,
                 coalesce(a.name, t.title) AS station_title,
                 CASE s.seed_kind
@@ -92,7 +110,8 @@ pub(super) async fn collection_page(
          LEFT JOIN artists a ON s.seed_kind = 'artist' AND a.id = s.seed_id
          LEFT JOIN recordings t ON s.seed_kind = 'recording' AND t.id = s.seed_id
              AND t.merged_to IS NULL
-         WHERE (p.id IS NOT NULL OR r.id IS NOT NULL OR a.id IS NOT NULL OR t.id IS NOT NULL)
+         WHERE (p.id IS NOT NULL OR r.id IS NOT NULL OR a.id IS NOT NULL OR t.id IS NOT NULL
+                OR g.kind IN ('mix', 'weekly', 'thematic'))
            AND (g.rank, g.last_played_at, g.kind, g.entity_id) < (?4, ?5, ?6, ?7)
          ORDER BY g.rank DESC, g.last_played_at DESC, g.kind DESC, g.entity_id DESC
          LIMIT ?8",
@@ -134,6 +153,7 @@ pub(super) async fn collection_page(
     for row in rows {
         let mut item = json!({
             "id": row.entity_id,
+            "identity_key": row.identity_key,
             "kind": row.kind,
             "last_played_at": iso_time(row.last_played_at)?,
             "listened_ms": row.listened_ms,
@@ -148,6 +168,18 @@ pub(super) async fn collection_page(
             "playlist" => {
                 item["playlist_title"] =
                     json!(row.playlist_title.ok_or(AuthFailure::Unavailable)?);
+            }
+            "mix" | "weekly" | "thematic" => {
+                let collection = crate::recommendations::read_collection_metadata(
+                    db,
+                    owner,
+                    &row.entity_id,
+                )
+                .await?;
+                let Some(collection) = collection else {
+                    continue;
+                };
+                item["collection"] = collection;
             }
             "radio" => {
                 let mut station = json!({

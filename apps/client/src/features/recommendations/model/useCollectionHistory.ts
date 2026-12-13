@@ -26,7 +26,7 @@ export function useCollectionHistory(
       const combined = first ? page.items : [...items.value, ...page.items]
       const unique = new Map<string, ListeningCollection>()
       for (const item of combined) {
-        const key = `${item.kind}:${item.id}`
+        const key = `${item.kind}:${item.identity_key ?? item.id}`
         if (!unique.has(key)) unique.set(key, item)
       }
       items.value = Array.from(unique.values())
