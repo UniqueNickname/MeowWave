@@ -9,8 +9,8 @@ use super::{AudioError, AuthClient, LocalAudioProfile};
 use crate::auth::catalog::external::ProfileScope;
 
 mod manual;
-mod policy;
 mod playlists;
+mod policy;
 pub(crate) use manual::{discard, finish_manual, next_manual, queue, retry};
 pub(crate) use playlists::{playlist_enabled, set_playlist_enabled};
 pub(crate) use policy::{read, write};

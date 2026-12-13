@@ -29,7 +29,10 @@ async fn set(
     playlist: Uuid,
     enabled: bool,
 ) -> Result<(), AudioError> {
-    let mut tx = db.begin_with("BEGIN IMMEDIATE").await.map_err(storage_error)?;
+    let mut tx = db
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(storage_error)?;
     let device = device.to_string();
     let playlist = playlist.to_string();
     if enabled {
@@ -104,7 +107,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        for (playlist, recording) in [(first, track), (second, track), (second, added)] {
+        for (playlist, recording) in [(first, track), (second, track)] {
             let item = Uuid::new_v4();
             sqlx::query("INSERT INTO cached_entities VALUES ('playlist_item',?,1,?)")
                 .bind(item.to_string())
@@ -118,20 +121,43 @@ mod tests {
         reconcile(&mut db, device).await.unwrap();
         db.close().await.unwrap();
         let mut db = open_database(&path).await.unwrap();
+        let item = Uuid::new_v4();
+        sqlx::query("INSERT INTO cached_entities VALUES ('playlist_item',?,1,?)")
+            .bind(item.to_string())
+            .bind(serde_json::json!({"id":item,"playlist_id":second,"recording_id":added,"position":1}).to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
         set(&mut db, device, first, false).await.unwrap();
         reconcile(&mut db, device).await.unwrap();
         reconcile(&mut db, other).await.unwrap();
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM auto_download_intents WHERE device_id=?")
-            .bind(device.to_string())
-            .fetch_one(&mut db)
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM auto_download_intents WHERE device_id=?")
+                .bind(device.to_string())
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
         assert_eq!(count, 2);
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM auto_download_intents WHERE device_id=?")
-            .bind(other.to_string())
-            .fetch_one(&mut db)
+        // New content is discovered after reopen; suppression survives reconciliation.
+        super::manual::discard_row(&mut db, device, &format!("auto:{added}"))
             .await
             .unwrap();
+        reconcile(&mut db, device).await.unwrap();
+        let suppressed: bool = sqlx::query_scalar(
+            "SELECT suppressed FROM auto_download_intents WHERE device_id=? AND recording_id=?",
+        )
+        .bind(device.to_string())
+        .bind(added.to_string())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+        assert!(suppressed);
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM auto_download_intents WHERE device_id=?")
+                .bind(other.to_string())
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
         assert_eq!(count, 0);
         set(&mut db, device, second, false).await.unwrap();
         reconcile(&mut db, device).await.unwrap();

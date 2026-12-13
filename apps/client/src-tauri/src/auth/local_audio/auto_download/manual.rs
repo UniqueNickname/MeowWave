@@ -148,7 +148,7 @@ pub(crate) async fn discard(auth: &AuthClient, operation: &str) -> Result<bool, 
     discard_row(&mut profile.database, device, operation).await
 }
 
-async fn discard_row(
+pub(super) async fn discard_row(
     db: &mut SqliteConnection,
     device: Uuid,
     operation: &str,
@@ -209,6 +209,9 @@ mod tests {
         assert_eq!(rows[0]["album"], "Album");
         assert_eq!(rows[0]["artwork_key"], "https://cdn-images.dzcdn.net/cover");
         assert_eq!(rows[0]["phase"], "syncing");
+        assert!(!discard_row(&mut db, Uuid::new_v4(), "job").await.unwrap());
+        assert!(discard_row(&mut db, device, "job").await.unwrap());
+        assert!(queue_rows(&mut db, device).await.unwrap().is_empty());
         assert!(queue_rows(&mut db, Uuid::new_v4())
             .await
             .unwrap()
