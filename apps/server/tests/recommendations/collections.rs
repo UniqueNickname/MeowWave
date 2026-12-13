@@ -158,7 +158,10 @@ async fn daily_mix_and_weekly_snapshots_ignore_catalog_and_config_changes() {
         .unwrap();
     let new_weekly = collections(&router, &token, "?kind=weekly_releases").await;
     assert_eq!(kind_of(&new_weekly, "weekly_releases"), weekly);
-    assert_eq!(all_items(&router, &token, weekly_id, 50).await, original_weekly);
+    assert_eq!(
+        all_items(&router, &token, weekly_id, 50).await,
+        original_weekly
+    );
     assert_eq!(
         refreshed,
         collections(&router, &token, "?kind=daily_mix").await

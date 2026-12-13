@@ -61,7 +61,15 @@ async fn ensure_runs_with_mode(
         && daily_due(transaction, user, "daily_mix", &daily, now, scheduled).await?;
     let need_weekly = ready
         && kind.is_none_or(|kind| matches!(kind, CollectionKind::WeeklyReleases))
-        && daily_due(transaction, user, "weekly_releases", &weekly, now, scheduled).await?;
+        && daily_due(
+            transaction,
+            user,
+            "weekly_releases",
+            &weekly,
+            now,
+            scheduled,
+        )
+        .await?;
     let mut missing_templates = Vec::new();
     let mut published = 0usize;
     if ready && kind.is_none_or(|kind| matches!(kind, CollectionKind::Thematic)) {

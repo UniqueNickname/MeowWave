@@ -103,7 +103,10 @@ async fn empty_snapshots_are_not_republished_in_the_same_slot() {
         .await
         .unwrap();
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
-    assert_eq!(job_status(&database, "weekly_releases").await.0, "succeeded");
+    assert_eq!(
+        job_status(&database, "weekly_releases").await.0,
+        "succeeded"
+    );
     drain(&database, &config).await;
     let timestamps: Vec<i64> = sqlx::query_scalar(
         "SELECT published_at FROM recommendation_runs WHERE user_id='alice' ORDER BY kind",
