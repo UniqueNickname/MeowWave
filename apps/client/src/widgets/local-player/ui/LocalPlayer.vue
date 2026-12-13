@@ -115,7 +115,7 @@ const lyricsPosition = computed(() => ({
 }))
 const lyricsWorkspace = useLyricsWorkspace(lyricsQuery, lyricsPosition)
 const { text: lyricsText, loading: lyricsLoading, error: lyricsError } = lyricsWorkspace
-useLyricsBackfill(downloadItems, lyricsLoading)
+useLyricsBackfill(downloadItems, lyricsLoading, () => props.profile)
 watch([lyricsText, lyricsLoading, lyricsError, () => props.panel, phase], ([text, loading, error, panel, preparing]) => {
   if (panel === 'lyrics' && !preparing && !loading && !text?.lines.length && !error) emit('togglePanel', 'lyrics')
 })

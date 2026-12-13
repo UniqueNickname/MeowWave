@@ -86,3 +86,31 @@ it('clears only download history, persists it across navigation and keeps new do
   await vi.waitFor(() => expect(panel()?.textContent).toContain('New track'), { timeout: 4000 })
   expectCleared()
 })
+
+it('switches between songs, lyric checks and real embedding activity', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return [{ recording_id: 'song', title: 'Local song', size_bytes: 1024, duration_ms: 90000 }]
+    if (command === 'lyrics_library_status') return { total: 3, found: 1, missing: 1, pending: 1, retry: 1, tracks: [{ recording_id: 'song', phase: 'retry' }] }
+    if (command === 'embedding_analysis_status') return { total: 3, complete: 1, retry: 0, model_known: true, phase: 'analyzing', recording_id: 'song', tracks: [{ recording_id: 'song', phase: 'retry' }] }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const panel = () => mount.querySelector('#downloads-panel')
+  await vi.waitFor(() => expect(panel()?.querySelector('#downloads-tab-lyrics')).not.toBeNull())
+  panel()?.querySelector<HTMLButtonElement>('#downloads-tab-lyrics')?.click()
+  await vi.waitFor(() => {
+    expect(panel()?.textContent).toContain('Processed 2 of 3')
+    expect(panel()?.textContent).toContain('Waiting to retry')
+  })
+  panel()?.querySelector<HTMLButtonElement>('#downloads-tab-embeddings')?.click()
+  await vi.waitFor(() => {
+    expect(panel()?.textContent).toContain('Generating embedding')
+    expect(panel()?.textContent).toContain('Processed 1 of 3')
+    expect(panel()?.textContent).toContain('Local song')
+  })
+  panel()?.querySelector<HTMLButtonElement>('#downloads-tab-audio')?.click()
+  await vi.waitFor(() => expect(panel()?.textContent).toContain('Saved on this device'))
+})

@@ -1,0 +1,26 @@
+use super::{api::valid_token, AuthError, OfflineAccess, Session, SessionReply, Url, Uuid, Zeroizing};
+
+impl SessionReply {
+    pub(super) fn into_session(
+        self,
+        origin: Url,
+        device: Uuid,
+        previous: Option<&OfflineAccess>,
+    ) -> Result<Session, AuthError> {
+        let access = Zeroizing::new(self.access_token);
+        let refresh = Zeroizing::new(self.refresh_token);
+        if !valid_token(&access) || !valid_token(&refresh) {
+            return Err(AuthError::UnexpectedResponse);
+        }
+        let offline = OfflineAccess::from_reply(previous, self.offline_grant, self.user.id, device);
+        Ok(Session {
+            origin,
+            device,
+            access,
+            refresh,
+            pending_refresh: None,
+            user: self.user,
+            offline,
+        })
+    }
+}

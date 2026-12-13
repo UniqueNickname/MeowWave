@@ -11,3 +11,4 @@ export type {
 export type { LyricsWorkspace } from './model/useLyricsWorkspace'
 export { clampSeek, selectCurrentLine, useLyricsWorkspace } from './model/useLyricsWorkspace'
 export { default as LyricsPanel } from './ui/LyricsPanel.vue'
+export { lyricsBackfillActivity } from './model/backfillActivity'

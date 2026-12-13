@@ -1,8 +1,8 @@
 import type { Ref } from 'vue'
 import type { LyricsQuery } from '../../../features/lyrics'
 import type { DownloadItem } from '../../../shared/platform'
-import { onMounted, onUnmounted } from 'vue'
-import { resolveLyrics } from '../../../features/lyrics'
+import { onMounted, onUnmounted, watch } from 'vue'
+import { lyricsBackfillActivity, resolveLyrics } from '../../../features/lyrics'
 
 const RETRY_MS = 60_000
 const MISSING_MS = 30 * 24 * 60 * 60 * 1000
@@ -22,27 +22,38 @@ export function downloadLyricsQuery(item: DownloadItem): LyricsQuery | undefined
 }
 
 /** Reconcile existing and new downloads without blocking playback or audio jobs. */
-export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref<boolean>) {
+export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref<boolean>, profile: () => string) {
   const nextCheck = new Map<string, number>()
   let timer: ReturnType<typeof setInterval> | undefined
   let disposed = false
   let running = false
+  let generation = 0
+  watch(profile, () => {
+    generation++
+    nextCheck.clear()
+    lyricsBackfillActivity.value = undefined
+  })
 
   async function tick() {
     if (disposed || running || activeLoading.value || !navigator.onLine) return
     const query = items.value.map(downloadLyricsQuery).find(candidate => candidate
       && (nextCheck.get(JSON.stringify(candidate)) ?? 0) <= Date.now())
-    if (!query) return
+    if (!query?.recording_id) return
     const key = JSON.stringify(query)
     running = true
+    const scope = profile()
+    const request = generation
+    lyricsBackfillActivity.value = { profile: scope, recordingId: query.recording_id }
     try {
       const result = await resolveLyrics(query)
+      if (disposed || generation !== request) return
       nextCheck.set(key, result.text?.format === 'lrc' ? Number.POSITIVE_INFINITY
         : Date.now() + (result.error ? RETRY_MS : MISSING_MS))
     } catch {
-      nextCheck.set(key, Date.now() + RETRY_MS)
+      if (!disposed && generation === request) nextCheck.set(key, Date.now() + RETRY_MS)
     } finally {
       running = false
+      if (lyricsBackfillActivity.value?.profile === scope && lyricsBackfillActivity.value.recordingId === query.recording_id) lyricsBackfillActivity.value = undefined
     }
   }
 
@@ -56,6 +67,7 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref
   })
   onUnmounted(() => {
     disposed = true
+    if (lyricsBackfillActivity.value?.profile === profile()) lyricsBackfillActivity.value = undefined
     clearInterval(timer)
     window.removeEventListener('meowwave:lyrics-retry', retry)
   })

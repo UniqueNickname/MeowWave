@@ -130,6 +130,8 @@ export interface LyricsLibraryStatus {
   found: number
   missing: number
   pending: number
+  retry?: number
+  tracks?: WorkTrack[]
 }
 
 export function readLyricsLibraryStatus(): Promise<LyricsLibraryStatus> {
@@ -139,4 +141,23 @@ export function readLyricsLibraryStatus(): Promise<LyricsLibraryStatus> {
 export async function retryMissingLyrics(): Promise<void> {
   await invoke('lyrics_retry_missing')
   window.dispatchEvent(new Event('meowwave:lyrics-retry'))
+}
+
+export interface WorkTrack {
+  recording_id: string
+  phase: string
+}
+
+export interface EmbeddingAnalysisStatus {
+  phase: string
+  recording_id: string | null
+  total: number
+  complete: number
+  retry: number
+  model_known: boolean
+  tracks: WorkTrack[]
+}
+
+export function readEmbeddingAnalysisStatus(): Promise<EmbeddingAnalysisStatus> {
+  return invoke('embedding_analysis_status')
 }

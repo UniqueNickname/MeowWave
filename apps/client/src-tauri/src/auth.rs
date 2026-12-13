@@ -22,6 +22,7 @@ pub(crate) mod local_profile;
 pub(crate) mod lyrics_profile;
 pub(crate) mod lyrics_storage;
 mod offline;
+mod session_reply;
 pub(crate) mod playlists;
 pub(crate) mod recommendations;
 pub(crate) mod storage_admin;
@@ -442,31 +443,6 @@ impl Session {
         }
         *self = next;
         Ok(())
-    }
-}
-
-impl SessionReply {
-    fn into_session(
-        self,
-        origin: Url,
-        device: Uuid,
-        previous: Option<&OfflineAccess>,
-    ) -> Result<Session, AuthError> {
-        let access = Zeroizing::new(self.access_token);
-        let refresh = Zeroizing::new(self.refresh_token);
-        if !valid_token(&access) || !valid_token(&refresh) {
-            return Err(AuthError::UnexpectedResponse);
-        }
-        let offline = OfflineAccess::from_reply(previous, self.offline_grant, self.user.id, device);
-        Ok(Session {
-            origin,
-            device,
-            access,
-            refresh,
-            pending_refresh: None,
-            user: self.user,
-            offline,
-        })
     }
 }
 
