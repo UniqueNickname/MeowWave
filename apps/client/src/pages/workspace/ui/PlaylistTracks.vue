@@ -46,6 +46,7 @@ const options = ref<HTMLDialogElement>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
+let disposed = false
 
 const complete = ref<PlaylistItem[]>()
 let fullRequest: Promise<PlaylistItem[]> | undefined
@@ -115,7 +116,6 @@ let deleteOperation: { version: number; id: string } | undefined
 let renameOperation: { body: string; version: number; id: string } | undefined
 let loadedRevision = props.libraryRevision
 const pending = new Map<string, { key: string, version: number, cached: boolean }>()
-let disposed = false
 
 async function openOptions() {
   optionsOpen.value = true
