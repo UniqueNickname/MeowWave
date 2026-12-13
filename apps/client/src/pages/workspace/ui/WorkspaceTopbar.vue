@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { WorkspaceSection } from '../model/section'
-import { ArrowLeft, ArrowRight, Download, House, LibraryBig, LogOut, Search, Settings, UserRound } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Download, House, LibraryBig, LogOut, Radio, Search, Settings, UserRound } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiDropdownMenu, UiField, UiIconButton } from '../../../shared/ui'
@@ -49,6 +49,9 @@ function accountAction(id: string) {
       </UiField>
       <UiIconButton id="open-library" :label="t('library')" :aria-current="(libraryActive || isLibrarySection(section)) ? 'page' : undefined" @click="$emit('navigate', 'library')">
         <LibraryBig :size="19" aria-hidden="true" />
+      </UiIconButton>
+      <UiIconButton id="open-radio" :label="t('radioTitle')" :aria-current="section === 'radio' ? 'page' : undefined" @click="$emit('navigate', 'radio')">
+        <Radio :size="19" aria-hidden="true" />
       </UiIconButton>
       <UiIconButton v-if="localPlayer" id="open-downloads" :label="t('downloadsTitle')" :aria-current="section === 'downloads' ? 'page' : undefined" @click="$emit('navigate', 'downloads')">
         <Download :size="19" aria-hidden="true" />
@@ -99,7 +102,9 @@ function accountAction(id: string) {
 .search {
   grid-column: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
   align-items: center;
   gap: var(--space-xs);
   min-inline-size: 0;
