@@ -2,7 +2,7 @@
 import { Music2 } from '@lucide/vue'
 import { ref, watch } from 'vue'
 
-const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean }>()
+const props = defineProps<{ artwork?: string | null; shape?: 'square' | 'circle'; label?: string; subtitle?: string; featured?: boolean; banner?: boolean; collage?: boolean; fallbackGradient?: boolean }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
 </script>
@@ -10,7 +10,7 @@ watch(() => props.artwork, () => { failed.value = false })
 <template>
   <header :class="[$style.header, { [$style.featured]: featured, [$style.banner]: featured && banner, [$style.collage]: featured && collage }]">
     <img v-if="featured && artwork && !failed" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="failed = true">
-    <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle' }]" aria-hidden="true">
+    <div v-if="featured && !banner" :class="[$style.artwork, { [$style.circle]: shape === 'circle', [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
       <img v-if="artwork && !failed" :src="artwork" alt="" @error="failed = true">
       <slot v-else name="fallback">
         <Music2 :size="48" />
@@ -105,6 +105,11 @@ watch(() => props.artwork, () => { failed.value = false })
   background: var(--color-field);
   color: var(--color-accent);
   box-shadow: var(--panel-shadow);
+}
+
+.artwork.gradient {
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
 }
 
 .artwork.circle {

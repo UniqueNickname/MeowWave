@@ -11,9 +11,9 @@ import { resolveDiscoveryTrack } from '../../../features/discover-music'
 import { checkMusicSource, discoverCatalog, publishExternalRecording } from '../../../shared/platform'
 import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
-import { notify, UiButton, UiIconButton, UiModal } from '../../../shared/ui'
+import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean }>()
 const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
@@ -26,6 +26,8 @@ const localDownload = computed(() => props.downloadItems.find(item => item.recor
 const expanded = ref(props.mode === 'artists')
 const choosing = ref(false)
 const playlistId = ref('')
+const playlistError = ref<keyof Messages>()
+let playlistRetry: { playlist: string; id: string } | undefined
 const busy = ref(false)
 const metadata = useTrackMetadata(() => resolved.value ?? (props.target.track?.kind === 'catalog' ? props.target.track.recording : undefined))
 const track = computed<PlaybackTrack | undefined>(() => {
@@ -147,14 +149,18 @@ function addToPlaylist() {
   if (value?.kind === 'catalog') emit('playlist', value.recording)
   else if (resolved.value) emit('playlist', resolved.value)
   else {
-    playlistId.value = props.playlists[0]?.id ?? ''
+    playlistId.value = ''
+    playlistError.value = undefined
     choosing.value = true
   }
 }
 async function submitPlaylist() {
   const value = track.value
-  if (!value || !playlistId.value || busy.value) return
+  if (!value || !props.playlists.some(item => item.id === playlistId.value) || busy.value) return
+  if (playlistRetry?.playlist !== playlistId.value) playlistRetry = { playlist: playlistId.value, id: crypto.randomUUID() }
+  const operation = playlistRetry
   busy.value = true
+  playlistError.value = undefined
   try {
     let source: ExternalTrack | undefined
     if (value.kind === 'external') source = value.track
@@ -167,10 +173,10 @@ async function submitPlaylist() {
     }
     if (!source) throw new Error('No matching source')
     if (disposed) return
-    await requestExternalPlaylist(source, playlistId.value, crypto.randomUUID())
+    await requestExternalPlaylist(source, operation.playlist, operation.id)
     if (!disposed) emit('close')
   } catch {
-    if (!disposed) notify.error(t('playlistAddError'))
+    if (!disposed) playlistError.value = 'playlistAddError'
   } finally {
     busy.value = false
   }
@@ -217,14 +223,12 @@ onUnmounted(() => {
       <UiIconButton compact :label="t('close')" :disabled="busy" @click="close"><X :size="20" aria-hidden="true" /></UiIconButton>
     </header>
     <div v-if="choosing" :class="$style.picker">
-      <form @submit.prevent="submitPlaylist">
-        <label for="track-menu-playlist">{{ t('playlistAddTrack', { title: target.title }) }}</label>
-        <select id="track-menu-playlist" v-model="playlistId" :disabled="busy">
-          <option v-for="item in playlists" :key="item.id" :value="item.id">{{ item.title }}</option>
-        </select>
-        <UiButton type="submit" :disabled="busy || !playlistId">{{ t('playlistAdd') }}</UiButton>
-        <UiButton variant="ghost" :disabled="busy" @click="choosing = false">{{ t('playlistCancel') }}</UiButton>
-      </form>
+      <UiMediaPicker
+        v-model="playlistId" :title="t('playlistAddTrack', { title: target.title })" :items="playlists"
+        :submit-label="t('playlistAdd')" :cancel-label="t('playlistCancel')" :empty-label="t('playlistPickerEmpty')"
+        :busy="busy" :error="playlistError ? t(playlistError) : undefined"
+        @submit="submitPlaylist" @cancel="choosing = false"
+      />
     </div>
     <div v-else :class="$style.menu" role="menu" :aria-label="label">
       <template v-if="mode === 'actions'">
@@ -320,8 +324,7 @@ onUnmounted(() => {
   margin-inline-start: auto;
 }
 
-.picker form {
-  display: grid;
-  gap: var(--space-sm);
+.picker {
+  padding: var(--space-md);
 }
 </style>

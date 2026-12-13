@@ -64,7 +64,7 @@ watch(releaseId, (id, _, onCleanup) => {
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :banner="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle">
+  <UiCollectionHeader :featured="featured" :banner="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>

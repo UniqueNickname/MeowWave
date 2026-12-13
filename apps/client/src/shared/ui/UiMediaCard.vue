@@ -10,22 +10,25 @@ const props = withDefaults(defineProps<{
   interactive?: boolean
   disabled?: boolean
   playLabel?: string
-}>(), { shape: 'square', interactive: true })
+  pressed?: boolean
+  fallbackGradient?: boolean
+}>(), { shape: 'square', interactive: true, pressed: undefined })
 defineEmits<{ open: []; play: [] }>()
 const failed = ref(false)
 watch(() => props.artwork, () => { failed.value = false })
 </script>
 
 <template>
-  <div :class="[$style.card, $style[shape]]">
+  <div :class="[$style.card, $style[shape], { [$style.selected]: pressed }]">
     <component
       :is="interactive ? 'button' : 'div'"
       :type="interactive ? 'button' : undefined"
       :disabled="interactive ? disabled : undefined"
+      :aria-pressed="interactive ? pressed : undefined"
       :class="$style.content"
       @click="interactive && $emit('open')"
     >
-      <span :class="$style.artwork" aria-hidden="true">
+      <span :class="[$style.artwork, { [$style.gradient]: fallbackGradient && (!artwork || failed) }]" aria-hidden="true">
         <img v-if="artwork && !failed" :src="artwork" alt="" loading="lazy" @error="failed = true">
         <slot v-else name="fallback">
           <UserRound v-if="shape === 'circle'" :size="40" />
@@ -51,6 +54,11 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .card:hover, .card:focus-within {
   background: var(--color-hover);
+}
+
+.card.selected {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .content {
@@ -83,6 +91,11 @@ button.content:disabled {
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-muted);
+}
+
+.gradient {
+  background: var(--fill-accent);
+  color: var(--color-on-accent);
 }
 
 .artwork img {
