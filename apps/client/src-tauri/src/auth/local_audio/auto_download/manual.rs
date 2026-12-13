@@ -97,11 +97,11 @@ async fn queue_rows(
                 json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
                 CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
                 i.download_error, NULL, NULL
-         FROM auto_download_likes l
+         FROM (SELECT recording_id FROM auto_download_likes WHERE coalesce((SELECT enabled FROM auto_download_policy WHERE device_id=?1),1)=1
+               UNION SELECT recording_id FROM playlist_download_tracks WHERE device_id=?1) l
          JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
-         LEFT JOIN auto_download_policy p ON p.device_id=?1
          LEFT JOIN auto_download_intents i ON i.device_id=?1 AND i.recording_id=l.recording_id
-         WHERE coalesce(p.enabled,1)=1 AND coalesce(i.suppressed,0)=0
+         WHERE coalesce(i.suppressed,0)=0
            AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
            AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
                AND o.recording_id=l.recording_id AND o.download_requested=1)
@@ -135,6 +135,43 @@ pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, Au
         .bind(&device)
         .bind(operation)
         .execute(&mut profile.database)
+        .await
+    }
+    .map_err(storage_error)?
+    .rows_affected();
+    Ok(changed != 0)
+}
+
+pub(crate) async fn discard(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
+    let mut profile = LocalAudioProfile::open(auth, None).await?;
+    let device = profile.device;
+    discard_row(&mut profile.database, device, operation).await
+}
+
+async fn discard_row(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    operation: &str,
+) -> Result<bool, AudioError> {
+    let device = device.to_string();
+    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+        let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
+        sqlx::query(
+            "INSERT INTO auto_download_intents (device_id,recording_id,suppressed)
+             VALUES (?,?,1) ON CONFLICT(device_id,recording_id) DO UPDATE SET suppressed=1,download_error=NULL",
+        )
+        .bind(&device)
+        .bind(id.to_string())
+        .execute(db)
+        .await
+    } else {
+        sqlx::query(
+            "UPDATE provider_observations SET download_requested=0,download_error=NULL
+             WHERE device_id=? AND operation_id=? AND download_requested=1",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(db)
         .await
     }
     .map_err(storage_error)?

@@ -100,3 +100,15 @@ export function readDownloadQueue(): Promise<QueuedDownload[]> {
 export function setDownloadDirectory(root: string | null): Promise<AutoDownloadSettings> {
   return invoke('set_download_directory', { root })
 }
+
+export function discardDownload(operationId: string): Promise<boolean> {
+  return invoke('download_discard', { operationId })
+}
+
+export function readPlaylistDownloadEnabled(playlistId: string): Promise<boolean> {
+  return invoke('playlist_download_enabled', { playlistId })
+}
+
+export function setPlaylistDownloadEnabled(playlistId: string, enabled: boolean): Promise<boolean> {
+  return invoke('set_playlist_download_enabled', { playlistId, enabled })
+}

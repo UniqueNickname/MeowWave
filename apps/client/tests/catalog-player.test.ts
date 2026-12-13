@@ -395,7 +395,8 @@ describe('catalog and playback', () => {
     let updated = false
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command !== 'catalog_page') return defaultInvoke(command, args)
-      const { cursor } = args as { cursor: string | null }
+      const { cursor, view } = args as { cursor: string | null; view: { kind: string } }
+      if (view.kind !== 'recent') return { items: [], next_cursor: null }
       if (cursor) {
         updated = true
         // eslint-disable-next-line prefer-promise-reject-errors -- Tauri rejects with the serialized error code.
