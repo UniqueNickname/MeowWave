@@ -1,7 +1,10 @@
 import type { DirectoryProgress } from '../src/shared/platform/downloads'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { launchConfetti } from '../src/shared/ui/confetti'
 import { enter, mount, signIn, submit } from './support/authHarness'
+
+vi.mock('../src/shared/ui/confetti', () => ({ launchConfetti: vi.fn() }))
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -64,6 +67,7 @@ describe('local download settings', () => {
   })
 
   it('changes the local download root through the native profile command', async () => {
+    vi.mocked(launchConfetti).mockClear()
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const policy = {
       enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
@@ -91,11 +95,14 @@ describe('local download settings', () => {
     expect(mount.querySelector('#change-download-directory')).toBeNull()
     expect(mount.querySelector('[aria-labelledby="auto-download-heading"]')?.textContent).not.toContain('Download folder changed')
     expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete')
+    expect(launchConfetti).not.toHaveBeenCalled()
     mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
+    expect(launchConfetti).toHaveBeenCalledTimes(1)
   })
 
   it('blocks dismissal and route changes while moving and shows native progress', async () => {
+    vi.mocked(launchConfetti).mockClear()
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const policy = {
       enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
@@ -133,7 +140,39 @@ describe('local download settings', () => {
     complete?.()
     await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')?.textContent).toContain('Move complete'))
     expect(mount.querySelector('dialog[open]')?.hasAttribute('data-modal-blocking')).toBe(false)
+    expect(launchConfetti).not.toHaveBeenCalled()
     mount.querySelector('dialog[open]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: -1, clientY: -1 }))
     await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
+    expect(launchConfetti).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['error', 'warning'] as const)('does not celebrate a migration %s', async (outcome) => {
+    vi.mocked(launchConfetti).mockClear()
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    const policy = {
+      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
+    }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return policy
+      if (command === 'set_download_directory') {
+        if (outcome === 'error') throw new Error('Migration failed')
+        return { ...policy, storage_root: 'D:/Music', storage_directory: 'D:/Music/profile', migration_cleanup_pending: true }
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-download-root')).not.toBeNull())
+    enter('#auto-download-root', 'D:/Music')
+    await vi.waitFor(() => expect(mount.querySelector('#change-download-directory')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#change-download-directory')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#close-directory-migration')).not.toBeNull())
+    expect(mount.querySelector('#directory-migration-title')?.textContent).toContain(outcome === 'error' ? 'Could not move local music' : 'Music moved, cleanup incomplete')
+    mount.querySelector<HTMLButtonElement>('#close-directory-migration')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#directory-migration-title')).toBeNull())
+    expect(launchConfetti).not.toHaveBeenCalled()
   })
 })

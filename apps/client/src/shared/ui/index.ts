@@ -1,4 +1,5 @@
 export { default as BrandMark } from './BrandMark.vue'
+export { launchConfetti } from './confetti'
 export { notify } from './notifications'
 export { default as UiAlbumCard } from './UiAlbumCard.vue'
 export { default as UiArtistCard } from './UiArtistCard.vue'

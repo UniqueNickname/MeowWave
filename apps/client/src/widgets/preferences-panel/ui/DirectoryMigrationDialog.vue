@@ -3,7 +3,7 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DirectoryProgress } from '../../../shared/platform/downloads'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiModal } from '../../../shared/ui'
+import { launchConfetti, UiButton, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{
   state: 'moving' | 'done' | 'warning' | 'error'
@@ -12,13 +12,18 @@ const props = defineProps<{
   target: string
   error: string
 }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const modal = ref<InstanceType<typeof UiModal>>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const percent = computed(() => {
   if (!props.progress || !props.progress.bytes_total) return undefined
   return Math.min(100, Math.floor(props.progress.bytes_done / props.progress.bytes_total * 100))
 })
+function close() {
+  const success = props.state === 'done'
+  emit('close')
+  if (success) launchConfetti()
+}
 </script>
 
 <template>
@@ -27,7 +32,7 @@ const percent = computed(() => {
     :dismissible="state !== 'moving'"
     :blur="state === 'moving'"
     aria-labelledby="directory-migration-title"
-    @close="$emit('close')"
+    @close="close"
   >
     <div :class="$style.content">
       <h2 id="directory-migration-title">
