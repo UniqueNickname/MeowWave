@@ -6,10 +6,11 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ReleaseDownloadCard } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { discoverCatalog } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
-import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { notify, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
 import { failedDiscoverySources, useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
@@ -222,8 +223,8 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
       v-if="!destination && (!filter || filter === 'release') && result.albums.length"
       :title="t('catalogReleases')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
-      <UiAlbumCard
-        v-for="album in result.albums" :key="album.id" :title="album.title" :subtitle="album.artist?.name"
+      <ReleaseDownloadCard
+        v-for="album in result.albums" :key="album.id" :target="{ discoveryId: album.id, title: album.title, artists: album.artist ? [album.artist.name] : [] }" :subtitle="album.artist?.name"
         :artwork="artwork(album.artwork)"
         @open="$emit('open', { kind: 'discovery', scope: 'release', id: album.id, title: album.title, artwork: artwork(album.artwork) })"
       />
@@ -281,8 +282,8 @@ async function act(track: DiscoveryTrack, action: 'like' | 'download') {
     <template v-if="artistPage">
       <template v-for="group in releaseGroups" :key="group.label">
         <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
-          <UiAlbumCard
-            v-for="album in group.items" :key="album.id" :title="album.title" :subtitle="releaseSubtitle(album)"
+          <ReleaseDownloadCard
+            v-for="album in group.items" :key="album.id" :target="{ discoveryId: album.id, title: album.title, artists: album.artist ? [album.artist.name] : [] }" :subtitle="releaseSubtitle(album)"
             :artwork="artwork(album.artwork)"
             @open="$emit('open', { kind: 'discovery', scope: 'release', id: album.id, title: album.title, artwork: artwork(album.artwork) })"
           />
