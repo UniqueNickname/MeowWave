@@ -13,9 +13,11 @@ import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiI
 import { useAlbumDownloadQueue } from '../../discover-music'
 import { CollectionDownloadButton } from '../../manage-downloads'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
+import { mixArtists, mixCounts } from '../model/dailyMixSummary'
 import { thematicArtwork } from '../model/thematicArtwork'
 import { thematicTitleKey } from '../model/thematicCollections'
 import { recommendationTracks } from '../model/tracks'
+import RecommendationCollage from './RecommendationCollage.vue'
 import RecommendationMix from './RecommendationMix.vue'
 
 const props = defineProps<{
@@ -58,6 +60,14 @@ const cached = computed(() => Boolean(props.offline))
 const title = computed(() => t(props.kind === 'daily_mix' ? 'recommendationDailyMix'
   : props.kind === 'weekly_releases' ? 'recommendationWeekly'
     : snapshot.value?.collection ? thematicTitleKey(snapshot.value.collection) : 'recommendationThematic'))
+const heading = computed(() => {
+  const collection = snapshot.value?.collection
+  if (props.kind !== 'daily_mix' || !collection) return title.value
+  const day = new Date(`${collection.slot}T00:00:00Z`)
+  return Number.isNaN(day.getTime()) ? title.value : t('recommendationMixDay', {
+    day: day.toLocaleDateString(locale.value, { weekday: 'long', timeZone: 'UTC' }),
+  })
+})
 const recordings = computed(() => recommendationTracks(snapshot.value?.items ?? []).flatMap(track => track.kind === 'catalog' ? [track.recording] : []))
 const releases = computed(() => {
   const seen = new Set<string>()
@@ -75,11 +85,28 @@ const context = computed(() => collectionListeningContext(props.kind === 'daily_
 const artwork = computed(() => props.kind === 'thematic' && snapshot.value?.collection
   ? thematicArtwork(snapshot.value.collection.template_id ?? props.id) : undefined)
 const subtitle = computed(() => {
-  const date = snapshot.value?.collection?.published_at
-  const count = props.kind === 'weekly_releases' ? '' : t('recommendationTrackCount', { count: recordings.value.length })
-  const seconds = recordings.value.every(track => typeof track.duration_ms === 'number') ? Math.floor(recordings.value.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0) / 1000) : 0
-  const duration = seconds ? t('recommendationDuration', { minutes: Math.ceil(seconds / 60) }) : ''
-  return ['MeowWave', date ? new Date(date).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : '', count, duration].filter(Boolean).join(' · ')
+  if (!snapshot.value) return ''
+  const collection = snapshot.value.collection
+  const date = collection?.published_at
+  if (props.kind === 'weekly_releases') return t('recommendationWeeklyDescription')
+  if (props.kind === 'daily_mix') {
+    const names = mixArtists(recordings.value)
+    const first = names.slice(0, 3).join(', ')
+    const artists = names.length > 3 ? t('recommendationMixArtists', { artists: first }) : first
+    const counts = collection && mixCounts(collection, recordings.value.length)
+    return [artists, counts ? t('recommendationMixCounts', { familiar: counts.familiar, fresh: counts.fresh }) : ''].filter(Boolean).join(' · ')
+  }
+  return date ? new Date(date).toLocaleDateString(locale.value, { dateStyle: 'medium' }) : ''
+})
+const details = computed(() => {
+  if (!snapshot.value) return ''
+  if (props.kind === 'weekly_releases') return t('recommendationReleaseCount', { count: releases.value.length })
+  const count = t('recommendationTrackCount', { count: recordings.value.length })
+  const minutes = recordings.value.every(track => typeof track.duration_ms === 'number')
+    ? Math.ceil(recordings.value.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0) / 60_000) : 0
+  const duration = minutes >= 60 ? t('collectionDuration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+    : minutes ? t('recommendationDuration', { minutes }) : ''
+  return [count, duration].filter(Boolean).join(' · ')
 })
 
 async function load() {
@@ -158,10 +185,16 @@ async function save() {
 </script>
 
 <template>
-  <UiCollectionHeader featured :artwork="artwork" :label="t(kind === 'daily_mix' ? 'recommendationDailyMix' : kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
+  <UiCollectionHeader featured :collage="kind !== 'thematic'" :artwork="artwork" :label="t(kind === 'daily_mix' ? 'recommendationDailyMix' : kind === 'weekly_releases' ? 'recommendationWeekly' : 'recommendationThematic')" :subtitle="subtitle">
     <h1 id="workspace-heading" tabindex="-1">
-      {{ title }}
+      {{ heading }}
     </h1>
+    <template v-if="kind !== 'thematic'" #fallback>
+      <RecommendationCollage :tracks="recordings" :releases="kind === 'weekly_releases' ? releases : undefined" :seed="id" />
+    </template>
+    <template v-if="details" #details>
+      {{ details }}
+    </template>
   </UiCollectionHeader>
   <UiSkeleton v-if="loading" />
   <template v-else-if="failed">

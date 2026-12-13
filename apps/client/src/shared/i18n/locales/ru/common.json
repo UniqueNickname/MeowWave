@@ -20,6 +20,8 @@
   "recommendationMixDay": "Микс дня · {day}",
   "recommendationMixArtists": "{artists} и другие",
   "recommendationMixCounts": "Знакомых: {familiar}, новых: {fresh}",
+  "recommendationWeeklyDescription": "Релизы за последние семь дней, подобранные по вашим вкусам",
+  "recommendationReleaseCount": "Релизов: {count}",
   "recommendationWeekly": "Новинки недели",
   "recommendationStations": "Радиостанции",
   "recommendationThematic": "Подборки для вас",

@@ -90,10 +90,10 @@ function canPlayTheme(theme: ThematicCollection) {
       <slot name="library" />
       <UiMediaSlider v-if="loading || weekly || weeklyReleases.length" :class="$style.shelf" :title="t('recommendationWeekly')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">
         <template #header-actions>
-          <UiButton v-if="weekly && weeklyReleases.length" variant="ghost" @click="$emit('collection', weekly)">{{ t('recommendationShowAll') }}</UiButton>
+          <UiButton v-if="weekly" variant="ghost" @click="$emit('collection', weekly)">{{ t('recommendationShowAll') }}</UiButton>
         </template>
         <UiSkeleton v-if="loading && !weeklyReleases.length" shape="square" />
-        <p v-else-if="!weeklyReleases.length">{{ t('recommendationEmptyCollection') }}</p>
+        <p v-else-if="!weeklyReleases.length">{{ t('recommendationEmptyWeekly') }}</p>
         <CatalogMediaCard v-for="release in weeklyReleases" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
       </UiMediaSlider>
       <UiMediaSlider v-if="loading || homeStations.length" :class="$style.shelf" :title="t('recommendationStations')" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')">

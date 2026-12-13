@@ -20,6 +20,8 @@
   "recommendationMixDay": "Daily Mix · {day}",
   "recommendationMixArtists": "{artists} and more",
   "recommendationMixCounts": "Familiar: {familiar}, new: {fresh}",
+  "recommendationWeeklyDescription": "Releases from the past seven days, selected for your taste",
+  "recommendationReleaseCount": "Releases: {count}",
   "recommendationWeekly": "New This Week",
   "recommendationStations": "Radio stations",
   "recommendationThematic": "Made for you",

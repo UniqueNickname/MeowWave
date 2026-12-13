@@ -2,12 +2,11 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
 import type { RecommendationCollection } from '../../../shared/platform/recommendations'
-import { ChevronRight, Music2 } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { ChevronRight } from '@lucide/vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readCatalogArtwork } from '../../../shared/platform/catalog'
-import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { mixArtists, mixArtworkTracks, mixCounts } from '../model/dailyMixSummary'
+import { mixArtists, mixCounts } from '../model/dailyMixSummary'
+import RecommendationCollage from './RecommendationCollage.vue'
 
 const props = defineProps<{ collection: RecommendationCollection; tracks: CatalogTrack[] }>()
 defineEmits<{ open: [] }>()
@@ -24,31 +23,11 @@ const title = computed(() => {
     day: day.toLocaleDateString(locale.value, { weekday: 'long', timeZone: 'UTC' }),
   })
 })
-const tiles = computed(() => mixArtworkTracks(props.tracks))
-const tileIdentity = computed(() => JSON.stringify(tiles.value.map(track => [track.id, track.metadata?.artwork_url])))
-const artwork = ref<(string | null)[]>([])
-watch(tileIdentity, (_, __, onCleanup) => {
-  artwork.value = []
-  let active = true
-  onCleanup(() => { active = false })
-  void Promise.all(tiles.value.map(async (track) => {
-    const local = await readCatalogArtwork('recording', track.id).catch(() => null)
-    const url = track.metadata?.artwork_url
-    return local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
-  })).then((images) => {
-    if (active) artwork.value = images
-  })
-}, { immediate: true })
 </script>
 
 <template>
   <button type="button" :class="$style.card" @click="$emit('open')">
-    <span :class="$style.collage" aria-hidden="true">
-      <span v-for="index in 4" :key="index" :class="$style.tile">
-        <img v-if="artwork[index - 1]" :src="artwork[index - 1] ?? undefined" alt="">
-        <Music2 v-else :size="18" />
-      </span>
-    </span>
+    <RecommendationCollage :class="$style.collage" :tracks="tracks" :seed="collection.id" />
     <span :class="$style.info">
       <span :class="$style.label">{{ t('recommendationDailyMix') }}</span>
       <strong>{{ title }}</strong>
@@ -83,27 +62,7 @@ watch(tileIdentity, (_, __, onCleanup) => {
 }
 
 .collage {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
   inline-size: 5rem;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: var(--radius-control);
-}
-
-.tile {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--color-field);
-  color: var(--color-text-muted);
-}
-
-.tile img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
 }
 
 .info {
