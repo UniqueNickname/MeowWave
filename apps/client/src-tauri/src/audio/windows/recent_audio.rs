@@ -28,7 +28,9 @@ pub(super) struct RecentAudio {
 impl RecentAudio {
     pub(super) fn prune(&mut self, scope: Option<&ProfileScope>) {
         self.entries.retain(|entry| {
-            scope == Some(&entry.scope) && entry.touched.elapsed() < TTL && entry.audio.path.is_file()
+            scope == Some(&entry.scope)
+                && entry.touched.elapsed() < TTL
+                && entry.audio.path.is_file()
         });
     }
 
@@ -53,7 +55,12 @@ impl RecentAudio {
         self.entries.retain(|entry| !same(entry, scope, source));
     }
 
-    pub(super) fn put(&mut self, scope: &ProfileScope, source: SourceInput, audio: Arc<PreparedAudio>) {
+    pub(super) fn put(
+        &mut self,
+        scope: &ProfileScope,
+        source: SourceInput,
+        audio: Arc<PreparedAudio>,
+    ) {
         self.prune(Some(scope));
         self.remove(scope, &source);
         self.entries.push_back(Entry {

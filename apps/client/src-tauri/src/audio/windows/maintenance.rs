@@ -28,7 +28,9 @@ impl AudioService {
         let Reply::LoadedPath(path) = self.call(JobRequest::LoadedPath).await? else {
             return Err(AudioError::AudioUnavailable);
         };
-        let scope = crate::auth::catalog::external::profile_scope(auth).await.ok();
+        let scope = crate::auth::catalog::external::profile_scope(auth)
+            .await
+            .ok();
         self.recent_audio.lock().await.prune(scope.as_ref());
         retention::sweep(auth, path.as_deref()).await
     }
