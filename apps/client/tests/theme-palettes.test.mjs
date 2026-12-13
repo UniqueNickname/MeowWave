@@ -1,12 +1,11 @@
 // @vitest-environment node
 
-import { readFileSync } from 'node:fs'
-import { compileString } from 'sass'
+import { fileURLToPath } from 'node:url'
+import { compile } from 'sass'
 import { describe, expect, it } from 'vitest'
 import { themeOptions } from '../src/shared/theme'
 
-const source = readFileSync(new URL('../src/shared/theme/editions.scss', import.meta.url), 'utf8')
-const styles = compileString(source).css
+const styles = compile(fileURLToPath(new URL('../src/shared/theme/editions.scss', import.meta.url))).css
 const editions = Object.keys(themeOptions).filter((theme) => !['light', 'dark', 'system'].includes(theme))
 const paletteTokens = [
   'background', 'surface', 'elevated', 'field', 'hover', 'selected', 'border', 'panel-border',
@@ -34,8 +33,9 @@ function contrast(first, second) {
 
 describe('reference palettes', () => {
   it.each(editions)('%s supplies readable semantic colors', (id) => {
-    const block = styles.split(`[data-theme=${id}] {`)[1]?.split('}')[0] ?? ''
-    const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
+    // Typography and palette declarations may occupy separate rules for the same theme.
+    const blocks = styles.split(`[data-theme=${id}] {`).slice(1).map(block => block.split('}')[0])
+    const palette = Object.fromEntries(blocks.flatMap(block => Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value])))
     for (const token of paletteTokens)
       expect(palette[token] ?? '', token).toMatch(hexColor)
     for (const surface of ['surface', 'elevated', 'field', 'selected']) {

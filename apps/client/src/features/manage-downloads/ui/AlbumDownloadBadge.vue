@@ -17,6 +17,8 @@ const complete = computed(() => props.count === props.total)
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -26,9 +28,10 @@ const complete = computed(() => props.count === props.total)
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
-  font-size: 0.8rem;
-  font-weight: 720;
-  font-variant-numeric: tabular-nums;
+
+  @include type.text-style(compact);
+  @include type.text-weight(bold);
+  @include type.text-tabular;
 }
 
 .complete {

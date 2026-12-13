@@ -132,7 +132,8 @@ async function submit() {
 .content {
   inline-size: min(100%, 30rem);
   align-self: start;
-  text-align: center;
+
+  @include type.text-align-center;
 }
 
 .intro {
@@ -140,21 +141,23 @@ async function submit() {
 }
 
 .logo {
-  font-size: clamp(4.5rem, 10vh, 6.5rem);
+  @include type.text-style(brand);
+
   filter: drop-shadow(var(--shadow-accent));
 }
 
 :where(.access) h1 {
   margin: 0;
 
-  @include type.text-heading(access-title, $leading: 1.15);
+  @include type.text-heading(access-title);
 }
 
 :where(.access) h2 {
   margin: var(--space-sm) 0 0;
   color: var(--color-text-secondary);
-  font-size: 1.18rem;
-  font-weight: 500;
+
+  @include type.text-style(section);
+  @include type.text-weight(medium);
 }
 
 .form {
@@ -163,13 +166,14 @@ async function submit() {
 }
 
 .registration {
-  text-align: start;
+  @include type.text-align-start;
 }
 
 .submit {
   margin-block-start: var(--space-sm);
   min-block-size: 3.4rem;
-  font-size: 1.06rem;
+
+  @include type.text-style(body);
 }
 
 .mode {
@@ -185,7 +189,7 @@ async function submit() {
 }
 
 .server {
-  text-align: start;
+  @include type.text-align-start;
 }
 
 .muted, .note {
@@ -195,7 +199,8 @@ async function submit() {
 .note {
   max-inline-size: 26rem;
   margin: var(--space-md) auto 0;
-  font-size: 0.9rem;
+
+  @include type.text-style(secondary);
 }
 
 .error {
@@ -210,7 +215,7 @@ async function submit() {
   }
 
   .logo {
-    font-size: 4rem;
+    @include type.text-style(brand-compact);
   }
 
   .intro {
@@ -224,7 +229,7 @@ async function submit() {
   }
 
   .logo {
-    font-size: 4.25rem;
+    @include type.text-style(brand-compact);
   }
 
   .intro {

@@ -67,6 +67,8 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -118,13 +120,13 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 }
 
 .title {
-  font-size: 0.975rem;
-  line-height: 1.35;
+  @include type.text-style(track-title);
 }
 
 .metadata {
   color: var(--color-text-secondary);
-  font-size: 0.855rem;
+
+  @include type.text-style(secondary);
 }
 
 .details {
@@ -133,8 +135,9 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
   align-items: center;
   gap: var(--space-xs) var(--space-sm);
   color: var(--color-text-muted);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
+
+  @include type.text-style(compact);
+  @include type.text-tabular;
 }
 
 .badge {
@@ -145,7 +148,8 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
-  font-weight: 720;
+
+  @include type.text-weight(bold);
 }
 
 .ready .badge, .active .badge {

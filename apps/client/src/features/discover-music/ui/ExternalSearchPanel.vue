@@ -366,6 +366,8 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .panel {
   display: grid;
   gap: var(--space-sm);
@@ -381,7 +383,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   justify-items: center;
   gap: var(--space-sm);
   padding: var(--space-xl);
-  text-align: center;
+
+  @include type.text-align-center;
+
   color: var(--color-text-secondary);
 }
 

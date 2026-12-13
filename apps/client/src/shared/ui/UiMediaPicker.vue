@@ -42,6 +42,8 @@ function submit() {
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .picker {
   display: grid;
   gap: var(--space-md);
@@ -50,7 +52,8 @@ function submit() {
 .heading {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 1.125rem;
+
+  @include type.text-style(section);
 }
 
 .grid {

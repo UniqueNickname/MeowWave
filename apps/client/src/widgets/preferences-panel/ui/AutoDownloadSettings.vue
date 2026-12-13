@@ -255,6 +255,8 @@ async function save() {
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .form, .usage, .copy {
   display: grid;
   gap: var(--space-sm);
@@ -289,7 +291,8 @@ async function save() {
 .hint {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+
+  @include type.text-style(secondary);
 }
 
 .progress {
@@ -326,7 +329,8 @@ async function save() {
   border-radius: var(--radius-control);
   color: var(--color-text-primary);
   background: var(--color-field);
-  font: inherit;
+
+  @include type.text-inherit;
 }
 
 .form input[type='number']:focus {
@@ -352,7 +356,8 @@ async function save() {
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
-  font: inherit;
+
+  @include type.text-inherit;
 }
 
 .directory-actions {

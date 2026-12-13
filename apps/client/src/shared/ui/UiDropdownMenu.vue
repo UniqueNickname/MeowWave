@@ -126,6 +126,8 @@ onBeforeUnmount(detach)
 </template>
 
 <style module lang="scss">
+@use '../styles/typography' as type;
+
 .dropdown {
   display: inline-flex;
   flex: none;
@@ -172,7 +174,9 @@ onBeforeUnmount(detach)
 .header {
   padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--color-border);
-  font-weight: 600;
+
+  @include type.text-weight(semibold);
+
   overflow-wrap: anywhere;
 }
 
@@ -186,9 +190,11 @@ onBeforeUnmount(detach)
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text-primary);
-  font: inherit;
-  font-size: 0.875rem;
-  text-align: start;
+
+  @include type.text-inherit;
+  @include type.text-style(secondary);
+  @include type.text-align-start;
+
   cursor: pointer;
 }
 
