@@ -194,8 +194,14 @@ describe('profile source hints', () => {
     expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '789', background: true })
     expect(invoke).toHaveBeenCalledWith('remember_discovery_source', { candidate: key, track: source })
     expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-      'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',
+      'player_recording', 'discovery_source_hint', 'search_music', 'match_discovery_candidates', 'check_music_source', 'remember_discovery_source',
     ])
+  })
+
+  it('does not probe providers for an already known discovery recording', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ id: '00000000-0000-4000-8000-000000000001' })
+    await prefetchDiscoveryTrack(track, () => true)
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('player_recording', { discoveryId: track.id })
   })
 
   it('does not continue a speculative job after the user leaves the page', async () => {

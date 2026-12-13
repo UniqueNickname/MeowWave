@@ -430,12 +430,17 @@ mod discovery_identity_tests {
         for id in [&old, &canonical] {
             sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, ?)")
                 .bind(id)
-                .bind(serde_json::json!({"id": id, "metadata": {"discovery_id": "123"}}).to_string())
+                .bind(
+                    serde_json::json!({"id": id, "metadata": {"discovery_id": "123"}}).to_string(),
+                )
                 .execute(&mut db)
                 .await
                 .unwrap();
         }
-        assert!(discovery_recording_id(&mut db, device, "123").await.unwrap().is_none());
+        assert!(discovery_recording_id(&mut db, device, "123")
+            .await
+            .unwrap()
+            .is_none());
         sqlx::query("INSERT INTO cached_entities VALUES ('recording_redirect', ?, 1, ?)")
             .bind(&old)
             .bind(serde_json::json!({"recording_id": canonical}).to_string())
@@ -443,9 +448,14 @@ mod discovery_identity_tests {
             .await
             .unwrap();
         assert_eq!(
-            discovery_recording_id(&mut db, device, "123").await.unwrap(),
+            discovery_recording_id(&mut db, device, "123")
+                .await
+                .unwrap(),
             Some(canonical)
         );
-        assert!(discovery_recording_id(&mut db, device, "124").await.unwrap().is_none());
+        assert!(discovery_recording_id(&mut db, device, "124")
+            .await
+            .unwrap()
+            .is_none());
     }
 }

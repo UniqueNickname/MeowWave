@@ -214,7 +214,14 @@ pub(crate) async fn audio_prefetch_catalog_source(
     generation: u64,
     allow_search: Option<bool>,
 ) -> Result<bool, AudioError> {
-    windows::prefetch_catalog_source(&service, &auth, recording_id, generation, allow_search.unwrap_or(true)).await
+    windows::prefetch_catalog_source(
+        &service,
+        &auth,
+        recording_id,
+        generation,
+        allow_search.unwrap_or(true),
+    )
+    .await
 }
 
 #[cfg(not(windows))]

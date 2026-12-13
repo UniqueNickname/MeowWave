@@ -30,11 +30,16 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         if !current() {
             return Ok(false);
         }
-        let mut profile = crate::auth::local_audio::LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+        let mut profile =
+            crate::auth::local_audio::LocalAudioProfile::open(auth, Some(&scope.path)).await?;
         if profile.device != scope.device {
             return Ok(false);
         }
-        if profile.verified_managed_for_playback(recording).await?.is_some() {
+        if profile
+            .verified_managed_for_playback(recording)
+            .await?
+            .is_some()
+        {
             return Ok(current());
         }
     }
