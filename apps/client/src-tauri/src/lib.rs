@@ -65,6 +65,7 @@ pub fn run() {
                     loop {
                         interval.tick().await;
                         let auth = observer.state::<auth::AuthClient>();
+                        let _ = auth::catalog::verified_sources::flush(&auth).await;
                         let _ = auth::catalog::observations::flush_one(&auth).await;
                     }
                 });

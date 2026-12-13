@@ -2476,6 +2476,7 @@ export interface components {
             /** @enum {string} */
             availability: "available" | "unknown" | "unavailable";
             entitlement: string;
+            last_success_at?: number;
             /** Format: date-time */
             checked_at?: string;
         };
@@ -2490,6 +2491,8 @@ export interface components {
                 isrc?: string;
             };
             discovery_id?: string;
+            /** Format: uuid */
+            target_recording_id?: string;
             /** @enum {string} */
             provenance: "manual" | "embedded_tags" | "neutral_export" | "provider_observation";
             source?: {

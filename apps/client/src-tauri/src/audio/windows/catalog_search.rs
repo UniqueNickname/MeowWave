@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager};
 use super::{
     open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch,
 };
-use crate::auth::catalog::external::{PlaybackSearch, SourceInput};
+use crate::auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput};
 use crate::music::{search_music, ExternalTrack, MusicSearchProvider};
 
 pub(super) async fn open_discovered(
@@ -55,10 +55,18 @@ pub(super) async fn open_discovered(
                 provider: candidate.provider,
                 external_key: candidate.external_id,
             };
+            let resolved = ResolvedSource {
+                recording: target.recording,
+                title: target.title.clone(),
+                artist: Some(target.artist.clone()),
+                duration_ms: Some(target.duration_ms),
+                source,
+                scope: target.scope.clone(),
+            };
             match open_provider_audio(
                 service,
                 auth,
-                source,
+                resolved.source.clone(),
                 target.title.clone(),
                 target.scope.clone(),
                 Some(target.recording),
@@ -78,6 +86,15 @@ pub(super) async fn open_discovered(
                     | AudioError::AudioPlaybackFailed),
                 ) => {
                     last_error = error;
+                }
+                Ok(Some(snapshot)) => {
+                    let _ = crate::auth::catalog::verified_sources::remember(
+                        auth,
+                        &resolved,
+                        snapshot.duration_ms,
+                    )
+                    .await;
+                    return Ok(Some(snapshot));
                 }
                 result => return result,
             }

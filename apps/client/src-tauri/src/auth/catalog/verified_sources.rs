@@ -1,0 +1,124 @@
+//! Durable last usable source for a canonical recording. No audio retention.
+use serde_json::json;
+use uuid::Uuid;
+
+use super::{
+    external::{hold_profile_scope, profile_scope, ProfileScope, ResolvedSource, SourceInput},
+    AuthClient, AuthError, Recording,
+};
+use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
+
+fn storage_error(_: sqlx::Error) -> AuthError {
+    AuthError::SyncStorageUnavailable
+}
+
+pub(crate) async fn remember(
+    auth: &AuthClient,
+    resolved: &ResolvedSource,
+    observed: Option<u64>,
+) -> Result<(), AuthError> {
+    let Some(duration) = observed
+        .or(resolved.duration_ms)
+        .filter(|value| (1..=1_205_000).contains(value))
+    else {
+        return Ok(());
+    };
+    if resolved.duration_ms.is_some_and(|expected| expected.abs_diff(duration) > 5000) {
+        return Ok(());
+    }
+    let _lease = hold_profile_scope(auth, &resolved.scope).await?;
+    let mut db = open_database(&resolved.scope.path).await?;
+    sqlx::query(
+        "INSERT INTO verified_catalog_sources
+         (device_id,recording_id,title,artist,duration_ms,provider,external_key,operation_id)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT(device_id,recording_id) DO UPDATE SET
+         title=excluded.title,artist=excluded.artist,duration_ms=excluded.duration_ms,
+         provider=excluded.provider,external_key=excluded.external_key,
+         operation_id=excluded.operation_id,pending=1,retry_after=0",
+    )
+    .bind(resolved.scope.device.to_string())
+    .bind(resolved.recording.to_string())
+    .bind(&resolved.title)
+    .bind(&resolved.artist)
+    .bind(duration as i64)
+    .bind(resolved.source.provider.as_str())
+    .bind(&resolved.source.external_key)
+    .bind(Uuid::new_v4().to_string())
+    .execute(&mut db)
+    .await
+    .map_err(storage_error)?;
+    Ok(())
+}
+
+pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<ResolvedSource> {
+    let mut db = open_database(&scope.path).await.ok()?;
+    let (title, artist, duration, provider, key): (String, Option<String>, i64, String, String) =
+        sqlx::query_as(
+            "SELECT title,artist,duration_ms,provider,external_key FROM verified_catalog_sources
+             WHERE device_id=? AND recording_id=?",
+        )
+        .bind(scope.device.to_string())
+        .bind(recording.to_string())
+        .fetch_optional(&mut db)
+        .await
+        .ok()??;
+    let provider = MusicProvider::from_name(&provider)?;
+    if !provider.valid_id(&key) {
+        return None;
+    }
+    Some(ResolvedSource {
+        recording,
+        title,
+        artist,
+        duration_ms: u64::try_from(duration).ok(),
+        source: SourceInput { provider, external_key: key },
+        scope: scope.clone(),
+    })
+}
+
+pub(crate) async fn flush(auth: &AuthClient) -> Result<(), AuthError> {
+    let scope = profile_scope(auth).await?;
+    let mut db = open_database(&scope.path).await?;
+    let row: Option<(String, String, String, i64, String, String)> = sqlx::query_as(
+        "SELECT operation_id,recording_id,title,duration_ms,provider,external_key
+         FROM verified_catalog_sources WHERE device_id=? AND pending=1 AND retry_after<=unixepoch()
+         ORDER BY retry_after,operation_id LIMIT 1",
+    )
+    .bind(scope.device.to_string())
+    .fetch_optional(&mut db)
+    .await
+    .map_err(storage_error)?;
+    let Some((operation, recording, title, duration, provider, key)) = row else {
+        return Ok(());
+    };
+    let body = json!({
+        "title":title,"artists":[],"version_kind":"unknown","provenance":"provider_observation",
+        "duration_ms":duration,"target_recording_id":recording,
+        "source":{"provider":provider,"external_key":key}
+    });
+    let result: Result<Recording, AuthError> = {
+        let mut current = auth.session.lock().await;
+        let session = current.as_mut().filter(|s| s.can_read_offline())
+            .ok_or(AuthError::AuthSessionExpired)?;
+        if crate::auth::sync_snapshot::profile_path(&auth.data_root, &session.origin, session.user.id)
+            != scope.path || session.device != scope.device {
+            return Err(AuthError::AuthSessionExpired);
+        }
+        session.request_json(auth, "v1/catalog/recordings", 64 * 1024, |url| {
+            auth.http.post(url).header("Idempotency-Key", &operation).json(&body)
+        }).await
+    };
+    let _lease = hold_profile_scope(auth, &scope).await?;
+    sqlx::query(
+        "UPDATE verified_catalog_sources SET pending=?,retry_after=unixepoch()+60
+         WHERE device_id=? AND operation_id=?",
+    )
+    .bind(!result.is_ok())
+    .bind(scope.device.to_string())
+    .bind(&operation)
+    .execute(&mut db)
+    .await
+    .map_err(storage_error)?;
+    result.map(|_| ())
+}

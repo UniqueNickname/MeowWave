@@ -363,16 +363,13 @@ pub(super) async fn open_catalog_source(
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         let mut last_error = AudioError::ExternalSourceMissing;
         for resolved in sources {
-            let provider = resolved.source.provider;
-            let key = resolved.source.external_key.clone();
-            let title = resolved.title.clone();
-            let scope = resolved.scope.clone();
+            let source = resolved.source.clone();
             let result = open_provider_audio(
                 service,
                 auth,
-                resolved.source,
-                resolved.title,
-                resolved.scope,
+                source,
+                resolved.title.clone(),
+                resolved.scope.clone(),
                 Some(resolved.recording),
                 PlaybackLaunch {
                     generation,
@@ -382,12 +379,9 @@ pub(super) async fn open_catalog_source(
             .await;
             match result {
                 Ok(Some(snapshot)) if snapshot.error.is_none() => {
-                    let _ = crate::auth::catalog::observations::enqueue(
+                    let _ = crate::auth::catalog::verified_sources::remember(
                         auth,
-                        &scope,
-                        provider,
-                        &key,
-                        &title,
+                        &resolved,
                         snapshot.duration_ms,
                     )
                     .await;

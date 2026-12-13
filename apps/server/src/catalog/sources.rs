@@ -59,6 +59,23 @@ impl SourceInput {
         .await
     }
 
+    pub(super) async fn mark_playable(
+        &self,
+        database: &mut SqliteConnection,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "INSERT INTO playback_source_observations (source_id, observed_at)
+             SELECT id, CAST(unixepoch('subsec') * 1000 AS INTEGER) FROM recording_sources
+             WHERE provider = ? AND external_key = ?
+             ON CONFLICT(source_id) DO UPDATE SET observed_at = excluded.observed_at",
+        )
+        .bind(&self.provider)
+        .bind(&self.external_key)
+        .execute(database)
+        .await?;
+        Ok(())
+    }
+
     pub(super) async fn insert(
         &self,
         database: &mut SqliteConnection,
@@ -86,6 +103,8 @@ struct Source {
     capability: String,
     availability: String,
     entitlement: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_success_at: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -124,8 +143,10 @@ pub(super) async fn list(
              JOIN linked ON r.merged_to = linked.id
          )
          SELECT s.id, s.provider, s.external_key, 'both' AS capability,
-                'unknown' AS availability, 'user_permission_required' AS entitlement
+                'unknown' AS availability, 'user_permission_required' AS entitlement,
+                o.observed_at AS last_success_at
          FROM recording_sources s JOIN linked ON linked.id = s.recording_id
+         LEFT JOIN playback_source_observations o ON o.source_id = s.id
          WHERE (?2 IS NULL OR s.id > ?2) ORDER BY s.id LIMIT ?3",
     )
     .bind(track.id.to_string())

@@ -50,7 +50,7 @@ pub(crate) async fn hold_profile_scope<'a>(
     Ok(ProfileLease { _session: current })
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceInput {
     pub(crate) provider: MusicProvider,
@@ -97,6 +97,7 @@ struct Source {
     entitlement: String,
     availability: String,
     capability: String,
+    last_success_at: Option<i64>,
 }
 
 #[cfg(windows)]
@@ -168,8 +169,9 @@ pub(crate) async fn load_playback_sources(
             duration_ms,
             scope: scope.clone(),
         });
-    let sources = page
-        .items
+    let mut items = page.items;
+    items.sort_by_key(|source| std::cmp::Reverse(source.last_success_at));
+    let mut sources: Vec<ResolvedSource> = items
         .into_iter()
         .filter_map(|source| {
             let provider = MusicProvider::from_name(&source.provider)?;
@@ -194,6 +196,11 @@ pub(crate) async fn load_playback_sources(
         })
         .take(8)
         .collect();
+    if let Some(local) = super::verified_sources::read(&scope, track.id).await {
+        sources.retain(|source| source.source.provider != local.source.provider
+            || source.source.external_key != local.source.external_key);
+        sources.insert(0, local);
+    }
     Ok((sources, search))
 }
 
