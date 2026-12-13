@@ -13,7 +13,7 @@ import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/pla
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
-import { CollectionHistoryShelf, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
+import { CollectionHistoryShelf, hasActiveRadioView, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
 import { collectionListeningContext } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
@@ -177,7 +177,7 @@ function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate 
   closePlaylistPicker()
   if (navigate) void router.push({ name: 'radio-seed', params: { kind, id }, query: { title } })
   void player.value.startRadio(kind, id, title)
-  if (navigate) void nextTick(() => workspaceHeading.value?.focus())
+  if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
 }
 
 const trackMenu = useWorkspaceTrackMenu({
@@ -302,7 +302,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main ref="mainScroll" :class="$style.main">
-      <WorkspaceHeading v-if="!recommendationRoute" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
+      <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -372,7 +372,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :source-playback="localPlayer" :busy="player?.busy ?? false" :downloaded="player?.downloadedIds ?? new Set<string>()"
         @open="openView" @playlist="openPlaylist" @radio="startRadio" @collection="collection => router.push({ name: 'recommendation', params: { kind: collection.kind, id: collection.id } })" @play="(tracks, index, shuffled, context) => player?.playContext(tracks, index, shuffled, context)"
       />
-      <RadioStationsPage v-else-if="route.name === 'radio-list'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
+      <RadioStationsPage v-else-if="route.name === 'radio-list' || (route.name === 'radio' && !hasActiveRadioView(radioStation))" :key="String(route.name)" :home-only="route.name === 'radio'" :enabled="localPlayer && !account.network_reauth_required" @open="startRadio" />
       <RadioPage
         v-else-if="section === 'radio'" :station="radioStation" :can-next="player?.radioCanNext"
         :requested-title="radioRoute?.title" :can-start="Boolean(radioRoute && localPlayer && !account.network_reauth_required)"

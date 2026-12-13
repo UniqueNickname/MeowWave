@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { RecommendationSeed, RecommendationStation } from '../../../shared/platform/recommendations'
-import { onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readRecommendationStations } from '../../../shared/platform/recommendations'
 import { UiButton, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
+import { interleaveRadioStations } from '../model/homeStations'
+import RadioHeader from './RadioHeader.vue'
 import RadioStationCard from './RadioStationCard.vue'
 
-const props = defineProps<{ enabled: boolean }>()
+const props = defineProps<{ enabled: boolean; homeOnly?: boolean }>()
 defineEmits<{ open: [kind: RecommendationSeed, id: string, title?: string, navigate?: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<RecommendationStation[]>([])
+const homeStations = computed(() => interleaveRadioStations(items.value))
+const visibleStations = computed(() => props.homeOnly ? homeStations.value : items.value)
+const cached = ref(false)
 const cursor = ref<string>()
 const loading = ref(false)
 const failed = ref(false)
@@ -24,6 +29,7 @@ async function load(reset = false) {
     const page = await readRecommendationStations(reset ? undefined : cursor.value)
     if (!disposed) {
       items.value = Array.from(new Map([...(reset ? [] : items.value), ...page.items].map(item => [item.id, item])).values())
+      cached.value = page.cached === true
       cursor.value = page.next_cursor
     }
   } catch {
@@ -36,18 +42,19 @@ void load(true)
 </script>
 
 <template>
+  <RadioHeader :stations="homeStations" />
   <div :class="$style.page">
-    <UiMediaGrid :title="t('recommendationStations')" :count="items.length">
+    <UiMediaGrid :title="t('recommendationStations')" :count="visibleStations.length">
       <RadioStationCard
-        v-for="station in items" :key="station.id" :station="station" :enabled="props.enabled"
+        v-for="station in visibleStations" :key="station.id" :station="station" :enabled="props.enabled && !cached"
         @play="$emit('open', station.seed_kind, station.seed_id, station.title, true)"
       />
-      <UiSkeleton v-if="loading && !items.length" shape="square" />
+      <UiSkeleton v-if="loading && !visibleStations.length" shape="square" />
     </UiMediaGrid>
-    <UiButton v-if="failed || cursor" variant="ghost" :disabled="loading" @click="load(failed && !items.length)">
+    <UiButton v-if="failed || (!homeOnly && cursor)" variant="ghost" :disabled="loading" @click="load(failed && !items.length)">
       {{ t(failed ? 'authRetry' : 'recommendationMore') }}
     </UiButton>
-    <p v-else-if="!loading && !items.length">{{ t('recommendationEmptyCollection') }}</p>
+    <p v-else-if="!loading && !visibleStations.length">{{ t('recommendationEmptyRadio') }}</p>
   </div>
 </template>
 

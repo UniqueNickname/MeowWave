@@ -3,10 +3,11 @@ import type { ContextItem } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem } from '../../../shared/platform'
 import type { RadioView } from '../model/useRadioPlayback'
-import { Radio, SkipForward } from '@lucide/vue'
+import { SkipForward } from '@lucide/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiIconButton, UiTrackList } from '../../../shared/ui'
+import RadioHeader from './RadioHeader.vue'
 import RadioTrackRow from './RadioTrackRow.vue'
 
 const props = defineProps<{ station?: RadioView; requestedTitle?: string; canStart?: boolean; playing?: boolean; waiting?: boolean; canNext?: boolean; downloads?: DownloadItem[] }>()
@@ -24,15 +25,11 @@ function download(item: ContextItem) {
 </script>
 
 <template>
+  <RadioHeader :station="station" :requested-title="requestedTitle" />
   <div id="radio-page" :class="$style.page">
     <template v-if="station && station.status !== 'idle'">
       <section :class="$style.now" :aria-label="t('radioNowPlaying')">
-        <div :class="$style['station-title']">
-          <Radio :size="24" aria-hidden="true" />
-          <h2>
-            {{ station.title || t('radioNowPlaying') }}
-          </h2>
-        </div>
+        <h2>{{ t('radioNowPlaying') }}</h2>
         <UiTrackList v-if="station.current" hide-header actions-width="3rem">
           <li>
             <RadioTrackRow
@@ -107,7 +104,6 @@ function download(item: ContextItem) {
   padding: var(--space-md);
 }
 
-.station-title,
 .controls {
   align-items: center;
   display: flex;

@@ -3,7 +3,7 @@ import type { RecommendationStream } from '../src/shared/platform/recommendation
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, ref } from 'vue'
 import { usePlaybackContext } from '../src/entities/playback-queue'
-import { RadioPage, useRadioPlayback } from '../src/features/recommendations'
+import { hasActiveRadioView, RadioPage, useRadioPlayback } from '../src/features/recommendations'
 import { useRecommendationHome } from '../src/features/recommendations/model/useRecommendationHome'
 import { createAppI18n } from '../src/shared/i18n'
 import { readDiscoveryArtwork } from '../src/shared/platform/discovery'
@@ -224,7 +224,7 @@ describe('recommendation radio', () => {
       await nextTick()
       const sections = [...element.querySelectorAll('#radio-page section')]
       expect(sections.map(section => section.querySelector('h2')?.textContent)).toEqual([
-        'Test station', 'Up next', 'Played',
+        'Now playing', 'Up next', 'Played',
       ])
       expect(sections.map(section => section.querySelector('strong')?.textContent?.trim())).toEqual([
         'Current song', 'Next song', 'Earlier song',
@@ -257,4 +257,14 @@ it('keeps new mix tracks playable when only the collection list was served from 
   } finally {
     scope.stop()
   }
+})
+
+it('keeps the active radio view during pause, start and refill, but not after an empty session ends', () => {
+  for (const status of ['starting', 'ready', 'refilling'] as const) {
+    expect(hasActiveRadioView({ status, played: [], upcoming: [] })).toBe(true)
+  }
+  for (const status of ['idle', 'ended', 'error'] as const) {
+    expect(hasActiveRadioView({ status, played: [], upcoming: [] })).toBe(false)
+  }
+  expect(hasActiveRadioView()).toBe(false)
 })
