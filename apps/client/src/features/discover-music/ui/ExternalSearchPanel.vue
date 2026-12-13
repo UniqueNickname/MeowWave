@@ -383,7 +383,9 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
   justify-items: center;
   gap: var(--space-sm);
   padding: var(--space-xl);
+
   @include type.text-align-center;
+
   color: var(--color-text-secondary);
 }
 

@@ -331,6 +331,7 @@ onUnmounted(() => {
   background: transparent;
   box-shadow: none;
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
   @include type.text-weight(medium);
 }
@@ -343,6 +344,7 @@ onUnmounted(() => {
 .tabs .tab[aria-pressed='true'] {
   border-block-end-color: var(--color-accent);
   color: var(--color-accent);
+
   @include type.text-weight(semibold);
 }
 
@@ -378,6 +380,7 @@ onUnmounted(() => {
 .group-header h2 {
   margin: 0;
   color: var(--color-text-primary);
+
   @include type.text-style(body);
   @include type.text-weight(extra-bold);
 }
@@ -387,6 +390,7 @@ onUnmounted(() => {
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
   @include type.text-tabular;
 }
@@ -397,6 +401,7 @@ onUnmounted(() => {
 
 .problem {
   @include type.text-style(secondary);
+
   overflow-wrap: anywhere;
 }
 
@@ -423,6 +428,7 @@ onUnmounted(() => {
   gap: var(--space-sm);
   padding: var(--space-xl) var(--space-md);
   color: var(--color-text-secondary);
+
   @include type.text-align-center;
 }
 

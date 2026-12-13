@@ -78,6 +78,7 @@ function scroll(direction: number) {
 
 .header h2 {
   margin: 0;
+
   @include type.text-style(section);
 }
 
@@ -102,7 +103,9 @@ function scroll(direction: number) {
 
 .header-actions button {
   white-space: nowrap;
+
   @include type.text-style(compact);
+
   padding-inline: var(--space-xs);
 }
 

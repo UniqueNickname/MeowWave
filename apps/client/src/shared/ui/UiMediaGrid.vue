@@ -23,11 +23,13 @@ defineProps<{ title: string; count: number }>()
 
 .heading {
   margin: 0 0 var(--space-sm);
+
   @include type.text-style(section);
 }
 
 .count {
   color: var(--color-text-secondary);
+
   @include type.text-weight(regular);
 }
 

@@ -28,6 +28,7 @@ const complete = computed(() => props.count === props.total)
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
   @include type.text-weight(bold);
   @include type.text-tabular;

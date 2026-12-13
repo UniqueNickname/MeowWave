@@ -71,6 +71,7 @@ watch(() => props.artwork, () => { failed.value = false })
   border: 0;
   background: transparent;
   color: inherit;
+
   @include type.text-inherit;
   @include type.text-align-start;
 }
@@ -127,6 +128,7 @@ button.content:disabled {
 
 .subtitle {
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
 }
 

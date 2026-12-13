@@ -56,7 +56,9 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .directory .entry {
   justify-content: flex-start;
+
   @include type.text-align-start;
+
   min-inline-size: 0;
   padding: var(--space-md);
 }
@@ -70,8 +72,10 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 .copy > span {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
   @include type.text-weight(regular);
+
   overflow-wrap: anywhere;
 }
 </style>

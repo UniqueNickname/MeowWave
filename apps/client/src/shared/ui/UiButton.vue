@@ -26,8 +26,10 @@ withDefaults(defineProps<{
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
+
   @include type.text-inherit;
   @include type.text-weight(semibold);
+
   cursor: pointer;
 }
 

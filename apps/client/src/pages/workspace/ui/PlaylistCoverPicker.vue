@@ -93,6 +93,7 @@ void more()
 
 .heading {
   margin: 0 0 var(--space-md);
+
   @include type.text-style(section);
 }
 
@@ -113,6 +114,7 @@ void more()
 
 .feedback {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 </style>

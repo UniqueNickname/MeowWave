@@ -299,8 +299,10 @@ onUnmounted(() => {
   border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
+
   @include type.text-inherit;
   @include type.text-align-start;
+
   cursor: pointer;
 }
 

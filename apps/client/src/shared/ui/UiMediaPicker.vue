@@ -52,6 +52,7 @@ function submit() {
 .heading {
   margin: 0;
   overflow-wrap: anywhere;
+
   @include type.text-style(section);
 }
 

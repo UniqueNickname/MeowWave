@@ -60,13 +60,16 @@
   padding: 0;
   border: 0;
   background: transparent;
+
   @include type.text-align-start;
   @include type.text-family-inherit;
+
   cursor: pointer;
 }
 
 .artist:hover, .artist:focus-visible {
   color: var(--color-text-primary);
+
   @include type.text-underline;
 }
 

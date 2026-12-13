@@ -147,6 +147,7 @@ defineExpose({ focus: () => input.value?.focus() })
   border: 0;
   background: transparent;
   color: var(--color-text-primary);
+
   @include type.text-inherit;
 }
 

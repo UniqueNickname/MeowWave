@@ -291,6 +291,7 @@ async function save() {
 .hint {
   margin: 0;
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -328,6 +329,7 @@ async function save() {
   border-radius: var(--radius-control);
   color: var(--color-text-primary);
   background: var(--color-field);
+
   @include type.text-inherit;
 }
 
@@ -354,6 +356,7 @@ async function save() {
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
+
   @include type.text-inherit;
 }
 

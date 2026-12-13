@@ -125,6 +125,7 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
 
 .metadata {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -134,6 +135,7 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
   align-items: center;
   gap: var(--space-xs) var(--space-sm);
   color: var(--color-text-muted);
+
   @include type.text-style(compact);
   @include type.text-tabular;
 }
@@ -146,6 +148,7 @@ watch([() => props.recordingId, () => track.value?.metadata?.artwork_url ?? prop
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
+
   @include type.text-weight(bold);
 }
 

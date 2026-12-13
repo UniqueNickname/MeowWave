@@ -214,7 +214,9 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
   justify-items: center;
   gap: var(--space-sm);
   margin: var(--space-xl) var(--space-sm);
+
   @include type.text-align-center;
+
   color: var(--color-text-secondary);
 }
 

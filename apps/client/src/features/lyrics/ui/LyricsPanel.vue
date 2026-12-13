@@ -130,11 +130,13 @@ onUnmounted(resume)
   color: var(--color-text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+
   @include type.text-style(lyrics);
 }
 
 .current {
   color: var(--color-accent);
+
   @include type.text-weight(semibold);
 }
 
@@ -142,7 +144,9 @@ onUnmounted(resume)
   inline-size: 100%;
   justify-content: flex-start;
   color: inherit;
+
   @include type.text-align-start;
+
   white-space: normal;
   block-size: auto;
 }

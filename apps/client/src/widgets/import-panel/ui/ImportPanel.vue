@@ -158,6 +158,7 @@ function submitPasted() {
 
   dt {
     @include type.text-style(compact);
+
     color: var(--color-text-secondary);
   }
 }
@@ -169,7 +170,9 @@ function submitPasted() {
   th,
   td {
     padding: var(--space-xs);
+
     @include type.text-align-start;
+
     border-block-end: 1px solid var(--color-panel-border);
   }
 }
@@ -178,7 +181,9 @@ function submitPasted() {
   margin-inline-start: var(--space-xs);
   padding: 0 var(--space-xs);
   border-radius: var(--radius-control);
+
   @include type.text-style(compact);
+
   background: var(--color-selected);
 }
 </style>

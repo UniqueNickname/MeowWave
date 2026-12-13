@@ -55,6 +55,7 @@
 
 .stat span, .muted, .details code {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -71,6 +72,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -81,6 +83,7 @@
 .details summary {
   color: var(--color-text-secondary);
   cursor: pointer;
+
   @include type.text-style(secondary);
 }
 

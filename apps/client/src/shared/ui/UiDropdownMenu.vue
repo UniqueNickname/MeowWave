@@ -174,7 +174,9 @@ onBeforeUnmount(detach)
 .header {
   padding: var(--space-sm) var(--space-md);
   border-block-end: 1px solid var(--color-border);
+
   @include type.text-weight(semibold);
+
   overflow-wrap: anywhere;
 }
 
@@ -188,9 +190,11 @@ onBeforeUnmount(detach)
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text-primary);
+
   @include type.text-inherit;
   @include type.text-style(secondary);
   @include type.text-align-start;
+
   cursor: pointer;
 }
 

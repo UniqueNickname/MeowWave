@@ -132,6 +132,7 @@ async function submit() {
 .content {
   inline-size: min(100%, 30rem);
   align-self: start;
+
   @include type.text-align-center;
 }
 
@@ -141,6 +142,7 @@ async function submit() {
 
 .logo {
   @include type.text-style(brand);
+
   filter: drop-shadow(var(--shadow-accent));
 }
 
@@ -153,6 +155,7 @@ async function submit() {
 :where(.access) h2 {
   margin: var(--space-sm) 0 0;
   color: var(--color-text-secondary);
+
   @include type.text-style(section);
   @include type.text-weight(medium);
 }
@@ -169,6 +172,7 @@ async function submit() {
 .submit {
   margin-block-start: var(--space-sm);
   min-block-size: 3.4rem;
+
   @include type.text-style(body);
 }
 
@@ -195,6 +199,7 @@ async function submit() {
 .note {
   max-inline-size: 26rem;
   margin: var(--space-md) auto 0;
+
   @include type.text-style(secondary);
 }
 

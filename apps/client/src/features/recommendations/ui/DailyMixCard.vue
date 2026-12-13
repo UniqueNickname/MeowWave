@@ -54,8 +54,10 @@ const title = computed(() => {
   border-radius: var(--radius-panel);
   background: var(--color-elevated);
   color: var(--color-text-primary);
+
   @include type.text-inherit;
   @include type.text-align-start;
+
   cursor: pointer;
 }
 
@@ -71,6 +73,7 @@ const title = computed(() => {
 
 .label {
   color: var(--color-accent);
+
   @include type.text-style(compact);
   @include type.text-weight(semibold);
   @include type.text-uppercase;
@@ -82,7 +85,9 @@ const title = computed(() => {
 
 .summary, .count {
   overflow: hidden;
+
   @include type.text-style(compact);
+
   text-overflow: ellipsis;
   white-space: nowrap;
 }

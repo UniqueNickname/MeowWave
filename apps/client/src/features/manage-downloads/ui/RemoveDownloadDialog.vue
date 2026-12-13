@@ -37,6 +37,7 @@ function keep() {
 
 h2 {
   margin-block: 0 var(--space-sm);
+
   @include type.text-style(section);
 }
 

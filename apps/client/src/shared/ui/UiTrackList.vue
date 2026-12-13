@@ -39,6 +39,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   padding: var(--space-sm);
   border-block-end: 1px solid var(--color-panel-border);
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
 }
 

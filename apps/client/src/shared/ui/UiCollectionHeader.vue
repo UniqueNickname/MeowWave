@@ -131,6 +131,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .label, .subtitle {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 

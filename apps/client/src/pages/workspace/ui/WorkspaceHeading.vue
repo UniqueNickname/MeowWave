@@ -84,6 +84,7 @@ watch(releaseId, (id, _, onCleanup) => {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+
   @include type.text-style(secondary);
 }
 </style>

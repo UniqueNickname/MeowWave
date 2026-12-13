@@ -93,6 +93,7 @@ watch(() => props.artwork, () => { failed.value = false })
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
+
   @include type.text-inherit;
   @include type.text-tabular;
 }
@@ -194,6 +195,7 @@ button.position:disabled {
 
 .subtitle, .album, .added, .duration, .feedback {
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
 }
 

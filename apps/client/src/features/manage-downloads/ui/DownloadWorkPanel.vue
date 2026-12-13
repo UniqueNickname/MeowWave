@@ -241,6 +241,7 @@ onUnmounted(() => {
 
 .stage {
   color: var(--color-accent);
+
   @include type.text-weight(semibold);
 }
 
@@ -260,11 +261,13 @@ onUnmounted(() => {
 
 .metrics small, .capacity-note {
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
 }
 
 .metrics span {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -286,6 +289,7 @@ onUnmounted(() => {
 
 .parallelism {
   color: var(--color-text-secondary);
+
   @include type.text-style(secondary);
 }
 
@@ -310,11 +314,13 @@ onUnmounted(() => {
 
 .timing span, .timing small {
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
 }
 
 .timing strong {
   color: var(--color-text-primary);
+
   @include type.text-style(body);
   @include type.text-tabular;
 }

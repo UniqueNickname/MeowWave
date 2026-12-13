@@ -97,6 +97,7 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
 .all {
   min-block-size: var(--control-size-compact);
   padding: var(--space-xs);
+
   @include type.text-style(compact);
 }
 </style>

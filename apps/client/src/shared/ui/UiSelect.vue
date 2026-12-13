@@ -159,8 +159,10 @@ onBeforeUnmount(close)
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
+
   @include type.text-inherit;
   @include type.text-align-start;
+
   cursor: pointer;
 }
 

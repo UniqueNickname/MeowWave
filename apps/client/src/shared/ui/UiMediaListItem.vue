@@ -40,8 +40,10 @@ watch(() => props.artwork, () => { failed.value = false })
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--library-ink, var(--color-text-primary));
+
   @include type.text-inherit;
   @include type.text-align-start;
+
   cursor: pointer;
 }
 
@@ -103,6 +105,7 @@ watch(() => props.artwork, () => { failed.value = false })
 
 .info span {
   color: var(--library-muted, var(--color-text-secondary));
+
   @include type.text-style(compact);
 }
 </style>

@@ -117,6 +117,7 @@ function close() {
 
 .progress {
   color: var(--color-text-secondary);
+
   @include type.text-style(compact);
   @include type.text-tabular;
 }
