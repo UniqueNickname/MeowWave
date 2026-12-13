@@ -120,13 +120,12 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     };
     let payload: serde_json::Value =
         serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
-    // Background publication must refresh an expired access token just like
-    // other catalog requests. Keep the profile check and request under the
-    // same session lock; never publish another profile's observation.
-    let reply: Result<Recording, AuthError> = {
-        let mut current = state.session.lock().await;
+    // Capture the authenticated profile, release the session lock during
+    // network I/O and verify the profile again before applying the response.
+    let mut profile = {
+        let current = state.session.lock().await;
         let session = current
-            .as_mut()
+            .as_ref()
             .filter(|session| session.can_read_offline())
             .ok_or(AuthError::AuthSessionExpired)?;
         if profile_path(&state.data_root, &session.origin, session.user.id) != scope.path
@@ -134,16 +133,17 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
         {
             return Err(AuthError::AuthSessionExpired);
         }
-        session
-            .request_json(state, "v1/catalog/recordings", 64 * 1024, |url| {
-                state
-                    .http
-                    .post(url)
-                    .header("Idempotency-Key", &operation)
-                    .json(&payload)
-            })
-            .await
+        crate::auth::api::ReadProfile::new(session)
     };
+    let reply: Result<Recording, AuthError> = profile
+        .request(state, "v1/catalog/recordings", 64 * 1024, |url| {
+            state
+                .http
+                .post(url)
+                .header("Idempotency-Key", &operation)
+                .json(&payload)
+        })
+        .await;
     let _lease = hold_profile_scope(state, &scope).await?;
     match reply {
         Ok(recording) => complete(&mut db, &operation, recording.id).await,

@@ -60,14 +60,19 @@ pub(super) async fn flush(
     };
     let mut payload: serde_json::Value =
         serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable)?;
+    // A recommendation hint enriches an already registered source; it
+    // cannot also request canonical target linkage.
+    if let Some(fields) = payload.as_object_mut() {
+        fields.remove("target_recording_id");
+    }
     payload["discovery_id"] = json!(discovery_id);
     payload["title"] = json!(title);
     payload["duration_ms"] = json!(duration);
     let request_id = Uuid::new_v4().to_string();
-    let reply: Result<Recording, AuthError> = {
-        let mut current = state.session.lock().await;
+    let mut profile = {
+        let current = state.session.lock().await;
         let session = current
-            .as_mut()
+            .as_ref()
             .filter(|session| session.can_read_offline())
             .ok_or(AuthError::AuthSessionExpired)?;
         if profile_path(&state.data_root, &session.origin, session.user.id) != scope.path
@@ -75,16 +80,17 @@ pub(super) async fn flush(
         {
             return Err(AuthError::AuthSessionExpired);
         }
-        session
-            .request_json(state, "v1/catalog/recordings", 64 * 1024, |url| {
-                state
-                    .http
-                    .post(url)
-                    .header("Idempotency-Key", &request_id)
-                    .json(&payload)
-            })
-            .await
+        crate::auth::api::ReadProfile::new(session)
     };
+    let reply: Result<Recording, AuthError> = profile
+        .request(state, "v1/catalog/recordings", 64 * 1024, |url| {
+            state
+                .http
+                .post(url)
+                .header("Idempotency-Key", &request_id)
+                .json(&payload)
+        })
+        .await;
     let _lease = hold_profile_scope(state, scope).await?;
     if reply.is_ok() {
         sqlx::query(

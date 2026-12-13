@@ -104,3 +104,25 @@ it('matches canonical recording IDs and aliases in catalog release cards', async
   await nextTick()
   expect(status()?.getAttribute('title')).toBe('Downloaded 1/2')
 })
+
+
+it('does not request every album by the same artist on discography navigation', async () => {
+  vi.mocked(invoke).mockImplementation(async () => page(['1'], null))
+  const root = document.createElement('div')
+  const app = createApp({
+    setup() {
+      provideReleaseDownloadInventory(() => 'profile', () => [downloaded('1')])
+      return () => h('div', [
+        h(ReleaseDownloadCard, { target: { discoveryId: album.id, title: album.title, artists: [artist.name] } }),
+        ...Array.from({ length: 30 }, (_, index) => h(ReleaseDownloadCard, {
+          target: { discoveryId: String(100 + index), title: 'Other album', artists: [artist.name] },
+        })),
+      ])
+    },
+  })
+  app.use(createAppI18n('en'))
+  app.mount(root)
+  onTestFinished(() => app.unmount())
+  await vi.waitFor(() => expect(root.querySelector('[data-release-download-status]')?.getAttribute('data-release-download-status')).toBe('complete'))
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'catalog_discovery')).toHaveLength(1)
+})

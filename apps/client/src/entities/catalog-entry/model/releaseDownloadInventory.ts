@@ -24,13 +24,14 @@ function associated(item: DownloadItem, target: ReleaseCardTarget) {
     || (target.catalogId && item.artwork_key === target.catalogId))
 }
 
-// Album and artist metadata are request hints only; a matching name is never
-// sufficient to count a file. Artist hints also cover tracks shared by releases.
+// Do not enumerate an artist's entire discography just to paint badges.
+// A title hint can schedule verification, but only exact IDs count files.
 function mayContain(item: DownloadItem, target: ReleaseCardTarget) {
-  return associated(item, target)
-    || Boolean(item.album && normalize(item.album) === normalize(target.title))
-    || !item.artist || !target.artists.length
-    || target.artists.some(artist => item.artist?.split(', ').some(name => normalize(name) === normalize(artist)))
+  if (associated(item, target)) return true
+  if (target.discoveryId && item.discovery_album_id) return false
+  return Boolean(item.album && normalize(item.album) === normalize(target.title)
+    && (!item.artist || !target.artists.length
+      || target.artists.some(artist => item.artist?.split(', ').some(name => normalize(name) === normalize(artist)))))
 }
 
 async function readMembership(target: ReleaseCardTarget, current: () => boolean): Promise<Membership> {
@@ -79,19 +80,26 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   let active = 0
   let generation = 0
   let disposed = false
+  let cooldownUntil = 0
 
   function reset() {
     generation++
     memberships.clear()
     pending.clear()
     queue = []
+    cooldownUntil = 0
   }
   watch(scope, reset, { flush: 'sync' })
   onScopeDispose(() => { disposed = true; reset() })
 
   function drain() {
     if (disposed) return
-    while (active < 2 && queue.length) {
+    if (Date.now() < cooldownUntil) {
+      for (const job of queue) pending.delete(job.key)
+      queue = []
+      return
+    }
+    while (active < 1 && queue.length) {
       const job = queue.shift()!
       if (!subscribers.has(job.key)) {
         pending.delete(job.key)
@@ -100,7 +108,10 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
       const current = () => job.generation === generation && subscribers.has(job.key)
       active++
       void readMembership(job.target, current).then((membership) => {
-        if (current()) memberships.set(job.key, membership)
+        if (current()) {
+          memberships.set(job.key, membership)
+          if (!membership.complete) cooldownUntil = Date.now() + 30_000
+        }
       }).finally(() => {
         active--
         if (job.generation === generation) pending.delete(job.key)
@@ -128,7 +139,7 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
   function ensure(target: ReleaseCardTarget) {
     const key = releaseKey(target)
     const previous = memberships.get(key)
-    if (pending.has(key) || (previous && Date.now() - previous.checkedAt < (previous.complete ? 300_000 : 30_000))) return
+    if (Date.now() < cooldownUntil || pending.has(key) || (previous && Date.now() - previous.checkedAt < (previous.complete ? 300_000 : 30_000))) return
     pending.add(key)
     queue = [...queue, { key, target, generation }]
     drain()
@@ -143,7 +154,7 @@ function createStore(scope: () => string, inventory: () => DownloadItem[]) {
 
   function status(target: ReleaseCardTarget) {
     const membership = memberships.get(releaseKey(target))
-    if (!membership) return { count: 0, total: undefined }
+    if (!membership) return { count: inventory().filter(item => associated(item, target)).length, total: undefined }
     const count = membership.tracks.filter(keys => keys.some(key => identities.value.has(key))).length
     if (membership.complete) return { count, total: membership.tracks.length }
     // An explicit local release association proves a saved file, but without a
