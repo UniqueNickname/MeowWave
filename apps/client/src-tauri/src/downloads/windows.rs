@@ -337,29 +337,49 @@ fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
 }
 
 pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioError> {
-    let mut profile = LocalAudioProfile::open(auth, None).await?;
-    let assets = profile.managed_list().await?;
+    let scope = scope(auth).await?;
+    let assets = {
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+        if profile.device != scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        profile.managed_list().await?
+    };
     let mut items = Vec::with_capacity(assets.len());
-    for asset in assets {
-        let display = profile.download_display(&asset.recording_id).await;
-        items.push(DownloadItem {
-            recording_id: asset.recording_id,
-            title: display.title.unwrap_or(asset.title),
-            size_bytes: asset.size_bytes,
-            duration_ms: asset.duration_ms,
-            saved_at: asset.saved_at,
-            artist: display.artist,
-            version_kind: display.version_kind,
-            album: display.album,
-            artwork_key: display.artwork_key,
-            artist_artwork_url: display.artist_artwork_url,
-            recovery_query: display.recovery_query,
-            identity_keys: display.identity_keys,
-            discovery_track_id: display.discovery_track_id,
-            discovery_artist_id: display.discovery_artist_id,
-            discovery_album_id: display.discovery_album_id,
-        });
+    let mut assets = assets.into_iter();
+    loop {
+        let batch: Vec<_> = assets.by_ref().take(16).collect();
+        if batch.is_empty() {
+            break;
+        }
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+        if profile.device != scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        for asset in batch {
+            let display = profile.download_display(&asset.recording_id).await;
+            items.push(DownloadItem {
+                recording_id: asset.recording_id,
+                title: display.title.unwrap_or(asset.title),
+                size_bytes: asset.size_bytes,
+                duration_ms: asset.duration_ms,
+                saved_at: asset.saved_at,
+                artist: display.artist,
+                version_kind: display.version_kind,
+                album: display.album,
+                artwork_key: display.artwork_key,
+                artist_artwork_url: display.artist_artwork_url,
+                recovery_query: display.recovery_query,
+                identity_keys: display.identity_keys,
+                discovery_track_id: display.discovery_track_id,
+                discovery_artist_id: display.discovery_artist_id,
+                discovery_album_id: display.discovery_album_id,
+            });
+        }
     }
+    let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
     Ok(items)
 }
 

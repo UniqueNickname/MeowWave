@@ -219,15 +219,20 @@ async fn read_page(
         }
         return cached_recordings(state, session, Some(local), false).await;
     }
-    let result = match fetch_page(&state.http, &view, &url, &session.access).await {
-        Err(AuthError::AuthSessionExpired) => {
-            match session.rotate(&state.http, &state.data_root).await {
-                Ok(()) => fetch_page(&state.http, &view, &url, &session.access).await,
-                Err(error) => Err(error),
-            }
-        }
+    let mut profile = super::api::ReadProfile::new(session);
+    drop(current);
+    let result = match fetch_page(&state.http, &view, &url, &profile.access).await {
+        Err(AuthError::AuthSessionExpired) => match profile.refresh(state).await {
+            Ok(()) => fetch_page(&state.http, &view, &url, &profile.access).await,
+            Err(error) => Err(error),
+        },
         result => result,
     };
+    let mut current = state.session.lock().await;
+    let session = current
+        .as_mut()
+        .filter(|session| profile.matches(session))
+        .ok_or(AuthError::AuthSessionExpired)?;
     let result = session.handle_auth_result(&state.data_root, result);
     if matches!(view, CatalogView::Recent)
         && cursor.is_none()

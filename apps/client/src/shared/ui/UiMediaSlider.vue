@@ -98,7 +98,7 @@ function scroll(direction: number) {
   display: none;
 }
 
-.header-actions :deep(button) {
+.header-actions button {
   white-space: nowrap;
   font-size: 0.75rem;
   padding-inline: var(--space-xs);

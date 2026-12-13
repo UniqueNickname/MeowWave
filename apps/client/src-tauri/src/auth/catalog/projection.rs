@@ -93,6 +93,15 @@ async fn read_batch(
     device: Uuid,
     ids: &[Uuid],
 ) -> Result<HashMap<String, Recording>, AuthError> {
+    read_batch_with_state(db, device, ids, true).await
+}
+
+async fn read_batch_with_state(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    ids: &[Uuid],
+    include_state: bool,
+) -> Result<HashMap<String, Recording>, AuthError> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "WITH RECURSIVE linked(requested,id) AS (
            SELECT value,value FROM json_each(?)
@@ -126,9 +135,12 @@ async fn read_batch(
         }
     }
     let (keys, mut entries): (Vec<_>, Vec<_>) = result.into_iter().unzip();
-    attach_local_info(db, device, &mut entries)
-        .await
-        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    if include_state {
+        attach_local_info(db, device, &mut entries).await
+    } else {
+        attach(db, device, &mut entries).await
+    }
+    .map_err(|_| AuthError::SyncStorageUnavailable)?;
     Ok(keys
         .into_iter()
         .zip(entries)
@@ -146,7 +158,9 @@ pub(crate) async fn read_display(
     id: &str,
 ) -> Option<Value> {
     let id = Uuid::parse_str(id).ok()?;
-    let mut records = read_batch(db, device, &[id]).await.ok()?;
+    let mut records = read_batch_with_state(db, device, &[id], false)
+        .await
+        .ok()?;
     serde_json::to_value(records.remove(&id.to_string())?).ok()
 }
 
