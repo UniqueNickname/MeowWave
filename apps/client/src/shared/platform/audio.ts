@@ -5,8 +5,10 @@ export interface CollectionListeningContext {
   id: string
 }
 
+const canonicalId = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+
 export function collectionListeningContext(kind: CollectionListeningContext['kind'], id?: string): CollectionListeningContext | undefined {
-  return id && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) ? { kind, id } : undefined
+  return id && canonicalId.test(id) ? { kind, id } : undefined
 }
 
 export type AudioAction =

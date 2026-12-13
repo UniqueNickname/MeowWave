@@ -23,6 +23,9 @@ async fn poll_publishes_current_slots_and_supersedes_stale_ones() {
     add_job(&database, "taste_refresh", "alice", "current").await;
     let config = ServerConfig::from_env().unwrap();
     poll(&database, &config).await.unwrap();
+    // Five snapshot jobs (including the superseded one) exceed the four-job
+    // budget of one poll. The second poll must drain the remaining current job.
+    poll(&database, &config).await.unwrap();
 
     assert_eq!(job_status(&database, "daily_mix").await.0, "succeeded");
     assert_eq!(
