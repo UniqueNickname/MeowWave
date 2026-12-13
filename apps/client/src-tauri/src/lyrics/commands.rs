@@ -115,7 +115,7 @@ async fn resolve(
     } else if let Some(error) = deferred {
         return Err(error);
     } else {
-        service.resolve(query).await
+        service.resolve_detailed(query).await
     };
     // A logout or profile switch while HTTP was in flight must not disclose
     // the old user's result or write it into another account's cache.
@@ -124,31 +124,29 @@ async fn resolve(
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     let resolved = match result {
         Ok(resolved) => resolved,
-        Err(error) => {
+        Err(failure) => {
             if let Some(recording) = recording_id {
-                let status = match error {
-                    LyricsError::LyricsNotFound if previous.is_some() => Some("plain"),
-                    LyricsError::LyricsNotFound => Some("missing"),
-                    LyricsError::LyricsUnavailable => Some("retry"),
-                    _ => None,
+                let status = match failure.error {
+                    LyricsError::LyricsNotFound if previous.is_some() => "plain",
+                    LyricsError::LyricsNotFound => "missing",
+                    _ => "retry",
                 };
-                if let Some(status) = status {
-                    lookup::save(
-                        &mut profile.database,
-                        recording,
-                        &policy.name,
-                        query,
-                        status,
-                        check.as_ref(),
-                    )
-                    .await;
-                    if status == "missing" {
-                        let device = profile.scope.device;
-                        timing::record(&mut profile.database, device, recording, started).await;
-                    }
+                lookup::save_with_reason(
+                    &mut profile.database,
+                    recording,
+                    &policy.name,
+                    query,
+                    status,
+                    check.as_ref(),
+                    (status == "retry").then_some(failure.reason),
+                )
+                .await?;
+                if status == "missing" {
+                    let device = profile.scope.device;
+                    timing::record(&mut profile.database, device, recording, started).await;
                 }
             }
-            return previous.map(|text| (text, true)).ok_or(error);
+            return previous.map(|text| (text, true)).ok_or(failure.error);
         }
     };
     let cached = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
@@ -165,12 +163,32 @@ async fn resolve(
                     )
                     .await;
                 }
+                if resolved.text.format == LyricsFormat::Lrc {
+                    // A previous failure is obsolete once a durable LRC exists.
+                    let _ = sqlx::query(
+                        "DELETE FROM lyrics_checks WHERE recording_id=? AND provider=?",
+                    )
+                    .bind(recording.to_string())
+                    .bind(&policy.name)
+                    .execute(&mut profile.database)
+                    .await;
+                }
                 let device = profile.scope.device;
                 timing::record(&mut profile.database, device, recording, started).await;
                 true
             }
             Err(_) => {
                 eprintln!("Lyrics: local cache write failed");
+                lookup::save_with_reason(
+                    &mut profile.database,
+                    recording,
+                    &policy.name,
+                    query,
+                    "retry",
+                    check.as_ref(),
+                    Some("cache_write"),
+                )
+                .await?;
                 false
             }
         }

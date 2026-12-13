@@ -130,6 +130,7 @@ export function setPlaylistDownloadEnabled(playlistId: string, enabled: boolean)
 }
 
 export interface LyricsLibraryStatus {
+  last_failure?: WorkTrack | null
   total: number
   found: number
   missing: number
@@ -153,6 +154,8 @@ export async function retryMissingLyrics(): Promise<void> {
 export interface WorkTrack {
   recording_id: string
   phase: string
+  last_error?: string | null
+  failures?: number
 }
 
 export interface EmbeddingAnalysisStatus {
