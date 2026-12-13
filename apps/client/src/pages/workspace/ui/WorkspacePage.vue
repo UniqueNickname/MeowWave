@@ -14,10 +14,10 @@ import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
 import { CollectionHistoryShelf, hasActiveRadioView, RadioPage, RadioStationsPage, RecommendationCollectionPage, RecommendationHome } from '../../../features/recommendations'
-import { collectionListeningContext, insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { collectionListeningContext } from '../../../shared/platform'
 import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
-import { notify, UiButton, UiIconButton } from '../../../shared/ui'
+import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
 import { LocalPlayer } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
@@ -25,6 +25,7 @@ import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
 import { useCurrentRecommendationRoute } from '../model/useCurrentRecommendationRoute'
 import { usePlaylistArtwork } from '../model/usePlaylistArtwork'
+import { useWorkspacePlaylistPicker } from '../model/useWorkspacePlaylistPicker'
 import { useWorkspaceScroll } from '../model/useWorkspaceScroll'
 import { useWorkspaceTrackMenu } from '../model/useWorkspaceTrackMenu'
 import { catalogLocation, playlistLocation, readCatalogRoute, readRadioRoute, readRecommendationRoute } from '../model/workspaceRouter'
@@ -96,11 +97,21 @@ const canBack = computed(() => Boolean(route.fullPath && router.options.history.
 const canForward = computed(() => Boolean(route.fullPath && router.options.history.state.forward))
 let pendingPlaylist: Playlist | undefined
 let pendingView: CatalogView | undefined
-const pendingTrack = ref<CatalogTrack>()
-const targetPlaylist = ref('')
-const adding = ref(false)
-const addError = ref<keyof Messages>()
-let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string; cached: boolean } | undefined
+const playlistPickerModal = ref<InstanceType<typeof UiModal>>()
+const playlistCards = computed(() => playlistChoices.value.map(playlist => ({
+  id: playlist.id,
+  title: playlist.title,
+  subtitle: t('playlistItemCount', { count: playlist.item_count }),
+  artwork: libraryPlaylistArtwork(playlist.id),
+})))
+const { pendingTrack, targetPlaylist, adding, addError, pickPlaylist, closePlaylistPicker, addToPlaylist } = useWorkspacePlaylistPicker({
+  choices: () => playlistChoices.value,
+  cachedPlaylists: () => cachedPlaylists.value,
+  cachedCatalog: () => cachedCatalog.value,
+  update: playlists.update,
+  open: openPlaylist,
+  onExpired: () => { void session.loadProfile() },
+})
 let loadedRevision = 0
 
 watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
@@ -149,48 +160,6 @@ function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
   openView({ kind })
 }
 
-function pickPlaylist(track: CatalogTrack) {
-  pendingTrack.value = track
-  targetPlaylist.value = playlistChoices.value[0]?.id ?? ''
-  addError.value = undefined
-}
-
-async function addToPlaylist() {
-  const playlist = playlistChoices.value.find((choice) => choice.id === targetPlaylist.value)
-  const track = pendingTrack.value
-  if (!playlist || !track || adding.value) return
-  if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== track.id) {
-    if (cachedPlaylists.value && !cachedCatalog.value) return
-    pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID(), cached: cachedPlaylists.value }
-  }
-  adding.value = true
-  addError.value = undefined
-  try {
-    const updated = await insertPlaylistTrack(playlist.id, pendingInsert.operationId, {
-      action: 'insert', item_id: pendingInsert.itemId, recording_id: track.id, base_version: pendingInsert.playlist.revision,
-    }, pendingInsert.cached)
-    playlists.update(updated)
-    pendingInsert = undefined
-    openPlaylist(updated)
-  } catch (reason) {
-    if (reason === 'SYNC_CONFLICT') {
-      pendingInsert = undefined
-      addError.value = 'playlistChanged'
-      try {
-        const page = await readPlaylistItems(playlist.id, null, null)
-        playlists.update(page.playlist)
-      } catch {
-        addError.value = 'playlistLoadError'
-      }
-    } else {
-      addError.value = 'playlistAddError'
-      if (requiresProfileRefresh(reason)) void session.loadProfile()
-    }
-  } finally {
-    adding.value = false
-  }
-}
-
 function openQueuedRecording(id: string) {
   const item = queueItems.value.find(item => item.id === id)
   if (item) void player.value?.openRecording(item.recording, item.id)
@@ -205,7 +174,7 @@ function enqueue(track: CatalogTrack) {
 function startRadio(kind: RadioLaunchSeed, id: string, title?: string, navigate = true) {
   if (!localPlayer.value || !player.value) return
   queueOpen.value = false
-  pendingTrack.value = undefined
+  closePlaylistPicker()
   if (navigate) void router.push({ name: 'radio-seed', params: { kind, id }, query: { title } })
   void player.value.startRadio(kind, id, title)
   if (navigate) void nextTick(() => mainScroll.value?.querySelector<HTMLElement>('#workspace-heading')?.focus({ preventScroll: true }))
@@ -274,7 +243,7 @@ function openHome() {
 
 watch([() => route.fullPath, () => route.name, () => account.status, () => account.id], () => {
   if (account.status !== 'active' || (route.meta.section !== 'catalog' && route.name !== 'library')) return
-  pendingTrack.value = undefined
+  closePlaylistPicker()
   if (recommendationRoute.value) {
     selectedPlaylist.value = undefined
     query.value = ''
@@ -303,6 +272,7 @@ function navigateHistory(direction: -1 | 1) {
 }
 
 function handleSearchShortcut(event: KeyboardEvent) {
+  if (document.querySelector('dialog[open]')) return
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
   if (!topbar.value) return
   if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches('input, textarea, select'))) return
@@ -339,23 +309,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
           {{ t('authAccount') }}
         </UiButton>
       </p>
-      <form v-if="pendingTrack && (!cachedPlaylists || cachedCatalog)" id="playlist-add-track" :class="$style['playlist-picker']" @submit.prevent="addToPlaylist">
-        <label for="target-playlist">{{ t('playlistAddTrack', { title: pendingTrack.title }) }}</label>
-        <select id="target-playlist" v-model="targetPlaylist" :disabled="adding">
-          <option v-for="playlist in playlistChoices" :key="playlist.id" :value="playlist.id">
-            {{ playlist.title }}
-          </option>
-        </select>
-        <UiButton type="submit" :disabled="adding || !targetPlaylist">
-          {{ t('playlistAdd') }}
-        </UiButton>
-        <UiButton variant="ghost" :disabled="adding" @click="pendingTrack = undefined">
-          {{ t('playlistCancel') }}
-        </UiButton>
-        <p v-if="addError" role="alert">
-          {{ t(addError) }}
-        </p>
-      </form>
+      <UiModal ref="playlistPickerModal" :open="Boolean(pendingTrack && (!cachedPlaylists || cachedCatalog))" :dismissible="!adding" size="wide" :aria-label="t('trackAddPlaylist')" @close="closePlaylistPicker">
+        <UiMediaPicker
+          v-if="pendingTrack" id="playlist-add-track" v-model="targetPlaylist"
+          :title="t('playlistAddTrack', { title: pendingTrack.title })" :items="playlistCards"
+          :submit-label="t('playlistAdd')" :cancel-label="t('playlistCancel')" :empty-label="t('playlistPickerEmpty')"
+          :busy="adding" :error="addError ? t(addError) : undefined"
+          @submit="addToPlaylist" @cancel="playlistPickerModal?.dismiss()"
+        />
+      </UiModal>
       <RecommendationCollectionPage
         v-if="recommendationRoute && account.status === 'active'" :key="route.fullPath"
         :id="recommendationRoute.id" :kind="recommendationRoute.kind" :offline="account.network_reauth_required"
@@ -461,7 +423,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <TrackActionDialog
         v-if="trackMenu.target.value" :key="trackMenu.serial.value" :target="trackMenu.target.value" :mode="trackMenu.mode.value"
-        :playlists="playlistChoices" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
+        :playlists="playlistCards" :catalog-playlist-available="!cachedPlaylists || cachedCatalog"
         :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
         :radio-enabled="localPlayer && !account.network_reauth_required"
         @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="startTrackRadio"

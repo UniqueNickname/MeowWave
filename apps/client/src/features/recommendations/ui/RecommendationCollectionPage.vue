@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
-import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiSkeleton } from '../../../shared/ui'
+import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
 import { useAlbumDownloadQueue } from '../../discover-music'
 import { CollectionDownloadButton } from '../../manage-downloads'
 import { readCollectionSnapshot, weeklyRecordings } from '../model/collectionSnapshot'
@@ -49,7 +49,6 @@ const saving = ref(false)
 const saved = ref<Playlist>()
 const saveOpen = ref(false)
 const saveTitle = ref('')
-const saveDialog = ref<HTMLDialogElement>()
 const saveTrigger = ref<InstanceType<typeof UiIconButton>>()
 const visibleReleases = ref(50)
 let disposed = false
@@ -150,16 +149,14 @@ function downloadAll() {
   void queue.enqueuePages(entries.value, null, async () => ({ entries: [], next: null }), () => notify.error(t('recommendationLoadError')), { id: `snapshot:${props.id}`, title: title.value })
 }
 
-async function showSave() {
+function showSave() {
   saveTitle.value = operation?.title ?? title.value
   saveOpen.value = true
-  await nextTick()
-  saveDialog.value?.showModal?.()
 }
 
 function closeSave() {
   if (saving.value) return
-  saveDialog.value?.close?.()
+
   saveOpen.value = false
   void nextTick(() => saveTrigger.value?.$el?.focus())
 }
@@ -219,7 +216,7 @@ async function save() {
         </UiIconButton>
       </template>
     </UiCollectionActions>
-    <dialog v-if="saveOpen" ref="saveDialog" :class="$style.dialog" :aria-label="t('recommendationSavePlaylist')" @cancel.prevent="closeSave">
+    <UiModal :open="saveOpen" :dismissible="!saving" :aria-label="t('recommendationSavePlaylist')" @close="closeSave">
       <form :class="$style.form" @submit.prevent="save">
         <h2>{{ t('recommendationSavePlaylist') }}</h2>
         <UiField id="recommendation-playlist-name" v-model="saveTitle" :label="t('playlistName')" :max-length="200" :disabled="saving || Boolean(operation)" required />
@@ -228,7 +225,7 @@ async function save() {
           <UiButton variant="ghost" :disabled="saving" @click="closeSave">{{ t('playlistCancel') }}</UiButton>
         </div>
       </form>
-    </dialog>
+    </UiModal>
     <template v-if="kind === 'weekly_releases'">
       <UiMediaGrid v-if="releases.length" :title="title" :count="releases.length">
         <CatalogMediaCard v-for="release in releases.slice(0, visibleReleases)" :key="release.id" :entry="{ kind: 'release', release }" release-date @open="$emit('open', $event)" />
@@ -247,19 +244,6 @@ async function save() {
 </template>
 
 <style module lang="scss">
-.dialog {
-  inline-size: min(28rem, calc(100% - 2rem));
-  padding: var(--space-md);
-  border: 1px solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-elevated);
-  color: var(--color-text-primary);
-}
-
-.dialog::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-
 .form {
   display: grid;
   gap: var(--space-md);
