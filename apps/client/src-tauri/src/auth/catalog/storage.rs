@@ -110,6 +110,11 @@ async fn transfer(grant: Grant, progress: &impl Fn(u64) -> bool) -> Option<Prepa
         .prefix("meowwave-shared-")
         .tempdir()
         .ok()?;
+    if !crate::auth::local_audio::auto_download::free_bytes(directory.path())
+        .is_some_and(|free| free >= grant.size_bytes)
+    {
+        return None;
+    }
     let path = directory.path().join(format!("audio.{extension}"));
     let mut file = std::fs::OpenOptions::new()
         .write(true)

@@ -108,17 +108,23 @@ impl Storage {
             };
             let target: Target = post(client, credentials, "describe", &lease).await?;
             let artwork = target.kind == "artwork";
-            let limit = if artwork {
-                8 * 1024 * 1024
-            } else {
-                40 * 1024 * 1024
-            };
-            if fs2::available_space(&self.root)? < self.reserve.saturating_add(limit * 2) {
+            let used: i64 = sqlx::query_scalar(
+                "SELECT coalesce(sum(size_bytes), 0) FROM staged_objects WHERE state <> 'missing'",
+            )
+            .fetch_one(&self.database)
+            .await?;
+            let budget = self
+                .budget
+                .min(policy.disk_budget_bytes)
+                .saturating_sub(u64::try_from(used)?);
+            let available = fs2::available_space(&self.root)?.saturating_sub(self.reserve) / 2;
+            let acquisition_budget = budget.min(available);
+            if acquisition_budget == 0 || (artwork && acquisition_budget < 8 * 1024 * 1024) {
                 report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
                 return Ok(());
             }
             let acquisition = async {
-                let acquired = sources::acquire(&self.root, &target).await?;
+                let acquired = sources::acquire(&self.root, &target, acquisition_budget).await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()

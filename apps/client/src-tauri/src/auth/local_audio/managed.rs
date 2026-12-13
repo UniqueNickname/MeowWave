@@ -318,6 +318,9 @@ impl LocalAudioProfile<'_> {
                 .parent()
                 .ok_or(AudioError::AudioLinkStorageUnavailable)?;
             layout::ensure_directory(parent)?;
+            if !super::auto_download::free_bytes(parent).is_some_and(|free| free >= size as u64) {
+                return Err(AudioError::AudioLinkStorageUnavailable);
+            }
             let mut part = tempfile::Builder::new()
                 .suffix(".part")
                 .tempfile_in(parent)
