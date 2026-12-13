@@ -2,7 +2,7 @@
 // записи встают на первую и последнюю позицию десяти элементов темы.
 use uuid::Uuid;
 
-use super::fixtures::{recording_id, seed_catalog, seed_issuances, seed_likes};
+use super::fixtures::{recording_id, seed_catalog, seed_likes};
 use super::helpers::{collections, thematic_items};
 use super::support::{login, setup, user_id};
 
@@ -41,7 +41,7 @@ async fn thematic_penalty_sinks_last_week_picks() {
     // Пять записей темы выданы пять дней назад: мягкий штраф опускает их в конец,
     // но не исключает — коллекция по-прежнему содержит весь пул из десяти.
     let penalized: Vec<String> = (40..45).map(recording_id).collect();
-    seed_issuances(&database, &owner, "thematic", 5, &penalized).await;
+    seed_thematic_history(&database, &owner, "decade_2010s", 5, &penalized).await;
 
     let ids = thematic_items(&router, &token, "decade_2010s").await;
     assert_eq!(ids.len(), 10);
@@ -62,8 +62,8 @@ async fn thematic_penalty_expires_after_the_week() {
     // Выдачи девятого дня уже за окном штрафа, пятого дня — внутри него.
     let stale: Vec<String> = (40..45).map(recording_id).collect();
     let fresh: Vec<String> = (45..47).map(recording_id).collect();
-    seed_issuances(&database, &owner, "thematic", 9, &stale).await;
-    seed_issuances(&database, &owner, "thematic", 5, &fresh).await;
+    seed_thematic_history(&database, &owner, "decade_2010s", 9, &stale).await;
+    seed_thematic_history(&database, &owner, "decade_2010s", 5, &fresh).await;
 
     let ids = thematic_items(&router, &token, "decade_2010s").await;
     assert_eq!(ids.len(), 10);
@@ -77,7 +77,7 @@ async fn thematic_penalty_expires_after_the_week() {
 }
 
 #[tokio::test]
-async fn thematic_cap_survives_repeated_requests_and_requires_tag_evidence() {
+async fn thematic_suppresses_duplicate_themes_and_requires_tag_evidence() {
     let directory = tempfile::tempdir().unwrap();
     let (database, router) = setup(directory.path()).await;
     let device = Uuid::new_v4();
@@ -97,7 +97,7 @@ async fn thematic_cap_survives_repeated_requests_and_requires_tag_evidence() {
         .unwrap();
     }
     let first = collections(&router, &token, "?kind=thematic").await;
-    assert_eq!(first["items"].as_array().unwrap().len(), 6);
+    assert_eq!(first["items"].as_array().unwrap().len(), 2);
     assert_eq!(first, collections(&router, &token, "?kind=thematic").await);
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM recommendation_runs WHERE user_id = ? AND kind = 'thematic'",
@@ -106,7 +106,7 @@ async fn thematic_cap_survives_repeated_requests_and_requires_tag_evidence() {
     .fetch_one(&database)
     .await
     .unwrap();
-    assert_eq!(count, 6);
+    assert_eq!(count, 2);
     assert!(first["items"].as_array().unwrap().iter().all(|item| {
         let id = item["template_id"].as_str().unwrap();
         id.starts_with("decade_") || id.starts_with("fixture-")
@@ -195,14 +195,104 @@ async fn thematic_finds_tagged_tracks_outside_the_daily_candidate_budget() {
     .execute(&database)
     .await
     .unwrap();
-    let artist = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO artists (id, name, sort_key, created_at) VALUES (?, 'Night artist', 'night artist', 1)")
-        .bind(&artist)
+    let mut expected = seed_tagged_tracks(&database, "Night Drive", 16).await;
+    let mut actual = thematic_items(&router, &token, "night_drive").await;
+    expected.sort();
+    actual.sort();
+    assert_eq!(actual, expected);
+}
+
+async fn seed_thematic_history(
+    database: &sqlx::SqlitePool,
+    owner: &str,
+    template: &str,
+    age: i64,
+    tracks: &[String],
+) {
+    let run = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO recommendation_runs
+            (id, user_id, kind, slot, template_id, config_version, state, published_at)
+         VALUES (?, ?, 'thematic', date('now', ?), ?, 'fixture', 'partial',
+                 cast(strftime('%s','now') as integer)*1000 - ?*86400000)",
+    )
+    .bind(&run)
+    .bind(format!("-{age} day"))
+    .bind(template)
+    .bind(age)
+    .execute(database)
+    .await
+    .unwrap();
+    for (position, id) in tracks.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO recommendation_run_items (run_id, position, recording_id)
+             VALUES (?, ?, ?)",
+        )
+        .bind(&run)
+        .bind(position as i64)
+        .bind(id)
+        .execute(database)
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn thematic_caps_distinct_themes_across_repeated_requests() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    for index in 0..8 {
+        let tag = format!("fixture-theme-{index}");
+        sqlx::query(
+            "INSERT INTO recommendation_templates
+                (id, version, title_key, predicate, size, min_candidates)
+             VALUES (?, 'fixture', 'fixture', ?, 40, 15)",
+        )
+        .bind(&tag)
+        .bind(serde_json::json!({"recording_tags_any": [&tag]}).to_string())
         .execute(&database)
         .await
         .unwrap();
+        seed_tagged_tracks(&database, &tag, 15).await;
+    }
+    let first = collections(&router, &token, "?kind=thematic").await;
+    assert_eq!(first["items"].as_array().unwrap().len(), 6);
+    assert_eq!(first, collections(&router, &token, "?kind=thematic").await);
+}
+
+#[tokio::test]
+async fn thematic_uses_familiar_tracks_when_discovery_candidates_run_out() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let device = Uuid::new_v4();
+    let token = login(&router, "Владелец", device).await;
+    let owner = user_id(&database, "Владелец").await;
+    seed_catalog(&database, &owner, &device.to_string()).await;
+    let expected = seed_tagged_tracks(&database, "night drive", 16).await;
+    seed_likes(
+        &database,
+        &owner,
+        &expected.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .await;
+    let actual = thematic_items(&router, &token, "night_drive").await;
+    assert_eq!(actual.len(), 16);
+    assert!(actual.iter().all(|id| expected.contains(id)));
+}
+
+async fn seed_tagged_tracks(database: &sqlx::SqlitePool, tag: &str, count: usize) -> Vec<String> {
+    let artist = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO artists (id, name, sort_key, created_at) VALUES (?, 'Night artist', 'night artist', 1)")
+        .bind(&artist)
+        .execute(database)
+        .await
+        .unwrap();
     let mut expected = Vec::new();
-    for index in 0..16 {
+    for index in 0..count {
         let id = Uuid::new_v4().to_string();
         sqlx::query(
             "INSERT INTO recordings
@@ -210,9 +300,9 @@ async fn thematic_finds_tagged_tracks_outside_the_daily_candidate_budget() {
              VALUES (?, ?, ?, 100000, 'master', 0, 1, 1)",
         )
         .bind(&id)
-        .bind(format!("Night {index}"))
-        .bind(format!("night {index}"))
-        .execute(&database)
+        .bind(format!("{tag} {index}"))
+        .bind(format!("{tag} {index}"))
+        .execute(database)
         .await
         .unwrap();
         sqlx::query(
@@ -221,18 +311,16 @@ async fn thematic_finds_tagged_tracks_outside_the_daily_candidate_budget() {
         )
         .bind(&id)
         .bind(&artist)
-        .execute(&database)
+        .execute(database)
         .await
         .unwrap();
-        sqlx::query("INSERT INTO recording_tags (recording_id, tag, weight) VALUES (?, 'Night Drive', 1)")
+        sqlx::query("INSERT INTO recording_tags (recording_id, tag, weight) VALUES (?, ?, 1)")
             .bind(&id)
-            .execute(&database)
+            .bind(tag)
+            .execute(database)
             .await
             .unwrap();
         expected.push(id);
     }
-    let mut actual = thematic_items(&router, &token, "night_drive").await;
-    expected.sort();
-    actual.sort();
-    assert_eq!(actual, expected);
+    expected
 }

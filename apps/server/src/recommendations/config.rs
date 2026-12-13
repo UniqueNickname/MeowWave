@@ -35,4 +35,6 @@ pub(super) const SEED_LONG_DAYS: i64 = 90;
 // за последние семь суток получают половину базового score, но не исключаются.
 pub(super) const THEMATIC_PENALTY_DAYS: i64 = 7;
 pub(super) const THEMATIC_PENALTY_FACTOR: f64 = 0.5;
+pub(super) const THEMATIC_OVERLAP_FACTOR: f64 = 0.35;
+pub(super) const THEMATIC_MAX_OVERLAP: f64 = 0.8;
 pub(super) const THEMATIC_REFRESH_DAYS: i64 = 3;
