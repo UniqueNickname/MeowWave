@@ -1284,6 +1284,7 @@ dependencies = [
  "icu_properties",
  "image",
  "jiff",
+ "meowwave-native-music",
  "reqwest",
  "rpassword",
  "serde",
