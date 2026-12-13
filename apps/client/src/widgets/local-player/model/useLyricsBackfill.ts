@@ -17,11 +17,12 @@ export function downloadLyricsQuery(item: DownloadItem): LyricsQuery | undefined
     artist,
     ...(item.album?.trim() ? { album: item.album.trim() } : {}),
     duration_ms: item.duration_ms,
+    ...(item.version_kind && item.version_kind !== 'unknown' ? { version_kind: item.version_kind } : {}),
   }
 }
 
 /** Reconcile existing and new downloads without blocking playback or audio jobs. */
-export function useLyricsBackfill(items: Ref<DownloadItem[]>, active: Ref<LyricsQuery | undefined>, activeLoading: Ref<boolean>) {
+export function useLyricsBackfill(items: Ref<DownloadItem[]>, activeLoading: Ref<boolean>) {
   const nextCheck = new Map<string, number>()
   let timer: ReturnType<typeof setInterval> | undefined
   let disposed = false
@@ -30,7 +31,6 @@ export function useLyricsBackfill(items: Ref<DownloadItem[]>, active: Ref<Lyrics
   async function tick() {
     if (disposed || running || activeLoading.value || !navigator.onLine) return
     const query = items.value.map(downloadLyricsQuery).find(candidate => candidate
-      && candidate.recording_id !== active.value?.recording_id
       && (nextCheck.get(JSON.stringify(candidate)) ?? 0) <= Date.now())
     if (!query) return
     const key = JSON.stringify(query)

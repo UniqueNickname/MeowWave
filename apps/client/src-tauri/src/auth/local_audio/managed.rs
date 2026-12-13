@@ -24,6 +24,7 @@ const LIMIT: u64 = 40 * 1024 * 1024;
 pub(crate) struct DownloadDisplay {
     pub(crate) title: Option<String>,
     pub(crate) artist: Option<String>,
+    pub(crate) version_kind: Option<String>,
     pub(crate) album: Option<String>,
     pub(crate) artwork_key: Option<String>,
     pub(crate) artist_artwork_url: Option<String>,
@@ -245,6 +246,7 @@ impl LocalAudioProfile<'_> {
             discovery_album_id,
             title,
             artist,
+            version_kind: current["version_kind"].as_str().map(str::to_owned),
             album,
             artwork_key,
             artist_artwork_url,

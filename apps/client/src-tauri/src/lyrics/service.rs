@@ -51,6 +51,7 @@ pub(crate) struct LyricsService {
     http: Client,
     pub adapter: LrclibAdapter,
     budget: Mutex<Budget>,
+    pub(crate) resolution: Mutex<()>,
 }
 
 impl LyricsService {
@@ -71,6 +72,7 @@ impl LyricsService {
                 .timeout(Duration::from_secs(10))
                 .build()?,
             adapter: LrclibAdapter::new(enabled),
+            resolution: Mutex::new(()),
             budget: Mutex::new(Budget {
                 requests: VecDeque::new(),
                 retry_until: None,

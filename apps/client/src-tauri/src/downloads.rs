@@ -49,6 +49,7 @@ pub(crate) struct DownloadItem {
     duration_ms: i64,
     saved_at: i64,
     artist: Option<String>,
+    version_kind: Option<String>,
     album: Option<String>,
     artwork_key: Option<String>,
     artist_artwork_url: Option<String>,

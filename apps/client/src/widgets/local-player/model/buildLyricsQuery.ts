@@ -24,12 +24,13 @@ export function buildLyricsQuery(
   const duration = discovery?.duration_ms ?? catalog?.duration_ms ?? saved?.duration_ms ?? external?.duration_ms ?? snapshot.duration_ms
   if (!title || !artist || !duration || duration <= 0) return undefined
   const id = catalog?.id ?? saved?.recording_id
+  const version = catalog?.version_kind ?? saved?.version_kind
   return {
     ...(id ? { recording_id: id } : {}),
     title,
     artist,
     ...(album ? { album } : {}),
     duration_ms: duration,
-    ...(catalog?.version_kind ? { version_kind: catalog.version_kind } : {}),
+    ...(version && version !== 'unknown' ? { version_kind: version } : {}),
   }
 }

@@ -17,6 +17,7 @@ export interface DownloadItem {
   duration_ms: number
   saved_at?: number
   artist?: string | null
+  version_kind?: string | null
   album?: string | null
   artwork_key?: string | null
   artist_artwork_url?: string | null

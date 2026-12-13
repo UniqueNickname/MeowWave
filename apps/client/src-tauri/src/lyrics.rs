@@ -13,6 +13,7 @@
 
 mod cache;
 pub mod commands;
+mod lookup;
 mod lrc;
 mod lrclib;
 mod provider;
