@@ -132,14 +132,18 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
             .await
             .map_err(|_| ())?;
-        settings::read(&mut profile.database, scope.device)
+        if profile.device != scope.device {
+            return Err(());
+        }
+        let limit = settings::read(&mut profile.database, scope.device)
             .await
-            .map_err(|_| ())?
+            .map_err(|_| ())?;
+        auth.analysis_activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .begin(&scope, limit);
+        limit
     };
-    auth.analysis_activity
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .begin(&scope, parallelism);
     if paused(auth) {
         activity::phase(auth, "paused");
         return Ok(());

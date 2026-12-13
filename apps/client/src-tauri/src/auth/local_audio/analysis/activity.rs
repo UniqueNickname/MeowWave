@@ -1,5 +1,5 @@
 //! Profile-scoped activity of the rolling analysis pool.
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf, time::Instant};
 
 use uuid::Uuid;
 
@@ -37,6 +37,7 @@ struct Current {
     slots: [Option<Track>; settings::MAX_PARALLELISM as usize],
     claims: HashSet<Uuid>,
     parallelism: u8,
+    flow_started: Instant,
 }
 
 impl Current {
@@ -60,6 +61,7 @@ impl Activity {
             slots: Default::default(),
             claims: HashSet::new(),
             parallelism,
+            flow_started: Instant::now(),
         });
     }
 
@@ -109,10 +111,32 @@ impl Activity {
         }
     }
 
-    pub(super) fn parallelism(&mut self, value: u8) {
-        if let Some(current) = &mut self.current {
+    pub(super) fn limit(&self, scope: &Scope) -> Option<u8> {
+        self.current
+            .as_ref()
+            .filter(|current| current.matches(scope))
+            .map(|current| current.parallelism)
+    }
+
+    pub(super) fn set_limit(&mut self, scope: &Scope, value: u8) {
+        if let Some(current) = self
+            .current
+            .as_mut()
+            .filter(|current| current.matches(scope) && current.parallelism != value)
+        {
             current.parallelism = value;
+            current.flow_started = Instant::now();
         }
+    }
+
+    pub(super) fn flow_elapsed(&mut self, scope: &Scope, parallelism: u8) -> Option<i64> {
+        let current = self.current.as_mut().filter(|current| {
+            current.matches(scope) && current.parallelism == parallelism
+        })?;
+        let now = Instant::now();
+        let elapsed = now.duration_since(current.flow_started).as_millis().max(1) as i64;
+        current.flow_started = now;
+        Some(elapsed)
     }
 
     pub(super) fn release_claim(&mut self, id: Uuid) {

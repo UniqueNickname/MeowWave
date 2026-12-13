@@ -26,18 +26,28 @@ pub(super) async fn run(
     model: &Model,
     package: &runtime::Package,
     key: &str,
-    mut limit: u8,
+    initial_limit: u8,
 ) -> Result<(), ()> {
     let mut jobs: Vec<_> = (0..settings::MAX_PARALLELISM).map(|_| None).collect();
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut sample_started = Instant::now();
     let mut exhausted = false;
     let mut completed = false;
     let mut failed = false;
     let mut stopping = false;
 
     loop {
+        // Never await the profile mutex here: a pending slot may hold it.
+        // Changes are published to Activity by the settings command.
+        let limit = auth
+            .analysis_activity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .limit(scope)
+            .unwrap_or(initial_limit);
+        if paused(auth) {
+            stopping = true;
+        }
         if !stopping && !exhausted {
             let mut active = jobs.iter().filter(|job| job.is_some()).count();
             for (slot, job) in jobs.iter_mut().enumerate() {
@@ -61,22 +71,9 @@ pub(super) async fn run(
         }
         tokio::select! {
             result = next(&mut jobs) => {
-                let (_, launched_limit, result) = result;
+                let (_, _, result) = result;
                 match result {
-                    Ok(Some(true)) => {
-                        completed = true;
-                        if launched_limit == limit && !stopping {
-                            let elapsed = sample_started.elapsed().as_millis().max(1) as i64;
-                            sample_started = Instant::now();
-                            if let Ok(mut profile) = LocalAudioProfile::open(auth, Some(&scope.path)).await {
-                                if profile.device == scope.device {
-                                    let _ = timing::record_flow(
-                                        &mut profile.database, &scope.device.to_string(), key, limit, elapsed,
-                                    ).await;
-                                }
-                            }
-                        }
-                    }
+                    Ok(Some(true)) => completed = true,
                     Ok(Some(false)) => {}
                     Ok(None) => exhausted = true,
                     Err(()) => {
@@ -86,24 +83,6 @@ pub(super) async fn run(
                 }
             }
             _ = tick.tick() => {
-                if paused(auth) || !scope.current(auth).await {
-                    stopping = true;
-                    continue;
-                }
-                if let Ok(mut profile) = LocalAudioProfile::open(auth, Some(&scope.path)).await {
-                    if profile.device == scope.device {
-                        if let Ok(next) = settings::read(&mut profile.database, scope.device).await {
-                            if next != limit {
-                                limit = next;
-                                sample_started = Instant::now();
-                                auth.analysis_activity
-                                    .lock()
-                                    .unwrap_or_else(|e| e.into_inner())
-                                    .parallelism(limit);
-                            }
-                        }
-                    }
-                }
                 exhausted = false;
             }
         }

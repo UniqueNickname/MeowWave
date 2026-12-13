@@ -28,6 +28,9 @@ async fn analyze_track(
     slot: usize,
 ) -> Result<Option<bool>, ()> {
     let started = Instant::now();
+    if paused(auth) || !scope.current(auth).await {
+        return Err(());
+    }
     let Some(file) = next_file(auth, scope, key, slot).await? else {
         return Ok(None);
     };
@@ -75,6 +78,9 @@ async fn analyze_track(
         let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
             .await
             .map_err(|_| ())?;
+        if profile.device != scope.device {
+            return Err(());
+        }
         timing::complete(
             &mut profile.database,
             scope,
@@ -85,6 +91,23 @@ async fn analyze_track(
         )
         .await
         .map_err(|_| ())?;
+        if elapsed_ms.is_some() {
+            let flow = auth
+                .analysis_activity
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .flow_elapsed(scope, parallelism);
+            if let Some(ms) = flow {
+                let _ = timing::record_flow(
+                    &mut profile.database,
+                    &scope.device.to_string(),
+                    key,
+                    parallelism,
+                    ms,
+                )
+                .await;
+            }
+        }
         activity::slot_phase(auth, slot, "complete");
     }
     Ok(Some(complete && elapsed_ms.is_some()))

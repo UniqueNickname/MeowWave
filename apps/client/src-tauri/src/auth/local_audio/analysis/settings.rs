@@ -1,7 +1,7 @@
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use super::{AuthClient, LocalAudioProfile};
+use super::{AuthClient, LocalAudioProfile, Scope};
 use crate::audio::AudioError;
 
 pub(super) const MAX_PARALLELISM: u8 = 20;
@@ -29,6 +29,14 @@ pub(crate) async fn write(auth: &AuthClient, parallelism: u8) -> Result<(), Audi
     .execute(&mut profile.database)
     .await
     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let scope = Scope {
+        path: profile.path.clone(),
+        device: profile.device,
+    };
+    auth.analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .set_limit(&scope, parallelism);
     Ok(())
 }
 
