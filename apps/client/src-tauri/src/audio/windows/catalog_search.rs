@@ -62,6 +62,7 @@ pub(super) async fn open_discovered(
                 duration_ms: Some(target.duration_ms),
                 source,
                 scope: target.scope.clone(),
+                registered: false,
             };
             match open_provider_audio(
                 service,

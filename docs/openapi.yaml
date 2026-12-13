@@ -4148,6 +4148,8 @@
           "enum": ["available","unknown","unavailable"]
         "entitlement":
           "type": "string"
+        "last_success_at":
+          "type": "integer"
         "checked_at":
           "type": "string"
           "format": "date-time"

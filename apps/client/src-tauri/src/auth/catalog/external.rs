@@ -114,16 +114,7 @@ pub(crate) struct ResolvedSource {
     pub(crate) duration_ms: Option<u64>,
     pub(crate) source: SourceInput,
     pub(crate) scope: ProfileScope,
-}
-
-#[cfg(windows)]
-pub(crate) async fn resolve_sources(
-    state: &AuthClient,
-    recording: Uuid,
-) -> Result<Vec<ResolvedSource>, AuthError> {
-    load_playback_sources(state, recording)
-        .await
-        .map(|(sources, _)| sources)
+    pub(crate) registered: bool,
 }
 
 #[cfg(windows)]
@@ -192,13 +183,18 @@ pub(crate) async fn load_playback_sources(
                     external_key: source.external_key,
                 },
                 scope: scope.clone(),
+                registered: true,
             })
         })
         .take(8)
         .collect();
-    if let Some(local) = super::verified_sources::read(&scope, track.id).await {
-        sources.retain(|source| source.source.provider != local.source.provider
-            || source.source.external_key != local.source.external_key);
+    if let Some(mut local) = super::verified_sources::read(&scope, track.id).await {
+        sources.retain(|source| {
+            let same = source.source.provider == local.source.provider
+                && source.source.external_key == local.source.external_key;
+            local.registered |= same;
+            !same
+        });
         sources.insert(0, local);
     }
     Ok((sources, search))

@@ -9,11 +9,10 @@ use super::{DownloadItem, DownloadStatus, Phase};
 use crate::{
     audio::AudioError,
     auth::{
-        catalog::external::{profile_scope, resolve_sources, ProfileScope},
+        catalog::external::{load_playback_sources, profile_scope, ProfileScope},
         local_audio::{layout::Metadata, LocalAudioProfile},
         AuthClient,
     },
-    music::MusicError,
 };
 
 #[derive(Default)]
@@ -239,120 +238,14 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         return Ok(());
     }
     job.advance(Phase::Resolving)?;
-    let sources = resolve_sources(auth, recording).await.map_err(|_| {
+    let (sources, search) = load_playback_sources(auth, recording).await.map_err(|_| {
         eprintln!("meowwave: catalog source resolution failed");
         AudioError::ExternalAudioUnavailable
     })?;
-    let mut last_error = AudioError::ExternalSourceMissing;
-    for resolved in sources {
-        if resolved.scope != job.scope {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        let (directory, expected) = {
-            let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-            if profile.device != job.scope.device {
-                return Err(AudioError::AudioProfileUnavailable);
-            }
-            if let Some((asset, _)) = profile.verified_managed(resolved.recording).await? {
-                if !job.progress(asset.size_bytes as u64) {
-                    return Err(AudioError::DownloadCanceled);
-                }
-                job.advance(Phase::Committing)?;
-                return Ok(());
-            }
-            let observed = profile
-                .observed_duration(resolved.source.provider, &resolved.source.external_key)
-                .await?;
-            let Some(expected) = expected_duration(resolved.duration_ms, observed) else {
-                eprintln!("meowwave: download rejected: no valid duration for source");
-                last_error = AudioError::DownloadIdentityMismatch;
-                continue;
-            };
-            (profile.managed_directory()?, expected)
-        };
-        std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        job.advance(Phase::Downloading)?;
-        if !job.progress(0) {
-            return Err(AudioError::DownloadCanceled);
-        }
-        let worker = job.clone();
-        let source = resolved.source;
-        let provider = source.provider;
-        let external_key = source.external_key.clone();
-        let title_hint = resolved.title.clone();
-        let prepared = tauri::async_runtime::spawn_blocking(move || {
-            source.provider.prepare_download(
-                &source.external_key,
-                &title_hint,
-                &directory,
-                |bytes| worker.progress(bytes),
-            )
-        })
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        job.advance(Phase::Verifying)?;
-        let prepared = match prepared {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                eprintln!("meowwave: {} download failed: {error:?}", provider.as_str());
-                last_error = match error {
-                    MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
-                    _ => AudioError::ExternalAudioUnavailable,
-                };
-                continue;
-            }
-        };
-        let path = prepared.path.clone();
-        let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
-            .await
-            .map_err(|_| AudioError::AudioFormatUnsupported)?;
-        let duration = match duration {
-            Ok(duration) => duration,
-            Err(error) => {
-                last_error = error;
-                continue;
-            }
-        };
-        let metadata = Metadata::prepare(
-            auth,
-            &job.scope,
-            resolved.recording,
-            resolved.artist.as_deref(),
-            &prepared.path,
-        )
-        .await;
-        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
-        if profile.device != job.scope.device {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        job.advance(Phase::Committing)?;
-        profile
-            .commit_managed(
-                resolved.recording,
-                resolved.title.clone(),
-                &prepared.path,
-                duration,
-                &metadata,
-                Some(crate::auth::catalog::external::SourceInput {
-                    provider,
-                    external_key: external_key.clone(),
-                }),
-            )
-            .await?;
-        drop(profile);
-        let _ = crate::auth::catalog::observations::enqueue(
-            auth,
-            &job.scope,
-            provider,
-            &external_key,
-            &resolved.title,
-            u64::try_from(duration).ok(),
-        )
-        .await;
-        return Ok(());
-    }
-    Err(last_error)
+    sources::acquire(auth, job, sources, search).await
 }
+
+mod sources;
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
     use std::os::windows::ffi::OsStrExt;

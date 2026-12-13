@@ -53,9 +53,9 @@ pub(crate) async fn remember(
 
 pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<ResolvedSource> {
     let mut db = open_database(&scope.path).await.ok()?;
-    let (title, artist, duration, provider, key): (String, Option<String>, i64, String, String) =
+    let (title, artist, duration, provider, key, pending): (String, Option<String>, i64, String, String, bool) =
         sqlx::query_as(
-            "SELECT title,artist,duration_ms,provider,external_key FROM verified_catalog_sources
+            "SELECT title,artist,duration_ms,provider,external_key,pending FROM verified_catalog_sources
              WHERE device_id=? AND recording_id=?",
         )
         .bind(scope.device.to_string())
@@ -74,18 +74,34 @@ pub(crate) async fn read(scope: &ProfileScope, recording: Uuid) -> Option<Resolv
         duration_ms: u64::try_from(duration).ok(),
         source: SourceInput { provider, external_key: key },
         scope: scope.clone(),
+        registered: !pending,
     })
 }
 
 pub(crate) async fn flush(auth: &AuthClient) -> Result<(), AuthError> {
     let scope = profile_scope(auth).await?;
+    flush_pending(auth, &scope, None).await
+}
+
+pub(crate) async fn publish(auth: &AuthClient, resolved: &ResolvedSource) -> Result<(), AuthError> {
+    flush_pending(auth, &resolved.scope, Some(resolved.recording)).await
+}
+
+async fn flush_pending(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    recording: Option<Uuid>,
+) -> Result<(), AuthError> {
     let mut db = open_database(&scope.path).await?;
     let row: Option<(String, String, String, i64, String, String)> = sqlx::query_as(
         "SELECT operation_id,recording_id,title,duration_ms,provider,external_key
-         FROM verified_catalog_sources WHERE device_id=? AND pending=1 AND retry_after<=unixepoch()
+         FROM verified_catalog_sources WHERE device_id=?1 AND pending=1
+           AND (?2 IS NULL OR recording_id=?2)
+           AND (?2 IS NOT NULL OR retry_after<=unixepoch())
          ORDER BY retry_after,operation_id LIMIT 1",
     )
     .bind(scope.device.to_string())
+    .bind(recording.map(|id| id.to_string()))
     .fetch_optional(&mut db)
     .await
     .map_err(storage_error)?;
@@ -109,12 +125,12 @@ pub(crate) async fn flush(auth: &AuthClient) -> Result<(), AuthError> {
             auth.http.post(url).header("Idempotency-Key", &operation).json(&body)
         }).await
     };
-    let _lease = hold_profile_scope(auth, &scope).await?;
+    let _lease = hold_profile_scope(auth, scope).await?;
     sqlx::query(
         "UPDATE verified_catalog_sources SET pending=?,retry_after=unixepoch()+60
          WHERE device_id=? AND operation_id=?",
     )
-    .bind(!result.is_ok())
+    .bind(result.is_err())
     .bind(scope.device.to_string())
     .bind(&operation)
     .execute(&mut db)
