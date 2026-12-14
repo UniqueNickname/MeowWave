@@ -190,6 +190,33 @@ mod tests {
     }
 
     #[test]
+    fn nested_guest_credit_does_not_remove_other_suffixes() {
+        for name in [
+            "Ender Ember (feat. TK (凛として時雨))",
+            "Ender Ember [feat. TK (凛として時雨)]",
+        ] {
+            assert!(matches_track(
+                "Myth & Roid",
+                "Ender Ember",
+                241_000,
+                &video(name, "MYTH & ROID", 241_000)
+            ));
+        }
+        for name in [
+            "Ender Ember (feat. TK) (Piano)",
+            "Ender Ember (feat. TK (Off Vocal))",
+            "Ender Ember (feat. TK (Live))",
+        ] {
+            assert!(!matches_track(
+                "Myth & Roid",
+                "Ender Ember",
+                241_000,
+                &video(name, "MYTH & ROID", 241_000)
+            ));
+        }
+    }
+
+    #[test]
     fn requested_version_is_not_a_global_exclusion() {
         let instrumental = video("Song (Off Vocal)", "Artist", 180_000);
         assert!(matches_track(

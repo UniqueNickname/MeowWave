@@ -37,34 +37,35 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
 
 fn version_marker(value: &str) -> bool {
     let lower = value.to_lowercase();
-    crate::source_assessment::has_alternate_marker(value) || lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
-        matches!(
-            word,
-            "live"
-                | "cover"
-                | "remix"
-                | "karaoke"
-                | "instrumental"
-                | "acoustic"
-                | "slowed"
-                | "nightcore"
-                | "reverb"
-                | "sped"
-                | "demo"
-                | "remaster"
-                | "clean"
-                | "censored"
-                | "explicit"
-                | "reaction"
-                | "tribute"
-                | "mashup"
-                | "カラオケ"
-                | "インスト"
-                | "кавер"
-                | "ремикс"
-                | "лайв"
-        )
-    })
+    crate::source_assessment::has_alternate_marker(value)
+        || lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
+            matches!(
+                word,
+                "live"
+                    | "cover"
+                    | "remix"
+                    | "karaoke"
+                    | "instrumental"
+                    | "acoustic"
+                    | "slowed"
+                    | "nightcore"
+                    | "reverb"
+                    | "sped"
+                    | "demo"
+                    | "remaster"
+                    | "clean"
+                    | "censored"
+                    | "explicit"
+                    | "reaction"
+                    | "tribute"
+                    | "mashup"
+                    | "カラオケ"
+                    | "インスト"
+                    | "кавер"
+                    | "ремикс"
+                    | "лайв"
+            )
+        })
 }
 
 pub(super) fn parse_results(
@@ -231,9 +232,12 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Ve
         .flatten()
         .filter(|entry| {
             (entry.duration.is_none()
-                || (entry.artist.is_none() && entry.artists.is_none()
-                    && (!music || (entry.channel.is_none()
-                        && entry.uploader.is_none() && entry.creator.is_none()))))
+                || (entry.artist.is_none()
+                    && entry.artists.is_none()
+                    && (!music
+                        || (entry.channel.is_none()
+                            && entry.uploader.is_none()
+                            && entry.creator.is_none()))))
                 && !matches!(
                     entry.live_status.as_deref(),
                     Some("is_live" | "is_upcoming")

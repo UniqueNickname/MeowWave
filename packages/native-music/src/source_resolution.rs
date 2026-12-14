@@ -5,8 +5,16 @@ use crate::{matching::matches_track, search_trace, ExternalTrack, MusicSearchPro
 
 /// One bounded, title-focused retry after the ordinary provider chain.
 pub fn focused_query(artist: &str, title: &str) -> String {
-    let title: String = title.chars().filter(|ch| *ch != '"' && !ch.is_control()).take(160).collect();
-    let artist: String = artist.chars().filter(|ch| !ch.is_control() && *ch != '"').take(197 - title.chars().count()).collect();
+    let title: String = title
+        .chars()
+        .filter(|ch| *ch != '"' && !ch.is_control())
+        .take(160)
+        .collect();
+    let artist: String = artist
+        .chars()
+        .filter(|ch| !ch.is_control() && *ch != '"')
+        .take(197 - title.chars().count())
+        .collect();
     format!("{artist} \"{title}\"")
 }
 

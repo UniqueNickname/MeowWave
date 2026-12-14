@@ -78,35 +78,39 @@ pub(crate) fn artist_matches(expected: &str, actual: &str) -> bool {
 // Strip an explicit guest credit only at the end of a title. Keep all version
 // labels; an extra remix/live/cover marker must not disappear with the credit.
 fn without_guest_credit(title: &str) -> Option<&str> {
-    let open = match title.chars().last()? {
-        ')' => '(',
-        ']' => '[',
-        '）' => '（',
+    let (open, close) = match title.chars().last()? {
+        ')' => ('(', ')'),
+        ']' => ('[', ']'),
+        '）' => ('（', '）'),
         _ => return None,
     };
-    title.match_indices(open).find_map(|(index, _)| {
-        let credit = normalize(&title[index + open.len_utf8()..], false);
-        let mut words = credit.split_whitespace();
-        if !matches!(words.next(), Some("feat" | "ft" | "featuring")) {
-            return None;
+    let mut depth = 0;
+    let index = title.char_indices().rev().find_map(|(index, ch)| {
+        if ch == close {
+            depth += 1;
+        } else if ch == open {
+            depth -= 1;
+            if depth == 0 {
+                return Some(index);
+            }
         }
-        let guests: Vec<_> = words.collect();
-        if guests.is_empty()
-            || guests.iter().any(|word| {
-                matches!(
-                    *word,
-                    "live" | "cover" | "remix" | "edit" | "acoustic"
-                        | "instrumental" | "karaoke" | "slowed" | "sped"
-                        | "demo" | "reverb" | "remaster" | "clean"
-                        | "censored" | "nightcore" | "extended" | "version"
-                        | "reaction" | "tribute" | "inst" | "size"
-                )
-            })
-        {
-            return None;
-        }
-        Some(title[..index].trim_end())
-    })
+        None
+    })?;
+    let credit = normalize(&title[index + open.len_utf8()..], false);
+    let mut words = credit.split_whitespace();
+    if !matches!(words.next(), Some("feat" | "ft" | "featuring"))
+        || words.clone().next().is_none()
+        || crate::source_assessment::has_alternate_marker(&credit)
+        || words.any(|word| {
+            matches!(
+                word,
+                "edit" | "version" | "mix" | "size" | "piano" | "extended"
+            )
+        })
+    {
+        return None;
+    }
+    Some(title[..index].trim_end())
 }
 
 pub(crate) fn title_matches(expected: &str, actual: &str) -> bool {
