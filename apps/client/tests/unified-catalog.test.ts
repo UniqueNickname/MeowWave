@@ -49,7 +49,7 @@ it('renders local, discovery and MusicBrainz recordings in a single track list w
 
 it('keeps distinct credits and disambiguated recordings visible rather than hiding them by title alone', () => {
   const guest = { id: 'guest', name: 'Guest', artwork: null }
-  const duet = { ...local, artists: [...local.artists, guest] }
+  const duet: CatalogTrack = { ...local, artists: [...local.artists, { id: guest.id, name: guest.name }] }
   expect(matchesLocalRecording(track, duet)).toBe(false)
   expect(matchesLocalRecording({ ...track, contributors: [guest] }, duet)).toBe(true)
   expect(matchesLocalRecording({ ...track, contributors: [guest] }, local)).toBe(false)
