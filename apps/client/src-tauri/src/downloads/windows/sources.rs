@@ -23,6 +23,7 @@ pub(super) async fn acquire(
         Err(error) if retry_source(error) => error,
         Err(error) => return Err(error),
     };
+    review_found |= last_error == AudioError::DownloadIdentityMismatch;
     let Some(target) = search else {
         return Err(last_error);
     };
@@ -51,23 +52,39 @@ pub(super) async fn acquire(
         let Ok(results) = results else {
             continue;
         };
-        let mismatches = results.iter().filter(|candidate| {
-            if candidate.provider != crate::music::MusicProvider::Youtube
-                || candidate.duration_ms.is_none_or(|ms| ms.abs_diff(target.duration_ms) <= 5_000)
-            {
-                return false;
-            }
-            let mut identity = (*candidate).clone();
-            identity.duration_ms = Some(target.duration_ms);
-            meowwave_native_music::matching::matches_track(
-                &target.artist, &target.title, target.duration_ms, &identity,
-            )
-        }).cloned().collect::<Vec<_>>();
+        let mismatches = results
+            .iter()
+            .filter(|candidate| {
+                if candidate.provider != crate::music::MusicProvider::Youtube
+                    || candidate
+                        .duration_ms
+                        .is_none_or(|ms| ms.abs_diff(target.duration_ms) <= 5_000)
+                {
+                    return false;
+                }
+                let mut identity = (*candidate).clone();
+                identity.duration_ms = Some(target.duration_ms);
+                meowwave_native_music::matching::matches_track(
+                    &target.artist,
+                    &target.title,
+                    target.duration_ms,
+                    &identity,
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
         if !mismatches.is_empty() {
             review_found |= crate::downloads::local_file::review::remember(
-                auth, &target.scope, Some(target.recording), target.discovery_id.as_deref(),
-                target.duration_ms, &mismatches,
-            ).await.unwrap_or(0) > 0;
+                auth,
+                &target.scope,
+                Some(target.recording),
+                target.discovery_id.as_deref(),
+                target.duration_ms,
+                &mismatches,
+            )
+            .await
+            .unwrap_or(0)
+                > 0;
         }
         let candidates = results
             .into_iter()
@@ -101,14 +118,23 @@ pub(super) async fn acquire(
         }
         match download(auth, job, candidates).await {
             Ok(()) => return Ok(()),
-            Err(error) if retry_source(error) => last_error = error,
+            Err(error) if retry_source(error) => {
+                if error == AudioError::DownloadIdentityMismatch {
+                    review_found = true;
+                }
+                last_error = error;
+            }
             Err(error) => return Err(error),
         }
     }
     if !job.progress(0) {
         return Err(AudioError::DownloadCanceled);
     }
-    Err(if review_found { AudioError::DownloadIdentityMismatch } else { last_error })
+    Err(if review_found {
+        AudioError::DownloadIdentityMismatch
+    } else {
+        last_error
+    })
 }
 
 fn retry_source(error: AudioError) -> bool {
@@ -128,6 +154,7 @@ pub(super) async fn download(
     sources: Vec<ResolvedSource>,
 ) -> Result<(), AudioError> {
     let mut last_error = AudioError::ExternalSourceMissing;
+    let mut duration_mismatch = false;
     for resolved in sources {
         if resolved.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
@@ -188,12 +215,14 @@ pub(super) async fn download(
             }
         };
         let path = prepared.path.clone();
-        let actual = tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, None))
-            .await
-            .map_err(|_| AudioError::AudioFormatUnsupported)?;
+        let actual =
+            tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, None))
+                .await
+                .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let duration = match actual.and_then(|actual| validate_duration(actual, expected)) {
             Ok(duration) => duration,
             Err(error) => {
+                duration_mismatch |= error == AudioError::DownloadIdentityMismatch;
                 if let (Ok(actual), Some(expected)) = (actual, resolved.duration_ms) {
                     let candidate = crate::music::ExternalTrack {
                         provider,
@@ -204,8 +233,14 @@ pub(super) async fn download(
                         duration_ms: u64::try_from(actual).ok(),
                     };
                     let _ = crate::downloads::local_file::review::remember(
-                        auth, &resolved.scope, Some(resolved.recording), None, expected, &[candidate],
-                    ).await;
+                        auth,
+                        &resolved.scope,
+                        Some(resolved.recording),
+                        None,
+                        expected,
+                        &[candidate],
+                    )
+                    .await;
                 }
                 last_error = error;
                 continue;
@@ -250,5 +285,9 @@ pub(super) async fn download(
             .await?;
         return Ok(());
     }
-    Err(last_error)
+    Err(if duration_mismatch {
+        AudioError::DownloadIdentityMismatch
+    } else {
+        last_error
+    })
 }

@@ -75,7 +75,7 @@ async function decide(candidate: Candidate, mode: 'silence' | 'cut' | 'keep' | '
       <UiButton v-if="candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" @click="decide(candidate, 'silence')">
         {{ t('downloadReviewSilence') }}
       </UiButton>
-      <UiButton v-if="candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" @click="decide(candidate, 'cut')">
+      <UiButton v-if="candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" :title="t('downloadReviewCutWarning')" @click="decide(candidate, 'cut')">
         {{ t('downloadReviewCut') }}
       </UiButton>
       <UiButton :disabled="disabled || busy" @click="decide(candidate, 'keep')">

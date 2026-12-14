@@ -244,8 +244,12 @@ mod tests {
             duration_ms: Some(1000),
         };
         let mut db = open_database(&path).await.unwrap();
-        insert(&mut db, device, request(), "first.mp3", None).await.unwrap();
-        insert(&mut db, device, request(), "second.mp3", None).await.unwrap();
+        insert(&mut db, device, request(), "first.mp3", None)
+            .await
+            .unwrap();
+        insert(&mut db, device, request(), "second.mp3", None)
+            .await
+            .unwrap();
         db.close().await.unwrap();
         let mut db = open_database(&path).await.unwrap();
         let rows: Vec<String> = sqlx::query_scalar("SELECT source_path FROM local_file_queue")

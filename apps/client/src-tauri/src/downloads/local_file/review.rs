@@ -169,11 +169,15 @@ pub(crate) async fn download_review_open(
     }
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer.exe")
-            .arg(format!("https://www.youtube.com/watch?v={video_id}"))
-            .spawn()
-            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        Ok(())
+        tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("explorer.exe")
+                .arg(format!("https://www.youtube.com/watch?v={video_id}"))
+                .status()
+                .map(|_| ())
+                .map_err(|_| AudioError::ExternalAudioUnavailable)
+        })
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
     }
     #[cfg(not(windows))]
     Err(AudioError::AudioUnavailable)
@@ -237,4 +241,47 @@ pub(crate) async fn download_review_decide(
     }
     #[cfg(not(windows))]
     Err(AudioError::AudioUnavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn review_lists_only_unrejected_candidates_for_the_requested_profile_and_track() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        for (video, rejected) in [("abcdefghijk", false), ("0123456789A", true)] {
+            sqlx::query(
+                "INSERT INTO duration_source_reviews
+                 (device_id,identity_key,recording_id,discovery_id,video_id,title,expected_ms,actual_ms,rejected)
+                 VALUES (?, ?, ?, '123', ?, 'Song', 213000, 226000, ?)",
+            )
+            .bind(device.to_string())
+            .bind(format!("r:{recording}"))
+            .bind(recording.to_string())
+            .bind(video)
+            .bind(rejected)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        }
+        let candidates = list(&mut db, device, Some(recording), Some("123"))
+            .await
+            .unwrap();
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].video_id, "abcdefghijk");
+        assert!(list(&mut db, Uuid::new_v4(), Some(recording), None)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(list(&mut db, device, Some(Uuid::new_v4()), None)
+            .await
+            .unwrap()
+            .is_empty());
+    }
 }

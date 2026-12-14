@@ -390,6 +390,8 @@
   "downloadManualFileDescription": "Or attach the same track from your device (MP3, M4A, FLAC, WAV). Format and duration are checked; the selected recording’s metadata is used.",
   "downloadManualFileSource": "Local file",
   "downloadManualFileQueued": "Audio file added to the queue",
+  "downloadReviewSources": "Review found sources",
+  "downloadReviewCutWarning": "This may cut audible music. Use only after listening.",
   "downloadReviewTitle": "Sources with different durations",
   "downloadReviewDurations": "Expected: {expected} · Found: {actual}",
   "downloadReviewOpen": "Open source and listen",

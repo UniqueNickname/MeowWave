@@ -278,3 +278,44 @@ it('queues a local audio selection for the exact failed recording while another 
   }
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })
+
+it('reviews duration mismatches, opens the selected video without downloading and queues the explicit trim mode', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const failed = { operation_id: 'mismatch', recording_id: 'recording', title: 'Idol', phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH', duration_ms: 213000 }
+  const candidate = { video_id: 'abcdefghijk', title: 'Idol music video', channel: 'Artist', expected_ms: 213000, actual_ms: 226000 }
+  let accepted = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return accepted
+      ? [{ ...failed, operation_id: 'local-file:review', phase: 'queued', error: null, source_key: 'local-file:youtube' }]
+      : [failed]
+    if (command === 'download_review_candidates') return [candidate, { ...candidate, video_id: '0123456789A' }]
+    if (command === 'download_review_open') return undefined
+    if (command === 'download_review_decide') {
+      if ((args as { mode: string }).mode === 'reject') return null
+      accepted = true
+      return 'local-file:review'
+    }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const review = () => mount.querySelector<HTMLButtonElement>('#downloads-panel [aria-label="Review found sources"]')
+  await vi.waitFor(() => expect(review()).not.toBeNull())
+  review()!.click()
+  const dialog = () => mount.querySelector('[aria-labelledby="manual-youtube-title"]')
+  const buttons = (label: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+    .filter(button => button.textContent?.trim() === label)
+  await vi.waitFor(() => expect(buttons('Open source and listen')).toHaveLength(2))
+  expect(dialog()?.textContent).toContain('Expected: 3:33 · Found: 3:46')
+  buttons('Open source and listen')[0]!.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_review_open', { recordingId: 'recording', discoveryId: null, videoId: candidate.video_id }))
+  expect(invoke).not.toHaveBeenCalledWith('download_review_decide', expect.anything())
+  buttons('Reject source')[1]!.click()
+  await vi.waitFor(() => expect(buttons('Open source and listen')).toHaveLength(1))
+  buttons('Remove trailing silence')[0]!.click()
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+  expect(invoke).toHaveBeenCalledWith('download_review_decide', expect.objectContaining({ videoId: candidate.video_id, mode: 'silence' }))
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+})

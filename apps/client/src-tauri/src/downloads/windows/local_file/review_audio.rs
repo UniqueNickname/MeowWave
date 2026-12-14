@@ -65,7 +65,14 @@ pub(super) async fn run(
                 trim(&prepared.path, actual, expected, &mode, &worker)?
             }
         };
-        let duration = inspect_with_duration(&audio, if mode == "keep" { None } else { expected })?;
+        let duration = inspect_with_duration(
+            &audio,
+            if mode == "keep" { None } else { expected },
+        )?;
+        if audio != prepared.path {
+            std::fs::remove_file(&prepared.path)
+                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        }
         Ok::<_, AudioError>((audio, duration, prepared))
     })
     .await
@@ -79,7 +86,14 @@ pub(super) async fn run(
     job.advance(Phase::Committing)?;
     // The local edit does not verify the remote source.
     profile
-        .commit_managed(target.id, target.title.clone(), &audio, duration, &metadata, None)
+        .commit_managed(
+            target.id,
+            target.title.clone(),
+            &audio,
+            duration,
+            &metadata,
+            None,
+        )
         .await?;
     Ok(())
 }
@@ -90,7 +104,13 @@ fn ffmpeg(input: &Path) -> Command {
     );
     command.creation_flags(0x08000000);
     command.args([
-        "-nostdin", "-hide_banner", "-loglevel", "info", "-protocol_whitelist", "file,pipe", "-i",
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        "-protocol_whitelist",
+        "file,pipe",
+        "-i",
     ]);
     command.arg(input);
     command.stdin(Stdio::null()).stdout(Stdio::null());
@@ -100,12 +120,15 @@ fn ffmpeg(input: &Path) -> Command {
 fn execute(mut command: Command, job: &Job) -> Result<String, AudioError> {
     let mut log = tempfile::tempfile().map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     command.stderr(log.try_clone().map_err(|_| AudioError::AudioLinkStorageUnavailable)?);
-    let mut child = command.spawn().map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let mut child = command
+        .spawn()
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
     let started = Instant::now();
     loop {
         let bytes = lock(&job.state)?.bytes;
-        if !job.progress(bytes) || started.elapsed() > Duration::from_secs(120)
-            || log.metadata().map_or(true, |meta| meta.len() > 256 * 1024)
+        if !job.progress(bytes)
+            || started.elapsed() > Duration::from_secs(120)
+            || !log.metadata().is_ok_and(|meta| meta.len() <= 256 * 1024)
         {
             let _ = child.kill();
             let _ = child.wait();
@@ -126,9 +149,12 @@ fn execute(mut command: Command, job: &Job) -> Result<String, AudioError> {
             }
         }
     }
-    log.seek(SeekFrom::Start(0)).map_err(|_| AudioError::AudioFormatUnsupported)?;
+    log.seek(SeekFrom::Start(0))
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
     let mut output = String::new();
-    log.take(256 * 1024).read_to_string(&mut output).map_err(|_| AudioError::AudioFormatUnsupported)?;
+    log.take(256 * 1024)
+        .read_to_string(&mut output)
+        .map_err(|_| AudioError::AudioFormatUnsupported)?;
     Ok(output)
 }
 
@@ -136,34 +162,62 @@ fn trailing_silence(log: &str, actual_ms: i64, expected_ms: u64) -> Option<f64> 
     let mut start = None;
     let mut end = None;
     for line in log.lines() {
-        if let Some(value) = line.split_once("silence_start: ").and_then(|(_, value)| value.split_whitespace().next()) {
+        if let Some(value) = line
+            .split_once("silence_start: ")
+            .and_then(|(_, value)| value.split_whitespace().next())
+        {
             start = value.parse::<f64>().ok();
             end = None;
         }
-        if let Some(value) = line.split_once("silence_end: ").and_then(|(_, value)| value.split_whitespace().next()) {
+        if let Some(value) = line
+            .split_once("silence_end: ")
+            .and_then(|(_, value)| value.split_whitespace().next())
+        {
             end = value.parse::<f64>().ok();
         }
     }
     let (start, end) = (start?, end?);
     let actual = actual_ms as f64 / 1000.0;
     let expected = expected_ms as f64 / 1000.0;
-    (start.is_finite() && end.is_finite() && start > 0.0 && end > start
-        && (end - actual).abs() <= 0.25 && (start - expected).abs() <= 5.0)
+    (start.is_finite()
+        && end.is_finite()
+        && start > 0.0
+        && end > start
+        && (end - actual).abs() <= 0.25
+        && (start - expected).abs() <= 5.0)
         .then_some(start)
 }
 
-fn trim(input: &Path, actual: i64, expected: u64, mode: &str, job: &Job) -> Result<PathBuf, AudioError> {
+fn trim(
+    input: &Path,
+    actual: i64,
+    expected: u64,
+    mode: &str,
+    job: &Job,
+) -> Result<PathBuf, AudioError> {
     let cutoff = match mode {
         "silence" => {
             let mut probe = ffmpeg(input);
-            probe.args(["-map", "0:a:0", "-af", "silencedetect=noise=-55dB:d=0.5", "-f", "null", "-"]);
+            probe.args([
+                "-map",
+                "0:a:0",
+                "-af",
+                "silencedetect=noise=-55dB:d=0.5",
+                "-f",
+                "null",
+                "-",
+            ]);
             let log = execute(probe, job)?;
             trailing_silence(&log, actual, expected).ok_or(AudioError::DownloadIdentityMismatch)?
         }
         "cut" => expected as f64 / 1000.0,
         _ => return Err(AudioError::DownloadIdentityMismatch),
     };
-    let output = input.with_file_name(format!("reviewed.{}", input.extension().and_then(|ext| ext.to_str()).ok_or(AudioError::AudioFormatUnsupported)?));
+    let extension = input
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .ok_or(AudioError::AudioFormatUnsupported)?;
+    let output = input.with_file_name(format!("reviewed.{extension}"));
     let mut command = ffmpeg(input);
     command.args(["-n", "-map", "0:a:0", "-vn", "-c:a", "copy", "-t"]);
     command.arg(format!("{cutoff:.3}")).arg(&output);

@@ -56,7 +56,7 @@ async function attachFile() {
     <form :class="$style.form" novalidate @submit.prevent="submit">
       <h2 id="manual-youtube-title">{{ t('downloadManualSource') }}</h2>
       <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
-      <DurationSourceReview :item="item" :disabled="importing" @queued="emit('queued', $event)" />
+      <DurationSourceReview v-if="item.error === 'DOWNLOAD_IDENTITY_MISMATCH' || item.source_key === 'local-file:youtube'" :item="item" :disabled="importing" @queued="emit('queued', $event)" />
       <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
       <label :class="$style.checkbox">
         <input id="manual-youtube-ignore-duration" v-model="ignoreDuration" type="checkbox">

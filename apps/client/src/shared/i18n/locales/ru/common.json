@@ -390,6 +390,8 @@
   "downloadManualFileDescription": "Или прикрепите тот же трек с устройства (MP3, M4A, FLAC, WAV). Длительность и формат будут проверены; используются метаданные выбранной записи.",
   "downloadManualFileSource": "Локальный файл",
   "downloadManualFileQueued": "Аудиофайл добавлен в очередь",
+  "downloadReviewSources": "Проверить найденные источники",
+  "downloadReviewCutWarning": "Этот режим может обрезать звучащую музыку. Используйте только после прослушивания.",
   "downloadReviewTitle": "Источники с другой длительностью",
   "downloadReviewDurations": "Ожидается: {expected} · Найдено: {actual}",
   "downloadReviewOpen": "Открыть источник и послушать",
