@@ -40,10 +40,9 @@ pub(super) async fn open_discovered(
                 break;
             }
             tried_aliases = true;
-            let aliases =
-                crate::auth::catalog::metadata::playback_aliases(auth, &target)
-                    .await
-                    .unwrap_or_default();
+            let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+                .await
+                .unwrap_or_default();
             for alias in aliases {
                 for provider in [
                     MusicSearchProvider::YoutubeMusic,
@@ -86,10 +85,7 @@ pub(super) async fn open_discovered(
                 continue;
             }
         };
-        let matched = results
-            .iter()
-            .filter(|candidate| matches(candidate))
-            .count();
+        let matched = results.iter().filter(|candidate| matches(candidate)).count();
         eprintln!(
             "meowwave: playback: provider {provider:?} candidates={} matched={matched}",
             results.len()

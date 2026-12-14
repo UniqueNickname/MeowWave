@@ -255,12 +255,35 @@ pub(crate) async fn playback_aliases(
     state: &AuthClient,
     target: &super::external::PlaybackSearch,
 ) -> Result<Vec<PlaybackAlias>, AuthError> {
-    let Some(id) = target.discovery_id.as_ref().filter(|id| {
-        (1..=20).contains(&id.len())
-            && !id.starts_with('0')
-            && id.bytes().all(|byte| byte.is_ascii_digit())
-    }) else {
-        return Ok(Vec::new());
+    if super::external::profile_scope(state).await? != target.scope {
+        return Err(AuthError::AuthSessionExpired);
+    }
+    let id = match target.discovery_id.as_deref().filter(|id| valid_discovery_id(id)) {
+        Some(id) => id.to_owned(),
+        None => {
+            let query = format!("{} {}", target.artist, target.title)
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(200)
+                .collect();
+            let result = discover(
+                state,
+                DiscoveryRequest {
+                    q: Some(query),
+                    scope: Some("recording".into()),
+                    id: None,
+                    offset: Some(0),
+                },
+                false,
+                "recording",
+                false,
+            )
+            .await?;
+            let Some(id) = exact_discovery_id(&result, target) else {
+                return Ok(Vec::new());
+            };
+            id
+        }
     };
     if super::external::profile_scope(state).await? != target.scope {
         return Err(AuthError::AuthSessionExpired);
@@ -281,18 +304,57 @@ pub(crate) async fn playback_aliases(
     if super::external::profile_scope(state).await? != target.scope {
         return Err(AuthError::AuthSessionExpired);
     }
+    Ok(verified_playback_aliases(&result, &id, target.duration_ms))
+}
+
+#[cfg(windows)]
+fn valid_discovery_id(id: &str) -> bool {
+    (1..=20).contains(&id.len())
+        && !id.starts_with('0')
+        && id.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+#[cfg(windows)]
+fn exact_discovery_id(
+    result: &Value,
+    target: &super::external::PlaybackSearch,
+) -> Option<String> {
+    use meowwave_native_music::matching::duration_matches;
+
+    if result.get("partial").and_then(Value::as_bool) != Some(false) {
+        return None;
+    }
+    let title = target.title.trim().to_lowercase();
+    let artist = target.artist.trim().to_lowercase();
+    let mut ids = result.get("tracks")?.as_array()?.iter().filter_map(|row| {
+        let id = row.get("id")?.as_str()?;
+        let row_title = row.get("title")?.as_str()?;
+        let row_artist = row.get("artist")?.get("name")?.as_str()?;
+        let duration = row.get("duration_ms")?.as_u64()?;
+        (valid_discovery_id(id)
+            && row_title.trim().to_lowercase() == title
+            && row_artist.trim().to_lowercase() == artist
+            && duration_matches(target.duration_ms, duration))
+        .then_some(id)
+    });
+    let id = ids.next()?;
+    ids.all(|candidate| candidate == id).then(|| id.to_owned())
+}
+
+#[cfg(windows)]
+fn verified_playback_aliases(result: &Value, id: &str, duration_ms: u64) -> Vec<PlaybackAlias> {
     let aliases = result
         .get("tracks")
         .and_then(Value::as_array)
         .and_then(|tracks| {
             tracks.iter().find(|row| {
-                row.get("id").and_then(Value::as_str) == Some(id.as_str())
+                row.get("id").and_then(Value::as_str) == Some(id)
                     && row
                         .get("duration_ms")
                         .and_then(Value::as_u64)
                         .is_some_and(|duration| {
                             meowwave_native_music::matching::duration_matches(
-                                target.duration_ms,
+                                duration_ms,
                                 duration,
                             )
                         })
@@ -302,7 +364,7 @@ pub(crate) async fn playback_aliases(
         .cloned()
         .unwrap_or(Value::Null);
     let aliases = serde_json::from_value::<Vec<PlaybackAlias>>(aliases).unwrap_or_default();
-    Ok(aliases
+    aliases
         .into_iter()
         .filter(|alias| {
             (1..=128).contains(&alias.artist.chars().count())
@@ -311,5 +373,51 @@ pub(crate) async fn playback_aliases(
                 && !alias.title.chars().any(char::is_control)
         })
         .take(6)
-        .collect())
+        .collect()
+}
+
+#[cfg(all(test, windows))]
+mod playback_alias_tests {
+    use super::*;
+    use crate::auth::catalog::external::{PlaybackSearch, ProfileScope};
+
+    #[test]
+    fn exact_metadata_lookup_does_not_choose_between_different_recordings() {
+        let target = PlaybackSearch {
+            recording: Uuid::nil(),
+            title: "Tokyo Kakurenbo".into(),
+            artist: "Azumi Takahashi".into(),
+            duration_ms: 200_000,
+            discovery_id: None,
+            scope: ProfileScope {
+                path: "profile".into(),
+                device: Uuid::nil(),
+            },
+        };
+        let row = serde_json::json!({
+            "id": "123", "title": target.title, "artist": {"name": target.artist},
+            "duration_ms": 200_000
+        });
+        let result = serde_json::json!({"partial": false, "tracks": [row.clone()]});
+        assert_eq!(exact_discovery_id(&result, &target).as_deref(), Some("123"));
+        let mut other = row.clone();
+        other["id"] = serde_json::json!("456");
+        let result = serde_json::json!({"partial": false, "tracks": [row.clone(), other]});
+        assert!(exact_discovery_id(&result, &target).is_none());
+        let result = serde_json::json!({"partial": true, "tracks": [row]});
+        assert!(exact_discovery_id(&result, &target).is_none());
+    }
+
+    #[test]
+    fn aliases_require_the_exact_discovery_identity_and_compatible_duration() {
+        let result = serde_json::json!({"tracks": [{
+            "id": "123", "duration_ms": 252_000,
+            "search_aliases": [{"artist": "Lotus Juice", "title": "KAGEKI団"}]
+        }]});
+        let aliases = verified_playback_aliases(&result, "123", 252_000);
+        assert_eq!(aliases.len(), 1);
+        assert_eq!(aliases[0].title, "KAGEKI団");
+        assert!(verified_playback_aliases(&result, "456", 252_000).is_empty());
+        assert!(verified_playback_aliases(&result, "123", 240_000).is_empty());
+    }
 }

@@ -33,7 +33,10 @@ fn official_anime_theme_video_matches_without_dropping_version_evidence() {
 
 #[test]
 fn quoted_official_theme_title_requires_artist_and_version() {
-    let title = "Creepy Nuts ”Nemure” Music Video Ending Theme for the TV anime \"Call of the Night Season 2\"";
+    let title = concat!(
+        "Creepy Nuts ”Nemure” Music Video Ending Theme for the TV anime ",
+        "\"Call of the Night Season 2\""
+    );
     assert!(matches_track(
         "Creepy Nuts",
         "Nemure",
