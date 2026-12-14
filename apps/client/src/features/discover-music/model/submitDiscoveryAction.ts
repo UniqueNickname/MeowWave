@@ -1,5 +1,6 @@
 import type { DiscoveryTrack } from '../../../shared/platform'
 import { requestExternalAction } from '../../../shared/platform'
+import { rememberDurationCandidates } from '../../../shared/platform/discovery'
 import { resolveDiscoveryTrack } from './resolveDiscoveryTrack'
 import { queueSourceCheck } from './searchQueue'
 
@@ -27,6 +28,7 @@ export async function submitDiscoveryAction(
   excluded: ReadonlySet<string> = new Set(),
 ) {
   let source: string | undefined
+  let durationMismatch = false
   await resolveDiscoveryTrack(track, async (candidate) => {
     const key = `external:${candidate.provider}:${candidate.external_id}`
     if (excluded.has(key) || await queueSourceCheck(candidate, current) !== true || !current()) return false
@@ -42,6 +44,10 @@ export async function submitDiscoveryAction(
     })
     source = key
     return true
-  }, current)
+  }, current, undefined, undefined, action === 'download' ? async (evidence, candidates) => {
+    const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
+    durationMismatch ||= count > 0
+  } : undefined)
+  if (current() && !source && durationMismatch) throw new Error('DOWNLOAD_IDENTITY_MISMATCH')
   return current() ? source : undefined
 }

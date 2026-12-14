@@ -1,4 +1,6 @@
 //! A native selection is accepted independently of the active transfer.
+pub(crate) mod review;
+
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 use uuid::Uuid;

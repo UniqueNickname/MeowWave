@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField, UiModal } from '../../../shared/ui'
 import { youtubeVideoId } from '../model/youtubeVideoId'
+import DurationSourceReview from './DurationSourceReview.vue'
 
-const props = defineProps<{ title: string; submitSource: (id: string, ignoreDuration: boolean) => boolean; submitFile: () => Promise<boolean> }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ title: string; item: QueuedDownload; submitSource: (id: string, ignoreDuration: boolean) => boolean; submitFile: () => Promise<boolean> }>()
+const emit = defineEmits<{ close: []; queued: [operation: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const url = ref('')
 const ignoreDuration = ref(false)
@@ -54,6 +56,7 @@ async function attachFile() {
     <form :class="$style.form" novalidate @submit.prevent="submit">
       <h2 id="manual-youtube-title">{{ t('downloadManualSource') }}</h2>
       <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
+      <DurationSourceReview :item="item" :disabled="importing" @queued="emit('queued', $event)" />
       <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
       <label :class="$style.checkbox">
         <input id="manual-youtube-ignore-duration" v-model="ignoreDuration" type="checkbox">

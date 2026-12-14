@@ -190,6 +190,49 @@ pub(crate) fn match_discovery_candidates(
     Ok(matches)
 }
 
+// Use the original identity matcher, relaxing duration only for manual review.
+#[tauri::command]
+pub(crate) async fn remember_duration_candidates(
+    auth: State<'_, AuthClient>,
+    candidate: CandidateKey,
+    tracks: Vec<ExternalTrack>,
+) -> Result<usize, MusicError> {
+    candidate.key()?;
+    if tracks.len() > 32 {
+        return Err(MusicError::InvalidQuery);
+    }
+    let mismatches = tracks
+        .into_iter()
+        .filter(|track| {
+            if !valid_track(track)
+                || track.provider != super::MusicProvider::Youtube
+                || track.duration_ms.is_none_or(|ms| ms.abs_diff(candidate.duration_ms) <= 5_000)
+            {
+                return false;
+            }
+            let mut identity = track.clone();
+            identity.duration_ms = Some(candidate.duration_ms);
+            candidate.matches(&identity)
+        })
+        .collect::<Vec<_>>();
+    if mismatches.is_empty() {
+        return Ok(0);
+    }
+    let scope = crate::auth::catalog::external::profile_scope(&auth)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?;
+    crate::downloads::local_file::review::remember(
+        &auth,
+        &scope,
+        None,
+        Some(&candidate.id),
+        candidate.duration_ms,
+        &mismatches,
+    )
+    .await
+    .map_err(|_| MusicError::ProviderFailed)
+}
+
 #[tauri::command]
 pub(crate) async fn discovery_source_hint(
     auth: State<'_, AuthClient>,

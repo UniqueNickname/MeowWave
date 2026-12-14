@@ -184,7 +184,8 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
-        job.error = job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
+        job.error = reason instanceof Error && reason.message === 'DOWNLOAD_IDENTITY_MISMATCH' ? reason.message
+          : job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
           : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
             : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
         job.phase = 'retry'
@@ -202,7 +203,7 @@ export function provideAlbumDownloadQueue(
         continue
       }
       if (job.phase !== 'syncing') continue
-      if (native().some(row => sameTrack(job, row) && row.source_key === 'local-file')) continue
+      if (native().some(row => sameTrack(job, row) && row.source_key?.startsWith('local-file'))) continue
       const row = native().find(row => sameTrack(job, row) && row.source_key === job.source)
       if (!row && job.observed) {
         jobs.delete(id)
@@ -252,9 +253,9 @@ export function provideAlbumDownloadQueue(
   }
 
   function canRetryYoutube(row: QueuedDownload) {
-    if (row.phase !== 'retry' || (row.source_key !== 'local-file' && !isDownloadSourceError(row.error))) return false
+    if (row.phase !== 'retry' || (!row.source_key?.startsWith('local-file') && !isDownloadSourceError(row.error))) return false
     const job = matchingJob(row)
-    return job ? job.phase === 'retry' || (row.source_key === 'local-file' && job.phase === 'syncing') : Boolean(row.recording_id)
+    return job ? job.phase === 'retry' || (row.source_key?.startsWith('local-file') && job.phase === 'syncing') : Boolean(row.recording_id)
   }
 
   function retryYoutube(row: QueuedDownload, youtubeId: string, ignoreDuration = false) {

@@ -24,6 +24,7 @@ export async function resolveDiscoveryTrack(
   isCurrent: () => boolean,
   generation?: number,
   onSearch?: () => void,
+  onCandidates?: (evidence: DiscoveryTrack, candidates: ExternalTrack[]) => Promise<void>,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
@@ -61,6 +62,8 @@ export async function resolveDiscoveryTrack(
     })
     if (!isCurrent()) return false
     if (!candidates) return false
+    await onCandidates?.(evidence, candidates)
+    if (!isCurrent()) return false
     const matches = await matchDiscoveryCandidates(evidence, candidates).catch((error: unknown) => {
       console.warn('[music] native candidate matching failed', error)
       return []

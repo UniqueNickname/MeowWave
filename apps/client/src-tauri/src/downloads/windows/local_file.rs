@@ -10,6 +10,8 @@ use tauri::{AppHandle, Manager};
 use super::*;
 use crate::auth::catalog::file_import::{self, FileRecording};
 
+mod review_audio;
+
 pub(super) fn begin_job(
     service: &DownloadService,
     scope: ProfileScope,
@@ -96,14 +98,18 @@ pub(super) async fn process_next(
             (directory, budget)
         };
         let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
-        let result = run_file(
-            auth,
-            &job,
-            &target,
-            &directory,
-            PathBuf::from(&selection.source_path),
-        )
-        .await;
+        let result = if let Some(mode) = selection.review_mode.as_deref() {
+            review_audio::run(auth, &job, &target, &directory, &selection.source_path, mode).await
+        } else {
+            run_file(
+                auth,
+                &job,
+                &target,
+                &directory,
+                PathBuf::from(&selection.source_path),
+            )
+            .await
+        };
         job.finish(&result);
         result
     }
