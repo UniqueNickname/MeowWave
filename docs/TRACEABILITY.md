@@ -96,3 +96,8 @@
 |---|---|---|
 | AC-22: навигация без квоты чтения | [metadata_api/tests.rs](../apps/server/src/catalog/metadata_api/tests.rs) — 65 обращений к кешированному альбому после исчерпания квоты импорта; авторизация обязательна. | Быстрые переходы на Windows и реальные ограничения upstream. |
 | AC-22: просмотр без аудиопоиска | [idle-catalog.test.ts](../apps/client/tests/idle-catalog.test.ts), [queue-source-prefetch.test.ts](../apps/client/tests/queue-source-prefetch.test.ts). | Простой и автоматический переход на следующую песню на Windows. |
+
+### Экспериментальный коннектор Яндекс Музыки
+
+- ADR-12, BR-10, T-02: [нативный коннектор](../apps/client/src-tauri/src/auth/yandex.rs), [хранилище](../apps/client/src-tauri/src/auth/yandex/storage.rs), [подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs), [тесты IPC и нормализации](../apps/client/tests/import-remote.test.ts). Проверяются устойчивые id, ограничение URL, сохранение версии и авторов, передача параметров команд. Живой OAuth и ответы провайдера ещё не проверены.
+- Радио записи: [адаптер и unit-тест](../apps/server/src/metadata/deezer/track_radio/yandex.rs), [интеграция](../apps/server/src/catalog/recommendation_tracks.rs). Проверяется отбор семени и дедупликация ответов на фикстуре. Фактическое качество рекомендаций не подтверждено.

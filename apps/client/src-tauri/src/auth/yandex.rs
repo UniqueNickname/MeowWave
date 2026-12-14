@@ -88,13 +88,15 @@ struct SavedItem {
 
 fn saved_items(result: &Value, kind: &SavedKind) -> Option<Vec<SavedItem>> {
     let rows = result.as_array()?;
-    Some(rows.iter().take(5000).filter_map(|row| {
+    let mut seen = std::collections::HashSet::new();
+    Some(rows.iter().take(MAX_TRACKS).filter_map(|row| {
         let entity = match kind {
             SavedKind::Albums => &row["album"],
             SavedKind::Artists => &row["artist"],
         };
         let entity = if entity.is_object() { entity } else { row };
         let id = numeric_id(&entity["id"])?;
+        if !seen.insert(id.clone()) { return None; }
         let (title, artist) = match kind {
             SavedKind::Albums => (
                 label(&entity["title"], 300)?,
@@ -445,6 +447,15 @@ mod tests {
         for url in ["https://music.yandex.ru.evil/users/test/playlists/3", "http://music.yandex.ru/users/test/playlists/3", "https://music.yandex.ru/users/test/playlists/../3", "https://music.yandex.ru/users/test/playlists/abc"] {
             assert!(public_playlist(url).is_none());
         }
+    }
+
+    #[test]
+    fn saved_entities_keep_external_identity_and_deduplicate() {
+        let data = json!([{"album":{"id":12,"title":"Album","artists":[{"name":"Artist"}]}},{"album":{"id":12,"title":"Album"}},{"album":{"id":"bad","title":"Invalid"}}]);
+        let albums = saved_items(&data, &SavedKind::Albums).unwrap();
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].artist.as_deref(), Some("Artist"));
+        assert_eq!(albums[0].id, "12");
     }
 
     #[test]

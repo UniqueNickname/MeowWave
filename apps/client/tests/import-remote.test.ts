@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { yandexItems } from '../src/features/import-collection'
-import { connectYandex, confirmImport, previewImport } from '../src/shared/platform'
+import { connectYandex, confirmImport, previewImport, readYandexSaved } from '../src/shared/platform'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
@@ -18,6 +18,8 @@ describe('remote collection import', () => {
   it('uses native auth and existing preview and confirm commands', async () => {
     await connectYandex('test-token')
     expect(invoke).toHaveBeenLastCalledWith('yandex_music', { action: { kind: 'connect', token: 'test-token', remember: false } })
+    await readYandexSaved('albums')
+    expect(invoke).toHaveBeenLastCalledWith('yandex_music', { action: { kind: 'saved', collection_kind: 'albums' } })
     const items = [{ line_id: 'a', title: 'Song', artists: ['Artist'], provider_ref: 'yandex:1' }]
     await previewImport('yandex', items)
     expect(invoke).toHaveBeenLastCalledWith('import_preview', { input: { source: 'yandex', items } })
