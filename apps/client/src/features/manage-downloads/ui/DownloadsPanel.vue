@@ -199,6 +199,8 @@ function size(bytes: number) {
 }
 const reasons: Record<string, keyof Messages> = {
   DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
+  DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',
+  FFMPEG_UNAVAILABLE: 'downloadReviewFfmpegMissing',
   DOWNLOAD_BUSY: 'downloadBusy',
   DOWNLOAD_CANCELED: 'downloadCanceled',
   EXTERNAL_SOURCE_MISSING: 'downloadNoSource',

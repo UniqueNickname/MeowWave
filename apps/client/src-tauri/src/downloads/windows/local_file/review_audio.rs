@@ -1,6 +1,6 @@
 //! Approved YouTube audio; edits affect only the temporary local copy.
 use std::{
-    io::{Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom},
     os::windows::process::CommandExt,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -120,9 +120,13 @@ fn ffmpeg(input: &Path) -> Command {
 fn execute(mut command: Command, job: &Job) -> Result<String, AudioError> {
     let mut log = tempfile::tempfile().map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
     command.stderr(log.try_clone().map_err(|_| AudioError::AudioLinkStorageUnavailable)?);
-    let mut child = command
-        .spawn()
-        .map_err(|_| AudioError::AudioFormatUnsupported)?;
+    let mut child = command.spawn().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            AudioError::FfmpegUnavailable
+        } else {
+            AudioError::AudioFormatUnsupported
+        }
+    })?;
     let started = Instant::now();
     loop {
         let bytes = lock(&job.state)?.bytes;
@@ -208,7 +212,8 @@ fn trim(
                 "-",
             ]);
             let log = execute(probe, job)?;
-            trailing_silence(&log, actual, expected).ok_or(AudioError::DownloadIdentityMismatch)?
+            trailing_silence(&log, actual, expected)
+                .ok_or(AudioError::DownloadTrailingSilenceNotFound)?
         }
         "cut" => expected as f64 / 1000.0,
         _ => return Err(AudioError::DownloadIdentityMismatch),

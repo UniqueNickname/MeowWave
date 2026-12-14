@@ -18,6 +18,7 @@ const emit = defineEmits<{ queued: [operation: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const candidates = ref<Candidate[]>([])
 const busy = ref(false)
+const loading = ref(true)
 const failed = ref(false)
 const identity = () => ({ recordingId: props.item.recording_id, discoveryId: props.item.discovery_id ?? null })
 function duration(ms: number) {
@@ -29,6 +30,8 @@ onMounted(async () => {
     candidates.value = await invoke<Candidate[]>('download_review_candidates', identity()) ?? []
   } catch {
     failed.value = true
+  } finally {
+    loading.value = false
   }
 })
 async function open(candidate: Candidate) {
@@ -63,8 +66,10 @@ async function decide(candidate: Candidate, mode: 'silence' | 'cut' | 'keep' | '
 </script>
 
 <template>
-  <section v-if="candidates.length || failed" :class="$style.review">
-    <strong v-if="candidates.length">{{ t('downloadReviewTitle') }}</strong>
+  <section :class="$style.review">
+    <strong>{{ t('downloadReviewTitle') }}</strong>
+    <span v-if="loading">{{ t('downloadsLoading') }}</span>
+    <span v-else-if="!candidates.length && !failed">{{ t('downloadReviewEmpty') }}</span>
     <div v-for="candidate in candidates" :key="candidate.video_id" :class="$style.candidate">
       <strong>{{ candidate.title }}</strong>
       <span>{{ candidate.channel }} · YouTube</span>
