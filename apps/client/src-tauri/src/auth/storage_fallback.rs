@@ -1,9 +1,21 @@
 //! Background, native-only upload of verified managed audio to a paired node.
-use std::{fmt::Write as _, path::Path, sync::atomic::Ordering, time::Duration};
+use std::{
+    fmt::Write as _,
+    fs::{File, OpenOptions},
+    io::{Read, Seek, SeekFrom},
+    os::windows::fs::{MetadataExt, OpenOptionsExt},
+    path::Path,
+    sync::atomic::Ordering,
+    time::Duration,
+};
 
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+};
 use zeroize::Zeroizing;
 
 use super::{
@@ -42,16 +54,45 @@ fn hex_digest(bytes: &[u8]) -> Option<String> {
     Some(digest)
 }
 
-async fn send(http: &Client, grant: Grant, path: &Path, size: i64, digest: &str) -> Option<()> {
+// Validate the exact handle used for upload. Deny concurrent writers and
+// replacement of the file until the request body has been consumed.
+fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file()
+        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || metadata.len() != size
+    {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer).ok()?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    if &hash.finalize()[..] != digest {
+        return None;
+    }
+    file.seek(SeekFrom::Start(0)).ok()?;
+    Some(file)
+}
+
+async fn send(http: &Client, grant: Grant, file: File, size: i64, digest: &str) -> Option<()> {
     let endpoint = upload_url(&grant.endpoint)?;
     let ticket = Zeroizing::new(grant.ticket);
     if ticket.is_empty() || ticket.len() > 4096 || size <= 0 {
         return None;
     }
-    let file = tokio::fs::File::open(path).await.ok()?;
-    if file.metadata().await.ok()?.len() != size as u64 {
-        return None;
-    }
+    let file = tokio::fs::File::from_std(file);
     let response = http
         .put(endpoint)
         .bearer_auth(ticket.as_str())
@@ -104,6 +145,10 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
             .ok()??
     };
     let digest = hex_digest(&asset.sha256)?;
+    let size = u64::try_from(asset.size_bytes).ok()?;
+    let file = tokio::task::spawn_blocking(move || open_verified(&path, size, &asset.sha256))
+        .await
+        .ok()??;
     let http = Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -111,7 +156,7 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
         .timeout(Duration::from_secs(310))
         .build()
         .ok()?;
-    send(&http, grant, &path, asset.size_bytes, &digest).await
+    send(&http, grant, file, size as i64, &digest).await
 }
 
 #[cfg(test)]
