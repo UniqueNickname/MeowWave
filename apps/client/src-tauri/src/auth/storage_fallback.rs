@@ -6,7 +6,9 @@ use serde::Deserialize;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::{api::server_url, local_audio::LocalAudioProfile, sync_snapshot::profile_path, AuthClient};
+use super::{
+    api::server_url, local_audio::LocalAudioProfile, sync_snapshot::profile_path, AuthClient,
+};
 
 #[derive(Deserialize)]
 struct Reply {
@@ -40,13 +42,7 @@ fn hex_digest(bytes: &[u8]) -> Option<String> {
     Some(digest)
 }
 
-async fn send(
-    http: &Client,
-    grant: Grant,
-    path: &Path,
-    size: i64,
-    digest: &str,
-) -> Option<()> {
+async fn send(http: &Client, grant: Grant, path: &Path, size: i64, digest: &str) -> Option<()> {
     let endpoint = upload_url(&grant.endpoint)?;
     let ticket = Zeroizing::new(grant.ticket);
     if ticket.is_empty() || ticket.len() > 4096 || size <= 0 {
@@ -75,11 +71,16 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
     }
     let (grant, profile, device) = {
         let mut current = state.session.lock().await;
-        let session = current.as_mut().filter(|session| session.can_read_offline())?;
+        let session = current
+            .as_mut()
+            .filter(|session| session.can_read_offline())?;
         let profile = profile_path(&state.data_root, &session.origin, session.user.id);
         let reply: Reply = session
             .request_json(state, "v1/storage/fallback/next", 8192, |url| {
-                state.http.post(url).json(&serde_json::json!({"after_job":cursor.as_str()}))
+                state
+                    .http
+                    .post(url)
+                    .json(&serde_json::json!({"after_job":cursor.as_str()}))
             })
             .await
             .ok()?;
@@ -97,7 +98,10 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
         if local.device != device {
             return None;
         }
-        local.verified_managed_for_playback(grant.recording_id).await.ok()??
+        local
+            .verified_managed_for_playback(grant.recording_id)
+            .await
+            .ok()??
     };
     let digest = hex_digest(&asset.sha256)?;
     let http = Client::builder()
