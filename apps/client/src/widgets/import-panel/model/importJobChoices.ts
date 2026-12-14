@@ -6,14 +6,36 @@ import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { groupMissingChoices, lookupMissingTrack, sameRecording } from './missingLookup'
 
-// Suggestions are never published until the user explicitly accepts them.
-export function suggestedChoice(row: ImportLookupRow, album?: string) {
+const alternateVersion = /(?:^|[^\p{L}\p{N}])(?:live|remix|cover|karaoke|acoustic|instrumental|demo|edit|remaster(?:ed)?|extended|nightcore|slowed|sped)(?:$|[^\p{L}\p{N}])/iu
+
+function nameKey(value: string) {
+  return value.normalize('NFKC').trim().toLowerCase()
+}
+
+export function suggestedChoice(row: ImportLookupRow, item: ImportItemInput, album?: string) {
   if (row.recordingId || row.pending || row.failed || row.partial) return undefined
   const groups = groupMissingChoices(row.choices, album)
-  const exactAlbum = groups.filter(group => group.matchesAlbum)
-  const candidates = exactAlbum.length ? exactAlbum : groups
+  const candidates = album ? groups.filter(group => group.matchesAlbum) : groups
   const choice = candidates[0]?.choice
-  return candidates.length === 1 && choice?.length && !choice.versionHint ? choice : undefined
+  if (candidates.length !== 1 || !choice?.length || choice.versionHint
+    || alternateVersion.test(choice.title) || alternateVersion.test(choice.album ?? '')
+    || !sameRecording(item, choice.title, choice.artists, choice.length)) return undefined
+  if (!album && !item.duration_ms) return undefined
+  return choice
+}
+
+export function suggestedLocalChoice(item: ImportItemInput, candidates: CatalogTrack[], album?: string) {
+  if (!album && !item.duration_ms) return undefined
+  const matching = candidates.filter(candidate => {
+    const candidateAlbum = candidate.metadata?.album_title ?? ''
+    return (candidate.version_kind === 'original' || candidate.version_kind === 'unknown')
+      && !!candidate.duration_ms && !alternateVersion.test(candidate.title) && !alternateVersion.test(candidateAlbum)
+      && (!album || nameKey(candidateAlbum) === nameKey(album))
+      && sameRecording(item, candidate.title, candidate.artists.map(artist => artist.name), candidate.duration_ms)
+  })
+  // Without an album, a known original recording is required.
+  const choice = matching[0]
+  return matching.length === 1 && (album || choice?.version_kind === 'original') ? choice?.id : undefined
 }
 
 async function releaseRecording(choice: MissingChoice, item: ImportItemInput, current: () => boolean) {
@@ -49,7 +71,7 @@ export async function publishChoice(
   const { choice, operationId } = pending
   const next = { ...row, pending: undefined, failed: false }
   const failed = () => ({
-    ...next, failed: true,
+    ...next, failed: true, automatic: false,
     choices: [...row.choices.filter(candidate => candidate.kind !== choice.kind || candidate.id !== choice.id), choice],
   })
   try {
@@ -70,7 +92,7 @@ export async function publishChoice(
           audioOnly: true, searchedAudioProviders, rejectedAudioIds,
         })
         return { ...next, choices: fallback.choices, partial: row.partial || fallback.partial,
-          rejectedAudioIds: [...rejectedAudioIds], searchedAudioProviders: [...searchedAudioProviders], failed: true }
+          rejectedAudioIds: [...rejectedAudioIds], searchedAudioProviders: [...searchedAudioProviders], failed: true, automatic: false }
       }
       if (!await waitForForegroundPlayback(current)) return row
       recordingId = (await publishExternalRecording({

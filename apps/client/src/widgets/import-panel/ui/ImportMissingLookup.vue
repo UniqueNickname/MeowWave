@@ -21,11 +21,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const groups = computed(() => groupMissingChoices(props.row?.choices ?? [], props.album, !props.row?.failed))
 const albumMatches = computed(() => groups.value.filter(group => group.matchesAlbum).length)
 const status = computed<keyof Messages>(() => {
-  if (props.row?.recordingId) return 'importJobReady'
+  if (props.row?.recordingId) return props.row.automatic ? 'importJobAutomaticReady' : 'importJobReady'
   if (props.row?.pending) return props.active ? 'importJobResolving' : 'importJobChoiceQueued'
   if (props.active) return 'importWorking'
   if (!props.row) return 'importJobWaiting'
-  return props.row.choices.length ? 'importJobFound' : 'importJobNotFound'
+  return props.row.choices.length ? 'importJobNeedsChoice' : 'importJobNotFound'
 })
 
 function duration(ms?: number | null) {
@@ -47,7 +47,8 @@ function duration(ms?: number | null) {
     </div>
     <p v-if="row?.partial">{{ t('importLookupPartial') }}</p>
     <p v-if="row?.failed" role="alert">{{ t('importExternalFailed') }}</p>
-    <details v-if="groups.length && !row?.recordingId" :class="$style.options" :open="groups.length === 1 || albumMatches === 1">
+    <p v-if="row?.automatic && row.pending">{{ t('importJobAutomaticPending') }}</p>
+    <details v-if="groups.length && !row?.recordingId && !row?.pending" :class="$style.options" :open="groups.length === 1 || albumMatches === 1">
       <summary>{{ t('importJobAlternative', { count: groups.length }) }}</summary>
       <div v-for="group in groups" :key="`${group.choice.kind}:${group.choice.id}`" :class="$style.choice">
         <div :class="$style.copy">

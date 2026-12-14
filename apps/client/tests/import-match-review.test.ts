@@ -67,7 +67,7 @@ it('compares existing recordings and never creates missing catalog entries', asy
   }
 })
 
-it('offers the next provider when the selected audio is unavailable and publishes only an explicitly accepted source', async () => {
+it('automatically checks an exact audio match and offers the next provider after failure', async () => {
   const item = { line_id: 'missing', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }
   let published = false
   vi.mocked(invoke).mockReset()
@@ -107,13 +107,11 @@ it('offers the next provider when the selected audio is unavailable and publishe
   const select = () => button('Use this match')
   try {
     button('Start matching job')!.click()
-    await vi.waitFor(() => expect(select()?.disabled).toBe(false))
-    expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
-    select()!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('2:21')
       expect(select()?.disabled).toBe(false)
     })
+    expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'soundcloud', externalId: '123' })
     expect(invoke).not.toHaveBeenCalledWith('publish_external_recording', expect.anything())
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'metadata_search')).toHaveLength(1)
     select()!.click()
@@ -174,7 +172,7 @@ it('lets the user review local and grouped external matches while another track 
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(ImportConfirmation, {
-    source: 'json', items, initialTitle: 'Playlist', sourceAlbums: { first: 'more than words' },
+    source: 'json', items, initialTitle: 'Playlist', sourceAlbums: { first: 'Different edition' },
   }).use(createAppI18n('en'))
   app.mount(host)
   const buttons = () => [...host.querySelectorAll('button')]
@@ -185,7 +183,7 @@ it('lets the user review local and grouped external matches while another track 
       expect(host.textContent).toContain('Now: Slow song')
       expect(matches()).toHaveLength(2)
       expect(matches().every(button => !button.disabled)).toBe(true)
-      expect(host.textContent).toContain('Recommended: same album')
+      expect(host.textContent).toContain('Choose a match')
     })
     const local = buttons().find(item => item.textContent?.includes('Local album'))!
     expect(local.disabled).toBe(false)

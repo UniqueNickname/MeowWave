@@ -5,7 +5,7 @@ import type { BlockedProviders, MissingChoice } from './missingLookup'
 import { computed, inject, provide, ref } from 'vue'
 import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
-import { publishChoice, suggestedChoice } from './importJobChoices'
+import { publishChoice, suggestedChoice, suggestedLocalChoice } from './importJobChoices'
 import { canEditMatches, missingRows, readyCount } from './importJobTypes'
 import { lookupMissingTrack } from './missingLookup'
 
@@ -62,6 +62,31 @@ export function createImportJobs(storage?: JobStorage) {
     return result
   }
 
+  function queueAutomatic(job: ImportJob) {
+    if (!job.report || job.report.previously_applied || job.confirmation) return false
+    let changed = false
+    for (const item of job.report.preview.items) {
+      const line = item.line_id
+      const album = job.sourceAlbums?.[line]
+      if (item.state === 'probable' && job.selected[line] === undefined) {
+        const id = suggestedLocalChoice(item.payload, item.candidates ?? [], album)
+        if (id) {
+          job.selected = { ...job.selected, [line]: id }
+          job.autoSelected = { ...job.autoSelected, [line]: id }
+          changed = true
+        }
+      }
+      if (item.state !== 'unmatched' && item.state !== 'unavailable') continue
+      const row = job.rows[line]
+      if (!row) continue
+      const choice = suggestedChoice(row, item.payload, album)
+      if (!choice) continue
+      job.rows = { ...job.rows, [line]: { ...row, automatic: true, pending: { choice, operationId: crypto.randomUUID() } } }
+      changed = true
+    }
+    return changed
+  }
+
   async function setProfile(key: string | null) {
     if (!storage || (key === profile && !storageFailed.value)) return
     const generation = ++epoch
@@ -82,6 +107,10 @@ export function createImportJobs(storage?: JobStorage) {
       scope = saved.scope
       jobs.value = saved.jobs.map(job => ({ ...job, phase: job.phase === 'running' ? 'queued' : job.phase }))
       available.value = true
+      // Saved review jobs can gain confident matches without another search.
+      for (const job of jobs.value) {
+        if (job.phase === 'review' && queueAutomatic(job)) job.phase = 'queued'
+      }
     } catch {
       if (generation === epoch) storageFailed.value = true
     } finally {
@@ -120,6 +149,20 @@ export function createImportJobs(storage?: JobStorage) {
   function select(job: ImportJob, line: string, id: string) {
     if (!canEditMatches(job) || storageFailed.value || !available.value) return
     job.selected = { ...job.selected, [line]: id }
+    if (job.autoSelected?.[line]) {
+      const rest = { ...job.autoSelected }
+      delete rest[line]
+      job.autoSelected = rest
+    }
+    void checkpoint()
+  }
+
+  function reviewAutomaticLocal(job: ImportJob, line: string) {
+    if (!canEditMatches(job) || storageFailed.value || !available.value || !job.autoSelected?.[line]) return
+    // Keep the accepted selection, but reveal its alternatives for editing.
+    const rest = { ...job.autoSelected }
+    delete rest[line]
+    job.autoSelected = rest
     void checkpoint()
   }
 
@@ -143,20 +186,7 @@ export function createImportJobs(storage?: JobStorage) {
   function choose(job: ImportJob, line: string, choice: MissingChoice) {
     const row = job.rows[line]
     if (!canEditMatches(job) || storageFailed.value || !available.value || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
-    job.rows = { ...job.rows, [line]: { ...row, failed: false, pending: { choice, operationId: crypto.randomUUID() } } }
-    if (job.phase === 'review') job.phase = 'queued'
-    void checkpoint().then(kick)
-  }
-
-  function acceptSuggested(job: ImportJob) {
-    if (!canEditMatches(job) || storageFailed.value || !available.value) return
-    const rows = { ...job.rows }
-    for (const [line, row] of Object.entries(rows)) {
-      const choice = suggestedChoice(row, job.sourceAlbums?.[line])
-      if (choice) rows[line] = { ...row, pending: { choice, operationId: crypto.randomUUID() } }
-    }
-    if (!Object.values(rows).some(row => row.pending)) return
-    job.rows = rows
+    job.rows = { ...job.rows, [line]: { ...row, failed: false, automatic: false, pending: { choice, operationId: crypto.randomUUID() } } }
     if (job.phase === 'review') job.phase = 'queued'
     void checkpoint().then(kick)
   }
@@ -191,6 +221,7 @@ export function createImportJobs(storage?: JobStorage) {
     // Select the next operation after each checkpoint so that choices made
     // during lookup are processed without restarting or running in parallel.
     const items = missingRows(job)
+    if (queueAutomatic(job) && !await checkpoint()) return
     while (current()) {
       const item = items.find(item => job.rows[item.line_id]?.pending)
         ?? items.find(item => !job.rows[item.line_id])
@@ -201,7 +232,11 @@ export function createImportJobs(storage?: JobStorage) {
         const searchedAudioProviders = new Set<MusicSearchProvider>()
         const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], blocked, current, { searchedAudioProviders })
         if (!current()) return
-        job.rows = { ...job.rows, [item.line_id]: { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] } }
+        const lookedUp = { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] }
+        const choice = suggestedChoice(lookedUp, item.payload, job.sourceAlbums?.[item.line_id])
+        job.rows = { ...job.rows, [item.line_id]: choice
+          ? { ...lookedUp, automatic: true, pending: { choice, operationId: crypto.randomUUID() } }
+          : lookedUp }
         if (!await checkpoint()) return
         continue
       }
@@ -310,7 +345,7 @@ export function createImportJobs(storage?: JobStorage) {
     storageFailed.value = false
     if (await checkpoint()) kick()
   }
-  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, choose, acceptSuggested, apply, remove }
+  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, reviewAutomaticLocal, pause, resume, choose, apply, remove }
 }
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')

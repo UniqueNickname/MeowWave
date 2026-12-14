@@ -5,7 +5,6 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
-import { suggestedChoice } from '../model/importJobChoices'
 import { useImportJobs } from '../model/importJobs'
 import { canEditMatches, checkedCount, missingRows, preparingCount, readyCount } from '../model/importJobTypes'
 import ImportCandidateCard from './ImportCandidateCard.vue'
@@ -32,24 +31,21 @@ const busy = computed(() => !!job.value && ['queued', 'running', 'confirming'].i
 const review = computed(() => job.value?.phase === 'review')
 const editable = computed(() => !!job.value && available.value && !storageFailed.value && canEditMatches(job.value))
 const exactItems = computed(() => report.value?.preview.items.filter(item => item.state === 'exact') ?? [])
-const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable') ?? [])
+const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable' && !job.value?.autoSelected?.[item.line_id]) ?? [])
+const automaticItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable' && !!job.value?.autoSelected?.[item.line_id]) ?? [])
 const missing = computed(() => job.value ? missingRows(job.value) : [])
 const found = computed(() => missing.value.filter(item => {
   const row = job.value?.rows[item.line_id]
-  return row?.choices.length && !row.recordingId
+  return row?.choices.length && !row.recordingId && !row.pending
 }))
 const noMatch = computed(() => missing.value.filter(item => {
   const row = job.value?.rows[item.line_id]
-  return row && !row.choices.length && !row.recordingId
+  return row && !row.choices.length && !row.recordingId && !row.pending
 }))
-const pending = computed(() => missing.value.filter(item => !job.value?.rows[item.line_id]))
+const pending = computed(() => missing.value.filter(item => !job.value?.rows[item.line_id] || job.value.rows[item.line_id]?.pending))
 const resolved = computed(() => missing.value.filter(item => job.value?.rows[item.line_id]?.recordingId))
-const suggested = computed(() => found.value.filter(item => {
-  const row = job.value?.rows[item.line_id]
-  return row && suggestedChoice(row, props.sourceAlbums?.[item.line_id])
-}).length)
 type Filter = 'all' | 'found' | 'missing' | 'pending' | 'resolved'
-const filter = ref<Filter>('all')
+const filter = ref<Filter>('found')
 const limit = ref(25)
 const reviewLimit = ref(20)
 watch(filter, () => { limit.value = 25 })
@@ -128,6 +124,13 @@ function duration(ms?: number) {
             <li v-for="item in exactItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
           </ul>
         </details>
+        <details v-if="automaticItems.length" :class="$style.details">
+          <summary>{{ t('importJobAutomaticCount', { count: automaticItems.length }) }}</summary>
+          <article v-for="item in automaticItems" :key="item.line_id" :class="$style.match">
+            <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
+            <UiButton variant="ghost" :disabled="!editable" @click="manager.reviewAutomaticLocal(job, item.line_id)">{{ t('importJobChangeMatch') }}</UiButton>
+          </article>
+        </details>
         <details v-if="reviewItems.length" :class="$style.details" open>
           <summary>{{ t('importMatchProbable') }} ({{ reviewItems.length }})</summary>
           <p>{{ t('importCandidateHint') }}</p>
@@ -152,10 +155,6 @@ function duration(ms?: number) {
             <p>{{ t('importMissingHint') }}</p>
             <p v-if="editable && !review">{{ t('importJobChooseWhileSearching') }}</p>
           </div>
-          <template v-if="suggested && editable">
-            <UiButton variant="soft" @click="manager.acceptSuggested(job)">{{ t('importJobAcceptSuggested', { count: suggested }) }}</UiButton>
-            <p>{{ t('importJobSuggestionsHint') }}</p>
-          </template>
           <div :class="$style.actions">
             <UiButton v-for="option in filters" :key="option.key" :variant="filter === option.key ? 'primary' : 'ghost'" :aria-pressed="filter === option.key" @click="filter = option.key">
               {{ option.label }}

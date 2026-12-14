@@ -17,6 +17,7 @@ export interface ImportLookupRow {
   failed?: boolean
   pending?: { choice: MissingChoice; operationId: string }
   recordingId?: string
+  automatic?: boolean
 }
 
 export type ImportJobPhase = 'queued' | 'running' | 'paused' | 'review' | 'confirming' | 'completed' | 'error'
@@ -30,6 +31,7 @@ export interface ImportJob extends ImportJobInput {
   result: ImportConfirmResult | null
   rows: Record<string, ImportLookupRow>
   selected: Record<string, string>
+  autoSelected?: Record<string, string>
   playlistId: string
   confirmation?: ImportConfirmation
   syncFailed?: boolean
