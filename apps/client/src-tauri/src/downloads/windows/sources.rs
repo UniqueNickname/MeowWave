@@ -169,9 +169,10 @@ pub(super) async fn download(
             }
         };
         let path = prepared.path.clone();
-        let duration = tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, expected))
-            .await
-            .map_err(|_| AudioError::AudioFormatUnsupported)?;
+        let duration =
+            tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, expected))
+                .await
+                .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let duration = match duration {
             Ok(duration) => duration,
             Err(error) => {
