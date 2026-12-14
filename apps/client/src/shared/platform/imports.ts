@@ -31,6 +31,7 @@ export function confirmImport(input: ImportConfirmation): Promise<ImportConfirmR
 export interface YandexStatus {
   login: string | null
   device_login: boolean
+  remember_supported: boolean
 }
 
 export interface YandexCollection {
@@ -63,12 +64,12 @@ export function yandexStatus(): Promise<YandexStatus> {
   return invoke('yandex_music', { action: { kind: 'status' } })
 }
 
-export function connectYandex(token: string): Promise<{ login: string }> {
-  return invoke('yandex_music', { action: { kind: 'connect', token } })
+export function connectYandex(token: string, remember = false): Promise<{ login: string }> {
+  return invoke('yandex_music', { action: { kind: 'connect', token, remember } })
 }
 
-export function startYandexLogin(): Promise<YandexCode> {
-  return invoke('yandex_music', { action: { kind: 'start' } })
+export function startYandexLogin(remember = false): Promise<YandexCode> {
+  return invoke('yandex_music', { action: { kind: 'start', remember } })
 }
 
 export function pollYandexLogin(): Promise<{ login?: string; pending?: boolean }> {

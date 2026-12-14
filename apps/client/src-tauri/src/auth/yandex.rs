@@ -10,6 +10,18 @@ use zeroize::Zeroizing;
 
 use super::{AuthClient, AuthError, Session, Status};
 
+#[cfg(windows)]
+mod storage;
+
+#[cfg(not(windows))]
+mod storage {
+    use super::{AuthError, Link, Owner};
+    use std::path::Path;
+
+    pub(super) fn load(_: &Path, _: &Owner) -> Result<Option<Link>, AuthError> { Ok(None) }
+    pub(super) fn update(_: &Path, _: &Owner, _: Option<&Link>) -> Result<(), AuthError> { Ok(()) }
+}
+
 const API: &str = "https://api.music.yandex.net";
 const OAUTH: &str = "https://oauth.yandex.ru";
 const LIMIT: usize = 8 * 1024 * 1024;
@@ -24,6 +36,7 @@ impl Owner {
     }
 }
 
+#[derive(Deserialize, Serialize)]
 struct Link {
     token: Zeroizing<String>,
     uid: String,
@@ -35,6 +48,7 @@ struct Pending {
     expires: Instant,
     next_poll: Instant,
     interval: Duration,
+    remember: bool,
 }
 
 #[derive(Default)]
@@ -48,8 +62,8 @@ pub(super) struct YandexState {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum YandexAction {
     Status,
-    Connect { token: String },
-    Start,
+    Connect { token: String, #[serde(default)] remember: bool },
+    Start { #[serde(default)] remember: bool },
     Poll,
     Disconnect,
     Collections,
@@ -263,28 +277,31 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
     let owner = Owner::new(session);
     let mut yandex = state.yandex.lock().await;
     if yandex.owner.as_ref() != Some(&owner) {
-        *yandex = YandexState { owner: Some(owner), ..Default::default() };
+        *yandex = YandexState { owner: Some(owner.clone()), link: storage::load(&state.data_root, &owner)?, pending: None };
     }
     // Do not keep the MeowWave session locked during provider network requests.
     drop(current);
     let result = match action {
         YandexAction::Status => Ok(json!({
             "login": yandex.link.as_ref().map(|link| &link.login),
-            "device_login": oauth_config().is_some()
+            "device_login": oauth_config().is_some(),
+            "remember_supported": cfg!(windows)
         })),
         YandexAction::Disconnect => {
+            storage::update(&state.data_root, &owner, None)?;
             yandex.link = None;
             yandex.pending = None;
             Ok(json!({}))
         }
-        YandexAction::Connect { token } => {
+        YandexAction::Connect { token, remember } => {
             let link = verify(&state, Zeroizing::new(token)).await?;
+            storage::update(&state.data_root, &owner, remember.then_some(&link))?;
             let result = json!({"login":link.login});
             yandex.link = Some(link);
             yandex.pending = None;
             Ok(result)
         }
-        YandexAction::Start => {
+        YandexAction::Start { remember } => {
             let (id, _) = oauth_config().ok_or(AuthError::ValidationFailed)?;
             let device = Uuid::new_v4().to_string();
             let result = oauth(&state, "device/code", &[("client_id", &id), ("device_id", &device), ("device_name", "MeowWave")]).await?;
@@ -293,7 +310,7 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
             let expires = result["expires_in"].as_u64().unwrap_or(300).clamp(1, 1800);
             let interval = Duration::from_secs(result["interval"].as_u64().unwrap_or(5).clamp(1, 60));
             let now = Instant::now();
-            yandex.pending = Some(Pending { code: Zeroizing::new(code.to_owned()), expires: now + Duration::from_secs(expires), next_poll: now + interval, interval });
+            yandex.pending = Some(Pending { code: Zeroizing::new(code.to_owned()), expires: now + Duration::from_secs(expires), next_poll: now + interval, interval, remember });
             Ok(json!({"user_code":user_code,"expires_in":expires,"interval":interval.as_secs()}))
         }
         YandexAction::Poll => {
@@ -310,7 +327,9 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
             pending.next_poll = now + pending.interval;
             let response = oauth(&state, "token", &[("grant_type", "device_code"), ("code", pending.code.as_str()), ("client_id", &id), ("client_secret", secret.as_str())]).await?;
             if let Some(token) = response["access_token"].as_str() {
+                let remember = pending.remember;
                 let link = verify(&state, Zeroizing::new(token.to_owned())).await?;
+                storage::update(&state.data_root, &owner, remember.then_some(&link))?;
                 let result = json!({"login":link.login});
                 yandex.link = Some(link);
                 yandex.pending = None;
@@ -348,6 +367,14 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
             playlist(&state, &owner, &kind, None).await
         }
     };
+    drop(yandex);
+    let current = state.session.lock().await;
+    if !current.as_ref().is_some_and(|session| {
+        Owner::new(session) == owner && matches!(session.user.status, Status::Active)
+            && !session.access.is_empty()
+    }) {
+        return Err(AuthError::AuthSessionExpired);
+    }
     result
 }
 

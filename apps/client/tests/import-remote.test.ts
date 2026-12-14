@@ -17,7 +17,7 @@ describe('remote collection import', () => {
 
   it('uses native auth and existing preview and confirm commands', async () => {
     await connectYandex('test-token')
-    expect(invoke).toHaveBeenLastCalledWith('yandex_music', { action: { kind: 'connect', token: 'test-token' } })
+    expect(invoke).toHaveBeenLastCalledWith('yandex_music', { action: { kind: 'connect', token: 'test-token', remember: false } })
     const items = [{ line_id: 'a', title: 'Song', artists: ['Artist'], provider_ref: 'yandex:1' }]
     await previewImport('yandex', items)
     expect(invoke).toHaveBeenLastCalledWith('import_preview', { input: { source: 'yandex', items } })

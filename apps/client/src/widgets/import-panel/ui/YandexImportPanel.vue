@@ -20,6 +20,8 @@ import ImportConfirmation from './ImportConfirmation.vue'
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const login = ref<string | null>(null)
 const deviceLogin = ref(false)
+const rememberSupported = ref(false)
+const remember = ref(true)
 const code = ref<YandexCode | null>(null)
 const token = ref('')
 const url = ref('')
@@ -63,7 +65,7 @@ async function attach() {
   const value = token.value.trim()
   token.value = ''
   await run(async () => {
-    login.value = (await connectYandex(value)).login
+    login.value = (await connectYandex(value, rememberSupported.value && remember.value)).login
     code.value = null
     snapshot.value = null
     await refreshCollections()
@@ -72,7 +74,7 @@ async function attach() {
 
 async function start() {
   await run(async () => {
-    code.value = await startYandexLogin()
+    code.value = await startYandexLogin(rememberSupported.value && remember.value)
   })
 }
 
@@ -120,6 +122,7 @@ onMounted(() => run(async () => {
   const status = await yandexStatus()
   login.value = status.login
   deviceLogin.value = status.device_login
+  rememberSupported.value = status.remember_supported
   if (login.value)
     await refreshCollections()
 }))
@@ -146,6 +149,10 @@ onMounted(() => run(async () => {
       </UiButton>
     </template>
     <template v-else>
+      <label v-if="rememberSupported">
+        <input v-model="remember" type="checkbox" :disabled="busy || !!code">
+        {{ t('importYandexRemember') }}
+      </label>
       <UiButton v-if="deviceLogin && !code" variant="primary" :disabled="busy" @click="start">
         {{ t('importYandexLogin') }}
       </UiButton>
