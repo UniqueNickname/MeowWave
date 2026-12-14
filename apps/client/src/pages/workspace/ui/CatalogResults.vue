@@ -61,6 +61,8 @@ const discoveryAlbum = computed(() => {
   return discovery.value?.albums.some(album => album.id === view.id && album.release_type === 'album') ?? false
 })
 const rawSearch = ref(false)
+const extraArtistMetadata = ref(false)
+watch(() => JSON.stringify(props.view), () => { extraArtistMetadata.value = false })
 const fallback = computed(() => !discoveryLoading.value && (discoveryFailed.value || !discovery.value?.tracks.length))
 const shouldSearchExternal = computed(() => Boolean(externalQuery.value && (fallback.value || rawSearch.value)))
 const showExternal = computed(() => Boolean(shouldSearchExternal.value && props.view.kind === 'search'
@@ -237,7 +239,7 @@ const filters = [
       <CatalogMediaCard v-for="item in releaseEntries" :key="item.release.id" :entry="item" @open="$emit('openCatalog', $event)" />
     </UiMediaSlider>
     <MetadataResults
-      v-if="view.kind === 'search' && !discoveryLoading && (discoveryFailed || !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length)"
+      v-if="view.kind === 'search' && !discoveryLoading"
       :query="view.query" :revision="searchRevision" :filter="view.filter" :audio-search="showExternal"
       @open-catalog="$emit('openCatalog', $event)"
     />
@@ -323,6 +325,15 @@ const filters = [
     <p v-if="discoveryFailed && view.kind === 'discovery'" role="alert" :class="$style.error">
       {{ t('metadataUnavailable') }}
     </p>
+    <template v-if="view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')">
+      <UiButton variant="ghost" :aria-expanded="extraArtistMetadata" @click="extraArtistMetadata = !extraArtistMetadata">
+        {{ t('metadataMoreArtistReleases') }}
+      </UiButton>
+      <MetadataResults
+        v-if="extraArtistMetadata" :query="view.title" :revision="searchRevision" filter="artist" artist-releases
+        @open-catalog="$emit('openCatalog', $event)"
+      />
+    </template>
     <UiButton v-if="discoveryFailed && view.kind === 'discovery'" variant="ghost" @click="loadDiscovery()">
       {{ t('authRetry') }}
     </UiButton>

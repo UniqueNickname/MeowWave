@@ -831,5 +831,10 @@
   "importExactList": "Automatically matched ({count})",
   "importMissingList": "No usable match ({count})",
   "importMissingHint": "These tracks will not be imported. No new catalog recordings will be created.",
-  "importReadyCount": "Ready to import: {ready} of {total}"
+  "importReadyCount": "Ready to import: {ready} of {total}",
+  "metadataMoreArtistReleases": "More releases in MusicBrainz",
+  "metadataMusicBrainzResults": "MusicBrainz — additional catalog results",
+  "metadataReleaseLink": "Official release link (MusicBrainz)",
+  "metadataOpenOfficialRelease": "Open official release",
+  "metadataInvalidReleaseLink": "Enter a MusicBrainz release URL, not a release group or recording URL."
 }

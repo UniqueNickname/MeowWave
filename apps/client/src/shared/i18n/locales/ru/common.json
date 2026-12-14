@@ -831,5 +831,10 @@
   "importExactList": "Сопоставлено автоматически ({count})",
   "importMissingList": "Нет подходящего совпадения ({count})",
   "importMissingHint": "Эти треки не будут импортированы. Новые записи каталога не создаются.",
-  "importReadyCount": "Готово к импорту: {ready} из {total}"
+  "importReadyCount": "Готово к импорту: {ready} из {total}",
+  "metadataMoreArtistReleases": "Другие релизы в MusicBrainz",
+  "metadataMusicBrainzResults": "MusicBrainz — дополнительные результаты",
+  "metadataReleaseLink": "Ссылка на официальный релиз (MusicBrainz)",
+  "metadataOpenOfficialRelease": "Открыть официальный релиз",
+  "metadataInvalidReleaseLink": "Вставь ссылку MusicBrainz на релиз, а не на группу релизов или запись."
 }

@@ -4,9 +4,9 @@ import type { CatalogDestination, CatalogFilter, MetadataCandidate } from '../..
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
-import { UiAlbumCard, UiArtistCard, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
+import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean }>()
+const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean; artistReleases?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<MetadataCandidate[]>([])
@@ -15,22 +15,34 @@ const failed = ref(false)
 const stale = ref(false)
 const importing = ref(false)
 const importFailed = ref(false)
+const offset = ref(0)
+const more = ref(false)
+const directLink = ref('')
+const invalidLink = ref(false)
 let generation = 0
 onScopeDispose(() => { generation++ })
 
 const artists = computed(() => [...new Map(items.value.flatMap(item => item['artist-credit']).filter(credit => credit.artist?.id).map(credit => [credit.artist!.id, credit.name])).entries()])
 const releases = computed(() => [...new Map(items.value.flatMap(item => item.releases).map(release => [release.id, release])).values()])
-async function search() {
+async function search(append = false) {
   const request = ++generation
-  items.value = []
+  if (!append) {
+    items.value = []
+    offset.value = 0
+    more.value = false
+  }
   busy.value = true
   failed.value = false
   stale.value = false
   importFailed.value = false
   try {
-    const result = await searchMetadata(props.query, props.filter)
+    const result = await searchMetadata(props.query, props.artistReleases ? 'artist' : undefined, undefined, offset.value)
     if (request !== generation) return
-    items.value = [...new Map((result?.data?.recordings ?? []).map(item => [item.id, item])).values()]
+    const rows = result?.data?.recordings ?? []
+    const normalized = props.query.normalize('NFKC').trim().toLowerCase()
+    const filtered = props.artistReleases ? rows.filter(item => item['artist-credit'].some(credit => [credit.name, credit.artist?.name].some(name => name?.normalize('NFKC').trim().toLowerCase() === normalized))) : rows
+    items.value = [...new Map([...(append ? items.value : []), ...filtered].map(item => [item.id, item])).values()]
+    more.value = offset.value < 500 && rows.length === 25 && (result?.data?.count ?? 0) > offset.value + 25
     stale.value = result?.stale === true
   } catch {
     if (request === generation) failed.value = true
@@ -55,6 +67,27 @@ async function openRelease(id: string) {
   }
 }
 
+function loadMore() {
+  if (busy.value || !more.value)
+    return
+  offset.value += 25
+  void search(true)
+}
+
+function openLink() {
+  invalidLink.value = false
+  try {
+    const url = new URL(directLink.value.trim())
+    const match = /^\/release\/([0-9a-f-]{36})\/?$/i.exec(url.pathname)
+    if (url.protocol !== 'https:' || url.hostname !== 'musicbrainz.org' || url.username || url.password || url.port || !match?.[1])
+      throw new Error('Invalid release URL')
+    void openRelease(match[1])
+  }
+  catch {
+    invalidLink.value = true
+  }
+}
+
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -64,8 +97,8 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
 </script>
 
 <template>
-  <section v-if="busy || failed || items.length" :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
-    <h2>{{ t('metadataCandidates') }}</h2>
+  <section v-if="busy || failed || items.length || artistReleases || !audioSearch" :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
+    <h2>{{ t('metadataMusicBrainzResults') }}</h2>
     <p v-if="busy" role="status">
       {{ t('catalogLoading') }}
     </p>
@@ -76,7 +109,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
       {{ t('metadataStale') }}
     </p>
     <UiMediaSlider
-      v-if="artists.length && (!filter || filter === 'artist')"
+      v-if="!artistReleases && artists.length && (!filter || filter === 'artist')"
       :title="t('catalogArtists')" size="artist" :previous-label="t('carouselPrevious')" :next-label="t('carouselNext')"
     >
       <UiArtistCard v-for="[id, name] in artists" :key="id" :title="name" :interactive="false" />
@@ -90,7 +123,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
         :disabled="importing" @open="openRelease(release.id)"
       />
     </UiMediaSlider>
-    <UiTrackList v-if="items.length && !audioSearch && (!filter || filter === 'recording')">
+    <UiTrackList v-if="items.length && !artistReleases && (!filter || filter === 'recording')">
       <li v-for="(item, index) in items" :key="item.id">
         <UiTrackRow
           :title="item.title" :position="index + 1" :album="item.releases[0]?.title"
@@ -99,6 +132,15 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
         />
       </li>
     </UiTrackList>
+    <UiButton v-if="more" variant="ghost" :disabled="busy" @click="loadMore">
+      {{ t('catalogMore') }}
+    </UiButton>
+    <p v-if="artistReleases && !busy && !failed && !releases.length">{{ t('catalogNoMatches') }}</p>
+    <form :class="$style.direct" @submit.prevent="openLink">
+      <UiField id="metadata-release-link" v-model="directLink" :label="t('metadataReleaseLink')" :disabled="importing" placeholder="https://musicbrainz.org/release/…" />
+      <UiButton type="submit" :disabled="importing || !directLink.trim()">{{ t('metadataOpenOfficialRelease') }}</UiButton>
+    </form>
+    <p v-if="invalidLink" role="alert">{{ t('metadataInvalidReleaseLink') }}</p>
     <p v-if="importFailed" role="alert">
       {{ t('musicPublishFailed') }}
     </p>
@@ -112,4 +154,8 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
   margin-block: var(--space-md);
 }
 
+.direct {
+  display: grid;
+  gap: var(--space-xs);
+}
 </style>

@@ -469,7 +469,6 @@ async fn preview_validation_and_unknown_recording_resolution_fail() {
     assert_eq!(fetched["state"], "open");
     database.close().await;
 }
-
 #[tokio::test]
 async fn import_does_not_suggest_same_title_by_unrelated_artist() {
     let directory = tempfile::tempdir().unwrap();
