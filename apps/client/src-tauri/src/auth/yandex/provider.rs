@@ -190,7 +190,10 @@ pub(super) fn request(state: &AuthClient, path: &str, link: Option<&Link>) -> Re
     }
 }
 
-pub(super) async fn verify(state: &AuthClient, token: Zeroizing<String>) -> Result<Link, AuthError> {
+pub(super) async fn verify(
+    state: &AuthClient,
+    token: Zeroizing<String>,
+) -> Result<Link, AuthError> {
     if token.is_empty()
         || token.len() > 4096
         || token.chars().any(|c| c.is_whitespace() || c.is_control())
@@ -234,7 +237,10 @@ pub(super) async fn oauth(
     .await
 }
 
-pub(super) async fn collections(state: &AuthClient, link: &Link) -> Result<Vec<Collection>, AuthError> {
+pub(super) async fn collections(
+    state: &AuthClient,
+    link: &Link,
+) -> Result<Vec<Collection>, AuthError> {
     let result = api(request(
         state,
         &format!("users/{}/playlists/list", link.uid),
