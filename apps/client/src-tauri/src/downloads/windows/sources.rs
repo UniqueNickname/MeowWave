@@ -53,17 +53,46 @@ pub(super) async fn acquire(
         .collect();
     let focused =
         meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title);
-    for (provider, query) in [
-        (MusicSearchProvider::Soundcloud, &query),
-        (MusicSearchProvider::YoutubeMusic, &query),
-        (MusicSearchProvider::Youtube, &query),
-        (MusicSearchProvider::Youtube, &focused),
-    ] {
-        job.advance(Phase::Resolving)?;
+    let mut searches = std::collections::VecDeque::from([
+        (MusicSearchProvider::Soundcloud, query.clone(), None),
+        (MusicSearchProvider::YoutubeMusic, query.clone(), None),
+        (MusicSearchProvider::Youtube, query, None),
+        (MusicSearchProvider::Youtube, focused, None),
+    ]);
+    let mut queried = std::collections::HashSet::new();
+    let mut tried_aliases = false;
+    loop {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
-        let query = query.to_string();
+        let Some((provider, query, alias)) = searches.pop_front() else {
+            if tried_aliases {
+                break;
+            }
+            tried_aliases = true;
+            let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+                .await
+                .unwrap_or_default();
+            for alias in aliases.into_iter().take(2) {
+                searches.push_back((
+                    MusicSearchProvider::Youtube,
+                    meowwave_native_music::source_resolution::focused_query(
+                        &alias.artist,
+                        &alias.title,
+                    ),
+                    Some((alias.artist, alias.title)),
+                ));
+            }
+            continue;
+        };
+        if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
+            continue;
+        }
+        job.advance(Phase::Resolving)?;
+        let (artist, title) = alias.as_ref().map_or(
+            (target.artist.as_str(), target.title.as_str()),
+            |(artist, title)| (artist.as_str(), title.as_str()),
+        );
         let worker = job.clone();
         let worker_trace = trace.clone();
         let results = tauri::async_runtime::spawn_blocking(move || {
@@ -78,8 +107,8 @@ pub(super) async fn acquire(
         };
         results.sort_by_key(|candidate| {
             std::cmp::Reverse(meowwave_native_music::matching::source_rank(
-                &target.artist,
-                &target.title,
+                artist,
+                title,
                 target.duration_ms,
                 candidate,
             ))
@@ -91,20 +120,20 @@ pub(super) async fn acquire(
                 trace.record(
                     "metadata_match",
                     meowwave_native_music::source_assessment::trace_fields(
-                        &target.artist,
-                        &target.title,
+                        artist,
+                        title,
                         candidate,
                         target.duration_ms,
                         meowwave_native_music::matching::matches_track(
-                            &target.artist,
-                            &target.title,
+                            artist,
+                            title,
                             target.duration_ms,
                             &identity,
                         ),
                         None,
                         meowwave_native_music::matching::matches_track(
-                            &target.artist,
-                            &target.title,
+                            artist,
+                            title,
                             target.duration_ms,
                             candidate,
                         ),
@@ -116,8 +145,8 @@ pub(super) async fn acquire(
             .iter()
             .filter(|candidate| {
                 if meowwave_native_music::source_assessment::requires_review(
-                    &target.artist,
-                    &target.title,
+                    artist,
+                    title,
                     target.duration_ms,
                     candidate,
                 ) {
@@ -133,8 +162,8 @@ pub(super) async fn acquire(
                 let mut identity = (*candidate).clone();
                 identity.duration_ms = Some(target.duration_ms);
                 meowwave_native_music::matching::matches_track(
-                    &target.artist,
-                    &target.title,
+                    artist,
+                    title,
                     target.duration_ms,
                     &identity,
                 )
@@ -158,8 +187,8 @@ pub(super) async fn acquire(
             .into_iter()
             .filter(|candidate| {
                 meowwave_native_music::matching::matches_track(
-                    &target.artist,
-                    &target.title,
+                    artist,
+                    title,
                     target.duration_ms,
                     candidate,
                 )
