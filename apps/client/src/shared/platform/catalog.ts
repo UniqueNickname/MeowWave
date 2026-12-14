@@ -82,12 +82,12 @@ export interface MetadataCandidate {
 }
 
 export interface MetadataSearchResult {
-  data: { recordings: MetadataCandidate[] } | null
+  data: { recordings: MetadataCandidate[]; count?: number; offset?: number } | null
   stale: boolean
 }
 
-export function searchMetadata(query: string, filter?: CatalogFilter): Promise<MetadataSearchResult> {
-  return invoke('metadata_search', { query, filter })
+export function searchMetadata(query: string, filter?: CatalogFilter, artist?: string, offset?: number): Promise<MetadataSearchResult> {
+  return invoke('metadata_search', { query, filter, ...(artist ? { artist } : {}), ...(offset === undefined ? {} : { offset }) })
 }
 
 export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {

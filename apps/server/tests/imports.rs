@@ -469,3 +469,32 @@ async fn preview_validation_and_unknown_recording_resolution_fail() {
     assert_eq!(fetched["state"], "open");
     database.close().await;
 }
+
+#[tokio::test]
+async fn import_does_not_suggest_same_title_by_unrelated_artist() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    seed_catalog(&database).await;
+    let (_, session) = login(&router, "Владелец", PASSWORD, Uuid::new_v4()).await;
+    let token = session["access_token"].as_str().unwrap();
+    let (status, created) = post_json(
+        &router,
+        "/v1/me/imports/preview",
+        token,
+        None,
+        &json!({
+            "source": "json",
+            "items": [
+                {"line_id":"wrong-artist","title":"Aurora","artists":["Unrelated artist"]},
+                {"line_id":"no-artist","title":"Aurora"}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let items = &created["preview"]["items"];
+    assert_eq!(items[0]["state"], "unmatched");
+    assert!(items[0]["candidates"].is_null());
+    assert_eq!(items[1]["state"], "probable");
+    database.close().await;
+}

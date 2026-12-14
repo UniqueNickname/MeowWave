@@ -38,6 +38,8 @@ pub(crate) async fn metadata_search(
     state: State<'_, AuthClient>,
     query: String,
     filter: Option<CatalogFilter>,
+    artist: Option<String>,
+    offset: Option<u16>,
 ) -> Result<Value, AuthError> {
     let query = query.trim();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
@@ -51,9 +53,24 @@ pub(crate) async fn metadata_search(
         Some(CatalogFilter::Artist) => "artist",
         Some(CatalogFilter::Release) => "release",
     };
-    url.query_pairs_mut()
-        .append_pair("title", query)
-        .append_pair("scope", scope);
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("title", query);
+        if let Some(artist) = artist.as_deref() {
+            if artist.trim().is_empty()
+                || artist.chars().count() > 200
+                || artist.chars().any(char::is_control)
+            {
+                return Err(AuthError::ValidationFailed);
+            }
+            pairs.append_pair("artist", artist);
+        } else {
+            pairs.append_pair("scope", scope);
+        }
+        if let Some(offset) = offset {
+            pairs.append_pair("offset", &offset.to_string());
+        }
+    }
     let result =
         send_json_bounded(state.http.get(url).bearer_auth(access.as_str()), 512 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;

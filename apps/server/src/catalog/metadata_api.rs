@@ -108,6 +108,9 @@ pub(super) async fn import_release(
         return Err(AuthFailure::Unavailable);
     }
     let release = result.data.ok_or(AuthFailure::ReleaseNotFound)?;
+    if release.status.as_deref() != Some("Official") {
+        return Err(AuthFailure::Validation);
+    }
     let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
     require_active(&mut *tx, &headers).await?;
     let id = release_import::import(&mut tx, &release).await?;

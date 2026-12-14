@@ -139,6 +139,10 @@ pub(super) async fn match_item(
         let title_exact = sort_key == title_key;
         let artists_matched =
             artist_keys.is_empty() || artist_keys.iter().all(|k| credit_keys.contains(k));
+        // A shared title is not evidence that two different artists recorded the same song.
+        if !artists_matched {
+            continue;
+        }
         let duration_ok = match (item.duration_ms, duration_ms) {
             (Some(wanted), Some(actual)) => {
                 let tolerance = 5_000.max(actual / 10);
@@ -147,7 +151,7 @@ pub(super) async fn match_item(
             _ => true,
         };
         let score = added_at;
-        if title_exact && artists_matched && duration_ok {
+        if title_exact && !artist_keys.is_empty() && duration_ok {
             strong.push((score, id));
         } else {
             weak.push((score, id));
