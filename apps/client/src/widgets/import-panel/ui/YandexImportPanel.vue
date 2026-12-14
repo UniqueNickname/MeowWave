@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
       <div v-if="code" :class="$style.device">
         <p>{{ t('importYandexCodeInstructions') }}</p>
         <strong :class="$style.code">{{ code.user_code }}</strong>
-        <div :class="$style.deviceActions">
+        <div :class="$style['device-actions']">
           <UiButton @click="copyCode">
             {{ t(copied ? 'importYandexCopied' : 'importYandexCopyCode') }}
           </UiButton>
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
           </UiButton>
         </div>
         <p>{{ t('importYandexWaiting', { time: countdown }) }}</p>
-        <div :class="$style.deviceActions">
+        <div :class="$style['device-actions']">
           <UiButton variant="ghost" :disabled="busy" @click="cancelLogin">
             {{ t('importYandexCancelLogin') }}
           </UiButton>
@@ -333,6 +333,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
+
 .device {
   display: grid;
   justify-items: center;
@@ -341,7 +342,7 @@ onBeforeUnmount(() => {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-field);
-  text-align: center;
+  @include type.text-align-center;
 }
 
 .code {
@@ -349,12 +350,12 @@ onBeforeUnmount(() => {
   @include type.text-weight(bold);
   @include type.text-tabular;
 
-  letter-spacing: 0.25em;
+  @include type.text-device-code-spacing;
   overflow-wrap: anywhere;
   user-select: all;
 }
 
-.deviceActions {
+.device-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

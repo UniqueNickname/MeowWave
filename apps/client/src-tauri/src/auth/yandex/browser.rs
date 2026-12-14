@@ -9,7 +9,10 @@ pub(super) fn open() -> Result<(), AuthError> {
         use std::os::windows::process::CommandExt;
 
         std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", "https://oauth.yandex.ru/device"])
+            .args([
+                "url.dll,FileProtocolHandler",
+                "https://oauth.yandex.ru/device",
+            ])
             .creation_flags(0x08000000)
             .spawn()
             .map_err(|_| AuthError::ServiceUnavailable)?;

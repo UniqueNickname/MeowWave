@@ -5,7 +5,7 @@ import { deviceCodeSeconds, devicePollDelay } from '../src/widgets/import-panel/
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
-describe('Yandex device authorization', () => {
+describe('yandex device authorization', () => {
   it('uses the native device authorization lifecycle without exposing the token', async () => {
     await startYandexLogin(true)
     expect(invoke).toHaveBeenLastCalledWith('yandex_music', { action: { kind: 'start', remember: true } })
