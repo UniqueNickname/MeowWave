@@ -33,7 +33,12 @@ function discoveryArtists(track: DiscoveryTrack) {
   return [...new Set([track.artist.name, ...(track.contributors ?? []).map(artist => artist.name)])]
 }
 
-export async function lookupMissingTrack(item: ImportItemInput, album: string | undefined, blocked: BlockedProviders, current: () => boolean) {
+interface LookupOptions {
+  audioOnly?: boolean
+  searchedAudioProviders?: Set<MusicSearchProvider>
+}
+
+export async function lookupMissingTrack(item: ImportItemInput, album: string | undefined, blocked: BlockedProviders, current: () => boolean, options: LookupOptions = {}) {
   const choices: MissingChoice[] = []
   let partial = false
   if (!item.title || !item.artists?.length)
@@ -54,32 +59,37 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
     }
   }
 
-  await attempt('musicbrainz', async () => {
-    const result = await searchMetadata(item.title!, 'recording', item.artists![0])
-    if (!result || result.stale) throw new Error('Metadata unavailable')
-    for (const track of result.data?.recordings ?? []) {
-      const artists = track['artist-credit'].map(credit => credit.name)
-      if (!sameRecording(item, track.title, artists, track.length)) continue
-      for (const release of track.releases.filter(release => !release.status || release.status === 'Official')) {
-        choices.push({ kind: 'release', id: release.id, title: track.title, artists, album: release.title, length: track.length })
+  if (!options.audioOnly) {
+    await attempt('musicbrainz', async () => {
+      const result = await searchMetadata(item.title!, 'recording', item.artists![0])
+      if (!result || result.stale) throw new Error('Metadata unavailable')
+      for (const track of result.data?.recordings ?? []) {
+        const artists = track['artist-credit'].map(credit => credit.name)
+        if (!sameRecording(item, track.title, artists, track.length)) continue
+        for (const release of track.releases.filter(release => !release.status || release.status === 'Official')) {
+          choices.push({ kind: 'release', id: release.id, title: track.title, artists, album: release.title, length: track.length })
+        }
       }
-    }
-  })
-  await attempt('deezer', async () => {
-    const result = await discoverCatalog({ q: query, scope: 'recording', offset: 0 })
-    if (!result) throw new Error('Metadata unavailable')
-    for (const track of result.tracks ?? []) {
-      const artists = discoveryArtists(track)
-      if (sameRecording(item, track.title, artists, track.duration_ms))
-        choices.push({ kind: 'discovery', id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms })
-    }
-    if (result.partial) throw new Error('Partial metadata')
-  })
+    })
+    await attempt('deezer', async () => {
+      const result = await discoverCatalog({ q: query, scope: 'recording', offset: 0 })
+      if (!result) throw new Error('Metadata unavailable')
+      for (const track of result.tracks ?? []) {
+        const artists = discoveryArtists(track)
+        if (sameRecording(item, track.title, artists, track.duration_ms))
+          choices.push({ kind: 'discovery', id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms })
+      }
+      if (result.partial) throw new Error('Partial metadata')
+    })
+  }
 
   // Only fall back to audio searches when neither metadata catalog has a
   // match. Without reliable credits we cannot create a canonical recording.
   if (!choices.length) {
     for (const provider of ['soundcloud', 'youtube_music', 'youtube'] as const) {
+      if (!current()) break
+      if (options.searchedAudioProviders?.has(provider)) continue
+      options.searchedAudioProviders?.add(provider)
       await attempt(provider, async () => {
         const tracks = await searchMusic(provider, query)
         for (const track of tracks ?? []) {

@@ -1,6 +1,7 @@
 import type { CatalogTrack, DiscoveryAlbum, DiscoveryTrack, MetadataCandidate } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
+import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
 import { officialMetadataReleases, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -44,4 +45,14 @@ it('renders local, discovery and MusicBrainz recordings in a single track list w
   })
   expect(invoke).not.toHaveBeenCalledWith('metadata_import_release', expect.anything())
   expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+})
+
+it('keeps distinct credits and disambiguated recordings visible rather than hiding them by title alone', () => {
+  const guest = { id: 'guest', name: 'Guest', artwork: null }
+  const duet = { ...local, artists: [...local.artists, guest] }
+  expect(matchesLocalRecording(track, duet)).toBe(false)
+  expect(matchesLocalRecording({ ...track, contributors: [guest] }, duet)).toBe(true)
+  expect(matchesLocalRecording({ ...track, contributors: [guest] }, local)).toBe(false)
+  const live = { ...original, id: 'mb-live', disambiguation: 'live recording' }
+  expect(unmatchedMetadataTracks([live], [local], [track])).toEqual([live])
 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { ImportPreviewResult } from '../../../shared/platform'
+import type { ImportPreviewResult, MusicSearchProvider } from '../../../shared/platform'
 import type { BlockedProviders, MissingChoice } from '../model/missingLookup'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,6 +23,8 @@ const searched = ref(false)
 const partial = ref(false)
 const failed = ref(false)
 let active = true
+let blockedProviders: BlockedProviders = new Set()
+const searchedAudioProviders = new Set<MusicSearchProvider>()
 onScopeDispose(() => { active = false })
 
 const canSearch = computed(() => Boolean(props.item.payload.title && props.item.payload.artists?.length))
@@ -31,7 +33,8 @@ async function lookup(blocked: BlockedProviders, current: () => boolean) {
   if (busy.value || !canSearch.value || !active) return
   busy.value = true
   try {
-    const result = await lookupMissingTrack(props.item.payload, props.album, blocked, () => active && current())
+    blockedProviders = blocked
+    const result = await lookupMissingTrack(props.item.payload, props.album, blocked, () => active && current(), { searchedAudioProviders })
     if (!active || !current()) return
     choices.value = result.choices
     partial.value = result.partial
@@ -53,7 +56,19 @@ async function selectChoice(choice: MissingChoice) {
     } else if (choice.kind === 'discovery') {
       await importDiscoveryRecording(choice.id)
     } else if (choice.source) {
-      if (!await checkMusicSource(choice.source) || !active) throw new Error('Audio unavailable')
+      const available = await checkMusicSource(choice.source).catch(() => false)
+      if (!active) return
+      if (!available) {
+        choices.value = choices.value.filter(item => item.id !== choice.id || item.kind !== choice.kind)
+        if (!choices.value.length) {
+          const next = await lookupMissingTrack(props.item.payload, props.album, blockedProviders, () => active, { audioOnly: true, searchedAudioProviders })
+          if (!active) return
+          choices.value = next.choices
+          partial.value = partial.value || next.partial
+        }
+        failed.value = true
+        return
+      }
       await publishExternalRecording({
         title: choice.title,
         artists: choice.artists,

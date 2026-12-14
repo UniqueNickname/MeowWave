@@ -30,7 +30,8 @@ function closeDuration(a?: number | null, b?: number | null) {
 }
 
 function sameTrack(title: string, artists: string[], length: number | null | undefined, candidate: MetadataCandidate) {
-  return key(title) === key(candidate.title)
+  return !candidate.disambiguation?.trim()
+    && key(title) === key(candidate.title)
     && sameCredits(artists, candidate['artist-credit'].map(credit => credit.name))
     && closeDuration(length, candidate.length)
 }
@@ -41,7 +42,7 @@ export function sameMetadataRecording(candidate: MetadataCandidate, track: Catal
 }
 
 function discoveryCredits(track: DiscoveryTrack) {
-  return (track.contributors?.length ? track.contributors : [track.artist]).map(artist => artist.name)
+  return [track.artist.name, ...(track.contributors ?? []).map(artist => artist.name)]
 }
 
 function sameDiscoveryMetadata(track: DiscoveryTrack, candidate: MetadataCandidate) {

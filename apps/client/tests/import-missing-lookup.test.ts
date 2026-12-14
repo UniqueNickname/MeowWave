@@ -1,3 +1,4 @@
+import type { MusicSearchProvider } from '../src/shared/platform'
 import type { BlockedProviders } from '../src/widgets/import-panel/model/missingLookup'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
@@ -42,4 +43,31 @@ it('skips unavailable providers across rows and uses exact credited audio as fal
   await lookupMissingTrack(input, undefined, blocked, () => true)
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'metadata_search')).toHaveLength(1)
   expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'publish_external_recording')).toBe(false)
+})
+
+it('continues with the next audio provider after an unavailable candidate without repeating metadata search', async () => {
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
+    if (command === 'catalog_discovery') return { tracks: [], partial: false }
+    if (command === 'search_music' && args && 'provider' in args) {
+      if (args.provider === 'soundcloud') return [
+        { provider: 'soundcloud', external_id: '123', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
+      ]
+      if (args.provider === 'youtube_music') return []
+      return [{ provider: 'youtube', external_id: 'abcdefghijk', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }]
+    }
+    throw new Error('Unexpected command')
+  })
+  const blocked: BlockedProviders = new Set()
+  const searchedAudioProviders = new Set<MusicSearchProvider>()
+  const first = await lookupMissingTrack(input, undefined, blocked, () => true, { searchedAudioProviders })
+  expect(first.choices.map(choice => choice.id)).toEqual(['soundcloud:123'])
+  const next = await lookupMissingTrack(input, undefined, blocked, () => true, { audioOnly: true, searchedAudioProviders })
+  expect(next.choices.map(choice => choice.id)).toEqual(['youtube:abcdefghijk'])
+  const exhausted = await lookupMissingTrack(input, undefined, blocked, () => true, { audioOnly: true, searchedAudioProviders })
+  expect(exhausted.choices).toEqual([])
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
+    'metadata_search', 'catalog_discovery', 'search_music', 'search_music', 'search_music',
+  ])
 })
