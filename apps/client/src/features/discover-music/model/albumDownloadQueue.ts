@@ -1,14 +1,15 @@
 import type { InjectionKey } from 'vue'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
-import type { QueuedDownload } from '../../../shared/platform/downloads'
+import type { DurationMismatch, QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
-import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
+import { decodeDownloadError, discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
 import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
 type Job = Track & {
   phase: 'queued' | 'resolving' | 'syncing' | 'retry'
   error: string | null
+  duration_mismatch?: DurationMismatch
   source?: string
   youtubeId?: string
   observed?: boolean
@@ -75,6 +76,7 @@ export function provideAlbumDownloadQueue(
         if (prior.phase === 'retry') {
           prior.phase = 'queued'
           prior.error = null
+          prior.duration_mismatch = undefined
           prior.tried = []
           prior.youtubeId = undefined
         }
@@ -182,9 +184,11 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
+        const decoded = decodeDownloadError(reason)
+        job.duration_mismatch = decoded.duration_mismatch
         job.error = job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
           : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
-            : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
+            : decoded.error ?? 'EXTERNAL_AUDIO_UNAVAILABLE'
         job.phase = 'retry'
       }
     } finally {
@@ -220,6 +224,7 @@ export function provideAlbumDownloadQueue(
     recording_id: job.kind === 'catalog' ? job.track.id : null,
     phase: job.phase,
     error: job.error,
+    duration_mismatch: job.duration_mismatch,
     source_key: job.youtubeId ? `external:youtube:${job.youtubeId}` : job.source,
   })))
 
@@ -233,6 +238,7 @@ export function provideAlbumDownloadQueue(
     if (!job || job.phase !== 'retry') return
     job.phase = 'queued'
     job.error = null
+    job.duration_mismatch = undefined
     job.tried = []
     job.youtubeId = undefined
     void run()
@@ -263,6 +269,7 @@ export function provideAlbumDownloadQueue(
     job.youtubeId = youtubeId
     job.phase = 'queued'
     job.error = null
+    job.duration_mismatch = undefined
     job.tried = []
     void run()
     return true

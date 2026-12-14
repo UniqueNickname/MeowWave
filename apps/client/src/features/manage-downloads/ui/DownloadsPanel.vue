@@ -9,6 +9,7 @@ import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shar
 import { discoverCatalog } from '../../../shared/platform/discovery'
 import { discardDownload, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { formatMismatchDuration } from '../model/formatMismatchDuration'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -59,6 +60,7 @@ const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.va
   title: statusTrack.value?.title ?? t('downloadsCurrent'),
   phase: 'retry',
   error: visibleStatus.value.error,
+  duration_mismatch: visibleStatus.value.duration_mismatch,
 } : undefined)
 watch(() => props.historyProfile, () => { manualTarget.value = undefined })
 function submitManualSource(id: string) {
@@ -192,7 +194,14 @@ function provider(item?: QueuedDownload | DownloadItem) {
   return key ? providers[key] : undefined
 }
 
-function reason(code: string) {
+function reason(code: string, detail?: QueuedDownload['duration_mismatch']) {
+  if (code === 'DOWNLOAD_IDENTITY_MISMATCH' && detail) {
+    return t('downloadMismatchDetails', {
+      expected: formatMismatchDuration(detail.expected_ms), actual: formatMismatchDuration(detail.actual_ms),
+      difference: formatMismatchDuration(Math.abs(detail.actual_ms - detail.expected_ms)),
+      tolerance: formatMismatchDuration(detail.tolerance_ms),
+    })
+  }
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
 
@@ -254,7 +263,7 @@ onUnmounted(() => {
               <span>{{ t('downloadBytes', { size: size(visibleStatus.bytes) }) }}</span>
               <progress v-if="visibleStatus.phase === 'downloading'" :class="$style.progress" :aria-label="t('download_downloading')" />
               <template v-if="visibleStatus.error" #feedback>
-                <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error) }}</span>
+                <span :class="$style.problem" :title="visibleStatus.error">{{ reason(visibleStatus.error, visibleStatus.duration_mismatch) }}</span>
               </template>
               <template #actions>
                 <UiIconButton
@@ -286,7 +295,7 @@ onUnmounted(() => {
             >
               <span v-if="provider(item)">{{ provider(item) }}</span>
               <template v-if="item.error" #feedback>
-                <span :class="$style.problem" :title="item.error">{{ reason(item.error) }}</span>
+                <span :class="$style.problem" :title="item.error">{{ reason(item.error, item.duration_mismatch) }}</span>
               </template>
               <template #actions>
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
@@ -325,7 +334,7 @@ onUnmounted(() => {
         <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
-    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :submit-source="submitManualSource" @close="manualTarget = undefined" />
+    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :duration-mismatch="manualTarget.duration_mismatch" :submit-source="submitManualSource" @close="manualTarget = undefined" />
   </UiPanel>
 </template>
 

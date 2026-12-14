@@ -95,6 +95,13 @@ pub(crate) enum AuthError {
         code: &'static str,
         retry_after_seconds: u32,
     },
+    #[serde(untagged)]
+    DownloadDurationMismatch {
+        code: &'static str,
+        expected_ms: u64,
+        actual_ms: i64,
+        tolerance_ms: u64,
+    },
 }
 
 impl AuthError {

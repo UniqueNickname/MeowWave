@@ -403,6 +403,8 @@
   "download_canceled": "Отменено",
   "download_failed": "Ошибка загрузки",
   "downloadMismatch": "Длительность файла не совпадает с метаданными записи.",
+  "downloadMismatchDetails": "Длительность не совпадает с метаданными записи. Ожидается: {expected}; фактически: {actual}; разница: {difference}; допустимо: {tolerance}.",
+  "downloadExpectedDuration": "Ожидаемая длительность: {expected} (допуск: ±{tolerance}).",
   "downloadBusy": "Другая загрузка ещё выполняется.",
   "downloadCanceled": "Загрузка отменена.",
   "downloadCancelFailed": "Не удалось отменить загрузку.",

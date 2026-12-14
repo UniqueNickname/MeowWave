@@ -99,6 +99,7 @@ fn retry_source(error: AudioError) -> bool {
             | AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
             | AudioError::DownloadIdentityMismatch
+            | AudioError::DownloadDurationMismatch { .. }
             | AudioError::AudioFormatUnsupported
     )
 }

@@ -20,7 +20,7 @@ it('shows actionable download errors beside the affected track and the timestamp
     if (command === 'download_queue') return dismissed ? [] : [{
       operation_id: 'needs-retry', recording_id: 'failed', title: 'Failed track', artist: 'Example artist',
       album: 'Example album', artwork_key: artwork, source_key: 'external:youtube:abcdefghijk',
-      phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH',
+      phase: 'retry', error: JSON.stringify({ code: 'DOWNLOAD_IDENTITY_MISMATCH', expected_ms: 180000, actual_ms: 190250, tolerance_ms: 5000 }),
     }]
     if (command === 'discovery_artwork') return 'data:image/jpeg;base64,/9j/'
     return fallback(command, args)
@@ -35,6 +35,7 @@ it('shows actionable download errors beside the affected track and the timestamp
     expect(row()?.textContent).toContain('Example album')
     expect(row()?.textContent).toContain('YouTube')
     expect(row()?.textContent).toContain('Audio duration does not match the recording metadata.')
+    expect(row()?.textContent).toContain('Expected: 3:00; actual: 3:10.25; difference: 0:10.25; allowed: 0:05.')
     expect(row()?.querySelector('img')).not.toBeNull()
     expect(panel()?.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z')
   })

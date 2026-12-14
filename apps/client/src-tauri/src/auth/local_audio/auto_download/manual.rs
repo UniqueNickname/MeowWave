@@ -57,7 +57,7 @@ pub(crate) async fn finish_manual(
     )
     .bind(!done)
     .bind(delay)
-    .bind(result.as_ref().err().map(crate::downloads::error_code))
+    .bind(result.as_ref().err().map(AudioError::stored_download_error))
     .bind(profile.device.to_string())
     .bind(candidate.recording.to_string())
     .execute(&mut profile.database)

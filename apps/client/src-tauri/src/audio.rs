@@ -29,6 +29,24 @@ pub(crate) enum AudioError {
     AudioLinkStorageUnavailable,
     FileMissing,
     SeekUnsupported,
+    #[serde(untagged)]
+    DownloadDurationMismatch {
+        code: &'static str,
+        expected_ms: u64,
+        actual_ms: i64,
+        tolerance_ms: u64,
+    },
+}
+
+#[cfg(windows)]
+impl AudioError {
+    pub(crate) fn stored_download_error(&self) -> String {
+        if matches!(self, Self::DownloadDurationMismatch { .. }) {
+            serde_json::to_string(self).expect("duration diagnostics are serializable")
+        } else {
+            crate::downloads::error_code(self)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]

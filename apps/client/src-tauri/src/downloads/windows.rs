@@ -371,11 +371,19 @@ fn expected_duration(catalog: Option<u64>, observed: Option<u64>) -> Option<u64>
 
 fn check_duration(actual: i64, expected: u64) -> Result<i64, AudioError> {
     // Permit small container/encoder padding differences, never a different length.
-    if actual <= 0 || actual > 1_205_000 || (actual as u64).abs_diff(expected) > 5_000 {
+    if actual <= 0
+        || actual > 1_205_000
+        || (actual as u64).abs_diff(expected) > meowwave_native_music::matching::DURATION_TOLERANCE_MS
+    {
         eprintln!(
             "meowwave: download duration mismatch: expected {expected} ms, actual {actual} ms"
         );
-        return Err(AudioError::DownloadIdentityMismatch);
+        return Err(AudioError::DownloadDurationMismatch {
+            code: "DOWNLOAD_IDENTITY_MISMATCH",
+            expected_ms: expected,
+            actual_ms: actual,
+            tolerance_ms: meowwave_native_music::matching::DURATION_TOLERANCE_MS,
+        });
     }
     Ok(actual)
 }
@@ -454,7 +462,25 @@ mod tests {
         assert_eq!(check_duration(180_500, 180_000), Ok(180_500));
         assert_eq!(
             check_duration(200_000, 180_000),
-            Err(AudioError::DownloadIdentityMismatch)
+            Err(AudioError::DownloadDurationMismatch {
+                code: "DOWNLOAD_IDENTITY_MISMATCH",
+                expected_ms: 180_000,
+                actual_ms: 200_000,
+                tolerance_ms: 5_000,
+            })
+        );
+        assert_eq!(check_duration(185_000, 180_000), Ok(185_000));
+        let error = check_duration(185_001, 180_000).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            serde_json::json!({
+                "code": "DOWNLOAD_IDENTITY_MISMATCH", "expected_ms": 180_000,
+                "actual_ms": 185_001, "tolerance_ms": 5_000
+            })
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&error.stored_download_error()).unwrap(),
+            serde_json::to_value(error).unwrap()
         );
         assert!(check_duration(0, 180_000).is_err());
     }
