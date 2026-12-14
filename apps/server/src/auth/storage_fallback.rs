@@ -79,7 +79,7 @@ const CANDIDATES: &str = "
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
     WHERE j.kind IN ('resolve','audio') AND j.status IN ('retry','failed')
       AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA')
-      AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL
+      AND (j.status='retry' OR j.next_attempt_at<=?3) AND n.enabled=1 AND n.revoked_at IS NULL
       AND n.forgotten=0 AND n.last_heartbeat>?4 AND n.disk_free_bytes>0
       AND (p.auto_fill_enabled=1 OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL

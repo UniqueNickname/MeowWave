@@ -1,5 +1,6 @@
 //! Automatic acquisition from stable catalog sources on an authorized Storage node.
 mod artwork;
+mod fallback;
 mod media;
 mod sources;
 
@@ -82,6 +83,9 @@ impl Storage {
         policy: &Policy,
         cursor: &mut usize,
     ) -> Result<()> {
+        let Ok(_writer) = self.write_slot.try_acquire() else {
+            return Ok(());
+        };
         let kinds = ["resolve", "audio", "artwork"];
         for _ in 0..kinds.len() {
             let kind = kinds[*cursor % kinds.len()];

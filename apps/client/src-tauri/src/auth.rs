@@ -26,6 +26,8 @@ pub(crate) mod playlists;
 pub(crate) mod recommendations;
 mod session_reply;
 pub(crate) mod storage_admin;
+#[cfg(windows)]
+pub(crate) mod storage_fallback;
 pub(crate) mod sync_snapshot;
 #[cfg(windows)]
 mod vault;

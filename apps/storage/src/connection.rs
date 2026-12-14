@@ -214,11 +214,13 @@ impl Storage {
                     }
                     online = true;
                     delay = Duration::from_secs(1);
-                    if deletion.step(self, &client, &credentials).await.is_err() {
-                        eprintln!("Storage deletion temporarily unavailable");
-                    }
-                    if inventory.step(self, &client, &credentials).await.is_err() {
-                        eprintln!("Storage inventory temporarily unavailable");
+                    if let Ok(_writer) = self.write_slot.try_acquire() {
+                        if deletion.step(self, &client, &credentials).await.is_err() {
+                            eprintln!("Storage deletion temporarily unavailable");
+                        }
+                        if inventory.step(self, &client, &credentials).await.is_err() {
+                            eprintln!("Storage inventory temporarily unavailable");
+                        }
                     }
                     // One bounded job per heartbeat; manual batches also work with auto-fill off.
                     tokio::select! {

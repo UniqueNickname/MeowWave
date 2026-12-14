@@ -1,0 +1,255 @@
+//! Receive a managed client file directly on Storage, then complete the normal
+//! fenced job. The central server only sees authorization and media metadata.
+use std::{fs::File, path::Path, time::Duration};
+
+use axum::{
+    body::Body,
+    http::{header, HeaderMap, StatusCode},
+};
+use futures_util::StreamExt;
+use reqwest::Client;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
+
+use super::{media, post, report_failure, Lease, Target};
+use crate::{connection::Credentials, hash_file, valid_digest, Kind, Storage};
+
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
+const PROVENANCE: &str = "configured authorized library; verified managed client copy";
+
+#[derive(Deserialize)]
+struct Claim {
+    job_id: String,
+    fence: i64,
+    policy_revision: i64,
+    disk_budget_bytes: u64,
+}
+
+fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?.to_str().ok()?;
+    values.next().is_none().then_some(value)
+}
+
+fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64)> {
+    let (scheme, ticket) = single_header(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
+    let digest = single_header(headers, "x-meowwave-sha256")?;
+    let size: u64 = single_header(headers, header::CONTENT_LENGTH.as_str())?.parse().ok()?;
+    (scheme.eq_ignore_ascii_case("Bearer")
+        && (1..=4096).contains(&ticket.len())
+        && valid_digest(digest)
+        && size > 0
+        && i64::try_from(size).is_ok())
+    .then_some((ticket, digest, size))
+}
+
+async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), &'static str> {
+    let mut stream = body.into_data_stream();
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .await
+        .map_err(|_| "DISK_FULL")?;
+    let mut received = 0_u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| "NETWORK")?;
+        received = received.checked_add(chunk.len() as u64).ok_or("INVALID_MEDIA")?;
+        if received > size {
+            return Err("INVALID_MEDIA");
+        }
+        file.write_all(&chunk).await.map_err(|_| "DISK_FULL")?;
+    }
+    file.sync_all().await.map_err(|_| "DISK_FULL")?;
+    drop(file);
+    if received != size {
+        return Err("NETWORK");
+    }
+    let path = path.to_owned();
+    let expected = digest.to_owned();
+    let verified = tokio::task::spawn_blocking(move || {
+        File::open(path)
+            .and_then(|mut file| hash_file(&mut file))
+            .is_ok_and(|actual| actual == (expected, size))
+    })
+    .await
+    .unwrap_or(false);
+    if !verified {
+        return Err("INVALID_MEDIA");
+    }
+    Ok(())
+}
+
+impl Storage {
+    pub(crate) async fn upload_fallback(
+        &self,
+        client: &Client,
+        credentials: &Credentials,
+        headers: HeaderMap,
+        body: Body,
+    ) -> StatusCode {
+        let Some((ticket, digest, size)) = transfer_headers(&headers) else {
+            return StatusCode::BAD_REQUEST;
+        };
+        let Ok(_writer) = self.write_slot.try_acquire() else {
+            return StatusCode::SERVICE_UNAVAILABLE;
+        };
+        let Ok(claim) = post::<Claim>(
+            client,
+            credentials,
+            "fallback-claim",
+            &json!({"generation":credentials.generation,"ticket":ticket}),
+        )
+        .await
+        else {
+            return StatusCode::CONFLICT;
+        };
+        let lease = Lease {
+            generation: credentials.generation,
+            policy_revision: claim.policy_revision,
+            job_id: &claim.job_id,
+            fence: claim.fence,
+        };
+        let transfer = self.receive_fallback(
+            client, credentials, &lease, &claim, digest, size, body,
+        );
+        let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
+        tokio::pin!(transfer);
+        let result = loop {
+            tokio::select! {
+                result = &mut transfer => break result.unwrap_or(Err("NETWORK")),
+                () = tokio::time::sleep(Duration::from_secs(15)) => {
+                    let current = self.heartbeat(client, credentials).await.ok().flatten();
+                    if !current.is_some_and(|policy| policy.revision == lease.policy_revision)
+                        || post::<Value>(client, credentials, "renew", &lease).await.is_err()
+                    {
+                        break Err("NETWORK");
+                    }
+                }
+            }
+        };
+        match result {
+            Ok(()) => {
+                println!("Storage job {}: completed from managed client audio", claim.job_id);
+                StatusCode::NO_CONTENT
+            }
+            Err(code) => {
+                // Preserve fallback eligibility even after interruption, invalid
+                // bytes or a full disk. Retry backoff is owned by Server.
+                let _ = report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", false).await;
+                eprintln!("Storage job {}: client fallback {code}", claim.job_id);
+                match code {
+                    "INVALID_MEDIA" => StatusCode::UNPROCESSABLE_ENTITY,
+                    "DISK_FULL" => StatusCode::INSUFFICIENT_STORAGE,
+                    _ => StatusCode::SERVICE_UNAVAILABLE,
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn receive_fallback(
+        &self,
+        client: &Client,
+        credentials: &Credentials,
+        lease: &Lease<'_>,
+        claim: &Claim,
+        digest: &str,
+        size: u64,
+        body: Body,
+    ) -> Result<(), &'static str> {
+        let target: Target = post(client, credentials, "describe", lease)
+            .await
+            .map_err(|_| "NETWORK")?;
+        if !matches!(target.kind.as_str(), "resolve" | "audio") {
+            return Err("INVALID_MEDIA");
+        }
+        let used: i64 = sqlx::query_scalar(
+            "SELECT coalesce(sum(size_bytes),0) FROM staged_objects
+             WHERE state<>'missing' AND NOT (kind='audio' AND digest=?)",
+        )
+        .bind(digest)
+        .fetch_one(&self.database)
+        .await
+        .map_err(|_| "DISK_FULL")?;
+        let budget = self.budget.min(claim.disk_budget_bytes).saturating_sub(used as u64);
+        let available = fs2::available_space(&self.root)
+            .map_err(|_| "DISK_FULL")?
+            .saturating_sub(self.reserve) / 2;
+        if size > budget.min(available) {
+            return Err("DISK_FULL");
+        }
+        let directory = tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
+        let path = directory.path().join("client-audio");
+        receive(body, &path, digest, size).await?;
+        let expected = target.duration_ms.or_else(|| {
+            target.sources.iter().find_map(|source| source.observed_duration_ms)
+        });
+        let mut media = media::audio(&path, String::new(), expected)
+            .await
+            .map_err(|_| "INVALID_MEDIA")?;
+        // A managed copy proves recording identity locally, not the original
+        // provider ID. Never attribute old downloads to an invented source.
+        media["source_id"] = Value::Null;
+        let mut placement = target.placement.clone();
+        let images = super::artwork::discover(&target, &mut placement).await;
+        post::<Value>(client, credentials, "renew", lease)
+            .await
+            .map_err(|_| "NETWORK")?;
+        let relative = placement.relative_path(target.title.as_deref(), &media, digest)
+            .map_err(|_| "INVALID_MEDIA")?;
+        self.register_path(Kind::Audio, digest, &relative)
+            .await
+            .map_err(|_| "DISK_FULL")?;
+        self.quarantine_corrupt(Kind::Audio, digest, size)
+            .await
+            .map_err(|_| "DISK_FULL")?;
+        self.stage_with_budget(Kind::Audio, &path, digest, claim.disk_budget_bytes)
+            .await
+            .map_err(|_| "DISK_FULL")?;
+        let payload = json!({
+            "lease":lease,"digest":digest,"size_bytes":size,
+            "provenance":PROVENANCE,"media":media
+        });
+        if post::<Value>(client, credentials, "complete", &payload).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            post::<Value>(client, credentials, "complete", &payload)
+                .await
+                .map_err(|_| "NETWORK")?;
+        }
+        for image in images {
+            if super::artwork::save(self, &placement, image, claim.disk_budget_bytes).await.is_err() {
+                eprintln!("Storage artwork sidecar unavailable");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn upload_requires_one_bounded_digest_and_length() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer ticket"));
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
+        headers.insert("x-meowwave-sha256", HeaderValue::from_str(&"a".repeat(64)).unwrap());
+        assert_eq!(transfer_headers(&headers).unwrap().2, 3);
+        headers.append(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
+        assert!(transfer_headers(&headers).is_none());
+    }
+
+    #[tokio::test]
+    async fn incomplete_or_wrong_bytes_never_pass_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(receive(Body::from("abc"), &dir.path().join("ok"), digest, 3).await.is_ok());
+        assert!(receive(Body::from("ab"), &dir.path().join("short"), digest, 3).await.is_err());
+        assert!(receive(Body::from("abcd"), &dir.path().join("long"), digest, 3).await.is_err());
+        assert!(receive(Body::from("xyz"), &dir.path().join("wrong"), digest, 3).await.is_err());
+    }
+}
