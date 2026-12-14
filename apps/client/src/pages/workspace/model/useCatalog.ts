@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
-import { readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
+import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
   const view = ref<CatalogView>({ kind: 'recent' })
@@ -9,6 +9,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const cursor = ref<string | null>(null)
   const cached = ref(false)
   const loading = ref(false)
+  const checkingLocal = ref(false)
+  const refreshing = ref(false)
   const error = ref<keyof Messages>()
   const likeSaving = ref(false)
   const likesPending = ref(false)
@@ -46,12 +48,45 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   })
 
   async function load() {
-    if (loading.value || view.value.kind === 'discovery') return
+    if (loading.value || refreshing.value || view.value.kind === 'discovery') return
     const request = generation
     loading.value = true
     error.value = undefined
     try {
       const currentView = view.value
+      if (currentView.kind === 'release' && !cursor.value && !items.value.length) {
+        checkingLocal.value = true
+        try {
+          const local: CatalogEntry[] = []
+          const seen = new Set<string>()
+          let next: string | null = null
+          do {
+            const page = await readCatalogPage(currentView, next, true)
+            if (request !== generation) return
+            if (!page.cached) throw new Error('Expected local catalog page')
+            local.push(...page.items)
+            next = page.next_cursor
+            if (next && seen.has(next)) throw new Error('Repeated collection cursor')
+            if (next) seen.add(next)
+          } while (next)
+          if (local.length) {
+            for (const entry of local) {
+              if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+            }
+            items.value = local
+            cached.value = true
+            loading.value = false
+            checkingLocal.value = false
+            void refresh()
+            return
+          }
+        } catch {
+          // A missing or inconsistent snapshot is not a failed online load.
+        } finally {
+          if (request === generation) checkingLocal.value = false
+        }
+        if (request !== generation) return
+      }
       let currentCursor = cursor.value
       const collected: CatalogEntry[] = []
       const seen = new Set<string>()
@@ -133,6 +168,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     cached.value = false
     likesPending.value = false
     loading.value = false
+    checkingLocal.value = false
+    refreshing.value = false
     likeError.value = undefined
     error.value = undefined
     if (next.kind !== 'discovery') void load()
@@ -140,8 +177,9 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
 
   // Periodic sync must not clear the visible list or reset its pagination.
   async function refresh() {
-    if (loading.value || view.value.kind === 'discovery') return
+    if (loading.value || refreshing.value || view.value.kind === 'discovery') return
     const request = generation
+    refreshing.value = true
     const target = view.value
     const wanted = items.value.length
     const updated: CatalogEntry[] = []
@@ -159,6 +197,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           for (const entry of updated) {
             if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
           }
+          if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
           if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated
           cursor.value = next
           cached.value = page.cached === true
@@ -166,8 +205,19 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           return
         }
       } while (next)
-    } catch {
+    } catch (reason) {
       // Preserve the last visible page on transient sync/network errors.
+      if (request === generation && requiresProfileRefresh(reason)) {
+        if (isSessionInvalidated(reason)) {
+          snapshots.clear()
+          items.value = []
+          cursor.value = null
+          error.value = 'authExpired'
+        }
+        onExpired()
+      }
+    } finally {
+      if (request === generation) refreshing.value = false
     }
   }
 
@@ -192,9 +242,11 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     cached.value = saved.cached
     likesPending.value = saved.likesPending
     loading.value = false
+    checkingLocal.value = false
+    refreshing.value = false
     error.value = undefined
     likeError.value = undefined
-    if (!restore) void refresh()
+    if (!restore || next.kind === 'release') void refresh()
   }
 
   function invalidateHistory() {
@@ -241,5 +293,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
-  return { view, items, cursor, cached, loading, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }
+  return { view, items, cursor, cached, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }
 }

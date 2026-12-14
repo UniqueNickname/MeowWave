@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DownloadItem } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DiscoveryResult, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart, Music2, Radio } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
@@ -19,10 +19,13 @@ import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
   view: CatalogView
+  discoverySnapshots: Map<string, DiscoveryResult>
   items: CatalogEntry[]
   cursor: string | null
   cached: boolean
   loading: boolean
+  checkingLocal?: boolean
+  refreshing?: boolean
   error?: keyof Messages
   likeSaving: boolean
   likesPending: boolean
@@ -51,7 +54,7 @@ const externalQuery = computed(() => props.sourcePlayback && props.view.kind ===
 const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view.kind === 'search'
   ? { q: props.view.query }
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
-const { result: discovery, loading: discoveryLoading, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision)
+const { result: discovery, loading: discoveryLoading, checkingLocal: discoveryCheckingLocal, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
 const discoveryAlbum = computed(() => {
   const view = props.view
   if (view.kind !== 'discovery' || view.scope !== 'release') return false
@@ -215,7 +218,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
+    <p v-if="cached && !refreshing && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
@@ -314,7 +317,7 @@ const filters = [
         />
       </template>
     </DiscoveryResults>
-    <p v-if="discoveryLoading" role="status" :class="$style.feedback">
+    <p v-if="discoveryLoading && !discoveryCheckingLocal && !discovery" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
     </p>
     <p v-if="discoveryFailed && view.kind === 'discovery'" role="alert" :class="$style.error">
@@ -329,14 +332,14 @@ const filters = [
     <UiButton v-if="rawSearch && !fallback" variant="ghost" @click="rawSearch = false">
       {{ t('catalogResults') }}
     </UiButton>
-    <div v-if="loading && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
+    <div v-if="loading && !checkingLocal && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
       <UiSkeleton v-for="index in 5" :key="index" />
     </div>
     <p v-if="!mergedItems.length && !showExternal && !loading && !error && !discoveryLoading && !discoveryFailed && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
-    <p v-if="loading" role="status" :class="$style.feedback">
+    <p v-if="loading && !checkingLocal && !mergedItems.length" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
     </p>
     <p v-if="error" role="alert" :class="[$style.feedback, $style.error]">

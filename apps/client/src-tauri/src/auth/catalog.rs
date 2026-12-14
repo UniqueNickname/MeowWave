@@ -186,7 +186,11 @@ pub(crate) async fn catalog_page(
     state: State<'_, AuthClient>,
     view: CatalogView,
     cursor: Option<String>,
+    local_only: Option<bool>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    if local_only == Some(true) {
+        return release_pages::local_page(&state, &view, cursor.as_deref()).await;
+    }
     if matches!(view, CatalogView::Liked) && cursor.is_none() {
         let current = state.session.lock().await;
         let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
