@@ -99,7 +99,15 @@ pub(super) async fn process_next(
         };
         let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
         let result = if let Some(mode) = selection.review_mode.as_deref() {
-            review_audio::run(auth, &job, &target, &directory, &selection.source_path, mode).await
+            review_audio::run(
+                auth,
+                &job,
+                &target,
+                &directory,
+                &selection.source_path,
+                mode,
+            )
+            .await
         } else {
             run_file(
                 auth,

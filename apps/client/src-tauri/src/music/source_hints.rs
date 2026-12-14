@@ -206,7 +206,9 @@ pub(crate) async fn remember_duration_candidates(
         .filter(|track| {
             if !valid_track(track)
                 || track.provider != super::MusicProvider::Youtube
-                || track.duration_ms.is_none_or(|ms| ms.abs_diff(candidate.duration_ms) <= 5_000)
+                || track
+                    .duration_ms
+                    .is_none_or(|ms| ms.abs_diff(candidate.duration_ms) <= 5_000)
             {
                 return false;
             }

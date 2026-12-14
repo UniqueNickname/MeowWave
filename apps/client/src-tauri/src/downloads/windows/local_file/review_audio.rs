@@ -65,10 +65,7 @@ pub(super) async fn run(
                 trim(&prepared.path, actual, expected, &mode, &worker)?
             }
         };
-        let duration = inspect_with_duration(
-            &audio,
-            if mode == "keep" { None } else { expected },
-        )?;
+        let duration = inspect_with_duration(&audio, if mode == "keep" { None } else { expected })?;
         if audio != prepared.path {
             std::fs::remove_file(&prepared.path)
                 .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -99,9 +96,8 @@ pub(super) async fn run(
 }
 
 fn ffmpeg(input: &Path) -> Command {
-    let mut command = Command::new(
-        std::env::var_os("MEOWWAVE_FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()),
-    );
+    let mut command =
+        Command::new(std::env::var_os("MEOWWAVE_FFMPEG_PATH").unwrap_or_else(|| "ffmpeg".into()));
     command.creation_flags(0x08000000);
     command.args([
         "-nostdin",
@@ -119,7 +115,10 @@ fn ffmpeg(input: &Path) -> Command {
 
 fn execute(mut command: Command, job: &Job) -> Result<String, AudioError> {
     let mut log = tempfile::tempfile().map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-    command.stderr(log.try_clone().map_err(|_| AudioError::AudioLinkStorageUnavailable)?);
+    command.stderr(
+        log.try_clone()
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+    );
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             AudioError::FfmpegUnavailable
@@ -240,6 +239,9 @@ mod tests {
         assert_eq!(trailing_silence(log, 226_000, 213_000), Some(213.0));
         assert_eq!(trailing_silence(log, 230_000, 213_000), None);
         assert_eq!(trailing_silence(log, 226_000, 200_000), None);
-        assert_eq!(trailing_silence("silence_start: 213", 226_000, 213_000), None);
+        assert_eq!(
+            trailing_silence("silence_start: 213", 226_000, 213_000),
+            None
+        );
     }
 }

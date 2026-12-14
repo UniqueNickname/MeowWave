@@ -5,9 +5,7 @@ use sqlx::{Connection, SqliteConnection};
 use uuid::Uuid;
 
 use super::{AudioError, AuthClient, LocalAudioProfile};
-use crate::{
-    auth::catalog::external::ProfileScope, downloads::local_file::FileImportRequest,
-};
+use crate::{auth::catalog::external::ProfileScope, downloads::local_file::FileImportRequest};
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct Selection {
