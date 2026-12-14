@@ -1,7 +1,7 @@
 import type { PickedCollectionFile } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useImportCollection } from '../src/features/import-collection'
+import { fileImportItems, useImportCollection } from '../src/features/import-collection'
 import { matchKey, normalizeText } from '../src/features/import-collection/model/normalize'
 import {
   baseName,
@@ -133,7 +133,25 @@ describe('jSON parsing', () => {
     expect(outcome.entries[2]).toMatchObject({ title: 'only-path', source: 'tracks/only-path.mp3' })
   })
 
-  it('rejects non-array or unparsable JSON', () => {
+  it('reads Spotify tracks objects and preserves Japanese metadata and URI', () => {
+    const outcome = parseCollection('Anime On Replay.json', JSON.stringify({
+      tracks: [
+        { trackUri: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', trackName: 'Suzume', artistName: 'RADWIMPS', albumName: 'Suzume (Motion Picture Soundtrack)' },
+        { trackUri: 'spotify:track:6KYOlIwDHbrbeBbJEtQ0Fj', trackName: 'オトノケ - Otonoke', artistName: 'Creepy Nuts', albumName: 'オトノケ - Otonoke' },
+        { trackUri: 'https://example.test/track', trackName: 'Example', artistName: 'A/B' },
+      ],
+    }))
+    expect(outcome.errorCode).toBeUndefined()
+    const rows = toImportRows(outcome.entries, 'file')
+    expect(rows[0]).toMatchObject({ title: 'Suzume', artists: ['RADWIMPS'], release: 'Suzume (Motion Picture Soundtrack)', providerRef: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', source: '' })
+    expect(rows[1]).toMatchObject({ title: 'オトノケ - Otonoke', artists: ['Creepy Nuts'] })
+    expect(rows[2]?.artists).toEqual(['A/B'])
+    expect(rows[2]?.providerRef).toBeUndefined()
+    expect(fileImportItems(rows)[0]).toMatchObject({ provider_ref: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', title: 'Suzume' })
+    expect(fileImportItems(rows)[2]).not.toHaveProperty('provider_ref')
+  })
+
+  it('rejects unsupported objects or unparsable JSON', () => {
     expect(parseCollection('mix.json', '{"a":1}').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')
     expect(parseCollection('mix.json', 'nope').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')
   })

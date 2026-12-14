@@ -39,6 +39,10 @@ export function useImportCollection() {
     }
     const skipped = outcome.entries.filter(entry => entry.skipped).length
     const parsed = toImportRows(outcome.entries.filter(entry => !entry.skipped), origin, rows.value.length)
+    if (!parsed.length) {
+      error.value = 'IMPORT_EMPTY'
+      return
+    }
     if (rows.value.length + parsed.length > MAX_IMPORT_ROWS) {
       error.value = 'IMPORT_TOO_MANY_LINES'
       return
@@ -89,6 +93,10 @@ export function useImportCollection() {
   function addText(text: string) {
     if (!text.trim())
       return
+    if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
     appendParsedText('pasted', text, 'text', 'utf-8')
   }
 
@@ -111,14 +119,14 @@ export function useImportCollection() {
     const seen = new Set<string>()
     const duplicateIds: string[] = []
     for (const row of rows.value) {
-      const key = matchKey(row.title, row.artists)
+      const key = row.providerRef ?? matchKey(row.title, row.artists)
       if (seen.has(key))
         duplicateIds.push(row.id)
       else
         seen.add(key)
     }
     const checksum = stableHash(rows.value
-      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}`)
+      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}\u0001${row.providerRef ?? ''}`)
       .join('\u0003'))
     return {
       fileName: fileName.value,

@@ -18,5 +18,6 @@ export function fileImportItems(rows: ImportRow[]): ImportItemInput[] {
     title: row.title,
     artists: row.artists,
     ...(row.durationMs ? { duration_ms: row.durationMs } : {}),
+    ...(row.providerRef ? { provider_ref: row.providerRef } : {}),
   }))
 }

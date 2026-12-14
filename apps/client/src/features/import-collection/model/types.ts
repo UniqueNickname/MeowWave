@@ -9,6 +9,7 @@ export interface ImportRow {
   title: string
   artists: string[]
   release?: string
+  providerRef?: string
   durationMs?: number
   source: string
   pathOutsideRoot: boolean
