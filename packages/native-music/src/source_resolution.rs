@@ -37,7 +37,6 @@ fn resolve(
     }
     let mut seen = HashSet::new();
     for provider in [
-        MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
@@ -74,7 +73,7 @@ mod tests {
 
     fn candidate(id: &str, title: &str) -> ExternalTrack {
         ExternalTrack {
-            provider: MusicProvider::HitmosFm,
+            provider: MusicProvider::Soundcloud,
             external_id: id.into(),
             title: title.into(),
             channel: None,
@@ -92,7 +91,7 @@ mod tests {
             180_000,
             &|| true,
             |provider, _| {
-                if provider == MusicSearchProvider::HitmosFm {
+                if provider == MusicSearchProvider::Soundcloud {
                     vec![
                         candidate("1", "Song (Remix)"),
                         candidate("2", "Song"),

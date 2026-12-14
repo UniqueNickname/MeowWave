@@ -26,7 +26,6 @@ pub(super) async fn open_discovered(
     let mut queried = HashSet::new();
     eprintln!("meowwave: playback: searching providers after saved sources failed");
     for provider in [
-        MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
@@ -58,7 +57,7 @@ pub(super) async fn open_discovered(
             continue;
         };
         // Identical query/provider pairs must not start another extractor.
-        if !queried.insert((format!("{provider:?}"), query.clone())) {
+        if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
             continue;
         }
         let matches = |candidate: &ExternalTrack| {

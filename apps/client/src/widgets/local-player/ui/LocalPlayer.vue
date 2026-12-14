@@ -58,7 +58,7 @@ const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, dow
 const { takePreparedSource } = useQueueSourcePrefetch(playback, () => ({
   profile: props.profile, downloaded: downloadedIds.value, downloads: downloadItems.value,
   generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
-    && ['playing', 'paused', 'loading'].includes(snapshot.value.state) ? snapshot.value.generation : undefined,
+    && snapshot.value.state === 'playing' ? snapshot.value.generation : undefined,
 }))
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
