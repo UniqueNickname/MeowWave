@@ -16,7 +16,6 @@ export interface ImportConfirmation {
   title: string
   resolutions: { line_id: string; recording_id: string }[]
   skip: string[]
-  create_missing: boolean
   also_like: boolean
 }
 

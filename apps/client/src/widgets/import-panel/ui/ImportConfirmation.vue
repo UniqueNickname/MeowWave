@@ -3,24 +3,26 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
-import { UiButton, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
+import { confirmImport, previewImport, readDownloads, updateLibrarySnapshot } from '../../../shared/platform'
+import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
+import ImportCandidateCard from './ImportCandidateCard.vue'
 
 const props = defineProps<{
   source: ImportSource
   items: ImportItemInput[]
   initialTitle: string
+  sourceAlbums?: Record<string, string>
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const title = ref(props.initialTitle.slice(0, 200))
 const busy = ref(false)
 const failed = ref(false)
 const syncFailed = ref(false)
-const createMissing = ref(false)
 const alsoLike = ref(false)
 const report = ref<ImportPreviewResult | null>(null)
 const result = ref<ImportConfirmResult | null>(null)
 const selected = ref<Record<string, string>>({})
+const downloadedIds = ref(new Set<string>())
 const operationId = ref('')
 const playlistId = ref('')
 let revision = 0
@@ -32,23 +34,21 @@ watch(() => [props.items, props.initialTitle, props.source], () => {
   result.value = null
   failed.value = false
   syncFailed.value = false
-  createMissing.value = false
   alsoLike.value = false
   selected.value = {}
 })
-const statusKeys = {
-  exact: 'importMatchExact',
-  probable: 'importMatchProbable',
-  unmatched: 'importMatchUnmatched',
-  duplicate: 'importDuplicateTag',
-  unavailable: 'importUnavailableLabel',
-} as const
+const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable') ?? [])
+const missingItems = computed(() => report.value?.preview.items.filter(item => item.state === 'unmatched' || item.state === 'unavailable') ?? [])
+const exactItems = computed(() => report.value?.preview.items.filter(item => item.state === 'exact') ?? [])
+const selectedCount = computed(() => reviewItems.value.filter(item => !!selected.value[item.line_id]).length)
+const canConfirm = computed(() => exactItems.value.length + selectedCount.value > 0)
 
-const canConfirm = computed(() => {
-  const items = report.value?.preview.items ?? []
-  return items.some(item => item.state === 'exact' || !!selected.value[item.line_id]
-    || (createMissing.value && item.state === 'unmatched' && item.payload.title && item.payload.artists?.length))
-})
+function duration(ms?: number): string {
+  if (ms === undefined || ms === null)
+    return '—'
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
 
 async function prepare() {
   if (busy.value || !props.items.length || props.items.length > 1000)
@@ -65,6 +65,10 @@ async function prepare() {
     selected.value = {}
     operationId.value = crypto.randomUUID()
     playlistId.value = crypto.randomUUID()
+    void readDownloads().then(items => {
+      if (generation === revision)
+        downloadedIds.value = new Set((items ?? []).map(item => item.recording_id))
+    }).catch(() => undefined)
   }
   catch {
     if (generation === revision)
@@ -90,7 +94,6 @@ async function apply() {
       resolutions: Object.entries(selected.value).flatMap(([line_id, recording_id]) =>
         recording_id ? [{ line_id, recording_id }] : []),
       skip: [],
-      create_missing: createMissing.value,
       also_like: alsoLike.value,
     })
     if (generation !== revision)
@@ -140,26 +143,48 @@ async function apply() {
         {{ t('importAlreadyApplied') }}
       </p>
       <template v-else-if="!result">
-        <p>{{ t('importMatchSummary', report.preview.counts) }}</p>
-        <div :class="$style.matches">
-          <div v-for="item in report.preview.items" :key="item.line_id" :class="$style.match">
-            <div>
-              <strong>{{ item.payload.title }}</strong>
-              <div>{{ item.payload.artists?.join(', ') }}</div>
-            </div>
-            <span>{{ t(statusKeys[item.state]) }}</span>
-            <UiSelect
-              v-if="item.candidates?.length" :id="`import-match-${item.line_id}`"
-              :model-value="selected[item.line_id] ?? ''" :label="t('importChooseMatch')" :disabled="busy"
-              :options="[{ value: '', label: t('importSkip') }, ...item.candidates.map(candidate => ({ value: candidate.id, label: `${candidate.title} — ${candidate.artists.map(artist => artist.name).join(', ')}` }))]"
-              @update:model-value="selected[item.line_id] = $event"
-            />
-          </div>
+        <div :class="$style.heading">
+          <h3>{{ t('importReviewHeading') }}</h3>
+          <p>{{ t('importMatchSummary', report.preview.counts) }}</p>
+          <p>{{ t('importReviewHint') }}</p>
         </div>
-        <label>
-          <input v-model="createMissing" type="checkbox" :disabled="busy">
-          {{ t('importCreateMissing') }}
-        </label>
+        <div v-if="reviewItems.length" :class="$style.matches">
+          <article v-for="item in reviewItems" :key="item.line_id" :class="$style.match">
+            <div :class="$style.source">
+              <span>{{ t('importSourceTrack') }}</span>
+              <strong>{{ item.payload.title }}</strong>
+              <span>{{ item.payload.artists?.join(', ') || '—' }}</span>
+              <span>{{ t('importColumnAlbum') }}: {{ sourceAlbums?.[item.line_id] || t('importUnknownAlbum') }} · {{ duration(item.payload.duration_ms) }}</span>
+            </div>
+            <div :class="$style.heading">
+              <h4>{{ t('importCatalogCandidates') }}</h4>
+              <p>{{ t('importCandidateHint') }}</p>
+            </div>
+            <ImportCandidateCard
+              v-for="candidate in item.candidates" :key="candidate.id" :candidate="candidate"
+              :selected="selected[item.line_id] === candidate.id" :disabled="busy"
+              :downloaded="downloadedIds.has(candidate.id)" :distinguish-id="(item.candidates?.length ?? 0) > 1"
+              @choose="selected[item.line_id] = candidate.id"
+            />
+            <UiButton variant="ghost" :aria-pressed="!selected[item.line_id]" :disabled="busy" @click="selected[item.line_id] = ''">
+              {{ t('importSkip') }}
+            </UiButton>
+          </article>
+        </div>
+        <details v-if="exactItems.length" :class="$style.details">
+          <summary>{{ t('importExactList', { count: exactItems.length }) }}</summary>
+          <ul>
+            <li v-for="item in exactItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
+          </ul>
+        </details>
+        <details v-if="missingItems.length" :class="$style.details">
+          <summary>{{ t('importMissingList', { count: missingItems.length }) }}</summary>
+          <p>{{ t('importMissingHint') }}</p>
+          <ul>
+            <li v-for="item in missingItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
+          </ul>
+        </details>
+        <p role="status">{{ t('importReadyCount', { ready: exactItems.length + selectedCount, total: report.preview.items.length }) }}</p>
         <UiButton variant="primary" :disabled="busy || !canConfirm || !title.trim()" @click="apply">
           {{ t(busy ? 'importWorking' : 'importConfirm') }}
         </UiButton>
@@ -193,7 +218,7 @@ async function apply() {
   gap: var(--space-xs);
 }
 
-.heading h2, .heading p, .destination p {
+.heading h2, .heading h3, .heading h4, .heading p, .destination p {
   margin: 0;
 }
 
@@ -216,14 +241,44 @@ async function apply() {
 
 .matches {
   display: grid;
-  max-block-size: 30rem;
-  overflow: auto;
+  gap: var(--space-md);
 }
 
 .match {
   display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-control);
+}
+.source {
+  display: grid;
   gap: var(--space-xs);
-  padding-block: var(--space-sm);
-  border-block-end: 1px solid var(--color-panel-border);
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  overflow-wrap: anywhere;
+}
+
+.source > span {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.details {
+  padding: var(--space-sm);
+  border: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-control);
+}
+
+.details summary {
+  cursor: pointer;
+}
+
+.details ul {
+  max-block-size: 16rem;
+  overflow: auto;
+  padding-inline-start: var(--space-lg);
 }
 </style>

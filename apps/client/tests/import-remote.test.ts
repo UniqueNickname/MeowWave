@@ -25,7 +25,7 @@ describe('remote collection import', () => {
     expect(invoke).toHaveBeenLastCalledWith('import_preview', { input: { source: 'yandex', items } })
     const input = {
       preview_id: 'preview', operation_id: 'operation', playlist_id: 'playlist',
-      title: 'Collection', resolutions: [], skip: [], create_missing: true, also_like: false,
+      title: 'Collection', resolutions: [], skip: [], also_like: false,
     }
     await confirmImport(input)
     expect(invoke).toHaveBeenLastCalledWith('import_confirm', { input })

@@ -15,6 +15,10 @@ const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } =
 const pasted = ref('')
 const source = ref<'file' | 'yandex'>('yandex')
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
+const sourceAlbums = computed(() => Object.fromEntries((preview.value?.rows ?? []).filter(row => !row.pathOutsideRoot).flatMap((row, index) => {
+  const item = fileItems.value[index]
+  return item && row.release ? [[item.line_id, row.release]] : []
+})))
 const playlistTitle = computed(() => {
   const name = preview.value?.fileName ?? ''
   if (!name || name === 'pasted')
@@ -147,7 +151,7 @@ function submitPasted() {
             </tbody>
           </table>
         </div>
-        <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" />
+        <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" :source-albums="sourceAlbums" />
       </UiPanel>
       <ImportFormatGuide />
     </template>

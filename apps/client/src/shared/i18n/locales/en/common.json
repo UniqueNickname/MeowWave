@@ -732,8 +732,7 @@
   "importMatchUnmatched": "Not in catalog",
   "importChooseMatch": "Choose a recording",
   "importSkip": "Skip",
-  "importCreateMissing": "Create missing catalog entries from imported metadata (no audio)",
-  "importAlsoLike": "Also add to Liked Tracks",
+  "importAlsoLike": "Like all imported tracks",
   "importConfirm": "Import playlist",
   "importFinished": "Imported: {imported}. Unresolved: {unresolved}.",
   "importLikesFailed": "Playlist imported; {count} likes could not be applied.",
@@ -820,5 +819,17 @@
   "importColumnAlbum": "Album",
   "importPastedPlaylistTitle": "Imported playlist",
   "importFileDropHint": "Drag a playlist here or click to browse",
-  "importErrorMultipleFiles": "Choose one playlist file at a time."
+  "importErrorMultipleFiles": "Choose one playlist file at a time.",
+  "importReviewHeading": "Review track matches",
+  "importReviewHint": "Exact matches are selected automatically. Choose a catalog recording only where the match is ambiguous. Unmatched tracks are left out.",
+  "importSourceTrack": "Track from your playlist",
+  "importCatalogCandidates": "Existing recordings in MeowWave",
+  "importCandidateHint": "Compare album, duration and recording version before choosing.",
+  "importUnknownAlbum": "Unknown album",
+  "importLocalDownload": "Downloaded on this device",
+  "importCatalogId": "Catalog ID",
+  "importExactList": "Automatically matched ({count})",
+  "importMissingList": "No usable match ({count})",
+  "importMissingHint": "These tracks will not be imported. No new catalog recordings will be created.",
+  "importReadyCount": "Ready to import: {ready} of {total}"
 }

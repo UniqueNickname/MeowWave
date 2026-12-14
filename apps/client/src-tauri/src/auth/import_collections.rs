@@ -42,7 +42,6 @@ pub(crate) struct ConfirmInput {
     title: String,
     resolutions: Vec<Value>,
     skip: Vec<String>,
-    create_missing: bool,
     also_like: bool,
 }
 
@@ -62,55 +61,9 @@ pub(crate) async fn import_confirm(
     let mut profile = ReadProfile::new(current.as_ref().ok_or(AuthError::AuthSessionExpired)?);
     drop(current);
     let path = format!("v1/me/imports/preview/{}", input.preview_id);
-    let mut resolutions = input.resolutions;
-    if input.create_missing {
-        let preview: Value = profile
-            .request(&state, &path, LIMIT, |url| state.http.get(url))
-            .await?;
-        let items = preview["items"]
-            .as_array()
-            .ok_or(AuthError::UnexpectedResponse)?;
-        for item in items {
-            let Some(line_id) = item["line_id"].as_str() else {
-                return Err(AuthError::UnexpectedResponse);
-            };
-            if item["state"] != "unmatched"
-                || input.skip.iter().any(|id| id == line_id)
-                || resolutions.iter().any(|item| item["line_id"] == line_id)
-            {
-                continue;
-            }
-            let payload = &item["payload"];
-            if payload["title"].as_str().is_none()
-                || payload["artists"].as_array().is_none_or(Vec::is_empty)
-            {
-                continue;
-            }
-            // Metadata only: a provider reference is not an audio descriptor.
-            let body = json!({
-                "title":payload["title"], "artists":payload["artists"],
-                "duration_ms":payload["duration_ms"], "version_kind":"unknown",
-                "provenance":"neutral_export"
-            });
-            let operation = Uuid::new_v5(&input.operation_id, line_id.as_bytes());
-            let recording: Value = profile
-                .request(&state, "v1/catalog/recordings", 64 * 1024, |url| {
-                    state
-                        .http
-                        .post(url)
-                        .header("Idempotency-Key", operation.to_string())
-                        .json(&body)
-                })
-                .await?;
-            let recording_id = recording["id"]
-                .as_str()
-                .ok_or(AuthError::UnexpectedResponse)?;
-            resolutions.push(json!({"line_id":line_id,"recording_id":recording_id}));
-        }
-    }
     let body = json!({
         "playlist":{"id":input.playlist_id,"title":input.title},
-        "resolutions":resolutions,"skip":input.skip
+        "resolutions":input.resolutions,"skip":input.skip
     });
     let mut result: Value = profile
         .request(&state, &format!("{path}/confirm"), LIMIT, |url| {

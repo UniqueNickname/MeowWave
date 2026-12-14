@@ -732,8 +732,7 @@
   "importMatchUnmatched": "Нет в каталоге",
   "importChooseMatch": "Выберите запись",
   "importSkip": "Пропустить",
-  "importCreateMissing": "Создать недостающие записи каталога из метаданных (без аудио)",
-  "importAlsoLike": "Также добавить в понравившиеся",
+  "importAlsoLike": "Поставить лайк всем импортированным трекам",
   "importConfirm": "Импортировать плейлист",
   "importFinished": "Импортировано: {imported}. Не сопоставлено: {unresolved}.",
   "importLikesFailed": "Плейлист импортирован; не удалось поставить лайки: {count}.",
@@ -820,5 +819,17 @@
   "importColumnAlbum": "Альбом",
   "importPastedPlaylistTitle": "Импортированный плейлист",
   "importFileDropHint": "Перетащи сюда плейлист или нажми, чтобы выбрать файл",
-  "importErrorMultipleFiles": "Выбери один файл плейлиста за раз."
+  "importErrorMultipleFiles": "Выбери один файл плейлиста за раз.",
+  "importReviewHeading": "Проверка совпадений",
+  "importReviewHint": "Точные совпадения выбраны автоматически. Выбери запись из каталога только там, где совпадение неоднозначно. Ненайденные треки не переносятся.",
+  "importSourceTrack": "Трек из твоего плейлиста",
+  "importCatalogCandidates": "Существующие записи в MeowWave",
+  "importCandidateHint": "Сравни альбом, длительность и версию записи перед выбором.",
+  "importUnknownAlbum": "Неизвестный альбом",
+  "importLocalDownload": "Скачано на этом устройстве",
+  "importCatalogId": "ID записи",
+  "importExactList": "Сопоставлено автоматически ({count})",
+  "importMissingList": "Нет подходящего совпадения ({count})",
+  "importMissingHint": "Эти треки не будут импортированы. Новые записи каталога не создаются.",
+  "importReadyCount": "Готово к импорту: {ready} из {total}"
 }
