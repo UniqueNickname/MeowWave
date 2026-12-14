@@ -746,7 +746,7 @@
   "importYandexCollection": "Коллекция",
   "importYandexRead": "Загрузить треки",
   "importYandexLogin": "Войти через Яндекс",
-  "importYandexCodeInstructions": "Откройте https://oauth.yandex.ru/device в браузере и введите этот код.",
+  "importYandexCodeInstructions": "Откройте страницу Яндекса, введите код и подтвердите доступ. MeowWave продолжит автоматически.",
   "importYandexCheckLogin": "Проверить вход",
   "importYandexNewCode": "Получить новый код",
   "importYandexRemember": "Запомнить аккаунт на этом устройстве",
@@ -761,5 +761,15 @@
   "importYandexPublic": "Ссылка на публичный плейлист (https://music.yandex.ru/users/…/playlists/…)",
   "importYandexUnauthorized": "Яндекс отклонил доступ. Подключите действующий токен Музыки или получите новый код.",
   "importYandexLikes": "Понравившиеся треки",
-  "importYandexSnapshot": "{title} · {count} треков · пропущено: {omitted}"
+  "importYandexSnapshot": "{title} · {count} треков · пропущено: {omitted}",
+  "importYandexConfigMissing": "Вход по коду недоступен: не настроено разрешённое OAuth-приложение Яндекс Музыки.",
+  "importYandexCopyCode": "Скопировать код",
+  "importYandexCopied": "Скопировано",
+  "importYandexOpenDevice": "Открыть Яндекс",
+  "importYandexWaiting": "Ждём подтверждения · код действует {time}",
+  "importYandexCodeExpired": "Срок действия кода истёк. Начните вход заново.",
+  "importYandexCancelLogin": "Отменить вход",
+  "importYandexCopyFailed": "Не удалось скопировать код. Выделите и скопируйте его вручную.",
+  "importYandexOpenFailed": "Не удалось открыть браузер. Перейдите на https://oauth.yandex.ru/device вручную.",
+  "importYandexAdvanced": "Дополнительно: подключить существующий токен Музыки"
 }

@@ -1,11 +1,7 @@
 //! Open only the fixed provider verification page, never a renderer-supplied URL.
 use super::AuthError;
 
-pub(super) const SUPPORTED: bool = cfg!(any(
-    windows,
-    target_os = "linux",
-    target_os = "macos"
-));
+pub(super) const SUPPORTED: bool = cfg!(any(windows, target_os = "linux", target_os = "macos"));
 
 pub(super) fn open() -> Result<(), AuthError> {
     #[cfg(windows)]

@@ -746,7 +746,7 @@
   "importYandexCollection": "Collection",
   "importYandexRead": "Load tracks",
   "importYandexLogin": "Sign in with Yandex",
-  "importYandexCodeInstructions": "Open https://oauth.yandex.ru/device in your browser and enter this code.",
+  "importYandexCodeInstructions": "Open the Yandex verification page, enter this code and grant access. MeowWave will continue automatically.",
   "importYandexCheckLogin": "Check sign-in",
   "importYandexNewCode": "Get new code",
   "importYandexRemember": "Remember account on this device",
@@ -761,5 +761,15 @@
   "importYandexPublic": "Public playlist link (https://music.yandex.ru/users/…/playlists/…)",
   "importYandexUnauthorized": "Yandex denied access. Connect a valid Music token or request a new code.",
   "importYandexLikes": "Liked tracks",
-  "importYandexSnapshot": "{title} · {count} tracks · {omitted} omitted"
+  "importYandexSnapshot": "{title} · {count} tracks · {omitted} omitted",
+  "importYandexConfigMissing": "Device sign-in is unavailable: an authorized Yandex Music OAuth application is not configured.",
+  "importYandexCopyCode": "Copy code",
+  "importYandexCopied": "Copied",
+  "importYandexOpenDevice": "Open Yandex",
+  "importYandexWaiting": "Waiting for confirmation · code expires in {time}",
+  "importYandexCodeExpired": "The code has expired. Start sign-in again.",
+  "importYandexCancelLogin": "Cancel sign-in",
+  "importYandexCopyFailed": "Could not copy the code. Select and copy it manually.",
+  "importYandexOpenFailed": "Could not open the browser. Visit https://oauth.yandex.ru/device manually.",
+  "importYandexAdvanced": "Advanced: connect with an existing Music token"
 }
