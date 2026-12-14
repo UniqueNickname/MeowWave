@@ -371,6 +371,10 @@ fn inspect_with_duration(path: &Path, expected_ms: Option<u64>) -> Result<i64, A
         .map_err(|_| AudioError::AudioFormatUnsupported);
     let _ = source.Close();
     let actual = result?.Duration / 10_000;
+    validate_duration(actual, expected_ms)
+}
+
+fn validate_duration(actual: i64, expected_ms: Option<u64>) -> Result<i64, AudioError> {
     match expected_ms {
         Some(expected) => check_duration(actual, expected),
         None if (1..=1_205_000).contains(&actual) => Ok(actual),
@@ -472,5 +476,16 @@ mod tests {
             Err(AudioError::DownloadIdentityMismatch)
         );
         assert!(check_duration(0, 180_000).is_err());
+    }
+
+    #[test]
+    fn manual_duration_override_keeps_absolute_limits() {
+        assert_eq!(validate_duration(240_000, None), Ok(240_000));
+        assert_eq!(
+            validate_duration(240_000, Some(180_000)),
+            Err(AudioError::DownloadIdentityMismatch)
+        );
+        assert!(validate_duration(0, None).is_err());
+        assert!(validate_duration(1_205_001, None).is_err());
     }
 }
