@@ -79,7 +79,7 @@ export interface ExternalDisplayMetadata {
   cover_data?: string | null
 }
 
-export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download', metadata?: ExternalDisplayMetadata): Promise<void> {
+export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download' | 'download_youtube', metadata?: ExternalDisplayMetadata): Promise<void> {
   return invoke('request_external_action', {
     provider: track.provider,
     externalId: track.external_id,

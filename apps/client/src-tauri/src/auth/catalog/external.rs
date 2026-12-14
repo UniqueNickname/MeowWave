@@ -128,6 +128,42 @@ pub(crate) struct PlaybackSearch {
 }
 
 #[cfg(windows)]
+pub(crate) async fn manual_youtube_source(
+    state: &AuthClient,
+    recording: Uuid,
+    id: &str,
+) -> Result<ResolvedSource, AuthError> {
+    if !MusicProvider::Youtube.valid_id(id) {
+        return Err(AuthError::ValidationFailed);
+    }
+    let mut current = state.session.lock().await;
+    let session = current
+        .as_mut()
+        .filter(|session| session.can_read_offline())
+        .ok_or(AuthError::AuthSessionExpired)?;
+    let scope = ProfileScope {
+        path: profile_path(&state.data_root, &session.origin, session.user.id),
+        device: session.device,
+    };
+    let path = format!("v1/catalog/recordings/{recording}");
+    let track: Recording = session
+        .request_json(state, &path, 64 * 1024, |url| state.http.get(url))
+        .await?;
+    Ok(ResolvedSource {
+        recording: track.id,
+        title: track.title,
+        artist: track.artists.first().map(|artist| artist.name.clone()),
+        duration_ms: track.duration_ms,
+        source: SourceInput {
+            provider: MusicProvider::Youtube,
+            external_key: id.to_owned(),
+        },
+        scope,
+        registered: false,
+    })
+}
+
+#[cfg(windows)]
 pub(crate) async fn load_playback_sources(
     state: &AuthClient,
     recording: Uuid,

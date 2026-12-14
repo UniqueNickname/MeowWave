@@ -101,6 +101,8 @@ TEST-LYRICS-RETRY-002: [фикстуры LRCLIB](../packages/native-music/src/ly
 
 TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/lookup.rs) проверяет существование локальной загрузки, идемпотентность, бессрочную отметку, другой вариант метаданных и снятие отметки; [UI загрузок](../apps/client/tests/downloads-page.test.ts) проверяет ручное завершение, исчезновение задачи и отсутствие удаления аудио. Реальная приёмка на пользовательской библиотеке не выполнена.
 
+Дополнение AC-06/20 (ручная загрузка): явный YouTube fallback для ошибки источника, сохранение исходной идентичности и очереди. [Контракт](DOWNLOADS.md#ручной-источник-youtube-windows), [URL](../apps/client/tests/manual-youtube-link.test.ts), [очередь](../apps/client/tests/collection-download-queue.test.ts), [UI](../apps/client/tests/downloads-page.test.ts). Сквозная проверка Windows и реального провайдера остаётся обязательной.
+
 ### Экспериментальный коннектор Яндекс Музыки
 
 - ADR-12, BR-10, T-02: [нативный коннектор](../apps/client/src-tauri/src/auth/yandex.rs), [адаптер провайдера и нативные тесты](../apps/client/src-tauri/src/auth/yandex/provider.rs), [хранилище](../apps/client/src-tauri/src/auth/yandex/storage.rs), [подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs), [тесты IPC и нормализации](../apps/client/tests/import-remote.test.ts). Проверяются устойчивые id, ограничение URL, сохранение версии и авторов, передача параметров команд. Живой OAuth и ответы провайдера ещё не проверены.

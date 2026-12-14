@@ -12,12 +12,31 @@ pub(crate) async fn request_external_action(
     action: ExternalAction,
     metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
-    if matches!(action, ExternalAction::Download)
-        && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
+    let manual_youtube = matches!(action, ExternalAction::DownloadYoutube);
+    if matches!(
+        action,
+        ExternalAction::Download | ExternalAction::DownloadYoutube
+    ) && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
     {
         return Err(AuthError::ValidationFailed);
     }
     let scope = crate::auth::catalog::external::profile_scope(state).await?;
+    if manual_youtube {
+        if provider != MusicProvider::Youtube || !provider.valid_id(&external_id) {
+            return Err(AuthError::ValidationFailed);
+        }
+        let expected = duration_ms.ok_or(AuthError::ValidationFailed)?;
+        let key = external_id.clone();
+        let actual = tauri::async_runtime::spawn_blocking(move || {
+            meowwave_native_music::probe_youtube_duration(&key)
+        })
+        .await
+        .map_err(|_| AuthError::ServiceUnavailable)?
+        .map_err(|_| AuthError::ServiceUnavailable)?;
+        if actual.abs_diff(expected) > 5_000 {
+            return Err(AuthError::ValidationFailed);
+        }
+    }
     let _lease = hold_profile_scope(state, &scope).await?;
     let mut db = open_database(&scope.path).await?;
     let mut tx = db
@@ -61,12 +80,13 @@ pub(crate) async fn request_external_action(
             .await
             .map_err(storage_error)?;
         }
-        ExternalAction::Download => {
+        ExternalAction::Download | ExternalAction::DownloadYoutube => {
             sqlx::query(
                 "UPDATE provider_observations SET download_requested=1, download_after=0,
-                 next_attempt_at=0, download_error=NULL
+                 next_attempt_at=0, download_error=NULL, manual_youtube=?
                  WHERE device_id=? AND provider=? AND external_key=?",
             )
+            .bind(manual_youtube)
             .bind(scope.device.to_string())
             .bind(provider.as_str())
             .bind(&external_id)

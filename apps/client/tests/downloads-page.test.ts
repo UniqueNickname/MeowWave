@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
-import { mount, signIn } from './support/authHarness'
+import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -192,4 +192,31 @@ it('marks a failed lyric check missing without removing the audio', async () => 
     expect(panel()?.textContent).not.toContain('Failed lyric')
   }, { timeout: 4000 })
   expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
+})
+
+it('offers a manual YouTube source only for a failed source and validates the link', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return [
+      { operation_id: 'failed-manual', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' },
+      { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null },
+    ]
+    if (command === 'download_start') return undefined
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const links = () => mount.querySelectorAll<HTMLButtonElement>('#downloads-panel [aria-label="Download from YouTube link"]')
+  await vi.waitFor(() => expect(links()).toHaveLength(1))
+  links()[0]!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
+  enter('#manual-youtube-url', 'https://example.test/watch?v=abcdefghijk')
+  submit('form:has(#manual-youtube-url)')
+  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')).not.toBeNull())
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+  enter('#manual-youtube-url', 'https://youtu.be/abcdefghijk')
+  submit('form:has(#manual-youtube-url)')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'failed-recording', youtubeId: 'abcdefghijk' }))
 })

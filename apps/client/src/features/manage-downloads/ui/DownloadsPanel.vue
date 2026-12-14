@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { DownloadItem, DownloadStatus } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { ArrowDownToLine, CircleCheck, RotateCw, Trash2, X } from '@lucide/vue'
+import { ArrowDownToLine, CircleCheck, Link2, RotateCw, Trash2, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
@@ -13,8 +13,9 @@ import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 import DownloadWorkPanel from './DownloadWorkPanel.vue'
+import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
 
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings'] as const
@@ -51,6 +52,23 @@ const error = ref(false)
 const loaded = ref(false)
 const retrying = ref<string>()
 const discarding = ref<string>()
+const manualTarget = ref<QueuedDownload>()
+const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.value?.phase === 'failed' ? {
+  operation_id: `status:${visibleStatus.value.recording_id}`,
+  recording_id: visibleStatus.value.recording_id,
+  title: statusTrack.value?.title ?? t('downloadsCurrent'),
+  phase: 'retry',
+  error: visibleStatus.value.error,
+} : undefined)
+watch(() => props.historyProfile, () => { manualTarget.value = undefined })
+function submitManualSource(id: string) {
+  const target = manualTarget.value
+  if (!target) return false
+  const live = pending.value.find(row => row.operation_id === target.operation_id)
+    ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
+  return Boolean(live && props.retryYoutube?.(live, id))
+}
+
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
@@ -251,6 +269,9 @@ onUnmounted(() => {
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
+                <UiIconButton v-if="manualStatus && canRetryYoutube?.(manualStatus)" compact :label="t('downloadManualYoutube')" @click="manualTarget = manualStatus">
+                  <Link2 :size="17" aria-hidden="true" />
+                </UiIconButton>
                 <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
                   <Trash2 :size="17" aria-hidden="true" />
                 </UiIconButton>
@@ -270,6 +291,9 @@ onUnmounted(() => {
               <template #actions>
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
+                </UiIconButton>
+                <UiIconButton v-if="canRetryYoutube?.(item)" compact :label="t('downloadManualYoutube')" @click="manualTarget = item">
+                  <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
                   <Trash2 :size="17" aria-hidden="true" />
@@ -301,6 +325,7 @@ onUnmounted(() => {
         <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
+    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :submit-source="submitManualSource" @close="manualTarget = undefined" />
   </UiPanel>
 </template>
 

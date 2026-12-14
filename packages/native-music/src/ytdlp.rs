@@ -13,7 +13,9 @@ const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
 
 mod albums;
+mod manual;
 mod metadata;
+pub(super) use manual::probe_youtube_duration;
 use metadata::parse_results;
 
 fn command() -> Command {
