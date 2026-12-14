@@ -15,7 +15,7 @@ import DownloadTrackRow from './DownloadTrackRow.vue'
 import DownloadWorkPanel from './DownloadWorkPanel.vue'
 import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
 
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings'] as const
@@ -62,12 +62,12 @@ const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.va
   duration_ms: statusTrack.value?.duration_ms,
 } : undefined)
 watch(() => props.historyProfile, () => { manualTarget.value = undefined })
-function submitManualSource(id: string) {
+function submitManualSource(id: string, ignoreDuration: boolean) {
   const target = manualTarget.value
   if (!target) return false
   const live = pending.value.find(row => row.operation_id === target.operation_id)
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
-  return Boolean(live && props.retryYoutube?.(live, id))
+  return Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
 }
 
 const recovered = new Set<string>()

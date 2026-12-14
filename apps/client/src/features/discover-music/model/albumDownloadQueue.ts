@@ -11,6 +11,7 @@ type Job = Track & {
   error: string | null
   source?: string
   youtubeId?: string
+  ignoreDuration?: boolean
   observed?: boolean
   tried: string[]
   owners: Set<string>
@@ -77,6 +78,7 @@ export function provideAlbumDownloadQueue(
           prior.error = null
           prior.tried = []
           prior.youtubeId = undefined
+          prior.ignoreDuration = false
         }
         continue
       }
@@ -145,7 +147,7 @@ export function provideAlbumDownloadQueue(
       if (ready(job)) {
         jobs.delete(id)
       } else if (job.kind === 'catalog') {
-        await startDownload(job.track.id, job.youtubeId)
+        await startDownload(job.track.id, job.youtubeId, job.ignoreDuration)
         if (current()) {
           onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))
           jobs.delete(id)
@@ -153,7 +155,7 @@ export function provideAlbumDownloadQueue(
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
         const source = job.youtubeId
-          ? await submitManualYoutubeDownload(job.track, job.youtubeId)
+          ? await submitManualYoutubeDownload(job.track, job.youtubeId, job.ignoreDuration)
           : await submitDiscoveryAction(job.track, 'download', current, excluded)
         if (!current()) return
         if (!source) {
@@ -236,6 +238,7 @@ export function provideAlbumDownloadQueue(
     job.error = null
     job.tried = []
     job.youtubeId = undefined
+    job.ignoreDuration = false
     void run()
   }
 
@@ -249,7 +252,7 @@ export function provideAlbumDownloadQueue(
     return job ? job.phase === 'retry' : Boolean(row.recording_id)
   }
 
-  function retryYoutube(row: QueuedDownload, youtubeId: string) {
+  function retryYoutube(row: QueuedDownload, youtubeId: string, ignoreDuration = false) {
     if (!youtubeIdPattern.test(youtubeId) || !canRetryYoutube(row)) return false
     let job = matchingJob(row)
     if (!job) {
@@ -262,6 +265,7 @@ export function provideAlbumDownloadQueue(
       job = jobs.get(id)!
     }
     job.youtubeId = youtubeId
+    job.ignoreDuration = ignoreDuration
     job.phase = 'queued'
     job.error = null
     job.tried = []

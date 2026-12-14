@@ -3,11 +3,11 @@ import { requestExternalAction } from '../../../shared/platform'
 import { resolveDiscoveryTrack } from './resolveDiscoveryTrack'
 import { queueSourceCheck } from './searchQueue'
 
-export async function submitManualYoutubeDownload(track: DiscoveryTrack, id: string) {
+export async function submitManualYoutubeDownload(track: DiscoveryTrack, id: string, ignoreDuration = false) {
   await requestExternalAction({
     provider: 'youtube', external_id: id, title: track.title,
     channel: track.artist.name, duration_ms: track.duration_ms,
-  }, 'download_youtube', {
+  }, ignoreDuration ? 'download_youtube_ignore_duration' : 'download_youtube', {
     title: track.title,
     artist: track.artist.name,
     discovery_id: track.id,

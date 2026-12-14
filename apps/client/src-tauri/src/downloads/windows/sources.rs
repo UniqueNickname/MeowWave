@@ -128,11 +128,13 @@ pub(super) async fn download(
             let observed = profile
                 .observed_duration(resolved.source.provider, &resolved.source.external_key)
                 .await?;
-            let Some(expected) = expected_duration(resolved.duration_ms, observed) else {
+            let expected = expected_duration(resolved.duration_ms, observed);
+            if expected.is_none() && !job.ignore_duration {
                 eprintln!("meowwave: download rejected: no valid duration for source");
                 last_error = AudioError::DownloadIdentityMismatch;
                 continue;
-            };
+            }
+            let expected = if job.ignore_duration { None } else { expected };
             (profile.managed_directory()?, expected)
         };
         std::fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
@@ -167,7 +169,7 @@ pub(super) async fn download(
             }
         };
         let path = prepared.path.clone();
-        let duration = tauri::async_runtime::spawn_blocking(move || inspect(&path, expected))
+        let duration = tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, expected))
             .await
             .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let duration = match duration {

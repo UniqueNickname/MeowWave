@@ -2,8 +2,9 @@ use super::*;
 
 pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    let id: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END
+    let id: Option<(String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END,
+                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END
          FROM provider_observations
          WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
            AND download_after<=unixepoch()
@@ -13,7 +14,7 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
     .fetch_optional(&mut profile.database)
     .await
     .map_err(storage_error)?;
-    let Some((id, youtube_id)) = id else {
+    let Some((id, youtube_id, ignore_duration)) = id else {
         return Ok(None);
     };
     sqlx::query(
@@ -32,6 +33,7 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
         },
         recording: Uuid::parse_str(&id).map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
         youtube_id,
+        ignore_duration,
     }))
 }
 

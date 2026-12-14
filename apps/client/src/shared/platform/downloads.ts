@@ -28,8 +28,8 @@ export interface DownloadItem {
   discovery_album_id?: string | null
 }
 
-export function startDownload(recordingId: string, youtubeId?: string): Promise<void> {
-  return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId } : {}) })
+export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
+  return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
 export function readDownloadStatus(): Promise<DownloadStatus | null> {

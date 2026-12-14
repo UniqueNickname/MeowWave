@@ -66,16 +66,17 @@ pub(crate) async fn download_start(
     auth: State<'_, AuthClient>,
     recording_id: Uuid,
     youtube_id: Option<String>,
+    ignore_duration: Option<bool>,
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
         service
-            .start(&auth, recording_id, youtube_id.as_deref())
+            .start(&auth, recording_id, youtube_id.as_deref(), ignore_duration.unwrap_or(false))
             .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (service, auth, recording_id, youtube_id);
+        let _ = (service, auth, recording_id, youtube_id, ignore_duration);
         Err(AudioError::AudioUnavailable)
     }
 }
@@ -277,6 +278,7 @@ pub(crate) enum ExternalAction {
     Like,
     Download,
     DownloadYoutube,
+    DownloadYoutubeIgnoreDuration,
 }
 
 #[tauri::command]

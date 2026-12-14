@@ -19,6 +19,7 @@ pub(crate) struct Candidate {
     pub(crate) scope: ProfileScope,
     pub(crate) recording: Uuid,
     pub(crate) youtube_id: Option<String>,
+    pub(crate) ignore_duration: bool,
 }
 
 fn storage_error(_: sqlx::Error) -> AudioError {
@@ -156,6 +157,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
         },
         recording,
         youtube_id: None,
+        ignore_duration: false,
     }))
 }
 
