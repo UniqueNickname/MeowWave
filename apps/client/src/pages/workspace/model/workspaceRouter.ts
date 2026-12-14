@@ -92,7 +92,7 @@ function readArtistCredits(value: unknown): CatalogArtist[] | undefined {
     if (!Array.isArray(parsed)) return undefined
     return parsed.filter((credit): credit is CatalogArtist => Boolean(credit && typeof credit.id === 'string'
       && credit.id && typeof credit.name === 'string' && credit.name
-      && (credit.discovery_id === undefined || typeof credit.discovery_id === 'string')))
+      && (credit.discovery_id == null || typeof credit.discovery_id === 'string')))
   } catch {
     return undefined
   }

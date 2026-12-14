@@ -24,6 +24,26 @@ describe('workspace router', () => {
     expect(router.currentRoute.value.name).toBe('liked')
   })
 
+  it('preserves album artist identities across back navigation without serializing artwork', async () => {
+    const router = createWorkspaceRouter(createMemoryHistory())
+    const artistCredits = [
+      { id: 'local-artist', name: 'Local Band', artwork: 'data:image/webp;base64,private' },
+      { id: 'second-artist', name: 'Guest Artist', discovery_id: '123' },
+    ]
+    await router.push(catalogLocation({ kind: 'release', id: 'album', title: 'Album', artistCredits }))
+    expect(router.currentRoute.value.fullPath).not.toContain('private')
+    await router.push(catalogLocation({ kind: 'artist', id: 'local-artist', title: 'Local Band' }))
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('release'))
+    expect(readCatalogRoute(router.currentRoute.value)).toMatchObject({
+      kind: 'release',
+      artistCredits: [
+        { id: 'local-artist', name: 'Local Band' },
+        { id: 'second-artist', name: 'Guest Artist', discovery_id: '123' },
+      ],
+    })
+  })
+
   it('preserves metadata but never serializes artwork into the address', async () => {
     const router = createWorkspaceRouter(createMemoryHistory())
     await router.push(catalogLocation({ kind: 'discovery', scope: 'release', id: 'a/b', title: 'A & B', artwork: 'data:image/webp;base64,private' }))

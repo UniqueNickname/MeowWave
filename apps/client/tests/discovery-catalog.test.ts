@@ -304,6 +304,12 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: artist.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: album.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    const headerArtist = mount.querySelector<HTMLButtonElement>('main header [data-album-artist]')!
+    expect(headerArtist.textContent?.trim()).toBe(artist.name)
+    vi.mocked(invoke).mockClear()
+    headerArtist.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
   })
 
   it('likes an external album, opens it from the library and removes it again', async () => {
