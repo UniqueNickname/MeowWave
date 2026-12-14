@@ -2,14 +2,15 @@ import type { InjectionKey } from 'vue'
 import type { CatalogTrack, DiscoveryTrack, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, inject, onScopeDispose, provide, reactive, watch } from 'vue'
-import { discardDownload, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
-import { submitDiscoveryAction } from './submitDiscoveryAction'
+import { discardDownload, isDownloadSourceError, isPendingDownload, readDownloadQueue, startDownload } from '../../../shared/platform/downloads'
+import { submitDiscoveryAction, submitManualYoutubeDownload } from './submitDiscoveryAction'
 
 type Track = { kind: 'catalog'; track: CatalogTrack; album?: string } | { kind: 'discovery'; track: DiscoveryTrack }
 type Job = Track & {
   phase: 'queued' | 'resolving' | 'syncing' | 'retry'
   error: string | null
   source?: string
+  youtubeId?: string
   observed?: boolean
   tried: string[]
   owners: Set<string>
@@ -17,15 +18,11 @@ type Job = Track & {
 
 interface CollectionRequest { id: string; title: string }
 
-const sourceErrors = new Set([
-  'EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
-  'DOWNLOAD_IDENTITY_MISMATCH', 'AUDIO_FORMAT_UNSUPPORTED',
-])
 const albumQueueKey: InjectionKey<ReturnType<typeof provideAlbumDownloadQueue>> = Symbol('album-download-queue')
 
 export function failedDiscoverySources(track: DiscoveryTrack, native: readonly QueuedDownload[]) {
   return native.flatMap(row => row.discovery_id === track.id && row.recording_id
-    && row.source_key && row.error && sourceErrors.has(row.error) ? [row.source_key] : [])
+    && row.source_key && isDownloadSourceError(row.error) ? [row.source_key] : [])
 }
 
 function jobId(item: Track) {
@@ -77,6 +74,7 @@ export function provideAlbumDownloadQueue(
           prior.phase = 'queued'
           prior.error = null
           prior.tried = []
+          prior.youtubeId = undefined
         }
         continue
       }
@@ -145,14 +143,16 @@ export function provideAlbumDownloadQueue(
       if (ready(job)) {
         jobs.delete(id)
       } else if (job.kind === 'catalog') {
-        await startDownload(job.track.id)
+        await startDownload(job.track.id, job.youtubeId)
         if (current()) {
           onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))
           jobs.delete(id)
         }
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
-        const source = await submitDiscoveryAction(job.track, 'download', current, excluded)
+        const source = job.youtubeId
+          ? await submitManualYoutubeDownload(job.track, job.youtubeId)
+          : await submitDiscoveryAction(job.track, 'download', current, excluded)
         if (!current()) return
         if (!source) {
           if (!job.owners.size) jobs.delete(id)
@@ -180,7 +180,9 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
-        job.error = typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
+        job.error = job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
+          : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
+            : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
         job.phase = 'retry'
       }
     } finally {
@@ -197,7 +199,7 @@ export function provideAlbumDownloadQueue(
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true
-      } else if (job.owners.size && row?.error && sourceErrors.has(row.error) && job.tried.length === 1) {
+      } else if (job.owners.size && !job.youtubeId && isDownloadSourceError(row?.error) && job.tried.length === 1) {
         job.phase = 'queued'
       } else if (row?.error) {
         jobs.delete(id)
@@ -216,7 +218,7 @@ export function provideAlbumDownloadQueue(
     recording_id: job.kind === 'catalog' ? job.track.id : null,
     phase: job.phase,
     error: job.error,
-    source_key: job.source,
+    source_key: job.youtubeId ? `external:youtube:${job.youtubeId}` : job.source,
   })))
 
   function pending(entry: Track) {
@@ -230,7 +232,38 @@ export function provideAlbumDownloadQueue(
     job.phase = 'queued'
     job.error = null
     job.tried = []
+    job.youtubeId = undefined
     void run()
+  }
+
+  function matchingJob(row: QueuedDownload) {
+    return jobs.get(row.operation_id) ?? [...jobs.values()].find(job => sameTrack(job, row))
+  }
+
+  function canRetryYoutube(row: QueuedDownload) {
+    if (row.phase !== 'retry' || !isDownloadSourceError(row.error)) return false
+    const job = matchingJob(row)
+    return job ? job.phase === 'retry' : Boolean(row.recording_id)
+  }
+
+  function retryYoutube(row: QueuedDownload, youtubeId: string) {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(youtubeId) || !canRetryYoutube(row)) return false
+    let job = matchingJob(row)
+    if (!job) {
+      if (!row.recording_id) return false
+      const entry: Track = { kind: 'catalog', track: {
+        id: row.recording_id, title: row.title, artists: [], version_kind: 'unknown',
+      }, album: row.album ?? undefined }
+      const id = jobId(entry)
+      jobs.set(id, { ...entry, phase: 'retry', error: row.error, tried: [], owners: new Set([`manual:${id}`]) })
+      job = jobs.get(id)!
+    }
+    job.youtubeId = youtubeId
+    job.phase = 'queued'
+    job.error = null
+    job.tried = []
+    void run()
+    return true
   }
 
   function cancelCollection(id: string) {
@@ -277,7 +310,7 @@ export function provideAlbumDownloadQueue(
   }
 
   const activeCatalogId = computed(() => [...jobs.values()].find(job => job.kind === 'catalog' && job.phase === 'resolving')?.track.id)
-  const queue = { enqueueTrack, enqueuePages, pending, retry, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
+  const queue = { enqueueTrack, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
   provide(albumQueueKey, queue)
   return queue
 }

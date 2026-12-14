@@ -3,6 +3,23 @@ import { requestExternalAction } from '../../../shared/platform'
 import { resolveDiscoveryTrack } from './resolveDiscoveryTrack'
 import { queueSourceCheck } from './searchQueue'
 
+export async function submitManualYoutubeDownload(track: DiscoveryTrack, id: string) {
+  await requestExternalAction({
+    provider: 'youtube', external_id: id, title: track.title,
+    channel: track.artist.name, duration_ms: track.duration_ms,
+  }, 'download_youtube', {
+    title: track.title,
+    artist: track.artist.name,
+    discovery_id: track.id,
+    artist_id: track.artist.id,
+    album_id: track.album?.id ?? null,
+    album: track.album?.title ?? null,
+    artwork_url: track.album?.artwork ?? null,
+    artist_artwork_url: track.artist.artwork ?? null,
+  })
+  return `external:youtube:${id}`
+}
+
 export async function submitDiscoveryAction(
   track: DiscoveryTrack,
   action: 'like' | 'download',

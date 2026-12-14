@@ -28,8 +28,8 @@ export interface DownloadItem {
   discovery_album_id?: string | null
 }
 
-export function startDownload(recordingId: string): Promise<void> {
-  return invoke('download_start', { recordingId })
+export function startDownload(recordingId: string, youtubeId?: string): Promise<void> {
+  return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId } : {}) })
 }
 
 export function readDownloadStatus(): Promise<DownloadStatus | null> {
@@ -89,6 +89,11 @@ export interface QueuedDownload {
   error: string | null
   source_key?: string | null
   discovery_id?: string | null
+}
+
+export function isDownloadSourceError(error: string | null | undefined): boolean {
+  return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
+    'DOWNLOAD_IDENTITY_MISMATCH', 'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }
 
 export function isPendingDownload(item: QueuedDownload): boolean {
