@@ -136,7 +136,7 @@ pub(crate) async fn import_jobs(
         .execute(&mut profile.database)
         .await
         .map_err(|_| AuthError::SyncStorageUnavailable)?;
-        return Ok(json!({"scope": actual, "jobs": jobs}));
+        return Ok(json!({"scope": actual}));
     }
     let payload: Option<String> =
         sqlx::query_scalar("SELECT payload FROM import_jobs_state WHERE device_id=?")

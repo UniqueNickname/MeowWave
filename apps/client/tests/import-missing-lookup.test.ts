@@ -10,7 +10,7 @@ const input = { line_id: 'one', title: 'Mirage', artists: ['Creepy Nuts'], durat
 const artist = { id: '123', name: 'Creepy Nuts', artwork: null }
 const track = { id: '456', title: 'Mirage', artist, duration_ms: 140000, explicit: false }
 
-it('searches both metadata catalogs and avoids audio search or writes when a catalog match exists', async () => {
+it('stops at a sufficient Deezer match without querying MusicBrainz or audio providers', async () => {
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
@@ -19,7 +19,7 @@ it('searches both metadata catalogs and avoids audio search or writes when a cat
   })
   const result = await lookupMissingTrack(input, undefined, new Set(), () => true)
   expect(result.choices.map(choice => choice.id)).toEqual(['456'])
-  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['metadata_search', 'catalog_discovery'])
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['catalog_discovery'])
 })
 
 it('skips unavailable providers across rows and uses exact credited audio as fallback', async () => {
@@ -68,7 +68,7 @@ it('continues with the next audio provider after an unavailable candidate withou
   const exhausted = await lookupMissingTrack(input, undefined, blocked, () => true, { audioOnly: true, searchedAudioProviders })
   expect(exhausted.choices).toEqual([])
   expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual([
-    'metadata_search', 'catalog_discovery', 'search_music', 'search_music', 'search_music',
+    'catalog_discovery', 'metadata_search', 'search_music', 'search_music', 'search_music',
   ])
 })
 
@@ -90,4 +90,24 @@ it('does not offer the same rejected YouTube ID from a different search adapter'
     rejectedAudioIds: new Set(['youtube:abcdefghijk']),
   })
   expect(result.choices.map(choice => choice.id)).toEqual(['youtube:ABCDEFGHIJK'])
+})
+
+it('keeps alternate editions but hides the same album from a second catalog', async () => {
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'catalog_discovery') return {
+      tracks: [{ ...track, album: { id: 'album', title: 'Single' } }, { ...track, id: '457', album: { id: 'other', title: 'Collection' } }],
+      partial: false,
+    }
+    if (command === 'metadata_search') return {
+      stale: false, data: { recordings: [{
+        id: 'mb', title: 'Mirage', length: 140000, disambiguation: '',
+        'artist-credit': [{ name: 'Creepy Nuts' }],
+        releases: [{ id: 'same', title: 'Single', status: 'Official' }, { id: 'different', title: 'Deluxe', status: 'Official' }],
+      }] },
+    }
+    throw new Error('Unexpected command')
+  })
+  const result = await lookupMissingTrack(input, undefined, new Set(), () => true)
+  expect(result.choices.map(choice => choice.id)).toEqual(['456', '457', 'different'])
 })

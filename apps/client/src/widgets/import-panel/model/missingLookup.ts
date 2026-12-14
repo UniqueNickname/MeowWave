@@ -9,13 +9,16 @@ export interface MissingChoice {
   album?: string | null
   length?: number | null
   source?: ExternalTrack
+  versionHint?: string
 }
 
 type Provider = 'musicbrainz' | 'deezer' | MusicSearchProvider
 export type BlockedProviders = Set<Provider>
 
+const whitespace = /\s+/g
+
 function normalize(value: string) {
-  return value.normalize('NFKC').trim().toLowerCase()
+  return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
 }
 
 function uniqueNames(values: string[]) {
@@ -27,6 +30,19 @@ export function sameRecording(item: ImportItemInput, title: string, artists: str
     && normalize(item.title!) === normalize(title)
     && uniqueNames(item.artists ?? []) === uniqueNames(artists)
     && (!item.duration_ms || (!!length && Math.abs(item.duration_ms - length) <= 5000))
+}
+
+function hasSufficientChoice(choices: MissingChoice[], album?: string) {
+  const relevant = album ? choices.filter(choice => normalize(choice.album ?? '') === normalize(album)) : choices
+  return relevant.length === 1 && !!relevant[0]?.length && !relevant[0]?.versionHint
+}
+
+function equivalentEdition(left: MissingChoice, right: MissingChoice) {
+  return left.kind !== right.kind && left.kind !== 'audio' && right.kind !== 'audio'
+    && !left.versionHint && !right.versionHint && !!left.album && !!right.album
+    && normalize(left.album) === normalize(right.album)
+    && !!left.length && !!right.length && Math.abs(left.length - right.length) <= 5000
+    && normalize(left.title) === normalize(right.title) && uniqueNames(left.artists) === uniqueNames(right.artists)
 }
 
 function discoveryArtists(track: DiscoveryTrack) {
@@ -61,17 +77,6 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
   }
 
   if (!options.audioOnly) {
-    await attempt('musicbrainz', async () => {
-      const result = await searchMetadata(item.title!, 'recording', item.artists![0])
-      if (!result || result.stale) throw new Error('Metadata unavailable')
-      for (const track of result.data?.recordings ?? []) {
-        const artists = track['artist-credit'].map(credit => credit.name)
-        if (!sameRecording(item, track.title, artists, track.length)) continue
-        for (const release of track.releases.filter(release => !release.status || release.status === 'Official')) {
-          choices.push({ kind: 'release', id: release.id, title: track.title, artists, album: release.title, length: track.length })
-        }
-      }
-    })
     await attempt('deezer', async () => {
       const result = await discoverCatalog({ q: query, scope: 'recording', offset: 0 })
       if (!result) throw new Error('Metadata unavailable')
@@ -81,6 +86,18 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
           choices.push({ kind: 'discovery', id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms })
       }
       if (result.partial) throw new Error('Partial metadata')
+    })
+    if (!hasSufficientChoice(choices, album) || partial) await attempt('musicbrainz', async () => {
+      const result = await searchMetadata(item.title!, 'recording', item.artists![0])
+      if (!result || result.stale) throw new Error('Metadata unavailable')
+      for (const track of result.data?.recordings ?? []) {
+        const artists = track['artist-credit'].map(credit => credit.name)
+        const canonical = track['artist-credit'].map(credit => credit.artist?.name ?? credit.name)
+        if (!sameRecording(item, track.title, artists, track.length) && !sameRecording(item, track.title, canonical, track.length)) continue
+        for (const release of track.releases.filter(release => !release.status || release.status === 'Official')) {
+          choices.push({ kind: 'release', id: release.id, title: track.title, artists, album: release.title, length: track.length, versionHint: track.disambiguation || undefined })
+        }
+      }
     })
   }
 
@@ -107,7 +124,14 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
     }
   }
 
-  const sorted = [...new Map(choices.map(choice => [`${choice.kind}:${choice.id}`, choice])).values()]
+  const sorted: MissingChoice[] = []
+  for (const choice of choices) {
+    if (sorted.some(previous => previous.kind === choice.kind && previous.id === choice.id)) continue
+    // Collapse duplicate display entries only across metadata catalogs, never
+    // distinct versions or separate editions from the same provider.
+    if (sorted.some(previous => equivalentEdition(previous, choice))) continue
+    sorted.push(choice)
+  }
   if (album) sorted.sort((a, b) => Number(normalize(b.album ?? '') === normalize(album)) - Number(normalize(a.album ?? '') === normalize(album)))
   return { choices: sorted.slice(0, 12), partial }
 }

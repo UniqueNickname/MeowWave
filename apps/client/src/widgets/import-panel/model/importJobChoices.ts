@@ -11,10 +11,10 @@ function normalized(value: string) {
 
 // Suggestions are never published until the user explicitly accepts them.
 export function suggestedChoice(row: ImportLookupRow, album?: string) {
-  if (row.recordingId || row.pending || row.failed) return undefined
+  if (row.recordingId || row.pending || row.failed || row.partial) return undefined
   const exactAlbum = album ? row.choices.filter(choice => normalized(choice.album ?? '') === normalized(album)) : []
   const candidates = exactAlbum.length ? exactAlbum : row.choices
-  return candidates.length === 1 ? candidates[0] : undefined
+  return candidates.length === 1 && candidates[0]?.length && !candidates[0]?.versionHint ? candidates[0] : undefined
 }
 
 async function releaseRecording(choice: MissingChoice, item: ImportItemInput, current: () => boolean) {

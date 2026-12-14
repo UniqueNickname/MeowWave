@@ -270,7 +270,7 @@ export function createImportJobs(storage?: JobStorage) {
 
   function kick() {
     if (working || !available.value || storageFailed.value) return
-    const job = jobs.value.find(item => item.phase === 'queued' || item.phase === 'confirming')
+    const job = [...jobs.value].reverse().find(item => item.phase === 'queued' || item.phase === 'confirming')
     if (!job) return
     working = true
     activeJobId.value = job.id
@@ -290,7 +290,7 @@ export function createImportJobs(storage?: JobStorage) {
           await checkpoint()
         }
       } finally {
-        if (generation === epoch && storageFailed.value && job.phase === 'running') job.phase = 'paused'
+        if (generation === epoch && storageFailed.value && ['queued', 'running', 'confirming'].includes(job.phase)) job.phase = 'paused'
         activeJobId.value = null
         activeLine.value = null
         working = false
@@ -299,7 +299,11 @@ export function createImportJobs(storage?: JobStorage) {
     })()
   }
 
-  const retryStorage = () => setProfile(profile)
+  async function retryStorage() {
+    if (!available.value) return setProfile(profile)
+    storageFailed.value = false
+    if (await checkpoint()) kick()
+  }
   return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, choose, acceptSuggested, apply, remove }
 }
 
