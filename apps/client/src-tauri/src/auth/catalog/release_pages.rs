@@ -12,38 +12,13 @@ pub(super) async fn with_cache(
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     match result {
         Ok(page) => {
-            if let (Ok(mut db), Ok(payload)) = (
-                open_offline_database(state, session).await,
-                serde_json::to_string(&page),
-            ) {
-                let _ = sqlx::query(
-                    "INSERT INTO local_release_pages VALUES (?, ?, unixepoch())
-                     ON CONFLICT(page_url) DO UPDATE SET
-                        payload = excluded.payload, observed_at = excluded.observed_at",
-                )
-                .bind(url.as_str())
-                .bind(payload)
-                .execute(&mut db)
-                .await;
-                let _ = sqlx::query(
-                    "DELETE FROM local_release_pages WHERE page_url IN (
-                         SELECT page_url FROM local_release_pages
-                         ORDER BY observed_at DESC, page_url LIMIT -1 OFFSET 200
-                     )",
-                )
-                .execute(&mut db)
-                .await;
+            if let Ok(payload) = serde_json::to_string(&page) {
+                store_payload(state, session, url, &payload).await;
             }
             Ok(page)
         }
         Err(error) if error.permits_offline_fallback() => {
-            let mut db = open_offline_database(state, session).await?;
-            let payload: Option<String> =
-                sqlx::query_scalar("SELECT payload FROM local_release_pages WHERE page_url = ?")
-                    .bind(url.as_str())
-                    .fetch_optional(&mut db)
-                    .await
-                    .map_err(|_| AuthError::SyncStorageUnavailable)?;
+            let payload = read_payload(state, session, url).await?;
             let mut page: CatalogPage<CatalogEntry> = serde_json::from_str(&payload.ok_or(error)?)
                 .map_err(|_| AuthError::SyncStorageUnavailable)?;
             page.cached = true;
@@ -83,4 +58,44 @@ pub(super) async fn local_page(
         let _ = super::attach_local_info(&mut database, session.device, &mut page.items).await;
     }
     Ok(page)
+}
+
+pub(super) async fn read_payload(
+    state: &AuthClient,
+    session: &Session,
+    url: &Url,
+) -> Result<Option<String>, AuthError> {
+    let mut db = open_offline_database(state, session).await?;
+    sqlx::query_scalar("SELECT payload FROM local_release_pages WHERE page_url = ?")
+        .bind(url.as_str())
+        .fetch_optional(&mut db)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)
+}
+
+pub(super) async fn store_payload(
+    state: &AuthClient,
+    session: &Session,
+    url: &Url,
+    payload: &str,
+) {
+    if let Ok(mut db) = open_offline_database(state, session).await {
+        let _ = sqlx::query(
+            "INSERT INTO local_release_pages VALUES (?, ?, unixepoch())
+             ON CONFLICT(page_url) DO UPDATE SET
+                payload = excluded.payload, observed_at = excluded.observed_at",
+        )
+        .bind(url.as_str())
+        .bind(payload)
+        .execute(&mut db)
+        .await;
+        let _ = sqlx::query(
+            "DELETE FROM local_release_pages WHERE page_url IN (
+                 SELECT page_url FROM local_release_pages
+                 ORDER BY observed_at DESC, page_url LIMIT -1 OFFSET 200
+             )",
+        )
+        .execute(&mut db)
+        .await;
+    }
 }

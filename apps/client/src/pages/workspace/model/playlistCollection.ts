@@ -8,7 +8,7 @@ export async function readCompletePlaylistItems(playlistId: string, version: num
   while (next && active()) {
     if (seen.has(next)) throw new Error('Repeated playlist cursor')
     seen.add(next)
-    const page = await readPlaylistItems(playlistId, version, next, localOnly)
+    const page = await (localOnly ? readPlaylistItems(playlistId, version, next, true) : readPlaylistItems(playlistId, version, next))
     if (page.playlist.revision !== version) throw new Error('Playlist changed')
     result.push(...page.items)
     next = page.next_cursor

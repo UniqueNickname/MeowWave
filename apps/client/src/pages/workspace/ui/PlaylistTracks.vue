@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
-import type { PlaylistCollection } from '../model/playlistCollection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
+import type { PlaylistCollection } from '../model/playlistCollection'
 import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -65,7 +65,7 @@ watch([playlist, items], () => {
   emit('collectionSubtitle', ms === undefined ? count : `${count} · ${t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 })}`)
 }, { immediate: true })
 
-async function play(index: number) {
+function play(index: number) {
   const selected = items.value[index]
   const card = playlist.value
   if (!selected?.recording || !card || playingCollection.value) return

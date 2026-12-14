@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryResult, Playlist } from '../../../shared/platform'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
+import type { PlaylistCollection } from '../model/playlistCollection'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -32,7 +33,6 @@ import { catalogLocation, playlistLocation, readCatalogRoute, readRadioRoute, re
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
-import type { PlaylistCollection } from '../model/playlistCollection'
 import PlaylistTracks from './PlaylistTracks.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
@@ -76,8 +76,10 @@ const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
 const playlistSnapshots = shallowRef(new Map<string, PlaylistCollection>())
+const discoverySnapshots = shallowRef(new Map<string, DiscoveryResult>())
 watch(() => JSON.stringify([session.serverUrl.value, account.id, account.status]), () => {
   playlistSnapshots.value = new Map()
+  discoverySnapshots.value = new Map()
 }, { flush: 'sync' })
 const collectionSubtitle = ref('')
 const collectionArtists = ref<(CatalogDestination | DiscoveryDestination)[]>([])
@@ -407,6 +409,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <CatalogResults
         v-if="account.status === 'active' && (section === 'library' || (section === 'catalog' && !selectedPlaylist && !recommendationRoute && view.kind !== 'recent'))"
         :view="view"
+        :discovery-snapshots="discoverySnapshots"
         :items="items"
         :cursor="cursor"
         :cached="cachedCatalog"
