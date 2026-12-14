@@ -17,7 +17,7 @@ pub enum MusicProvider {
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicSearchProvider {
     Youtube,
@@ -193,5 +193,27 @@ impl MusicProvider {
             })
         });
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_provider_serializes_to_stable_diagnostic_names() {
+        for (provider, name) in [
+            (MusicSearchProvider::Youtube, "youtube"),
+            (MusicSearchProvider::YoutubeMusic, "youtube_music"),
+            (MusicSearchProvider::YoutubeMusicAlbum, "youtube_music_album"),
+            (MusicSearchProvider::Soundcloud, "soundcloud"),
+            (MusicSearchProvider::HitmosFm, "hitmos_fm"),
+        ] {
+            assert_eq!(serde_json::to_value(provider).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<MusicSearchProvider>(serde_json::json!(name)).unwrap(),
+                provider
+            );
+        }
     }
 }
