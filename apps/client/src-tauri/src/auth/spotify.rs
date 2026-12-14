@@ -50,7 +50,9 @@ fn playlist_id(input: &str) -> Option<String> {
         ["playlist", id] | ["embed", "playlist", id] => *id,
         [locale, "playlist", id]
             if locale.starts_with("intl-")
-                && locale[5..].bytes().all(|byte| byte.is_ascii_alphabetic() || byte == b'-') =>
+                && locale[5..]
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || byte == b'-') =>
         {
             *id
         }
@@ -242,7 +244,9 @@ mod tests {
         assert_eq!(result.tracks[0].duration_ms, Some(123000));
         assert_eq!(result.tracks[1].artists, ["C, D"]);
         assert_eq!(result.tracks[1].album.as_deref(), Some("Album"));
-        assert!(!serde_json::to_string(&result).unwrap().contains("audioPreview"));
+        assert!(!serde_json::to_string(&result)
+            .unwrap()
+            .contains("audioPreview"));
     }
 
     #[test]
