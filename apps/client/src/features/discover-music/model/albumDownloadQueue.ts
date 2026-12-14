@@ -18,6 +18,8 @@ type Job = Track & {
 
 interface CollectionRequest { id: string; title: string }
 
+const youtubeIdPattern = /^[\w-]{11}$/
+
 const albumQueueKey: InjectionKey<ReturnType<typeof provideAlbumDownloadQueue>> = Symbol('album-download-queue')
 
 export function failedDiscoverySources(track: DiscoveryTrack, native: readonly QueuedDownload[]) {
@@ -247,7 +249,7 @@ export function provideAlbumDownloadQueue(
   }
 
   function retryYoutube(row: QueuedDownload, youtubeId: string) {
-    if (!/^[A-Za-z0-9_-]{11}$/.test(youtubeId) || !canRetryYoutube(row)) return false
+    if (!youtubeIdPattern.test(youtubeId) || !canRetryYoutube(row)) return false
     let job = matchingJob(row)
     if (!job) {
       if (!row.recording_id) return false

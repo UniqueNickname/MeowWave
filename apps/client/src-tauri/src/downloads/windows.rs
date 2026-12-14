@@ -136,7 +136,13 @@ impl DownloadService {
             return Ok(());
         };
         let result = self
-            .start_scoped(auth, candidate.recording, Some(&candidate.scope), true, None)
+            .start_scoped(
+                auth,
+                candidate.recording,
+                Some(&candidate.scope),
+                true,
+                None,
+            )
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
         result
@@ -207,7 +213,9 @@ impl DownloadService {
                 recording,
                 youtube_id: None,
             };
-            let _ = crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result).await;
+            let _ =
+                crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result)
+                    .await;
         }
         job.finish(&result);
         result

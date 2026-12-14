@@ -69,7 +69,9 @@ pub(crate) async fn download_start(
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
-        service.start(&auth, recording_id, youtube_id.as_deref()).await
+        service
+            .start(&auth, recording_id, youtube_id.as_deref())
+            .await
     }
     #[cfg(not(windows))]
     {

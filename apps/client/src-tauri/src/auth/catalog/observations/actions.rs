@@ -13,8 +13,10 @@ pub(crate) async fn request_external_action(
     metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
     let manual_youtube = matches!(action, ExternalAction::DownloadYoutube);
-    if matches!(action, ExternalAction::Download | ExternalAction::DownloadYoutube)
-        && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
+    if matches!(
+        action,
+        ExternalAction::Download | ExternalAction::DownloadYoutube
+    ) && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
     {
         return Err(AuthError::ValidationFailed);
     }
