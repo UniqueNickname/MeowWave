@@ -161,9 +161,12 @@ async fn try_source(
         resolved.duration_ms,
     );
     if let Some(trace) = &trace {
-        trace.record("saved_playback_source_attempt", serde_json::json!({
-            "provider": resolved.source.provider, "external_id": resolved.source.external_key,
-        }));
+        trace.record(
+            "saved_playback_source_attempt",
+            serde_json::json!({
+                "provider": resolved.source.provider, "external_id": resolved.source.external_key,
+            }),
+        );
     }
     let result = open_provider_audio(
         service,

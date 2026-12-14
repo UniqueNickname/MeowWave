@@ -162,7 +162,10 @@ pub(super) async fn open_discovered(
                         .error
                         .unwrap_or(AudioError::ExternalAudioUnavailable);
                     if let Some(trace) = &trace {
-                        trace.record("catalog_playback_candidate_failed", serde_json::json!({"error": last_error}));
+                        trace.record(
+                            "catalog_playback_candidate_failed",
+                            serde_json::json!({"error": last_error}),
+                        );
                     }
                 }
                 Err(
@@ -173,12 +176,18 @@ pub(super) async fn open_discovered(
                 ) => {
                     last_error = error;
                     if let Some(trace) = &trace {
-                        trace.record("catalog_playback_candidate_failed", serde_json::json!({"error": error}));
+                        trace.record(
+                            "catalog_playback_candidate_failed",
+                            serde_json::json!({"error": error}),
+                        );
                     }
                 }
                 Ok(Some(snapshot)) => {
                     if let Some(trace) = &trace {
-                        trace.record("catalog_playback_selected", serde_json::json!({"duration_ms": snapshot.duration_ms}));
+                        trace.record(
+                            "catalog_playback_selected",
+                            serde_json::json!({"duration_ms": snapshot.duration_ms}),
+                        );
                     }
                     super::provider::remember_playable(
                         auth,
@@ -194,7 +203,10 @@ pub(super) async fn open_discovered(
         }
     }
     if let Some(trace) = &trace {
-        trace.record("catalog_playback_search_exhausted", serde_json::json!({"error": last_error}));
+        trace.record(
+            "catalog_playback_search_exhausted",
+            serde_json::json!({"error": last_error}),
+        );
     }
     Err(last_error)
 }

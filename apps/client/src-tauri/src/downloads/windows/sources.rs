@@ -24,7 +24,10 @@ pub(super) async fn acquire(
         })
         .or_else(|| sources.first().and_then(source_trace));
     if let Some(trace) = &trace {
-        trace.record("catalog_download_resolution_started", serde_json::json!({"known_sources": sources.len(), "search_allowed": search.is_some()}));
+        trace.record(
+            "catalog_download_resolution_started",
+            serde_json::json!({"known_sources": sources.len(), "search_allowed": search.is_some()}),
+        );
     }
     let mut seen = std::collections::HashSet::new();
     for resolved in &sources {
@@ -159,12 +162,15 @@ pub(super) async fn acquire(
             })
             .collect::<Vec<_>>();
         if let Some(trace) = &trace {
-            trace.record("catalog_download_candidates_selected", serde_json::json!({
-                "provider": provider,
-                "sources": candidates.iter().map(|item| serde_json::json!({
-                    "provider": item.source.provider, "external_id": item.source.external_key,
-                })).collect::<Vec<_>>(),
-            }));
+            trace.record(
+                "catalog_download_candidates_selected",
+                serde_json::json!({
+                    "provider": provider,
+                    "sources": candidates.iter().map(|item| serde_json::json!({
+                        "provider": item.source.provider, "external_id": item.source.external_key,
+                    })).collect::<Vec<_>>(),
+                }),
+            );
         }
         if candidates.is_empty() {
             continue;
@@ -189,7 +195,10 @@ pub(super) async fn acquire(
         last_error
     };
     if let Some(trace) = &trace {
-        trace.record("catalog_download_resolution_exhausted", serde_json::json!({"error": error}));
+        trace.record(
+            "catalog_download_resolution_exhausted",
+            serde_json::json!({"error": error}),
+        );
     }
     Err(error)
 }
@@ -370,7 +379,10 @@ pub(super) async fn download(
             )
             .await?;
         if let Some(trace) = &trace {
-            trace.record("catalog_download_committed", serde_json::json!({"duration_ms": duration}));
+            trace.record(
+                "catalog_download_committed",
+                serde_json::json!({"duration_ms": duration}),
+            );
         }
         return Ok(());
     }

@@ -33,7 +33,10 @@ impl TraceTrack {
     }
 }
 
-pub(super) async fn for_request(auth: &AuthClient, track: Option<&TraceTrack>) -> Option<SearchTrace> {
+pub(super) async fn for_request(
+    auth: &AuthClient,
+    track: Option<&TraceTrack>,
+) -> Option<SearchTrace> {
     let track = track.filter(|_| search_trace::enabled())?;
     let scope = profile_scope(auth).await.ok()?;
     track.trace(&scope)

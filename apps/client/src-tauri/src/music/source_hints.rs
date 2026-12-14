@@ -188,14 +188,17 @@ pub(crate) async fn match_discovery_candidates(
     );
     let trace = super::search_trace::for_request(&auth, Some(&trace_track)).await;
     if let Some(trace) = &trace {
-        trace.record("matching_target", serde_json::json!({
-            "album": candidate.album.as_deref().map(|name| search_trace::label(name, 300)),
-            "aliases": candidate.search_aliases.iter().map(|alias| serde_json::json!({
-                "artist": search_trace::label(&alias.artist, 128),
-                "title": search_trace::label(&alias.title, 300),
-                "album": alias.album.as_deref().map(|name| search_trace::label(name, 300)),
-            })).collect::<Vec<_>>(),
-        }));
+        trace.record(
+            "matching_target",
+            serde_json::json!({
+                "album": candidate.album.as_deref().map(|name| search_trace::label(name, 300)),
+                "aliases": candidate.search_aliases.iter().map(|alias| serde_json::json!({
+                    "artist": search_trace::label(&alias.artist, 128),
+                    "title": search_trace::label(&alias.title, 300),
+                    "album": alias.album.as_deref().map(|name| search_trace::label(name, 300)),
+                })).collect::<Vec<_>>(),
+            }),
+        );
     }
     let mut matches = Vec::new();
     for track in tracks {

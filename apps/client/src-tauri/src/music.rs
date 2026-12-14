@@ -216,7 +216,10 @@ pub(crate) async fn check_music_source(
         .available(&scope, provider, &external_id)
     {
         if let Some(trace) = &trace {
-            trace.record("source_probe_cache_hit", serde_json::json!({"provider": provider, "external_id": external_id}));
+            trace.record(
+                "source_probe_cache_hit",
+                serde_json::json!({"provider": provider, "external_id": external_id}),
+            );
         }
         return Ok(true);
     }
