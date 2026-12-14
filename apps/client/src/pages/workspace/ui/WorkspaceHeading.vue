@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogView, Playlist } from '../../../shared/platform'
+import type { CatalogDestination, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
 import type { WorkspaceSection } from '../model/section'
 import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -9,7 +9,8 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { UiCollectionHeader } from '../../../shared/ui'
 import { homeGreetingKey } from '../model/homeGreeting'
 
-const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; playlistArtwork?: string | null; username?: string; titleOverride?: string }>()
+const props = defineProps<{ section: WorkspaceSection; view: CatalogView; playlist?: Playlist; collectionSubtitle?: string; collectionArtists?: (CatalogDestination | DiscoveryDestination)[]; playlistArtwork?: string | null; username?: string; titleOverride?: string }>()
+defineEmits<{ openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const heading = ref<HTMLElement>()
 const greeting = ref(homeGreetingKey(new Date()))
@@ -49,6 +50,9 @@ const subtitle = computed(() => {
   if (!props.playlist) return props.collectionSubtitle
   return [props.username, props.collectionSubtitle || t('playlistItemCount', { count: props.playlist.item_count })].filter(Boolean).join(' · ')
 })
+const albumArtists = computed(() => props.section === 'catalog' && !props.playlist
+  && (props.view.kind === 'release' || (props.view.kind === 'discovery' && props.view.scope === 'release'))
+  ? props.collectionArtists ?? [] : [])
 const fallback = computed(() => props.playlist ? ListMusic : artist.value ? UserRound : props.view.kind === 'liked' ? Heart : Disc3)
 const artwork = ref<string | null>(null)
 const releaseId = computed(() => props.section === 'catalog' && !props.playlist && props.view.kind === 'release' ? props.view.id : undefined)
@@ -64,13 +68,22 @@ watch(releaseId, (id, _, onCleanup) => {
 </script>
 
 <template>
-  <UiCollectionHeader :featured="featured" :banner="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
+  <UiCollectionHeader :featured="featured" :banner="artist" :artwork="playlist ? playlistArtwork : view.kind === 'discovery' ? view.artwork : artwork" :label="label" :subtitle="albumArtists.length ? undefined : subtitle" :fallback-gradient="!playlist && view.kind === 'liked'">
     <template #fallback>
       <component :is="fallback" :size="48" />
     </template>
     <h1 id="workspace-heading" ref="heading" tabindex="-1">
       {{ title }}
     </h1>
+    <template v-if="albumArtists.length" #details>
+      <template v-for="(destination, index) in albumArtists" :key="`${destination.kind}:${destination.id}`">
+        <span v-if="index">, </span>
+        <button type="button" :class="$style.artistLink" data-album-artist @click="$emit('openArtist', destination)">
+          {{ destination.title }}
+        </button>
+      </template>
+      <span v-if="subtitle"> · {{ subtitle }}</span>
+    </template>
     <p v-if="playlist?.description && section === 'catalog'" id="playlist-current-description" :class="$style.description">
       {{ playlist.description }}
     </p>
@@ -86,5 +99,20 @@ watch(releaseId, (id, _, onCleanup) => {
   white-space: pre-wrap;
 
   @include type.text-style(secondary);
+}
+
+.artistLink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+
+  @include type.text-inherit;
+
+  cursor: pointer;
+}
+
+.artistLink:hover, .artistLink:focus-visible {
+  text-decoration: underline;
 }
 </style>

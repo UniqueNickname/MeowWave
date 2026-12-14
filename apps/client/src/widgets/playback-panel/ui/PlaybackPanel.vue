@@ -48,8 +48,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           {{ t('queueSaveFailed') }}
         </p>
         <template v-if="contextItems.length">
-          <h3>{{ t('queuePlaybackContext') }}</h3>
-          <UiTrackList id="playback-context" compact>
+          <UiTrackList id="playback-context" compact :aria-label="t('queuePlaybackContext')">
             <li v-for="(item, index) in contextItems" :key="item.id">
               <CatalogRow
                 v-if="item.track.kind === 'catalog'" compact :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"

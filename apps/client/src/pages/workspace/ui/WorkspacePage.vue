@@ -75,6 +75,11 @@ const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
 const collectionSubtitle = ref('')
+const collectionArtists = ref<(CatalogDestination | DiscoveryDestination)[]>([])
+function updateCollectionSubtitle(subtitle: string, artists: (CatalogDestination | DiscoveryDestination)[] = []) {
+  collectionSubtitle.value = subtitle
+  collectionArtists.value = artists
+}
 const coverCards = computed(() => selectedPlaylist.value
   ? [selectedPlaylist.value, ...playlists.items.value.filter(item => item.id !== selectedPlaylist.value?.id)]
   : playlists.items.value)
@@ -84,7 +89,7 @@ const libraryPlaylistArtwork = usePlaylistArtwork(
 )
 const playlistArtwork = computed(() => selectedPlaylist.value ? libraryPlaylistArtwork(selectedPlaylist.value.id) : null)
 watch([() => selectedPlaylist.value?.id, () => view.value.kind, () => 'id' in view.value ? view.value.id : undefined], () => {
-  collectionSubtitle.value = ''
+  updateCollectionSubtitle('')
 }, { immediate: true, flush: 'sync' })
 const router = useRouter()
 const route = useRoute()
@@ -304,7 +309,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
     />
     <main ref="mainScroll" :class="$style.main">
-      <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :playlist-artwork="playlistArtwork" />
+      <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" @open-artist="openCatalog" />
       <p v-if="account.network_reauth_required" role="status" :class="$style['reauth-notice']">
         {{ t('authReauthRequired') }}
         <UiButton variant="ghost" @click="emit('navigate', 'account')">
@@ -411,7 +416,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
         :audio-resolving="Boolean(player?.phase)"
         @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-        @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="collectionSubtitle = $event"
+        @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle"
         @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : view.kind === 'artist' ? collectionListeningContext('artist', view.id) : view.kind === 'liked' ? collectionListeningContext('liked', account.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
         @published="show(view)"
         @filter="filterResults"
