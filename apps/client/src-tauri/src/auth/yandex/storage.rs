@@ -12,8 +12,7 @@ use super::{valid_id, AuthError, Link, Owner};
 use crate::auth::{sync_snapshot::profile_path, vault::crypt};
 
 fn path(root: &Path, owner: &Owner) -> PathBuf {
-    profile_path(root, &owner.0, owner.1)
-        .with_file_name(format!("yandex-{}.dpapi", owner.2))
+    profile_path(root, &owner.0, owner.1).with_file_name(format!("yandex-{}.dpapi", owner.2))
 }
 
 pub(super) fn load(root: &Path, owner: &Owner) -> Result<Option<Link>, AuthError> {
@@ -27,10 +26,15 @@ pub(super) fn load(root: &Path, owner: &Owner) -> Result<Option<Link>, AuthError
         .read_to_end(&mut encrypted)
         .map_err(|_| AuthError::SavedSessionUnreadable)?;
     let plaintext = crypt(&mut encrypted, false).map_err(|_| AuthError::SavedSessionUnreadable)?;
-    let link: Link = serde_json::from_slice(&plaintext)
-        .map_err(|_| AuthError::SavedSessionUnreadable)?;
-    if !valid_id(&link.uid) || link.token.is_empty() || link.token.len() > 4096
-        || link.token.chars().any(|c| c.is_whitespace() || c.is_control())
+    let link: Link =
+        serde_json::from_slice(&plaintext).map_err(|_| AuthError::SavedSessionUnreadable)?;
+    if !valid_id(&link.uid)
+        || link.token.is_empty()
+        || link.token.len() > 4096
+        || link
+            .token
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
     {
         return Err(AuthError::SavedSessionUnreadable);
     }
@@ -46,17 +50,23 @@ pub(super) fn update(root: &Path, owner: &Owner, link: Option<&Link>) -> Result<
             Err(_) => Err(AuthError::CredentialStorageUnavailable),
         };
     };
-    let parent = path.parent().ok_or(AuthError::CredentialStorageUnavailable)?;
+    let parent = path
+        .parent()
+        .ok_or(AuthError::CredentialStorageUnavailable)?;
     let mut plaintext = Zeroizing::new(
         serde_json::to_vec(link).map_err(|_| AuthError::CredentialStorageUnavailable)?,
     );
-    let encrypted = crypt(&mut plaintext, true)
-        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
+    let encrypted =
+        crypt(&mut plaintext, true).map_err(|_| AuthError::CredentialStorageUnavailable)?;
     fs::create_dir_all(parent).map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    let mut file = NamedTempFile::new_in(parent)
+    let mut file =
+        NamedTempFile::new_in(parent).map_err(|_| AuthError::CredentialStorageUnavailable)?;
+    file.write_all(&encrypted)
         .map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    file.write_all(&encrypted).map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    file.as_file().sync_all().map_err(|_| AuthError::CredentialStorageUnavailable)?;
-    file.persist(path).map_err(|_| AuthError::CredentialStorageUnavailable)?;
+    file.as_file()
+        .sync_all()
+        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
+    file.persist(path)
+        .map_err(|_| AuthError::CredentialStorageUnavailable)?;
     Ok(())
 }

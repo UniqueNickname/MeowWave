@@ -13,10 +13,9 @@ mod api;
 mod availability;
 pub(crate) mod catalog;
 pub(crate) mod collection_files;
-pub(crate) mod import_collections;
-pub(crate) mod yandex;
 mod device;
 pub(crate) mod devices;
+pub(crate) mod import_collections;
 pub(crate) mod likes;
 #[cfg(windows)]
 pub(crate) mod local_audio;
@@ -31,6 +30,7 @@ pub(crate) mod storage_admin;
 pub(crate) mod sync_snapshot;
 #[cfg(windows)]
 mod vault;
+pub(crate) mod yandex;
 
 #[cfg(not(windows))]
 mod vault {

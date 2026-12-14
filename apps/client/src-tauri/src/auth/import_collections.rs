@@ -51,8 +51,10 @@ pub(crate) async fn import_confirm(
     state: State<'_, AuthClient>,
     input: ConfirmInput,
 ) -> Result<Value, AuthError> {
-    if input.title.trim().is_empty() || input.title.chars().count() > 200
-        || input.resolutions.len() > 1000 || input.skip.len() > 1000
+    if input.title.trim().is_empty()
+        || input.title.chars().count() > 200
+        || input.resolutions.len() > 1000
+        || input.skip.len() > 1000
     {
         return Err(AuthError::ValidationFailed);
     }
@@ -65,12 +67,15 @@ pub(crate) async fn import_confirm(
         let preview: Value = profile
             .request(&state, &path, LIMIT, |url| state.http.get(url))
             .await?;
-        let items = preview["items"].as_array().ok_or(AuthError::UnexpectedResponse)?;
+        let items = preview["items"]
+            .as_array()
+            .ok_or(AuthError::UnexpectedResponse)?;
         for item in items {
             let Some(line_id) = item["line_id"].as_str() else {
                 return Err(AuthError::UnexpectedResponse);
             };
-            if item["state"] != "unmatched" || input.skip.iter().any(|id| id == line_id)
+            if item["state"] != "unmatched"
+                || input.skip.iter().any(|id| id == line_id)
                 || resolutions.iter().any(|item| item["line_id"] == line_id)
             {
                 continue;
@@ -90,10 +95,16 @@ pub(crate) async fn import_confirm(
             let operation = Uuid::new_v5(&input.operation_id, line_id.as_bytes());
             let recording: Value = profile
                 .request(&state, "v1/catalog/recordings", 64 * 1024, |url| {
-                    state.http.post(url).header("Idempotency-Key", operation.to_string()).json(&body)
+                    state
+                        .http
+                        .post(url)
+                        .header("Idempotency-Key", operation.to_string())
+                        .json(&body)
                 })
                 .await?;
-            let recording_id = recording["id"].as_str().ok_or(AuthError::UnexpectedResponse)?;
+            let recording_id = recording["id"]
+                .as_str()
+                .ok_or(AuthError::UnexpectedResponse)?;
             resolutions.push(json!({"line_id":line_id,"recording_id":recording_id}));
         }
     }
@@ -103,19 +114,30 @@ pub(crate) async fn import_confirm(
     });
     let mut result: Value = profile
         .request(&state, &format!("{path}/confirm"), LIMIT, |url| {
-            state.http.post(url).header("Idempotency-Key", input.operation_id.to_string()).json(&body)
+            state
+                .http
+                .post(url)
+                .header("Idempotency-Key", input.operation_id.to_string())
+                .json(&body)
         })
         .await?;
     if input.also_like {
         let mut failed = Vec::new();
-        let items = result["imported"].as_array().ok_or(AuthError::UnexpectedResponse)?;
+        let items = result["imported"]
+            .as_array()
+            .ok_or(AuthError::UnexpectedResponse)?;
         for item in items {
-            let id = item["recording_id"].as_str().ok_or(AuthError::UnexpectedResponse)?;
+            let id = item["recording_id"]
+                .as_str()
+                .ok_or(AuthError::UnexpectedResponse)?;
             let id = Uuid::parse_str(id).map_err(|_| AuthError::UnexpectedResponse)?;
             let key = Uuid::new_v5(&input.operation_id, id.as_bytes());
             let liked: Result<Value, AuthError> = profile
                 .request(&state, &format!("v1/me/likes/{id}"), 64 * 1024, |url| {
-                    state.http.put(url).header("Idempotency-Key", key.to_string())
+                    state
+                        .http
+                        .put(url)
+                        .header("Idempotency-Key", key.to_string())
                         .json(&json!({"active":true,"base_version":0}))
                 })
                 .await;
