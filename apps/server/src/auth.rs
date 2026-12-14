@@ -35,6 +35,17 @@ mod storage_queue_admin;
 mod storage_read;
 
 pub use login::auth_router;
+
+/// Production uses one catalog instance for HTTP requests and the daily scheduler.
+pub async fn auth_router_with_scheduler(
+    database: SqlitePool,
+    signing_key_path: &std::path::Path,
+    config: crate::config::ServerConfig,
+) -> std::io::Result<(axum::Router, tokio::task::JoinHandle<()>)> {
+    let (router, catalog) = login::build_router(database.clone(), signing_key_path, true).await?;
+    let task = tokio::spawn(crate::scheduler::run_with_catalog(database, config, catalog));
+    Ok((router, task))
+}
 pub(crate) use login::{iso_time, local_peer, AuthFailure};
 pub(crate) use sealed_response::{open as open_sealed, seal};
 pub(crate) use session::{idempotency_key, require_active, ActiveAccount};

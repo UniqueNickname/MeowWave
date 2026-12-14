@@ -31,6 +31,7 @@ mod artwork;
 mod embedding_analysis;
 mod embeddings;
 mod enrichment;
+pub(crate) mod daily_discovery;
 mod metadata_api;
 mod projection;
 mod proposals;
@@ -204,7 +205,6 @@ pub(crate) fn router(
         discovery,
         artwork,
     });
-    enrichment::start(&catalog);
     let router = Router::new()
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",

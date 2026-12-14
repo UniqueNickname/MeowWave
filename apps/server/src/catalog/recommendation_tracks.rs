@@ -21,42 +21,6 @@ fn ready(provider: &crate::metadata::deezer::Deezer) -> bool {
     (ytm_enabled() && provider.ytm_ready()) || provider.yandex_ready()
 }
 
-pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !enabled(catalog)
-        || !catalog
-            .discovery
-            .as_ref()
-            .is_some_and(|provider| ready(provider) && provider.ready_for_background())
-    {
-        return Ok(());
-    }
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let seed: Option<String> = sqlx::query_scalar(
-        "WITH interest(id,priority) AS (
-            SELECT entity_id,0 FROM likes WHERE active=1
-            UNION SELECT recording_id,1 FROM playback_attempts WHERE qualified=1
-                AND terminal IS NOT 'skip' AND started_at > ?1 - 7776000000
-            UNION SELECT seed_id,0 FROM radio_stations WHERE seed_kind='recording'
-                AND source='user' AND updated_at > ?1 - 86400000
-         )
-         SELECT r.id FROM interest i JOIN recordings r ON r.id=i.id AND r.merged_to IS NULL
-         LEFT JOIN recommendation_track_refresh f ON f.recording_id=r.id
-         WHERE coalesce(f.refresh_after,0)<=?1
-           AND (EXISTS (SELECT 1 FROM recording_sources s
-                        WHERE s.recording_id=r.id AND s.provider='youtube')
-             OR EXISTS (SELECT 1 FROM recommendation_credits c
-                        WHERE c.recording_id=r.id AND c.role='credited'))
-         GROUP BY r.id ORDER BY min(i.priority),min(f.refresh_after),r.id LIMIT 1",
-    )
-    .bind(now)
-    .fetch_optional(&catalog.database)
-    .await?;
-    if let Some(seed) = seed {
-        refresh(catalog, &seed, false).await?;
-    }
-    Ok(())
-}
-
 pub(super) async fn refresh(
     catalog: &Catalog,
     seed: &str,

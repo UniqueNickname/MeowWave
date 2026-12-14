@@ -72,9 +72,9 @@ mod tests {
     }
 
     #[test]
-    fn thematic_slots_span_three_calendar_days() {
+    fn thematic_slots_advance_daily() {
         assert_eq!(thematic_slot("1970-01-01"), "1970-01-01");
-        assert_eq!(thematic_slot("1970-01-03"), "1970-01-01");
+        assert_eq!(thematic_slot("1970-01-03"), "1970-01-03");
         assert_eq!(thematic_slot("1970-01-04"), "1970-01-04");
     }
 

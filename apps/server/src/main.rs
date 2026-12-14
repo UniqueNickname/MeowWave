@@ -6,11 +6,11 @@ use std::{
 };
 
 use meowwave_server::{
-    auth::{auth_router, bootstrap_admin},
+    auth::{auth_router_with_scheduler, bootstrap_admin},
     config::{ConfigError, ServerConfig},
     health_router, open_database,
     restore::apply_pending_restore,
-    run_snapshot_jobs, run_taste_refresh,
+    run_taste_refresh,
 };
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -92,13 +92,12 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let config = ServerConfig::from_env().map_err(|error: ConfigError| error.to_string())?;
     let mut signing_key = database_path.as_os_str().to_os_string();
     signing_key.push(".offline-key");
-    let auth = auth_router(database.clone(), Path::new(&signing_key))
+    let listener = TcpListener::bind(bind).await?;
+    let (auth, snapshot_jobs) = auth_router_with_scheduler(database.clone(), Path::new(&signing_key), config)
         .await
         .map_err(|_| "Could not initialize authentication")?;
     let app = health_router(database.clone()).merge(auth);
-    let listener = TcpListener::bind(bind).await?;
     let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
-    let snapshot_jobs = tokio::spawn(run_snapshot_jobs(database.clone(), config));
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(
         listener,
