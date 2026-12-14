@@ -14,7 +14,7 @@ interface Candidate {
   actual_ms: number
 }
 const props = defineProps<{ item: QueuedDownload; disabled?: boolean }>()
-const emit = defineEmits<{ queued: [operation: string] }>()
+const emit = defineEmits<{ queued: [operation: string]; busy: [value: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const candidates = ref<Candidate[]>([])
 const busy = ref(false)
@@ -44,6 +44,7 @@ async function open(candidate: Candidate) {
 async function decide(candidate: Candidate, mode: 'silence' | 'cut' | 'keep' | 'reject') {
   if (busy.value) return
   busy.value = true
+  emit('busy', true)
   failed.value = false
   try {
     const item = props.item
@@ -61,6 +62,7 @@ async function decide(candidate: Candidate, mode: 'silence' | 'cut' | 'keep' | '
     failed.value = true
   } finally {
     busy.value = false
+    emit('busy', false)
   }
 }
 </script>
