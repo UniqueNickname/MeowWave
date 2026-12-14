@@ -18,6 +18,8 @@ import { UiButton, UiField, UiSelect } from '../../../shared/ui'
 import ImportConfirmation from './ImportConfirmation.vue'
 import YandexSavedPanel from './YandexSavedPanel.vue'
 
+const PUBLIC_LINK_SUFFIX = /[?#]/
+
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const login = ref<string | null>(null)
 const deviceLogin = ref(false)
@@ -36,7 +38,7 @@ const error = ref('')
 const items = computed(() => yandexItems(snapshot.value?.tracks ?? [], snapshotKey.value))
 const collectionOptions = computed(() => collections.value.map(item => ({
   value: item.id,
-  label: item.id === 'likes' ? t('importYandexLikes') : item.id === 'wave' ? t('importYandexWave') : item.title + (item.count === null ? '' : ' · ' + item.count),
+  label: item.id === 'likes' ? t('importYandexLikes') : item.id === 'wave' ? t('importYandexWave') : `${item.title}${item.count === null ? '' : ` · ${item.count}`}`,
 })))
 
 async function run(action: () => Promise<void>) {
@@ -104,7 +106,7 @@ async function disconnect() {
 async function loadCollection() {
   await run(async () => {
     const next = await readYandexTracks(collection.value)
-    snapshotKey.value = (login.value ?? '') + ':' + collection.value
+    snapshotKey.value = `${login.value ?? ''}:${collection.value}`
     isLikes.value = collection.value === 'likes'
     snapshot.value = next
   })
@@ -113,7 +115,7 @@ async function loadCollection() {
 async function loadPublic() {
   await run(async () => {
     const next = await readYandexPlaylist(url.value.trim())
-    snapshotKey.value = url.value.trim().split(/[?#]/)[0] ?? ''
+    snapshotKey.value = url.value.trim().split(PUBLIC_LINK_SUFFIX)[0] ?? ''
     isLikes.value = false
     snapshot.value = next
   })

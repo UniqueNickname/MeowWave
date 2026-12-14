@@ -150,7 +150,9 @@ pub(super) async fn refresh(
         }
         Err(error) => {
             if crate::metadata::debug_enabled() {
-                eprintln!("Recommendation discovery: external track radio seed={seed}, failed: {error}");
+                eprintln!(
+                    "Recommendation discovery: external track radio seed={seed}, failed: {error}"
+                );
             }
         }
     }
@@ -178,7 +180,9 @@ pub(super) async fn refresh(
     .execute(&catalog.database)
     .await?;
     if crate::metadata::debug_enabled() {
-        eprintln!("Recommendation discovery: external track radio radio (new={count}, total={existing})");
+        eprintln!(
+            "Recommendation discovery: external track radio radio (new={count}, total={existing})"
+        );
     }
     Ok(())
 }

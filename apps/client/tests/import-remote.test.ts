@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
 import { yandexItems } from '../src/features/import-collection'
-import { connectYandex, confirmImport, previewImport, readYandexSaved } from '../src/shared/platform'
+import { confirmImport, connectYandex, previewImport, readYandexSaved } from '../src/shared/platform'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 

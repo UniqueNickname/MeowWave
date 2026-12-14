@@ -281,7 +281,7 @@ async fn read_tracks(state: &AuthClient, rows: &[Value], link: Option<&Link>) ->
             .collect();
         let mut fetched = std::collections::HashMap::new();
         if !ids.is_empty() {
-            let req = request(state, "tracks", link).query(&[("track-ids", ids.join(","))]);
+            let req = request(state, &format!("tracks?track-ids={}", ids.join(",")), link);
             let result = api(req).await?;
             for row in result.as_array().ok_or(AuthError::UnexpectedResponse)? {
                 if let Some(track) = track(row) {
@@ -410,8 +410,7 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
                 let tracks = read_tracks(&state, rows, Some(link)).await?;
                 Ok(json!({"title":"Мне нравится","tracks":tracks,"omitted":rows.len()-tracks.len()}))
             } else if collection_id == "wave" {
-                let data = api(request(&state, "rotor/station/user:onyourwave/tracks", Some(link))
-                    .query(&[("settings2", "true")])).await?;
+                let data = api(request(&state, "rotor/station/user:onyourwave/tracks?settings2=true", Some(link))).await?;
                 let rows = data["sequence"].as_array().ok_or(AuthError::UnexpectedResponse)?;
                 let tracks = read_tracks(&state, rows, Some(link)).await?;
                 Ok(json!({"title":"Моя волна","tracks":tracks,"omitted":rows.len()-tracks.len()}))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource } from '../../../shared/platform'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource } from '../../../shared/platform'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
@@ -137,9 +137,9 @@ async function apply() {
             </div>
             <span>{{ t(statusKeys[item.state]) }}</span>
             <UiSelect
-              v-if="item.candidates?.length" :id="'import-match-' + item.line_id"
+              v-if="item.candidates?.length" :id="`import-match-${item.line_id}`"
               :model-value="selected[item.line_id] ?? ''" :label="t('importChooseMatch')" :disabled="busy"
-              :options="[{ value: '', label: t('importSkip') }, ...item.candidates.map(candidate => ({ value: candidate.id, label: candidate.title + ' — ' + candidate.artists.map(artist => artist.name).join(', ') }))]"
+              :options="[{ value: '', label: t('importSkip') }, ...item.candidates.map(candidate => ({ value: candidate.id, label: `${candidate.title} — ${candidate.artists.map(artist => artist.name).join(', ')}` }))]"
               @update:model-value="selected[item.line_id] = $event"
             />
           </div>

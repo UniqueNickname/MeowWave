@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 export type ImportItemInput = components['schemas']['ImportItemInput']
 export type ImportSource = components['schemas']['ImportPreviewInput']['source']
-export type ImportPreviewResult = {
+export interface ImportPreviewResult {
   preview: components['schemas']['ImportPreview']
   previously_applied?: components['schemas']['ImportPreviouslyApplied'] | null
 }

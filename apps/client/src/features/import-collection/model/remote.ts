@@ -4,7 +4,7 @@ import { stableHash } from './stable-hash'
 
 export function yandexItems(tracks: YandexTrack[], collection: string): ImportItemInput[] {
   return tracks.map((track, position) => ({
-    line_id: stableHash(collection + '\u0000' + track.provider_ref + '\u0000' + position),
+    line_id: stableHash(`${collection}\u0000${track.provider_ref}\u0000${position}`),
     title: track.title,
     artists: track.artists,
     ...(track.duration_ms ? { duration_ms: track.duration_ms } : {}),
@@ -14,7 +14,7 @@ export function yandexItems(tracks: YandexTrack[], collection: string): ImportIt
 
 export function fileImportItems(rows: ImportRow[]): ImportItemInput[] {
   return rows.filter(row => !row.pathOutsideRoot).map((row, position) => ({
-    line_id: stableHash(row.id + '\u0000' + position),
+    line_id: stableHash(`${row.id}\u0000${position}`),
     title: row.title,
     artists: row.artists,
     ...(row.durationMs ? { duration_ms: row.durationMs } : {}),
