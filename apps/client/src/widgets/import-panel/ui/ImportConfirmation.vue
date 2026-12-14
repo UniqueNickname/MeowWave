@@ -252,6 +252,7 @@ async function apply() {
   border: var(--border-width) solid var(--color-panel-border);
   border-radius: var(--radius-control);
 }
+
 .source {
   display: grid;
   gap: var(--space-xs);
