@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, Playlist } from '../../../shared/platform'
+import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryResult, Playlist } from '../../../shared/platform'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
+import type { PlaylistCollection } from '../model/playlistCollection'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
@@ -44,7 +45,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -74,6 +75,12 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const playlistSnapshots = shallowRef(new Map<string, PlaylistCollection>())
+const discoverySnapshots = shallowRef(new Map<string, DiscoveryResult>())
+watch(() => JSON.stringify([session.serverUrl.value, account.id, account.status]), () => {
+  playlistSnapshots.value = new Map()
+  discoverySnapshots.value = new Map()
+}, { flush: 'sync' })
 const collectionSubtitle = ref('')
 const collectionArtists = ref<(CatalogDestination | DiscoveryDestination)[]>([])
 function updateCollectionSubtitle(subtitle: string, artists: (CatalogDestination | DiscoveryDestination)[] = []) {
@@ -134,6 +141,7 @@ function refreshPlaylist(playlist: Playlist) {
 
 async function removePlaylist(playlist: Playlist, operationId: string, cached: boolean) {
   if (!await playlists.remove(playlist, operationId, cached)) return
+  playlistSnapshots.value.delete(playlist.id)
   if (selectedPlaylist.value?.id !== playlist.id) return
   selectedPlaylist.value = undefined
   if (section !== 'catalog') return
@@ -355,7 +363,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
+        :key="JSON.stringify([session.serverUrl.value, account.id, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
@@ -401,10 +409,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <CatalogResults
         v-if="account.status === 'active' && (section === 'library' || (section === 'catalog' && !selectedPlaylist && !recommendationRoute && view.kind !== 'recent'))"
         :view="view"
+        :discovery-snapshots="discoverySnapshots"
         :items="items"
         :cursor="cursor"
         :cached="cachedCatalog"
         :loading="loading"
+        :checking-local="checkingLocal" :refreshing="refreshing"
         :error="error"
         :like-saving="likeSaving"
         :likes-pending="likesPending"

@@ -31,8 +31,8 @@ export function deletePlaylist(playlistId: string, operationId: string, baseVers
   return invoke('playlist_delete', { playlistId, operationId, baseVersion })
 }
 
-export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null) {
-  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor })
+export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null, localOnly = false) {
+  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor, ...(localOnly ? { localOnly } : {}) })
 }
 
 export function insertPlaylistTrack(playlistId: string, operationId: string, input: {
