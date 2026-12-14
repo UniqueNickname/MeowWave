@@ -125,6 +125,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
          AND ((p.enabled = 1 AND EXISTS (SELECT 1 FROM auto_download_likes l WHERE l.recording_id = i.recording_id))
               OR EXISTS (SELECT 1 FROM playlist_download_tracks t WHERE t.device_id = i.device_id AND t.recording_id = i.recording_id))
          AND i.next_attempt_at <= unixepoch()
+         AND (i.download_error IS NULL OR i.download_error='DOWNLOAD_BUSY')
          ORDER BY i.next_attempt_at, i.recording_id LIMIT 1",
     )
     .bind(profile.device.to_string())
@@ -202,7 +203,11 @@ pub(crate) async fn finish(
         candidate.recording,
         delay,
         matches!(result, Err(AudioError::DownloadCanceled)),
-        result.as_ref().err().map(crate::downloads::error_code),
+        result
+            .as_ref()
+            .err()
+            .filter(|error| **error != AudioError::DownloadBusy)
+            .map(crate::downloads::error_code),
     )
     .await
 }

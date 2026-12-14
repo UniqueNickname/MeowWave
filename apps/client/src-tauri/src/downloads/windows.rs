@@ -121,6 +121,9 @@ impl DownloadService {
 
     pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
         use crate::auth::local_audio::auto_download;
+        if local_file::process_next(self, auth).await? {
+            return Ok(());
+        }
         if let Some(candidate) = auto_download::next_manual(auth).await? {
             let result = self
                 .start_scoped(
@@ -176,6 +179,9 @@ impl DownloadService {
             let mut profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
             if profile.device != scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
+            }
+            if profile.has_pending_file().await? {
+                return Err(AudioError::DownloadBusy);
             }
             if automatic {
                 profile.auto_download_capacity(recording, 2).await?

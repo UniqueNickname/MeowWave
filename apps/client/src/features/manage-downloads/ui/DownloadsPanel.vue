@@ -31,9 +31,11 @@ function sameTrack(a: QueuedDownload, b: QueuedDownload) {
   return (a.recording_id && a.recording_id === b.recording_id) || (a.discovery_id && a.discovery_id === b.discovery_id)
 }
 const jobs = computed(() => {
-  const album = (props.albumQueue ?? []).filter(row => row.phase !== 'syncing'
-    || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key))
-  return [...album, ...queue.value.filter(item => !album.some(row => sameTrack(row, item)))]
+  const files = queue.value.filter(row => row.source_key === 'local-file')
+  const album = (props.albumQueue ?? []).filter(row => !files.some(file => sameTrack(row, file))
+    && (row.phase !== 'syncing' || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key)))
+  return [...files, ...album, ...queue.value.filter(item => item.source_key !== 'local-file'
+    && !files.some(file => sameTrack(file, item)) && !album.some(row => sameTrack(row, item)))]
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
@@ -68,18 +70,23 @@ function liveManualTarget() {
   return pending.value.find(row => row.operation_id === target.operation_id)
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
 }
+function canManual(item: QueuedDownload) {
+  return item.phase === 'retry' && (item.source_key === 'local-file' || props.canRetryYoutube?.(item))
+}
 function submitManualSource(id: string, ignoreDuration: boolean) {
   const live = liveManualTarget()
-  return Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
+  const accepted = Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
+  if (accepted && live?.source_key === 'local-file') void discardDownload(live.operation_id).catch(() => {})
+  return accepted
 }
 
 let disposed = false
 
 async function submitManualFile() {
   const live = liveManualTarget()
-  if (!live || !props.canRetryYoutube?.(live)) throw new Error('stale')
+  if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const imported = await importDownloadFile(live.recording_id, live.discovery_id)
+  const imported = await importDownloadFile(live)
   if (imported && profile === props.historyProfile && !disposed) await refresh()
   return imported
 }
@@ -283,7 +290,7 @@ onUnmounted(() => {
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="manualStatus && canRetryYoutube?.(manualStatus)" compact :label="t('downloadManualSource')" @click="manualTarget = manualStatus">
+                <UiIconButton v-if="manualStatus && canManual(manualStatus)" compact :label="t('downloadManualSource')" @click="manualTarget = manualStatus">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
@@ -306,7 +313,7 @@ onUnmounted(() => {
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="canRetryYoutube?.(item)" compact :label="t('downloadManualSource')" @click="manualTarget = item">
+                <UiIconButton v-if="canManual(item)" compact :label="t('downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">

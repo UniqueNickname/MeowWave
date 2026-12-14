@@ -202,6 +202,7 @@ export function provideAlbumDownloadQueue(
         continue
       }
       if (job.phase !== 'syncing') continue
+      if (native().some(row => sameTrack(job, row) && row.source_key === 'local-file')) continue
       const row = native().find(row => sameTrack(job, row) && row.source_key === job.source)
       if (!row && job.observed) {
         jobs.delete(id)

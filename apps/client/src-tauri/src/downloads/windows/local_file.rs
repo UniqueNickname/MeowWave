@@ -43,49 +43,68 @@ pub(super) fn begin_job(
     Ok(job)
 }
 
-pub(in crate::downloads) async fn import(
+pub(in crate::downloads) async fn enqueue(
     app: &AppHandle,
-    service: &DownloadService,
     auth: &AuthClient,
-    recording_id: Option<Uuid>,
-    discovery_id: Option<&str>,
+    request: crate::downloads::local_file::FileImportRequest,
 ) -> Result<bool, AudioError> {
     let original_scope = scope(auth).await?;
     let Some(path) = pick(app).await? else {
         return Ok(false);
     };
-    let _lease = service
-        .maintenance
-        .try_lock()
-        .map_err(|_| AudioError::DownloadBusy)?;
-    if scope(auth).await? != original_scope {
-        return Err(AudioError::AudioProfileUnavailable);
-    }
-    let target = file_import::resolve(auth, &original_scope, recording_id, discovery_id).await?;
-    let (directory, budget) = {
-        let profile = LocalAudioProfile::open(auth, Some(&original_scope.path)).await?;
-        if profile.device != original_scope.device {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        let directory = profile.managed_directory()?;
-        fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        let budget =
-            crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2;
-        (directory, budget)
+    crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path)
+        .await?;
+    Ok(true)
+}
+
+pub(super) async fn process_next(
+    service: &DownloadService,
+    auth: &AuthClient,
+) -> Result<bool, AudioError> {
+    use crate::auth::local_audio::local_file_queue;
+    let Ok(_lease) = service.maintenance.try_lock() else {
+        return Ok(true);
     };
-    let job = begin_job(service, original_scope, target.id, budget, false, false)?;
-    let result = run_file(auth, &job, &target, &directory, path).await;
-    if result.is_ok() {
-        let candidate = crate::auth::local_audio::auto_download::Candidate {
-            scope: job.scope.clone(),
-            recording: target.id,
-            youtube_id: None,
-            ignore_duration: false,
+    let scope = scope(auth).await?;
+    let Some(selection) = local_file_queue::claim(auth, &scope).await? else {
+        return Ok(false);
+    };
+    let mut recording = None;
+    let result = async {
+        let target = file_import::resolve(
+            auth,
+            &scope,
+            selection.recording_id.as_deref().and_then(|id| Uuid::parse_str(id).ok()),
+            selection.discovery_id.as_deref(),
+        )
+        .await?;
+        recording = Some(target.id);
+        local_file_queue::resolved(auth, &scope, &selection.operation_id, target.id).await?;
+        let (directory, budget) = {
+            let profile = LocalAudioProfile::open(auth, Some(&scope.path)).await?;
+            if profile.device != scope.device {
+                return Err(AudioError::AudioProfileUnavailable);
+            }
+            let directory = profile.managed_directory()?;
+            fs::create_dir_all(&directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+            let budget =
+                crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2;
+            (directory, budget)
         };
-        let _ =
-            crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result).await;
+        let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
+        let result = run_file(
+            auth,
+            &job,
+            &target,
+            &directory,
+            PathBuf::from(&selection.source_path),
+        )
+        .await;
+        job.finish(&result);
+        result
     }
-    job.finish(&result);
+    .await;
+    local_file_queue::finish(auth, &scope, &selection, recording, &result).await?;
     result.map(|()| true)
 }
 

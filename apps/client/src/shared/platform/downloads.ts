@@ -32,8 +32,17 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
-export function importDownloadFile(recordingId?: string | null, discoveryId?: string | null): Promise<boolean> {
-  return invoke('download_import_file', recordingId ? { recordingId } : { discoveryId })
+export function importDownloadFile(item: QueuedDownload): Promise<boolean> {
+  return invoke('download_import_file', {
+    request: {
+      recording_id: item.recording_id,
+      discovery_id: item.discovery_id ?? null,
+      title: item.title,
+      artist: item.artist ?? null,
+      album: item.album ?? null,
+      duration_ms: item.duration_ms ?? null,
+    },
+  })
 }
 
 export function readDownloadStatus(): Promise<DownloadStatus | null> {

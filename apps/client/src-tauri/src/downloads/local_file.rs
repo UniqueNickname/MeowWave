@@ -1,32 +1,34 @@
-//! A single scoped IPC command opens the native picker and imports the selection.
+//! A native selection is accepted independently of the active transfer.
+use serde::Deserialize;
 use tauri::{AppHandle, State};
 use uuid::Uuid;
 
-use super::DownloadService;
 use crate::{audio::AudioError, auth::AuthClient};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileImportRequest {
+    pub(crate) recording_id: Option<Uuid>,
+    pub(crate) discovery_id: Option<String>,
+    pub(crate) title: String,
+    pub(crate) artist: Option<String>,
+    pub(crate) album: Option<String>,
+    pub(crate) duration_ms: Option<i64>,
+}
 
 #[tauri::command]
 pub(crate) async fn download_import_file(
     app: AppHandle,
-    service: State<'_, DownloadService>,
     auth: State<'_, AuthClient>,
-    recording_id: Option<Uuid>,
-    discovery_id: Option<String>,
+    request: FileImportRequest,
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        super::windows::local_file::import(
-            &app,
-            &service,
-            &auth,
-            recording_id,
-            discovery_id.as_deref(),
-        )
-        .await
+        super::windows::local_file::enqueue(&app, &auth, request).await
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, service, auth, recording_id, discovery_id);
+        let _ = (app, auth, request);
         Err(AudioError::AudioUnavailable)
     }
 }

@@ -389,7 +389,7 @@
   "downloadManualSource": "Указать источник аудио",
   "downloadManualFileDescription": "Или прикрепите тот же трек с устройства (MP3, M4A, FLAC, WAV). Длительность и формат будут проверены; используются метаданные выбранной записи.",
   "downloadManualFileAttach": "Прикрепить аудиофайл",
-  "downloadManualFileImporting": "Проверка и сохранение файла…",
+  "downloadManualFileImporting": "Добавление файла в очередь…",
   "downloadManualFileFailed": "Не удалось прикрепить аудиофайл. Проверьте доступность файла и каталога.",
   "downloadManualYoutube": "Скачать по ссылке YouTube",
   "downloadManualYoutubeDescription": "Выберите аудио для «{title}». Убедитесь, что это та же запись и у вас есть разрешение на скачивание. По умолчанию длительность будет проверена.",

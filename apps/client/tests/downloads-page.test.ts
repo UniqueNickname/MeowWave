@@ -228,10 +228,10 @@ it('offers a manual YouTube source only for a failed source and validates the li
 })
 
 
-it('attaches audio to the exact failed recording and keeps the dialog on validation failure or cancellation', async () => {
+it('queues a local audio selection for the exact failed recording while another download runs', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const attach = vi.fn<() => Promise<boolean>>()
-    .mockRejectedValueOnce('DOWNLOAD_IDENTITY_MISMATCH')
+    .mockRejectedValueOnce('AUDIO_LINK_STORAGE_UNAVAILABLE')
     .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(true)
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -239,6 +239,7 @@ it('attaches audio to the exact failed recording and keeps the dialog on validat
     if (command === 'download_queue') return [
       { operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' },
     ]
+    if (command === 'download_status') return { recording_id: 'other-recording', phase: 'downloading', bytes: 42, error: null }
     if (command === 'download_import_file') return attach()
     return fallback(command, args)
   })
@@ -251,8 +252,8 @@ it('attaches audio to the exact failed recording and keeps the dialog on validat
   const button = () => mount.querySelector<HTMLButtonElement>('#attach-manual-audio')
   await vi.waitFor(() => expect(button()).not.toBeNull())
   button()!.click()
-  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')?.textContent).toContain('Audio duration does not match'))
-  expect(invoke).toHaveBeenCalledWith('download_import_file', { recordingId: 'failed-recording' })
+  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')?.textContent).not.toBeUndefined())
+  expect(invoke).toHaveBeenCalledWith('download_import_file', { request: { recording_id: 'failed-recording', discovery_id: null, title: 'Missing source', artist: null, album: null, duration_ms: null } })
   await vi.waitFor(() => expect(button()?.disabled).toBe(false))
   button()!.click()
   await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))

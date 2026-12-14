@@ -8,6 +8,7 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
          FROM provider_observations
          WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
            AND download_after<=unixepoch()
+           AND (download_error IS NULL OR download_error='DOWNLOAD_BUSY')
          ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
     )
     .bind(profile.device.to_string())
@@ -59,7 +60,13 @@ pub(crate) async fn finish_manual(
     )
     .bind(!done)
     .bind(delay)
-    .bind(result.as_ref().err().map(crate::downloads::error_code))
+    .bind(
+        result
+            .as_ref()
+            .err()
+            .filter(|error| **error != AudioError::DownloadBusy)
+            .map(crate::downloads::error_code),
+    )
     .bind(profile.device.to_string())
     .bind(candidate.recording.to_string())
     .execute(&mut profile.database)
@@ -112,6 +119,12 @@ async fn queue_rows(
            AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
            AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
                AND o.recording_id=l.recording_id AND o.download_requested=1)
+         UNION ALL
+         SELECT operation_id,recording_id,title,artist,album,NULL,
+                CASE WHEN error IS NOT NULL THEN 'retry'
+                     WHEN processing=1 THEN 'resolving' ELSE 'queued' END,
+                error,'local-file',discovery_id,duration_ms
+         FROM local_file_queue WHERE device_id=?1
          ORDER BY operation_id",
     )
     .bind(device.to_string())
@@ -123,7 +136,15 @@ async fn queue_rows(
 pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let device = profile.device.to_string();
-    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+    let changed = if operation.starts_with("local-file:") {
+        sqlx::query(
+            "UPDATE local_file_queue SET error=NULL,processing=0 WHERE device_id=? AND operation_id=? AND error IS NOT NULL",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(&mut profile.database)
+        .await
+    } else if let Some(recording) = operation.strip_prefix("auto:") {
         let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
         sqlx::query(
             "UPDATE auto_download_intents SET next_attempt_at=0, download_error=NULL
@@ -161,7 +182,15 @@ pub(super) async fn discard_row(
     operation: &str,
 ) -> Result<bool, AudioError> {
     let device = device.to_string();
-    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+    let changed = if operation.starts_with("local-file:") {
+        sqlx::query(
+            "DELETE FROM local_file_queue WHERE device_id=? AND operation_id=? AND processing=0",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(db)
+        .await
+    } else if let Some(recording) = operation.strip_prefix("auto:") {
         let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
         sqlx::query(
             "INSERT INTO auto_download_intents (device_id,recording_id,suppressed)
