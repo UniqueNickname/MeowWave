@@ -217,6 +217,9 @@ mod tests {
         );
         let mut stderr = tempfile::tempfile().unwrap();
         stderr.write_all(b"ERROR: unspecified failure").unwrap();
-        assert_eq!(super::super::report_stderr(&mut stderr), MusicError::ProviderFailed);
+        assert_eq!(
+            super::super::report_stderr(&mut stderr),
+            MusicError::ProviderFailed
+        );
     }
 }

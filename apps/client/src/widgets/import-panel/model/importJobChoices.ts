@@ -3,6 +3,7 @@ import type { ImportLookupRow } from './importJobTypes'
 import type { BlockedProviders, MissingChoice } from './missingLookup'
 import { checkMusicSource, importMetadataRelease, publishExternalRecording, readCatalogPage } from '../../../shared/platform'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
+import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { groupMissingChoices, lookupMissingTrack, sameRecording } from './missingLookup'
 
 // Suggestions are never published until the user explicitly accepts them.
@@ -16,6 +17,7 @@ export function suggestedChoice(row: ImportLookupRow, album?: string) {
 }
 
 async function releaseRecording(choice: MissingChoice, item: ImportItemInput, current: () => boolean) {
+  if (!await waitForForegroundPlayback(current)) return undefined
   const release = await importMetadataRelease(choice.id)
   if (!current()) return undefined
   const destination = { kind: 'release' as const, id: release.id, title: release.title }
@@ -25,6 +27,7 @@ async function releaseRecording(choice: MissingChoice, item: ImportItemInput, cu
   do {
     if (!current() || seen.has(cursor) || seen.size >= 20) return undefined
     seen.add(cursor)
+    if (!await waitForForegroundPlayback(current)) return undefined
     const page = await readCatalogPage(destination, cursor)
     for (const entry of page.items) {
       if (entry.kind === 'recording' && sameRecording(
@@ -50,6 +53,7 @@ export async function publishChoice(
     choices: [...row.choices.filter(candidate => candidate.kind !== choice.kind || candidate.id !== choice.id), choice],
   })
   try {
+    if (!await waitForForegroundPlayback(current)) return row
     let recordingId: string | undefined
     if (choice.kind === 'release') {
       recordingId = await releaseRecording(choice, item, current)
@@ -68,6 +72,7 @@ export async function publishChoice(
         return { ...next, choices: fallback.choices, partial: row.partial || fallback.partial,
           rejectedAudioIds: [...rejectedAudioIds], searchedAudioProviders: [...searchedAudioProviders], failed: true }
       }
+      if (!await waitForForegroundPlayback(current)) return row
       recordingId = (await publishExternalRecording({
         title: choice.title,
         artists: choice.artists,

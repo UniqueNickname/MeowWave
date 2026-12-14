@@ -1,5 +1,6 @@
 import type { DiscoveryTrack, ExternalTrack, ImportItemInput, MusicSearchProvider } from '../../../shared/platform'
 import { discoverCatalog, searchMetadata, searchMusic } from '../../../shared/platform'
+import { waitForForegroundPlayback } from '../../../shared/platform/playbackPriority'
 
 export interface MissingChoice {
   kind: 'release' | 'discovery' | 'audio'
@@ -97,6 +98,7 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
       return
     }
     try {
+      if (!await waitForForegroundPlayback(current)) return
       await run()
     } catch {
       partial = true

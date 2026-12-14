@@ -13,6 +13,7 @@ import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/man
 import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { beginForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { notify, UiIconButton, UiPlayerBar } from '../../../shared/ui'
 import { buildLyricsQuery } from '../model/buildLyricsQuery'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
@@ -228,6 +229,7 @@ async function playContextItem(item: ContextItem) {
   error.value = undefined
   phase.value = 'opening'
   snapshot.value = pending
+  const releasePriority = beginForegroundPlayback()
   try {
     const stopped = await stopPlayback()
     if (!current()) return false
@@ -246,6 +248,7 @@ async function playContextItem(item: ContextItem) {
   } catch (reason) {
     if (current()) error.value = message(reason)
   } finally {
+    releasePriority()
     if (current()) phase.value = undefined
   }
   if (current()) snapshot.value = { ...pending, state: 'error' }
