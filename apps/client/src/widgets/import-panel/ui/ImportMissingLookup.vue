@@ -25,6 +25,7 @@ const failed = ref(false)
 let active = true
 let blockedProviders: BlockedProviders = new Set()
 const searchedAudioProviders = new Set<MusicSearchProvider>()
+const rejectedAudioIds = new Set<string>()
 onScopeDispose(() => { active = false })
 
 const canSearch = computed(() => Boolean(props.item.payload.title && props.item.payload.artists?.length))
@@ -34,6 +35,8 @@ async function lookup(blocked: BlockedProviders, current: () => boolean) {
   busy.value = true
   try {
     blockedProviders = blocked
+    searchedAudioProviders.clear()
+    rejectedAudioIds.clear()
     const result = await lookupMissingTrack(props.item.payload, props.album, blocked, () => active && current(), { searchedAudioProviders })
     if (!active || !current()) return
     choices.value = result.choices
@@ -59,9 +62,10 @@ async function selectChoice(choice: MissingChoice) {
       const available = await checkMusicSource(choice.source).catch(() => false)
       if (!active) return
       if (!available) {
+        rejectedAudioIds.add(choice.id)
         choices.value = choices.value.filter(item => item.id !== choice.id || item.kind !== choice.kind)
         if (!choices.value.length) {
-          const next = await lookupMissingTrack(props.item.payload, props.album, blockedProviders, () => active, { audioOnly: true, searchedAudioProviders })
+          const next = await lookupMissingTrack(props.item.payload, props.album, blockedProviders, () => active, { audioOnly: true, searchedAudioProviders, rejectedAudioIds })
           if (!active) return
           choices.value = next.choices
           partial.value = partial.value || next.partial

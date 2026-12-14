@@ -66,3 +66,63 @@ it('compares existing recordings and never creates missing catalog entries', asy
     host.remove()
   }
 })
+
+it('offers the next provider when the selected audio is unavailable and publishes only an explicitly accepted source', async () => {
+  const item = { line_id: 'missing', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 }
+  let published = false
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_preview') return {
+      preview: {
+        id: 'preview',
+        counts: { exact: published ? 1 : 0, probable: 0, unmatched: published ? 0 : 1, duplicate: 0, unavailable: 0 },
+        items: [{ line_id: item.line_id, state: published ? 'exact' : 'unmatched', payload: item, candidates: [] }],
+      },
+    }
+    if (command === 'download_list') return []
+    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
+    if (command === 'catalog_discovery') return { tracks: [], partial: false }
+    if (command === 'search_music') {
+      const { provider } = args as { provider: string }
+      if (provider === 'soundcloud') return [
+        { provider, external_id: '123', title: item.title, artists: item.artists, duration_ms: 140000 },
+      ]
+      if (provider === 'youtube_music') return [
+        { provider: 'youtube', external_id: 'abcdefghijk', title: item.title, artists: item.artists, duration_ms: 141000 },
+      ]
+      return []
+    }
+    if (command === 'check_music_source') return (args as { externalId: string }).externalId === 'abcdefghijk'
+    if (command === 'publish_external_recording') {
+      published = true
+      return { id: 'recording' }
+    }
+    return null
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(ImportConfirmation, { source: 'json', items: [item], initialTitle: 'Playlist' }).use(createAppI18n('en'))
+  app.mount(host)
+  const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
+  const select = () => button('Use this match and check again')
+  try {
+    button('Match tracks')!.click()
+    await vi.waitFor(() => expect(select()?.disabled).toBe(false))
+    expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
+    select()!.click()
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('2:21')
+      expect(select()?.disabled).toBe(false)
+    })
+    expect(invoke).not.toHaveBeenCalledWith('publish_external_recording', expect.anything())
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'metadata_search')).toHaveLength(1)
+    select()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('publish_external_recording', expect.objectContaining({
+      input: expect.objectContaining({ source: { provider: 'youtube', external_key: 'abcdefghijk' } }),
+    })))
+  }
+  finally {
+    app.unmount()
+    host.remove()
+  }
+})

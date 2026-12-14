@@ -36,6 +36,7 @@ function discoveryArtists(track: DiscoveryTrack) {
 interface LookupOptions {
   audioOnly?: boolean
   searchedAudioProviders?: Set<MusicSearchProvider>
+  rejectedAudioIds?: ReadonlySet<string>
 }
 
 export async function lookupMissingTrack(item: ImportItemInput, album: string | undefined, blocked: BlockedProviders, current: () => boolean, options: LookupOptions = {}) {
@@ -89,17 +90,19 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
     for (const provider of ['soundcloud', 'youtube_music', 'youtube'] as const) {
       if (!current()) break
       if (options.searchedAudioProviders?.has(provider)) continue
-      options.searchedAudioProviders?.add(provider)
       await attempt(provider, async () => {
         const tracks = await searchMusic(provider, query)
         for (const track of tracks ?? []) {
           const artists = track.artists ?? []
           if (!track.duration_ms || !sameRecording(item, track.title, artists, track.duration_ms)) continue
-          choices.push({ kind: 'audio', id: `${track.provider}:${track.external_id}`, title: track.title, artists, length: track.duration_ms, source: track })
+          const id = `${track.provider}:${track.external_id}`
+          if (options.rejectedAudioIds?.has(id)) continue
+          choices.push({ kind: 'audio', id, title: track.title, artists, length: track.duration_ms, source: track })
         }
       })
-      // A matching full recording is enough; don't query later audio providers
-      // merely to duplicate a usable candidate.
+      if (!current()) break
+      options.searchedAudioProviders?.add(provider)
+      // A matching candidate is enough until the user checks its availability.
       if (choices.length) break
     }
   }

@@ -71,3 +71,23 @@ it('continues with the next audio provider after an unavailable candidate withou
     'metadata_search', 'catalog_discovery', 'search_music', 'search_music', 'search_music',
   ])
 })
+
+it('does not offer the same rejected YouTube ID from a different search adapter', async () => {
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'search_music' && args && 'provider' in args) {
+      if (args.provider === 'soundcloud') return []
+      return [
+        { provider: 'youtube', external_id: 'abcdefghijk', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
+        { provider: 'youtube', external_id: 'ABCDEFGHIJK', title: 'Mirage', artists: ['Creepy Nuts'], duration_ms: 140000 },
+      ]
+    }
+    throw new Error('Unexpected command')
+  })
+  const result = await lookupMissingTrack(input, undefined, new Set(), () => true, {
+    audioOnly: true,
+    searchedAudioProviders: new Set(['soundcloud', 'youtube_music']),
+    rejectedAudioIds: new Set(['youtube:abcdefghijk']),
+  })
+  expect(result.choices.map(choice => choice.id)).toEqual(['youtube:ABCDEFGHIJK'])
+})
