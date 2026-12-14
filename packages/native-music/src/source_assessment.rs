@@ -211,7 +211,7 @@ pub fn trace_fields(
         ("low", 0, reason)
     } else if matched && assessment.confidence != "high" {
         ("high", 90, "verified_alias_or_release_match")
-    } else if identity_matches && !matched {
+    } else if identity_matches && !matched && assessment.reason != "possible_preview" {
         ("low", 60, "duration_mismatch")
     } else {
         (assessment.confidence, assessment.score, assessment.reason)

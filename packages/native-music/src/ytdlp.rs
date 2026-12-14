@@ -444,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn prefers_music_metadata_over_channel_name() {
+    fn preserves_music_metadata_and_channel_separately() {
         let bytes = br#"{"entries":[
             {"id":"abcdefghijk","title":"Video name","track":"Song","artist":"Artist",
              "channel":"Record label","duration":180},
@@ -452,8 +452,12 @@ mod tests {
         ]}"#;
         let tracks = parse_results(MusicProvider::Youtube, bytes).unwrap();
         assert_eq!(tracks[0].title, "Song");
-        assert_eq!(tracks[0].channel.as_deref(), Some("Artist"));
-        assert_eq!(metadata::incomplete_video_ids(bytes), ["ABCDEFGHIJK"]);
+        assert_eq!(tracks[0].channel.as_deref(), Some("Record label"));
+        assert_eq!(tracks[0].artists, ["Artist"]);
+        assert_eq!(
+            metadata::incomplete_video_ids(bytes, "Artist Song", true),
+            ["ABCDEFGHIJK"]
+        );
     }
 
     #[test]
