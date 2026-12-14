@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { confirmImport, previewImport, readDownloads, updateLibrarySnapshot } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import ImportCandidateCard from './ImportCandidateCard.vue'
+import ImportMissingLookup from './ImportMissingLookup.vue'
 
 const props = defineProps<{
   source: ImportSource
@@ -16,6 +17,7 @@ const props = defineProps<{
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const title = ref(props.initialTitle.slice(0, 200))
 const busy = ref(false)
+const lookupBusy = ref(false)
 const failed = ref(false)
 const syncFailed = ref(false)
 const alsoLike = ref(false)
@@ -51,7 +53,7 @@ function duration(ms?: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-async function prepare() {
+async function prepare(preserveChoices = false) {
   if (busy.value || !props.items.length || props.items.length > 1000)
     return
   const generation = revision
@@ -62,8 +64,12 @@ async function prepare() {
     const next = await previewImport(props.source, props.items)
     if (generation !== revision)
       return
+    const previous = selected.value
     report.value = next
-    selected.value = {}
+    selected.value = preserveChoices ? Object.fromEntries(next.preview.items.flatMap(item => {
+      const choice = previous[item.line_id]
+      return choice && item.candidates?.some(candidate => candidate.id === choice) ? [[item.line_id, choice]] : []
+    })) : {}
     operationId.value = crypto.randomUUID()
     playlistId.value = crypto.randomUUID()
     void readDownloads().then(items => {
@@ -81,7 +87,7 @@ async function prepare() {
 }
 
 async function apply() {
-  if (busy.value || !report.value || !canConfirm.value || !title.value.trim())
+  if (busy.value || lookupBusy.value || !report.value || !canConfirm.value || !title.value.trim())
     return
   const generation = revision
   busy.value = true
@@ -136,7 +142,7 @@ async function apply() {
     <p v-if="items.length > 1000" role="alert">
       {{ t('importServerLimit') }}
     </p>
-    <UiButton v-if="!report" variant="primary" :disabled="busy || !items.length || items.length > 1000" @click="prepare">
+    <UiButton v-if="!report" variant="primary" :disabled="busy || !items.length || items.length > 1000" @click="prepare()">
       {{ t(busy ? 'importWorking' : 'importMatch') }}
     </UiButton>
     <template v-if="report">
@@ -181,12 +187,15 @@ async function apply() {
         <details v-if="missingItems.length" :class="$style.details">
           <summary>{{ t('importMissingList', { count: missingItems.length }) }}</summary>
           <p>{{ t('importMissingHint') }}</p>
-          <ul>
-            <li v-for="item in missingItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
-          </ul>
+          <div :class="$style.matches">
+            <ImportMissingLookup
+              v-for="item in missingItems" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
+              :disabled="busy || lookupBusy" @busy="lookupBusy = $event" @imported="prepare(true)"
+            />
+          </div>
         </details>
         <p role="status">{{ t('importReadyCount', { ready: exactItems.length + selectedCount, total: report.preview.items.length }) }}</p>
-        <UiButton variant="primary" :disabled="busy || !canConfirm || !title.trim()" @click="apply">
+        <UiButton variant="primary" :disabled="busy || lookupBusy || !canConfirm || !title.trim()" @click="apply">
           {{ t(busy ? 'importWorking' : 'importConfirm') }}
         </UiButton>
       </template>

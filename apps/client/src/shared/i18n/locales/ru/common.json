@@ -830,11 +830,16 @@
   "importCatalogId": "ID записи",
   "importExactList": "Сопоставлено автоматически ({count})",
   "importMissingList": "Нет подходящего совпадения ({count})",
-  "importMissingHint": "Эти треки не будут импортированы. Новые записи каталога не создаются.",
+  "importMissingHint": "Ненайденные треки не создаются из текста плейлиста. Найди настоящий релиз в MusicBrainz, явно импортируй его и повтори сопоставление.",
   "importReadyCount": "Готово к импорту: {ready} из {total}",
   "metadataMoreArtistReleases": "Другие релизы в MusicBrainz",
   "metadataMusicBrainzResults": "MusicBrainz — дополнительные результаты",
   "metadataReleaseLink": "Ссылка на официальный релиз (MusicBrainz)",
   "metadataOpenOfficialRelease": "Открыть официальный релиз",
-  "metadataInvalidReleaseLink": "Вставь ссылку MusicBrainz на релиз, а не на группу релизов или запись."
+  "metadataInvalidReleaseLink": "Вставь ссылку MusicBrainz на релиз, а не на группу релизов или запись.",
+  "importSearchMusicBrainz": "Найти в MusicBrainz",
+  "importExternalNeedsArtist": "Для надёжного внешнего поиска нужен исполнитель.",
+  "importExternalFailed": "Не удалось получить или импортировать проверенные метаданные. Попробуй позже.",
+  "importExternalNoMatch": "В MusicBrainz не найдено записи с таким названием и исполнителем.",
+  "importOfficialReleaseAndRetry": "Импортировать официальный релиз и сопоставить снова"
 }

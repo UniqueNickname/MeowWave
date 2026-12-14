@@ -454,7 +454,6 @@ fn phrase(value: &str) -> Result<String, MetadataError> {
         value.trim().replace('\\', "\\\\").replace('"', "\\\"")
     ))
 }
-
 fn discovery_query(
     query: &str,
     scope: DiscoveryScope,

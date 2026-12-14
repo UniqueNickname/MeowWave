@@ -830,11 +830,16 @@
   "importCatalogId": "Catalog ID",
   "importExactList": "Automatically matched ({count})",
   "importMissingList": "No usable match ({count})",
-  "importMissingHint": "These tracks will not be imported. No new catalog recordings will be created.",
+  "importMissingHint": "Missing tracks are not created from playlist text. Search MusicBrainz for a real release, then explicitly import it and match again.",
   "importReadyCount": "Ready to import: {ready} of {total}",
   "metadataMoreArtistReleases": "More releases in MusicBrainz",
   "metadataMusicBrainzResults": "MusicBrainz — additional catalog results",
   "metadataReleaseLink": "Official release link (MusicBrainz)",
   "metadataOpenOfficialRelease": "Open official release",
-  "metadataInvalidReleaseLink": "Enter a MusicBrainz release URL, not a release group or recording URL."
+  "metadataInvalidReleaseLink": "Enter a MusicBrainz release URL, not a release group or recording URL.",
+  "importSearchMusicBrainz": "Find in MusicBrainz",
+  "importExternalNeedsArtist": "An artist is required for a reliable external match.",
+  "importExternalFailed": "Could not retrieve or import verified metadata. Try again later.",
+  "importExternalNoMatch": "No matching recording with this title and artist was found in MusicBrainz.",
+  "importOfficialReleaseAndRetry": "Import official release and match again"
 }
