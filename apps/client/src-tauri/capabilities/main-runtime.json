@@ -45,6 +45,7 @@
     "allow-yandex-music",
     "allow-import-preview",
     "allow-import-confirm",
+    "allow-import-jobs",
     "allow-set-liked",
     "allow-like-conflicts",
     "allow-resolve-like",

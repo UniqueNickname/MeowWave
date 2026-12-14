@@ -102,3 +102,52 @@ pub(crate) async fn import_confirm(
     }
     Ok(result)
 }
+
+const JOBS_LIMIT: usize = 16 * 1024 * 1024;
+
+/// Durable, device/profile-local import checkpoints. No source credentials.
+#[tauri::command]
+pub(crate) async fn import_jobs(
+    state: State<'_, AuthClient>,
+    scope: Option<Uuid>,
+    jobs: Option<Value>,
+) -> Result<Value, AuthError> {
+    let mut profile = super::local_profile::LocalProfile::open(&state, None).await?;
+    let actual = profile.scope.import_scope();
+    let device = profile.scope.device.to_string();
+    if let Some(jobs) = jobs {
+        if scope != Some(actual) {
+            return Err(AuthError::AuthSessionExpired);
+        }
+        let rows = jobs.as_array().ok_or(AuthError::ValidationFailed)?;
+        if rows.len() > 8 {
+            return Err(AuthError::ValidationFailed);
+        }
+        let payload = serde_json::to_string(&jobs).map_err(|_| AuthError::ValidationFailed)?;
+        if payload.len() > JOBS_LIMIT {
+            return Err(AuthError::ValidationFailed);
+        }
+        sqlx::query(
+            "INSERT INTO import_jobs_state(device_id,payload) VALUES (?,?)
+             ON CONFLICT(device_id) DO UPDATE SET payload=excluded.payload",
+        )
+        .bind(device)
+        .bind(payload)
+        .execute(&mut profile.database)
+        .await
+        .map_err(|_| AuthError::SyncStorageUnavailable)?;
+        return Ok(json!({"scope": actual, "jobs": jobs}));
+    }
+    let payload: Option<String> =
+        sqlx::query_scalar("SELECT payload FROM import_jobs_state WHERE device_id=?")
+            .bind(device)
+            .fetch_optional(&mut profile.database)
+            .await
+            .map_err(|_| AuthError::SyncStorageUnavailable)?;
+    let jobs = match payload {
+        Some(payload) => serde_json::from_str::<Value>(&payload)
+            .map_err(|_| AuthError::SyncStorageUnavailable)?,
+        None => json!([]),
+    };
+    Ok(json!({"scope": actual, "jobs": jobs}))
+}

@@ -109,3 +109,11 @@ export interface YandexSavedItem {
 export function readYandexSaved(kind: 'albums' | 'artists'): Promise<{ items: YandexSavedItem[]; omitted: number }> {
   return invoke('yandex_music', { action: { kind: 'saved', collection_kind: kind } })
 }
+
+export function readImportJobs(): Promise<{ scope: string; jobs: unknown[] }> {
+  return invoke('import_jobs')
+}
+
+export async function saveImportJobs(scope: string, jobs: unknown[]): Promise<void> {
+  await invoke('import_jobs', { scope, jobs })
+}

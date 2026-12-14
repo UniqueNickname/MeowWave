@@ -136,6 +136,7 @@ pub fn run() {
             auth::yandex::yandex_music,
             auth::import_collections::import_preview,
             auth::import_collections::import_confirm,
+            auth::import_collections::import_jobs,
             auth::likes::set_liked,
             auth::likes::like_conflicts,
             auth::likes::resolve_like,

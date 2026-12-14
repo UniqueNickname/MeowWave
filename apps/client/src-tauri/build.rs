@@ -40,6 +40,7 @@ fn main() {
             "yandex_music",
             "import_preview",
             "import_confirm",
+            "import_jobs",
             "set_liked",
             "like_conflicts",
             "resolve_like",
