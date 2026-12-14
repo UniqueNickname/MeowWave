@@ -53,6 +53,7 @@ it('compares existing recordings and never creates missing catalog entries', asy
     const choice = [...host.querySelectorAll('button')].find(item => item.textContent?.includes('Album B'))!
     choice.click()
     await vi.waitFor(() => expect(host.textContent).toContain('Ready to import: 2 of 3'))
+    await vi.waitFor(() => expect(button('Import playlist')?.disabled).toBe(false))
     button('Import playlist')!.click()
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('import_confirm', {
       input: expect.objectContaining({ resolutions: [{ line_id: 'review', recording_id: 'two' }], also_like: false }),

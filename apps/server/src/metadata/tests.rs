@@ -204,3 +204,12 @@ async fn transport_failure_blocks_other_requests_without_discarding_cache() {
     assert_eq!(cached.data.as_deref(), Some("cached value"));
     assert!(!cached.stale);
 }
+
+#[test]
+fn combined_search_can_match_words_across_artist_and_recording_fields() {
+    let query = discovery_query("Creepy Nuts Mirage", DiscoveryScope::All, 0).unwrap();
+    assert_eq!(
+        query,
+        "(recording:\"Creepy\" OR artist:\"Creepy\" OR release:\"Creepy\") AND (recording:\"Nuts\" OR artist:\"Nuts\" OR release:\"Nuts\") AND (recording:\"Mirage\" OR artist:\"Mirage\" OR release:\"Mirage\")"
+    );
+}

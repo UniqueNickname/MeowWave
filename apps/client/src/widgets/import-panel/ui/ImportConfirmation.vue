@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource } from '../../../shared/platform'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmImport, previewImport, readDownloads, updateLibrarySnapshot } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
@@ -18,6 +18,9 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const title = ref(props.initialTitle.slice(0, 200))
 const busy = ref(false)
 const lookupBusy = ref(false)
+const batchBusy = ref(false)
+const missingLookups = ref<InstanceType<typeof ImportMissingLookup>[]>([])
+const missingExpanded = ref(false)
 const failed = ref(false)
 const syncFailed = ref(false)
 const alsoLike = ref(false)
@@ -28,6 +31,7 @@ const downloadedIds = ref(new Set<string>())
 const operationId = ref('')
 const playlistId = ref('')
 let revision = 0
+onScopeDispose(() => { revision++ })
 
 watch(() => [props.items, props.initialTitle, props.source], () => {
   revision++
@@ -39,6 +43,7 @@ watch(() => [props.items, props.initialTitle, props.source], () => {
   alsoLike.value = false
   selected.value = {}
   downloadedIds.value = new Set()
+  missingExpanded.value = false
 })
 const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable') ?? [])
 const missingItems = computed(() => report.value?.preview.items.filter(item => item.state === 'unmatched' || item.state === 'unavailable') ?? [])
@@ -51,6 +56,25 @@ function duration(ms?: number): string {
     return '—'
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+async function searchMissing() {
+  if (busy.value || lookupBusy.value || batchBusy.value)
+    return
+  const generation = revision
+  missingExpanded.value = true
+  batchBusy.value = true
+  try {
+    await nextTick()
+    const rows = missingLookups.value.filter(row => row.canAutoSearch()).slice(0, 5)
+    for (const row of rows) {
+      if (generation !== revision || !await row.lookup(true))
+        break
+    }
+  }
+  finally {
+    batchBusy.value = false
+  }
 }
 
 async function prepare(preserveChoices = false) {
@@ -84,10 +108,12 @@ async function prepare(preserveChoices = false) {
   finally {
     busy.value = false
   }
+  if (!preserveChoices && generation === revision && !report.value?.previously_applied && missingItems.value.length)
+    void searchMissing()
 }
 
 async function apply() {
-  if (busy.value || lookupBusy.value || !report.value || !canConfirm.value || !title.value.trim())
+  if (busy.value || lookupBusy.value || batchBusy.value || !report.value || !canConfirm.value || !title.value.trim())
     return
   const generation = revision
   busy.value = true
@@ -184,18 +210,21 @@ async function apply() {
             <li v-for="item in exactItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
           </ul>
         </details>
-        <details v-if="missingItems.length" :class="$style.details">
+        <details v-if="missingItems.length" :open="missingExpanded" :class="$style.details" @toggle="missingExpanded = ($event.target as HTMLDetailsElement).open">
           <summary>{{ t('importMissingList', { count: missingItems.length }) }}</summary>
           <p>{{ t('importMissingHint') }}</p>
+          <UiButton variant="soft" :disabled="busy || lookupBusy || batchBusy" @click="searchMissing">
+            {{ t(batchBusy ? 'importWorking' : 'importSearchMissingBatch') }}
+          </UiButton>
           <div :class="$style.matches">
             <ImportMissingLookup
-              v-for="item in missingItems" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
-              :disabled="busy || lookupBusy" @busy="lookupBusy = $event" @imported="prepare(true)"
+              v-for="item in missingItems" :key="item.line_id" ref="missingLookups" :item="item" :album="sourceAlbums?.[item.line_id]"
+              :disabled="busy || lookupBusy || batchBusy" @busy="lookupBusy = $event" @imported="prepare(true)"
             />
           </div>
         </details>
         <p role="status">{{ t('importReadyCount', { ready: exactItems.length + selectedCount, total: report.preview.items.length }) }}</p>
-        <UiButton variant="primary" :disabled="busy || lookupBusy || !canConfirm || !title.trim()" @click="apply">
+        <UiButton variant="primary" :disabled="busy || lookupBusy || batchBusy || !canConfirm || !title.trim()" @click="apply">
           {{ t(busy ? 'importWorking' : 'importConfirm') }}
         </UiButton>
       </template>

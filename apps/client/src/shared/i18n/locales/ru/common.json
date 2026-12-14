@@ -841,5 +841,6 @@
   "importExternalNeedsArtist": "Для надёжного внешнего поиска нужен исполнитель.",
   "importExternalFailed": "Не удалось получить или импортировать проверенные метаданные. Попробуй позже.",
   "importExternalNoMatch": "В MusicBrainz не найдено записи с таким названием и исполнителем.",
-  "importOfficialReleaseAndRetry": "Импортировать официальный релиз и сопоставить снова"
+  "importOfficialReleaseAndRetry": "Импортировать официальный релиз и сопоставить снова",
+  "importSearchMissingBatch": "Найти следующие 5 ненайденных треков"
 }

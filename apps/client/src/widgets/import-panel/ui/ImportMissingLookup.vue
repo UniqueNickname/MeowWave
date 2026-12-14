@@ -38,15 +38,16 @@ const choices = computed(() => {
     .slice(0, 10)
 })
 
-async function lookup() {
+async function lookup(force = false) {
   const title = props.item.payload.title
   const artists = props.item.payload.artists ?? []
-  if (busy.value || props.disabled || !title || !artists.length)
-    return
+  if (busy.value || (!force && props.disabled) || !title || !artists.length)
+    return false
   busy.value = true
   emit('busy', true)
   failed.value = false
   searched.value = false
+  matches.value = []
   try {
     const result = await searchMetadata(title, 'recording', artists[0])
     if (!active)
@@ -62,10 +63,12 @@ async function lookup() {
         && (!wanted || !length || Math.abs(wanted - length) <= Math.max(5000, length / 10))
     })
     searched.value = true
+    return true
   }
   catch {
     if (active)
       failed.value = true
+    return false
   }
   finally {
     busy.value = false
@@ -94,6 +97,8 @@ async function openRelease(id: string) {
   }
 }
 
+defineExpose({ lookup, canAutoSearch: () => canSearch.value && !searched.value && !failed.value })
+
 function duration(ms?: number | null) {
   if (!ms)
     return '—'
@@ -106,7 +111,7 @@ function duration(ms?: number | null) {
   <article :class="$style.row">
     <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
     <p v-if="album">{{ t('importColumnAlbum') }}: {{ album }}</p>
-    <UiButton v-if="canSearch" variant="soft" :disabled="disabled || busy" @click="lookup">
+    <UiButton v-if="canSearch" variant="soft" :disabled="disabled || busy" @click="lookup()">
       {{ t(busy ? 'importWorking' : 'importSearchMusicBrainz') }}
     </UiButton>
     <p v-if="!canSearch">{{ t('importExternalNeedsArtist') }}</p>

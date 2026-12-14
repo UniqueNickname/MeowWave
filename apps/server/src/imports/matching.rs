@@ -98,14 +98,23 @@ pub(super) async fn match_item(
     let title_key = search_key(title);
     let artist_keys: BTreeSet<String> = item.artists.iter().map(|name| search_key(name)).collect();
 
+    let required_artists =
+        serde_json::to_string(&artist_keys).map_err(|_| AuthFailure::Unavailable)?;
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT r.id FROM recordings r
          WHERE r.merged_to IS NULL AND (r.sort_key = ?1 OR EXISTS (
              SELECT 1 FROM names n
              WHERE n.kind = 'recording' AND n.entity_id = r.id AND n.search_key = ?1))
-         ORDER BY r.added_at DESC, r.id DESC LIMIT ?2",
+         AND NOT EXISTS (SELECT 1 FROM json_each(?2) AS wanted
+             WHERE NOT EXISTS (SELECT 1 FROM recording_credits c
+                 JOIN artists a ON a.id = c.artist_id
+                 WHERE c.recording_id = r.id AND (a.sort_key = wanted.value OR EXISTS (
+                     SELECT 1 FROM names n WHERE n.kind = 'artist'
+                       AND n.entity_id = a.id AND n.search_key = wanted.value))))
+         ORDER BY r.added_at DESC, r.id DESC LIMIT ?3",
     )
     .bind(&title_key)
+    .bind(required_artists)
     .bind(CANDIDATE_LIMIT)
     .fetch_all(&mut *database)
     .await?;

@@ -6,6 +6,8 @@ import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
 import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
+const RELEASE_PATH = /^\/release\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
+
 const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean; artistReleases?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -78,7 +80,7 @@ function openLink() {
   invalidLink.value = false
   try {
     const url = new URL(directLink.value.trim())
-    const match = /^\/release\/([0-9a-f-]{36})\/?$/i.exec(url.pathname)
+    const match = RELEASE_PATH.exec(url.pathname)
     if (url.protocol !== 'https:' || url.hostname !== 'musicbrainz.org' || url.username || url.password || url.port || !match?.[1])
       throw new Error('Invalid release URL')
     void openRelease(match[1])
@@ -97,7 +99,7 @@ watch([() => props.query, () => props.revision, () => props.filter], () => { voi
 </script>
 
 <template>
-  <section v-if="busy || failed || items.length || artistReleases || !audioSearch" :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
+  <section :aria-label="t('metadataCandidates')" :aria-busy="busy" :class="$style.metadata">
     <h2>{{ t('metadataMusicBrainzResults') }}</h2>
     <p v-if="busy" role="status">
       {{ t('catalogLoading') }}

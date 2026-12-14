@@ -136,7 +136,7 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery img')?.getAttribute('src')).toBe(thumbnail))
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
     expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
-    expect(invoke).not.toHaveBeenCalledWith('metadata_search', expect.anything())
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('metadata_search', expect.objectContaining({ query: artist.name })))
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')?.disabled).toBe(false))
     mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Play Example Song"]')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain(track.title))
