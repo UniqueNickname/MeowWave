@@ -1,8 +1,8 @@
 import type { MusicSearchProvider } from '../src/shared/platform'
-import type { BlockedProviders } from '../src/widgets/import-panel/model/missingLookup'
+import type { BlockedProviders, MissingChoice } from '../src/widgets/import-panel/model/missingLookup'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
-import { lookupMissingTrack } from '../src/widgets/import-panel/model/missingLookup'
+import { groupMissingChoices, lookupMissingTrack } from '../src/widgets/import-panel/model/missingLookup'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }))
 
@@ -110,4 +110,24 @@ it('keeps alternate editions but hides the same album from a second catalog', as
   })
   const result = await lookupMissingTrack(input, undefined, new Set(), () => true)
   expect(result.choices.map(choice => choice.id)).toEqual(['456', '457', 'different'])
+})
+
+
+it('groups saved visually equivalent choices without merging different albums or versions', () => {
+  const single: MissingChoice = {
+    kind: 'discovery', id: '1', title: 'more than words', artists: ['Hitsujibungaku'],
+    album: 'more than words', length: 289000,
+  }
+  const choices: MissingChoice[] = [
+    single, { ...single, id: '2', length: 289900 },
+    { ...single, id: '3', album: '12 hugs (like butterflies)' },
+    { ...single, id: '4', versionHint: 'live' },
+    { ...single, id: '5', length: 290000 },
+  ]
+  const groups = groupMissingChoices(choices, single.album)
+  expect(groups.map(group => group.choice.id)).toEqual(['1', '4', '5', '3'])
+  expect(groups[0]?.count).toBe(2)
+  expect(groups[0]?.matchesAlbum).toBe(true)
+  expect(groups[3]?.matchesAlbum).toBe(false)
+  expect(choices).toHaveLength(5)
 })

@@ -38,7 +38,7 @@ export interface MissingChoiceGroup {
   matchesAlbum: boolean
 }
 
-export function groupMissingChoices(choices: MissingChoice[], album?: string): MissingChoiceGroup[] {
+export function groupMissingChoices(choices: MissingChoice[], album?: string, preferDiscovery = true): MissingChoiceGroup[] {
   const groups = new Map<string, MissingChoiceGroup>()
   for (const choice of choices) {
     // Metadata candidates with identical visible fields are one choice in
@@ -51,7 +51,7 @@ export function groupMissingChoices(choices: MissingChoice[], album?: string): M
       groups.set(key, {
         ...existing,
         count: existing.count + 1,
-        choice: existing.choice.kind === 'release' && choice.kind === 'discovery' ? choice : existing.choice,
+        choice: preferDiscovery && existing.choice.kind === 'release' && choice.kind === 'discovery' ? choice : existing.choice,
       })
     } else {
       groups.set(key, { choice, count: 1, matchesAlbum: !!album && normalize(choice.album ?? '') === normalize(album) })

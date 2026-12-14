@@ -126,3 +126,84 @@ it('offers the next provider when the selected audio is unavailable and publishe
     host.remove()
   }
 })
+
+
+it('lets the user review local and grouped external matches while another track is still searching', async () => {
+  const items = [
+    { line_id: 'local', title: 'Local song', artists: ['Artist'] },
+    { line_id: 'first', title: 'more than words', artists: ['Hitsujibungaku'] },
+    { line_id: 'slow', title: 'Slow song', artists: ['Artist'] },
+  ]
+  let finishSearch: (() => void) | undefined
+  const waiting = new Promise<void>(resolve => { finishSearch = resolve })
+  const localCandidate = {
+    id: 'existing', title: 'Local song', artists: [{ id: 'artist', name: 'Artist' }],
+    version_kind: 'original', duration_ms: 100000, metadata: { album_title: 'Local album', revision: 1, status: 'catalog' },
+  }
+  const artist = { id: 'artist', name: 'Hitsujibungaku', artwork: null }
+  const track = { title: 'more than words', artist, duration_ms: 289000, explicit: false }
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_preview') return {
+      preview: {
+        id: 'preview', counts: { exact: 0, probable: 1, unmatched: 2, duplicate: 0, unavailable: 0 },
+        items: items.map(item => ({
+          line_id: item.line_id, payload: item, state: item.line_id === 'local' ? 'probable' : 'unmatched',
+          candidates: item.line_id === 'local' ? [localCandidate] : [],
+        })),
+      },
+    }
+    if (command === 'download_list') return []
+    if (command === 'catalog_discovery') {
+      const query = (args as { request: { q: string } }).request.q
+      if (query.includes('Slow song')) {
+        await waiting
+        return { tracks: [], partial: false }
+      }
+      return { tracks: [
+        { ...track, id: '101', album: { id: '11', title: 'more than words' } },
+        { ...track, id: '102', album: { id: '12', title: 'more than words' } },
+        { ...track, id: '103', album: { id: '13', title: '12 hugs (like butterflies)' } },
+      ], partial: false }
+    }
+    if (command === 'metadata_search') return { stale: false, data: { recordings: [] } }
+    if (command === 'search_music') return []
+    if (command === 'discovery_import_recording') return { id: 'new-recording' }
+    return null
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const app = createApp(ImportConfirmation, {
+    source: 'json', items, initialTitle: 'Playlist', sourceAlbums: { first: 'more than words' },
+  }).use(createAppI18n('en'))
+  app.mount(host)
+  const buttons = () => [...host.querySelectorAll('button')]
+  const matches = () => buttons().filter(item => item.textContent?.trim() === 'Use this match')
+  try {
+    buttons().find(item => item.textContent?.trim() === 'Start matching job')!.click()
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('Now: Slow song')
+      expect(matches()).toHaveLength(2)
+      expect(matches().every(button => !button.disabled)).toBe(true)
+      expect(host.textContent).toContain('Recommended: same album')
+    })
+    const local = buttons().find(item => item.textContent?.includes('Local album'))!
+    expect(local.disabled).toBe(false)
+    local.click()
+    matches()[0]!.click()
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('Match accepted, awaiting processing')
+      expect(host.textContent).toContain('Ready to import: 1 of 3')
+    })
+    expect(invoke).not.toHaveBeenCalledWith('discovery_import_recording', expect.anything())
+    finishSearch?.()
+    await vi.waitFor(() => expect(host.textContent).toContain('Ready to import: 2 of 3'))
+    expect(invoke).toHaveBeenCalledWith('discovery_import_recording', { providerId: '101' })
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_preview')).toHaveLength(1)
+  }
+  finally {
+    finishSearch?.()
+    app.unmount()
+    host.remove()
+  }
+})

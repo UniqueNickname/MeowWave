@@ -18,7 +18,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ choose: [choice: MissingChoice] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const groups = computed(() => groupMissingChoices(props.row?.choices ?? [], props.album))
+const groups = computed(() => groupMissingChoices(props.row?.choices ?? [], props.album, !props.row?.failed))
 const albumMatches = computed(() => groups.value.filter(group => group.matchesAlbum).length)
 const status = computed<keyof Messages>(() => {
   if (props.row?.recordingId) return 'importJobReady'
