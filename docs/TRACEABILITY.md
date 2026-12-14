@@ -117,3 +117,5 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 - File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
 
 - Проверка совпадений: [карточки и запрет создания](../apps/client/tests/import-match-review.test.ts), [контракт IPC](../apps/client/tests/import-remote.test.ts), [нативное подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs). Реальная проверка обложек и метаданных в пользовательском каталоге требуется отдельно.
+
+- Восстановление отсутствующих треков: [серверные регрессии фильтра исполнителей](../apps/server/tests/imports/matching.rs), [комбинированный поиск MusicBrainz](../apps/server/src/metadata/tests.rs), [проверка независимого поиска](../apps/client/tests/discovery-catalog.test.ts), [клиентский поиск релиза](../apps/client/src/widgets/import-panel/ui/ImportMissingLookup.vue). Реальная проверка Mirage и доступности провайдеров на пользовательском сервере не выполнена.
