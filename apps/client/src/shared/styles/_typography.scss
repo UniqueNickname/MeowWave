@@ -120,7 +120,7 @@ $text-weights: (
     --heading-weight: 850;
   }
 
-  :root[data-theme='popprint'] {
+  :root[data-theme='popprint'], :root[data-theme='persona-3-reload'] {
     --font-display: 'Roboto Condensed Variable', sans-serif;
     --heading-transform: uppercase;
     --heading-weight: 900;

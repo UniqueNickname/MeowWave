@@ -181,3 +181,23 @@
   --fill-workspace-header: linear-gradient(135deg, #171717 0 65%, #3b141c 65% 77%, #7d0010 77% 91%, #171717 91%);
   --fill-atmosphere: linear-gradient(130deg, #090909 0 62%, #98000e 62% 78%, #e60012 78% 85%, #171717 85%);
 }
+
+:root[data-theme='persona-3-reload'] {
+  @include edition(dark, (
+    background: #06152d, surface: #0a2040, elevated: #102b50, field: #12355b,
+    hover: #17416c, selected: #194a77, border: #719bc5, panel-border: #315e8e,
+    text-primary: #fff, text-secondary: #e0f2ff, text-muted: #b9d9f4,
+    accent: #64e6ff, on-accent: #06152d, focus: #93f4ff, error: #ffb2be,
+    primary-start: #64e6ff, primary-end: #36baff,
+  ));
+
+  --radius-panel: 0.65rem;
+  --radius-control: 0.45rem;
+  --radius-pill: 0.65rem;
+  --panel-shadow: inset 0 0 0 1px #64e6ff18;
+  --fill-shell: radial-gradient(ellipse at 92% 0%, #006bce80, transparent 53%), linear-gradient(145deg, #06152d 0 66%, #0c356c 66% 82%, #092342 82%);
+  --fill-panel: linear-gradient(145deg, #45d9ff12, transparent 42%);
+  --fill-canvas: repeating-radial-gradient(ellipse at 105% 110%, transparent 0 24px, #64e6ff12 25px 26px, transparent 27px 43px);
+  --fill-workspace-header: radial-gradient(ellipse at 93% 5%, #008cd780, transparent 58%), linear-gradient(135deg, #102b50 0 72%, #174e89 72% 86%, #12355b 86%);
+  --fill-atmosphere: radial-gradient(ellipse at 84% 8%, #008bd480, transparent 55%), radial-gradient(ellipse at 12% 90%, #16458b, transparent 60%), linear-gradient(145deg, #06152d, #0b315f);
+}
