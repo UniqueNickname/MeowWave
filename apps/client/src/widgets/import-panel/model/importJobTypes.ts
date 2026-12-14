@@ -50,3 +50,7 @@ export function checkedCount(job: ImportJob) {
     !['unmatched', 'unavailable'].includes(item.state) || Boolean(job.rows[item.line_id]),
   ).length
 }
+
+export function preparingCount(job: ImportJob) {
+  return Object.values(job.rows).filter(row => !!row.pending).length
+}

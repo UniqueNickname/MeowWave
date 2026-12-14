@@ -884,5 +884,6 @@
   "importJobMissingReview": "External lookup",
   "importJobProgress": "Checked {checked} of {total}",
   "importJobNoItems": "No tracks in this category.",
-  "importJobCreateHint": "First, a lookup job is created. The playlist is not created without confirmation."
+  "importJobCreateHint": "First, a lookup job is created. The playlist is not created without confirmation.",
+  "importJobPreparingCount": "Selected matches to prepare: {count}"
 }

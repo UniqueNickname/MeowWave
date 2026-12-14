@@ -85,7 +85,10 @@ pub(super) async fn open_discovered(
                 continue;
             }
         };
-        let matched = results.iter().filter(|candidate| matches(candidate)).count();
+        let matched = results
+            .iter()
+            .filter(|candidate| matches(candidate))
+            .count();
         eprintln!(
             "meowwave: playback: provider {provider:?} candidates={} matched={matched}",
             results.len()

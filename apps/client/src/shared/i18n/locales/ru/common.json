@@ -884,5 +884,6 @@
   "importJobMissingReview": "Внешний поиск",
   "importJobProgress": "Проверено {checked} из {total}",
   "importJobNoItems": "Нет треков в этой категории.",
-  "importJobCreateHint": "Сначала создаётся задача поиска. Плейлист не будет создан без подтверждения."
+  "importJobCreateHint": "Сначала создаётся задача поиска. Плейлист не будет создан без подтверждения.",
+  "importJobPreparingCount": "Осталось подготовить выбранных совпадений: {count}"
 }

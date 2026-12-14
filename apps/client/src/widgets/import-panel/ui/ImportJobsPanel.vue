@@ -4,11 +4,11 @@ import type { ImportJobPhase } from '../model/importJobTypes'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiPanel } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
-import { checkedCount, readyCount } from '../model/importJobTypes'
+import { checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const manager = useImportJobs()
-const { jobs, openId, activeJobId, loading, storageFailed, available } = manager
+const { jobs, openId, activeJobId, loading, storageFailed } = manager
 const statusKeys: Record<ImportJobPhase, keyof Messages> = {
   queued: 'importJobQueued', running: 'importJobRunning', paused: 'importJobPaused',
   review: 'importJobReview', confirming: 'importJobConfirming', completed: 'importJobCompleted', error: 'importJobError',
@@ -24,7 +24,7 @@ const statusKeys: Record<ImportJobPhase, keyof Messages> = {
     <p v-if="loading" role="status">{{ t('importWorking') }}</p>
     <div v-if="storageFailed" role="alert">
       <p>{{ t('importJobStorageFailed') }}</p>
-      <UiButton v-if="!available" @click="manager.retryStorage()">{{ t('importJobRetryStorage') }}</UiButton>
+      <UiButton @click="manager.retryStorage()">{{ t('importJobRetryStorage') }}</UiButton>
     </div>
     <p v-if="jobs.length >= 8">{{ t('importJobLimit') }}</p>
     <article v-for="job in jobs" :key="job.id" :class="$style.job">
@@ -33,6 +33,7 @@ const statusKeys: Record<ImportJobPhase, keyof Messages> = {
         <span>{{ t(statusKeys[job.phase]) }} · {{ t('importJobProgress', { checked: checkedCount(job), total: job.items.length }) }}</span>
         <progress :value="checkedCount(job)" :max="job.items.length" :aria-label="t('importJobProgress', { checked: checkedCount(job), total: job.items.length })" />
         <span>{{ t('importReadyCount', { ready: readyCount(job), total: job.items.length }) }}</span>
+        <span v-if="preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
         <UiButton :variant="openId === job.id ? 'primary' : 'soft'" @click="openId = job.id">

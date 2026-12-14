@@ -258,7 +258,11 @@ pub(crate) async fn playback_aliases(
     if super::external::profile_scope(state).await? != target.scope {
         return Err(AuthError::AuthSessionExpired);
     }
-    let id = match target.discovery_id.as_deref().filter(|id| valid_discovery_id(id)) {
+    let id = match target
+        .discovery_id
+        .as_deref()
+        .filter(|id| valid_discovery_id(id))
+    {
         Some(id) => id.to_owned(),
         None => {
             let query = format!("{} {}", target.artist, target.title)
@@ -315,10 +319,7 @@ fn valid_discovery_id(id: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn exact_discovery_id(
-    result: &Value,
-    target: &super::external::PlaybackSearch,
-) -> Option<String> {
+fn exact_discovery_id(result: &Value, target: &super::external::PlaybackSearch) -> Option<String> {
     use meowwave_native_music::matching::duration_matches;
 
     if result.get("partial").and_then(Value::as_bool) != Some(false) {
@@ -353,10 +354,7 @@ fn verified_playback_aliases(result: &Value, id: &str, duration_ms: u64) -> Vec<
                         .get("duration_ms")
                         .and_then(Value::as_u64)
                         .is_some_and(|duration| {
-                            meowwave_native_music::matching::duration_matches(
-                                duration_ms,
-                                duration,
-                            )
+                            meowwave_native_music::matching::duration_matches(duration_ms, duration)
                         })
             })
         })

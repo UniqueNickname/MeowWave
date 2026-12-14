@@ -67,106 +67,106 @@ function submitPasted() {
     </header>
     <ImportJobsPanel />
     <template v-if="openJob">
-      <UiButton variant="ghost" @click="openId = null">
+      <UiButton variant="ghost" @click="clear(); openId = null">
         {{ t('importNewJob') }}
       </UiButton>
       <ImportConfirmation :key="openJob.id" :job="openJob" :source="openJob.source" :items="openJob.items" :initial-title="openJob.initialTitle" :source-albums="openJob.sourceAlbums" />
     </template>
     <template v-else>
       <div :class="$style.actions" role="group" :aria-label="t('importSourceHeading')">
-      <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" :aria-pressed="source === 'yandex'" @click="source = 'yandex'">
-        <Music :size="18" aria-hidden="true" />
-        {{ t('importYandexTitle') }}
-      </UiButton>
-      <UiButton :variant="source === 'file' ? 'primary' : 'soft'" :aria-pressed="source === 'file'" @click="source = 'file'">
-        <FileText :size="18" aria-hidden="true" />
-        {{ t('importFileSource') }}
-      </UiButton>
-    </div>
-    <YandexImportPanel v-if="source === 'yandex'" />
-    <template v-else>
-      <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
-        <div :class="$style.header">
-          <h2 id="import-file-heading">{{ t('importFileHeading') }}</h2>
-          <p>{{ t('importFileHint') }}</p>
-        </div>
-        <UiFileUpload
-          :title="t('importPickFile')" :hint="t('importFileDropHint')" :formats="t('importFileExtensions')"
-          :file-name="preview?.rows.some(row => row.origin === 'file') ? preview.fileName : undefined"
-          :disabled="busy" @pick="pickFile()" @files="dropFiles"
-        />
-        <form :class="$style.paste" @submit.prevent="submitPasted">
-          <label for="import-paste">{{ t('importPasteLabel') }}</label>
-          <textarea id="import-paste" v-model="pasted" rows="5" :placeholder="t('importPastePlaceholder')" :disabled="busy" />
-          <UiButton type="submit" :disabled="busy || !pasted.trim()">
-            {{ t('importAddText') }}
-          </UiButton>
-        </form>
-        <p v-if="errorKey" role="alert">
-          {{ t(errorKey) }}
-        </p>
-        <p v-if="preview?.warnings.length" :class="$style.warning">
-          {{ t('importSkippedRows') }}
-        </p>
-      </UiPanel>
-      <UiPanel v-if="preview" :class="$style.panel" aria-labelledby="import-file-preview-heading">
-        <div :class="$style['preview-heading']">
+        <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" :aria-pressed="source === 'yandex'" @click="source = 'yandex'">
+          <Music :size="18" aria-hidden="true" />
+          {{ t('importYandexTitle') }}
+        </UiButton>
+        <UiButton :variant="source === 'file' ? 'primary' : 'soft'" :aria-pressed="source === 'file'" @click="source = 'file'">
+          <FileText :size="18" aria-hidden="true" />
+          {{ t('importFileSource') }}
+        </UiButton>
+      </div>
+      <YandexImportPanel v-if="source === 'yandex'" />
+      <template v-else>
+        <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">
-            <h2 id="import-file-preview-heading">{{ t('importFilePreview') }}</h2>
-            <p>{{ playlistTitle }} · {{ preview.format.toUpperCase() }} · {{ preview.encoding.toUpperCase() }}</p>
+            <h2 id="import-file-heading">{{ t('importFileHeading') }}</h2>
+            <p>{{ t('importFileHint') }}</p>
           </div>
-          <UiButton variant="ghost" :disabled="busy" @click="clear">{{ t('importClear') }}</UiButton>
-        </div>
-        <dl :class="$style.summary">
-          <div>
-            <dt>{{ t('importRowsLabel') }}</dt>
-            <dd>{{ preview.rows.length }}</dd>
+          <UiFileUpload
+            :title="t('importPickFile')" :hint="t('importFileDropHint')" :formats="t('importFileExtensions')"
+            :file-name="preview?.rows.some(row => row.origin === 'file') ? preview.fileName : undefined"
+            :disabled="busy" @pick="pickFile()" @files="dropFiles"
+          />
+          <form :class="$style.paste" @submit.prevent="submitPasted">
+            <label for="import-paste">{{ t('importPasteLabel') }}</label>
+            <textarea id="import-paste" v-model="pasted" rows="5" :placeholder="t('importPastePlaceholder')" :disabled="busy" />
+            <UiButton type="submit" :disabled="busy || !pasted.trim()">
+              {{ t('importAddText') }}
+            </UiButton>
+          </form>
+          <p v-if="errorKey" role="alert">
+            {{ t(errorKey) }}
+          </p>
+          <p v-if="preview?.warnings.length" :class="$style.warning">
+            {{ t('importSkippedRows') }}
+          </p>
+        </UiPanel>
+        <UiPanel v-if="preview" :class="$style.panel" aria-labelledby="import-file-preview-heading">
+          <div :class="$style['preview-heading']">
+            <div :class="$style.header">
+              <h2 id="import-file-preview-heading">{{ t('importFilePreview') }}</h2>
+              <p>{{ playlistTitle }} · {{ preview.format.toUpperCase() }} · {{ preview.encoding.toUpperCase() }}</p>
+            </div>
+            <UiButton variant="ghost" :disabled="busy" @click="clear">{{ t('importClear') }}</UiButton>
           </div>
-          <div>
-            <dt>{{ t('importDuplicatesLabel') }}</dt>
-            <dd>{{ preview.duplicateIds.length }}</dd>
+          <dl :class="$style.summary">
+            <div>
+              <dt>{{ t('importRowsLabel') }}</dt>
+              <dd>{{ preview.rows.length }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('importDuplicatesLabel') }}</dt>
+              <dd>{{ preview.duplicateIds.length }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('importUnavailableLabel') }}</dt>
+              <dd>{{ preview.unavailableIds.length }}</dd>
+            </div>
+          </dl>
+          <div :class="$style['table-scroll']">
+            <table :class="$style.rows">
+              <thead>
+                <tr>
+                  <th>{{ t('importColumnTitle') }}</th>
+                  <th>{{ t('importColumnArtists') }}</th>
+                  <th>{{ t('importColumnAlbum') }}</th>
+                  <th>{{ t('importColumnDuration') }}</th>
+                  <th>
+                    <span class="visually-hidden">{{ t('importRemoveRow') }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in preview.rows" :key="row.id">
+                  <td>
+                    {{ row.title }}
+                    <span v-if="duplicateIds.has(row.id)" :class="$style.tag">{{ t('importDuplicateTag') }}</span>
+                    <span v-if="unavailableIds.has(row.id)" :class="$style.tag">{{ t('importOutsideRootTag') }}</span>
+                  </td>
+                  <td>{{ row.artists.join(', ') }}</td>
+                  <td>{{ row.release || '—' }}</td>
+                  <td>{{ formatDuration(row.durationMs) || '—' }}</td>
+                  <td>
+                    <UiButton variant="ghost" :aria-label="t('importRemoveRow')" :disabled="busy" @click="removeRow(row.id)">
+                      {{ t('importRemoveRow') }}
+                    </UiButton>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div>
-            <dt>{{ t('importUnavailableLabel') }}</dt>
-            <dd>{{ preview.unavailableIds.length }}</dd>
-          </div>
-        </dl>
-        <div :class="$style['table-scroll']">
-          <table :class="$style.rows">
-            <thead>
-              <tr>
-                <th>{{ t('importColumnTitle') }}</th>
-                <th>{{ t('importColumnArtists') }}</th>
-                <th>{{ t('importColumnAlbum') }}</th>
-                <th>{{ t('importColumnDuration') }}</th>
-                <th>
-                  <span class="visually-hidden">{{ t('importRemoveRow') }}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in preview.rows" :key="row.id">
-                <td>
-                  {{ row.title }}
-                  <span v-if="duplicateIds.has(row.id)" :class="$style.tag">{{ t('importDuplicateTag') }}</span>
-                  <span v-if="unavailableIds.has(row.id)" :class="$style.tag">{{ t('importOutsideRootTag') }}</span>
-                </td>
-                <td>{{ row.artists.join(', ') }}</td>
-                <td>{{ row.release || '—' }}</td>
-                <td>{{ formatDuration(row.durationMs) || '—' }}</td>
-                <td>
-                  <UiButton variant="ghost" :aria-label="t('importRemoveRow')" :disabled="busy" @click="removeRow(row.id)">
-                    {{ t('importRemoveRow') }}
-                  </UiButton>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" :source-albums="sourceAlbums" />
-      </UiPanel>
-      <ImportFormatGuide />
-    </template>
+          <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" :source-albums="sourceAlbums" />
+        </UiPanel>
+        <ImportFormatGuide />
+      </template>
     </template>
   </section>
 </template>

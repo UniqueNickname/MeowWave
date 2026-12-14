@@ -12,9 +12,7 @@ async fn discovery_lookup_uses_exact_ids_and_rejects_ambiguous_recordings() {
     for id in [&old, &canonical] {
         sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, ?)")
             .bind(id)
-            .bind(
-                serde_json::json!({"id": id, "metadata": {"discovery_id": "123"}}).to_string(),
-            )
+            .bind(serde_json::json!({"id": id, "metadata": {"discovery_id": "123"}}).to_string())
             .execute(&mut db)
             .await
             .unwrap();

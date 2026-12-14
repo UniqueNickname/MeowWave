@@ -7,7 +7,7 @@ import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { suggestedChoice } from '../model/importJobChoices'
 import { useImportJobs } from '../model/importJobs'
-import { checkedCount, missingRows, readyCount } from '../model/importJobTypes'
+import { checkedCount, missingRows, preparingCount, readyCount } from '../model/importJobTypes'
 import ImportCandidateCard from './ImportCandidateCard.vue'
 import ImportMissingLookup from './ImportMissingLookup.vue'
 
@@ -108,6 +108,7 @@ function duration(ms?: number) {
         <span v-if="currentTitle">{{ t('importJobCurrent', { title: currentTitle }) }}</span>
         <span v-else-if="busy">{{ t('importWorking') }}</span>
         <span>{{ t('importReadyCount', { ready, total: job.items.length }) }}</span>
+        <span v-if="preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
         <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">{{ t('importJobPause') }}</UiButton>
@@ -134,10 +135,12 @@ function duration(ms?: number) {
               <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
               <span>{{ t('importColumnAlbum') }}: {{ sourceAlbums?.[item.line_id] || t('importUnknownAlbum') }} · {{ duration(item.payload.duration_ms) }}</span>
             </div>
-            <ImportCandidateCard v-for="candidate in item.candidates" :key="candidate.id" :candidate="candidate"
+            <ImportCandidateCard
+              v-for="candidate in item.candidates" :key="candidate.id" :candidate="candidate"
               :selected="job.selected[item.line_id] === candidate.id" :disabled="!review"
               :downloaded="downloadedIds.has(candidate.id)" :distinguish-id="(item.candidates?.length ?? 0) > 1"
-              @choose="manager.select(job, item.line_id, candidate.id)" />
+              @choose="manager.select(job, item.line_id, candidate.id)"
+            />
             <UiButton variant="ghost" :disabled="!review" @click="manager.select(job, item.line_id, '')">{{ t('importSkip') }}</UiButton>
           </article>
           <UiButton v-if="reviewItems.length > reviewLimit" variant="ghost" @click="reviewLimit += 20">{{ t('importJobShowMore') }}</UiButton>
@@ -156,8 +159,10 @@ function duration(ms?: number) {
               {{ option.label }}
             </UiButton>
           </div>
-          <ImportMissingLookup v-for="item in filtered.slice(0, limit)" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
-            :row="job.rows[item.line_id]" :active="activeJobId === job.id && activeLine === item.line_id" :disabled="!review" @choose="manager.choose(job, item.line_id, $event)" />
+          <ImportMissingLookup
+            v-for="item in filtered.slice(0, limit)" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
+            :row="job.rows[item.line_id]" :active="activeJobId === job.id && activeLine === item.line_id" :disabled="!review" @choose="manager.choose(job, item.line_id, $event)"
+          />
           <p v-if="!filtered.length">{{ t('importJobNoItems') }}</p>
           <UiButton v-if="filtered.length > limit" variant="ghost" @click="limit += 25">{{ t('importJobShowMore') }}</UiButton>
         </section>
