@@ -37,6 +37,7 @@ impl Default for DiscoveryService {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Keep existing IPC fields backward compatible.
 pub(crate) async fn search_music(
     app: tauri::AppHandle,
     discovery: State<'_, DiscoveryService>,
@@ -129,18 +130,17 @@ pub(crate) async fn search_music(
         eprintln!("meowwave: search {provider:?} query={query:?}: started");
     }
     let worker_query = query.clone();
-    let tracks =
-        tauri::async_runtime::spawn_blocking(move || {
-            meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-                provider.search(&worker_query, current)
-            })
+    let tracks = tauri::async_runtime::spawn_blocking(move || {
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+            provider.search(&worker_query, current)
         })
-            .await
-            .map_err(|_| MusicError::ProviderFailed)
-            .and_then(|result| result)
-            .inspect_err(|error| {
-                eprintln!("meowwave: search {provider:?}: {error:?}");
-            })?;
+    })
+    .await
+    .map_err(|_| MusicError::ProviderFailed)
+    .and_then(|result| result)
+    .inspect_err(|error| {
+        eprintln!("meowwave: search {provider:?}: {error:?}");
+    })?;
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
     }
@@ -224,8 +224,8 @@ pub(crate) async fn check_music_source(
     let result = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || provider.probe(&worker_id))
     })
-        .await
-        .map_err(|_| MusicError::ProviderFailed)?;
+    .await
+    .map_err(|_| MusicError::ProviderFailed)?;
     let available = result.is_ok();
     match result {
         Ok(()) if !background.unwrap_or(false) => {

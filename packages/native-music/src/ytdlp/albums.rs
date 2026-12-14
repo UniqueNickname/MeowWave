@@ -96,9 +96,10 @@ fn playlist(bytes: &[u8], title: &str) -> Result<Vec<ExternalTrack>, MusicError>
     let tracks = metadata::parse_results_with_limit(MusicProvider::Youtube, bytes, ALBUM_LIMIT)?;
     // Position evidence is unusable when any track is missing or duplicated.
     if tracks.len() != count {
-        crate::search_trace::event("album_listing_incomplete", || {
-            serde_json::json!({"expected_count": count, "actual_count": tracks.len()})
-        });
+        crate::search_trace::event(
+            "album_listing_incomplete",
+            || serde_json::json!({"expected_count": count, "actual_count": tracks.len()}),
+        );
         eprintln!(
             "meowwave: album listing incomplete: {} of {count}",
             tracks.len()

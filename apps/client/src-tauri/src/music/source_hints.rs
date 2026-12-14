@@ -86,13 +86,22 @@ fn invalid_track_reason(track: &ExternalTrack) -> Option<&'static str> {
         Some("invalid_id")
     } else if !valid_text(&track.title, 300) {
         Some("invalid_title")
-    } else if track.artists.len() > 20 || track.artists.iter().any(|artist| !valid_text(artist, 128)) {
+    } else if track.artists.len() > 20
+        || track.artists.iter().any(|artist| !valid_text(artist, 128))
+    {
         Some("invalid_artist_credits")
-    } else if track.channel.as_ref().is_some_and(|channel| !valid_text(channel, 300)) {
+    } else if track
+        .channel
+        .as_ref()
+        .is_some_and(|channel| !valid_text(channel, 300))
+    {
         Some("invalid_channel")
     } else if track.duration_ms.is_none() {
         Some("missing_duration")
-    } else if !track.duration_ms.is_some_and(|duration| (1000..=1200000).contains(&duration)) {
+    } else if track
+        .duration_ms
+        .is_none_or(|duration| !(1000..=1200000).contains(&duration))
+    {
         Some("duration_outside_supported_range")
     } else {
         None
@@ -173,7 +182,9 @@ pub(crate) async fn match_discovery_candidates(
         return Err(MusicError::InvalidQuery);
     }
     let trace_track = super::search_trace::TraceTrack::new(
-        &candidate.title, &candidate.artist, Some(candidate.duration_ms),
+        &candidate.title,
+        &candidate.artist,
+        Some(candidate.duration_ms),
     );
     let trace = super::search_trace::for_request(&auth, Some(&trace_track)).await;
     if let Some(trace) = &trace {
@@ -193,9 +204,16 @@ pub(crate) async fn match_discovery_candidates(
         if let Some(trace) = &trace {
             let mut identity = track.clone();
             identity.duration_ms = Some(candidate.duration_ms);
-            trace.record("metadata_match", search_trace::match_fields(
-                &track, candidate.duration_ms, candidate.matches(&identity), invalid, matched,
-            ));
+            trace.record(
+                "metadata_match",
+                search_trace::match_fields(
+                    &track,
+                    candidate.duration_ms,
+                    candidate.matches(&identity),
+                    invalid,
+                    matched,
+                ),
+            );
         }
         if matched {
             let title: String = track.title.chars().take(100).collect();

@@ -22,7 +22,9 @@ pub(super) async fn open_discovered(
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let generation = launch.generation;
     let trace_track = crate::music::search_trace::TraceTrack::new(
-        &target.title, &target.artist, Some(target.duration_ms),
+        &target.title,
+        &target.artist,
+        Some(target.duration_ms),
     );
     let trace = trace_track.trace(&target.scope);
     if let Some(trace) = &trace {
@@ -96,9 +98,16 @@ pub(super) async fn open_discovered(
             for candidate in &results {
                 let mut identity = candidate.clone();
                 identity.duration_ms = Some(target.duration_ms);
-                trace.record("metadata_match", search_trace::match_fields(
-                    candidate, target.duration_ms, matches(&identity), None, matches(candidate),
-                ));
+                trace.record(
+                    "metadata_match",
+                    search_trace::match_fields(
+                        candidate,
+                        target.duration_ms,
+                        matches(&identity),
+                        None,
+                        matches(candidate),
+                    ),
+                );
             }
         }
         let matched = results
@@ -118,7 +127,10 @@ pub(super) async fn open_discovered(
             .take(2);
         for candidate in candidates {
             if let Some(trace) = &trace {
-                trace.record("catalog_playback_candidate_attempt", search_trace::candidate_fields(&candidate));
+                trace.record(
+                    "catalog_playback_candidate_attempt",
+                    search_trace::candidate_fields(&candidate),
+                );
             }
             let source = SourceInput {
                 provider: candidate.provider,

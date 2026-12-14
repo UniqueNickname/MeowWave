@@ -186,9 +186,10 @@ pub(super) fn parse_results_with_limit(
 }
 
 fn rejected(provider: MusicProvider, id: Option<&str>, reason: &str) {
-    search_trace::event("extractor_candidate_rejected", || {
-        json!({"provider": provider, "external_id": id, "reason": reason})
-    });
+    search_trace::event(
+        "extractor_candidate_rejected",
+        || json!({"provider": provider, "external_id": id, "reason": reason}),
+    );
 }
 
 pub(super) fn incomplete_video_ids(bytes: &[u8]) -> Vec<String> {

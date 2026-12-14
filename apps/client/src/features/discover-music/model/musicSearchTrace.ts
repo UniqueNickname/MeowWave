@@ -2,7 +2,8 @@ import type { DiscoveryTrack } from '../../../shared/platform'
 import type { MusicProvider, MusicTraceTrack } from '../../../shared/platform/music'
 import { invoke } from '@tauri-apps/api/core'
 
-type Source = { provider: MusicProvider; external_id: string }
+interface Source { provider: MusicProvider; external_id: string }
+const errorCodePattern = /^[A-Z0-9_]{1,64}$/
 type TraceEvent =
   | { stage: 'started' }
   | { stage: 'hint'; found: boolean }
@@ -33,5 +34,5 @@ export async function createMusicSearchTrace(track: DiscoveryTrack): Promise<Mus
 
 export function traceErrorCode(error: unknown): string {
   const code = error instanceof Error ? error.message : error
-  return typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code) ? code : 'CANDIDATE_ACTION_FAILED'
+  return typeof code === 'string' && errorCodePattern.test(code) ? code : 'CANDIDATE_ACTION_FAILED'
 }

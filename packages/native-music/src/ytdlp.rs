@@ -15,8 +15,12 @@ const MAX_DURATION: f64 = 1200.0;
 mod albums;
 mod manual;
 mod metadata;
+mod stderr;
 pub(super) use manual::probe_youtube_duration;
 use metadata::parse_results;
+use stderr::report_stderr;
+#[cfg(test)]
+use stderr::stderr_category;
 
 fn command() -> Command {
     let mut command =
@@ -45,49 +49,6 @@ fn command() -> Command {
     command
 }
 
-// Report only fixed categories: raw extractor errors can contain signed URLs.
-fn stderr_category(bytes: &[u8]) -> &'static str {
-    let message = String::from_utf8_lossy(bytes).to_lowercase();
-    if message.contains("sign in") || message.contains("login required") {
-        "authentication required"
-    } else if message.contains("requested format is not available") {
-        "requested audio format unavailable"
-    } else if message.contains("http error 429") {
-        "HTTP 429 (rate limited)"
-    } else if message.contains("http error 403") {
-        "HTTP 403 (access forbidden)"
-    } else if message.contains("http error 404") {
-        "HTTP 404 (not found)"
-    } else if message.contains("timed out") {
-        "network timeout"
-    } else if message.contains("certificate") {
-        "TLS certificate error"
-    } else if message.contains("unsupported url") {
-        "unsupported extractor URL"
-    } else if message.contains("unable to download") {
-        "provider request failed"
-    } else if message.contains("no such option") || message.contains("unrecognized arguments") {
-        "unsupported yt-dlp argument"
-    } else {
-        "extractor failed (unclassified)"
-    }
-}
-
-fn report_stderr(stderr: &mut std::fs::File) -> MusicError {
-    let mut bytes = Vec::new();
-    if stderr.seek(SeekFrom::Start(0)).is_ok()
-        && stderr.take(STDERR_LIMIT).read_to_end(&mut bytes).is_ok()
-    {
-        let category = stderr_category(&bytes);
-        eprintln!("meowwave: yt-dlp: {category}");
-        crate::search_trace::event("extractor_error", || serde_json::json!({"category": category}));
-        if category == "authentication required" {
-            return MusicError::ProviderAuthenticationRequired;
-        }
-    }
-    MusicError::ProviderFailed
-}
-
 // Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
 // reap the child on timeout, excess output, or I/O failure.
 fn run(
@@ -105,9 +66,10 @@ fn run(
         .spawn()
         .map_err(|error| {
             eprintln!("meowwave: yt-dlp spawn failed: {:?}", error.kind());
-            crate::search_trace::event("extractor_spawn_failed", || {
-                serde_json::json!({"io_error": format!("{:?}", error.kind())})
-            });
+            crate::search_trace::event(
+                "extractor_spawn_failed",
+                || serde_json::json!({"io_error": format!("{:?}", error.kind())}),
+            );
             if error.kind() == std::io::ErrorKind::NotFound {
                 MusicError::ProviderUnavailable
             } else {

@@ -33,10 +33,7 @@ impl TraceTrack {
     }
 }
 
-pub(super) async fn for_request(
-    auth: &AuthClient,
-    track: Option<&TraceTrack>,
-) -> Option<SearchTrace> {
+pub(super) async fn for_request(auth: &AuthClient, track: Option<&TraceTrack>) -> Option<SearchTrace> {
     let track = track.filter(|_| search_trace::enabled())?;
     let scope = profile_scope(auth).await.ok()?;
     track.trace(&scope)
@@ -46,31 +43,62 @@ pub(super) async fn for_request(
 #[serde(tag = "stage", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum TraceEvent {
     Started,
-    Hint { found: bool },
-    CandidateAttempt { provider: MusicProvider, external_id: String },
+    Hint {
+        found: bool,
+    },
+    CandidateAttempt {
+        provider: MusicProvider,
+        external_id: String,
+    },
     CandidateOutcome {
         provider: MusicProvider,
         external_id: String,
         accepted: bool,
         error_code: Option<String>,
     },
-    DuplicateCandidate { provider: MusicProvider, external_id: String },
-    Aliases { count: u32 },
+    DuplicateCandidate {
+        provider: MusicProvider,
+        external_id: String,
+    },
+    Aliases {
+        count: u32,
+    },
     AlbumReferenceUnavailable,
-    AlbumAlignment { matched: bool, reference_count: u32, candidate_count: u32 },
-    Finished { accepted: bool, canceled: bool },
+    AlbumAlignment {
+        matched: bool,
+        reference_count: u32,
+        candidate_count: u32,
+    },
+    Finished {
+        accepted: bool,
+        canceled: bool,
+    },
 }
 
 impl TraceEvent {
     fn safe(&self) -> bool {
         match self {
-            Self::CandidateAttempt { provider, external_id }
-            | Self::DuplicateCandidate { provider, external_id } => provider.valid_id(external_id),
-            Self::CandidateOutcome { provider, external_id, error_code, .. } => {
-                provider.valid_id(external_id) && error_code.as_ref().is_none_or(|code| {
-                    (1..=64).contains(&code.len())
-                        && code.bytes().all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-                })
+            Self::CandidateAttempt {
+                provider,
+                external_id,
+            }
+            | Self::DuplicateCandidate {
+                provider,
+                external_id,
+            } => provider.valid_id(external_id),
+            Self::CandidateOutcome {
+                provider,
+                external_id,
+                error_code,
+                ..
+            } => {
+                provider.valid_id(external_id)
+                    && error_code.as_ref().is_none_or(|code| {
+                        (1..=64).contains(&code.len())
+                            && code.bytes().all(|byte| {
+                                byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_'
+                            })
+                    })
             }
             _ => true,
         }

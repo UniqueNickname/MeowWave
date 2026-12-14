@@ -67,11 +67,17 @@ pub(in crate::audio) async fn prefetch_catalog_source(
                 return false;
             }
             let trace = meowwave_native_music::search_trace::SearchTrace::new(
-                &resolved.scope.path, &resolved.title,
-                resolved.artist.as_deref().unwrap_or_default(), resolved.duration_ms,
+                &resolved.scope.path,
+                &resolved.title,
+                resolved.artist.as_deref().unwrap_or_default(),
+                resolved.duration_ms,
             );
             meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-                resolved.source.provider.probe(&resolved.source.external_key).is_ok()
+                resolved
+                    .source
+                    .provider
+                    .probe(&resolved.source.external_key)
+                    .is_ok()
             })
         })
     })
@@ -103,7 +109,10 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     );
     let worker_epoch = epoch.clone();
     let trace = meowwave_native_music::search_trace::SearchTrace::new(
-        &target.scope.path, &title, &artist, Some(duration),
+        &target.scope.path,
+        &title,
+        &artist,
+        Some(duration),
     );
     let candidate = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || {

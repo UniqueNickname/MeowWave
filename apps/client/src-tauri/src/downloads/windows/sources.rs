@@ -1,5 +1,6 @@
-use super::*;
 use meowwave_native_music::search_trace::{self, SearchTrace};
+
+use super::*;
 use crate::{
     auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
     music::{MusicError, MusicSearchProvider},
@@ -11,9 +12,17 @@ pub(super) async fn acquire(
     sources: Vec<ResolvedSource>,
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
-    let trace = search.as_ref().and_then(|target| SearchTrace::new(
-        &target.scope.path, &target.title, &target.artist, Some(target.duration_ms),
-    )).or_else(|| sources.first().and_then(source_trace));
+    let trace = search
+        .as_ref()
+        .and_then(|target| {
+            SearchTrace::new(
+                &target.scope.path,
+                &target.title,
+                &target.artist,
+                Some(target.duration_ms),
+            )
+        })
+        .or_else(|| sources.first().and_then(source_trace));
     if let Some(trace) = &trace {
         trace.record("catalog_download_resolution_started", serde_json::json!({"known_sources": sources.len(), "search_allowed": search.is_some()}));
     }
@@ -53,7 +62,9 @@ pub(super) async fn acquire(
         let worker = job.clone();
         let worker_trace = trace.clone();
         let results = tauri::async_runtime::spawn_blocking(move || {
-            search_trace::scoped(worker_trace.as_ref(), || provider.search(&query, || worker.progress(0)))
+            search_trace::scoped(worker_trace.as_ref(), || {
+                provider.search(&query, || worker.progress(0))
+            })
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
@@ -64,12 +75,26 @@ pub(super) async fn acquire(
             for candidate in &results {
                 let mut identity = candidate.clone();
                 identity.duration_ms = Some(target.duration_ms);
-                trace.record("metadata_match", search_trace::match_fields(
-                    candidate, target.duration_ms,
-                    meowwave_native_music::matching::matches_track(&target.artist, &target.title, target.duration_ms, &identity),
-                    None,
-                    meowwave_native_music::matching::matches_track(&target.artist, &target.title, target.duration_ms, candidate),
-                ));
+                trace.record(
+                    "metadata_match",
+                    search_trace::match_fields(
+                        candidate,
+                        target.duration_ms,
+                        meowwave_native_music::matching::matches_track(
+                            &target.artist,
+                            &target.title,
+                            target.duration_ms,
+                            &identity,
+                        ),
+                        None,
+                        meowwave_native_music::matching::matches_track(
+                            &target.artist,
+                            &target.title,
+                            target.duration_ms,
+                            candidate,
+                        ),
+                    ),
+                );
             }
         }
         let mismatches = results
@@ -182,8 +207,10 @@ fn retry_source(error: AudioError) -> bool {
 
 fn source_trace(resolved: &ResolvedSource) -> Option<SearchTrace> {
     SearchTrace::new(
-        &resolved.scope.path, &resolved.title,
-        resolved.artist.as_deref().unwrap_or_default(), resolved.duration_ms,
+        &resolved.scope.path,
+        &resolved.title,
+        resolved.artist.as_deref().unwrap_or_default(),
+        resolved.duration_ms,
     )
 }
 

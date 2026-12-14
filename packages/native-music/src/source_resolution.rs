@@ -52,7 +52,9 @@ fn resolve(
                 let mut identity = candidate.clone();
                 identity.duration_ms = Some(duration_ms);
                 search_trace::match_fields(
-                    &candidate, duration_ms, matches_track(artist, title, duration_ms, &identity),
+                    &candidate,
+                    duration_ms,
+                    matches_track(artist, title, duration_ms, &identity),
                     (!candidate.provider.valid_id(&candidate.external_id)).then_some("invalid_id"),
                     matched,
                 )
@@ -68,9 +70,10 @@ fn resolve(
                 None
             };
             if let Some(reason) = reason {
-                search_trace::event("candidate_skipped", || {
-                    serde_json::json!({"candidate": search_trace::candidate_fields(&candidate), "reason": reason})
-                });
+                search_trace::event(
+                    "candidate_skipped",
+                    || serde_json::json!({"candidate": search_trace::candidate_fields(&candidate), "reason": reason}),
+                );
                 continue;
             }
             selected += 1;
@@ -78,7 +81,9 @@ fn resolve(
                 return None;
             }
             if probe(&candidate) && current() {
-                search_trace::event("resolution_selected", || search_trace::candidate_fields(&candidate));
+                search_trace::event("resolution_selected", || {
+                    search_trace::candidate_fields(&candidate)
+                });
                 return Some(candidate);
             }
         }

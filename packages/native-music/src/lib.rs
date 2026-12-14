@@ -62,11 +62,15 @@ impl MusicSearchProvider {
         query: &str,
         current: impl Fn() -> bool,
     ) -> Result<Vec<ExternalTrack>, MusicError> {
-        search_trace::event("provider_search_started", || {
-            serde_json::json!({"provider": self, "query": search_trace::label(query, 200)})
-        });
+        search_trace::event(
+            "provider_search_started",
+            || serde_json::json!({"provider": self, "query": search_trace::label(query, 200)}),
+        );
         if !current() {
-            search_trace::event("provider_search_canceled", || serde_json::json!({"provider": self}));
+            search_trace::event(
+                "provider_search_canceled",
+                || serde_json::json!({"provider": self}),
+            );
             return Err(MusicError::ProviderFailed);
         }
         let result = match self {
@@ -170,9 +174,10 @@ impl MusicProvider {
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
-        search_trace::event("download_started", || {
-            serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)})
-        });
+        search_trace::event(
+            "download_started",
+            || serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)}),
+        );
         let result = match self {
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)

@@ -20,8 +20,12 @@ thread_local! {
 }
 
 pub fn enabled() -> bool {
-    std::env::var("MEOWWAVE_AUDIO_SEARCH_DEBUG")
-        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+    std::env::var("MEOWWAVE_AUDIO_SEARCH_DEBUG").is_ok_and(|value| {
+        matches!(
+            value.to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
 }
 
 #[derive(Clone)]
@@ -100,7 +104,11 @@ impl SearchTrace {
                 return;
             }
         }
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&self.path) {
+        if let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+        {
             let _ = file.write_all(&bytes);
         }
     }
@@ -150,7 +158,9 @@ fn component(value: &str, max_units: usize) -> String {
     let mut result = String::new();
     let mut units = 0;
     for ch in value.chars() {
-        let ch = if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+        let ch = if ch.is_control()
+            || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        {
             '_'
         } else {
             ch
@@ -162,7 +172,11 @@ fn component(value: &str, max_units: usize) -> String {
         result.push(ch);
     }
     let result = result.trim_matches(|ch: char| ch.is_whitespace() || ch == '.');
-    let stem = result.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    let stem = result
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.len() == 4
@@ -225,7 +239,9 @@ pub fn match_fields(
         "identity_matches": identity_matches,
         "duration_matches": duration_ok,
         "expected_ms": expected_ms,
-        "difference_ms": track.duration_ms.map(|actual| actual as i64 - expected_ms as i64),
+        "difference_ms": track.duration_ms.and_then(|actual| {
+            i64::try_from(actual).ok()?.checked_sub(i64::try_from(expected_ms).ok()?)
+        }),
     })
 }
 
@@ -259,7 +275,10 @@ mod tests {
         });
         event("outside", || json!({}));
         let rows = fs::read_to_string(&first.path).unwrap();
-        let rows: Vec<Value> = rows.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let rows: Vec<Value> = rows
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["stage"], "first");
         assert_eq!(rows[1]["stage"], "retry");

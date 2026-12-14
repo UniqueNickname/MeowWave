@@ -155,8 +155,10 @@ async fn try_source(
     emit_phase(app, launch.generation, "opening");
     eprintln!("meowwave: playback: trying saved catalog source");
     let trace = meowwave_native_music::search_trace::SearchTrace::new(
-        &resolved.scope.path, &resolved.title,
-        resolved.artist.as_deref().unwrap_or_default(), resolved.duration_ms,
+        &resolved.scope.path,
+        &resolved.title,
+        resolved.artist.as_deref().unwrap_or_default(),
+        resolved.duration_ms,
     );
     if let Some(trace) = &trace {
         trace.record("saved_playback_source_attempt", serde_json::json!({
