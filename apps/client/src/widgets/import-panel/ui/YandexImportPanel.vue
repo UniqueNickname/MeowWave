@@ -16,12 +16,13 @@ import {
 } from '../../../shared/platform'
 import { UiButton, UiField, UiSelect } from '../../../shared/ui'
 import ImportConfirmation from './ImportConfirmation.vue'
+import YandexSavedPanel from './YandexSavedPanel.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const login = ref<string | null>(null)
 const deviceLogin = ref(false)
 const rememberSupported = ref(false)
-const remember = ref(true)
+const remember = ref(false)
 const code = ref<YandexCode | null>(null)
 const token = ref('')
 const url = ref('')
@@ -35,7 +36,7 @@ const error = ref('')
 const items = computed(() => yandexItems(snapshot.value?.tracks ?? [], snapshotKey.value))
 const collectionOptions = computed(() => collections.value.map(item => ({
   value: item.id,
-  label: item.id === 'likes' ? t('importYandexLikes') : item.title + (item.count === null ? '' : ' · ' + item.count),
+  label: item.id === 'likes' ? t('importYandexLikes') : item.id === 'wave' ? t('importYandexWave') : item.title + (item.count === null ? '' : ' · ' + item.count),
 })))
 
 async function run(action: () => Promise<void>) {
@@ -147,6 +148,7 @@ onMounted(() => run(async () => {
       <UiButton v-if="collectionOptions.length" :disabled="busy || !collection" @click="loadCollection">
         {{ t('importYandexRead') }}
       </UiButton>
+      <YandexSavedPanel :key="login" />
     </template>
     <template v-else>
       <label v-if="rememberSupported">

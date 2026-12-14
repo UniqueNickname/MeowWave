@@ -67,8 +67,44 @@ pub(crate) enum YandexAction {
     Poll,
     Disconnect,
     Collections,
+    Saved { collection_kind: SavedKind },
     Tracks { collection_id: String },
     PublicPlaylist { url: String },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SavedKind {
+    Albums,
+    Artists,
+}
+
+#[derive(Serialize)]
+struct SavedItem {
+    id: String,
+    title: String,
+    artist: Option<String>,
+}
+
+fn saved_items(result: &Value, kind: &SavedKind) -> Option<Vec<SavedItem>> {
+    let rows = result.as_array()?;
+    Some(rows.iter().take(5000).filter_map(|row| {
+        let entity = match kind {
+            SavedKind::Albums => &row["album"],
+            SavedKind::Artists => &row["artist"],
+        };
+        let entity = if entity.is_object() { entity } else { row };
+        let id = numeric_id(&entity["id"])?;
+        let (title, artist) = match kind {
+            SavedKind::Albums => (
+                label(&entity["title"], 300)?,
+                entity["artists"].as_array().and_then(|artists| artists.first())
+                    .and_then(|artist| label(&artist["name"], 128)),
+            ),
+            SavedKind::Artists => (label(&entity["name"], 128)?, None),
+        };
+        Some(SavedItem { id, title, artist })
+    }).collect())
 }
 
 #[derive(Serialize)]
@@ -217,7 +253,10 @@ async fn oauth(state: &AuthClient, path: &str, values: &[(&str, &str)]) -> Resul
 async fn collections(state: &AuthClient, link: &Link) -> Result<Vec<Collection>, AuthError> {
     let result = api(request(state, &format!("users/{}/playlists/list", link.uid), Some(link))).await?;
     let rows = result.as_array().ok_or(AuthError::UnexpectedResponse)?;
-    let mut collections = vec![Collection { id: "likes".into(), title: "Мне нравится".into(), count: None }];
+    let mut collections = vec![
+        Collection { id: "likes".into(), title: "Мне нравится".into(), count: None },
+        Collection { id: "wave".into(), title: "Моя волна".into(), count: None },
+    ];
     for row in rows.iter().take(1000) {
         let Some(id) = numeric_id(&row["kind"]) else { continue };
         if id == "3" { continue; }
@@ -277,7 +316,7 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
     let owner = Owner::new(session);
     let mut yandex = state.yandex.lock().await;
     if yandex.owner.as_ref() != Some(&owner) {
-        *yandex = YandexState { owner: Some(owner.clone()), link: storage::load(&state.data_root, &owner)?, pending: None };
+        *yandex = YandexState { owner: Some(owner.clone()), link: if matches!(&action, YandexAction::Disconnect) { None } else { storage::load(&state.data_root, &owner)? }, pending: None };
     }
     // Do not keep the MeowWave session locked during provider network requests.
     drop(current);
@@ -349,6 +388,18 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
             let link = yandex.link.as_ref().ok_or(AuthError::YandexUnauthorized)?;
             Ok(json!({"collections":collections(&state, link).await?}))
         }
+        YandexAction::Saved { collection_kind: kind } => {
+            let link = yandex.link.as_ref().ok_or(AuthError::YandexUnauthorized)?;
+            let suffix = match &kind {
+                SavedKind::Albums => "albums",
+                SavedKind::Artists => "artists",
+            };
+            let data = api(request(&state, &format!("users/{}/likes/{suffix}", link.uid), Some(link))).await?;
+            let total = data.as_array().ok_or(AuthError::UnexpectedResponse)?.len();
+            if total > MAX_TRACKS { return Err(AuthError::SnapshotTooLarge); }
+            let items = saved_items(&data, &kind).ok_or(AuthError::UnexpectedResponse)?;
+            Ok(json!({"items":items, "omitted":total-items.len()}))
+        }
         YandexAction::Tracks { collection_id } => {
             let link = yandex.link.as_ref().ok_or(AuthError::YandexUnauthorized)?;
             if collection_id == "likes" {
@@ -356,6 +407,12 @@ pub(crate) async fn yandex_music(state: State<'_, AuthClient>, action: YandexAct
                 let rows = result["library"]["tracks"].as_array().ok_or(AuthError::UnexpectedResponse)?;
                 let tracks = read_tracks(&state, rows, Some(link)).await?;
                 Ok(json!({"title":"Мне нравится","tracks":tracks,"omitted":rows.len()-tracks.len()}))
+            } else if collection_id == "wave" {
+                let data = api(request(&state, "rotor/station/user:onyourwave/tracks", Some(link))
+                    .query(&[("settings2", "true")])).await?;
+                let rows = data["sequence"].as_array().ok_or(AuthError::UnexpectedResponse)?;
+                let tracks = read_tracks(&state, rows, Some(link)).await?;
+                Ok(json!({"title":"Моя волна","tracks":tracks,"omitted":rows.len()-tracks.len()}))
             } else if valid_id(&collection_id) {
                 playlist(&state, &link.uid, &collection_id, Some(link)).await
             } else {

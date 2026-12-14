@@ -91,3 +91,13 @@ export function readYandexTracks(collectionId: string): Promise<YandexSnapshot> 
 export function readYandexPlaylist(url: string): Promise<YandexSnapshot> {
   return invoke('yandex_music', { action: { kind: 'public_playlist', url } })
 }
+
+export interface YandexSavedItem {
+  id: string
+  title: string
+  artist: string | null
+}
+
+export function readYandexSaved(kind: 'albums' | 'artists'): Promise<{ items: YandexSavedItem[]; omitted: number }> {
+  return invoke('yandex_music', { action: { kind: 'saved', collection_kind: kind } })
+}
