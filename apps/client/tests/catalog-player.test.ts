@@ -477,7 +477,6 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#queue-tab')!.click()
     await nextTick()
     expect(mount.querySelector(queue)?.children).toHaveLength(2)
-
     unmountApp()
     history.replaceState(null, '', location.pathname)
     mountApp()
