@@ -111,13 +111,16 @@ pub(crate) async fn catalog_discovery(
         Some("recording_aliases") => "recording_aliases",
         _ => "invalid",
     };
+    if local_only == Some(true) {
+        return discover(&state, request, false, scope, true).await;
+    }
     let started = std::time::Instant::now();
     let debug = std::env::var("MEOWWAVE_METADATA_DEBUG")
         .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "on"));
     if debug {
         eprintln!("meowwave: metadata scope={scope} stage=start");
     }
-    let result = discover(&state, request, debug, scope, local_only.unwrap_or(false)).await;
+    let result = discover(&state, request, debug, scope, false).await;
     if let Err(error) = &result {
         eprintln!(
             "meowwave: metadata scope={scope} stage=failed code={} elapsed_ms={}",
@@ -164,7 +167,9 @@ async fn discover(
         let current = state.session.lock().await;
         let session = current
             .as_ref()
-            .filter(|session| session.origin == origin && session.user.id == account && session.device == device)
+            .filter(|session| {
+                session.origin == origin && session.user.id == account && session.device == device
+            })
             .ok_or(AuthError::AuthSessionExpired)?;
         let payload = super::release_pages::read_payload(state, session, &url)
             .await?
@@ -190,7 +195,9 @@ async fn discover(
         let current = state.session.lock().await;
         let session = current
             .as_ref()
-            .filter(|session| session.origin == origin && session.user.id == account && session.device == device)
+            .filter(|session| {
+                session.origin == origin && session.user.id == account && session.device == device
+            })
             .ok_or(AuthError::AuthSessionExpired)?;
         super::release_pages::store_payload(state, session, &url, &result.to_string()).await;
     }

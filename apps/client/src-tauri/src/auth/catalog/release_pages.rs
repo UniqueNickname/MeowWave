@@ -52,8 +52,7 @@ pub(super) async fn local_page(
         }
     }
     let url = super::page_url(&session.origin, view, cursor)?;
-    let mut page =
-        with_cache(state, session, &url, Err(AuthError::ServerUnreachable)).await?;
+    let mut page = with_cache(state, session, &url, Err(AuthError::ServerUnreachable)).await?;
     if let Ok(mut database) = open_offline_database(state, session).await {
         let _ = super::attach_local_info(&mut database, session.device, &mut page.items).await;
     }
@@ -73,12 +72,7 @@ pub(super) async fn read_payload(
         .map_err(|_| AuthError::SyncStorageUnavailable)
 }
 
-pub(super) async fn store_payload(
-    state: &AuthClient,
-    session: &Session,
-    url: &Url,
-    payload: &str,
-) {
+pub(super) async fn store_payload(state: &AuthClient, session: &Session, url: &Url, payload: &str) {
     if let Ok(mut db) = open_offline_database(state, session).await {
         let _ = sqlx::query(
             "INSERT INTO local_release_pages VALUES (?, ?, unixepoch())

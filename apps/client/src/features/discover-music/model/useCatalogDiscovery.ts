@@ -30,6 +30,13 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     return combined
   }
 
+  function remember(cache: Map<string, DiscoveryResult> | undefined, key: string, value: DiscoveryResult) {
+    if (!cache || value.partial || !value.tracks.length) return
+    cache.delete(key)
+    cache.set(key, value)
+    while (cache.size > 12) cache.delete(cache.keys().next().value!)
+  }
+
   async function load(more = false) {
     const current = request()
     if (!current) return
@@ -51,6 +58,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
         checkingLocal.value = false
         if (local?.tracks.length && !local.partial) {
           result.value = local
+          remember(cache, key, local)
           loading.value = false
         }
       }
@@ -58,11 +66,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
       if (attempt !== generation || !updated) return
       if (release && result.value && updated.partial) return
       if (JSON.stringify(result.value) !== JSON.stringify(updated)) result.value = updated
-      if (release && cache && !updated.partial && updated.tracks.length) {
-        cache.delete(key)
-        cache.set(key, updated)
-        while (cache.size > 12) cache.delete(cache.keys().next().value!)
-      }
+      if (release) remember(cache, key, updated)
     } catch (reason) {
       if (attempt !== generation) return
       if (isSessionInvalidated(reason)) {

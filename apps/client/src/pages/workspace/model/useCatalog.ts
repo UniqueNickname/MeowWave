@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
-import { readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
+import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
   const view = ref<CatalogView>({ kind: 'recent' })
@@ -197,6 +197,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           for (const entry of updated) {
             if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
           }
+          if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
           if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated
           cursor.value = next
           cached.value = page.cached === true
@@ -206,7 +207,15 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       } while (next)
     } catch (reason) {
       // Preserve the last visible page on transient sync/network errors.
-      if (request === generation && requiresProfileRefresh(reason)) onExpired()
+      if (request === generation && requiresProfileRefresh(reason)) {
+        if (isSessionInvalidated(reason)) {
+          snapshots.clear()
+          items.value = []
+          cursor.value = null
+          error.value = 'authExpired'
+        }
+        onExpired()
+      }
     } finally {
       if (request === generation) refreshing.value = false
     }
