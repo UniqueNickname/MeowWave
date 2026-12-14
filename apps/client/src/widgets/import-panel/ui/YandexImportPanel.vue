@@ -342,6 +342,7 @@ onBeforeUnmount(() => {
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-field);
+
   @include type.text-align-center;
 }
 
@@ -349,8 +350,8 @@ onBeforeUnmount(() => {
   @include type.text-style(title);
   @include type.text-weight(bold);
   @include type.text-tabular;
-
   @include type.text-device-code-spacing;
+
   overflow-wrap: anywhere;
   user-select: all;
 }
