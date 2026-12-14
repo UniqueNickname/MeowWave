@@ -23,7 +23,7 @@ function validJob(value: unknown): value is ImportJob {
   const job = value as Partial<ImportJob>
   return typeof job.id === 'string' && typeof job.title === 'string' && typeof job.playlistId === 'string'
     && Array.isArray(job.items) && job.items.length > 0 && job.items.length <= 1000
-    && !!job.rows && !!job.selected && typeof job.phase === 'string'
+    && !!job.rows && !!job.selected && ['queued', 'running', 'paused', 'review', 'confirming', 'completed', 'error'].includes(job.phase ?? '')
 }
 
 export function createImportJobs(storage?: JobStorage) {
@@ -93,7 +93,7 @@ export function createImportJobs(storage?: JobStorage) {
   }
 
   function start(input: ImportJobInput, title: string, alsoLike: boolean) {
-    if (!available.value || storageFailed.value || jobs.value.length >= MAX_JOBS || !input.items.length || input.items.length > 1000) return undefined
+    if (!available.value || storageFailed.value || jobs.value.length >= MAX_JOBS || !input.items.length || input.items.length > 1000 || !title.trim()) return undefined
     const job: ImportJob = {
       ...JSON.parse(JSON.stringify(input)) as ImportJobInput,
       id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
@@ -118,6 +118,7 @@ export function createImportJobs(storage?: JobStorage) {
   }
 
   function select(job: ImportJob, line: string, id: string) {
+    if (job.phase !== 'review') return
     job.selected = { ...job.selected, [line]: id }
     void checkpoint()
   }
@@ -230,22 +231,24 @@ export function createImportJobs(storage?: JobStorage) {
         await checkpoint()
         return
       }
+      const skip = report.preview.items.filter(item => item.state !== 'duplicate' && job.selected[item.line_id] === '').map(item => item.line_id)
+      const skipped = new Set(skip)
       const selections = report.preview.items.flatMap(item => {
-        if (item.state === 'duplicate') return []
+        if (item.state === 'duplicate' || skipped.has(item.line_id)) return []
         const resolved = job.rows[item.line_id]?.recordingId
         const selected = job.selected[item.line_id]
         const id = resolved || (item.candidates?.some(candidate => candidate.id === selected) ? selected : undefined)
         return id ? [{ line_id: item.line_id, recording_id: id }] : []
       })
-      job.selected = Object.fromEntries(selections.map(item => [item.line_id, item.recording_id]))
-      if (!selections.length && !report.preview.items.some(item => item.state === 'exact')) {
+      job.selected = Object.fromEntries([...selections.map(item => [item.line_id, item.recording_id]), ...skip.map(line => [line, ''])])
+      if (!selections.length && !report.preview.items.some(item => item.state === 'exact' && !skipped.has(item.line_id))) {
         job.phase = 'review'
         await checkpoint()
         return
       }
       job.confirmation = {
         preview_id: report.preview.id, operation_id: crypto.randomUUID(), playlist_id: job.playlistId,
-        title: job.title.trim(), resolutions: selections, skip: [], also_like: job.alsoLike,
+        title: job.title.trim(), resolutions: selections, skip, also_like: job.alsoLike,
       }
       if (!await checkpoint() || !current()) return
     }
@@ -316,5 +319,9 @@ export function provideImportJobs() {
 }
 
 export function useImportJobs() {
-  return inject(jobsKey, null) ?? createImportJobs()
+  const existing = inject(jobsKey, null)
+  if (existing) return existing
+  const manager = createImportJobs()
+  provide(jobsKey, manager)
+  return manager
 }

@@ -60,3 +60,39 @@ it('does not start provider work when the initial checkpoint cannot be saved', a
   await vi.waitFor(() => expect(manager.storageFailed.value).toBe(true))
   expect(invoke).not.toHaveBeenCalledWith('import_preview', expect.anything())
 })
+
+
+it('replays the persisted confirmation after a lost response without creating another operation', async () => {
+  let saved: unknown[] = []
+  const storage = {
+    load: async () => ({ scope: 'profile', jobs: JSON.parse(JSON.stringify(saved)) as unknown[] }),
+    save: async (_scope: string, jobs: unknown[]) => { saved = JSON.parse(JSON.stringify(jobs)) },
+  }
+  let confirmCalls = 0
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'import_preview') return { preview: { id: 'preview', items: [{ line_id: 'a', payload: items[0], state: 'exact' }] } }
+    if (command === 'import_confirm') {
+      confirmCalls++
+      if (confirmCalls === 1) throw new Error('Lost response')
+      return { imported: [{ recording_id: 'recording' }], unresolved: [] }
+    }
+    return null
+  })
+  const manager = createImportJobs(storage)
+  await manager.setProfile('account')
+  manager.start({ source: 'json', items: [items[0]!], initialTitle: 'Playlist' }, 'Playlist', false)
+  await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('review'))
+  manager.apply(manager.jobs.value[0]!)
+  await vi.waitFor(() => expect(manager.jobs.value[0]?.phase).toBe('error'))
+  const request = (saved[0] as ImportJob).confirmation
+  expect(request?.operation_id).toBeTruthy()
+  await manager.setProfile(null)
+  const restored = createImportJobs(storage)
+  await restored.setProfile('account')
+  restored.resume(restored.jobs.value[0]!)
+  await vi.waitFor(() => expect(restored.jobs.value[0]?.phase).toBe('completed'))
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'import_confirm').map(([, args]) => args)).toEqual([
+    { input: request }, { input: request },
+  ])
+})

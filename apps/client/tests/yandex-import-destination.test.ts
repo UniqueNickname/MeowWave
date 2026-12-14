@@ -42,7 +42,7 @@ describe('yandex import destination', () => {
       expect(toggle.getAttribute('aria-checked')).toBe('false')
       if (alsoLike)
         toggle.click()
-      button('Match tracks')!.click()
+      button('Start matching job')!.click()
       await vi.waitFor(() => expect(button('Import playlist')?.disabled).toBe(false))
       button('Import playlist')!.click()
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('import_confirm', {
