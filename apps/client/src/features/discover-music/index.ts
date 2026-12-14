@@ -1,5 +1,6 @@
 export { provideAlbumDownloadQueue, useAlbumDownloadQueue } from './model/albumDownloadQueue'
 export { resolveDiscoveryTrack } from './model/resolveDiscoveryTrack'
+export { useUnifiedMetadata } from './model/useUnifiedMetadata'
 export { useCatalogDiscovery } from './model/useCatalogDiscovery'
 export { default as DiscoveryResults } from './ui/DiscoveryResults.vue'
 export { default as ExternalSearchPanel } from './ui/ExternalSearchPanel.vue'

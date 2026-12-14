@@ -78,7 +78,14 @@ export interface MetadataCandidate {
   length?: number | null
   disambiguation: string
   'artist-credit': { name: string; artist?: { id: string; name: string } }[]
-  releases: { id: string; title: string; 'release-group'?: { 'primary-type'?: string | null } | null }[]
+  releases: {
+    id: string
+    title: string
+    date?: string | null
+    status?: string | null
+    'artist-credit'?: { name: string; artist?: { id: string; name: string } }[]
+    'release-group'?: { id?: string; 'primary-type'?: string | null; 'first-release-date'?: string | null } | null
+  }[]
 }
 
 export interface MetadataSearchResult {
