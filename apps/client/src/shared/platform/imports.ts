@@ -32,6 +32,7 @@ export interface YandexStatus {
   login: string | null
   device_login: boolean
   remember_supported: boolean
+  open_browser_supported: boolean
 }
 
 export interface YandexCollection {
@@ -72,8 +73,16 @@ export function startYandexLogin(remember = false): Promise<YandexCode> {
   return invoke('yandex_music', { action: { kind: 'start', remember } })
 }
 
-export function pollYandexLogin(): Promise<{ login?: string; pending?: boolean }> {
+export function pollYandexLogin(): Promise<{ login?: string; pending?: boolean; retry_after?: number }> {
   return invoke('yandex_music', { action: { kind: 'poll' } })
+}
+
+export function cancelYandexLogin(): Promise<void> {
+  return invoke('yandex_music', { action: { kind: 'cancel_login' } })
+}
+
+export function openYandexDevicePage(): Promise<void> {
+  return invoke('yandex_music', { action: { kind: 'open_device_page' } })
 }
 
 export function disconnectYandex(): Promise<void> {

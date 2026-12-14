@@ -10,6 +10,7 @@ use zeroize::Zeroizing;
 
 use super::{AuthClient, AuthError, Session, Status};
 
+mod browser;
 mod provider;
 use provider::{
     api, collections, label, oauth, oauth_config, playlist, public_playlist, read_tracks, request,
@@ -79,6 +80,8 @@ pub(crate) enum YandexAction {
         remember: bool,
     },
     Poll,
+    CancelLogin,
+    OpenDevicePage,
     Disconnect,
     Collections,
     Saved {
@@ -128,8 +131,17 @@ pub(crate) async fn yandex_music(
         YandexAction::Status => Ok(json!({
             "login": yandex.link.as_ref().map(|link| &link.login),
             "device_login": oauth_config().is_some(),
-            "remember_supported": cfg!(windows)
+            "remember_supported": cfg!(windows),
+            "open_browser_supported": browser::SUPPORTED
         })),
+        YandexAction::OpenDevicePage => {
+            browser::open()?;
+            Ok(json!({}))
+        }
+        YandexAction::CancelLogin => {
+            yandex.pending = None;
+            Ok(json!({}))
+        }
         YandexAction::Disconnect => {
             storage::update(&state.data_root, &owner, None)?;
             yandex.link = None;
@@ -146,7 +158,8 @@ pub(crate) async fn yandex_music(
         }
         YandexAction::Start { remember } => {
             let (id, _) = oauth_config().ok_or(AuthError::ValidationFailed)?;
-            let device = Uuid::new_v4().to_string();
+            yandex.pending = None;
+            let device = owner.2.to_string();
             let result = oauth(
                 &state,
                 "device/code",
@@ -183,7 +196,7 @@ pub(crate) async fn yandex_music(
                 return Err(AuthError::YandexUnauthorized);
             }
             if now < pending.next_poll {
-                return Ok(json!({"pending":true}));
+                return Ok(json!({"pending":true,"retry_after":pending.interval.as_secs()}));
             }
             pending.next_poll = now + pending.interval;
             let response = oauth(
@@ -213,7 +226,7 @@ pub(crate) async fn yandex_music(
                     pending.interval += Duration::from_secs(5);
                     pending.next_poll = Instant::now() + pending.interval;
                 }
-                Ok(json!({"pending":true}))
+                Ok(json!({"pending":true,"retry_after":pending.interval.as_secs()}))
             } else {
                 yandex.pending = None;
                 Err(AuthError::YandexUnauthorized)
