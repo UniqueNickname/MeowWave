@@ -10,8 +10,8 @@ describe('yandex import destination', () => {
   it.each([false, true])('imports liked tracks into a playlist with optional main likes: %s', async (alsoLike) => {
     vi.mocked(invoke).mockReset()
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'yandex_music') {
-        const action = args?.action as { kind: string; collection_id?: string }
+      if (command === 'yandex_music' && args && 'action' in args) {
+        const action = args.action as { kind: string; collection_id?: string }
         if (action.kind === 'status') return { login: 'Listener', device_login: true, remember_supported: true, open_browser_supported: true }
         if (action.kind === 'collections') return { collections: [{ id: 'likes', title: 'Liked tracks', count: null }, { id: 'wave', title: 'My Wave', count: null }, { id: '123', title: 'Road trip', count: 42 }] }
         if (action.kind === 'tracks') return { title: 'Liked tracks', tracks: [{ provider_ref: 'yandex:1', title: 'Song', artists: ['Artist'], duration_ms: 123000, available: true }], omitted: 0 }
