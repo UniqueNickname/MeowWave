@@ -165,6 +165,11 @@ pub(crate) fn match_discovery_candidates(
     let mut matches = Vec::new();
     for track in tracks {
         if valid_track(&track) && candidate.matches(&track) {
+            let title: String = track.title.chars().take(100).collect();
+            eprintln!(
+                "meowwave: candidate matched {:?}: id={}, title={title:?}, duration_ms={:?}, expected_ms={}",
+                track.provider, track.external_id, track.duration_ms, candidate.duration_ms
+            );
             matches.push(track);
         } else {
             // Metadata only; do not log source URLs, headers or credentials.
