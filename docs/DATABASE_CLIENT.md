@@ -81,3 +81,4 @@ erDiagram
 Семантика синхронизации и загрузок — [SYNC.md](SYNC.md), [DOWNLOADS.md](DOWNLOADS.md).
 
 - [0055](../apps/client/src-tauri/migrations/0055_lyrics_retry_diagnostics.sql): `lyrics_checks.last_error` и `checked_at` для диагностики фонового поиска. Для профилей, созданных на незавершённой ветке с прежним номером 0054, при открытии проверяется точный checksum и наличие обеих колонок; только известная успешная запись журнала переносится на 0055, а миграция prefetch 0054 выполняется штатно. Данные не удаляются, неизвестные checksum не исправляются автоматически.
+- [0056](../apps/client/src-tauri/migrations/0056_manual_youtube_download.sql): добавляет флаг `provider_observations.manual_youtube` (0/1, по умолчанию 0). Для явного запроса discovery-загрузки выбранный YouTube ID сохраняется в существующем `external_key`, а флаг запрещает автоматическую замену источника при нативном скачивании. Существующие намерения не меняются.

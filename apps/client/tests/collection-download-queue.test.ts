@@ -71,6 +71,37 @@ it('retains an explicit collection request when a native download reason disappe
   }
 })
 
+it('queues an explicit YouTube source without blocking another transfer', async () => {
+  const busy = ref(false)
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => busy.value)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockRejectedValueOnce('EXTERNAL_SOURCE_MISSING')
+  try {
+    queue.enqueueTrack(entry('missing'))
+    await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('retry'))
+    const failed = queue.rows.value[0]!
+    busy.value = true
+    expect(queue.retryYoutube(failed, 'abcdefghijk')).toBe(true)
+    expect(queue.rows.value[0]?.phase).toBe('queued')
+    expect(queue.retryYoutube(failed, 'abcdefghijk')).toBe(false)
+    expect(invoke).toHaveBeenCalledTimes(1)
+    busy.value = false
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', {
+      recordingId: 'missing', youtubeId: 'abcdefghijk',
+    }))
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+  } finally {
+    app.unmount()
+  }
+})
+
 it('deduplicates manual requests and retains them after collection cancellation', async () => {
   const busy = ref(true)
   let queue!: ReturnType<typeof provideAlbumDownloadQueue>

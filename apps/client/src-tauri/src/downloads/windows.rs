@@ -107,15 +107,27 @@ impl DownloadService {
         self.maintenance.try_lock().ok()
     }
 
-    pub(super) async fn start(&self, auth: &AuthClient, recording: Uuid) -> Result<(), AudioError> {
-        self.start_scoped(auth, recording, None, false).await
+    pub(super) async fn start(
+        &self,
+        auth: &AuthClient,
+        recording: Uuid,
+        youtube_id: Option<&str>,
+    ) -> Result<(), AudioError> {
+        self.start_scoped(auth, recording, None, false, youtube_id)
+            .await
     }
 
     pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
         use crate::auth::local_audio::auto_download;
         if let Some(candidate) = auto_download::next_manual(auth).await? {
             let result = self
-                .start_scoped(auth, candidate.recording, Some(&candidate.scope), false)
+                .start_scoped(
+                    auth,
+                    candidate.recording,
+                    Some(&candidate.scope),
+                    false,
+                    candidate.youtube_id.as_deref(),
+                )
                 .await;
             auto_download::finish_manual(auth, &candidate, &result).await?;
             return result;
@@ -124,7 +136,13 @@ impl DownloadService {
             return Ok(());
         };
         let result = self
-            .start_scoped(auth, candidate.recording, Some(&candidate.scope), true)
+            .start_scoped(
+                auth,
+                candidate.recording,
+                Some(&candidate.scope),
+                true,
+                None,
+            )
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
         result
@@ -136,7 +154,11 @@ impl DownloadService {
         recording: Uuid,
         expected: Option<&ProfileScope>,
         automatic: bool,
+        youtube_id: Option<&str>,
     ) -> Result<(), AudioError> {
+        if youtube_id.is_some_and(|id| !crate::music::MusicProvider::Youtube.valid_id(id)) {
+            return Err(AudioError::ExternalSourceMissing);
+        }
         let _lease = self
             .maintenance
             .try_lock()
@@ -183,7 +205,18 @@ impl DownloadService {
             }
             *active = Some(job.clone());
         }
-        let result = run(auth, &job, recording).await;
+        let result = run(auth, &job, recording, youtube_id).await;
+        if result.is_ok() && youtube_id.is_some() && expected.is_none() {
+            // A direct manual retry also fulfills any earlier provider intent.
+            let candidate = crate::auth::local_audio::auto_download::Candidate {
+                scope: job.scope.clone(),
+                recording,
+                youtube_id: None,
+            };
+            let _ =
+                crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result)
+                    .await;
+        }
         job.finish(&result);
         result
     }
@@ -224,7 +257,12 @@ impl DownloadService {
     }
 }
 
-async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), AudioError> {
+async fn run(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    recording: Uuid,
+    youtube_id: Option<&str>,
+) -> Result<(), AudioError> {
     {
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
         if profile.device != job.scope.device {
@@ -275,6 +313,12 @@ async fn run(auth: &AuthClient, job: &Arc<Job>, recording: Uuid) -> Result<(), A
         return Ok(());
     }
     job.advance(Phase::Resolving)?;
+    if let Some(id) = youtube_id {
+        let source = crate::auth::catalog::external::manual_youtube_source(auth, recording, id)
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+        return sources::download(auth, job, vec![source]).await;
+    }
     let (sources, search) = load_playback_sources(auth, recording).await.map_err(|_| {
         eprintln!("meowwave: catalog source resolution failed");
         AudioError::ExternalAudioUnavailable
