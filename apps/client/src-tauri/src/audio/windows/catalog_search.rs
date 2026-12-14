@@ -43,15 +43,22 @@ pub(super) async fn open_discovered(
             None,
             Some(generation),
         )
-        .await {
+        .await
+        {
             Ok(results) => results,
             Err(error) => {
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
         };
-        let matched = results.iter().filter(|candidate| playback_match(&target, candidate)).count();
-        eprintln!("meowwave: playback: provider {provider:?} candidates={} matched={matched}", results.len());
+        let matched = results
+            .iter()
+            .filter(|candidate| playback_match(&target, candidate))
+            .count();
+        eprintln!(
+            "meowwave: playback: provider {provider:?} candidates={} matched={matched}",
+            results.len()
+        );
         let candidates = results
             .into_iter()
             .filter(|candidate| playback_match(&target, candidate))

@@ -121,7 +121,8 @@ pub(crate) async fn discovery_import_recording(
         &origin,
         &format!("v1/catalog/discovery/recordings/{provider_id}/import"),
     )?;
-    let recording = send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
+    let recording =
+        send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
     verify_profile(&state, &origin, account, device).await?;
     Ok(recording)
 }

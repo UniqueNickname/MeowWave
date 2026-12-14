@@ -260,6 +260,16 @@ pub(super) async fn import_album(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
 }
 
+pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
+    axum::Router::new()
+        .route("/v1/catalog/metadata/recordings", axum::routing::get(search))
+        .route("/v1/catalog/discovery", axum::routing::get(discover))
+        .route(
+            "/v1/catalog/discovery/recordings/{provider_id}/import",
+            axum::routing::post(import_recording),
+        )
+}
+
 /// Explicit import of one recording, using only metadata fetched by the server.
 pub(super) async fn import_recording(
     ConnectInfo(source): ConnectInfo<SocketAddr>,
