@@ -113,3 +113,5 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 - UI переноса: [регрессия назначения импорта](../apps/client/tests/yandex-import-destination.test.ts) проверяет выбор карточки лайков, предзаполненное название отдельного плейлиста и `also_like=false` по умолчанию; отдельно проверяется явное включение лайков. Ручная приёмка оформления Light/Dark и других тем остаётся необходимой.
 
 - Локальный импорт Spotify JSON: [регрессии парсера](../apps/client/tests/import-collection.test.ts) проверяют объект tracks, японские названия, альбом, сохранение URI в нормализованной команде и отказ от произвольного URL в качестве provider_ref. Приёмка на пользовательском JSON и реальном каталоге требуется отдельно.
+
+- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.

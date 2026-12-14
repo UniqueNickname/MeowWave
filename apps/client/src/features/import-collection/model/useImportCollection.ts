@@ -88,7 +88,7 @@ export function useImportCollection() {
       const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => {
-          if (reader.result instanceof ArrayBuffer)
+          if (reader.result !== null && typeof reader.result !== 'string')
             resolve(reader.result)
           else
             reject(new Error('IMPORT_ENCODING_UNKNOWN'))

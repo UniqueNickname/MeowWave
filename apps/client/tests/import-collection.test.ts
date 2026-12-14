@@ -214,6 +214,28 @@ describe('import preview service', () => {
     expect(invoke).toHaveBeenCalledWith('collection_file_pick')
   })
 
+  it('reads a dropped Spotify playlist locally without native file access', async () => {
+    const service = useImportCollection()
+    const file = new File([JSON.stringify({ tracks: [{ trackName: 'アイドル', artistName: 'YOASOBI', albumName: 'Example album' }] })], 'Dropped playlist.json', { type: 'application/json' })
+    await service.dropFiles([file])
+    expect(service.error.value).toBeNull()
+    expect(service.preview.value?.fileName).toBe('Dropped playlist.json')
+    expect(service.preview.value?.rows[0]).toMatchObject({ title: 'アイドル', artists: ['YOASOBI'], release: 'Example album' })
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('rejects multiple dropped files and oversized files without changing the preview', async () => {
+    const service = useImportCollection()
+    const file = new File(['#EXTM3U\n#EXTINF:100,A - S'], 'mix.m3u8')
+    await service.dropFiles([file, file])
+    expect(service.error.value).toBe('IMPORT_MULTIPLE_FILES')
+    expect(service.preview.value).toBeNull()
+    const large = new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'large.json')
+    await service.dropFiles([large])
+    expect(service.error.value).toBe('IMPORT_FILE_TOO_LARGE')
+    expect(service.preview.value).toBeNull()
+  })
+
   it('flags parent escapes as unavailable', () => {
     const service = useImportCollection()
     service.addText('#EXTM3U\n../outside/song.mp3\n')
