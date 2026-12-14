@@ -6,12 +6,16 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fileImportItems, useImportCollection } from '../../../features/import-collection'
 import { UiButton, UiFileUpload, UiPanel } from '../../../shared/ui'
+import { useImportJobs } from '../model/importJobs'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
+import ImportJobsPanel from './ImportJobsPanel.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
+const manager = useImportJobs()
+const { openJob, openId } = manager
 const pasted = ref('')
 const source = ref<'file' | 'yandex'>('yandex')
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
@@ -61,7 +65,15 @@ function submitPasted() {
       <h1>{{ t('importTitle') }}</h1>
       <p>{{ t('importPageSubtitle') }}</p>
     </header>
-    <div :class="$style.actions" role="group" :aria-label="t('importSourceHeading')">
+    <ImportJobsPanel />
+    <template v-if="openJob">
+      <UiButton variant="ghost" @click="openId = null">
+        {{ t('importNewJob') }}
+      </UiButton>
+      <ImportConfirmation :key="openJob.id" :job="openJob" :source="openJob.source" :items="openJob.items" :initial-title="openJob.initialTitle" :source-albums="openJob.sourceAlbums" />
+    </template>
+    <template v-else>
+      <div :class="$style.actions" role="group" :aria-label="t('importSourceHeading')">
       <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" :aria-pressed="source === 'yandex'" @click="source = 'yandex'">
         <Music :size="18" aria-hidden="true" />
         {{ t('importYandexTitle') }}
@@ -154,6 +166,7 @@ function submitPasted() {
         <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="playlistTitle" :source-albums="sourceAlbums" />
       </UiPanel>
       <ImportFormatGuide />
+    </template>
     </template>
   </section>
 </template>

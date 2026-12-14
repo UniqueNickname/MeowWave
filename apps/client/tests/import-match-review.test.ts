@@ -39,7 +39,7 @@ it('compares existing recordings and never creates missing catalog entries', asy
   app.mount(host)
   const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
   try {
-    button('Match tracks')!.click()
+    button('Start matching job')!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Source album')
       expect(host.textContent).toContain('Album A')
@@ -104,9 +104,9 @@ it('offers the next provider when the selected audio is unavailable and publishe
   const app = createApp(ImportConfirmation, { source: 'json', items: [item], initialTitle: 'Playlist' }).use(createAppI18n('en'))
   app.mount(host)
   const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
-  const select = () => button('Use this match and check again')
+  const select = () => button('Use this match')
   try {
-    button('Match tracks')!.click()
+    button('Start matching job')!.click()
     await vi.waitFor(() => expect(select()?.disabled).toBe(false))
     expect(invoke).not.toHaveBeenCalledWith('check_music_source', expect.anything())
     select()!.click()

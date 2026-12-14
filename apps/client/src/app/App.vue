@@ -17,7 +17,7 @@ import { applyLocale } from '../shared/i18n'
 import { isNativeApp } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiButton, UiNotifications } from '../shared/ui'
-import { ImportPanel } from '../widgets/import-panel'
+import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
 import { PreferencesPanel } from '../widgets/preferences-panel'
 
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -25,6 +25,9 @@ const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
 const session = useAccountSession()
 const { account } = session
+const importJobs = provideImportJobs()
+watch(() => nativeApp && account.value?.status === 'active' ? JSON.stringify([session.serverUrl.value, account.value.id]) : null,
+  key => { void importJobs.setProfile(key) }, { immediate: true, flush: 'sync' })
 const libraryRevision = ref(0)
 const updateLibrary = useLibrarySync(
   () => nativeApp && account.value?.status === 'active' ? account.value.id : null,
@@ -72,6 +75,7 @@ onMounted(() => {
   window.addEventListener('drop', preventFileNavigation)
 })
 onUnmounted(() => {
+  void importJobs.setProfile(null)
   window.removeEventListener('dragover', preventFileNavigation)
   window.removeEventListener('drop', preventFileNavigation)
 })

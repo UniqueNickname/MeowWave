@@ -101,7 +101,7 @@ export function createImportJobs(storage?: JobStorage) {
     }
     jobs.value = [job, ...jobs.value]
     openId.value = job.id
-    kick()
+    void checkpoint().then(kick)
     return job.id
   }
 
@@ -136,7 +136,7 @@ export function createImportJobs(storage?: JobStorage) {
       job.rows = Object.fromEntries(Object.entries(job.rows).filter(([, row]) => row.recordingId || row.pending || (row.choices.length && !row.failed)))
     }
     job.phase = job.confirmation ? 'confirming' : 'queued'
-    kick()
+    void checkpoint().then(kick)
   }
 
   function choose(job: ImportJob, line: string, choice: MissingChoice) {
@@ -144,7 +144,7 @@ export function createImportJobs(storage?: JobStorage) {
     if (job.phase !== 'review' || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
     job.rows = { ...job.rows, [line]: { ...row, failed: false, pending: { choice, operationId: crypto.randomUUID() } } }
     job.phase = 'queued'
-    kick()
+    void checkpoint().then(kick)
   }
 
   function acceptSuggested(job: ImportJob) {
@@ -157,14 +157,14 @@ export function createImportJobs(storage?: JobStorage) {
     if (!Object.values(rows).some(row => row.pending)) return
     job.rows = rows
     job.phase = 'queued'
-    kick()
+    void checkpoint().then(kick)
   }
 
   function apply(job: ImportJob) {
     if (job.phase !== 'review' || !job.title.trim() || !readyCount(job)) return
     job.phase = 'confirming'
     job.error = false
-    kick()
+    void checkpoint().then(kick)
   }
 
   function remove(job: ImportJob) {
@@ -299,7 +299,8 @@ export function createImportJobs(storage?: JobStorage) {
     })()
   }
 
-  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, start, setTitle, setAlsoLike, select, pause, resume, choose, acceptSuggested, apply, remove }
+  const retryStorage = () => setProfile(profile)
+  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, choose, acceptSuggested, apply, remove }
 }
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')
