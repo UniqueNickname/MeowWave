@@ -33,9 +33,9 @@ interface CatalogPage {
   likes_pending?: boolean
 }
 
-export function readCatalogPage(view: LocalCatalogView, cursor: string | null): Promise<CatalogPage> {
+export function readCatalogPage(view: LocalCatalogView, cursor: string | null, localOnly = false): Promise<CatalogPage> {
   const request = 'id' in view ? { kind: view.kind, id: view.id } : view
-  return invoke('catalog_page', { view: request, cursor })
+  return invoke('catalog_page', { view: request, cursor, ...(localOnly ? { localOnly } : {}) })
 }
 
 export function readCatalogMetadata(recordingIds: string[]): Promise<Record<string, CatalogTrack>> {

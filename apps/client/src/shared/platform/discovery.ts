@@ -8,8 +8,8 @@ export type DiscoveryTrack = components['schemas']['DiscoveryTrack']
 export type DiscoveryResult = components['schemas']['DiscoveryResult']
 export type DiscoveryRequest = NonNullable<operations['discoverExternalCatalog']['parameters']['query']>
 
-export function discoverCatalog(request: DiscoveryRequest): Promise<DiscoveryResult> {
-  return invoke('catalog_discovery', { request })
+export function discoverCatalog(request: DiscoveryRequest, localOnly = false): Promise<DiscoveryResult> {
+  return invoke('catalog_discovery', { request, ...(localOnly ? { localOnly } : {}) })
 }
 
 function candidateKey(track: DiscoveryTrack) {
