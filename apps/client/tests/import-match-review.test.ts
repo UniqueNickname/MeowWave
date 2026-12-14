@@ -192,11 +192,18 @@ it('lets the user review local and grouped external matches while another track 
     const local = buttons().find(item => item.textContent?.includes('Local album'))!
     expect(local.disabled).toBe(false)
     local.click()
+    const skip = () => buttons().find(item => item.closest('[data-import-line="first"]') && item.textContent?.trim() === 'Skip')
+    skip()!.click()
+    await vi.waitFor(() => expect(host.textContent).toContain('Skipped (1)'))
+    buttons().find(item => item.textContent?.trim() === 'Skipped (1)')!.click()
+    await vi.waitFor(() => expect(matches()).toHaveLength(2))
     matches()[0]!.click()
     buttons().find(item => item.textContent?.trim() === 'All')!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Match accepted, awaiting processing')
       expect(host.textContent).toContain('Ready to import: 1 of 3')
+      expect(host.querySelector('[data-import-line="local"] [aria-pressed="true"]')).not.toBeNull()
+      expect(host.textContent).toContain('Ready (1)')
     })
     expect(invoke).not.toHaveBeenCalledWith('discovery_import_recording', expect.anything())
     finishSearch?.()

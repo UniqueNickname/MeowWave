@@ -46,7 +46,7 @@ const filters = computed<{ key: Filter; label: string }[]>(() => [
   { key: 'skipped', label: t('importJobSkippedCount', { count: rows.value.filter(row => row.state === 'skipped').length }) },
 ])
 const filtered = computed(() => filter.value === 'all' ? rows.value : rows.value.filter(row => row.state === filter.value))
-const retryable = computed(() => rows.value.some(row => row.state !== 'skipped' && (row.state === 'missing' || row.lookup?.failed)))
+const retryable = computed(() => rows.value.some(row => row.state !== 'skipped' && row.lookup && (row.state === 'missing' || row.lookup.failed)))
 watch(() => report.value?.preview.id, async (id) => {
   if (!id) return
   const downloads = await readDownloads().catch(() => [])
