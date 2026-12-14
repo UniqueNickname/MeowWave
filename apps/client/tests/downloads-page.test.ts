@@ -238,6 +238,7 @@ it('queues a local audio selection for the exact failed recording while another 
     if (command === 'download_list') return []
     if (command === 'download_queue') return [
       { operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' },
+      ...(attach.mock.calls.length >= 3 ? [{ operation_id: 'local-file:queued', recording_id: 'failed-recording', title: 'Missing source', phase: 'queued', error: null, source_key: 'local-file' }] : []),
     ]
     if (command === 'download_status') return { recording_id: 'other-recording', phase: 'downloading', bytes: 42, error: null }
     if (command === 'download_import_file') return attach()
@@ -260,5 +261,6 @@ it('queues a local audio selection for the exact failed recording while another 
   await vi.waitFor(() => expect(button()?.disabled).toBe(false))
   button()!.click()
   await vi.waitFor(() => expect(button()).toBeNull())
+  await vi.waitFor(() => expect(source()).toBeNull())
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })

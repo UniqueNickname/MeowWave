@@ -6,8 +6,7 @@ use uuid::Uuid;
 
 use super::{AudioError, AuthClient, LocalAudioProfile};
 use crate::{
-    auth::catalog::external::ProfileScope,
-    downloads::local_file::FileImportRequest,
+    auth::catalog::external::ProfileScope, downloads::local_file::FileImportRequest,
 };
 
 #[derive(sqlx::FromRow)]
@@ -97,8 +96,16 @@ async fn insert(
         .bind(&request.discovery_id)
         .bind(source)
         .bind(request.title.chars().take(300).collect::<String>())
-        .bind(request.artist.map(|value| value.chars().take(300).collect::<String>()))
-        .bind(request.album.map(|value| value.chars().take(300).collect::<String>()))
+        .bind(
+            request
+                .artist
+                .map(|value| value.chars().take(300).collect::<String>()),
+        )
+        .bind(
+            request
+                .album
+                .map(|value| value.chars().take(300).collect::<String>()),
+        )
         .bind(request.duration_ms.filter(|ms| *ms > 0))
         .execute(&mut *tx)
         .await
@@ -195,13 +202,15 @@ pub(crate) async fn finish(
             .err()
             .filter(|error| **error != AudioError::DownloadBusy)
             .map(crate::downloads::error_code);
-        sqlx::query("UPDATE local_file_queue SET processing=0,error=? WHERE device_id=? AND operation_id=?")
-            .bind(error)
-            .bind(&device)
-            .bind(&selection.operation_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(storage_error)?;
+        sqlx::query(
+            "UPDATE local_file_queue SET processing=0,error=? WHERE device_id=? AND operation_id=?",
+        )
+        .bind(error)
+        .bind(&device)
+        .bind(&selection.operation_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(storage_error)?;
     }
     tx.commit().await.map_err(storage_error)
 }

@@ -2,19 +2,7 @@ use super::*;
 
 pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    let id: Option<(String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END,
-                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END
-         FROM provider_observations
-         WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
-           AND download_after<=unixepoch()
-           AND (download_error IS NULL OR download_error='DOWNLOAD_BUSY')
-         ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
-    )
-    .bind(profile.device.to_string())
-    .fetch_optional(&mut profile.database)
-    .await
-    .map_err(storage_error)?;
+    let id = next_manual_row(&mut profile.database, profile.device).await?;
     let Some((id, youtube_id, ignore_duration)) = id else {
         return Ok(None);
     };
@@ -36,6 +24,31 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
         youtube_id,
         ignore_duration,
     }))
+}
+
+type ManualRow = (String, Option<String>, bool);
+
+async fn next_manual_row(
+    db: &mut SqliteConnection,
+    device: Uuid,
+) -> Result<Option<ManualRow>, AudioError> {
+    sqlx::query_as(
+        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END,
+                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END
+         FROM provider_observations
+         WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
+           AND download_after<=unixepoch()
+           AND (download_error IS NULL OR download_error='DOWNLOAD_BUSY')
+           AND NOT EXISTS (SELECT 1 FROM local_file_queue f
+             WHERE f.device_id=provider_observations.device_id AND
+             (f.recording_id=provider_observations.recording_id
+              OR f.discovery_id=json_extract(provider_observations.display_metadata,'$.discovery_id')))
+         ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
+    )
+    .bind(device.to_string())
+    .fetch_optional(db)
+    .await
+    .map_err(storage_error)
 }
 
 pub(crate) async fn finish_manual(
@@ -219,6 +232,46 @@ pub(super) async fn discard_row(
 mod tests {
     use super::*;
     use crate::auth::sync_snapshot::open_database;
+
+    #[tokio::test]
+    async fn failed_transfers_wait_for_explicit_retry_and_local_files_take_precedence() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO provider_observations
+             (device_id,provider,external_key,operation_id,payload,recording_id,download_requested,download_error)
+             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Track'),?,1,'EXTERNAL_SOURCE_MISSING')",
+        )
+        .bind(device.to_string())
+        .bind(&recording)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        assert!(next_manual_row(&mut db, device).await.unwrap().is_none());
+        sqlx::query("UPDATE provider_observations SET download_error='DOWNLOAD_BUSY'")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(
+            next_manual_row(&mut db, device).await.unwrap().unwrap().0,
+            recording
+        );
+        sqlx::query(
+            "INSERT INTO local_file_queue (operation_id,device_id,recording_id,source_path,title)
+             VALUES ('local-file:test',?,?, 'track.mp3','Track')",
+        )
+        .bind(device.to_string())
+        .bind(&recording)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        assert!(next_manual_row(&mut db, device).await.unwrap().is_none());
+        assert_eq!(queue_rows(&mut db, device).await.unwrap().len(), 2);
+    }
 
     #[tokio::test]
     async fn queue_exposes_display_metadata_even_before_catalog_registration() {

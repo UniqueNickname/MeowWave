@@ -52,8 +52,7 @@ pub(in crate::downloads) async fn enqueue(
     let Some(path) = pick(app).await? else {
         return Ok(false);
     };
-    crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path)
-        .await?;
+    crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path).await?;
     Ok(true)
 }
 
@@ -74,7 +73,10 @@ pub(super) async fn process_next(
         let target = file_import::resolve(
             auth,
             &scope,
-            selection.recording_id.as_deref().and_then(|id| Uuid::parse_str(id).ok()),
+            selection
+                .recording_id
+                .as_deref()
+                .and_then(|id| Uuid::parse_str(id).ok()),
             selection.discovery_id.as_deref(),
         )
         .await?;

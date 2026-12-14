@@ -126,6 +126,10 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
               OR EXISTS (SELECT 1 FROM playlist_download_tracks t WHERE t.device_id = i.device_id AND t.recording_id = i.recording_id))
          AND i.next_attempt_at <= unixepoch()
          AND (i.download_error IS NULL OR i.download_error='DOWNLOAD_BUSY')
+         AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=i.device_id
+              AND o.recording_id=i.recording_id AND o.download_requested=1)
+         AND NOT EXISTS (SELECT 1 FROM local_file_queue f WHERE f.device_id=i.device_id
+              AND f.recording_id=i.recording_id)
          ORDER BY i.next_attempt_at, i.recording_id LIMIT 1",
     )
     .bind(profile.device.to_string())

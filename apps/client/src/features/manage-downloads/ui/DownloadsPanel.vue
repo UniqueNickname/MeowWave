@@ -71,7 +71,7 @@ function liveManualTarget() {
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
 }
 function canManual(item: QueuedDownload) {
-  return item.phase === 'retry' && (item.source_key === 'local-file' || props.canRetryYoutube?.(item))
+  return item.phase === 'retry' && (item.source_key === 'local-file' || Boolean(item.discovery_id && item.error) || props.canRetryYoutube?.(item))
 }
 function submitManualSource(id: string, ignoreDuration: boolean) {
   const live = liveManualTarget()
