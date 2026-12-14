@@ -252,7 +252,7 @@ fn size_limit_migration_preserves_audio_and_dependent_state() {
             )
         );
         sqlx::query(
-            "INSERT INTO managed_audio VALUES
+            "INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,extension,relative_path) VALUES
                 ('large','large-asset','Large',104857600,zeroblob(32),1000,0,'flac','Artist/Album/Large.flac')",
         )
         .execute(&mut database)

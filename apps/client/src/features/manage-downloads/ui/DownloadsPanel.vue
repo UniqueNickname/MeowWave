@@ -73,6 +73,8 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   return Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
 }
 
+let disposed = false
+
 async function submitManualFile() {
   const live = liveManualTarget()
   if (!live || !props.canRetryYoutube?.(live)) throw new Error('stale')
@@ -85,7 +87,6 @@ async function submitManualFile() {
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
-let disposed = false
 let refreshing = false
 
 watch(() => props.albumQueue, () => {

@@ -241,8 +241,10 @@ impl Metadata {
                     .or(metadata.year);
                 metadata.artwork_url = value("artwork_url").or(metadata.artwork_url);
             }
-            metadata.artist_artwork_url =
-                target.artist_artwork.clone().or(metadata.artist_artwork_url);
+            metadata.artist_artwork_url = target
+                .artist_artwork
+                .clone()
+                .or(metadata.artist_artwork_url);
             metadata.catalog_payload = Some(target.payload.clone());
         }
         if metadata.artist.trim().is_empty() {
