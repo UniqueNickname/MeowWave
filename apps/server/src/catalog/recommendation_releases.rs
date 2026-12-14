@@ -55,44 +55,48 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
-        "WITH interest(artist_id) AS (
-            SELECT f.entity_id FROM followed_artists f JOIN users u ON u.id = f.user_id
+        "WITH raw_interest(user_id, artist_id) AS (
+            SELECT f.user_id, f.entity_id FROM followed_artists f JOIN users u ON u.id = f.user_id
             WHERE f.active = 1 AND u.status = 'active'
             UNION
-            SELECT c.artist_id FROM likes l JOIN users u ON u.id = l.user_id
+            SELECT l.user_id, c.artist_id FROM likes l JOIN users u ON u.id = l.user_id
             JOIN recommendation_credits c ON c.recording_id = l.entity_id
             WHERE l.active = 1 AND c.role = 'credited' AND u.status = 'active'
             UNION
-            SELECT json_extract(a.value, '$.id') FROM taste_profiles p
+            SELECT p.user_id, json_extract(a.value,'$.id') FROM taste_profiles p
             JOIN users u ON u.id = p.user_id, json_each(p.profile, '$.short.artists') a
             WHERE p.valid_until > ?1 AND u.status = 'active' AND json_extract(a.value, '$.weight') > 0
             UNION
-            SELECT json_extract(a.value,'$.id') FROM taste_profiles p
+            SELECT p.user_id, json_extract(a.value,'$.id') FROM taste_profiles p
             JOIN users u ON u.id=p.user_id, json_each(p.profile,'$.long.artists') a
             WHERE p.valid_until>?1 AND u.status='active' AND json_extract(a.value,'$.weight')>0
             UNION
-            SELECT c.artist_id FROM playback_attempts p JOIN users u ON u.id=p.user_id
+            SELECT p.user_id, c.artist_id FROM playback_attempts p JOIN users u ON u.id=p.user_id
             JOIN recommendation_credits c ON c.recording_id=p.recording_id
             WHERE u.status='active' AND p.qualified=1 AND p.terminal IS NOT 'skip'
               AND p.started_at>?1-7776000000 AND c.role='credited'
             UNION
-            SELECT c.artist_id FROM saved_albums a JOIN users u ON u.id=a.user_id
+            SELECT a.user_id, c.artist_id FROM saved_albums a JOIN users u ON u.id=a.user_id
             JOIN releases r ON r.group_id=a.entity_id JOIN release_tracks t ON t.release_id=r.id
             JOIN recommendation_credits c ON c.recording_id=t.recording_id
             WHERE a.active=1 AND u.status='active' AND c.role='credited'
             UNION
-            SELECT c.artist_id FROM device_availability a JOIN users u ON u.id=a.user_id
+            SELECT a.user_id, c.artist_id FROM device_availability a JOIN users u ON u.id=a.user_id
             JOIN devices d ON d.id=a.device_id AND d.user_id=a.user_id
             JOIN recommendation_credits c ON c.recording_id=a.recording_id
             WHERE a.state='available' AND d.revoked_at IS NULL
               AND u.status='active' AND c.role='credited'
-         ), seeds(artist_id, priority) AS (
-            SELECT artist_id, 0 FROM interest
+         ), interest AS (
+            SELECT i.user_id, i.artist_id FROM raw_interest i
+            WHERE NOT EXISTS (SELECT 1 FROM disliked_artists d
+                              WHERE d.user_id = i.user_id AND d.artist_id = i.artist_id)
+         ), seeds(user_id, artist_id, priority) AS (
+            SELECT user_id, artist_id, 0 FROM interest
             UNION
-            SELECT e.related_artist_id, 1 FROM interest i
+            SELECT i.user_id, e.related_artist_id, 1 FROM interest i
                 JOIN recommendation_artist_relations e ON e.artist_id = i.artist_id
             UNION
-            SELECT other.artist_id, 2 FROM interest i
+            SELECT i.user_id, other.artist_id, 2 FROM interest i
                 JOIN artist_tags t ON t.artist_id = i.artist_id
                 JOIN artist_tags other ON other.tag = t.tag AND other.artist_id <> i.artist_id
                 WHERE t.weight >= 0.5 AND other.weight >= 0.5
@@ -101,6 +105,8 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
          JOIN catalog_external_ids e ON e.artist_id = s.artist_id AND e.provider = 'musicbrainz' AND e.entity_kind = 'artist'
          LEFT JOIN recommendation_release_artist_refresh f ON f.artist_id = s.artist_id
          WHERE coalesce(f.refresh_after, 0) <= ?1
+           AND NOT EXISTS (SELECT 1 FROM disliked_artists d
+                           WHERE d.user_id = s.user_id AND d.artist_id = s.artist_id)
          GROUP BY e.artist_id, e.external_id
          ORDER BY min(s.priority), min(f.refresh_after), e.artist_id LIMIT 1",
     )

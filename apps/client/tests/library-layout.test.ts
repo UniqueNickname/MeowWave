@@ -16,6 +16,8 @@ describe('library layout', () => {
     mount.querySelector<HTMLButtonElement>(toggle)!.click()
     await nextTick()
     expect(mount.querySelector(toggle)?.getAttribute('aria-expanded')).toBe('true')
+    expect(mount.querySelector('#library-search')).not.toBeNull()
+    expect(mount.querySelector('#library-content #library-search')).toBeNull()
     expect(mount.querySelector(`${library} section`)).toBeNull()
     expect(mount.querySelector(`${library} #library-new-playlist`)).toBeNull()
     expect(mount.querySelector('main #library-new-playlist')).toBeNull()

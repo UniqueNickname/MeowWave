@@ -33,9 +33,22 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string] }>()
+const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
+const headerArtwork = computed(() => {
+  const destination = props.destination
+  if (!destination) return undefined
+  if (destination.scope === 'artist') {
+    return artwork(props.result.artists.find(artist => artist.id === destination.id)?.artwork)
+  }
+  const album = props.result.albums.find(album => album.id === destination.id)
+    ?? props.result.tracks.find(track => track.album?.id === destination.id)?.album
+  return artwork(album?.artwork)
+})
+watch([() => props.destination?.scope, () => props.destination?.id, headerArtwork], () => {
+  if (props.destination && headerArtwork.value) emit('collectionArtwork', props.destination, headerArtwork.value)
+}, { immediate: true })
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
 const liked = ref<Set<string>>(new Set())
@@ -108,12 +121,14 @@ watch([() => props.destination, () => props.result], () => {
     emit('collectionSubtitle', parts.join(' · '))
   } else if (props.destination?.scope === 'release') {
     const album = props.result.albums.find(album => album.id === props.destination?.id) ?? props.result.tracks[0]?.album
-    const parts = [album?.artist?.name ?? props.result.tracks[0]?.artist.name, album?.release_date?.slice(0, 4)]
+    const artist = album?.artist ?? props.result.tracks[0]?.artist
+    const artists: DiscoveryDestination[] = artist ? [{ kind: 'discovery', scope: 'artist', id: artist.id, title: artist.name, artwork: artwork(artist.artwork) }] : []
+    const parts = [album?.release_date?.slice(0, 4)]
     if (props.result.next_offset === null && !props.result.partial) {
       const ms = props.result.tracks.reduce((sum, track) => sum + track.duration_ms, 0)
       parts.push(t('playlistItemCount', { count: props.result.tracks.length }), t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
     }
-    emit('collectionSubtitle', parts.filter(Boolean).join(' · '))
+    emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
   }
 }, { immediate: true })
 

@@ -1,5 +1,6 @@
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw, RouteRecordRaw, RouterHistory } from 'vue-router'
 import type { CatalogView } from '../../../shared/platform'
+import type { CatalogArtist } from '../../../shared/platform/catalog'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from './section'
 import { createRouter, createWebHashHistory } from 'vue-router'
@@ -76,9 +77,25 @@ export function catalogLocation(view: CatalogView): RouteLocationRaw {
   }
   if ('id' in view) return {
     name: view.kind, params: { id: view.id },
-    query: { title: view.title, group: view.groupId, artist: view.artist, year: view.year },
+    query: {
+      title: view.title, group: view.groupId, artist: view.artist, year: view.year,
+      credits: view.artistCredits?.length ? JSON.stringify(view.artistCredits.map(({ id, name, discovery_id }) => ({ id, name, discovery_id }))) : undefined,
+    },
   }
   return sectionLocation('catalog')
+}
+
+function readArtistCredits(value: unknown): CatalogArtist[] | undefined {
+  if (typeof value !== 'string') return undefined
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!Array.isArray(parsed)) return undefined
+    return parsed.filter((credit): credit is CatalogArtist => Boolean(credit && typeof credit.id === 'string'
+      && credit.id && typeof credit.name === 'string' && credit.name
+      && (credit.discovery_id == null || typeof credit.discovery_id === 'string')))
+  } catch {
+    return undefined
+  }
 }
 
 export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogView {
@@ -97,6 +114,7 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
     if (name === 'artist' || name === 'release') return {
       kind: name, id, title,
       groupId: string(route.query.group), artist: string(route.query.artist), year: string(route.query.year),
+      ...(name === 'release' && route.query.credits ? { artistCredits: readArtistCredits(route.query.credits) } : {}),
     }
     if (name === 'discovery-artist' || name === 'discovery-release') return {
       kind: 'discovery', scope: name === 'discovery-artist' ? 'artist' : 'release', id, title,

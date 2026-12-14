@@ -3,7 +3,7 @@ import type { ContextItem, PlaybackTrack, QueueItem, RecentPlayback } from '../.
 import type { LyricsWorkspace } from '../../../features/lyrics'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem } from '../../../shared/platform'
-import { ArrowDown, ArrowUp, FolderOpen, History, ListMusic, X } from '@lucide/vue'
+import { Heart, History, ListMusic, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
@@ -12,8 +12,8 @@ import { LyricsPanel } from '../../../features/lyrics'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const props = defineProps<{ mode: 'queue' | 'lyrics' | null; lyricsWorkspace?: LyricsWorkspace; items: QueueItem[]; recentItems: RecentPlayback[]; activeTrackKey?: string; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean }>()
-defineEmits<{ close: []; seek: [positionMs: number]; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; playRecent: [track: PlaybackTrack]; download: [recording: CatalogTrack] }>()
+const props = defineProps<{ mode: 'queue' | 'lyrics' | null; lyricsWorkspace?: LyricsWorkspace; items: QueueItem[]; recentItems: RecentPlayback[]; activeTrackKey?: string; contextItems: ContextItem[]; saveFailed: boolean; localAudio: boolean; audioBusy?: boolean; activeQueueId?: string; playing?: boolean; downloadedIds?: ReadonlySet<string>; downloadItems?: DownloadItem[]; pendingIds?: ReadonlySet<string>; downloadBusy?: boolean; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving?: boolean }>()
+const emit = defineEmits<{ close: []; seek: [positionMs: number]; move: [id: string, direction: -1 | 1]; remove: [id: string]; openRecording: [id: string]; playItem: [id: string]; playContext: [item: ContextItem]; playRecent: [track: PlaybackTrack]; download: [recording: CatalogTrack]; like: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const root = ref<HTMLElement>()
 const active = defineModel<'queue' | 'recent'>({ required: true })
@@ -48,16 +48,18 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           {{ t('queueSaveFailed') }}
         </p>
         <template v-if="contextItems.length">
-          <h3>{{ t('queuePlaybackContext') }}</h3>
-          <UiTrackList id="playback-context">
+          <UiTrackList id="playback-context" compact :aria-label="t('queuePlaybackContext')">
             <li v-for="(item, index) in contextItems" :key="item.id">
               <CatalogRow
-                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
+                v-if="item.track.kind === 'catalog'" compact :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
                 :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
               >
                 <template #actions>
+                  <UiIconButton v-if="likeState(item.track.recording)" compact :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
+                    <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
+                  </UiIconButton>
                   <TrackDownloadButton
                     v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
                     :downloading="pendingIds?.has(item.track.recording.id)" :disabled="downloadedIds?.has(item.track.recording.id) && (audioBusy || downloadBusy)"
@@ -67,7 +69,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                 </template>
               </CatalogRow>
               <UiTrackRow
-                v-else :title="item.track.track.title"
+                v-else :title="item.track.track.title" compact
                 :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
                 :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
                 :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined" :album="item.track.kind === 'discovery' ? item.track.track.album?.title : undefined"
@@ -82,36 +84,27 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           </UiTrackList>
           <h3 v-if="items.length">{{ t('queueManual') }}</h3>
         </template>
-        <UiTrackList v-if="items.length" actions-width="14rem">
+        <UiTrackList v-if="items.length" compact>
           <li v-for="(item, index) in items" :key="item.id">
             <CatalogRow
-              :entry="{ kind: 'recording', recording: item.recording }" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
+              compact :entry="{ kind: 'recording', recording: item.recording }" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             >
               <template #actions>
+                <UiIconButton v-if="likeState(item.recording)" compact :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :disabled="likeSaving || likeState(item.recording)?.conflict" @click="$emit('like', item.recording)">
+                  <Heart :size="18" aria-hidden="true" :fill="likeState(item.recording)?.active ? 'currentColor' : 'none'" />
+                </UiIconButton>
                 <TrackDownloadButton
                   v-if="localAudio" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
                   :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
                   @download="$emit('download', item.recording)"
                 />
-                <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording })" />
-                <UiIconButton
-                  v-if="localAudio" compact :disabled="audioBusy"
-                  :label="t('audioOpenRecording', { title: item.recording.title })"
-                  :title="t('audioOpenRecording', { title: item.recording.title })"
-                  @click="$emit('openRecording', item.id)"
-                >
-                  <FolderOpen :size="16" aria-hidden="true" />
-                </UiIconButton>
-                <UiIconButton compact :disabled="index === 0" :label="t('queueMoveUp', { title: item.recording.title })" @click="$emit('move', item.id, -1)">
-                  <ArrowUp :size="16" aria-hidden="true" />
-                </UiIconButton>
-                <UiIconButton compact :disabled="index === items.length - 1" :label="t('queueMoveDown', { title: item.recording.title })" @click="$emit('move', item.id, 1)">
-                  <ArrowDown :size="16" aria-hidden="true" />
-                </UiIconButton>
-                <UiIconButton compact :label="t('queueRemove', { title: item.recording.title })" @click="$emit('remove', item.id)">
-                  <X :size="16" aria-hidden="true" />
-                </UiIconButton>
+                <TrackMenuButton :target="{ ...trackMenuTarget({ kind: 'catalog', recording: item.recording }), queueActions: [
+                  { kind: 'open', label: t('audioOpenRecording', { title: item.recording.title }), disabled: !localAudio || audioBusy, run: () => emit('openRecording', item.id) },
+                  { kind: 'up', label: t('queueMoveUp', { title: item.recording.title }), disabled: index === 0, run: () => emit('move', item.id, -1) },
+                  { kind: 'down', label: t('queueMoveDown', { title: item.recording.title }), disabled: index === items.length - 1, run: () => emit('move', item.id, 1) },
+                  { kind: 'remove', label: t('queueRemove', { title: item.recording.title }), run: () => emit('remove', item.id) },
+                ] }" />
               </template>
             </CatalogRow>
           </li>
@@ -120,21 +113,29 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           <ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}
         </p>
       </template>
-      <UiTrackList v-else-if="recentItems.length" id="recent-playback-list">
+      <UiTrackList v-else-if="recentItems.length" id="recent-playback-list" compact>
         <li v-for="(item, index) in recentItems" :key="item.keys[0]">
           <CatalogRow
-            v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+            v-if="item.track.kind === 'catalog'" compact :entry="{ kind: 'recording', recording: item.track.recording }"
             :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
             :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
             :disabled="audioBusy" :position="index + 1" :playing="playing" :active="Boolean(activeTrackKey && item.keys.includes(activeTrackKey))"
             :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playRecent', item.track)"
           >
             <template #actions>
+              <UiIconButton v-if="likeState(item.track.recording)" compact :label="t('trackLike', { title: item.track.recording.title })" :pressed="likeState(item.track.recording)?.active" :disabled="likeSaving || likeState(item.track.recording)?.conflict" @click="$emit('like', item.track.recording)">
+                <Heart :size="18" aria-hidden="true" :fill="likeState(item.track.recording)?.active ? 'currentColor' : 'none'" />
+              </UiIconButton>
+              <TrackDownloadButton
+                v-if="localAudio" compact :title="item.track.recording.title" :downloaded="downloadedIds?.has(item.track.recording.id)"
+                :downloading="pendingIds?.has(item.track.recording.id)" :disabled="downloadedIds?.has(item.track.recording.id) && (audioBusy || downloadBusy)"
+                @download="$emit('download', item.track.recording)"
+              />
               <TrackMenuButton :target="trackMenuTarget(item.track)" />
             </template>
           </CatalogRow>
           <UiTrackRow
-            v-else :title="item.track.track.title"
+            v-else :title="item.track.track.title" compact
             :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
             :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
             :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined"

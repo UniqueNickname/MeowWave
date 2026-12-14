@@ -50,26 +50,26 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
         <PanelLeftClose v-else :size="19" aria-hidden="true" />
       </UiButton>
     </header>
-    <div id="library-content" :class="{ [$style.rail]: compact }">
-      <template v-if="!compact">
-        <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
-          <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
-            {{ t('libraryAll') }}
-          </UiButton>
-          <UiButton
-            v-for="category in categories" :key="category.id" variant="ghost"
-            :aria-pressed="selected === category.id" @click="selected = category.id"
-          >
-            {{ t(category.title) }}
-          </UiButton>
-        </div>
-        <UiField
-          v-if="active" id="library-search" v-model="search" type="search"
-          :label="t('librarySearchItems')" :max-length="200" inline-label
+    <div v-if="!compact" :class="$style.controls">
+      <div :class="$style.filters" role="group" :aria-label="t('libraryCategories')">
+        <UiButton variant="ghost" :aria-pressed="selected === 'all'" @click="selected = 'all'">
+          {{ t('libraryAll') }}
+        </UiButton>
+        <UiButton
+          v-for="category in categories" :key="category.id" variant="ghost"
+          :aria-pressed="selected === category.id" @click="selected = category.id"
         >
-          <template #icon><Search :size="16" /></template>
-        </UiField>
-      </template>
+          {{ t(category.title) }}
+        </UiButton>
+      </div>
+      <UiField
+        v-if="active" id="library-search" v-model="search" type="search"
+        :label="t('librarySearchItems')" :max-length="200" inline-label
+      >
+        <template #icon><Search :size="16" /></template>
+      </UiField>
+    </div>
+    <div id="library-content" :class="[$style.content, { [$style.rail]: compact }]">
       <UiMediaListItem
         v-if="active" id="library-liked-tracks" :class="{ [$style.liked]: !compact }" :title="t('libraryLikedTracks')" :active="selectedLiked" :compact="compact" fallback-gradient
         @open="emit('openLikedTracks')"
@@ -82,7 +82,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
         <template v-if="compact || selected === 'all' || selected === 'playlists'">
           <section v-if="visiblePlaylists.length" :aria-label="t('libraryPlaylists')">
             <h3 v-if="!compact" id="library-playlists">
-              <ListMusic :size="17" aria-hidden="true" /> {{ t('libraryPlaylists') }}
+              {{ t('libraryPlaylists') }}
             </h3>
             <ul>
               <li v-for="playlist in visiblePlaylists" :id="`playlist-${ playlist.id}`" :key="playlist.id">
@@ -124,7 +124,10 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 
 .library {
   min-inline-size: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden;
   padding: var(--space-sm);
   border: var(--border-width) solid var(--library-edge, var(--color-panel-border));
   border-radius: var(--radius-panel);
@@ -132,6 +135,17 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   background-image: var(--fill-panel);
   color: var(--library-ink, var(--color-text-primary));
   box-shadow: var(--panel-shadow);
+}
+
+.library header, .controls {
+  flex: none;
+}
+
+.content {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
 }
 
 .library :focus-visible {
@@ -263,8 +277,13 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 @include screen.screen-max(tablet) {
+  .library:not(.compact) .content {
+    max-block-size: 24rem;
+  }
+
   .compact {
     display: flex;
+    flex-direction: row;
     align-items: center;
     gap: var(--space-sm);
   }

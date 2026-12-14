@@ -1,5 +1,5 @@
 import type { Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogTrack, CatalogView } from '../../../shared/platform'
+import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
 import { readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 
@@ -28,6 +28,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   }
   interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean }
   const snapshots = new Map<string, Snapshot>()
+  const discoveryArtwork = new Map<string, string>()
   const viewKey = (target: CatalogView) => target.kind === 'search'
     ? JSON.stringify([target.kind, target.query, target.filter])
     : 'id' in target ? JSON.stringify([target.kind, target.id, 'scope' in target ? target.scope : null]) : target.kind
@@ -101,9 +102,32 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
+  function cacheDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
+    const key = viewKey(destination)
+    discoveryArtwork.delete(key)
+    discoveryArtwork.set(key, artwork)
+    while (discoveryArtwork.size > 12) discoveryArtwork.delete(discoveryArtwork.keys().next().value!)
+  }
+
+  function rememberDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
+    const current = view.value
+    if (current.kind !== 'discovery' || viewKey(current) !== viewKey(destination) || !artwork) return
+    if (current.artwork?.startsWith('data:image/') && !artwork.startsWith('data:image/')) return
+    cacheDiscoveryArtwork(current, artwork)
+    if (current.artwork !== artwork) view.value = { ...current, artwork }
+  }
+
   function show(next: CatalogView) {
     generation++
-    view.value = next
+    if (next.kind === 'discovery') {
+      const previous = discoveryArtwork.get(viewKey(next))
+      const artwork = previous?.startsWith('data:image/') && !next.artwork?.startsWith('data:image/')
+        ? previous : next.artwork || previous
+      if (artwork) cacheDiscoveryArtwork(next, artwork)
+      view.value = artwork ? { ...next, artwork } : next
+    } else {
+      view.value = next
+    }
     items.value = []
     cursor.value = null
     cached.value = false
@@ -217,5 +241,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     }
   }
 
-  return { view, items, cursor, cached, loading, error, load, show, refresh, navigate, invalidateHistory, likesPending, likeSaving, likeError, likeState, toggleLike }
+  return { view, items, cursor, cached, loading, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }
 }

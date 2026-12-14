@@ -279,12 +279,15 @@ describe('metadata-first discovery', () => {
 
   it('navigates to external artist and album pages without using their IDs as canonical UUIDs', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
+    const artistArtwork = 'https://cdn-images.dzcdn.net/images/artist/abc/500x500.jpg'
+    const withArtwork = { ...artist, artwork: artistArtwork }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_discovery') {
         const { request } = args as { request: { scope?: string } }
         if (request.scope === 'release') return { ...catalog, artists: [] }
-        return catalog
+        return { ...catalog, artists: [withArtwork] }
       }
+      if (command === 'discovery_artwork') return thumbnail
       return fallback(command, args)
     })
     await search()
@@ -293,6 +296,8 @@ describe('metadata-first discovery', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).toContain('Releases: 19'))
     expect(mount.querySelector('#workspace-heading')?.parentElement?.textContent).not.toContain('fans')
+    const headerImage = () => mount.querySelector('#workspace-heading')?.closest('header')?.querySelector('img')?.getAttribute('src')
+    await vi.waitFor(() => expect(headerImage()).toBe(thumbnail))
     await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery button:has([title="Example Album"])')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#catalog-discovery button:has([title="Example Album"])')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
@@ -304,6 +309,18 @@ describe('metadata-first discovery', () => {
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: artist.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('catalog_page', expect.objectContaining({ view: expect.objectContaining({ id: album.id }) }))
     expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    mount.querySelector<HTMLButtonElement>('header [aria-label="Back"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
+    expect(headerImage()).toBe(thumbnail)
+    mount.querySelector<HTMLButtonElement>('header [aria-label="Forward"]')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
+    await vi.waitFor(() => expect(mount.querySelector('main header [data-album-artist]')).not.toBeNull())
+    const headerArtist = mount.querySelector<HTMLButtonElement>('main header [data-album-artist]')!
+    expect(headerArtist.textContent?.trim()).toBe(artist.name)
+    vi.mocked(invoke).mockClear()
+    headerArtist.click()
+    await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('catalog_discovery', { request: { scope: 'artist', id: artist.id, offset: 0 } }))
   })
 
   it('likes an external album, opens it from the library and removes it again', async () => {

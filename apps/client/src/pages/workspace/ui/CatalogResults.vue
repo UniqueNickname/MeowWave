@@ -3,15 +3,16 @@ import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryRequest, DownloadItem } from '../../../shared/platform'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { Heart, Music2 } from '@lucide/vue'
+import { Heart, Music2, Radio } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
+import { artistDestination, CatalogMediaCard, CatalogRow } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery } from '../../../features/discover-music'
 import { CollectionDownloadButton, TrackDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
 import MetadataResults from './MetadataResults.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
@@ -42,7 +43,7 @@ const props = defineProps<{
   searchRevision: number
   libraryRevision?: number
 }>()
-const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
+const emit = defineEmits<{ filter: [value?: CatalogFilter]; more: []; enqueue: [recording: CatalogTrack]; addToPlaylist: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: (CatalogDestination | DiscoveryDestination)[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string]; download: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; published: []; openCatalog: [destination: CatalogDestination | DiscoveryDestination]; albumChanged: []; artistChanged: []; radio: [artistId: string]; discoveryRadio: [providerId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const albumDownloads = useAlbumDownloadQueue()
 const matched = ref<CatalogTrack[]>([])
@@ -110,7 +111,11 @@ const albumDownloaded = computed(() => albumDownloadCount.value > 0 && albumDown
 watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () => {
   if (props.view.kind === 'release') {
     const list = albumTracks.value
-    const parts = [props.view.artist, props.view.year]
+    const credits = props.view.artistCredits ?? []
+    const trackArtists = [...new Map(list.flatMap(track => track.artists).map(artist => [artist.id, artist])).values()]
+    const matching = trackArtists.filter(artist => props.view.kind === 'release' && props.view.artist === artist.name)
+    const artists = (credits.length ? credits : matching.length === 1 ? matching : []).map(artistDestination)
+    const parts = [artists.length ? undefined : props.view.artist, props.view.year]
     if (!props.cursor && list.length) {
       parts.push(t('playlistItemCount', { count: list.length }))
       if (list.every(track => track.duration_ms != null)) {
@@ -118,7 +123,7 @@ watch([() => props.view, trackEntries, releaseEntries, () => props.cursor], () =
         parts.push(t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 }))
       }
     }
-    emit('collectionSubtitle', parts.filter(Boolean).join(' · '))
+    emit('collectionSubtitle', parts.filter(Boolean).join(' · '), artists)
   } else if (props.view.kind === 'artist') {
     emit('collectionSubtitle', !props.cursor ? t('collectionReleases', { count: releaseEntries.value.length }) : '')
   }
@@ -193,7 +198,10 @@ const filters = [
       @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
     >
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
-      <UiButton v-if="sourcePlayback && !cached" variant="ghost" @click="$emit('radio', view.id)">{{ t('recommendationStartRadio') }}</UiButton>
+      <DislikeArtistButton :key="`dislike:${view.id}`" :artist-id="view.id" :offline="cached" />
+      <UiIconButton v-if="sourcePlayback && !cached" :label="t('recommendationStartRadio')" :disabled="audioBusy" @click="$emit('radio', view.id)">
+        <Radio :size="20" aria-hidden="true" />
+      </UiIconButton>
     </UiCollectionActions>
     <UiCollectionActions v-if="view.kind === 'release'" :playable="sourcePlayback && albumTracks.length > 0" :busy="audioBusy || loading || collectionBusy" @play="shuffled => albumAction(shuffled ? 'shuffle' : 'play')">
       <SavedAlbumButton
@@ -207,7 +215,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached" role="status" :class="$style.feedback">
+    <p v-if="cached && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
@@ -282,20 +290,22 @@ const filters = [
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
       @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @saved="$emit('published')" @remove-download="$emit('removeDownload', $event)"
-      @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="$emit('collectionSubtitle', $event)"
+      @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
+      @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
       <template #artist-actions>
-        <UiButton
+        <UiIconButton
           v-if="sourcePlayback && view.kind === 'discovery' && view.scope === 'artist'"
-          variant="ghost" :disabled="audioBusy"
+          :label="t('recommendationStartRadio')" :disabled="audioBusy"
           @click="$emit('discoveryRadio', view.id)"
         >
-          {{ t('recommendationStartRadio') }}
-        </UiButton>
+          <Radio :size="20" aria-hidden="true" />
+        </UiIconButton>
         <FollowArtistButton
           v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="view.id" :artist-id="view.id"
           :title="view.title" discovery :library-revision="libraryRevision" @changed="$emit('artistChanged')"
         />
+        <DislikeArtistButton v-if="view.kind === 'discovery' && view.scope === 'artist'" :key="`dislike:${view.id}`" :artist-id="view.id" discovery :offline="cached" />
       </template>
       <template #album-actions>
         <SavedAlbumButton

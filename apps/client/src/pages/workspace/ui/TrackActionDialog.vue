@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Disc3, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Disc3, FolderOpen, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -232,6 +232,9 @@ onUnmounted(() => {
     </div>
     <div v-else :class="$style.menu" role="menu" :aria-label="label">
       <template v-if="mode === 'actions'">
+        <button v-for="action in target.queueActions ?? []" :key="action.kind" type="button" role="menuitem" :aria-label="action.label" :disabled="busy || action.disabled" @click="action.run(); close()">
+          <component :is="{ open: FolderOpen, up: ChevronUp, down: ChevronDown, remove: X }[action.kind]" :size="20" aria-hidden="true" /> {{ action.label }}
+        </button>
         <button v-if="radioEnabled && (recordingId || track)" type="button" role="menuitem" :disabled="busy" @click="radio">
           <Radio :size="20" aria-hidden="true" /> {{ t('recommendationStartRadio') }}
         </button>

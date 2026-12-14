@@ -62,6 +62,13 @@ pub(crate) enum Action {
     PrepareDiscoveryArtist {
         provider_id: String,
     },
+    ImportDiscoveryArtist {
+        provider_id: String,
+    },
+    ArtistFeedback {
+        artist_id: String,
+        active: Option<bool>,
+    },
     Start {
         seed_kind: SeedKind,
         seed_id: Uuid,
@@ -91,6 +98,7 @@ impl Request {
         let mut body = None;
         let mut operation_id = None;
         let mut query = Vec::new();
+        let prepare_radio = matches!(&action, Action::PrepareDiscoveryArtist { .. });
         let path = match action {
             Action::Collections { kind } => {
                 let (kind, limit) = match kind {
@@ -137,7 +145,8 @@ impl Request {
                 set_cursor(&mut query, cursor)?;
                 format!("{BASE}/radios")
             }
-            Action::PrepareDiscoveryArtist { provider_id } => {
+            Action::PrepareDiscoveryArtist { provider_id }
+            | Action::ImportDiscoveryArtist { provider_id } => {
                 if !(1..=20).contains(&provider_id.len())
                     || provider_id.starts_with('0')
                     || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
@@ -145,7 +154,9 @@ impl Request {
                     return Err(AuthError::ValidationFailed);
                 }
                 method = Method::POST;
-                query.push(("radio", "true".to_owned()));
+                if prepare_radio {
+                    query.push(("radio", "true".to_owned()));
+                }
                 format!("v1/catalog/discovery/artists/{provider_id}/import")
             }
             Action::Start {
@@ -170,6 +181,21 @@ impl Request {
                 operation_id = Some(id);
                 body = Some(json!({ "expected_revision": revision, "count": 5 }));
                 format!("{BASE}/streams/{stream_id}/next")
+            }
+            Action::ArtistFeedback { artist_id, active } => {
+                if Uuid::parse_str(&artist_id).is_err()
+                    && (!(1..=20).contains(&artist_id.len())
+                        || artist_id.starts_with('0')
+                        || !artist_id.bytes().all(|byte| byte.is_ascii_digit()))
+                {
+                    return Err(AuthError::ValidationFailed);
+                }
+                method = match active {
+                    Some(true) => Method::PUT,
+                    Some(false) => Method::DELETE,
+                    None => Method::GET,
+                };
+                format!("v1/me/taste/disliked-artists/{artist_id}")
             }
             Action::Feedback {
                 recording_id,
