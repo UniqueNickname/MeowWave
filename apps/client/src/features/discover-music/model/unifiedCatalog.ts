@@ -13,6 +13,7 @@ export interface MetadataRelease {
 }
 
 const whitespace = /\s+/g
+const fullReleaseDate = /^\d{4}-\d{2}-\d{2}$/
 
 function key(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
@@ -83,7 +84,7 @@ export function officialMetadataReleases(items: MetadataCandidate[]): MetadataRe
 function sameRelease(a: { title: string; artists: string[]; date?: string | null; type?: string | null }, b: MetadataRelease) {
   return key(a.title) === key(b.title)
     && sameCredits(a.artists, b.artistNames)
-    && Boolean(a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date) && a.date === b.editionDate)
+    && Boolean(a.date && fullReleaseDate.test(a.date) && a.date === b.editionDate)
     && Boolean(a.type && b.type && a.type === b.type)
 }
 
