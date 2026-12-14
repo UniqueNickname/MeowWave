@@ -7,6 +7,7 @@ export interface MetadataRelease {
   title: string
   artistNames: string[]
   date?: string | null
+  editionDate?: string | null
   type?: string
   groupId?: string
 }
@@ -46,7 +47,13 @@ function discoveryCredits(track: DiscoveryTrack) {
 }
 
 function sameDiscoveryMetadata(track: DiscoveryTrack, candidate: MetadataCandidate) {
-  return sameTrack(track.title, discoveryCredits(track), track.duration_ms, candidate)
+  const credits = discoveryCredits(track)
+  if (sameTrack(track.title, credits, track.duration_ms, candidate)) return true
+  // The server provides aliases only from recording/edition evidence. Each
+  // alias has one artist label, so it cannot establish a full multi-artist credit.
+  if (new Set(credits.map(key)).size !== 1 || candidate['artist-credit'].length !== 1) return false
+  return (track.search_aliases ?? []).some(alias =>
+    sameTrack(alias.title, [alias.artist], track.duration_ms, candidate))
 }
 
 export function unmatchedMetadataTracks(
@@ -67,6 +74,7 @@ export function officialMetadataReleases(items: MetadataCandidate[]): MetadataRe
       title: release.title,
       artistNames: (release['artist-credit'] ?? item['artist-credit']).map(credit => credit.name),
       date: release.date ?? release['release-group']?.['first-release-date'],
+      editionDate: release.date,
       type: release['release-group']?.['primary-type']?.toLowerCase(),
       groupId: release['release-group']?.id,
     }] as const))).values()]
@@ -75,8 +83,8 @@ export function officialMetadataReleases(items: MetadataCandidate[]): MetadataRe
 function sameRelease(a: { title: string; artists: string[]; date?: string | null; type?: string | null }, b: MetadataRelease) {
   return key(a.title) === key(b.title)
     && sameCredits(a.artists, b.artistNames)
-    && Boolean(a.date && b.date && a.date === b.date)
-    && (!a.type || !b.type || a.type === b.type)
+    && Boolean(a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date) && a.date === b.editionDate)
+    && Boolean(a.type && b.type && a.type === b.type)
 }
 
 export function unmatchedMetadataReleases(items: MetadataCandidate[], local: LocalRelease[], discovery: DiscoveryAlbum[]) {

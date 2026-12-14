@@ -1,8 +1,9 @@
-import type { CatalogTrack, DiscoveryAlbum, DiscoveryTrack, MetadataCandidate } from '../src/shared/platform'
+import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, MetadataCandidate } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
 import { officialMetadataReleases, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -55,4 +56,47 @@ it('keeps distinct credits and disambiguated recordings visible rather than hidi
   expect(matchesLocalRecording({ ...track, contributors: [guest] }, local)).toBe(false)
   const live = { ...original, id: 'mb-live', disambiguation: 'live recording' }
   expect(unmatchedMetadataTracks([live], [local], [track])).toEqual([live])
+})
+
+it('uses verified recording aliases without hiding different durations, versions or credits', () => {
+  const localized: MetadataCandidate = {
+    ...original, title: 'ミラージュ', 'artist-credit': [{ name: 'クリーピーナッツ' }],
+  }
+  const aliased: DiscoveryTrack = {
+    ...track, search_aliases: [{ title: localized.title, artist: 'クリーピーナッツ' }],
+  }
+  expect(unmatchedMetadataTracks([localized], [], [aliased])).toEqual([])
+  expect(unmatchedMetadataTracks([localized], [], [track])).toEqual([localized])
+  expect(unmatchedMetadataTracks([localized], [], [{ ...aliased, duration_ms: 90000 }])).toEqual([localized])
+  const live = { ...localized, disambiguation: 'live' }
+  expect(unmatchedMetadataTracks([live], [], [aliased])).toEqual([live])
+  const duet = { ...aliased, contributors: [{ id: 'guest', name: 'Guest', artwork: null }] }
+  expect(unmatchedMetadataTracks([localized], [], [duet])).toEqual([localized])
+})
+
+it('preserves release editions when a date or type is uncertain', () => {
+  const groupDateOnly: MetadataCandidate = {
+    ...original, releases: [{ ...release, date: null, 'release-group': { 'primary-type': 'Single', 'first-release-date': album.release_date } }],
+  }
+  expect(unmatchedMetadataReleases([groupDateOnly], [], [album])).toHaveLength(1)
+  expect(unmatchedMetadataReleases([original], [], [{ ...album, release_type: undefined }])).toHaveLength(1)
+  expect(unmatchedMetadataReleases([original], [], [{ ...album, release_date: '2025' }])).toHaveLength(1)
+  expect(unmatchedMetadataReleases([original], [], [album])).toHaveLength(0)
+})
+
+it('merges all catalog result categories across pages without losing pagination or partial status', () => {
+  const previous: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: true, next_offset: 25 }
+  const secondArtist = { id: '222', name: 'Another artist', artwork: null }
+  const secondAlbum: DiscoveryAlbum = { ...album, id: '333', artist: secondArtist }
+  const secondTrack: DiscoveryTrack = { ...track, id: '444', artist: secondArtist, album: secondAlbum }
+  const next: DiscoveryResult = {
+    artists: [{ ...artist, name: 'Updated artist' }, secondArtist],
+    albums: [secondAlbum], tracks: [track, secondTrack], partial: false, next_offset: 50,
+  }
+  const merged = mergeDiscoveryPages(previous, next)
+  expect(merged.artists.map(item => item.name)).toEqual(['Updated artist', 'Another artist'])
+  expect(merged.albums.map(item => item.id)).toEqual([album.id, secondAlbum.id])
+  expect(merged.tracks.map(item => item.id)).toEqual([track.id, secondTrack.id])
+  expect(merged.partial).toBe(true)
+  expect(merged.next_offset).toBe(50)
 })
