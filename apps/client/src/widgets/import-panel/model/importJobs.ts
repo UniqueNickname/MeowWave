@@ -1,0 +1,315 @@
+import type { InjectionKey } from 'vue'
+import type { MusicSearchProvider } from '../../../shared/platform'
+import type { ImportJob, ImportJobInput } from './importJobTypes'
+import type { BlockedProviders, MissingChoice } from './missingLookup'
+import { computed, inject, provide, ref } from 'vue'
+import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
+import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
+import { publishChoice, suggestedChoice } from './importJobChoices'
+import { missingRows, readyCount } from './importJobTypes'
+import { lookupMissingTrack } from './missingLookup'
+
+interface JobStorage {
+  load: () => Promise<{ scope: string; jobs: unknown[] }>
+  save: (scope: string, jobs: unknown[]) => Promise<void>
+}
+
+const MAX_JOBS = 8
+const IMPORT_INTERVAL = 6500
+const durableStorage: JobStorage = { load: readImportJobs, save: saveImportJobs }
+
+function validJob(value: unknown): value is ImportJob {
+  if (!value || typeof value !== 'object') return false
+  const job = value as Partial<ImportJob>
+  return typeof job.id === 'string' && typeof job.title === 'string' && typeof job.playlistId === 'string'
+    && Array.isArray(job.items) && job.items.length > 0 && job.items.length <= 1000
+    && !!job.rows && !!job.selected && typeof job.phase === 'string'
+}
+
+export function createImportJobs(storage?: JobStorage) {
+  const jobs = ref<ImportJob[]>([])
+  const openId = ref<string | null>(null)
+  const activeLine = ref<string | null>(null)
+  const activeJobId = ref<string | null>(null)
+  const loading = ref(false)
+  const storageFailed = ref(false)
+  const available = ref(!storage)
+  const openJob = computed(() => jobs.value.find(job => job.id === openId.value))
+  let scope: string | null = null
+  let profile: string | null = null
+  let epoch = 0
+  let working = false
+  let writes = Promise.resolve()
+  let lastCatalogImport = 0
+
+  function checkpoint(): Promise<boolean> {
+    if (!storage) return Promise.resolve(true)
+    if (!scope) return Promise.resolve(false)
+    const expected = scope
+    const generation = epoch
+    const snapshot: unknown[] = JSON.parse(JSON.stringify(jobs.value))
+    const result = writes.then(async () => {
+      if (generation !== epoch) return false
+      try {
+        await storage.save(expected, snapshot)
+        return generation === epoch
+      } catch {
+        if (generation === epoch) storageFailed.value = true
+        return false
+      }
+    })
+    writes = result.then(() => {})
+    return result
+  }
+
+  async function setProfile(key: string | null) {
+    if (!storage || (key === profile && !storageFailed.value)) return
+    const generation = ++epoch
+    profile = key
+    scope = null
+    jobs.value = []
+    openId.value = null
+    available.value = false
+    storageFailed.value = false
+    lastCatalogImport = 0
+    loading.value = !!key
+    if (!key) return
+    try {
+      await writes
+      const saved = await storage.load()
+      if (generation !== epoch) return
+      if (!Array.isArray(saved.jobs) || !saved.jobs.every(validJob)) throw new Error('Invalid import checkpoint')
+      scope = saved.scope
+      jobs.value = saved.jobs.map(job => ({ ...job, phase: job.phase === 'running' ? 'queued' : job.phase }))
+      available.value = true
+    } catch {
+      if (generation === epoch) storageFailed.value = true
+    } finally {
+      if (generation === epoch) {
+        loading.value = false
+        kick()
+      }
+    }
+  }
+
+  function start(input: ImportJobInput, title: string, alsoLike: boolean) {
+    if (!available.value || storageFailed.value || jobs.value.length >= MAX_JOBS || !input.items.length || input.items.length > 1000) return undefined
+    const job: ImportJob = {
+      ...JSON.parse(JSON.stringify(input)) as ImportJobInput,
+      id: crypto.randomUUID(), title: title.trim(), alsoLike, phase: 'queued',
+      report: null, result: null, rows: {}, selected: {}, playlistId: crypto.randomUUID(),
+    }
+    jobs.value = [job, ...jobs.value]
+    openId.value = job.id
+    kick()
+    return job.id
+  }
+
+  function setTitle(job: ImportJob, value: string) {
+    if (job.confirmation || job.phase === 'completed') return
+    job.title = value.slice(0, 200)
+    void checkpoint()
+  }
+
+  function setAlsoLike(job: ImportJob, value: boolean) {
+    if (job.confirmation || job.phase === 'completed') return
+    job.alsoLike = value
+    void checkpoint()
+  }
+
+  function select(job: ImportJob, line: string, id: string) {
+    job.selected = { ...job.selected, [line]: id }
+    void checkpoint()
+  }
+
+  function pause(job: ImportJob) {
+    if (job.phase !== 'running' && job.phase !== 'queued') return
+    job.phase = 'paused'
+    void checkpoint()
+  }
+
+  function resume(job: ImportJob, retryMissing = false) {
+    if (activeJobId.value === job.id || !available.value) return
+    storageFailed.value = false
+    job.error = false
+    if (retryMissing) {
+      job.rows = Object.fromEntries(Object.entries(job.rows).filter(([, row]) => row.recordingId || row.pending || (row.choices.length && !row.failed)))
+    }
+    job.phase = job.confirmation ? 'confirming' : 'queued'
+    kick()
+  }
+
+  function choose(job: ImportJob, line: string, choice: MissingChoice) {
+    const row = job.rows[line]
+    if (job.phase !== 'review' || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
+    job.rows = { ...job.rows, [line]: { ...row, failed: false, pending: { choice, operationId: crypto.randomUUID() } } }
+    job.phase = 'queued'
+    kick()
+  }
+
+  function acceptSuggested(job: ImportJob) {
+    if (job.phase !== 'review') return
+    const rows = { ...job.rows }
+    for (const [line, row] of Object.entries(rows)) {
+      const choice = suggestedChoice(row, job.sourceAlbums?.[line])
+      if (choice) rows[line] = { ...row, pending: { choice, operationId: crypto.randomUUID() } }
+    }
+    if (!Object.values(rows).some(row => row.pending)) return
+    job.rows = rows
+    job.phase = 'queued'
+    kick()
+  }
+
+  function apply(job: ImportJob) {
+    if (job.phase !== 'review' || !job.title.trim() || !readyCount(job)) return
+    job.phase = 'confirming'
+    job.error = false
+    kick()
+  }
+
+  function remove(job: ImportJob) {
+    if (activeJobId.value === job.id || job.phase === 'queued' || job.phase === 'confirming' || job.confirmation && !job.result) return
+    jobs.value = jobs.value.filter(item => item.id !== job.id)
+    if (openId.value === job.id) openId.value = null
+    void checkpoint()
+  }
+
+  async function scan(job: ImportJob, current: () => boolean) {
+    const blocked: BlockedProviders = new Set()
+    if (!job.report) {
+      const report = await previewImport(job.source, job.items)
+      if (!current()) return
+      job.report = report
+      if (!await checkpoint()) return
+    }
+    if (job.report.previously_applied) {
+      job.phase = 'completed'
+      await checkpoint()
+      return
+    }
+    for (const item of missingRows(job)) {
+      if (!current()) return
+      if (job.rows[item.line_id]) continue
+      activeLine.value = item.line_id
+      const searchedAudioProviders = new Set<MusicSearchProvider>()
+      const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], blocked, current, { searchedAudioProviders })
+      if (!current()) return
+      job.rows = { ...job.rows, [item.line_id]: { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] } }
+      if (!await checkpoint()) return
+    }
+    for (const item of missingRows(job)) {
+      if (!current()) return
+      const row = job.rows[item.line_id]
+      if (!row?.pending) continue
+      activeLine.value = item.line_id
+      if (row.pending.choice.kind !== 'audio') {
+        const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+        if (!current()) return
+        lastCatalogImport = Date.now()
+      }
+      const result = await publishChoice(row, item.payload, job.sourceAlbums?.[item.line_id], blocked, current)
+      if (!current()) return
+      job.rows = { ...job.rows, [item.line_id]: result }
+      if (!await checkpoint()) return
+    }
+    if (current()) {
+      job.phase = 'review'
+      await checkpoint()
+    }
+  }
+
+  async function confirm(job: ImportJob, current: () => boolean) {
+    // Persist the exact request before sending it: a lost response can be replayed.
+    if (!job.confirmation) {
+      const report = await previewImport(job.source, job.items)
+      if (!current()) return
+      job.report = report
+      if (report.previously_applied) {
+        job.phase = 'completed'
+        await checkpoint()
+        return
+      }
+      const selections = report.preview.items.flatMap(item => {
+        if (item.state === 'duplicate') return []
+        const resolved = job.rows[item.line_id]?.recordingId
+        const selected = job.selected[item.line_id]
+        const id = resolved || (item.candidates?.some(candidate => candidate.id === selected) ? selected : undefined)
+        return id ? [{ line_id: item.line_id, recording_id: id }] : []
+      })
+      job.selected = Object.fromEntries(selections.map(item => [item.line_id, item.recording_id]))
+      if (!selections.length && !report.preview.items.some(item => item.state === 'exact')) {
+        job.phase = 'review'
+        await checkpoint()
+        return
+      }
+      job.confirmation = {
+        preview_id: report.preview.id, operation_id: crypto.randomUUID(), playlist_id: job.playlistId,
+        title: job.title.trim(), resolutions: selections, skip: [], also_like: job.alsoLike,
+      }
+      if (!await checkpoint() || !current()) return
+    }
+    try {
+      const result = await confirmImport(job.confirmation)
+      if (!current()) return
+      job.result = result
+      job.phase = 'completed'
+      if (!await checkpoint()) return
+      try {
+        await updateLibrarySnapshot(crypto.randomUUID())
+      } catch {
+        job.syncFailed = true
+        await checkpoint()
+      }
+    } catch (reason) {
+      if (!current()) return
+      if (reason === 'IMPORT_PREVIEW_EXPIRED' || reason === 'IMPORT_PREVIEW_NOT_FOUND') job.confirmation = undefined
+      throw reason
+    }
+  }
+
+  function kick() {
+    if (working || !available.value || storageFailed.value) return
+    const job = jobs.value.find(item => item.phase === 'queued' || item.phase === 'confirming')
+    if (!job) return
+    working = true
+    activeJobId.value = job.id
+    const generation = epoch
+    const confirming = job.phase === 'confirming'
+    if (!confirming) job.phase = 'running'
+    const current = () => generation === epoch && !storageFailed.value && (job.phase === 'running' || job.phase === 'confirming')
+    void (async () => {
+      try {
+        if (!await checkpoint() || !current()) return
+        if (confirming) await confirm(job, current)
+        else await scan(job, current)
+      } catch {
+        if (current()) {
+          job.error = true
+          job.phase = 'error'
+          await checkpoint()
+        }
+      } finally {
+        if (generation === epoch && storageFailed.value && job.phase === 'running') job.phase = 'paused'
+        activeJobId.value = null
+        activeLine.value = null
+        working = false
+        kick()
+      }
+    })()
+  }
+
+  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, start, setTitle, setAlsoLike, select, pause, resume, choose, acceptSuggested, apply, remove }
+}
+
+const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')
+
+export function provideImportJobs() {
+  const manager = createImportJobs(durableStorage)
+  provide(jobsKey, manager)
+  return manager
+}
+
+export function useImportJobs() {
+  return inject(jobsKey, null) ?? createImportJobs()
+}

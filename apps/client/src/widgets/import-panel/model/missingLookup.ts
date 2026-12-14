@@ -22,7 +22,7 @@ function uniqueNames(values: string[]) {
   return [...new Set(values.map(normalize))].sort().join('\u001F')
 }
 
-function sameRecording(item: ImportItemInput, title: string, artists: string[], length?: number | null) {
+export function sameRecording(item: ImportItemInput, title: string, artists: string[], length?: number | null) {
   return Boolean(item.title && item.artists?.length && artists.length)
     && normalize(item.title!) === normalize(title)
     && uniqueNames(item.artists ?? []) === uniqueNames(artists)

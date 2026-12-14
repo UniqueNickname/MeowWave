@@ -1,0 +1,52 @@
+import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource, MusicSearchProvider } from '../../../shared/platform'
+import type { ImportConfirmation } from '../../../shared/platform/imports'
+import type { MissingChoice } from './missingLookup'
+
+export interface ImportJobInput {
+  source: ImportSource
+  items: ImportItemInput[]
+  initialTitle: string
+  sourceAlbums?: Record<string, string>
+}
+
+export interface ImportLookupRow {
+  choices: MissingChoice[]
+  partial: boolean
+  searchedAudioProviders: MusicSearchProvider[]
+  rejectedAudioIds: string[]
+  failed?: boolean
+  pending?: { choice: MissingChoice; operationId: string }
+  recordingId?: string
+}
+
+export type ImportJobPhase = 'queued' | 'running' | 'paused' | 'review' | 'confirming' | 'completed' | 'error'
+
+export interface ImportJob extends ImportJobInput {
+  id: string
+  title: string
+  alsoLike: boolean
+  phase: ImportJobPhase
+  report: ImportPreviewResult | null
+  result: ImportConfirmResult | null
+  rows: Record<string, ImportLookupRow>
+  selected: Record<string, string>
+  playlistId: string
+  confirmation?: ImportConfirmation
+  syncFailed?: boolean
+  error?: boolean
+}
+
+export function missingRows(job: ImportJob) {
+  return job.report?.preview.items.filter(item => item.state === 'unmatched' || item.state === 'unavailable') ?? []
+}
+
+export function readyCount(job: ImportJob) {
+  return job.report?.preview.items.filter(item => item.state !== 'duplicate'
+    && (item.state === 'exact' || job.selected[item.line_id] || job.rows[item.line_id]?.recordingId)).length ?? 0
+}
+
+export function checkedCount(job: ImportJob) {
+  return (job.report?.preview.items ?? []).filter(item =>
+    !['unmatched', 'unavailable'].includes(item.state) || Boolean(job.rows[item.line_id]),
+  ).length
+}
