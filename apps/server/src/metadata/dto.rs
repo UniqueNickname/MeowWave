@@ -54,7 +54,11 @@ pub struct ReleaseSummary {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    #[serde(default, rename = "artist-credit", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        rename = "artist-credit",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub artist_credit: Vec<ArtistCredit>,
     pub date: Option<String>,
     pub country: Option<String>,

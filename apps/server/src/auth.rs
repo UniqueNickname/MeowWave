@@ -43,7 +43,9 @@ pub async fn auth_router_with_scheduler(
     config: crate::config::ServerConfig,
 ) -> std::io::Result<(axum::Router, tokio::task::JoinHandle<()>)> {
     let (router, catalog) = login::build_router(database.clone(), signing_key_path, true).await?;
-    let task = tokio::spawn(crate::scheduler::run_with_catalog(database, config, catalog));
+    let task = tokio::spawn(crate::scheduler::run_with_catalog(
+        database, config, catalog,
+    ));
     Ok((router, task))
 }
 pub(crate) use login::{iso_time, local_peer, AuthFailure};

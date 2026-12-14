@@ -382,9 +382,6 @@ const filters = [
   padding-block: var(--space-md);
 }
 
-.like[aria-pressed='true'] svg {
-  fill: currentcolor;
-}
 
 .empty {
   display: grid;

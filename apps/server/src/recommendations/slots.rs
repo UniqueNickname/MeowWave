@@ -1,4 +1,3 @@
-use super::{config::THEMATIC_REFRESH_DAYS, pipeline};
 use jiff::{civil::Time, tz::TimeZone, Timestamp};
 use sqlx::SqliteConnection;
 
@@ -39,7 +38,7 @@ fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
     Ok(Slots {
         daily: publication_date.to_string(),
         weekly: publication_date.to_string(),
-        thematic: thematic_slot(&publication_date.to_string()),
+        thematic: publication_date.to_string(),
         daily_started_at: zone
             .to_timestamp(publication_date.to_datetime(time))?
             .as_millisecond(),
@@ -47,14 +46,6 @@ fn slots(now: i64, zone: &TimeZone, time: Time) -> Result<Slots, jiff::Error> {
             .to_timestamp(publication_date.tomorrow()?.to_datetime(time))?
             .as_millisecond(),
     })
-}
-
-fn thematic_slot(date: &str) -> String {
-    let Some(day) = pipeline::days_from_date(date) else {
-        return date.to_owned();
-    };
-    let start = day - day.rem_euclid(THEMATIC_REFRESH_DAYS);
-    pipeline::date_string(start * pipeline::DAY_MS)
 }
 
 #[cfg(test)]
@@ -73,9 +64,16 @@ mod tests {
 
     #[test]
     fn thematic_slots_advance_daily() {
-        assert_eq!(thematic_slot("1970-01-01"), "1970-01-01");
-        assert_eq!(thematic_slot("1970-01-03"), "1970-01-03");
-        assert_eq!(thematic_slot("1970-01-04"), "1970-01-04");
+        let time = Time::constant(5, 0, 0, 0);
+        let at = "2026-12-11T05:00:00Z"
+            .parse::<Timestamp>()
+            .unwrap()
+            .as_millisecond();
+        let today = slots(at, &TimeZone::UTC, time).unwrap();
+        let tomorrow = slots(today.daily_next_at, &TimeZone::UTC, time).unwrap();
+        assert_eq!(today.thematic, today.daily);
+        assert_eq!(tomorrow.thematic, tomorrow.daily);
+        assert_ne!(today.thematic, tomorrow.thematic);
     }
 
     #[test]

@@ -93,9 +93,10 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     let mut signing_key = database_path.as_os_str().to_os_string();
     signing_key.push(".offline-key");
     let listener = TcpListener::bind(bind).await?;
-    let (auth, snapshot_jobs) = auth_router_with_scheduler(database.clone(), Path::new(&signing_key), config)
-        .await
-        .map_err(|_| "Could not initialize authentication")?;
+    let (auth, snapshot_jobs) =
+        auth_router_with_scheduler(database.clone(), Path::new(&signing_key), config)
+            .await
+            .map_err(|_| "Could not initialize authentication")?;
     let app = health_router(database.clone()).merge(auth);
     let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
     println!("MeowWave listening on {}", listener.local_addr()?);

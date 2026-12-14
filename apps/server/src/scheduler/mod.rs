@@ -61,7 +61,10 @@ async fn run_snapshot_loop(
     loop {
         ticks.tick().await;
         if let Some(catalog) = catalog {
-            if crate::catalog::daily_discovery::prepare(catalog).await.is_err() {
+            if crate::catalog::daily_discovery::prepare(catalog)
+                .await
+                .is_err()
+            {
                 eprintln!("Daily catalog preparation failed; using cached data");
             }
         }

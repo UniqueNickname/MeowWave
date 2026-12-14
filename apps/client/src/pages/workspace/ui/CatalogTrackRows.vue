@@ -31,31 +31,37 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 <template>
   <li v-for="(item, index) in visibleTracks" :key="album ? index : item.recording.id">
-  <CatalogRow
-    :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
-    :resolving="audioResolving && activeRecordingId === item.recording.id"
-    @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)">
-    <template #actions>
-      <UiIconButton
-        compact v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict"
-        :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active"
-        @click="$emit('toggleLike', item.recording)"
-      >
-        <Heart :size="19" aria-hidden="true" />
-      </UiIconButton>
-      <TrackDownloadButton
-        v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-        :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
-        @download="$emit('download', item.recording)"
-      />
-      <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)" />
-    </template>
-    <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
-      <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
-      <small v-if="item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)">
-        {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
-      </small>
-    </template>
-  </CatalogRow>
-</li>
+    <CatalogRow
+      :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+      :resolving="audioResolving && activeRecordingId === item.recording.id"
+      @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)">
+      <template #actions>
+        <UiIconButton
+          v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict" compact
+          :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active" :class="$style.like"
+          @click="$emit('toggleLike', item.recording)"
+        >
+          <Heart :size="19" aria-hidden="true" />
+        </UiIconButton>
+        <TrackDownloadButton
+          v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
+          :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
+          @download="$emit('download', item.recording)"
+        />
+        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)" />
+      </template>
+      <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
+        <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
+        <small v-if="item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)">
+          {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
+        </small>
+      </template>
+    </CatalogRow>
+  </li>
 </template>
+
+<style module lang="scss">
+.like[aria-pressed='true'] svg {
+  fill: currentcolor;
+}
+</style>

@@ -84,7 +84,9 @@ impl AuthState {
 }
 
 pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
-    build_router(database, signing_key_path, false).await.map(|(router, _)| router)
+    build_router(database, signing_key_path, false)
+        .await
+        .map(|(router, _)| router)
 }
 
 pub(super) async fn build_router(
@@ -106,8 +108,12 @@ pub(super) async fn build_router(
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
     let recommendation_cursor = grant.receipt_cipher(b"meowwave/recommendation-cursor/v1")?;
-    let recommendations =
-        crate::recommendations::router(database.clone(), recommendation_cursor, Arc::clone(&catalog_state), scheduled_only);
+    let recommendations = crate::recommendations::router(
+        database.clone(),
+        recommendation_cursor,
+        Arc::clone(&catalog_state),
+        scheduled_only,
+    );
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
     let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;
