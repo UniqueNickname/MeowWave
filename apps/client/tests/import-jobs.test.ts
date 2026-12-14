@@ -96,3 +96,34 @@ it('replays the persisted confirmation after a lost response without creating an
     { input: request }, { input: request },
   ])
 })
+
+
+it('automatically prepares the original edition of a saved review job without redoing lookup or creating a playlist', async () => {
+  const item = { line_id: 'a', title: '残響散歌', artists: ['Aimer'] }
+  const exact = { kind: 'discovery' as const, id: '101', title: item.title, artists: item.artists, album: item.title, length: 184000 }
+  const savedJob: ImportJob = {
+    id: 'job', source: 'json', title: 'Playlist', initialTitle: 'Playlist', items: [item],
+    sourceAlbums: { a: item.title }, alsoLike: false, phase: 'review', result: null,
+    report: { preview: { id: 'preview', items: [{ line_id: 'a', state: 'unmatched', payload: item, candidates: [] }] } } as ImportJob['report'],
+    rows: { a: { choices: [exact, { ...exact, id: '102', album: 'Live Tour', length: 225000 }], partial: false, searchedAudioProviders: [], rejectedAudioIds: [] } },
+    selected: {}, playlistId: 'playlist',
+  }
+  let saved: unknown[] = [savedJob]
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'discovery_import_recording') {
+      expect(args).toEqual({ providerId: '101' })
+      expect((saved[0] as ImportJob).rows.a?.pending?.operationId).toBeTruthy()
+      return { id: 'canonical' }
+    }
+    return null
+  })
+  const manager = createImportJobs({
+    load: async () => ({ scope: 'profile', jobs: saved }),
+    save: async (_scope: string, jobs: unknown[]) => { saved = JSON.parse(JSON.stringify(jobs)) },
+  })
+  await manager.setProfile('account')
+  await vi.waitFor(() => expect((saved[0] as ImportJob).rows.a?.recordingId).toBe('canonical'))
+  expect((saved[0] as ImportJob).rows.a?.automatic).toBe(true)
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).toEqual(['discovery_import_recording'])
+})

@@ -189,6 +189,7 @@ it('lets the user review local and grouped external matches while another track 
     expect(local.disabled).toBe(false)
     local.click()
     matches()[0]!.click()
+    buttons().find(item => item.textContent?.trim() === 'All')!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Match accepted, awaiting processing')
       expect(host.textContent).toContain('Ready to import: 1 of 3')
