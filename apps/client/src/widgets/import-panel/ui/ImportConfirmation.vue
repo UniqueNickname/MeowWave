@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportSource } from '../../../shared/platform'
+import type { BlockedProviders } from '../model/missingLookup'
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmImport, previewImport, readDownloads, updateLibrarySnapshot } from '../../../shared/platform'
@@ -19,6 +20,9 @@ const title = ref(props.initialTitle.slice(0, 200))
 const busy = ref(false)
 const lookupBusy = ref(false)
 const batchBusy = ref(false)
+const checked = ref(0)
+const searchTotal = ref(0)
+let searchRevision = 0
 const missingLookups = ref<InstanceType<typeof ImportMissingLookup>[]>([])
 const missingExpanded = ref(false)
 const failed = ref(false)
@@ -31,10 +35,13 @@ const downloadedIds = ref(new Set<string>())
 const operationId = ref('')
 const playlistId = ref('')
 let revision = 0
-onScopeDispose(() => { revision++ })
+onScopeDispose(() => { revision++; searchRevision++ })
 
 watch(() => [props.items, props.initialTitle, props.source], () => {
   revision++
+  searchRevision++
+  checked.value = 0
+  searchTotal.value = 0
   title.value = props.initialTitle.slice(0, 200)
   report.value = null
   result.value = null
@@ -62,19 +69,29 @@ async function searchMissing() {
   if (busy.value || lookupBusy.value || batchBusy.value)
     return
   const generation = revision
+  const run = ++searchRevision
+  const current = () => generation === revision && run === searchRevision
+  const blocked: BlockedProviders = new Set()
   missingExpanded.value = true
   batchBusy.value = true
+  checked.value = 0
   try {
     await nextTick()
-    const rows = missingLookups.value.filter(row => row.canAutoSearch()).slice(0, 5)
+    const rows = missingLookups.value.filter(row => row.canAutoSearch())
+    searchTotal.value = rows.length
     for (const row of rows) {
-      if (generation !== revision || !await row.lookup(true))
-        break
+      if (!current()) break
+      await row.lookup(blocked, current)
+      if (current()) checked.value++
     }
   }
   finally {
     batchBusy.value = false
   }
+}
+
+function stopSearch() {
+  searchRevision++
 }
 
 async function prepare(preserveChoices = false) {
@@ -108,7 +125,7 @@ async function prepare(preserveChoices = false) {
   finally {
     busy.value = false
   }
-  if (!preserveChoices && generation === revision && !report.value?.previously_applied && missingItems.value.length)
+  if (generation === revision && !report.value?.previously_applied && missingItems.value.length)
     void searchMissing()
 }
 
@@ -213,8 +230,9 @@ async function apply() {
         <details v-if="missingItems.length" :open="missingExpanded" :class="$style.details" @toggle="missingExpanded = ($event.target as HTMLDetailsElement).open">
           <summary>{{ t('importMissingList', { count: missingItems.length }) }}</summary>
           <p>{{ t('importMissingHint') }}</p>
-          <UiButton variant="soft" :disabled="busy || lookupBusy || batchBusy" @click="searchMissing">
-            {{ t(batchBusy ? 'importWorking' : 'importSearchMissingBatch') }}
+          <p v-if="searchTotal" role="status">{{ t('importLookupProgress', { checked, total: searchTotal }) }}</p>
+          <UiButton v-if="batchBusy" variant="ghost" @click="stopSearch">
+            {{ t('importStopLookup') }}
           </UiButton>
           <div :class="$style.matches">
             <ImportMissingLookup

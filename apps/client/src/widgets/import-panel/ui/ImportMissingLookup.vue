@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { ImportPreviewResult, MetadataCandidate } from '../../../shared/platform'
+import type { ImportPreviewResult } from '../../../shared/platform'
+import type { BlockedProviders, MissingChoice } from '../model/missingLookup'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
+import { checkMusicSource, importMetadataRelease, publishExternalRecording } from '../../../shared/platform'
+import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 import { UiButton } from '../../../shared/ui'
+import { lookupMissingTrack } from '../model/missingLookup'
 
 type PreviewItem = ImportPreviewResult['preview']['items'][number]
 const props = defineProps<{
@@ -14,82 +17,55 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ imported: []; busy: [value: boolean] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const matches = ref<MetadataCandidate[]>([])
+const choices = ref<MissingChoice[]>([])
 const busy = ref(false)
 const searched = ref(false)
+const partial = ref(false)
 const failed = ref(false)
 let active = true
 onScopeDispose(() => { active = false })
 
-function normalize(value: string) {
-  return value.normalize('NFKC').trim().toLowerCase()
-}
-
 const canSearch = computed(() => Boolean(props.item.payload.title && props.item.payload.artists?.length))
-const choices = computed(() => {
-  const preferred = props.album ? normalize(props.album) : ''
-  return [...new Map(matches.value.flatMap(recording => recording.releases.filter(release => !release.status || release.status === 'Official').map(release => ({
-    ...release,
-    recording: recording.title,
-    artists: recording['artist-credit'].map(credit => credit.name).join(', '),
-    length: recording.length,
-  }))).map(release => [release.id, release])).values()]
-    .sort((a, b) => Number(normalize(b.title) === preferred) - Number(normalize(a.title) === preferred))
-    .slice(0, 10)
-})
 
-async function lookup(force = false) {
-  const title = props.item.payload.title
-  const artists = props.item.payload.artists ?? []
-  if (busy.value || (!force && props.disabled) || !title || !artists.length)
-    return false
+async function lookup(blocked: BlockedProviders, current: () => boolean) {
+  if (busy.value || !canSearch.value || !active) return
   busy.value = true
-  emit('busy', true)
-  failed.value = false
-  searched.value = false
-  matches.value = []
   try {
-    const result = await searchMetadata(title, 'recording', artists[0])
-    if (!active)
-      return
-    if (result.stale)
-      throw new Error('Stale MusicBrainz response')
-    matches.value = (result.data?.recordings ?? []).filter((candidate) => {
-      const credits = new Set(candidate['artist-credit'].flatMap(credit => [credit.name, credit.artist?.name ?? '']).map(normalize))
-      const wanted = props.item.payload.duration_ms
-      const length = candidate.length
-      return normalize(candidate.title) === normalize(title)
-        && artists.every(artist => credits.has(normalize(artist)))
-        && (!wanted || !length || Math.abs(wanted - length) <= Math.max(5000, length / 10))
-    })
+    const result = await lookupMissingTrack(props.item.payload, props.album, blocked, () => active && current())
+    if (!active || !current()) return
+    choices.value = result.choices
+    partial.value = result.partial
     searched.value = true
-    return true
-  }
-  catch {
-    if (active)
-      failed.value = true
-    return false
   }
   finally {
     busy.value = false
-    emit('busy', false)
   }
 }
 
-async function openRelease(id: string) {
-  if (busy.value || props.disabled)
-    return
+async function selectChoice(choice: MissingChoice) {
+  if (busy.value || props.disabled) return
   busy.value = true
   emit('busy', true)
   failed.value = false
   try {
-    await importMetadataRelease(id)
-    if (active)
-      emit('imported')
+    if (choice.kind === 'release') {
+      await importMetadataRelease(choice.id)
+    } else if (choice.kind === 'discovery') {
+      await importDiscoveryRecording(choice.id)
+    } else if (choice.source) {
+      if (!await checkMusicSource(choice.source) || !active) throw new Error('Audio unavailable')
+      await publishExternalRecording({
+        title: choice.title,
+        artists: choice.artists,
+        duration_ms: choice.length ?? undefined,
+        version_kind: 'unknown',
+        source: { provider: choice.source.provider, external_key: choice.source.external_id },
+      }, crypto.randomUUID())
+    }
+    if (active) emit('imported')
   }
   catch {
-    if (active)
-      failed.value = true
+    if (active) failed.value = true
   }
   finally {
     busy.value = false
@@ -97,11 +73,10 @@ async function openRelease(id: string) {
   }
 }
 
-defineExpose({ lookup, canAutoSearch: () => canSearch.value && !searched.value && !failed.value })
+defineExpose({ lookup, canAutoSearch: () => canSearch.value && !searched.value })
 
 function duration(ms?: number | null) {
-  if (!ms)
-    return '—'
+  if (!ms) return '—'
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
@@ -111,17 +86,18 @@ function duration(ms?: number | null) {
   <article :class="$style.row">
     <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
     <p v-if="album">{{ t('importColumnAlbum') }}: {{ album }}</p>
-    <UiButton v-if="canSearch" variant="soft" :disabled="disabled || busy" @click="lookup()">
-      {{ t(busy ? 'importWorking' : 'importSearchMusicBrainz') }}
-    </UiButton>
     <p v-if="!canSearch">{{ t('importExternalNeedsArtist') }}</p>
+    <p v-else-if="busy" role="status">{{ t('importWorking') }}</p>
+    <p v-else-if="!searched">{{ t('importLookupPending') }}</p>
+    <p v-if="partial" role="status">{{ t('importLookupPartial') }}</p>
     <p v-if="failed" role="alert">{{ t('importExternalFailed') }}</p>
-    <p v-else-if="searched && !choices.length">{{ t('importExternalNoMatch') }}</p>
-    <div v-for="choice in choices" :key="choice.id" :class="$style.choice">
+    <p v-else-if="searched && !choices.length && !partial">{{ t('importExternalNoMatch') }}</p>
+    <div v-for="choice in choices" :key="`${choice.kind}:${choice.id}`" :class="$style.choice">
       <strong>{{ choice.title }}</strong>
-      <p>{{ choice.recording }} — {{ choice.artists }} · {{ duration(choice.length) }}</p>
-      <UiButton :disabled="disabled || busy" @click="openRelease(choice.id)">
-        {{ t('importOfficialReleaseAndRetry') }}
+      <p>{{ choice.artists.join(', ') }} · {{ duration(choice.length) }}</p>
+      <p v-if="choice.album">{{ t('importColumnAlbum') }}: {{ choice.album }}</p>
+      <UiButton :disabled="disabled || busy" @click="selectChoice(choice)">
+        {{ t('importSelectFoundTrack') }}
       </UiButton>
     </div>
   </article>
