@@ -115,3 +115,5 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 - Локальный импорт Spotify JSON: [регрессии парсера](../apps/client/tests/import-collection.test.ts) проверяют объект tracks, японские названия, альбом, сохранение URI в нормализованной команде и отказ от произвольного URL в качестве provider_ref. Приёмка на пользовательском JSON и реальном каталоге требуется отдельно.
 
 - File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
+
+- Проверка совпадений: [карточки и запрет создания](../apps/client/tests/import-match-review.test.ts), [контракт IPC](../apps/client/tests/import-remote.test.ts), [нативное подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs). Реальная проверка обложек и метаданных в пользовательском каталоге требуется отдельно.

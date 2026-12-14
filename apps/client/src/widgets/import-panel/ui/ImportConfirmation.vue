@@ -36,6 +36,7 @@ watch(() => [props.items, props.initialTitle, props.source], () => {
   syncFailed.value = false
   alsoLike.value = false
   selected.value = {}
+  downloadedIds.value = new Set()
 })
 const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable') ?? [])
 const missingItems = computed(() => report.value?.preview.items.filter(item => item.state === 'unmatched' || item.state === 'unavailable') ?? [])
