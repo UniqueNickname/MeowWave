@@ -76,7 +76,7 @@ export function createImportJobs(storage?: JobStorage) {
           changed = true
         }
       }
-      if (item.state !== 'unmatched' && item.state !== 'unavailable') continue
+      if (job.selected[line] === '' || (item.state !== 'unmatched' && item.state !== 'unavailable')) continue
       const row = job.rows[line]
       if (!row) continue
       const choice = suggestedChoice(row, item.payload, album)
@@ -147,22 +147,13 @@ export function createImportJobs(storage?: JobStorage) {
   }
 
   function select(job: ImportJob, line: string, id: string) {
-    if (!canEditMatches(job) || storageFailed.value || !available.value) return
+    if (!canEditMatches(job) || storageFailed.value || !available.value || job.rows[line]?.pending) return
     job.selected = { ...job.selected, [line]: id }
     if (job.autoSelected?.[line]) {
       const rest = { ...job.autoSelected }
       delete rest[line]
       job.autoSelected = rest
     }
-    void checkpoint()
-  }
-
-  function reviewAutomaticLocal(job: ImportJob, line: string) {
-    if (!canEditMatches(job) || storageFailed.value || !available.value || !job.autoSelected?.[line]) return
-    // Keep the accepted selection, but reveal its alternatives for editing.
-    const rest = { ...job.autoSelected }
-    delete rest[line]
-    job.autoSelected = rest
     void checkpoint()
   }
 
@@ -177,7 +168,7 @@ export function createImportJobs(storage?: JobStorage) {
     storageFailed.value = false
     job.error = false
     if (retryMissing) {
-      job.rows = Object.fromEntries(Object.entries(job.rows).filter(([, row]) => row.recordingId || row.pending || (row.choices.length && !row.failed)))
+      job.rows = Object.fromEntries(Object.entries(job.rows).filter(([line, row]) => job.selected[line] === '' || row.recordingId || row.pending || (row.choices.length && !row.failed)))
     }
     job.phase = job.confirmation ? 'confirming' : 'queued'
     void checkpoint().then(kick)
@@ -186,6 +177,11 @@ export function createImportJobs(storage?: JobStorage) {
   function choose(job: ImportJob, line: string, choice: MissingChoice) {
     const row = job.rows[line]
     if (!canEditMatches(job) || storageFailed.value || !available.value || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
+    if (job.selected[line] === '') {
+      const selected = { ...job.selected }
+      delete selected[line]
+      job.selected = selected
+    }
     job.rows = { ...job.rows, [line]: { ...row, failed: false, automatic: false, pending: { choice, operationId: crypto.randomUUID() } } }
     if (job.phase === 'review') job.phase = 'queued'
     void checkpoint().then(kick)
@@ -345,7 +341,7 @@ export function createImportJobs(storage?: JobStorage) {
     storageFailed.value = false
     if (await checkpoint()) kick()
   }
-  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, reviewAutomaticLocal, pause, resume, choose, apply, remove }
+  return { jobs, openId, openJob, activeLine, activeJobId, loading, storageFailed, available, setProfile, retryStorage, start, setTitle, setAlsoLike, select, pause, resume, choose, apply, remove }
 }
 
 const jobsKey: InjectionKey<ReturnType<typeof createImportJobs>> = Symbol('import-jobs')

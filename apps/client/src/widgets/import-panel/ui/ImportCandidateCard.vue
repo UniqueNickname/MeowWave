@@ -1,66 +1,57 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack } from '../../../shared/platform'
+import type { ReviewCandidate } from '../model/importReview'
 import { CheckCircle, Circle, Download, Music2 } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useTrackMetadata } from '../../../entities/catalog-entry'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
 
-const props = defineProps<{
-  candidate: CatalogTrack
-  selected: boolean
-  disabled: boolean
-  downloaded?: boolean
-  distinguishId?: boolean
-}>()
+const props = defineProps<{ candidate: ReviewCandidate; disabled: boolean; recommended?: boolean }>()
 defineEmits<{ choose: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const track = useTrackMetadata(() => props.candidate)
 const artwork = ref<string | null>(null)
 let artworkRevision = 0
-watch(() => props.candidate.id, async (id) => {
+watch(() => props.candidate.key, async () => {
   const revision = ++artworkRevision
   artwork.value = null
-  const image = await readCatalogArtwork('recording', id).catch(() => null)
-  if (revision === artworkRevision)
-    artwork.value = image
+  const candidate = props.candidate
+  const image = await (candidate.target.kind === 'local'
+    ? readCatalogArtwork('recording', candidate.target.id)
+    : candidate.artwork ? readDiscoveryArtwork(candidate.artwork) : Promise.resolve(null)).catch(() => null)
+  if (revision === artworkRevision) artwork.value = image
 }, { immediate: true })
 const versionKeys: Record<string, keyof Messages> = {
-  original: 'musicVersionOriginal',
-  live: 'catalogVersionLive',
-  remix: 'catalogVersionRemix',
+  original: 'musicVersionOriginal', live: 'catalogVersionLive', remix: 'catalogVersionRemix',
   acoustic: 'catalogVersionAcoustic',
-  unknown: 'musicVersionUnknown',
 }
-const version = computed(() => versionKeys[track.value?.version_kind ?? 'unknown'])
+const version = computed(() => props.candidate.version ? versionKeys[props.candidate.version] : undefined)
 const duration = computed(() => {
-  const ms = track.value?.duration_ms
-  if (ms === undefined || ms === null)
-    return '—'
-  const seconds = Math.floor(ms / 1000)
+  if (!props.candidate.length) return '—'
+  const seconds = Math.floor(props.candidate.length / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
 </script>
 
 <template>
   <button
-    type="button" :class="[$style.card, { [$style.selected]: selected }]"
-    :aria-pressed="selected" :disabled="disabled" @click="$emit('choose')"
+    type="button" data-import-match :class="[$style.card, { [$style.selected]: candidate.selected }]"
+    :aria-pressed="candidate.selected" :disabled="disabled" @click="$emit('choose')"
   >
     <span :class="$style.artwork">
       <img v-if="artwork" :src="artwork" alt="" loading="lazy" @error="artwork = null">
       <Music2 v-else :size="24" aria-hidden="true" />
     </span>
     <span :class="$style.copy">
-      <strong>{{ track?.title || candidate.title }}</strong>
-      <span>{{ (track?.artists ?? candidate.artists).map(artist => artist.name).join(', ') || '—' }}</span>
-      <span>{{ t('importColumnAlbum') }}: {{ track?.metadata?.album_title || t('importUnknownAlbum') }}</span>
-      <span>{{ duration }} · {{ version ? t(version) : track?.version_kind }}</span>
-      <span v-if="downloaded" :class="$style.downloaded"><Download :size="14" aria-hidden="true" /> {{ t('importLocalDownload') }}</span>
-      <span v-if="distinguishId" :class="$style.identity">{{ t('importCatalogId') }}: {{ candidate.id }}</span>
+      <strong>{{ candidate.title }}</strong>
+      <span>{{ candidate.artists.join(', ') || '—' }}</span>
+      <span>{{ t('importColumnAlbum') }}: {{ candidate.album || t('importUnknownAlbum') }}</span>
+      <span>{{ duration }}<template v-if="candidate.versionHint || version"> · {{ candidate.versionHint || (version && t(version)) }}</template></span>
+      <span v-if="candidate.matchesAlbum" :class="$style.downloaded">{{ t(recommended ? 'importJobRecommendedAlbum' : 'importJobSameAlbum') }}</span>
+      <span v-if="candidate.downloaded" :class="$style.downloaded"><Download :size="14" aria-hidden="true" /> {{ t('importLocalDownload') }}</span>
+      <span v-if="candidate.count > 1">{{ t('importJobGroupedChoices', { count: candidate.count }) }}</span>
     </span>
-    <CheckCircle v-if="selected" :size="22" aria-hidden="true" />
+    <CheckCircle v-if="candidate.selected" :size="22" aria-hidden="true" />
     <Circle v-else :size="22" aria-hidden="true" />
   </button>
 </template>
@@ -130,7 +121,4 @@ const duration = computed(() => {
   color: var(--color-accent);
 }
 
-.copy .identity {
-  @include type.text-style(compact);
-}
 </style>

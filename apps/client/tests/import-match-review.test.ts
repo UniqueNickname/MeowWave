@@ -104,7 +104,7 @@ it('automatically checks an exact audio match and offers the next provider after
   const app = createApp(ImportConfirmation, { source: 'json', items: [item], initialTitle: 'Playlist' }).use(createAppI18n('en'))
   app.mount(host)
   const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === label)
-  const select = () => button('Use this match')
+  const select = () => host.querySelector<HTMLButtonElement>('[data-import-match]')
   try {
     button('Start matching job')!.click()
     await vi.waitFor(() => {
@@ -176,12 +176,16 @@ it('lets the user review local and grouped external matches while another track 
   }).use(createAppI18n('en'))
   app.mount(host)
   const buttons = () => [...host.querySelectorAll('button')]
-  const matches = () => buttons().filter(item => item.textContent?.trim() === 'Use this match')
+  const matches = () => [...host.querySelectorAll<HTMLButtonElement>('[data-import-line="first"] [data-import-match]')]
   try {
     buttons().find(item => item.textContent?.trim() === 'Start matching job')!.click()
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Now: Slow song')
       expect(matches()).toHaveLength(2)
+      expect(host.querySelectorAll('[data-import-match]')).toHaveLength(3)
+      expect(host.textContent).toContain('Needs choice (2)')
+      expect(host.querySelectorAll('section[aria-labelledby="import-review-heading"]')).toHaveLength(1)
+      expect(host.textContent).not.toContain('External lookup')
       expect(matches().every(button => !button.disabled)).toBe(true)
       expect(host.textContent).toContain('Choose a match')
     })

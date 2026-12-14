@@ -895,5 +895,9 @@
   "importJobChangeMatch": "Изменить совпадение",
   "importJobAutomaticReady": "Сопоставлено автоматически",
   "importJobAutomaticPending": "Однозначное совпадение принято автоматически.",
-  "importJobNeedsChoice": "Нужно выбрать вариант"
+  "importJobNeedsChoice": "Нужно выбрать вариант",
+  "importJobReviewHeading": "Результаты сопоставления",
+  "importJobSkipped": "Пропущено",
+  "importJobDuplicate": "Повтор в исходной коллекции",
+  "importJobSkippedCount": "Пропущено ({count})"
 }

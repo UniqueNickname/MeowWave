@@ -11,6 +11,7 @@ export interface MissingChoice {
   length?: number | null
   source?: ExternalTrack
   versionHint?: string
+  artwork?: string | null
 }
 
 type Provider = 'musicbrainz' | 'deezer' | MusicSearchProvider
@@ -114,7 +115,7 @@ export async function lookupMissingTrack(item: ImportItemInput, album: string | 
       for (const track of result.tracks ?? []) {
         const artists = discoveryArtists(track)
         if (sameRecording(item, track.title, artists, track.duration_ms))
-          choices.push({ kind: 'discovery', id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms })
+          choices.push({ kind: 'discovery', id: track.id, title: track.title, artists, album: track.album?.title, length: track.duration_ms, artwork: track.album?.artwork })
       }
       if (result.partial) throw new Error('Partial metadata')
     })

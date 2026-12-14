@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { ImportJob, ImportJobInput } from '../model/importJobTypes'
+import type { ReviewCandidate, ReviewState } from '../model/importReview'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { useImportJobs } from '../model/importJobs'
-import { canEditMatches, checkedCount, missingRows, preparingCount, readyCount } from '../model/importJobTypes'
-import ImportCandidateCard from './ImportCandidateCard.vue'
-import ImportMissingLookup from './ImportMissingLookup.vue'
+import { canEditMatches, checkedCount, preparingCount, readyCount } from '../model/importJobTypes'
+import { importReviewRows } from '../model/importReview'
+import ImportReviewRow from './ImportReviewRow.vue'
 
 const props = defineProps<ImportJobInput & { job?: ImportJob }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -30,40 +31,34 @@ const report = computed(() => job.value?.report)
 const busy = computed(() => !!job.value && ['queued', 'running', 'confirming'].includes(job.value.phase))
 const review = computed(() => job.value?.phase === 'review')
 const editable = computed(() => !!job.value && available.value && !storageFailed.value && canEditMatches(job.value))
-const exactItems = computed(() => report.value?.preview.items.filter(item => item.state === 'exact') ?? [])
-const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable' && !job.value?.autoSelected?.[item.line_id]) ?? [])
-const automaticItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable' && !!job.value?.autoSelected?.[item.line_id]) ?? [])
-const missing = computed(() => job.value ? missingRows(job.value) : [])
-const found = computed(() => missing.value.filter(item => {
-  const row = job.value?.rows[item.line_id]
-  return row?.choices.length && !row.recordingId && !row.pending
-}))
-const noMatch = computed(() => missing.value.filter(item => {
-  const row = job.value?.rows[item.line_id]
-  return row && !row.choices.length && !row.recordingId && !row.pending
-}))
-const pending = computed(() => missing.value.filter(item => !job.value?.rows[item.line_id] || job.value.rows[item.line_id]?.pending))
-const resolved = computed(() => missing.value.filter(item => job.value?.rows[item.line_id]?.recordingId))
-type Filter = 'all' | 'found' | 'missing' | 'pending' | 'resolved'
+const downloadedIds = ref(new Set<string>())
+const rows = computed(() => job.value ? importReviewRows(job.value, downloadedIds.value) : [])
+type Filter = 'all' | ReviewState
 const filter = ref<Filter>('found')
 const limit = ref(25)
-const reviewLimit = ref(20)
 watch(filter, () => { limit.value = 25 })
 const filters = computed<{ key: Filter; label: string }[]>(() => [
   { key: 'all', label: t('importJobAll') },
-  { key: 'found', label: t('importJobChoices', { count: found.value.length }) },
-  { key: 'missing', label: t('importJobNoChoices', { count: noMatch.value.length }) },
-  { key: 'pending', label: t('importJobPending', { count: pending.value.length }) },
-  { key: 'resolved', label: t('importJobResolved', { count: resolved.value.length }) },
+  { key: 'found', label: t('importJobChoices', { count: rows.value.filter(row => row.state === 'found').length }) },
+  { key: 'missing', label: t('importJobNoChoices', { count: rows.value.filter(row => row.state === 'missing').length }) },
+  { key: 'pending', label: t('importJobPending', { count: rows.value.filter(row => row.state === 'pending').length }) },
+  { key: 'resolved', label: t('importJobResolved', { count: rows.value.filter(row => row.state === 'resolved').length }) },
+  { key: 'skipped', label: t('importJobSkippedCount', { count: rows.value.filter(row => row.state === 'skipped').length }) },
 ])
-const filtered = computed(() => ({ all: missing.value, found: found.value, missing: noMatch.value, pending: pending.value, resolved: resolved.value })[filter.value])
-const downloadedIds = ref(new Set<string>())
+const filtered = computed(() => filter.value === 'all' ? rows.value : rows.value.filter(row => row.state === filter.value))
+const retryable = computed(() => rows.value.some(row => row.state !== 'skipped' && (row.state === 'missing' || row.lookup?.failed)))
 watch(() => report.value?.preview.id, async (id) => {
-  if (!id || !reviewItems.value.length) return
-  const rows = await readDownloads().catch(() => [])
-  if (report.value?.preview.id === id) downloadedIds.value = new Set((rows ?? []).map(item => item.recording_id))
+  if (!id) return
+  const downloads = await readDownloads().catch(() => [])
+  if (report.value?.preview.id === id) downloadedIds.value = new Set((downloads ?? []).map(item => item.recording_id))
 }, { immediate: true })
-const currentTitle = computed(() => activeJobId.value === job.value?.id ? missing.value.find(item => item.line_id === activeLine.value)?.payload.title : undefined)
+const currentTitle = computed(() => activeJobId.value === job.value?.id ? rows.value.find(row => row.item.line_id === activeLine.value)?.item.payload.title : undefined)
+
+function choose(line: string, candidate: ReviewCandidate) {
+  if (!job.value) return
+  if (candidate.target.kind === 'local') manager.select(job.value, line, candidate.target.id)
+  else manager.choose(job.value, line, candidate.target.choice)
+}
 const ready = computed(() => job.value ? readyCount(job.value) : 0)
 const checked = computed(() => job.value ? checkedCount(job.value) : 0)
 
@@ -71,12 +66,6 @@ watch(() => props.initialTitle, value => { if (!job.value) draftTitle.value = va
 
 function start() {
   createdId.value = manager.start({ source: props.source, items: props.items, initialTitle: props.initialTitle, sourceAlbums: props.sourceAlbums }, title.value, alsoLike.value)
-}
-
-function duration(ms?: number) {
-  if (!ms) return '—'
-  const seconds = Math.floor(ms / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 </script>
 
@@ -110,7 +99,7 @@ function duration(ms?: number) {
       <div :class="$style.actions">
         <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">{{ t('importJobPause') }}</UiButton>
         <UiButton v-if="job.phase === 'paused' || job.phase === 'error'" :disabled="activeJobId === job.id" @click="manager.resume(job)">{{ t('importJobResume') }}</UiButton>
-        <UiButton v-if="review && (noMatch.length || missing.some(item => job?.rows[item.line_id]?.failed))" variant="ghost" @click="manager.resume(job, true)">
+        <UiButton v-if="review && retryable" variant="ghost" @click="manager.resume(job, true)">
           {{ t('importJobRetry') }}
         </UiButton>
       </div>
@@ -118,40 +107,9 @@ function duration(ms?: number) {
       <p v-if="job.error" role="alert">{{ t('importRequestFailed') }}</p>
       <p v-if="report?.previously_applied" role="status">{{ t('importAlreadyApplied') }}</p>
       <template v-else-if="job.phase !== 'completed' && report">
-        <details v-if="exactItems.length" :class="$style.details">
-          <summary>{{ t('importExactList', { count: exactItems.length }) }}</summary>
-          <ul>
-            <li v-for="item in exactItems" :key="item.line_id">{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</li>
-          </ul>
-        </details>
-        <details v-if="automaticItems.length" :class="$style.details">
-          <summary>{{ t('importJobAutomaticCount', { count: automaticItems.length }) }}</summary>
-          <article v-for="item in automaticItems" :key="item.line_id" :class="$style.match">
-            <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
-            <UiButton variant="ghost" :disabled="!editable" @click="manager.reviewAutomaticLocal(job, item.line_id)">{{ t('importJobChangeMatch') }}</UiButton>
-          </article>
-        </details>
-        <details v-if="reviewItems.length" :class="$style.details" open>
-          <summary>{{ t('importMatchProbable') }} ({{ reviewItems.length }})</summary>
-          <p>{{ t('importCandidateHint') }}</p>
-          <article v-for="item in reviewItems.slice(0, reviewLimit)" :key="item.line_id" :class="$style.match">
-            <div :class="$style.heading">
-              <strong>{{ item.payload.title }} — {{ item.payload.artists?.join(', ') }}</strong>
-              <span>{{ t('importColumnAlbum') }}: {{ sourceAlbums?.[item.line_id] || t('importUnknownAlbum') }} · {{ duration(item.payload.duration_ms) }}</span>
-            </div>
-            <ImportCandidateCard
-              v-for="candidate in item.candidates" :key="candidate.id" :candidate="candidate"
-              :selected="job.selected[item.line_id] === candidate.id" :disabled="!editable"
-              :downloaded="downloadedIds.has(candidate.id)" :distinguish-id="(item.candidates?.length ?? 0) > 1"
-              @choose="manager.select(job, item.line_id, candidate.id)"
-            />
-            <UiButton variant="ghost" :disabled="!editable" @click="manager.select(job, item.line_id, '')">{{ t('importSkip') }}</UiButton>
-          </article>
-          <UiButton v-if="reviewItems.length > reviewLimit" variant="ghost" @click="reviewLimit += 20">{{ t('importJobShowMore') }}</UiButton>
-        </details>
-        <section v-if="missing.length" :class="$style.section" aria-labelledby="import-external-heading">
+        <section :class="$style.section" aria-labelledby="import-review-heading">
           <div :class="$style.heading">
-            <h3 id="import-external-heading">{{ t('importJobMissingReview') }}</h3>
+            <h3 id="import-review-heading">{{ t('importJobReviewHeading') }}</h3>
             <p>{{ t('importMissingHint') }}</p>
             <p v-if="editable && !review">{{ t('importJobChooseWhileSearching') }}</p>
           </div>
@@ -160,9 +118,10 @@ function duration(ms?: number) {
               {{ option.label }}
             </UiButton>
           </div>
-          <ImportMissingLookup
-            v-for="item in filtered.slice(0, limit)" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
-            :row="job.rows[item.line_id]" :active="activeJobId === job.id && activeLine === item.line_id" :disabled="!editable" @choose="manager.choose(job, item.line_id, $event)"
+          <ImportReviewRow
+            v-for="entry in filtered.slice(0, limit)" :key="entry.item.line_id" :entry="entry"
+            :active="activeJobId === job.id && activeLine === entry.item.line_id" :disabled="!editable"
+            @choose="choose(entry.item.line_id, $event)" @skip="manager.select(job, entry.item.line_id, '')"
           />
           <p v-if="!filtered.length">{{ t('importJobNoItems') }}</p>
           <UiButton v-if="filtered.length > limit" variant="ghost" @click="limit += 25">{{ t('importJobShowMore') }}</UiButton>
@@ -217,26 +176,4 @@ function duration(ms?: number) {
   gap: var(--space-xs);
 }
 
-.match {
-  display: grid;
-  gap: var(--space-sm);
-  padding-block: var(--space-sm);
-  border-block-end: var(--border-width) solid var(--color-panel-border);
-}
-
-.details {
-  padding: var(--space-sm);
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-control);
-}
-
-.details summary {
-  cursor: pointer;
-}
-
-.details ul {
-  max-block-size: 16rem;
-  overflow: auto;
-  padding-inline-start: var(--space-lg);
-}
 </style>

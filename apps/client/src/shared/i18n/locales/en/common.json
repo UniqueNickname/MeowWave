@@ -895,5 +895,9 @@
   "importJobChangeMatch": "Change match",
   "importJobAutomaticReady": "Matched automatically",
   "importJobAutomaticPending": "A confident match was accepted automatically.",
-  "importJobNeedsChoice": "Choose a match"
+  "importJobNeedsChoice": "Choose a match",
+  "importJobReviewHeading": "Matching results",
+  "importJobSkipped": "Skipped",
+  "importJobDuplicate": "Duplicate in source collection",
+  "importJobSkippedCount": "Skipped ({count})"
 }
