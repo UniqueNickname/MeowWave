@@ -200,6 +200,15 @@ impl DownloadService {
             *active = Some(job.clone());
         }
         let result = run(auth, &job, recording, youtube_id).await;
+        if result.is_ok() && youtube_id.is_some() && expected.is_none() {
+            // A direct manual retry also fulfills any earlier provider intent.
+            let candidate = crate::auth::local_audio::auto_download::Candidate {
+                scope: job.scope.clone(),
+                recording,
+                youtube_id: None,
+            };
+            let _ = crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result).await;
+        }
         job.finish(&result);
         result
     }

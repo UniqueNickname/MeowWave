@@ -96,3 +96,5 @@
 |---|---|---|
 | AC-22: навигация без квоты чтения | [metadata_api/tests.rs](../apps/server/src/catalog/metadata_api/tests.rs) — 65 обращений к кешированному альбому после исчерпания квоты импорта; авторизация обязательна. | Быстрые переходы на Windows и реальные ограничения upstream. |
 | AC-22: просмотр без аудиопоиска | [idle-catalog.test.ts](../apps/client/tests/idle-catalog.test.ts), [queue-source-prefetch.test.ts](../apps/client/tests/queue-source-prefetch.test.ts). | Простой и автоматический переход на следующую песню на Windows. |
+
+Дополнение AC-06/20 (ручная загрузка): явный YouTube fallback для ошибки источника, сохранение исходной идентичности и очереди. [Контракт](DOWNLOADS.md#ручной-источник-youtube-windows), [URL](../apps/client/tests/manual-youtube-link.test.ts), [очередь](../apps/client/tests/collection-download-queue.test.ts), [UI](../apps/client/tests/downloads-page.test.ts). Сквозная проверка Windows и реального провайдера остаётся обязательной.
