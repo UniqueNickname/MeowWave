@@ -167,6 +167,7 @@ pub fn run() {
             music::source_hints::match_discovery_candidates,
             music::source_hints::remember_discovery_source,
             downloads::download_start,
+            downloads::local_file::download_import_file,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
             downloads::set_download_directory,

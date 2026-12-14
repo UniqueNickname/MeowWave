@@ -210,7 +210,7 @@ it('offers a manual YouTube source only for a failed source and validates the li
   await signIn()
   await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
   mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
-  const links = () => mount.querySelectorAll<HTMLButtonElement>('#downloads-panel [aria-label="Download from YouTube link"]')
+  const links = () => mount.querySelectorAll<HTMLButtonElement>('#downloads-panel [aria-label="Select audio source"]')
   await vi.waitFor(() => expect(links()).toHaveLength(1))
   links()[0]!.click()
   await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
@@ -225,4 +225,39 @@ it('offers a manual YouTube source only for a failed source and validates the li
   enter('#manual-youtube-url', 'https://youtu.be/abcdefghijk')
   submit('form:has(#manual-youtube-url)')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'failed-recording', youtubeId: 'abcdefghijk', ignoreDuration: true }))
+})
+
+
+it('attaches audio to the exact failed recording and keeps the dialog on validation failure or cancellation', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const attach = vi.fn<() => Promise<boolean>>()
+    .mockRejectedValueOnce('DOWNLOAD_IDENTITY_MISMATCH')
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return [
+      { operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' },
+    ]
+    if (command === 'download_import_file') return attach()
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const source = () => mount.querySelector<HTMLButtonElement>('#downloads-panel [aria-label="Select audio source"]')
+  await vi.waitFor(() => expect(source()).not.toBeNull())
+  source()!.click()
+  const button = () => mount.querySelector<HTMLButtonElement>('#attach-manual-audio')
+  await vi.waitFor(() => expect(button()).not.toBeNull())
+  button()!.click()
+  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')?.textContent).toContain('Audio duration does not match'))
+  expect(invoke).toHaveBeenCalledWith('download_import_file', { recordingId: 'failed-recording' })
+  await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+  button()!.click()
+  await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+  button()!.click()
+  await vi.waitFor(() => expect(button()).toBeNull())
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })

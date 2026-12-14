@@ -7,7 +7,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
-import { discardDownload, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, importDownloadFile, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
@@ -62,12 +62,24 @@ const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.va
   duration_ms: statusTrack.value?.duration_ms,
 } : undefined)
 watch(() => props.historyProfile, () => { manualTarget.value = undefined })
-function submitManualSource(id: string, ignoreDuration: boolean) {
+function liveManualTarget() {
   const target = manualTarget.value
-  if (!target) return false
-  const live = pending.value.find(row => row.operation_id === target.operation_id)
+  if (!target) return undefined
+  return pending.value.find(row => row.operation_id === target.operation_id)
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
+}
+function submitManualSource(id: string, ignoreDuration: boolean) {
+  const live = liveManualTarget()
   return Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
+}
+
+async function submitManualFile() {
+  const live = liveManualTarget()
+  if (!live || !props.canRetryYoutube?.(live)) throw new Error('stale')
+  const profile = props.historyProfile
+  const imported = await importDownloadFile(live.recording_id, live.discovery_id)
+  if (imported && profile === props.historyProfile && !disposed) await refresh()
+  return imported
 }
 
 const recovered = new Set<string>()
@@ -270,7 +282,7 @@ onUnmounted(() => {
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="manualStatus && canRetryYoutube?.(manualStatus)" compact :label="t('downloadManualYoutube')" @click="manualTarget = manualStatus">
+                <UiIconButton v-if="manualStatus && canRetryYoutube?.(manualStatus)" compact :label="t('downloadManualSource')" @click="manualTarget = manualStatus">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
@@ -293,7 +305,7 @@ onUnmounted(() => {
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="canRetryYoutube?.(item)" compact :label="t('downloadManualYoutube')" @click="manualTarget = item">
+                <UiIconButton v-if="canRetryYoutube?.(item)" compact :label="t('downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
@@ -326,7 +338,7 @@ onUnmounted(() => {
         <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
-    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :submit-source="submitManualSource" @close="manualTarget = undefined" />
+    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :submit-source="submitManualSource" :submit-file="submitManualFile" @close="manualTarget = undefined" />
   </UiPanel>
 </template>
 

@@ -28,6 +28,7 @@ pub(crate) struct Metadata {
     pub(in crate::auth::local_audio) artwork_url: Option<String>,
     pub(in crate::auth::local_audio) artist_artwork_url: Option<String>,
     pub(in crate::auth::local_audio) cover: Option<Vec<u8>>,
+    pub(in crate::auth::local_audio) catalog_payload: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -128,12 +129,45 @@ impl Metadata {
         artist: Option<&str>,
         path: &Path,
     ) -> Self {
-        let path = path.to_owned();
-        let mut metadata = tauri::async_runtime::spawn_blocking(move || tags(&path))
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        Self::prepare_inner(auth, scope, recording, artist, path, None).await
+    }
+
+    pub(crate) async fn prepare_for_file(
+        auth: &AuthClient,
+        scope: &ProfileScope,
+        target: &crate::auth::catalog::file_import::FileRecording,
+        path: &Path,
+    ) -> Self {
+        Self::prepare_inner(
+            auth,
+            scope,
+            target.id,
+            target.artist.as_deref(),
+            path,
+            Some(target),
+        )
+        .await
+    }
+
+    async fn prepare_inner(
+        auth: &AuthClient,
+        scope: &ProfileScope,
+        recording: Uuid,
+        artist: Option<&str>,
+        path: &Path,
+        target: Option<&crate::auth::catalog::file_import::FileRecording>,
+    ) -> Self {
+        let mut metadata = if target.is_some() {
+            // A user's tags cannot rename the selected catalog recording.
+            Metadata::default()
+        } else {
+            let path = path.to_owned();
+            tauri::async_runtime::spawn_blocking(move || tags(&path))
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+        };
         let mut release = None;
         if let Some(placement) = placement(scope, recording).await {
             release = Uuid::parse_str(&placement.release_id).ok();
@@ -189,6 +223,27 @@ impl Metadata {
                     metadata.artist_artwork_url = Some(url.to_owned());
                 }
             }
+        }
+        if let Some(target) = target {
+            let value = |key: &str| target.metadata[key].as_str().map(str::to_owned);
+            if release.is_none() {
+                if let Some(name) = target.artist.clone().or_else(|| value("artist_label")) {
+                    metadata.artist = name;
+                }
+                if let Some(album) = value("album_title") {
+                    metadata.album = album;
+                }
+                metadata.disc = target.disc.or(metadata.disc);
+                metadata.track = target.position.or(metadata.track);
+                metadata.year = value("release_date")
+                    .as_deref()
+                    .and_then(release_year)
+                    .or(metadata.year);
+                metadata.artwork_url = value("artwork_url").or(metadata.artwork_url);
+            }
+            metadata.artist_artwork_url =
+                target.artist_artwork.clone().or(metadata.artist_artwork_url);
+            metadata.catalog_payload = Some(target.payload.clone());
         }
         if metadata.artist.trim().is_empty() {
             metadata.artist = artist.unwrap_or_default().to_owned();

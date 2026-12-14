@@ -76,6 +76,7 @@
     "allow-match-discovery-candidates",
     "allow-remember-discovery-source",
     "allow-download-start",
+    "allow-download-import-file",
     "allow-auto-download-policy",
     "allow-set-auto-download-policy",
     "allow-set-download-directory",

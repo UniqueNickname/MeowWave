@@ -71,6 +71,7 @@ fn main() {
             "match_discovery_candidates",
             "remember_discovery_source",
             "download_start",
+            "download_import_file",
             "auto_download_policy",
             "set_auto_download_policy",
             "set_download_directory",

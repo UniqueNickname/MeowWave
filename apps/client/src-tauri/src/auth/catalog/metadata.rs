@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::*;
 use crate::auth::api::send_json_bounded;
 
-async fn credentials(
+pub(super) async fn credentials(
     state: &AuthClient,
 ) -> Result<(Url, Uuid, Uuid, zeroize::Zeroizing<String>), AuthError> {
     let current = state.session.lock().await;
@@ -17,7 +17,7 @@ async fn credentials(
     ))
 }
 
-async fn verify_profile(
+pub(super) async fn verify_profile(
     state: &AuthClient,
     origin: &Url,
     account: Uuid,

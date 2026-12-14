@@ -32,6 +32,10 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
+export function importDownloadFile(recordingId?: string | null, discoveryId?: string | null): Promise<boolean> {
+  return invoke('download_import_file', recordingId ? { recordingId } : { discoveryId })
+}
+
 export function readDownloadStatus(): Promise<DownloadStatus | null> {
   return invoke('download_status')
 }

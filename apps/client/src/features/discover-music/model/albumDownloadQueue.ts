@@ -197,9 +197,13 @@ export function provideAlbumDownloadQueue(
 
   watch([native, downloads, transferBusy], () => {
     for (const [id, job] of jobs) {
+      if (job.phase !== 'resolving' && ready(job)) {
+        jobs.delete(id)
+        continue
+      }
       if (job.phase !== 'syncing') continue
       const row = native().find(row => sameTrack(job, row) && row.source_key === job.source)
-      if (ready(job) || (!row && job.observed)) {
+      if (!row && job.observed) {
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true

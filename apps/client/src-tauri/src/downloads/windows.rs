@@ -189,28 +189,14 @@ impl DownloadService {
         if byte_budget == 0 {
             return Err(AudioError::AudioUnavailable);
         }
-        let job = Arc::new(Job {
+        let job = local_file::begin_job(
+            self,
             scope,
+            recording,
             byte_budget,
             automatic,
-            ignore_duration: youtube_id.is_some() && ignore_duration,
-            state: Mutex::new(DownloadStatus {
-                recording_id: recording,
-                phase: Phase::Resolving,
-                bytes: 0,
-                error: None,
-            }),
-        });
-        {
-            let mut active = lock(&self.active)?;
-            if let Some(previous) = &*active {
-                // A canceled worker still owns its lease until it has reaped yt-dlp.
-                if Arc::strong_count(previous) > 1 || running(lock(&previous.state)?.phase) {
-                    return Err(AudioError::DownloadBusy);
-                }
-            }
-            *active = Some(job.clone());
-        }
+            youtube_id.is_some() && ignore_duration,
+        )?;
         let result = run(auth, &job, recording, youtube_id).await;
         if result.is_ok() && youtube_id.is_some() && expected.is_none() {
             // A direct manual retry also fulfills any earlier provider intent.
@@ -333,6 +319,7 @@ async fn run(
     sources::acquire(auth, job, sources, search).await
 }
 
+pub(super) mod local_file;
 mod sources;
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {

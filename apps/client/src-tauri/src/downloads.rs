@@ -11,6 +11,7 @@ use crate::{
     music::MusicProvider,
 };
 
+pub(crate) mod local_file;
 #[cfg(windows)]
 mod windows;
 
