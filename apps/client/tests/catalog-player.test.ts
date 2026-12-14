@@ -387,7 +387,7 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#library-liked-tracks')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moonlit Signal'))
     expect(mount.querySelector('main h1')?.textContent?.trim()).toBe('Liked tracks')
-    expect(mount.querySelector('main')?.textContent).toContain('Showing the local copy.')
+    expect(mount.querySelector('main')?.textContent).not.toContain('Showing the local copy.')
     expect(readLikes).toHaveBeenCalledTimes(2)
     expect(invoke).toHaveBeenCalledWith('sync_snapshot', expect.anything())
 

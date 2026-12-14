@@ -78,7 +78,7 @@ watch(releaseId, (id, _, onCleanup) => {
     <template v-if="albumArtists.length" #details>
       <template v-for="(destination, index) in albumArtists" :key="`${destination.kind}:${destination.id}`">
         <span v-if="index">, </span>
-        <button type="button" :class="$style.artistLink" data-album-artist @click="$emit('openArtist', destination)">
+        <button type="button" :class="$style['artist-link']" data-album-artist @click="$emit('openArtist', destination)">
           {{ destination.title }}
         </button>
       </template>
@@ -101,7 +101,7 @@ watch(releaseId, (id, _, onCleanup) => {
   @include type.text-style(secondary);
 }
 
-.artistLink {
+.artist-link {
   padding: 0;
   border: 0;
   background: transparent;
@@ -112,7 +112,7 @@ watch(releaseId, (id, _, onCleanup) => {
   cursor: pointer;
 }
 
-.artistLink:hover, .artistLink:focus-visible {
-  text-decoration: underline;
+.artist-link:hover, .artist-link:focus-visible {
+  @include type.text-underline;
 }
 </style>

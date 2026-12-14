@@ -215,7 +215,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached" role="status" :class="$style.feedback">
+    <p v-if="cached && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
