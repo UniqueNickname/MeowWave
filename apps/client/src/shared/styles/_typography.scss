@@ -113,7 +113,7 @@ $text-weights: (
     --font-display: 'Literata Variable', serif;
   }
 
-  :root[data-theme='redline'] {
+  :root[data-theme='redline'], :root[data-theme='persona-5-royal'] {
     --font-display: 'Roboto Condensed Variable', sans-serif;
     --heading-transform: uppercase;
     --heading-style: italic;

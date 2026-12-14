@@ -11,6 +11,7 @@ export const themeOptions = {
   'vinyl': 'themeVinyl',
   'redline': 'themeRedline',
   'popprint': 'themePopprint',
+  'persona-5-royal': 'themePersona5Royal',
 } as const
 
 export type Theme = keyof typeof themeOptions
