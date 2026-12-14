@@ -101,9 +101,10 @@ fn embedded_data(html: &str) -> Option<Value> {
         let Some((tag, body)) = script.split_once('>') else {
             continue;
         };
-        if tag.split_ascii_whitespace().any(|attr| {
-            matches!(attr, "id=\"__NEXT_DATA__\"" | "id='__NEXT_DATA__'")
-        }) {
+        if tag
+            .split_ascii_whitespace()
+            .any(|attr| matches!(attr, "id=\"__NEXT_DATA__\"" | "id='__NEXT_DATA__'"))
+        {
             return serde_json::from_str(body.split_once("</script>")?.0).ok();
         }
     }
@@ -113,8 +114,9 @@ fn embedded_data(html: &str) -> Option<Value> {
 fn snapshot(html: &str, id: &str) -> Result<SpotifySnapshot, AuthError> {
     let data = embedded_data(html).ok_or(AuthError::UnexpectedResponse)?;
     let entity = &data["props"]["pageProps"]["state"]["data"]["entity"];
+    let expected_uri = format!("spotify:playlist:{id}");
     if entity["type"].as_str() != Some("playlist")
-        || entity["uri"].as_str() != Some(format!("spotify:playlist:{id}").as_str())
+        || entity["uri"].as_str() != Some(expected_uri.as_str())
     {
         return Err(AuthError::UnexpectedResponse);
     }
@@ -149,7 +151,9 @@ pub(crate) async fn spotify_playlist(
         let current = state.session.lock().await;
         current
             .as_ref()
-            .filter(|session| matches!(session.user.status, Status::Active) && !session.access.is_empty())
+            .filter(|session| {
+                matches!(session.user.status, Status::Active) && !session.access.is_empty()
+            })
             .ok_or(AuthError::AuthSessionExpired)?;
     }
     // Construct the destination from the validated ID, not user-provided URL parameters.
@@ -165,7 +169,10 @@ pub(crate) async fn spotify_playlist(
     if !response.status().is_success() {
         return Err(AuthError::ServiceUnavailable);
     }
-    if response.content_length().is_some_and(|size| size > MAX_BYTES as u64) {
+    if response
+        .content_length()
+        .is_some_and(|size| size > MAX_BYTES as u64)
+    {
         return Err(AuthError::SnapshotTooLarge);
     }
     let mut bytes = Vec::new();
@@ -250,6 +257,9 @@ mod tests {
             "type":"playlist","uri":format!("spotify:playlist:{ID}"),"name":"Large",
             "trackList":vec![json!({"uri":TRACK,"title":"Song","subtitle":"Artist"}); MAX_TRACKS + 1]
         }));
-        assert_eq!(snapshot(&page, ID).unwrap_err(), AuthError::SnapshotTooLarge);
+        assert_eq!(
+            snapshot(&page, ID).unwrap_err(),
+            AuthError::SnapshotTooLarge
+        );
     }
 }
