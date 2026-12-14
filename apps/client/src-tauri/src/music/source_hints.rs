@@ -209,7 +209,9 @@ pub(crate) async fn match_discovery_candidates(
             identity.duration_ms = Some(candidate.duration_ms);
             trace.record(
                 "metadata_match",
-                search_trace::match_fields(
+                meowwave_native_music::source_assessment::trace_fields(
+                    &candidate.artist,
+                    &candidate.title,
                     &track,
                     candidate.duration_ms,
                     candidate.matches(&identity),
@@ -241,10 +243,21 @@ pub(crate) async fn match_discovery_candidates(
             );
         }
     }
+    matches.sort_by_key(|track| {
+        let rank = |artist, title| {
+            meowwave_native_music::matching::source_rank(artist, title, candidate.duration_ms, track)
+        };
+        let best = candidate.search_aliases.iter()
+            .map(|alias| rank(&alias.artist, &alias.title))
+            .max()
+            .unwrap_or(0)
+            .max(rank(&candidate.artist, &candidate.title));
+        std::cmp::Reverse(best)
+    });
     Ok(matches)
 }
 
-// Use the original identity matcher, relaxing duration only for manual review.
+// Persist only explicitly reviewable candidates, never a verified source hint.
 #[tauri::command]
 pub(crate) async fn remember_duration_candidates(
     auth: State<'_, AuthClient>,
@@ -258,8 +271,19 @@ pub(crate) async fn remember_duration_candidates(
     let mismatches = tracks
         .into_iter()
         .filter(|track| {
-            if !valid_track(track)
-                || track.provider != super::MusicProvider::Youtube
+            if !valid_track(track) {
+                return false;
+            }
+            if meowwave_native_music::source_assessment::requires_review(
+                &candidate.artist, &candidate.title, candidate.duration_ms, track,
+            ) || candidate.search_aliases.iter().any(|alias| {
+                meowwave_native_music::source_assessment::requires_review(
+                    &alias.artist, &alias.title, candidate.duration_ms, track,
+                )
+            }) {
+                return true;
+            }
+            if track.provider != super::MusicProvider::Youtube
                 || track
                     .duration_ms
                     .is_none_or(|ms| ms.abs_diff(candidate.duration_ms) <= 5_000)

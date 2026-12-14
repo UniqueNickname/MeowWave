@@ -5,6 +5,7 @@ mod hitmos;
 pub mod lyrics;
 pub mod matching;
 pub mod search_trace;
+pub mod source_assessment;
 pub mod source_resolution;
 mod ytdlp;
 

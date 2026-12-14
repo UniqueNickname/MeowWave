@@ -51,16 +51,18 @@ pub(super) async fn acquire(
         .filter(|ch| !ch.is_control())
         .take(200)
         .collect();
-    for provider in [
-        MusicSearchProvider::Soundcloud,
-        MusicSearchProvider::YoutubeMusic,
-        MusicSearchProvider::Youtube,
+    let focused = meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title);
+    for (provider, query) in [
+        (MusicSearchProvider::Soundcloud, &query),
+        (MusicSearchProvider::YoutubeMusic, &query),
+        (MusicSearchProvider::Youtube, &query),
+        (MusicSearchProvider::Youtube, &focused),
     ] {
         job.advance(Phase::Resolving)?;
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
-        let query = query.clone();
+        let query = query.to_string();
         let worker = job.clone();
         let worker_trace = trace.clone();
         let results = tauri::async_runtime::spawn_blocking(move || {
@@ -84,7 +86,9 @@ pub(super) async fn acquire(
                 identity.duration_ms = Some(target.duration_ms);
                 trace.record(
                     "metadata_match",
-                    search_trace::match_fields(
+                    meowwave_native_music::source_assessment::trace_fields(
+                        &target.artist,
+                        &target.title,
                         candidate,
                         target.duration_ms,
                         meowwave_native_music::matching::matches_track(
@@ -107,6 +111,11 @@ pub(super) async fn acquire(
         let mismatches = results
             .iter()
             .filter(|candidate| {
+                if meowwave_native_music::source_assessment::requires_review(
+                    &target.artist, &target.title, target.duration_ms, candidate,
+                ) {
+                    return true;
+                }
                 if candidate.provider != crate::music::MusicProvider::Youtube
                     || candidate
                         .duration_ms

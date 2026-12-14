@@ -104,8 +104,12 @@ export async function resolveDiscoveryTrack(
     }
     // A short title can be drowned out by unrelated artist/channel results.
     // Keep the artist and album in the focused query; native matching is unchanged.
+    const quoted = `"${track.title.replace(quoteCharacters, '')}"`
+    if (isCurrent()) {
+      const focused = Array.from(`${track.artist.name} ${quoted}`).slice(0, 200).join('')
+      if (await search('youtube', focused)) return true
+    }
     if (track.album?.title && isCurrent()) {
-      const quoted = `"${track.title.replace(quoteCharacters, '')}"`
       const focused = Array.from(`${track.artist.name} ${quoted} ${track.album.title}`).slice(0, 200).join('')
       if (await search('youtube', focused)) return true
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')

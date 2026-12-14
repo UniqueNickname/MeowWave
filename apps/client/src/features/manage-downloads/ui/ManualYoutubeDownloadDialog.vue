@@ -35,6 +35,12 @@ function navigateTabs(event: KeyboardEvent) {
   group.querySelector<HTMLButtonElement>(`#manual-source-${tab}-tab`)?.focus()
 }
 
+function selectCandidate(videoId: string) {
+  url.value = `https://www.youtube.com/watch?v=${videoId}`
+  ignoreDuration.value = false
+  error.value = undefined
+}
+
 function submit() {
   if (busy.value || source.value !== 'link') return
   const id = youtubeVideoId(url.value)
@@ -95,7 +101,7 @@ async function attachFile() {
         aria-labelledby="manual-source-link-tab" :class="$style.form" novalidate @submit.prevent="submit"
       >
         <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
-        <DurationSourceReview v-if="item.error === 'DOWNLOAD_IDENTITY_MISMATCH' || item.source_key === 'local-file:youtube'" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" />
+        <DurationSourceReview v-if="item.error === 'DOWNLOAD_IDENTITY_MISMATCH' || item.source_key === 'local-file:youtube'" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" @select="selectCandidate" />
         <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
         <label :class="$style.checkbox">
           <input id="manual-youtube-ignore-duration" v-model="ignoreDuration" type="checkbox" :disabled="busy">

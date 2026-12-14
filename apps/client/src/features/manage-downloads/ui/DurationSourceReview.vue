@@ -14,13 +14,16 @@ interface Candidate {
   actual_ms: number
 }
 const props = defineProps<{ item: QueuedDownload; disabled?: boolean }>()
-const emit = defineEmits<{ queued: [operation: string]; busy: [value: boolean] }>()
+const emit = defineEmits<{ queued: [operation: string]; busy: [value: boolean]; select: [videoId: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const candidates = ref<Candidate[]>([])
 const busy = ref(false)
 const loading = ref(true)
 const failed = ref(false)
 const identity = () => ({ recordingId: props.item.recording_id, discoveryId: props.item.discovery_id ?? null })
+function identityReview(candidate: Candidate) {
+  return Math.abs(candidate.actual_ms - candidate.expected_ms) <= 5000
+}
 function duration(ms: number) {
   const seconds = Math.floor(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -79,13 +82,17 @@ async function decide(candidate: Candidate, mode: 'silence' | 'cut' | 'keep' | '
       <UiButton :disabled="disabled || busy" @click="open(candidate)">
         {{ t('downloadReviewOpen') }}
       </UiButton>
-      <UiButton v-if="candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" @click="decide(candidate, 'silence')">
+      <span v-if="identityReview(candidate)">{{ t('downloadReviewIdentityHint') }}</span>
+      <UiButton v-if="identityReview(candidate)" :disabled="disabled || busy" @click="emit('select', candidate.video_id)">
+        {{ t('downloadReviewSelect') }}
+      </UiButton>
+      <UiButton v-if="!identityReview(candidate) && candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" @click="decide(candidate, 'silence')">
         {{ t('downloadReviewSilence') }}
       </UiButton>
-      <UiButton v-if="candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" :title="t('downloadReviewCutWarning')" @click="decide(candidate, 'cut')">
+      <UiButton v-if="!identityReview(candidate) && candidate.actual_ms > candidate.expected_ms" :disabled="disabled || busy" :title="t('downloadReviewCutWarning')" @click="decide(candidate, 'cut')">
         {{ t('downloadReviewCut') }}
       </UiButton>
-      <UiButton :disabled="disabled || busy" @click="decide(candidate, 'keep')">
+      <UiButton v-if="!identityReview(candidate)" :disabled="disabled || busy" @click="decide(candidate, 'keep')">
         {{ t('downloadReviewKeep') }}
       </UiButton>
       <UiButton variant="ghost" :disabled="disabled || busy" @click="decide(candidate, 'reject')">

@@ -28,7 +28,7 @@ export async function submitDiscoveryAction(
   excluded: ReadonlySet<string> = new Set(),
 ) {
   let source: string | undefined
-  let durationMismatch = false
+  let reviewRequired = false
   await resolveDiscoveryTrack(track, async (candidate, traceTrack) => {
     const key = `external:${candidate.provider}:${candidate.external_id}`
     if (excluded.has(key) || await queueSourceCheck(candidate, current, traceTrack) !== true || !current()) return false
@@ -46,8 +46,8 @@ export async function submitDiscoveryAction(
     return true
   }, current, undefined, undefined, action === 'download' ? async (evidence, candidates) => {
     const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
-    durationMismatch ||= count > 0
+    reviewRequired ||= count > 0
   } : undefined)
-  if (current() && !source && durationMismatch) throw new Error('DOWNLOAD_IDENTITY_MISMATCH')
+  if (current() && !source && reviewRequired) throw new Error('DOWNLOAD_IDENTITY_MISMATCH')
   return current() ? source : undefined
 }

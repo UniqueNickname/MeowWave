@@ -17,7 +17,7 @@ pub fn duration_matches(expected: u64, actual: u64) -> bool {
         && expected.abs_diff(actual) <= DURATION_TOLERANCE_MS
 }
 
-fn normalize(value: &str, compact: bool) -> String {
+pub(crate) fn normalize(value: &str, compact: bool) -> String {
     let mut result = String::new();
     let mut space = false;
     for ch in value.nfkc().flat_map(char::to_lowercase) {
@@ -38,7 +38,7 @@ fn normalize(value: &str, compact: bool) -> String {
     result
 }
 
-fn equivalent(left: &str, right: &str) -> bool {
+pub(crate) fn equivalent(left: &str, right: &str) -> bool {
     [false, true].into_iter().any(|compact| {
         let left = normalize(left, compact);
         !left.is_empty() && left == normalize(right, compact)
@@ -48,7 +48,7 @@ fn equivalent(left: &str, right: &str) -> bool {
 // The discovery catalog may expose only the first artist of a collaboration.
 // Permit a longer, explicitly separated credit only on the candidate side.
 // Do not match a guest alone or a different main artist.
-fn artist_matches(expected: &str, actual: &str) -> bool {
+pub(crate) fn artist_matches(expected: &str, actual: &str) -> bool {
     if equivalent(expected, actual) {
         return true;
     }
@@ -78,49 +78,38 @@ fn artist_matches(expected: &str, actual: &str) -> bool {
 // Strip an explicit guest credit only at the end of a title. Keep all version
 // labels; an extra remix/live/cover marker must not disappear with the credit.
 fn without_guest_credit(title: &str) -> Option<&str> {
-    let (base, credit) = if title.ends_with(')') {
-        title.rsplit_once('(')?
-    } else if title.ends_with(']') {
-        title.rsplit_once('[')?
-    } else {
-        return None;
+    let open = match title.chars().last()? {
+        ')' => '(',
+        ']' => '[',
+        '）' => '（',
+        _ => return None,
     };
-    let credit = normalize(credit, false);
-    let mut words = credit.split_whitespace();
-    if !matches!(words.next(), Some("feat" | "ft" | "featuring")) {
-        return None;
-    }
-    let guests: Vec<_> = words.collect();
-    if guests.is_empty()
-        || guests.iter().any(|word| {
-            matches!(
-                *word,
-                "live"
-                    | "cover"
-                    | "remix"
-                    | "edit"
-                    | "acoustic"
-                    | "instrumental"
-                    | "karaoke"
-                    | "slowed"
-                    | "sped"
-                    | "demo"
-                    | "reverb"
-                    | "remaster"
-                    | "clean"
-                    | "censored"
-                    | "nightcore"
-                    | "extended"
-                    | "version"
-            )
-        })
-    {
-        return None;
-    }
-    Some(base.trim_end())
+    title.match_indices(open).find_map(|(index, _)| {
+        let credit = normalize(&title[index + open.len_utf8()..], false);
+        let mut words = credit.split_whitespace();
+        if !matches!(words.next(), Some("feat" | "ft" | "featuring")) {
+            return None;
+        }
+        let guests: Vec<_> = words.collect();
+        if guests.is_empty()
+            || guests.iter().any(|word| {
+                matches!(
+                    *word,
+                    "live" | "cover" | "remix" | "edit" | "acoustic"
+                        | "instrumental" | "karaoke" | "slowed" | "sped"
+                        | "demo" | "reverb" | "remaster" | "clean"
+                        | "censored" | "nightcore" | "extended" | "version"
+                        | "reaction" | "tribute" | "inst" | "size"
+                )
+            })
+        {
+            return None;
+        }
+        Some(title[..index].trim_end())
+    })
 }
 
-fn title_matches(expected: &str, actual: &str) -> bool {
+pub(crate) fn title_matches(expected: &str, actual: &str) -> bool {
     equivalent(expected, actual)
         || recording_credit::version_alias_matches(expected, actual)
         || (without_guest_credit(expected).is_none()
@@ -145,7 +134,7 @@ fn split_credit(value: &str) -> Option<(&str, &str)> {
     Some((artist, title))
 }
 
-fn channel_name(value: &str) -> &str {
+pub(crate) fn channel_name(value: &str) -> &str {
     let value = value.trim();
     for suffix in [" - topic", " – topic", " — topic"] {
         let lower = value.to_lowercase();
@@ -159,7 +148,7 @@ fn channel_name(value: &str) -> &str {
     value
 }
 
-fn display_title(mut title: &str) -> &str {
+pub(crate) fn display_title(mut title: &str) -> &str {
     title = title.trim();
     loop {
         let open = match title.chars().last() {

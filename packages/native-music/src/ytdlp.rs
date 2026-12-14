@@ -169,14 +169,19 @@ pub(super) fn search(
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), &current)?;
     let mut tracks = parse_results(provider.source(), &bytes)?;
-    if provider == MusicSearchProvider::YoutubeMusic {
-        for id in metadata::incomplete_video_ids(&bytes, query) {
+    if matches!(provider, MusicSearchProvider::YoutubeMusic | MusicSearchProvider::Youtube) {
+        let music = provider == MusicSearchProvider::YoutubeMusic;
+        for id in metadata::incomplete_video_ids(&bytes, query, music) {
             if !current() {
                 return Err(MusicError::ProviderFailed);
             }
             if tracks
                 .iter()
-                .any(|track| track.external_id == id && track.channel.is_some())
+                .any(|track| track.external_id == id && if music {
+                    track.channel.is_some()
+                } else {
+                    !track.artists.is_empty()
+                })
             {
                 continue;
             }

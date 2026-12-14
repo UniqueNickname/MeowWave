@@ -37,7 +37,7 @@ fn clean_label(value: Option<String>, max: usize) -> Option<String> {
 
 fn version_marker(value: &str) -> bool {
     let lower = value.to_lowercase();
-    lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
+    crate::source_assessment::has_alternate_marker(value) || lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
         matches!(
             word,
             "live"
@@ -220,7 +220,7 @@ fn relevance(query: &[String], name: &str) -> usize {
     overlap * 10 + suffix * 20 + overlap * 10 / words.len()
 }
 
-pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
+pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Vec<String> {
     let Ok(response) = serde_json::from_slice::<SearchResponse>(bytes) else {
         return Vec::new();
     };
@@ -231,11 +231,9 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
         .flatten()
         .filter(|entry| {
             (entry.duration.is_none()
-                || (entry.channel.is_none()
-                    && entry.artist.is_none()
-                    && entry.artists.is_none()
-                    && entry.uploader.is_none()
-                    && entry.creator.is_none()))
+                || (entry.artist.is_none() && entry.artists.is_none()
+                    && (!music || (entry.channel.is_none()
+                        && entry.uploader.is_none() && entry.creator.is_none()))))
                 && !matches!(
                     entry.live_status.as_deref(),
                     Some("is_live" | "is_upcoming")
@@ -257,6 +255,11 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
                 .as_deref()
                 .or(entry.channel.as_deref())
                 .unwrap_or_default();
+            // For ordinary video search, only hydrate a title hit with
+            // incomplete musical credits, not arbitrary channel matches.
+            if !music && score == 0 {
+                return None;
+            }
             let score = score * 10 + relevance(&words, credit);
             (score > 0).then_some((score, id))
         })
@@ -266,7 +269,7 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
     ranked
         .into_iter()
         .filter_map(|(_, id)| seen.insert(id.clone()).then_some(id))
-        .take(3)
+        .take(if music { 3 } else { 2 })
         .collect()
 }
 
@@ -294,7 +297,8 @@ mod tests {
         assert_eq!(
             incomplete_video_ids(
                 data.to_string().as_bytes(),
-                "TK from Ling tosite sigure UN-APEX"
+                "TK from Ling tosite sigure UN-APEX",
+                true,
             )[0],
             "ddddddddddd"
         );

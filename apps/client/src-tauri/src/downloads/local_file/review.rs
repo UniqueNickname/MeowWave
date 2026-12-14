@@ -64,7 +64,7 @@ pub(crate) async fn remember(
     for track in tracks.iter().take(32) {
         let Some(actual) = track
             .duration_ms
-            .filter(|ms| (1..=1_205_000).contains(ms) && ms.abs_diff(expected) > 5_000)
+            .filter(|ms| (1..=1_205_000).contains(ms))
         else {
             continue;
         };
@@ -225,6 +225,11 @@ pub(crate) async fn download_review_decide(
         .await
         .map_err(error)?;
         return Ok(None);
+    }
+    // Identity-only review uses the ordinary manual-link flow with duration
+    // verification still enabled. Do not silently convert it to an edit.
+    if candidate.actual_ms.abs_diff(candidate.expected_ms) <= 5_000 {
+        return Err(AudioError::DownloadIdentityMismatch);
     }
     if mode != "keep" && candidate.actual_ms <= candidate.expected_ms {
         return Err(AudioError::DownloadIdentityMismatch);

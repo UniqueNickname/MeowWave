@@ -3,6 +3,13 @@ use std::collections::HashSet;
 
 use crate::{matching::matches_track, search_trace, ExternalTrack, MusicSearchProvider};
 
+/// One bounded, title-focused retry after the ordinary provider chain.
+pub fn focused_query(artist: &str, title: &str) -> String {
+    let title: String = title.chars().filter(|ch| *ch != '"' && !ch.is_control()).take(160).collect();
+    let artist: String = artist.chars().filter(|ch| !ch.is_control() && *ch != '"').take(197 - title.chars().count()).collect();
+    format!("{artist} \"{title}\"")
+}
+
 pub fn find_source(
     artist: &str,
     title: &str,
@@ -36,15 +43,17 @@ fn resolve(
         return None;
     }
     let mut seen = HashSet::new();
-    for provider in [
-        MusicSearchProvider::Soundcloud,
-        MusicSearchProvider::YoutubeMusic,
-        MusicSearchProvider::Youtube,
+    let focused = focused_query(artist, title);
+    for (provider, query) in [
+        (MusicSearchProvider::Soundcloud, &query),
+        (MusicSearchProvider::YoutubeMusic, &query),
+        (MusicSearchProvider::Youtube, &query),
+        (MusicSearchProvider::Youtube, &focused),
     ] {
         if !current() {
             return None;
         }
-        let mut candidates = search(provider, &query);
+        let mut candidates = search(provider, query);
         candidates.sort_by_key(|candidate| {
             std::cmp::Reverse(crate::matching::source_rank(
                 artist,
@@ -59,7 +68,9 @@ fn resolve(
             search_trace::event("metadata_match", || {
                 let mut identity = candidate.clone();
                 identity.duration_ms = Some(duration_ms);
-                search_trace::match_fields(
+                crate::source_assessment::trace_fields(
+                    artist,
+                    title,
                     &candidate,
                     duration_ms,
                     matches_track(artist, title, duration_ms, &identity),

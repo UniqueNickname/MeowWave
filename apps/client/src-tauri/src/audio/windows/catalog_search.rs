@@ -41,6 +41,11 @@ pub(super) async fn open_discovered(
     ] {
         searches.push_back((provider, query.clone(), None));
     }
+    searches.push_back((
+        MusicSearchProvider::Youtube,
+        meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title),
+        None,
+    ));
     let mut tried_aliases = false;
     loop {
         let Some((provider, query, alias)) = searches.pop_front() else {
@@ -100,7 +105,9 @@ pub(super) async fn open_discovered(
                 identity.duration_ms = Some(target.duration_ms);
                 trace.record(
                     "metadata_match",
-                    search_trace::match_fields(
+                    meowwave_native_music::source_assessment::trace_fields(
+                        &target.artist,
+                        &target.title,
                         candidate,
                         target.duration_ms,
                         matches(&identity),

@@ -4,6 +4,10 @@ use crate::{ExternalTrack, MusicProvider};
 
 fn version_alias(value: &str) -> Option<(&str, &'static str)> {
     let value = value.trim();
+    let value = [".mp3", ".m4a", ".flac", ".wav"]
+        .into_iter()
+        .find_map(|suffix| value.strip_suffix(suffix))
+        .unwrap_or(value);
     let (base, suffix) = if let Some(value) = value.strip_suffix(')') {
         value.rsplit_once('(')?
     } else if let Some(value) = value.strip_suffix(']') {
@@ -88,7 +92,9 @@ fn explicit_artist(expected: &str, credit: &str) -> bool {
     }
     // A vocalist after a colon is only accepted after an exact artist prefix.
     credit.split_once(':').is_some_and(|(main, guest)| {
-        equivalent(expected, main) && !normalize(guest, false).is_empty()
+        equivalent(expected, main)
+            && !normalize(guest, false).is_empty()
+            && !crate::source_assessment::has_alternate_marker(guest)
     })
 }
 
@@ -97,7 +103,9 @@ fn quoted_match(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
     // Leading Japanese series label, e.g. 【リゼロ】, is not the artist.
     let name = name
         .strip_prefix('【')
-        .and_then(|value| value.split_once('】').map(|(_, rest)| rest.trim()))
+        .and_then(|value| value.split_once('】'))
+        .filter(|(label, _)| !crate::source_assessment::has_alternate_marker(label))
+        .map(|(_, rest)| rest.trim())
         .unwrap_or(name);
     for (open, close) in [('「', '」'), ('『', '』'), ('“', '”'), ('"', '"')] {
         let Some((credit, rest)) = name.split_once(open) else {
