@@ -57,6 +57,21 @@ describe('display preferences', () => {
     expect(getInitialTheme()).toBe('dark')
   })
 
+  it('restores Persona 5 Royal and keeps its label in both locales', async () => {
+    open('en')
+    await select('#theme', 'persona-5-royal')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    await select('#locale', 'ru')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    app?.unmount()
+
+    open(getInitialLocale('en-US'))
+    expect(document.documentElement.dataset.theme).toBe('persona-5-royal')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    await select('#theme', 'dark')
+    expect(getInitialTheme()).toBe('dark')
+  })
+
   it('supports keyboard selection and Escape without changing the saved value', async () => {
     open('en')
     const trigger = container.querySelector<HTMLButtonElement>('#theme')!
