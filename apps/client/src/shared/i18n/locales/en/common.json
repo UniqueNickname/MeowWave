@@ -653,6 +653,8 @@
   "lyricsLibraryPending": "Awaiting check",
   "lyricsLibraryProgress": "Checked {checked} of {total} local downloads",
   "lyricsLibraryRetry": "Retry missing lyrics",
+  "lyricsLibraryMarkMissing": "Mark as no lyrics",
+  "lyricsLibraryMarkMissingFailed": "Could not mark lyrics as missing",
   "lyricsLibraryRetryFailed": "Couldn't restart lyrics lookup",
   "downloadsTab_audio": "Songs",
   "downloadsTab_lyrics": "Lyrics",

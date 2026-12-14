@@ -31,7 +31,8 @@ pub(super) async fn read(
     let query = serde_json::to_string(query).ok()?;
     let (status, next_attempt_at, failures) = sqlx::query_as::<_, (String, i64, i64)>(
         "SELECT status, next_attempt_at, failures FROM lyrics_checks
-         WHERE recording_id=? AND provider=? AND query=?",
+         WHERE recording_id=? AND provider=? AND (query=? OR
+           (status='missing' AND next_attempt_at=9223372036854775807))",
     )
     .bind(recording.to_string())
     .bind(provider)
@@ -108,7 +109,39 @@ pub(super) async fn save_with_reason(
     Ok(())
 }
 
+/// Explicit user choice, never inferred from a failed provider response.
+/// The sentinel is independent of query spelling and survives restarts.
+pub(super) async fn mark_missing(
+    db: &mut SqliteConnection,
+    recording: Uuid,
+) -> Result<(), LyricsError> {
+    let result = sqlx::query(
+        "UPDATE lyrics_checks SET status='missing', next_attempt_at=9223372036854775807,
+         failures=0, last_error=NULL, checked_at=?
+         WHERE recording_id=? AND provider='lrclib'
+         AND (status='retry' OR (status='missing' AND next_attempt_at=9223372036854775807))
+         AND EXISTS(SELECT 1 FROM managed_audio a WHERE a.recording_id=lyrics_checks.recording_id)
+         AND NOT EXISTS(SELECT 1 FROM text_cache c WHERE c.recording_id=lyrics_checks.recording_id
+            AND c.provider='lrclib' AND c.version='2' AND c.locale='und'
+            AND (c.expires_at IS NULL OR c.expires_at > ?) AND json_valid(c.payload))",
+    )
+    .bind(now())
+    .bind(recording.to_string())
+    .bind(now())
+    .execute(db)
+    .await
+    .map_err(|_| LyricsError::LyricsUnavailable)?;
+    if result.rows_affected() == 0 {
+        return Err(LyricsError::LyricsUnavailable);
+    }
+    Ok(())
+}
+
 impl Check {
+    pub(super) fn manually_missing(&self) -> bool {
+        self.status == "missing" && self.next_attempt_at == i64::MAX
+    }
+
     pub(super) fn error(&self) -> LyricsError {
         if self.status == "missing" {
             LyricsError::LyricsNotFound
@@ -176,6 +209,32 @@ mod tests {
             assert_eq!(retry.error(), LyricsError::LyricsUnavailable);
             assert_eq!(retry.failures, 1);
             assert!(retry.next_attempt_at <= now() + 60_000);
+            sqlx::raw_sql(
+                "CREATE TABLE managed_audio(recording_id TEXT);
+                 CREATE TABLE text_cache(recording_id TEXT, provider TEXT, version TEXT,
+                    locale TEXT, expires_at INTEGER, payload TEXT);",
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+            assert!(mark_missing(&mut db, id).await.is_err());
+            sqlx::query("INSERT INTO managed_audio VALUES (?)")
+                .bind(id.to_string())
+                .execute(&mut db)
+                .await
+                .unwrap();
+            mark_missing(&mut db, id).await.unwrap();
+            mark_missing(&mut db, id).await.unwrap();
+            query.title = "different playback title".into();
+            let manual = read(&mut db, id, "lrclib", &query).await.unwrap();
+            assert!(manual.manually_missing());
+            assert_eq!(manual.error(), LyricsError::LyricsNotFound);
+            sqlx::query("UPDATE lyrics_checks SET next_attempt_at=0 WHERE recording_id=?")
+                .bind(id.to_string())
+                .execute(&mut db)
+                .await
+                .unwrap();
+            assert!(read(&mut db, id, "lrclib", &query).await.is_none());
         });
     }
 }

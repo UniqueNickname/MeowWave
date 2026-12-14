@@ -92,6 +92,7 @@ fn main() {
             "lyrics_offline_cache",
             "lyrics_library_status",
             "lyrics_retry_missing",
+            "lyrics_mark_missing",
         ]),
     ))
     .expect("failed to configure MeowWave Tauri runtime");
