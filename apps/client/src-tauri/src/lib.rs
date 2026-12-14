@@ -122,6 +122,7 @@ pub fn run() {
             auth::catalog::metadata::catalog_discovery,
             auth::catalog::metadata::metadata_search,
             auth::catalog::metadata::metadata_import_release,
+            auth::catalog::metadata::discovery_import_recording,
             auth::catalog::followed_artists::followed_artists,
             auth::catalog::followed_artists::followed_artist_state,
             auth::catalog::followed_artists::set_followed_artist,

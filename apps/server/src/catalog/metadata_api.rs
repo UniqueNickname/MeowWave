@@ -260,5 +260,48 @@ pub(super) async fn import_album(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(release)).into_response())
 }
 
+/// Explicit import of one recording, using only metadata fetched by the server.
+pub(super) async fn import_recording(
+    ConnectInfo(source): ConnectInfo<SocketAddr>,
+    State(catalog): State<Arc<Catalog>>,
+    headers: HeaderMap,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, AuthFailure> {
+    let Path(provider_id) = path.map_err(|_| AuthFailure::Validation)?;
+    charge_import(&catalog, source, &headers).await?;
+    let provider = catalog.discovery.as_ref().ok_or(AuthFailure::Unavailable)?;
+    let result = provider
+        .discover(DiscoveryQuery {
+            q: None,
+            scope: Scope::Recording,
+            id: Some(provider_id.clone()),
+            offset: 0,
+        })
+        .await
+        .map_err(failure)?;
+    if result.partial {
+        return Err(AuthFailure::Unavailable);
+    }
+    let track = result
+        .tracks
+        .into_iter()
+        .find(|track| track.id == provider_id)
+        .ok_or(AuthFailure::TrackNotFound)?;
+    let id = super::recommendation_artists::discovery_recording_id(&track.id);
+    let mut tx = catalog.database.begin_with("BEGIN IMMEDIATE").await?;
+    require_active(&mut *tx, &headers).await?;
+    super::recommendation_artists::import_recording(
+        &mut tx,
+        track,
+        crate::auth::now_ms().ok_or(AuthFailure::Unavailable)?,
+    )
+    .await?;
+    let recording = super::resolve_track(&mut tx, &id)
+        .await?
+        .ok_or(AuthFailure::TrackNotFound)?;
+    tx.commit().await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(recording)).into_response())
+}
+
 #[cfg(test)]
 mod tests;

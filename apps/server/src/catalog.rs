@@ -216,6 +216,7 @@ pub(crate) fn router(
         )
         .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
         .route("/v1/catalog/discovery", get(metadata_api::discover))
+        .route("/v1/catalog/discovery/recordings/{provider_id}/import", axum::routing::post(metadata_api::import_recording))
         .route(
             "/v1/catalog/discovery/albums/{provider_id}/import",
             axum::routing::post(metadata_api::import_album),

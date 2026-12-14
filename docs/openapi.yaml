@@ -397,6 +397,27 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/discovery/recordings/{provider_id}/import":
+    "post":
+      "operationId": "importDiscoveryRecording"
+      "summary": "Импорт проверенных метаданных записи"
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "responses":
+        "200":
+          "description": "Каноническая запись и внешняя идентичность"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/Track"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/discovery/albums/{provider_id}/import":
     "post":
       "operationId": "importDiscoveryAlbum"

@@ -105,6 +105,27 @@ pub(crate) async fn metadata_import_release(
     Ok(release)
 }
 
+#[tauri::command]
+pub(crate) async fn discovery_import_recording(
+    state: State<'_, AuthClient>,
+    provider_id: String,
+) -> Result<Recording, AuthError> {
+    if !(1..=20).contains(&provider_id.len())
+        || provider_id.starts_with('0')
+        || !provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(AuthError::ValidationFailed);
+    }
+    let (origin, account, device, access) = credentials(&state).await?;
+    let url = endpoint(
+        &origin,
+        &format!("v1/catalog/discovery/recordings/{provider_id}/import"),
+    )?;
+    let recording = send_json_bounded(state.http.post(url).bearer_auth(access.as_str()), 64 * 1024).await?;
+    verify_profile(&state, &origin, account, device).await?;
+    Ok(recording)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DiscoveryRequest {
