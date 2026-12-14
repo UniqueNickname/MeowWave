@@ -120,13 +120,14 @@ pub(crate) async fn playlist_items(
     playlist_id: Uuid,
     version: Option<i64>,
     cursor: Option<String>,
+    local_only: Option<bool>,
 ) -> Result<PlaylistContents, AuthError> {
     if cursor.as_ref().is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
     }
     let mut current = state.session.lock().await;
     let session = current.as_mut().ok_or(AuthError::AuthSessionExpired)?;
-    if cache::is_local(cursor.as_deref()) {
+    if local_only == Some(true) || cache::is_local(cursor.as_deref()) {
         return cache::items(&state, session, playlist_id, version, cursor.as_deref()).await;
     }
     if cursor.is_none() {

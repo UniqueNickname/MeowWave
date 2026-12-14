@@ -101,6 +101,7 @@ pub(crate) struct DiscoveryRequest {
 pub(crate) async fn catalog_discovery(
     state: State<'_, AuthClient>,
     request: DiscoveryRequest,
+    local_only: Option<bool>,
 ) -> Result<Value, AuthError> {
     let scope = match request.scope.as_deref() {
         None | Some("all") => "all",
@@ -110,13 +111,16 @@ pub(crate) async fn catalog_discovery(
         Some("recording_aliases") => "recording_aliases",
         _ => "invalid",
     };
+    if local_only == Some(true) {
+        return discover(&state, request, false, scope, true).await;
+    }
     let started = std::time::Instant::now();
     let debug = std::env::var("MEOWWAVE_METADATA_DEBUG")
         .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "on"));
     if debug {
         eprintln!("meowwave: metadata scope={scope} stage=start");
     }
-    let result = discover(&state, request, debug, scope).await;
+    let result = discover(&state, request, debug, scope, false).await;
     if let Err(error) = &result {
         eprintln!(
             "meowwave: metadata scope={scope} stage=failed code={} elapsed_ms={}",
@@ -137,6 +141,7 @@ async fn discover(
     request: DiscoveryRequest,
     debug: bool,
     kind: &str,
+    local_only: bool,
 ) -> Result<Value, AuthError> {
     let (origin, account, device, access) = credentials(state).await?;
     let mut url = endpoint(&origin, "v1/catalog/discovery")?;
@@ -155,8 +160,24 @@ async fn discover(
             pairs.append_pair("offset", &offset.to_string());
         }
     }
-    let result = send_json_bounded(
-        state.http.get(url).bearer_auth(access.as_str()),
+    if local_only {
+        if kind != "release" {
+            return Err(AuthError::ValidationFailed);
+        }
+        let current = state.session.lock().await;
+        let session = current
+            .as_ref()
+            .filter(|session| {
+                session.origin == origin && session.user.id == account && session.device == device
+            })
+            .ok_or(AuthError::AuthSessionExpired)?;
+        let payload = super::release_pages::read_payload(state, session, &url)
+            .await?
+            .ok_or(AuthError::ServerUnreachable)?;
+        return serde_json::from_str(&payload).map_err(|_| AuthError::SyncStorageUnavailable);
+    }
+    let result: Value = send_json_bounded(
+        state.http.get(url.clone()).bearer_auth(access.as_str()),
         2 * 1024 * 1024,
     )
     .await?;
@@ -170,5 +191,15 @@ async fn discover(
     };
     // Optional presentation recovery must not prevent metadata search.
     let _ = super::display_metadata::recover_search(&scope, state, &result).await;
+    if kind == "release" && result.get("partial").and_then(Value::as_bool) == Some(false) {
+        let current = state.session.lock().await;
+        let session = current
+            .as_ref()
+            .filter(|session| {
+                session.origin == origin && session.user.id == account && session.device == device
+            })
+            .ok_or(AuthError::AuthSessionExpired)?;
+        super::release_pages::store_payload(state, session, &url, &result.to_string()).await;
+    }
     Ok(result)
 }
