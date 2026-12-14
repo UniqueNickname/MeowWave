@@ -75,8 +75,10 @@ impl DiscoveryCache {
         provider: MusicSearchProvider,
         query: &str,
     ) -> Option<Vec<ExternalTrack>> {
-        self.searches
-            .get(&(scope.clone(), provider, search_key(query)), Instant::now())
+        self.searches.get(
+            &(scope.clone(), provider, search_key(query)),
+            Instant::now(),
+        )
     }
 
     pub(super) fn remember_search(
