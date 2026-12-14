@@ -55,3 +55,62 @@ pub(super) fn theme_video_title(title: &str) -> &str {
     }
     title
 }
+
+// Some label uploads use Artist ”Title” Music Video Ending Theme for the
+// TV anime ... instead of Artist - Title (Official Music Video) [ED ...].
+pub(super) fn quoted_theme_credit(title: &str) -> Option<(&str, &str)> {
+    let title = title.trim();
+    for (open, close) in [('“', '”'), ('”', '”'), ('"', '"'), ('「', '」')] {
+        let Some((artist, rest)) = title.split_once(open) else {
+            continue;
+        };
+        let Some((name, suffix)) = rest.split_once(close) else {
+            continue;
+        };
+        let suffix = normalize(suffix, false);
+        let theme = [
+            "music video ending theme for the tv anime ",
+            "music video opening theme for the tv anime ",
+            "official music video ending theme for the tv anime ",
+            "official music video opening theme for the tv anime ",
+        ]
+        .into_iter()
+        .find_map(|prefix| suffix.strip_prefix(prefix));
+        let Some(theme) = theme else {
+            continue;
+        };
+        if theme.is_empty()
+            || theme.split_whitespace().any(|word| {
+                matches!(
+                    word,
+                    "cover"
+                        | "remix"
+                        | "live"
+                        | "instrumental"
+                        | "karaoke"
+                        | "acoustic"
+                        | "edit"
+                        | "version"
+                        | "size"
+                        | "slowed"
+                        | "sped"
+                        | "extended"
+                        | "short"
+                        | "demo"
+                        | "reverb"
+                        | "remaster"
+                        | "nightcore"
+                        | "clean"
+                        | "censored"
+                )
+            })
+        {
+            continue;
+        }
+        let (artist, name) = (artist.trim(), name.trim());
+        if !artist.is_empty() && !name.is_empty() {
+            return Some((artist, name));
+        }
+    }
+    None
+}

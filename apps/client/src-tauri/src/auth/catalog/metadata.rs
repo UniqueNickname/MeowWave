@@ -242,3 +242,74 @@ async fn discover(
     }
     Ok(result)
 }
+
+#[cfg(windows)]
+#[derive(Deserialize)]
+pub(crate) struct PlaybackAlias {
+    pub(crate) artist: String,
+    pub(crate) title: String,
+}
+
+#[cfg(windows)]
+pub(crate) async fn playback_aliases(
+    state: &AuthClient,
+    target: &super::external::PlaybackSearch,
+) -> Result<Vec<PlaybackAlias>, AuthError> {
+    let Some(id) = target.discovery_id.as_ref().filter(|id| {
+        (1..=20).contains(&id.len())
+            && !id.starts_with('0')
+            && id.bytes().all(|byte| byte.is_ascii_digit())
+    }) else {
+        return Ok(Vec::new());
+    };
+    if super::external::profile_scope(state).await? != target.scope {
+        return Err(AuthError::AuthSessionExpired);
+    }
+    let result = discover(
+        state,
+        DiscoveryRequest {
+            q: None,
+            scope: Some("recording_aliases".into()),
+            id: Some(id.clone()),
+            offset: Some(0),
+        },
+        false,
+        "recording_aliases",
+        false,
+    )
+    .await?;
+    if super::external::profile_scope(state).await? != target.scope {
+        return Err(AuthError::AuthSessionExpired);
+    }
+    let aliases = result
+        .get("tracks")
+        .and_then(Value::as_array)
+        .and_then(|tracks| {
+            tracks.iter().find(|row| {
+                row.get("id").and_then(Value::as_str) == Some(id.as_str())
+                    && row
+                        .get("duration_ms")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|duration| {
+                            meowwave_native_music::matching::duration_matches(
+                                target.duration_ms,
+                                duration,
+                            )
+                        })
+            })
+        })
+        .and_then(|row| row.get("search_aliases"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let aliases = serde_json::from_value::<Vec<PlaybackAlias>>(aliases).unwrap_or_default();
+    Ok(aliases
+        .into_iter()
+        .filter(|alias| {
+            (1..=128).contains(&alias.artist.chars().count())
+                && (1..=300).contains(&alias.title.chars().count())
+                && !alias.artist.chars().any(char::is_control)
+                && !alias.title.chars().any(char::is_control)
+        })
+        .take(6)
+        .collect())
+}

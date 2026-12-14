@@ -124,6 +124,7 @@ pub(crate) struct PlaybackSearch {
     pub(crate) title: String,
     pub(crate) artist: String,
     pub(crate) duration_ms: u64,
+    pub(crate) discovery_id: Option<String>,
     pub(crate) scope: ProfileScope,
 }
 
@@ -218,6 +219,12 @@ pub(crate) async fn load_playback_sources(
             title: track.title.clone(),
             artist: artist.name.clone(),
             duration_ms,
+            discovery_id: track
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.get("discovery_id"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
             scope: scope.clone(),
         });
     let mut items = page.items;
