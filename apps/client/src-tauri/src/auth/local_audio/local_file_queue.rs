@@ -37,7 +37,7 @@ pub(crate) async fn enqueue(
     scope: &ProfileScope,
     request: FileImportRequest,
     path: &Path,
-) -> Result<(), AudioError> {
+) -> Result<String, AudioError> {
     let source = path.to_str().ok_or(AudioError::AudioFormatUnsupported)?;
     if request.recording_id.is_none()
         && !request.discovery_id.as_deref().is_some_and(|id| {
@@ -57,24 +57,28 @@ async fn insert(
     device: Uuid,
     request: FileImportRequest,
     source: &str,
-) -> Result<(), AudioError> {
+) -> Result<String, AudioError> {
     let device = device.to_string();
     let recording = request.recording_id.map(|id| id.to_string());
     let mut tx = db
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(storage_error)?;
-    let existing: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM local_file_queue WHERE device_id=?1
-           AND (recording_id=?2 OR discovery_id=?3) AND error IS NULL)",
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT operation_id FROM local_file_queue WHERE device_id=?1
+           AND (recording_id=?2 OR discovery_id=?3) AND error IS NULL
+         ORDER BY rowid LIMIT 1",
     )
     .bind(&device)
     .bind(&recording)
     .bind(&request.discovery_id)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(storage_error)?;
-    if !existing {
+    let operation = if let Some(id) = existing {
+        id
+    } else {
+        let id = format!("local-file:{}", Uuid::new_v4());
         sqlx::query(
             "DELETE FROM local_file_queue WHERE device_id=?1
              AND (recording_id=?2 OR discovery_id=?3) AND error IS NOT NULL",
@@ -90,7 +94,7 @@ async fn insert(
              (operation_id,device_id,recording_id,discovery_id,source_path,title,artist,album,duration_ms)
              VALUES (?,?,?,?,?,?,?,?,?)",
         )
-        .bind(format!("local-file:{}", Uuid::new_v4()))
+        .bind(&id)
         .bind(&device)
         .bind(&recording)
         .bind(&request.discovery_id)
@@ -110,8 +114,10 @@ async fn insert(
         .execute(&mut *tx)
         .await
         .map_err(storage_error)?;
-    }
-    tx.commit().await.map_err(storage_error)
+        id
+    };
+    tx.commit().await.map_err(storage_error)?;
+    Ok(operation)
 }
 
 impl LocalAudioProfile<'_> {

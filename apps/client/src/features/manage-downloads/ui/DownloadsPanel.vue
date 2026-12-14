@@ -20,7 +20,6 @@ const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadIt
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings'] as const
 const tab = ref<typeof tabs[number]>('audio')
-
 function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
@@ -81,21 +80,26 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
 }
 
 let disposed = false
+let queueRevision = 0
 
 async function submitManualFile() {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const imported = await importDownloadFile(live)
-  if (imported && profile === props.historyProfile && !disposed) await refresh()
-  return imported
+  const operation = await importDownloadFile(live)
+  if (!operation || profile !== props.historyProfile || disposed) return false
+  queueRevision++
+  queue.value = [{ ...live, operation_id: operation, source_key: 'local-file', phase: 'queued', error: null },
+    ...queue.value.filter(row => row.source_key !== 'local-file' || !sameTrack(row, live))]
+  notify.success(t('downloadManualFileQueued'))
+  void refresh()
+  return true
 }
 
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
 let refreshing = false
-
 watch(() => props.albumQueue, () => {
   if (loaded.value && !refreshing) history.observe(items.value, jobs.value, status.value)
 })
@@ -124,9 +128,11 @@ async function recoverMetadata() {
 async function refresh() {
   if (refreshing) return
   refreshing = true
+  const revision = queueRevision
   try {
-    const [next, job, queued] = await Promise.all([readDownloads(), readDownloadStatus(), readDownloadQueue()])
-    if (!disposed) {
+    const queued = await readDownloadQueue()
+    const [next, job] = await Promise.all([readDownloads(), readDownloadStatus()])
+    if (!disposed && revision === queueRevision) {
       items.value = next ?? []
       status.value = job
       queue.value = queued ?? []
@@ -136,9 +142,10 @@ async function refresh() {
       void recoverMetadata()
     }
   } catch {
-    if (!disposed) error.value = true
+    if (!disposed && revision === queueRevision) error.value = true
   } finally {
     refreshing = false
+    if (!disposed && revision !== queueRevision) void refresh()
   }
 }
 
@@ -209,6 +216,7 @@ const reasons: Record<string, keyof Messages> = {
 const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
 
 function provider(item?: QueuedDownload | DownloadItem) {
+  if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
 }

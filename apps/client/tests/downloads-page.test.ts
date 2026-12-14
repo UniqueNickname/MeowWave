@@ -230,16 +230,22 @@ it('offers a manual YouTube source only for a failed source and validates the li
 
 it('queues a local audio selection for the exact failed recording while another download runs', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
-  const attach = vi.fn<() => Promise<boolean>>()
+  const queued = { operation_id: 'local-file:queued', recording_id: 'failed-recording', title: 'Missing source', phase: 'queued', error: null, source_key: 'local-file' }
+  let releaseQueue!: () => void
+  const blockedPoll = new Promise<void>(resolve => { releaseQueue = resolve })
+  const attach = vi.fn<() => Promise<string | null>>()
     .mockRejectedValueOnce('AUDIO_LINK_STORAGE_UNAVAILABLE')
-    .mockResolvedValueOnce(false)
-    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(queued.operation_id)
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return []
-    if (command === 'download_queue') return [
-      { operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' },
-      ...(attach.mock.calls.length >= 3 ? [{ operation_id: 'local-file:queued', recording_id: 'failed-recording', title: 'Missing source', phase: 'queued', error: null, source_key: 'local-file' }] : []),
-    ]
+    if (command === 'download_queue') {
+      if (attach.mock.calls.length >= 3) {
+        await blockedPoll
+        return [queued]
+      }
+      return [{ operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }]
+    }
     if (command === 'download_status') return { recording_id: 'other-recording', phase: 'downloading', bytes: 42, error: null }
     if (command === 'download_import_file') return attach()
     return fallback(command, args)
@@ -259,8 +265,16 @@ it('queues a local audio selection for the exact failed recording while another 
   button()!.click()
   await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))
   await vi.waitFor(() => expect(button()?.disabled).toBe(false))
-  button()!.click()
-  await vi.waitFor(() => expect(button()).toBeNull())
-  await vi.waitFor(() => expect(source()).toBeNull())
+  try {
+    button()!.click()
+    await vi.waitFor(() => expect(button()).toBeNull())
+    const row = () => [...mount.querySelectorAll('#downloads-panel li')].find(item => item.textContent?.includes('Missing source'))
+    expect(row()?.textContent).toContain('Waiting to download')
+    expect(row()?.textContent).toContain('Local file')
+    expect(row()?.querySelector('[title="EXTERNAL_SOURCE_MISSING"]')).toBeNull()
+    expect(source()).toBeNull()
+  } finally {
+    releaseQueue()
+  }
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })

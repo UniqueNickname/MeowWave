@@ -388,6 +388,8 @@
   "downloadRetry": "Retry download",
   "downloadManualSource": "Select audio source",
   "downloadManualFileDescription": "Or attach the same track from your device (MP3, M4A, FLAC, WAV). Format and duration are checked; the selected recording’s metadata is used.",
+  "downloadManualFileSource": "Local file",
+  "downloadManualFileQueued": "Audio file added to the queue",
   "downloadManualFileAttach": "Attach audio file",
   "downloadManualFileImporting": "Queuing audio file…",
   "downloadManualFileFailed": "Could not attach the audio file. Check file and catalog availability.",

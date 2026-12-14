@@ -388,6 +388,8 @@
   "downloadRetry": "Повторить загрузку",
   "downloadManualSource": "Указать источник аудио",
   "downloadManualFileDescription": "Или прикрепите тот же трек с устройства (MP3, M4A, FLAC, WAV). Длительность и формат будут проверены; используются метаданные выбранной записи.",
+  "downloadManualFileSource": "Локальный файл",
+  "downloadManualFileQueued": "Аудиофайл добавлен в очередь",
   "downloadManualFileAttach": "Прикрепить аудиофайл",
   "downloadManualFileImporting": "Добавление файла в очередь…",
   "downloadManualFileFailed": "Не удалось прикрепить аудиофайл. Проверьте доступность файла и каталога.",

@@ -32,7 +32,7 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
-export function importDownloadFile(item: QueuedDownload): Promise<boolean> {
+export function importDownloadFile(item: QueuedDownload): Promise<string | null> {
   return invoke('download_import_file', {
     request: {
       recording_id: item.recording_id,

@@ -21,7 +21,7 @@ pub(crate) async fn download_import_file(
     app: AppHandle,
     auth: State<'_, AuthClient>,
     request: FileImportRequest,
-) -> Result<bool, AudioError> {
+) -> Result<Option<String>, AudioError> {
     #[cfg(windows)]
     {
         super::windows::local_file::enqueue(&app, &auth, request).await

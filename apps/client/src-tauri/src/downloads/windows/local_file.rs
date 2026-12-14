@@ -47,13 +47,15 @@ pub(in crate::downloads) async fn enqueue(
     app: &AppHandle,
     auth: &AuthClient,
     request: crate::downloads::local_file::FileImportRequest,
-) -> Result<bool, AudioError> {
+) -> Result<Option<String>, AudioError> {
     let original_scope = scope(auth).await?;
     let Some(path) = pick(app).await? else {
-        return Ok(false);
+        return Ok(None);
     };
-    crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path).await?;
-    Ok(true)
+    let operation =
+        crate::auth::local_audio::local_file_queue::enqueue(auth, &original_scope, request, &path)
+            .await?;
+    Ok(Some(operation))
 }
 
 pub(super) async fn process_next(
