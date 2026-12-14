@@ -1,6 +1,6 @@
 import type { Playlist, PlaylistItem } from '../src/shared/platform'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../src/pages/workspace/model/playlistCollection'
+import { playlistDuration, playlistPlayback, readCompletePlaylistItems, readPlaylistCollection } from '../src/pages/workspace/model/playlistCollection'
 import { readPlaylistItems } from '../src/shared/platform'
 
 vi.mock('../src/shared/platform', () => ({ readPlaylistItems: vi.fn() }))
@@ -31,6 +31,22 @@ describe('complete playlist collection', () => {
     const initial = Array.from({ length: 10 }, (_, index) => item(String(index)))
     const items = await readCompletePlaylistItems('list', 3, initial, 'second')
     expect(items.map(row => row.id)).toEqual(Array.from({ length: 23 }, (_, index) => String(index)))
+  })
+
+  it('reads every local page without falling back to HTTP and rejects an incomplete snapshot', async () => {
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({
+      playlist, items: [item('a')], next_cursor: 'local-next', cached: true,
+    }).mockResolvedValueOnce({
+      playlist, items: [item('b')], next_cursor: null, cached: true,
+    })
+    const collection = await readPlaylistCollection('list', () => true, true)
+    expect(collection.items.map(row => row.id)).toEqual(['a', 'b'])
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(1, 'list', null, null, true)
+    expect(readPlaylistItems).toHaveBeenNthCalledWith(2, 'list', 3, 'local-next', true)
+    vi.mocked(readPlaylistItems).mockResolvedValue({
+      playlist, items: [item('a')], next_cursor: null, cached: true,
+    })
+    await expect(readPlaylistCollection('list', () => true, true)).rejects.toThrow('Incomplete local playlist')
   })
 
   it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {
