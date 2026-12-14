@@ -4,6 +4,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{ExternalTrack, MusicProvider};
 
 mod theme_video;
+mod video_credit;
 use theme_video::{quoted_theme_credit, theme_video_title};
 
 pub const DURATION_TOLERANCE_MS: u64 = 5_000;
@@ -223,6 +224,11 @@ pub fn matches_track(
         return false;
     }
     let target_title = display_title(title);
+    if candidate.provider == MusicProvider::Youtube
+        && video_credit::matches(artist, target_title, candidate)
+    {
+        return true;
+    }
     if candidate.provider == MusicProvider::Youtube
         && quoted_theme_credit(&candidate.title).is_some_and(|(credit, name)| {
             artist_matches(artist, credit) && title_matches(target_title, name)
