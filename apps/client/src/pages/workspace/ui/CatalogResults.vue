@@ -23,6 +23,8 @@ const props = defineProps<{
   cursor: string | null
   cached: boolean
   loading: boolean
+  checkingLocal?: boolean
+  refreshing?: boolean
   error?: keyof Messages
   likeSaving: boolean
   likesPending: boolean
@@ -215,7 +217,7 @@ const filters = [
         :disabled="audioBusy || loading" @download="albumAction('download')" @cancel="albumDownloads?.cancelCollection(`album:${view.id}`)"
       />
     </UiCollectionActions>
-    <p v-if="cached && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
+    <p v-if="cached && !refreshing && view.kind !== 'liked' && view.kind !== 'saved_albums'" role="status" :class="$style.feedback">
       {{ t('catalogCached') }}
     </p>
     <p v-if="likesPending" role="status" :class="$style.feedback">
@@ -329,14 +331,14 @@ const filters = [
     <UiButton v-if="rawSearch && !fallback" variant="ghost" @click="rawSearch = false">
       {{ t('catalogResults') }}
     </UiButton>
-    <div v-if="loading && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
+    <div v-if="loading && !checkingLocal && !mergedItems.length" :class="$style.skeletons" aria-hidden="true">
       <UiSkeleton v-for="index in 5" :key="index" />
     </div>
     <p v-if="!mergedItems.length && !showExternal && !loading && !error && !discoveryLoading && !discoveryFailed && !discovery?.artists.length && !discovery?.albums.length && !discovery?.tracks.length" :class="$style.empty" role="status">
       <Music2 :size="28" aria-hidden="true" />
       {{ t(view.kind === 'search' ? 'catalogNoMatches' : view.kind === 'liked' ? 'likedTracksEmpty' : view.kind === 'saved_albums' ? 'libraryNoAlbums' : 'catalogEmpty') }}
     </p>
-    <p v-if="loading" role="status" :class="$style.feedback">
+    <p v-if="loading && !checkingLocal && !mergedItems.length" role="status" :class="$style.feedback">
       {{ t('catalogLoading') }}
     </p>
     <p v-if="error" role="alert" :class="[$style.feedback, $style.error]">

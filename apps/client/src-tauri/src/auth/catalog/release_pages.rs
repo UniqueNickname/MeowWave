@@ -52,3 +52,35 @@ pub(super) async fn with_cache(
         Err(error) => Err(error),
     }
 }
+
+// Explicit cache reads never make an HTTP request, including subsequent pages.
+pub(super) async fn local_page(
+    state: &AuthClient,
+    view: &super::CatalogView,
+    cursor: Option<&str>,
+) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    if !matches!(view, super::CatalogView::Release { .. })
+        || cursor.is_some_and(|value| value.len() > 4096)
+    {
+        return Err(AuthError::ValidationFailed);
+    }
+    let current = state.session.lock().await;
+    let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
+    if let Some(local) = cursor.and_then(|value| value.strip_prefix("release-cache:")) {
+        return super::release_projection::read(state, session, view, Some(local)).await;
+    }
+    if cursor.is_none() {
+        if let Ok(page) = super::release_projection::read(state, session, view, None).await {
+            if !page.items.is_empty() {
+                return Ok(page);
+            }
+        }
+    }
+    let url = super::page_url(&session.origin, view, cursor)?;
+    let mut page =
+        with_cache(state, session, &url, Err(AuthError::ServerUnreachable)).await?;
+    if let Ok(mut database) = open_offline_database(state, session).await {
+        let _ = super::attach_local_info(&mut database, session.device, &mut page.items).await;
+    }
+    Ok(page)
+}
