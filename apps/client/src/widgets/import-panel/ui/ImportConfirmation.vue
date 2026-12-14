@@ -4,13 +4,12 @@ import type { ImportConfirmResult, ImportItemInput, ImportPreviewResult, ImportS
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
-import { UiButton, UiField, UiSelect } from '../../../shared/ui'
+import { UiButton, UiField, UiPanel, UiSelect, UiSwitch } from '../../../shared/ui'
 
 const props = defineProps<{
   source: ImportSource
   items: ImportItemInput[]
   initialTitle: string
-  likes?: boolean
 }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const title = ref(props.initialTitle.slice(0, 200))
@@ -18,7 +17,7 @@ const busy = ref(false)
 const failed = ref(false)
 const syncFailed = ref(false)
 const createMissing = ref(false)
-const alsoLike = ref(!!props.likes)
+const alsoLike = ref(false)
 const report = ref<ImportPreviewResult | null>(null)
 const result = ref<ImportConfirmResult | null>(null)
 const selected = ref<Record<string, string>>({})
@@ -26,7 +25,7 @@ const operationId = ref('')
 const playlistId = ref('')
 let revision = 0
 
-watch(() => [props.items, props.initialTitle, props.source, props.likes], () => {
+watch(() => [props.items, props.initialTitle, props.source], () => {
   revision++
   title.value = props.initialTitle.slice(0, 200)
   report.value = null
@@ -34,7 +33,7 @@ watch(() => [props.items, props.initialTitle, props.source, props.likes], () => 
   failed.value = false
   syncFailed.value = false
   createMissing.value = false
-  alsoLike.value = !!props.likes
+  alsoLike.value = false
   selected.value = {}
 })
 const statusKeys = {
@@ -115,8 +114,21 @@ async function apply() {
 </script>
 
 <template>
-  <section :class="$style.section">
+  <UiPanel :class="$style.section" aria-labelledby="import-destination-heading">
+    <div :class="$style.heading">
+      <h2 id="import-destination-heading">
+        {{ t('importDestination') }}
+      </h2>
+      <p>{{ t('importDestinationDescription') }}</p>
+    </div>
     <UiField id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="busy || !!result" />
+    <div v-if="!report?.previously_applied && !result" :class="$style.destination">
+      <div>
+        <label for="import-also-like">{{ t('importAlsoLike') }}</label>
+        <p>{{ t(alsoLike ? 'importDestinationWithLikes' : 'importDestinationPlaylistOnly') }}</p>
+      </div>
+      <UiSwitch id="import-also-like" v-model="alsoLike" :label="t('importAlsoLike')" :disabled="busy" />
+    </div>
     <p v-if="items.length > 1000" role="alert">
       {{ t('importServerLimit') }}
     </p>
@@ -148,10 +160,6 @@ async function apply() {
           <input v-model="createMissing" type="checkbox" :disabled="busy">
           {{ t('importCreateMissing') }}
         </label>
-        <label>
-          <input v-model="alsoLike" type="checkbox" :disabled="busy">
-          {{ t('importAlsoLike') }}
-        </label>
         <UiButton variant="primary" :disabled="busy || !canConfirm || !title.trim()" @click="apply">
           {{ t(busy ? 'importWorking' : 'importConfirm') }}
         </UiButton>
@@ -169,13 +177,41 @@ async function apply() {
     <p v-if="failed" role="alert">
       {{ t('importRequestFailed') }}
     </p>
-  </section>
+  </UiPanel>
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .section {
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+}
+
+.heading {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.heading h2, .heading p, .destination p {
+  margin: 0;
+}
+
+.heading p, .destination p {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
+}
+
+.destination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: var(--border-width) solid var(--color-panel-border);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
 }
 
 .matches {
