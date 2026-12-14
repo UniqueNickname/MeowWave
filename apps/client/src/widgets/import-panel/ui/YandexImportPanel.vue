@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { YandexCode, YandexCollection, YandexSnapshot } from '../../../shared/platform'
 import { CheckCircle, Link, Music, RefreshCw, UserRound } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { yandexItems } from '../../../features/import-collection'
 import {
@@ -45,6 +45,7 @@ const url = ref('')
 const collections = ref<YandexCollection[]>([])
 const collection = ref('')
 const snapshot = ref<YandexSnapshot | null>(null)
+const previewSection = ref<HTMLElement | null>(null)
 const snapshotKey = ref('')
 const isLikes = ref(false)
 const busy = ref(false)
@@ -210,6 +211,8 @@ async function loadCollection(id: string) {
     snapshotKey.value = `${login.value ?? ''}:${id}`
     isLikes.value = id === 'likes'
     snapshot.value = next
+    await nextTick()
+    previewSection.value?.scrollIntoView?.({ block: 'start' })
   })
 }
 
@@ -221,6 +224,8 @@ async function loadPublic() {
     snapshotKey.value = url.value.trim().split(PUBLIC_LINK_SUFFIX)[0] ?? ''
     isLikes.value = false
     snapshot.value = next
+    await nextTick()
+    previewSection.value?.scrollIntoView?.({ block: 'start' })
   })
 }
 
@@ -273,6 +278,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </UiPanel>
+    <section v-if="snapshot" ref="previewSection" :class="$style.group" aria-labelledby="import-snapshot-heading">
+      <h2 id="import-snapshot-heading">{{ t('importYandexPreview') }}</h2>
+      <p>{{ t('importYandexSnapshot', { title: isLikes ? t('importYandexLikes') : snapshot.title, count: items.length, omitted: snapshot.omitted }) }}</p>
+      <p v-if="!items.length">
+        {{ t('importErrorEmpty') }}
+      </p>
+      <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
+    </section>
     <template v-if="login">
       <section :class="$style.group" aria-labelledby="import-personal-heading">
         <div :class="$style['group-heading']">
@@ -368,150 +381,7 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert">
       {{ t(error) }}
     </p>
-    <section v-if="snapshot" :class="$style.group" aria-labelledby="import-snapshot-heading">
-      <h2 id="import-snapshot-heading">{{ t('importYandexPreview') }}</h2>
-      <p>{{ t('importYandexSnapshot', { title: isLikes ? t('importYandexLikes') : snapshot.title, count: items.length, omitted: snapshot.omitted }) }}</p>
-      <p v-if="!items.length">{{ t('importErrorEmpty') }}</p>
-      <ImportConfirmation v-else :key="snapshotKey" source="yandex" :items="items" :initial-title="isLikes ? t('importYandexLikesPlaylistTitle') : snapshot.title" />
-    </section>
   </section>
 </template>
 
-<style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
-.panel {
-  display: grid;
-  gap: var(--space-lg);
-}
-
-.hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-md);
-}
-
-.provider-mark {
-  display: grid;
-  place-items: center;
-  inline-size: 4rem;
-  aspect-ratio: 1;
-  border-radius: var(--radius-panel);
-  background: var(--fill-accent);
-  color: var(--color-on-accent);
-}
-
-.hero-copy, .account-copy, .group-heading, .group {
-  display: grid;
-  gap: var(--space-xs);
-  min-inline-size: 0;
-}
-
-.hero-copy h2, .hero-copy p, .group h2, .group p {
-  margin: 0;
-}
-
-.hero-copy h2 {
-  @include type.text-style(title);
-  @include type.text-weight(bold);
-}
-
-.hero-copy p, .group-heading p {
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.account {
-  display: flex;
-  grid-column: 1 / -1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md);
-  padding-block-start: var(--space-md);
-  border-block-start: var(--border-width) solid var(--color-panel-border);
-}
-
-.account-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 2.75rem;
-  aspect-ratio: 1;
-  border-radius: var(--radius-pill);
-  background: var(--color-field);
-  color: var(--color-accent);
-}
-
-.account-copy {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-
-.connected {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--color-success, var(--color-accent));
-
-  @include type.text-style(compact);
-}
-
-.group {
-  gap: var(--space-md);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: var(--space-md);
-}
-
-.public-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-sm);
-}
-
-.public-form > :first-child {
-  flex: 1 1 16rem;
-  min-inline-size: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-.device {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-
-  @include type.text-align-center;
-}
-
-.code {
-  @include type.text-style(title);
-  @include type.text-weight(bold);
-  @include type.text-tabular;
-  @include type.text-device-code-spacing;
-
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.device-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-sm);
-}
-</style>
+<style module lang="scss" src="./YandexImportPanel.module.scss"></style>

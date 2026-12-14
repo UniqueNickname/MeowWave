@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { YandexSavedItem } from '../../../shared/platform'
+import { Disc3, Users } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { discoverCatalog, readYandexSaved, setDiscoveryAlbum, setFollowedArtist, updateLibrarySnapshot } from '../../../shared/platform'
-import { UiButton, UiSelect } from '../../../shared/ui'
+import { UiButton, UiPanel, UiSelect } from '../../../shared/ui'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 type Kind = 'albums' | 'artists'
@@ -77,10 +78,22 @@ async function save(item: YandexSavedItem) {
 </script>
 
 <template>
-  <div :class="$style.panel">
+  <UiPanel :class="$style.panel" aria-labelledby="import-saved-heading">
+    <div :class="$style.heading">
+      <h2 id="import-saved-heading">
+        {{ t('importYandexSavedHeading') }}
+      </h2>
+      <p>{{ t('importYandexSavedHint') }}</p>
+    </div>
     <div :class="$style.actions">
-      <UiButton :disabled="busy" @click="load('albums')">{{ t('importYandexAlbums') }}</UiButton>
-      <UiButton :disabled="busy" @click="load('artists')">{{ t('importYandexArtists') }}</UiButton>
+      <UiButton :variant="loaded && kind === 'albums' ? 'primary' : 'soft'" :disabled="busy" @click="load('albums')">
+        <Disc3 :size="18" aria-hidden="true" />
+        {{ t('importYandexAlbums') }}
+      </UiButton>
+      <UiButton :variant="loaded && kind === 'artists' ? 'primary' : 'soft'" :disabled="busy" @click="load('artists')">
+        <Users :size="18" aria-hidden="true" />
+        {{ t('importYandexArtists') }}
+      </UiButton>
     </div>
     <template v-if="loaded">
       <p>{{ t('importYandexSavedSummary', { count: items.length, omitted }) }}</p>
@@ -100,13 +113,30 @@ async function save(item: YandexSavedItem) {
       </div>
     </template>
     <p v-if="error" role="alert">{{ t('importRequestFailed') }}</p>
-  </div>
+  </UiPanel>
 </template>
 
 <style module lang="scss">
+@use '../../../shared/styles/typography' as type;
+
 .panel {
   display: grid;
   gap: var(--space-sm);
+}
+
+.heading {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.heading h2, .heading p {
+  margin: 0;
+}
+
+.heading p {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
 }
 
 .actions {

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import { FileText, Music } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fileImportItems, useImportCollection } from '../../../features/import-collection'
-import { UiButton } from '../../../shared/ui'
+import { UiButton, UiPanel } from '../../../shared/ui'
 import ImportConfirmation from './ImportConfirmation.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
@@ -43,16 +44,23 @@ function submitPasted() {
 
 <template>
   <section :class="$style.panel" :aria-label="t('importTitle')">
-    <div :class="$style.actions">
-      <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" @click="source = 'yandex'">
+    <header :class="$style.header">
+      <h1>{{ t('importTitle') }}</h1>
+      <p>{{ t('importPageSubtitle') }}</p>
+    </header>
+    <div :class="$style.actions" role="group" :aria-label="t('importSourceHeading')">
+      <UiButton :variant="source === 'yandex' ? 'primary' : 'soft'" :aria-pressed="source === 'yandex'" @click="source = 'yandex'">
+        <Music :size="18" aria-hidden="true" />
         {{ t('importYandexTitle') }}
       </UiButton>
-      <UiButton :variant="source === 'file' ? 'primary' : 'soft'" @click="source = 'file'">
+      <UiButton :variant="source === 'file' ? 'primary' : 'soft'" :aria-pressed="source === 'file'" @click="source = 'file'">
+        <FileText :size="18" aria-hidden="true" />
         {{ t('importFileSource') }}
       </UiButton>
     </div>
     <YandexImportPanel v-if="source === 'yandex'" />
-    <template v-else>
+    <UiPanel v-else :class="$style.panel">
+      <h2>{{ t('importFileSource') }}</h2>
       <p>{{ t('importDescription') }}</p>
       <div :class="$style.actions">
         <UiButton :disabled="busy" @click="pickFile()">
@@ -124,7 +132,7 @@ function submitPasted() {
         </table>
         <ImportConfirmation :source="preview.format" :items="fileItems" :initial-title="preview.fileName" />
       </template>
-    </template>
+    </UiPanel>
   </section>
 </template>
 
@@ -135,6 +143,21 @@ function submitPasted() {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.header h1, .header p {
+  margin: 0;
+}
+
+.header p {
+  color: var(--color-text-secondary);
+
+  @include type.text-style(secondary);
 }
 
 .actions {
