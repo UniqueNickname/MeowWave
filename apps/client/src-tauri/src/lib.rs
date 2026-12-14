@@ -48,6 +48,18 @@ pub fn run() {
     builder
         .setup(|app| {
             let data_root = app.path().app_data_dir()?;
+            if meowwave_native_music::search_trace::enabled() {
+                eprintln!(
+                    "meowwave: audio search diagnostics enabled; logs: {}",
+                    data_root
+                        .join("profiles")
+                        .join("<profile>")
+                        .join("audio-search-logs")
+                        .display()
+                );
+            } else {
+                eprintln!("meowwave: audio search diagnostics disabled");
+            }
             app.manage(auth::AuthClient::new(data_root.clone())?);
             auth::catalog::artwork::files::start_maintenance(data_root);
             app.manage(lyrics::service::LyricsService::new()?);
