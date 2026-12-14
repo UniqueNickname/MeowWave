@@ -9,7 +9,7 @@ use reqwest::{redirect::Policy, Client, StatusCode};
 use tokio::sync::Mutex;
 
 use super::{
-    lrclib::LrclibAdapter,
+    lrclib::{lookup_title, LrclibAdapter},
     provider::{LyricsProvider, ResolvedLyrics},
     LyricsError, LyricsQuery,
 };
@@ -105,10 +105,12 @@ impl ResolveFailure {
 }
 
 fn lookup_slots(query: &LyricsQuery, limit: usize) -> usize {
-    if query.external_id.is_none() && limit > 1 {
-        2
-    } else {
+    if query.external_id.is_some() {
         1
+    } else if query.album.is_some() {
+        limit.min(3)
+    } else {
+        limit.min(2)
     }
 }
 
@@ -168,13 +170,14 @@ impl LyricsService {
             .map_err(ResolveFailure::request)?;
         let limit = self.budget.lock().await.limit;
         let has_album = query.album.is_some() && query.external_id.is_none();
-        let fallback = lookup_slots(query, limit) == 2;
+        let slots = lookup_slots(query, limit);
+        let fallback = slots >= 2;
         // A one-request budget cannot support a two-request lookup. Search
         // broadly and still rank and validate candidates against the full query.
         if has_album && !fallback {
             url.query_pairs_mut()
                 .clear()
-                .append_pair("track_name", &query.title)
+                .append_pair("track_name", &lookup_title(&query.title, &query.artist))
                 .append_pair("artist_name", &query.artist);
         }
         let first = match self.fetch(url).await {
@@ -189,6 +192,18 @@ impl LyricsService {
             // an independent single-record metadata lookup.
             Err(failure) if fallback && matches!(failure.reason, "response" | "response_size") => {
                 match self.resolve_exact(query).await {
+                    Err(exact)
+                        if slots == 3
+                            && (exact.error == LyricsError::LyricsNotFound
+                                || matches!(exact.reason, "response" | "response_size")) =>
+                    {
+                        match self.resolve_without_album(query).await {
+                            Err(broad) if broad.error == LyricsError::LyricsNotFound => {
+                                Err(failure)
+                            }
+                            result => result,
+                        }
+                    }
                     Err(exact) if exact.error == LyricsError::LyricsNotFound => Err(failure),
                     result => result,
                 }
@@ -196,21 +211,28 @@ impl LyricsService {
             Err(failure)
                 if fallback && has_album && failure.error == LyricsError::LyricsNotFound =>
             {
-                let mut url = self
-                    .adapter
-                    .request_url(query)
-                    .map_err(ResolveFailure::request)?;
-                url.query_pairs_mut()
-                    .clear()
-                    .append_pair("track_name", &query.title)
-                    .append_pair("artist_name", &query.artist);
-                let bytes = self.fetch(url).await?;
-                self.adapter
-                    .decode(query, &bytes)
-                    .map_err(ResolveFailure::decode)
+                self.resolve_without_album(query).await
             }
             result => result,
         }
+    }
+
+    async fn resolve_without_album(
+        &self,
+        query: &LyricsQuery,
+    ) -> Result<ResolvedLyrics, ResolveFailure> {
+        let mut url = self
+            .adapter
+            .request_url(query)
+            .map_err(ResolveFailure::request)?;
+        url.query_pairs_mut()
+            .clear()
+            .append_pair("track_name", &lookup_title(&query.title, &query.artist))
+            .append_pair("artist_name", &query.artist);
+        let bytes = self.fetch(url).await?;
+        self.adapter
+            .decode(query, &bytes)
+            .map_err(ResolveFailure::decode)
     }
 
     async fn resolve_exact(&self, query: &LyricsQuery) -> Result<ResolvedLyrics, ResolveFailure> {
@@ -291,6 +313,25 @@ impl LyricsService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_slots_are_bounded_by_configured_budget() {
+        let mut query = LyricsQuery {
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: Some("Album".into()),
+            duration_ms: Some(180_000),
+            external_id: None,
+            version_kind: None,
+        };
+        assert_eq!(lookup_slots(&query, 30), 3);
+        assert_eq!(lookup_slots(&query, 2), 2);
+        assert_eq!(lookup_slots(&query, 1), 1);
+        query.album = None;
+        assert_eq!(lookup_slots(&query, 30), 2);
+        query.external_id = Some("1".into());
+        assert_eq!(lookup_slots(&query, 30), 1);
+    }
 
     #[test]
     fn background_delay_tracks_window_and_retry_after() {

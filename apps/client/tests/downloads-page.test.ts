@@ -151,6 +151,49 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   await vi.waitFor(() => expect(panel()?.textContent).toContain('Saved on this device'))
 })
 
+it('marks a failed lyric check missing without removing the audio', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  let marked = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return [{ recording_id: 'song', title: 'Failed lyric', size_bytes: 1024, duration_ms: 90000 }]
+    if (command === 'lyrics_library_status') return {
+      total: 1, found: 0, missing: Number(marked), pending: Number(!marked), retry: Number(!marked),
+      timing_samples: 0, average_lookup_ms: null, estimated_remaining_ms: null,
+      tracks: [{ recording_id: 'song', phase: marked ? 'missing' : 'retry' }],
+      last_failure: marked ? null : { recording_id: 'song', phase: 'retry', last_error: 'response', failures: 8 },
+    }
+    if (command === 'lyrics_backfill_plan') return { deferred_until: [Number.MAX_SAFE_INTEGER], wait_ms: 0 }
+    if (command === 'lyrics_mark_missing') {
+      marked = true
+      return undefined
+    }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const panel = () => mount.querySelector('#downloads-panel')
+  await vi.waitFor(() => expect(panel()?.textContent).toContain('Failed lyric'))
+  await vi.waitFor(() => {
+    const tab = panel()?.querySelector<HTMLButtonElement>('#downloads-tab-lyrics')
+    expect(tab).toBeDefined()
+    if (tab!.getAttribute('aria-pressed') !== 'true') tab!.click()
+    expect(tab!.getAttribute('aria-pressed')).toBe('true')
+  })
+  const button = () => panel()?.querySelector<HTMLButtonElement>('#lyrics-mark-missing-song')
+  await vi.waitFor(() => {
+    expect(panel()?.textContent).toContain('Waiting to retry')
+    expect(button()?.textContent).toContain('Mark as no lyrics')
+  }, { timeout: 4000 })
+  button()!.click()
+  await vi.waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith('lyrics_mark_missing', { recordingId: 'song' })
+    expect(panel()?.textContent).toContain('Processed 1 of 1')
+    expect(panel()?.textContent).not.toContain('Failed lyric')
+  }, { timeout: 4000 })
+  expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
+})
+
 it('offers a manual YouTube source only for a failed source and validates the link', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {

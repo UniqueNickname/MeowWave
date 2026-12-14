@@ -660,6 +660,8 @@
   "lyricsLibraryPending": "Ожидают проверки",
   "lyricsLibraryProgress": "Проверено {checked} из {total} локальных загрузок",
   "lyricsLibraryRetry": "Повторить поиск отсутствующих текстов",
+  "lyricsLibraryMarkMissing": "Отметить: нет текста",
+  "lyricsLibraryMarkMissingFailed": "Не удалось отметить отсутствие текста",
   "lyricsLibraryRetryFailed": "Не удалось запустить повторный поиск",
   "downloadsTab_audio": "Песни",
   "downloadsTab_lyrics": "Тексты песен",

@@ -151,6 +151,10 @@ export function readLyricsLibraryStatus(): Promise<LyricsLibraryStatus> {
   return invoke('lyrics_library_status')
 }
 
+export function markLyricsMissing(recordingId: string): Promise<void> {
+  return invoke('lyrics_mark_missing', { recordingId })
+}
+
 export async function retryMissingLyrics(): Promise<void> {
   await invoke('lyrics_retry_missing')
   window.dispatchEvent(new Event('meowwave:lyrics-retry'))

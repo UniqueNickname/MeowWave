@@ -81,6 +81,11 @@ async fn resolve(
             return Ok((text.clone(), true));
         }
         check = lookup::read(&mut profile.database, recording, &policy.name, query).await;
+        if check.as_ref().is_some_and(lookup::Check::manually_missing) {
+            return previous
+                .map(|text| (text, true))
+                .ok_or(LyricsError::LyricsNotFound);
+        }
         if let Some(entry) = check
             .as_ref()
             .filter(|entry| entry.next_attempt_at > lookup::now())
