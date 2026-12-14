@@ -201,3 +201,24 @@
   --fill-workspace-header: radial-gradient(ellipse at 93% 5%, #008cd780, transparent 58%), linear-gradient(135deg, #102b50 0 72%, #174e89 72% 86%, #12355b 86%);
   --fill-atmosphere: radial-gradient(ellipse at 84% 8%, #008bd480, transparent 55%), radial-gradient(ellipse at 12% 90%, #16458b, transparent 60%), linear-gradient(145deg, #06152d, #0b315f);
 }
+
+:root[data-theme='total-black'] {
+  @include edition(dark, (
+    background: #000000, surface: #050505, elevated: #101010, field: #111111,
+    hover: #181818, selected: #202020, border: #666666, panel-border: #252525,
+    text-primary: #ffffff, text-secondary: #cccccc, text-muted: #999999,
+    accent: #ff6262, on-accent: #000000, focus: #ff7777, error: #ff9a9a,
+    primary-start: #f34a4a, primary-end: #f34a4a,
+  ));
+
+  --radius-panel: 0.65rem;
+  --radius-control: 0.45rem;
+  --fill-accent: var(--color-primary-start);
+  --shadow-accent: none;
+  --panel-shadow: none;
+  --fill-shell: none;
+  --fill-panel: none;
+  --fill-canvas: none;
+  --fill-workspace-header: none;
+  --fill-atmosphere: none;
+}

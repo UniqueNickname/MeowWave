@@ -13,6 +13,7 @@ export const themeOptions = {
   'popprint': 'themePopprint',
   'persona-5-royal': 'themePersona5Royal',
   'persona-3-reload': 'themePersona3Reload',
+  'total-black': 'themeTotalBlack',
 } as const
 
 export type Theme = keyof typeof themeOptions

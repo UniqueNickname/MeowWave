@@ -60,6 +60,7 @@ describe('display preferences', () => {
   it.each([
     ['persona-5-royal', 'Persona 5 Royal'],
     ['persona-3-reload', 'Persona 3 Reload'],
+    ['total-black', 'Total Black'],
   ])('restores %s and keeps its label in both locales', async (id, label) => {
     open('en')
     await select('#theme', id)

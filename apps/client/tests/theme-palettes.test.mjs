@@ -32,6 +32,14 @@ function contrast(first, second) {
 }
 
 describe('reference palettes', () => {
+  it('keeps Total Black truly black without decorative background fills', () => {
+    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+    expect(block).toMatch(/--color-background:\s*#(?:000000|000);/i)
+    for (const fill of ['shell', 'panel', 'canvas', 'workspace-header', 'atmosphere']) {
+      expect(block, fill).toMatch(new RegExp(`--fill-${fill}:\\s*none;`))
+    }
+  })
+
   it.each(editions)('%s supplies readable semantic colors', (id) => {
     // Typography and palette declarations may occupy separate rules for the same theme.
     const blocks = styles.split(`[data-theme=${id}] {`).slice(1).map(block => block.split('}')[0])
