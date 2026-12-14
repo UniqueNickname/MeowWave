@@ -44,7 +44,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
+const { view, items, cursor, cached: cachedCatalog, loading, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary)
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -416,7 +416,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :search-revision="searchRevision" :library-revision="libraryRevision" :active-track-key="player?.activeTrackKey" :queued-downloads="player?.queuedDownloads"
         :audio-resolving="Boolean(player?.phase)"
         @remove-download="item => player?.requestRemove({ id: item.recording_id, title: item.title })"
-        @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle"
+        @album-changed="albumChanged" @artist-changed="artistChanged" @collection-subtitle="updateCollectionSubtitle" @collection-artwork="rememberDiscoveryArtwork"
         @play-context="(tracks, index, shuffled) => player?.playContext(tracks, index, shuffled, view.kind === 'release' ? collectionListeningContext('album', view.id) : view.kind === 'artist' ? collectionListeningContext('artist', view.id) : view.kind === 'liked' ? collectionListeningContext('liked', account.id) : undefined)" @download="recording => player?.downloadRecording(recording)"
         @published="show(view)"
         @filter="filterResults"

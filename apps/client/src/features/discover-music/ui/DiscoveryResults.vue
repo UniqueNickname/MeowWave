@@ -33,9 +33,22 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]] }>()
+const emit = defineEmits<{ open: [destination: DiscoveryDestination]; more: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
+const headerArtwork = computed(() => {
+  const destination = props.destination
+  if (!destination) return undefined
+  if (destination.scope === 'artist') {
+    return artwork(props.result.artists.find(artist => artist.id === destination.id)?.artwork)
+  }
+  const album = props.result.albums.find(album => album.id === destination.id)
+    ?? props.result.tracks.find(track => track.album?.id === destination.id)?.album
+  return artwork(album?.artwork)
+})
+watch([() => props.destination?.scope, () => props.destination?.id, headerArtwork], () => {
+  if (props.destination && headerArtwork.value) emit('collectionArtwork', props.destination, headerArtwork.value)
+}, { immediate: true })
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
 const liked = ref<Set<string>>(new Set())
