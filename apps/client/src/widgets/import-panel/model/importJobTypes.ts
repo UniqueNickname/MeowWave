@@ -55,3 +55,7 @@ export function checkedCount(job: ImportJob) {
 export function preparingCount(job: ImportJob) {
   return Object.values(job.rows).filter(row => !!row.pending).length
 }
+
+export function canEditMatches(job: ImportJob) {
+  return !job.confirmation && ['queued', 'running', 'paused', 'review'].includes(job.phase)
+}

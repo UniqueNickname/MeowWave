@@ -3,18 +3,16 @@ import type { ImportLookupRow } from './importJobTypes'
 import type { BlockedProviders, MissingChoice } from './missingLookup'
 import { checkMusicSource, importMetadataRelease, publishExternalRecording, readCatalogPage } from '../../../shared/platform'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
-import { lookupMissingTrack, sameRecording } from './missingLookup'
-
-function normalized(value: string) {
-  return value.normalize('NFKC').trim().toLowerCase()
-}
+import { groupMissingChoices, lookupMissingTrack, sameRecording } from './missingLookup'
 
 // Suggestions are never published until the user explicitly accepts them.
 export function suggestedChoice(row: ImportLookupRow, album?: string) {
   if (row.recordingId || row.pending || row.failed || row.partial) return undefined
-  const exactAlbum = album ? row.choices.filter(choice => normalized(choice.album ?? '') === normalized(album)) : []
-  const candidates = exactAlbum.length ? exactAlbum : row.choices
-  return candidates.length === 1 && candidates[0]?.length && !candidates[0]?.versionHint ? candidates[0] : undefined
+  const groups = groupMissingChoices(row.choices, album)
+  const exactAlbum = groups.filter(group => group.matchesAlbum)
+  const candidates = exactAlbum.length ? exactAlbum : groups
+  const choice = candidates[0]?.choice
+  return candidates.length === 1 && choice?.length && !choice.versionHint ? choice : undefined
 }
 
 async function releaseRecording(choice: MissingChoice, item: ImportItemInput, current: () => boolean) {
@@ -47,6 +45,10 @@ export async function publishChoice(
   if (!pending) return row
   const { choice, operationId } = pending
   const next = { ...row, pending: undefined, failed: false }
+  const failed = () => ({
+    ...next, failed: true,
+    choices: [...row.choices.filter(candidate => candidate.kind !== choice.kind || candidate.id !== choice.id), choice],
+  })
   try {
     let recordingId: string | undefined
     if (choice.kind === 'release') {
@@ -75,8 +77,8 @@ export async function publishChoice(
       }, operationId)).id
     }
     if (!current()) return row
-    return recordingId ? { ...next, recordingId } : { ...next, failed: true }
+    return recordingId ? { ...next, recordingId } : failed()
   } catch {
-    return { ...next, failed: true }
+    return failed()
   }
 }

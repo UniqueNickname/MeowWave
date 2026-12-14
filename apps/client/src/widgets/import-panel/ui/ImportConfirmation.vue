@@ -7,7 +7,7 @@ import { readDownloads } from '../../../shared/platform'
 import { UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 import { suggestedChoice } from '../model/importJobChoices'
 import { useImportJobs } from '../model/importJobs'
-import { checkedCount, missingRows, preparingCount, readyCount } from '../model/importJobTypes'
+import { canEditMatches, checkedCount, missingRows, preparingCount, readyCount } from '../model/importJobTypes'
 import ImportCandidateCard from './ImportCandidateCard.vue'
 import ImportMissingLookup from './ImportMissingLookup.vue'
 
@@ -30,6 +30,7 @@ const alsoLike = computed({
 const report = computed(() => job.value?.report)
 const busy = computed(() => !!job.value && ['queued', 'running', 'confirming'].includes(job.value.phase))
 const review = computed(() => job.value?.phase === 'review')
+const editable = computed(() => !!job.value && available.value && !storageFailed.value && canEditMatches(job.value))
 const exactItems = computed(() => report.value?.preview.items.filter(item => item.state === 'exact') ?? [])
 const reviewItems = computed(() => report.value?.preview.items.filter(item => item.state === 'probable') ?? [])
 const missing = computed(() => job.value ? missingRows(job.value) : [])
@@ -89,13 +90,13 @@ function duration(ms?: number) {
       <h2 id="import-destination-heading">{{ t(job ? 'importJobsHeading' : 'importDestination') }}</h2>
       <p>{{ t(job ? 'importJobStorageLocal' : 'importJobCreateHint') }}</p>
     </div>
-    <UiField id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="busy || !!job?.confirmation || job?.phase === 'completed'" />
+    <UiField id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="!!job && !editable" />
     <div v-if="!report?.previously_applied && job?.phase !== 'completed'" :class="$style.destination">
       <div>
         <label for="import-also-like">{{ t('importAlsoLike') }}</label>
         <p>{{ t(alsoLike ? 'importDestinationWithLikes' : 'importDestinationPlaylistOnly') }}</p>
       </div>
-      <UiSwitch id="import-also-like" v-model="alsoLike" :label="t('importAlsoLike')" :disabled="busy || !!job?.confirmation" />
+      <UiSwitch id="import-also-like" v-model="alsoLike" :label="t('importAlsoLike')" :disabled="!!job && !editable" />
     </div>
     <p v-if="items.length > 1000" role="alert">{{ t('importServerLimit') }}</p>
     <UiButton v-if="!job" variant="primary" :disabled="!available || storageFailed || jobs.length >= 8 || !items.length || items.length > 1000 || !title.trim()" @click="start">
@@ -137,11 +138,11 @@ function duration(ms?: number) {
             </div>
             <ImportCandidateCard
               v-for="candidate in item.candidates" :key="candidate.id" :candidate="candidate"
-              :selected="job.selected[item.line_id] === candidate.id" :disabled="!review"
+              :selected="job.selected[item.line_id] === candidate.id" :disabled="!editable"
               :downloaded="downloadedIds.has(candidate.id)" :distinguish-id="(item.candidates?.length ?? 0) > 1"
               @choose="manager.select(job, item.line_id, candidate.id)"
             />
-            <UiButton variant="ghost" :disabled="!review" @click="manager.select(job, item.line_id, '')">{{ t('importSkip') }}</UiButton>
+            <UiButton variant="ghost" :disabled="!editable" @click="manager.select(job, item.line_id, '')">{{ t('importSkip') }}</UiButton>
           </article>
           <UiButton v-if="reviewItems.length > reviewLimit" variant="ghost" @click="reviewLimit += 20">{{ t('importJobShowMore') }}</UiButton>
         </details>
@@ -149,8 +150,9 @@ function duration(ms?: number) {
           <div :class="$style.heading">
             <h3 id="import-external-heading">{{ t('importJobMissingReview') }}</h3>
             <p>{{ t('importMissingHint') }}</p>
+            <p v-if="editable && !review">{{ t('importJobChooseWhileSearching') }}</p>
           </div>
-          <template v-if="suggested && review">
+          <template v-if="suggested && editable">
             <UiButton variant="soft" @click="manager.acceptSuggested(job)">{{ t('importJobAcceptSuggested', { count: suggested }) }}</UiButton>
             <p>{{ t('importJobSuggestionsHint') }}</p>
           </template>
@@ -161,7 +163,7 @@ function duration(ms?: number) {
           </div>
           <ImportMissingLookup
             v-for="item in filtered.slice(0, limit)" :key="item.line_id" :item="item" :album="sourceAlbums?.[item.line_id]"
-            :row="job.rows[item.line_id]" :active="activeJobId === job.id && activeLine === item.line_id" :disabled="!review" @choose="manager.choose(job, item.line_id, $event)"
+            :row="job.rows[item.line_id]" :active="activeJobId === job.id && activeLine === item.line_id" :disabled="!editable" @choose="manager.choose(job, item.line_id, $event)"
           />
           <p v-if="!filtered.length">{{ t('importJobNoItems') }}</p>
           <UiButton v-if="filtered.length > limit" variant="ghost" @click="limit += 25">{{ t('importJobShowMore') }}</UiButton>

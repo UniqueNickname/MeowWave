@@ -885,5 +885,10 @@
   "importJobProgress": "Checked {checked} of {total}",
   "importJobNoItems": "No tracks in this category.",
   "importJobCreateHint": "First, a lookup job is created. The playlist is not created without confirmation.",
-  "importJobPreparingCount": "Selected matches to prepare: {count}"
+  "importJobPreparingCount": "Selected matches to prepare: {count}",
+  "importJobChoiceQueued": "Match accepted, awaiting processing",
+  "importJobRecommendedAlbum": "Recommended: same album",
+  "importJobSameAlbum": "Matches the source album",
+  "importJobGroupedChoices": "Similar options grouped: {count}",
+  "importJobChooseWhileSearching": "Accept matches now. They are saved and processed in the queue; paused jobs process them after resuming."
 }

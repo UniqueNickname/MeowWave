@@ -6,6 +6,7 @@ import type { MissingChoice } from '../model/missingLookup'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
+import { groupMissingChoices } from '../model/missingLookup'
 
 type PreviewItem = ImportPreviewResult['preview']['items'][number]
 const props = defineProps<{
@@ -17,9 +18,11 @@ const props = defineProps<{
 }>()
 defineEmits<{ choose: [choice: MissingChoice] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
+const groups = computed(() => groupMissingChoices(props.row?.choices ?? [], props.album))
+const albumMatches = computed(() => groups.value.filter(group => group.matchesAlbum).length)
 const status = computed<keyof Messages>(() => {
   if (props.row?.recordingId) return 'importJobReady'
-  if (props.row?.pending) return 'importJobResolving'
+  if (props.row?.pending) return props.active ? 'importJobResolving' : 'importJobChoiceQueued'
   if (props.active) return 'importWorking'
   if (!props.row) return 'importJobWaiting'
   return props.row.choices.length ? 'importJobFound' : 'importJobNotFound'
@@ -44,16 +47,18 @@ function duration(ms?: number | null) {
     </div>
     <p v-if="row?.partial">{{ t('importLookupPartial') }}</p>
     <p v-if="row?.failed" role="alert">{{ t('importExternalFailed') }}</p>
-    <details v-if="row?.choices.length && !row.recordingId" :class="$style.options" :open="row.choices.length === 1">
-      <summary>{{ t('importJobAlternative', { count: row.choices.length }) }}</summary>
-      <div v-for="choice in row.choices" :key="`${choice.kind}:${choice.id}`" :class="$style.choice">
+    <details v-if="groups.length && !row?.recordingId" :class="$style.options" :open="groups.length === 1 || albumMatches === 1">
+      <summary>{{ t('importJobAlternative', { count: groups.length }) }}</summary>
+      <div v-for="group in groups" :key="`${group.choice.kind}:${group.choice.id}`" :class="$style.choice">
         <div :class="$style.copy">
-          <strong>{{ choice.title }} · {{ duration(choice.length) }}</strong>
-          <span>{{ choice.artists.join(', ') }}</span>
-          <span v-if="choice.album">{{ choice.album }}</span>
-          <span>{{ t(choice.kind === 'audio' ? 'importJobSourceAudio' : 'importJobSourceCatalog') }}</span>
+          <strong>{{ group.choice.album || group.choice.title }} · {{ duration(group.choice.length) }}</strong>
+          <span>{{ group.choice.title }} — {{ group.choice.artists.join(', ') }}</span>
+          <span v-if="group.choice.versionHint">{{ group.choice.versionHint }}</span>
+          <span v-if="group.matchesAlbum" :class="$style.ready">{{ t(albumMatches === 1 ? 'importJobRecommendedAlbum' : 'importJobSameAlbum') }}</span>
+          <span v-if="group.count > 1">{{ t('importJobGroupedChoices', { count: group.count }) }}</span>
+          <span>{{ group.choice.kind === 'audio' ? group.choice.source?.provider : t('importJobSourceCatalog') }}</span>
         </div>
-        <UiButton :disabled="disabled || !!row.pending" @click="$emit('choose', choice)">
+        <UiButton :variant="group.matchesAlbum && albumMatches === 1 ? 'primary' : 'soft'" :disabled="disabled || !!row?.pending" @click="$emit('choose', group.choice)">
           {{ t('importSelectFoundTrack') }}
         </UiButton>
       </div>

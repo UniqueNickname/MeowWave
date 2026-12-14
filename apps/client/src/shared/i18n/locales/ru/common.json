@@ -885,5 +885,10 @@
   "importJobProgress": "Проверено {checked} из {total}",
   "importJobNoItems": "Нет треков в этой категории.",
   "importJobCreateHint": "Сначала создаётся задача поиска. Плейлист не будет создан без подтверждения.",
-  "importJobPreparingCount": "Осталось подготовить выбранных совпадений: {count}"
+  "importJobPreparingCount": "Осталось подготовить выбранных совпадений: {count}",
+  "importJobChoiceQueued": "Совпадение принято, ожидает обработки",
+  "importJobRecommendedAlbum": "Рекомендуется: тот же альбом",
+  "importJobSameAlbum": "Совпадает с исходным альбомом",
+  "importJobGroupedChoices": "Объединено похожих вариантов: {count}",
+  "importJobChooseWhileSearching": "Можно принимать найденные совпадения уже сейчас. Они сохраняются и обрабатываются в очереди; если задача на паузе, обработка начнётся после продолжения."
 }

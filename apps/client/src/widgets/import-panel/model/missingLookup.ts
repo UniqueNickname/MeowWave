@@ -32,9 +32,38 @@ export function sameRecording(item: ImportItemInput, title: string, artists: str
     && (!item.duration_ms || (!!length && Math.abs(item.duration_ms - length) <= 5000))
 }
 
+export interface MissingChoiceGroup {
+  choice: MissingChoice
+  count: number
+  matchesAlbum: boolean
+}
+
+export function groupMissingChoices(choices: MissingChoice[], album?: string): MissingChoiceGroup[] {
+  const groups = new Map<string, MissingChoiceGroup>()
+  for (const choice of choices) {
+    // Metadata candidates with identical visible fields are one choice in
+    // the UI only. Keep the underlying provider IDs in the job checkpoint.
+    const key = choice.kind !== 'audio' && choice.album && choice.length
+      ? JSON.stringify([normalize(choice.title), uniqueNames(choice.artists), normalize(choice.album), Math.floor(choice.length / 1000), normalize(choice.versionHint ?? '')])
+      : JSON.stringify([choice.kind, choice.id])
+    const existing = groups.get(key)
+    if (existing) {
+      groups.set(key, {
+        ...existing,
+        count: existing.count + 1,
+        choice: existing.choice.kind === 'release' && choice.kind === 'discovery' ? choice : existing.choice,
+      })
+    } else {
+      groups.set(key, { choice, count: 1, matchesAlbum: !!album && normalize(choice.album ?? '') === normalize(album) })
+    }
+  }
+  return [...groups.values()].sort((a, b) => Number(b.matchesAlbum) - Number(a.matchesAlbum))
+}
+
 function hasSufficientChoice(choices: MissingChoice[], album?: string) {
-  const relevant = album ? choices.filter(choice => normalize(choice.album ?? '') === normalize(album)) : choices
-  return relevant.length === 1 && !!relevant[0]?.length && !relevant[0]?.versionHint
+  const groups = groupMissingChoices(choices, album)
+  const relevant = album ? groups.filter(group => group.matchesAlbum) : groups
+  return relevant.length === 1 && !!relevant[0]?.choice.length && !relevant[0]?.choice.versionHint
 }
 
 function equivalentEdition(left: MissingChoice, right: MissingChoice) {

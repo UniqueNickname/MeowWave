@@ -6,7 +6,7 @@ import { computed, inject, provide, ref } from 'vue'
 import { confirmImport, previewImport, updateLibrarySnapshot } from '../../../shared/platform'
 import { readImportJobs, saveImportJobs } from '../../../shared/platform/imports'
 import { publishChoice, suggestedChoice } from './importJobChoices'
-import { missingRows, readyCount } from './importJobTypes'
+import { canEditMatches, missingRows, readyCount } from './importJobTypes'
 import { lookupMissingTrack } from './missingLookup'
 
 interface JobStorage {
@@ -118,7 +118,7 @@ export function createImportJobs(storage?: JobStorage) {
   }
 
   function select(job: ImportJob, line: string, id: string) {
-    if (job.phase !== 'review') return
+    if (!canEditMatches(job) || storageFailed.value || !available.value) return
     job.selected = { ...job.selected, [line]: id }
     void checkpoint()
   }
@@ -142,14 +142,14 @@ export function createImportJobs(storage?: JobStorage) {
 
   function choose(job: ImportJob, line: string, choice: MissingChoice) {
     const row = job.rows[line]
-    if (job.phase !== 'review' || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
+    if (!canEditMatches(job) || storageFailed.value || !available.value || !row || row.recordingId || row.pending || !row.choices.some(candidate => candidate.kind === choice.kind && candidate.id === choice.id)) return
     job.rows = { ...job.rows, [line]: { ...row, failed: false, pending: { choice, operationId: crypto.randomUUID() } } }
-    job.phase = 'queued'
+    if (job.phase === 'review') job.phase = 'queued'
     void checkpoint().then(kick)
   }
 
   function acceptSuggested(job: ImportJob) {
-    if (job.phase !== 'review') return
+    if (!canEditMatches(job) || storageFailed.value || !available.value) return
     const rows = { ...job.rows }
     for (const [line, row] of Object.entries(rows)) {
       const choice = suggestedChoice(row, job.sourceAlbums?.[line])
@@ -157,7 +157,7 @@ export function createImportJobs(storage?: JobStorage) {
     }
     if (!Object.values(rows).some(row => row.pending)) return
     job.rows = rows
-    job.phase = 'queued'
+    if (job.phase === 'review') job.phase = 'queued'
     void checkpoint().then(kick)
   }
 
@@ -188,21 +188,24 @@ export function createImportJobs(storage?: JobStorage) {
       await checkpoint()
       return
     }
-    for (const item of missingRows(job)) {
-      if (!current()) return
-      if (job.rows[item.line_id]) continue
+    // Select the next operation after each checkpoint so that choices made
+    // during lookup are processed without restarting or running in parallel.
+    const items = missingRows(job)
+    while (current()) {
+      const item = items.find(item => job.rows[item.line_id]?.pending)
+        ?? items.find(item => !job.rows[item.line_id])
+      if (!item) break
       activeLine.value = item.line_id
-      const searchedAudioProviders = new Set<MusicSearchProvider>()
-      const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], blocked, current, { searchedAudioProviders })
-      if (!current()) return
-      job.rows = { ...job.rows, [item.line_id]: { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] } }
-      if (!await checkpoint()) return
-    }
-    for (const item of missingRows(job)) {
-      if (!current()) return
       const row = job.rows[item.line_id]
-      if (!row?.pending) continue
-      activeLine.value = item.line_id
+      if (!row?.pending) {
+        const searchedAudioProviders = new Set<MusicSearchProvider>()
+        const result = await lookupMissingTrack(item.payload, job.sourceAlbums?.[item.line_id], blocked, current, { searchedAudioProviders })
+        if (!current()) return
+        job.rows = { ...job.rows, [item.line_id]: { ...result, searchedAudioProviders: [...searchedAudioProviders], rejectedAudioIds: [] } }
+        if (!await checkpoint()) return
+        continue
+      }
+      if (!await checkpoint() || !current()) return
       if (row.pending.choice.kind !== 'audio') {
         const delay = Math.max(0, lastCatalogImport + IMPORT_INTERVAL - Date.now())
         if (delay) await new Promise(resolve => setTimeout(resolve, delay))
