@@ -107,7 +107,10 @@ const CANDIDATES: &str = "
     ORDER BY j.id,n.id LIMIT 1";
 
 fn valid_job(value: &str) -> bool {
-    value.len() <= 64 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 async fn next(
@@ -153,10 +156,13 @@ async fn next(
         expires_at_ms: now + TTL_MS,
     };
     let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
-    Ok(respond(StatusCode::OK, Some(json!({"grant":{
-        "job_id":claims.job_id,"recording_id":candidate.recording_id,
-        "endpoint":candidate.endpoint,"ticket":state.grant.sign_storage(&payload)
-    }}))))
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"grant":{
+            "job_id":claims.job_id,"recording_id":candidate.recording_id,
+            "endpoint":candidate.endpoint,"ticket":state.grant.sign_storage(&payload)
+        }})),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -180,11 +186,16 @@ async fn claim(
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let payload = state.grant.verify_storage(&input.ticket).ok_or(AuthFailure::Forbidden)?;
+    let payload = state
+        .grant
+        .verify_storage(&input.ticket)
+        .ok_or(AuthFailure::Forbidden)?;
     let claims: Claims = serde_json::from_slice(&payload).map_err(|_| AuthFailure::Forbidden)?;
-    if claims.scope != "audio:fallback" || claims.node_id != node
+    if claims.scope != "audio:fallback"
+        || claims.node_id != node
         || claims.generation != input.generation
-        || claims.expires_at_ms <= now || claims.expires_at_ms > now + TTL_MS
+        || claims.expires_at_ms <= now
+        || claims.expires_at_ms > now + TTL_MS
     {
         return Err(AuthFailure::Forbidden);
     }
@@ -214,7 +225,8 @@ async fn claim(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AuthFailure::SyncConflict)?;
-    if candidate.fence != claims.fence || candidate.generation != claims.generation
+    if candidate.fence != claims.fence
+        || candidate.generation != claims.generation
         || candidate.policy_revision != claims.policy_revision
     {
         return Err(AuthFailure::SyncConflict);
@@ -235,10 +247,13 @@ async fn claim(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(respond(StatusCode::OK, Some(json!({
-        "job_id":candidate.job_id,"fence":fence,"policy_revision":candidate.policy_revision,
-        "disk_budget_bytes":candidate.disk_budget_bytes
-    }))))
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({
+            "job_id":candidate.job_id,"fence":fence,"policy_revision":candidate.policy_revision,
+            "disk_budget_bytes":candidate.disk_budget_bytes
+        })),
+    ))
 }
 
 pub(super) async fn valid_audio_source(
@@ -268,9 +283,11 @@ pub(super) async fn valid_audio_source(
     if source_id.is_some() && source.is_none() {
         return Ok(false);
     }
-    Ok(duration.or(source.and_then(|(observed,)| observed)).is_some_and(|expected| {
-        (1..=1_205_000).contains(&expected) && expected.abs_diff(measured)<=5000
-    }))
+    Ok(duration
+        .or(source.and_then(|(observed,)| observed))
+        .is_some_and(|expected| {
+            (1..=1_205_000).contains(&expected) && expected.abs_diff(measured) <= 5000
+        }))
 }
 
 #[cfg(test)]

@@ -33,9 +33,12 @@ fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64)> {
-    let (scheme, ticket) = single_header(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
+    let (scheme, ticket) =
+        single_header(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
     let digest = single_header(headers, "x-meowwave-sha256")?;
-    let size: u64 = single_header(headers, header::CONTENT_LENGTH.as_str())?.parse().ok()?;
+    let size: u64 = single_header(headers, header::CONTENT_LENGTH.as_str())?
+        .parse()
+        .ok()?;
     (scheme.eq_ignore_ascii_case("Bearer")
         && (1..=4096).contains(&ticket.len())
         && valid_digest(digest)
@@ -55,7 +58,9 @@ async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(),
     let mut received = 0_u64;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|_| "NETWORK")?;
-        received = received.checked_add(chunk.len() as u64).ok_or("INVALID_MEDIA")?;
+        received = received
+            .checked_add(chunk.len() as u64)
+            .ok_or("INVALID_MEDIA")?;
         if received > size {
             return Err("INVALID_MEDIA");
         }
@@ -111,9 +116,8 @@ impl Storage {
             job_id: &claim.job_id,
             fence: claim.fence,
         };
-        let transfer = self.receive_fallback(
-            client, credentials, &lease, &claim, digest, size, body,
-        );
+        let transfer =
+            self.receive_fallback(client, credentials, &lease, &claim, digest, size, body);
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
         tokio::pin!(transfer);
         let result = loop {
@@ -131,13 +135,17 @@ impl Storage {
         };
         match result {
             Ok(()) => {
-                println!("Storage job {}: completed from managed client audio", claim.job_id);
+                println!(
+                    "Storage job {}: completed from managed client audio",
+                    claim.job_id
+                );
                 StatusCode::NO_CONTENT
             }
             Err(code) => {
                 // Preserve fallback eligibility even after interruption, invalid
                 // bytes or a full disk. Retry backoff is owned by Server.
-                let _ = report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", false).await;
+                let _ =
+                    report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", false).await;
                 eprintln!("Storage job {}: client fallback {code}", claim.job_id);
                 match code {
                     "INVALID_MEDIA" => StatusCode::UNPROCESSABLE_ENTITY,
@@ -173,18 +181,26 @@ impl Storage {
         .fetch_one(&self.database)
         .await
         .map_err(|_| "DISK_FULL")?;
-        let budget = self.budget.min(claim.disk_budget_bytes).saturating_sub(used as u64);
+        let budget = self
+            .budget
+            .min(claim.disk_budget_bytes)
+            .saturating_sub(used as u64);
         let available = fs2::available_space(&self.root)
             .map_err(|_| "DISK_FULL")?
-            .saturating_sub(self.reserve) / 2;
+            .saturating_sub(self.reserve)
+            / 2;
         if size > budget.min(available) {
             return Err("DISK_FULL");
         }
-        let directory = tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
+        let directory =
+            tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
         let path = directory.path().join("client-audio");
         receive(body, &path, digest, size).await?;
         let expected = target.duration_ms.or_else(|| {
-            target.sources.iter().find_map(|source| source.observed_duration_ms)
+            target
+                .sources
+                .iter()
+                .find_map(|source| source.observed_duration_ms)
         });
         let mut media = media::audio(&path, String::new(), expected)
             .await
@@ -197,7 +213,8 @@ impl Storage {
         post::<Value>(client, credentials, "renew", lease)
             .await
             .map_err(|_| "NETWORK")?;
-        let relative = placement.relative_path(target.title.as_deref(), &media, digest)
+        let relative = placement
+            .relative_path(target.title.as_deref(), &media, digest)
             .map_err(|_| "INVALID_MEDIA")?;
         self.register_path(Kind::Audio, digest, &relative)
             .await
@@ -212,14 +229,20 @@ impl Storage {
             "lease":lease,"digest":digest,"size_bytes":size,
             "provenance":PROVENANCE,"media":media
         });
-        if post::<Value>(client, credentials, "complete", &payload).await.is_err() {
+        if post::<Value>(client, credentials, "complete", &payload)
+            .await
+            .is_err()
+        {
             tokio::time::sleep(Duration::from_millis(250)).await;
             post::<Value>(client, credentials, "complete", &payload)
                 .await
                 .map_err(|_| "NETWORK")?;
         }
         for image in images {
-            if super::artwork::save(self, &placement, image, claim.disk_budget_bytes).await.is_err() {
+            if super::artwork::save(self, &placement, image, claim.disk_budget_bytes)
+                .await
+                .is_err()
+            {
                 eprintln!("Storage artwork sidecar unavailable");
             }
         }
@@ -235,9 +258,15 @@ mod tests {
     #[test]
     fn upload_requires_one_bounded_digest_and_length() {
         let mut headers = HeaderMap::new();
-        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer ticket"));
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer ticket"),
+        );
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
-        headers.insert("x-meowwave-sha256", HeaderValue::from_str(&"a".repeat(64)).unwrap());
+        headers.insert(
+            "x-meowwave-sha256",
+            HeaderValue::from_str(&"a".repeat(64)).unwrap(),
+        );
         assert_eq!(transfer_headers(&headers).unwrap().2, 3);
         headers.append(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
         assert!(transfer_headers(&headers).is_none());
@@ -247,9 +276,25 @@ mod tests {
     async fn incomplete_or_wrong_bytes_never_pass_verification() {
         let dir = tempfile::tempdir().unwrap();
         let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert!(receive(Body::from("abc"), &dir.path().join("ok"), digest, 3).await.is_ok());
-        assert!(receive(Body::from("ab"), &dir.path().join("short"), digest, 3).await.is_err());
-        assert!(receive(Body::from("abcd"), &dir.path().join("long"), digest, 3).await.is_err());
-        assert!(receive(Body::from("xyz"), &dir.path().join("wrong"), digest, 3).await.is_err());
+        assert!(
+            receive(Body::from("abc"), &dir.path().join("ok"), digest, 3)
+                .await
+                .is_ok()
+        );
+        assert!(
+            receive(Body::from("ab"), &dir.path().join("short"), digest, 3)
+                .await
+                .is_err()
+        );
+        assert!(
+            receive(Body::from("abcd"), &dir.path().join("long"), digest, 3)
+                .await
+                .is_err()
+        );
+        assert!(
+            receive(Body::from("xyz"), &dir.path().join("wrong"), digest, 3)
+                .await
+                .is_err()
+        );
     }
 }

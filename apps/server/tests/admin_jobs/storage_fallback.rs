@@ -64,7 +64,15 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .unwrap();
     let request = json!({"after_job":""});
     let next = "/v1/storage/fallback/next";
-    let (status, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    let (status, result) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert!(result["grant"].is_null());
     sqlx::query(
@@ -76,28 +84,76 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .await
     .unwrap();
     let other = owner_token(&router).await;
-    let (_, result) = call_key(&router, Method::POST, next, Some(&other), None, Some(&request)).await;
+    let (_, result) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&other),
+        None,
+        Some(&request),
+    )
+    .await;
     assert!(result["grant"].is_null());
-    let (_, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    let (_, result) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
     assert_eq!(result["grant"]["recording_id"], recording);
     let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
     let claim = "/v1/storage/jobs/fallback-claim";
-    let (status, _) = call_key(&router, Method::POST, claim, Some(&owner), None, Some(&input)).await;
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(&owner),
+        None,
+        Some(&input),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     sqlx::query("UPDATE storage_policy SET auto_fill_enabled=0")
         .execute(&database)
         .await
         .unwrap();
-    let (status, _) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT);
     sqlx::query("UPDATE storage_policy SET auto_fill_enabled=1")
         .execute(&database)
         .await
         .unwrap();
-    let (status, leased) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    let (status, leased) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT);
     let mut payload = json!({
         "lease":{"generation":1,"policy_revision":leased["policy_revision"],
@@ -109,12 +165,36 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     });
     let complete = "/v1/storage/jobs/complete";
     payload["media"]["duration_ms"] = json!(10000);
-    let (status, _) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        complete,
+        Some(credential),
+        None,
+        Some(&payload),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     payload["media"]["duration_ms"] = json!(1000);
-    let (status, first) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    let (status, first) = call_key(
+        &router,
+        Method::POST,
+        complete,
+        Some(credential),
+        None,
+        Some(&payload),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, replay) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    let (status, replay) = call_key(
+        &router,
+        Method::POST,
+        complete,
+        Some(credential),
+        None,
+        Some(&payload),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first, replay);
     let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs WHERE id=?")
@@ -123,6 +203,14 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
         .await
         .unwrap();
     assert_eq!(status, "completed");
-    let (_, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    let (_, result) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
     assert!(result["grant"].is_null());
 }

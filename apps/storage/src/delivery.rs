@@ -326,12 +326,11 @@ fn stream_file(file: File, length: u64, permit: OwnedSemaphorePermit) -> Body {
     Body::from_stream(stream)
 }
 
-async fn upload(
-    State(state): State<Arc<ReadState>>,
-    headers: HeaderMap,
-    body: Body,
-) -> Response {
-    let status = state.storage.upload_fallback(&state.http, &state.credentials, headers, body).await;
+async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: Body) -> Response {
+    let status = state
+        .storage
+        .upload_fallback(&state.http, &state.credentials, headers, body)
+        .await;
     no_store(status)
 }
 

@@ -291,13 +291,15 @@ async fn save_asset(
             if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
-            if source_id.is_none()
-                && input.provenance != super::storage_fallback::PROVENANCE
-            {
+            if source_id.is_none() && input.provenance != super::storage_fallback::PROVENANCE {
                 return Err(AuthFailure::Validation);
             }
             if !super::storage_fallback::valid_audio_source(
-                tx, recording, source_id.as_deref(), target.duration_ms, *duration_ms,
+                tx,
+                recording,
+                source_id.as_deref(),
+                target.duration_ms,
+                *duration_ms,
                 target.client_fallback,
             )
             .await?
