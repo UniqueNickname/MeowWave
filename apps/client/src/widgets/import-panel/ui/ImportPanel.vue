@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import type { ImportErrorCode } from '../../../features/import-collection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import { FileText, Music, Upload } from '@lucide/vue'
+import { FileText, Music } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { fileImportItems, useImportCollection } from '../../../features/import-collection'
-import { UiButton, UiPanel } from '../../../shared/ui'
+import { UiButton, UiFileUpload, UiPanel } from '../../../shared/ui'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { preview, error, busy, pickFile, addText, removeRow, clear } = useImportCollection()
+const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } = useImportCollection()
 const pasted = ref('')
 const source = ref<'file' | 'yandex'>('yandex')
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
@@ -29,6 +29,7 @@ const errorKeys: Record<ImportErrorCode, keyof Messages> = {
   IMPORT_ENCODING_UNKNOWN: 'importErrorEncoding',
   IMPORT_NOT_A_PLAYLIST: 'importErrorNotPlaylist',
   IMPORT_EMPTY: 'importErrorEmpty',
+  IMPORT_MULTIPLE_FILES: 'importErrorMultipleFiles',
 }
 
 const errorKey = computed(() => error.value ? errorKeys[error.value] : null)
@@ -73,16 +74,11 @@ function submitPasted() {
           <h2 id="import-file-heading">{{ t('importFileHeading') }}</h2>
           <p>{{ t('importFileHint') }}</p>
         </div>
-        <div :class="$style['file-picker']">
-          <div :class="$style['file-mark']" aria-hidden="true">
-            <Upload :size="30" />
-          </div>
-          <strong>{{ t('importPickFile') }}</strong>
-          <p>{{ t('importFileExtensions') }}</p>
-          <UiButton variant="primary" :disabled="busy" @click="pickFile()">
-            {{ t(busy ? 'importWorking' : 'importPickFile') }}
-          </UiButton>
-        </div>
+        <UiFileUpload
+          :title="t('importPickFile')" :hint="t('importFileDropHint')" :formats="t('importFileExtensions')"
+          :file-name="preview?.rows.some(row => row.origin === 'file') ? preview.fileName : undefined"
+          :disabled="busy" @pick="pickFile()" @files="dropFiles"
+        />
         <form :class="$style.paste" @submit.prevent="submitPasted">
           <label for="import-paste">{{ t('importPasteLabel') }}</label>
           <textarea id="import-paste" v-model="pasted" rows="5" :placeholder="t('importPastePlaceholder')" :disabled="busy" />
@@ -192,35 +188,6 @@ function submitPasted() {
   display: grid;
   gap: var(--space-xs);
   justify-items: start;
-}
-
-.file-picker {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-lg);
-  border: var(--border-width) dashed var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-field);
-
-  @include type.text-align-center;
-}
-
-.file-picker p {
-  margin: 0;
-  color: var(--color-text-secondary);
-
-  @include type.text-style(secondary);
-}
-
-.file-mark {
-  display: grid;
-  place-items: center;
-  inline-size: 4rem;
-  aspect-ratio: 1;
-  border-radius: var(--radius-panel);
-  background: var(--fill-accent);
-  color: var(--color-on-accent);
 }
 
 .preview-heading {

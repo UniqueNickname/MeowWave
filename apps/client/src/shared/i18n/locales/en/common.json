@@ -818,5 +818,7 @@
   "importFileExtensions": "JSON · CSV · M3U · M3U8 · up to 4 MiB",
   "importFilePreview": "Playlist preview",
   "importColumnAlbum": "Album",
-  "importPastedPlaylistTitle": "Imported playlist"
+  "importPastedPlaylistTitle": "Imported playlist",
+  "importFileDropHint": "Drag a playlist here or click to browse",
+  "importErrorMultipleFiles": "Choose one playlist file at a time."
 }

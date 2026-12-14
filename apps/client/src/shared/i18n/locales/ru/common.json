@@ -818,5 +818,7 @@
   "importFileExtensions": "JSON · CSV · M3U · M3U8 · до 4 МиБ",
   "importFilePreview": "Предпросмотр плейлиста",
   "importColumnAlbum": "Альбом",
-  "importPastedPlaylistTitle": "Импортированный плейлист"
+  "importPastedPlaylistTitle": "Импортированный плейлист",
+  "importFileDropHint": "Перетащи сюда плейлист или нажми, чтобы выбрать файл",
+  "importErrorMultipleFiles": "Выбери один файл плейлиста за раз."
 }

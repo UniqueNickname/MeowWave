@@ -3,7 +3,7 @@ import type { WorkspaceSection } from '../pages/workspace'
 import type { AppLocale, Messages } from '../shared/i18n'
 import type { Theme } from '../shared/theme'
 import { ArrowLeft, Settings } from '@lucide/vue'
-import { computed, nextTick, ref, watch, watchSyncEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchSyncEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccountSession } from '../features/account-session'
@@ -59,6 +59,21 @@ watch(section, async () => {
 watch(account, (current, previous) => {
   if (!current && previous) navigate('catalog', true)
   else if (current) enforceSection()
+})
+
+// Prevent dropped local files from navigating the webview outside an upload target.
+function preventFileNavigation(event: DragEvent) {
+  if (event.dataTransfer?.types.includes('Files'))
+    event.preventDefault()
+}
+
+onMounted(() => {
+  window.addEventListener('dragover', preventFileNavigation)
+  window.addEventListener('drop', preventFileNavigation)
+})
+onUnmounted(() => {
+  window.removeEventListener('dragover', preventFileNavigation)
+  window.removeEventListener('drop', preventFileNavigation)
 })
 
 watchSyncEffect(() => applyLocale(locale.value))

@@ -58,6 +58,55 @@ export function useImportCollection() {
     rows.value = [...rows.value, ...parsed]
   }
 
+  function importBytes(name: string, bytes: Uint8Array) {
+    if (bytes.length > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
+    const decoded = decodeCollectionText(name, bytes)
+    if (!decoded) {
+      error.value = 'IMPORT_ENCODING_UNKNOWN'
+      return
+    }
+    appendParsedText(name, decoded.text, 'file', decoded.encoding)
+  }
+
+  async function dropFiles(files: File[]) {
+    if (busy.value || !files.length)
+      return
+    if (files.length !== 1) {
+      error.value = 'IMPORT_MULTIPLE_FILES'
+      return
+    }
+    const file = files[0]
+    if (file.size > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
+    busy.value = true
+    try {
+      const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (reader.result instanceof ArrayBuffer)
+            resolve(reader.result)
+          else
+            reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        }
+        reader.onerror = () => reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        reader.onabort = () => reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        reader.readAsArrayBuffer(file)
+      })
+      importBytes(file.name, new Uint8Array(bytes))
+    }
+    catch {
+      error.value = 'IMPORT_ENCODING_UNKNOWN'
+    }
+    finally {
+      busy.value = false
+    }
+  }
+
   async function pickFile() {
     if (busy.value)
       return
@@ -71,16 +120,7 @@ export function useImportCollection() {
         error.value = 'IMPORT_ENCODING_UNKNOWN'
         return
       }
-      if (bytes.length > MAX_IMPORT_BYTES) {
-        error.value = 'IMPORT_FILE_TOO_LARGE'
-        return
-      }
-      const decoded = decodeCollectionText(picked.file_name, bytes)
-      if (!decoded) {
-        error.value = 'IMPORT_ENCODING_UNKNOWN'
-        return
-      }
-      appendParsedText(picked.file_name, decoded.text, 'file', decoded.encoding)
+      importBytes(picked.file_name, bytes)
     }
     catch (reason) {
       error.value = reason === 'COLLECTION_FILE_TOO_LARGE' ? 'IMPORT_FILE_TOO_LARGE' : 'IMPORT_NOT_A_PLAYLIST'
@@ -140,5 +180,5 @@ export function useImportCollection() {
     }
   })
 
-  return { preview, error, busy, pickFile, addText, removeRow, clear }
+  return { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear }
 }
