@@ -205,7 +205,10 @@ mod tests {
         for (provider, name) in [
             (MusicSearchProvider::Youtube, "youtube"),
             (MusicSearchProvider::YoutubeMusic, "youtube_music"),
-            (MusicSearchProvider::YoutubeMusicAlbum, "youtube_music_album"),
+            (
+                MusicSearchProvider::YoutubeMusicAlbum,
+                "youtube_music_album",
+            ),
             (MusicSearchProvider::Soundcloud, "soundcloud"),
             (MusicSearchProvider::HitmosFm, "hitmos_fm"),
         ] {

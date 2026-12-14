@@ -9,7 +9,7 @@ use crate::auth::{
     AuthClient,
 };
 
-use super::MusicProvider;
+use super::{MusicError, MusicProvider};
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,7 +118,7 @@ pub(crate) async fn music_search_trace(
     auth: State<'_, AuthClient>,
     track: Option<TraceTrack>,
     event: Option<TraceEvent>,
-) -> TraceSetting {
+) -> Result<TraceSetting, MusicError> {
     let enabled = search_trace::enabled();
     if enabled {
         if let Some(event) = event.filter(TraceEvent::safe) {
@@ -127,5 +127,5 @@ pub(crate) async fn music_search_trace(
             }
         }
     }
-    TraceSetting { enabled }
+    Ok(TraceSetting { enabled })
 }
