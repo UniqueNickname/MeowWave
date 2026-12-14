@@ -262,7 +262,10 @@ pub(super) async fn import_album(
 
 pub(super) fn recording_routes() -> axum::Router<Arc<Catalog>> {
     axum::Router::new()
-        .route("/v1/catalog/metadata/recordings", axum::routing::get(search))
+        .route(
+            "/v1/catalog/metadata/recordings",
+            axum::routing::get(search),
+        )
         .route("/v1/catalog/discovery", axum::routing::get(discover))
         .route(
             "/v1/catalog/discovery/recordings/{provider_id}/import",

@@ -24,6 +24,7 @@ fn main() {
             "recommendations",
             "recommendation_cached",
             "catalog_discovery",
+            "discovery_import_recording",
             "metadata_search",
             "metadata_import_release",
             "followed_artists",
