@@ -57,17 +57,20 @@ describe('display preferences', () => {
     expect(getInitialTheme()).toBe('dark')
   })
 
-  it('restores Persona 5 Royal and keeps its label in both locales', async () => {
+  it.each([
+    ['persona-5-royal', 'Persona 5 Royal'],
+    ['persona-3-reload', 'Persona 3 Reload'],
+  ])('restores %s and keeps its label in both locales', async (id, label) => {
     open('en')
-    await select('#theme', 'persona-5-royal')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    await select('#theme', id)
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
     await select('#locale', 'ru')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
     app?.unmount()
 
     open(getInitialLocale('en-US'))
-    expect(document.documentElement.dataset.theme).toBe('persona-5-royal')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Persona 5 Royal')
+    expect(document.documentElement.dataset.theme).toBe(id)
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
     await select('#theme', 'dark')
     expect(getInitialTheme()).toBe('dark')
   })

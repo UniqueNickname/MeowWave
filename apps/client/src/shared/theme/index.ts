@@ -12,6 +12,7 @@ export const themeOptions = {
   'redline': 'themeRedline',
   'popprint': 'themePopprint',
   'persona-5-royal': 'themePersona5Royal',
+  'persona-3-reload': 'themePersona3Reload',
 } as const
 
 export type Theme = keyof typeof themeOptions
