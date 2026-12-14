@@ -92,7 +92,7 @@ async function save(item: YandexSavedItem) {
             <UiButton :disabled="busy" @click="match(item)">{{ t('importMatch') }}</UiButton>
             <p v-if="options[item.id]?.length === 0">{{ t('importMatchUnmatched') }}</p>
             <template v-else-if="options[item.id]?.length">
-              <UiSelect :id="'import-yandex-saved-' + item.id" v-model="selected[item.id]" :label="t('importChooseMatch')" :disabled="busy" :options="[{ value: '', label: t('importSkip') }, ...options[item.id]]" />
+              <UiSelect :id="'import-yandex-saved-' + item.id"  :model-value="selected[item.id] ?? ''" @update:model-value="selected[item.id] = $event" :label="t('importChooseMatch')" :disabled="busy" :options="[{ value: '', label: t('importSkip') }, ...(options[item.id] ?? [])]" />
               <UiButton :disabled="busy || !selected[item.id]" @click="save(item)">{{ t('importYandexSave') }}</UiButton>
             </template>
           </template>

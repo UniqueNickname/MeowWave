@@ -5,7 +5,7 @@ use serde_json::Value;
 use tokio::sync::Mutex;
 
 use super::{valid_label, Deezer, RadioHit, TrackRadio};
-use crate::{catalog::search_key, metadata::{backoff::RequestGate, MetadataError}};
+use crate::{catalog::search_key, metadata::{aliases::SearchAlias, backoff::RequestGate, MetadataError}};
 
 fn gate() -> &'static Mutex<RequestGate> {
     static GATE: OnceLock<Mutex<RequestGate>> = OnceLock::new();
@@ -47,6 +47,24 @@ fn seed_id(data: &Value, artist: &str, title: &str, ms: Option<u64>) -> Option<S
         }
     }
     if ids.len() == 1 { ids.into_iter().next() } else { None }
+}
+
+// An alternate title is evidence, not a transliteration guessed by the client.
+fn alias_for_isrc(data: &Value, isrc: &str, duration: u64) -> Option<SearchAlias> {
+    let mut candidates = data["result"]["tracks"]["results"].as_array()?.iter()
+        .filter_map(|row| {
+            let code = row["isrc"].as_str()?;
+            if !code.eq_ignore_ascii_case(isrc) { return None; }
+            let candidate = hit(row)?;
+            if candidate.duration_ms?.abs_diff(duration) > 5000 { return None; }
+            Some(SearchAlias {
+                title: candidate.title,
+                artist: candidate.artist,
+                album: None,
+            })
+        });
+    let candidate = candidates.next()?;
+    candidates.all(|other| other == candidate).then_some(candidate)
 }
 
 fn similar_hits(data: &Value, seed: &str) -> Vec<RadioHit> {
@@ -98,6 +116,15 @@ impl Deezer {
             Err(error) => gate.failure(&error.to_string(), None),
         }
         result
+    }
+
+    pub(crate) async fn yandex_alias(
+        &self, isrc: &str, duration: u64, artist: &str, title: &str,
+    ) -> Result<Option<SearchAlias>, MetadataError> {
+        if !Self::yandex_enabled() { return Ok(None); }
+        let query = format!("{artist} {title}");
+        let result = self.yandex_request("search", &[("text", &query), ("type", "track"), ("page", "0")]).await?;
+        Ok(alias_for_isrc(&result, isrc, duration))
     }
 
     async fn yandex_radio(&self, artist: Option<&str>, title: &str, ms: Option<u64>) -> Result<TrackRadio, MetadataError> {
@@ -154,6 +181,15 @@ impl Deezer {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn alias_requires_provider_isrc_and_compatible_duration() {
+        let row = json!({"id":123,"isrc":"RUABC2600001","title":"Песня","artists":[{"name":"Артист"}],"durationMs":180000});
+        let data = json!({"result":{"tracks":{"results":[row]}}});
+        assert_eq!(alias_for_isrc(&data, "RUABC2600001", 180000).unwrap().title, "Песня");
+        assert!(alias_for_isrc(&data, "RUABC2600002", 180000).is_none());
+        assert!(alias_for_isrc(&data, "RUABC2600001", 160000).is_none());
+    }
 
     #[test]
     fn exact_seed_and_similar_rows_are_validated() {

@@ -289,6 +289,14 @@ pub(crate) async fn resolve(
         }
     }
 
+    if let Some(isrc) = isrc.filter(|_| Deezer::yandex_enabled()) {
+        match deezer.yandex_alias(isrc, evidence.track.duration_ms, &evidence.track.artist.name, &evidence.track.title).await {
+            Ok(Some(alias)) => add_alias(&mut aliases, &evidence.track, alias.title, alias.artist, alias.album),
+            Ok(None) => {}
+            Err(_) => complete = false,
+        }
+    }
+
     // A public catalogue lookup is used only for metadata, never previews.
     // The ISRC prefix is just a region hint; Japan is also tried independently.
     let mut regions = vec!["JP"];
