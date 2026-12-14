@@ -200,7 +200,7 @@ pub(crate) async fn finish(
         candidate.recording,
         delay,
         matches!(result, Err(AudioError::DownloadCanceled)),
-        result.as_ref().err().map(AudioError::stored_download_error),
+        result.as_ref().err().map(crate::downloads::error_code),
     )
     .await
 }

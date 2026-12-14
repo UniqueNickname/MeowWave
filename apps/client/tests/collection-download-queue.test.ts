@@ -131,30 +131,3 @@ it('deduplicates manual requests and retains them after collection cancellation'
     app.unmount()
   }
 })
-
-it('retains the measured mismatch on a failed manual source and clears it on retry', async () => {
-  const detail = { expected_ms: 180000, actual_ms: 191250, tolerance_ms: 5000 }
-  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
-  const app = createApp({
-    setup() {
-      queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => false)
-      return () => h('div')
-    },
-  })
-  app.mount(document.createElement('div'))
-  vi.mocked(invoke).mockReset()
-  vi.mocked(invoke).mockRejectedValueOnce('EXTERNAL_SOURCE_MISSING')
-    .mockRejectedValueOnce({ code: 'DOWNLOAD_IDENTITY_MISMATCH', ...detail })
-  try {
-    queue.enqueueTrack(entry('missing'))
-    await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('retry'))
-    expect(queue.retryYoutube(queue.rows.value[0]!, 'abcdefghijk')).toBe(true)
-    await vi.waitFor(() => expect(queue.rows.value[0]?.duration_mismatch).toEqual(detail))
-    expect(queue.rows.value[0]?.error).toBe('DOWNLOAD_IDENTITY_MISMATCH')
-    expect(queue.retryYoutube(queue.rows.value[0]!, 'abcdefghijl')).toBe(true)
-    expect(queue.rows.value[0]?.duration_mismatch).toBeUndefined()
-    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
-  } finally {
-    app.unmount()
-  }
-})

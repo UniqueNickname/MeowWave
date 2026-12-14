@@ -57,7 +57,7 @@ pub(crate) async fn finish_manual(
     )
     .bind(!done)
     .bind(delay)
-    .bind(result.as_ref().err().map(AudioError::stored_download_error))
+    .bind(result.as_ref().err().map(crate::downloads::error_code))
     .bind(profile.device.to_string())
     .bind(candidate.recording.to_string())
     .execute(&mut profile.database)
@@ -94,7 +94,7 @@ async fn queue_rows(
          )) AS discovery_id,
          coalesce((SELECT json_extract(c.payload,'$.duration_ms') FROM cached_entities c
                    WHERE c.kind='recording' AND c.entity_id=provider_observations.recording_id),
-                  observed_duration_ms) AS duration_ms
+                  observed_duration_ms, json_extract(payload,'$.duration_ms')) AS duration_ms
          FROM provider_observations WHERE device_id=?1 AND download_requested=1
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
@@ -199,7 +199,7 @@ mod tests {
         sqlx::query(
             "INSERT INTO provider_observations
              (device_id,provider,external_key,operation_id,payload,download_requested,display_metadata)
-             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Provider title'),1,
+             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Provider title','duration_ms',183000),1,
                      json_object('title','Album track','artist','Artist','album','Album',
                                  'artwork_url','https://cdn-images.dzcdn.net/cover','discovery_id','123'))",
         )
@@ -214,6 +214,7 @@ mod tests {
         assert_eq!(rows[0]["album"], "Album");
         assert_eq!(rows[0]["artwork_key"], "https://cdn-images.dzcdn.net/cover");
         assert_eq!(rows[0]["phase"], "syncing");
+        assert_eq!(rows[0]["duration_ms"], 183_000);
         assert!(!discard_row(&mut db, Uuid::new_v4(), "job").await.unwrap());
         assert!(discard_row(&mut db, device, "job").await.unwrap());
         assert!(queue_rows(&mut db, device).await.unwrap().is_empty());

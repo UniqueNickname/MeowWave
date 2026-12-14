@@ -3,41 +3,11 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 
 export type DownloadPhase = 'resolving' | 'downloading' | 'verifying' | 'committing' | 'ready' | 'canceled' | 'failed'
 
-export interface DurationMismatch {
-  expected_ms: number
-  actual_ms: number
-  tolerance_ms: number
-}
-
-// Native errors retain their stable code. Older clients/rows may have only the code.
-export function decodeDownloadError(value: unknown): { error: string | null; duration_mismatch?: DurationMismatch } {
-  if (typeof value === 'string') {
-    if (!value.startsWith('{')) return { error: value }
-    try {
-      return decodeDownloadError(JSON.parse(value))
-    } catch {
-      return { error: value }
-    }
-  }
-  if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string') {
-    const detail = value as Partial<DurationMismatch>
-    const { expected_ms, actual_ms, tolerance_ms } = detail
-    if (value.code === 'DOWNLOAD_IDENTITY_MISMATCH' && typeof expected_ms === 'number' && typeof actual_ms === 'number'
-      && typeof tolerance_ms === 'number' && Number.isSafeInteger(expected_ms) && expected_ms > 0
-      && Number.isSafeInteger(actual_ms) && Number.isSafeInteger(tolerance_ms) && tolerance_ms >= 0) {
-      return { error: value.code, duration_mismatch: { expected_ms, actual_ms, tolerance_ms } }
-    }
-    return { error: value.code }
-  }
-  return { error: null }
-}
-
 export interface DownloadStatus {
   recording_id: string
   phase: DownloadPhase
   bytes: number
   error: string | null
-  duration_mismatch?: DurationMismatch
 }
 
 export interface DownloadItem {
@@ -62,9 +32,8 @@ export function startDownload(recordingId: string, youtubeId?: string): Promise<
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId } : {}) })
 }
 
-export async function readDownloadStatus(): Promise<DownloadStatus | null> {
-  const status = await invoke<DownloadStatus | null>('download_status')
-  return status ? { ...status, ...decodeDownloadError(status.error) } : null
+export function readDownloadStatus(): Promise<DownloadStatus | null> {
+  return invoke('download_status')
 }
 
 export function cancelDownload(recordingId: string): Promise<boolean> {
@@ -118,7 +87,6 @@ export interface QueuedDownload {
   artwork_key?: string | null
   phase: 'syncing' | 'queued' | 'resolving' | 'retry'
   error: string | null
-  duration_mismatch?: DurationMismatch
   source_key?: string | null
   discovery_id?: string | null
   duration_ms?: number | null
@@ -137,9 +105,8 @@ export function retryDownload(operationId: string): Promise<boolean> {
   return invoke('download_retry', { operationId })
 }
 
-export async function readDownloadQueue(): Promise<QueuedDownload[]> {
-  const rows = await invoke<QueuedDownload[]>('download_queue')
-  return (rows ?? []).map(row => ({ ...row, ...decodeDownloadError(row.error) }))
+export function readDownloadQueue(): Promise<QueuedDownload[]> {
+  return invoke('download_queue')
 }
 
 export interface DirectoryProgress {

@@ -20,7 +20,7 @@ it('shows actionable download errors beside the affected track and the timestamp
     if (command === 'download_queue') return dismissed ? [] : [{
       operation_id: 'needs-retry', recording_id: 'failed', title: 'Failed track', artist: 'Example artist',
       album: 'Example album', artwork_key: artwork, source_key: 'external:youtube:abcdefghijk',
-      phase: 'retry', error: JSON.stringify({ code: 'DOWNLOAD_IDENTITY_MISMATCH', expected_ms: 180000, actual_ms: 190250, tolerance_ms: 5000 }),
+      phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH', duration_ms: 183000,
     }]
     if (command === 'discovery_artwork') return 'data:image/jpeg;base64,/9j/'
     return fallback(command, args)
@@ -32,11 +32,11 @@ it('shows actionable download errors beside the affected track and the timestamp
   const row = () => [...(panel()?.querySelectorAll('li') ?? [])].find(item => item.textContent?.includes('Failed track'))
   await vi.waitFor(() => {
     expect(row()?.textContent).toContain('Example artist')
-    expect(row()?.textContent).toContain('Example album')
+    expect(row()?.textContent).toContain('Example album · 3:03')
     expect(row()?.textContent).toContain('YouTube')
     expect(row()?.textContent).toContain('Audio duration does not match the recording metadata.')
-    expect(row()?.textContent).toContain('Expected: 3:00; actual: 3:10.25; difference: 0:10.25; allowed: 0:05.')
     expect(row()?.querySelector('img')).not.toBeNull()
+    expect([...panel()!.querySelectorAll('li')].find(item => item.textContent?.includes('Saved track'))?.textContent).toContain('1:30')
     expect(panel()?.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z')
   })
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
@@ -50,7 +50,7 @@ it('shows actionable download errors beside the affected track and the timestamp
 it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const saved = { recording_id: 'saved', title: 'Saved track', size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000 }
-  const queued = { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null }
+  const queued = { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null, duration_ms: 125000 }
   const failed = { operation_id: 'failed', recording_id: 'failed', title: 'Failed track', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
   let downloads = [saved]
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -67,6 +67,7 @@ it('clears only download history, persists it across navigation and keeps new do
     expect(panel()?.textContent).toContain('Saved track')
     expect(panel()?.textContent).toContain('Failed track')
     expect(panel()?.textContent).toContain('Queued track')
+    expect([...panel()!.querySelectorAll('li')].find(item => item.textContent?.includes('Queued track'))?.textContent).toContain('2:05')
     expect(panel()?.querySelector('#cancel-active-download')).not.toBeNull()
   })
   mount.querySelector<HTMLButtonElement>('#clear-download-history')!.click()

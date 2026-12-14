@@ -33,13 +33,8 @@ pub(crate) async fn request_external_action(
         .await
         .map_err(|_| AuthError::ServiceUnavailable)?
         .map_err(|_| AuthError::ServiceUnavailable)?;
-        if actual.abs_diff(expected) > meowwave_native_music::matching::DURATION_TOLERANCE_MS {
-            return Err(AuthError::DownloadDurationMismatch {
-                code: "DOWNLOAD_IDENTITY_MISMATCH",
-                expected_ms: expected,
-                actual_ms: actual as i64,
-                tolerance_ms: meowwave_native_music::matching::DURATION_TOLERANCE_MS,
-            });
+        if actual.abs_diff(expected) > 5_000 {
+            return Err(AuthError::ValidationFailed);
         }
     }
     let _lease = hold_profile_scope(state, &scope).await?;
@@ -119,8 +114,7 @@ async fn retire_failed_sources(
          WHERE device_id=? AND download_requested=1 AND recording_id IS NOT NULL
            AND json_extract(display_metadata,'$.discovery_id')=?
            AND (provider<>? OR external_key<>?)
-           AND (CASE WHEN json_valid(download_error) THEN json_extract(download_error,'$.code')
-                     ELSE download_error END) IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE',
+           AND download_error IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE',
                'EXTERNAL_AUDIO_UNAVAILABLE','DOWNLOAD_IDENTITY_MISMATCH','AUDIO_FORMAT_UNSUPPORTED')",
     )
     .bind(device.to_string())

@@ -15,20 +15,15 @@ const isPlaying = computed(() => Boolean(props.active && props.playing))
 const saved = computed(() => props.item.saved_at ? new Date(props.item.saved_at * 1000) : undefined)
 const date = computed(() => saved.value && new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(saved.value))
 const size = computed(() => (props.item.size_bytes / 1048576).toFixed(1))
-const duration = computed(() => {
-  const seconds = Math.floor(props.item.duration_ms / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-})
 </script>
 
 <template>
   <DownloadRow
     :title="item.title" :artist="item.artist" :album="item.album" :artwork-key="item.artwork_key"
-    :recording-id="item.recording_id" :status="t('download_ready')" tone="ready" :selected="active"
+    :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t('download_ready')" tone="ready" :selected="active"
     :aria-current="active ? 'true' : undefined"
   >
     <time v-if="saved" :datetime="saved.toISOString()">{{ date }}</time>
-    <span>{{ duration }}</span>
     <span>{{ t('downloadBytes', { size }) }}</span>
     <template #actions>
       <UiIconButton
