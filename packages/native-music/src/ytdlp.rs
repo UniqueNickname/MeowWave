@@ -80,6 +80,7 @@ fn report_stderr(stderr: &mut std::fs::File) -> MusicError {
     {
         let category = stderr_category(&bytes);
         eprintln!("meowwave: yt-dlp: {category}");
+        crate::search_trace::event("extractor_error", || serde_json::json!({"category": category}));
         if category == "authentication required" {
             return MusicError::ProviderAuthenticationRequired;
         }
@@ -104,6 +105,9 @@ fn run(
         .spawn()
         .map_err(|error| {
             eprintln!("meowwave: yt-dlp spawn failed: {:?}", error.kind());
+            crate::search_trace::event("extractor_spawn_failed", || {
+                serde_json::json!({"io_error": format!("{:?}", error.kind())})
+            });
             if error.kind() == std::io::ErrorKind::NotFound {
                 MusicError::ProviderUnavailable
             } else {
@@ -130,6 +134,7 @@ fn run(
             let _ = child.kill();
             let _ = child.wait();
             eprintln!("meowwave: yt-dlp stopped: {error:?}");
+            crate::search_trace::event("extractor_stopped", || serde_json::json!({"error": error}));
             report_stderr(&mut stderr);
             return Err(error);
         }

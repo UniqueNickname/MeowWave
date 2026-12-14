@@ -29,9 +29,9 @@ export async function submitDiscoveryAction(
 ) {
   let source: string | undefined
   let durationMismatch = false
-  await resolveDiscoveryTrack(track, async (candidate) => {
+  await resolveDiscoveryTrack(track, async (candidate, traceTrack) => {
     const key = `external:${candidate.provider}:${candidate.external_id}`
-    if (excluded.has(key) || await queueSourceCheck(candidate, current) !== true || !current()) return false
+    if (excluded.has(key) || await queueSourceCheck(candidate, current, traceTrack) !== true || !current()) return false
     await requestExternalAction(candidate, action, {
       title: track.title,
       artist: track.artist.name,

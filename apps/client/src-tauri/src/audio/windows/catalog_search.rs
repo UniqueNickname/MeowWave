@@ -1,6 +1,6 @@
 use std::collections::{HashSet, VecDeque};
 
-use meowwave_native_music::matching::matches_track;
+use meowwave_native_music::{matching::matches_track, search_trace};
 use tauri::{AppHandle, Manager};
 
 use super::catalog_playback::emit_phase;
@@ -21,6 +21,13 @@ pub(super) async fn open_discovered(
     mut seen: HashSet<(&'static str, String)>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let generation = launch.generation;
+    let trace_track = crate::music::search_trace::TraceTrack::new(
+        &target.title, &target.artist, Some(target.duration_ms),
+    );
+    let trace = trace_track.trace(&target.scope);
+    if let Some(trace) = &trace {
+        trace.record("catalog_playback_search_started", serde_json::json!({}));
+    }
     let query = search_query(&target.artist, &target.title);
     let mut searches = VecDeque::new();
     let mut queried = HashSet::new();
@@ -75,6 +82,7 @@ pub(super) async fn open_discovered(
             query.clone(),
             None,
             Some(generation),
+            Some(trace_track.clone()),
         )
         .await
         {
@@ -84,6 +92,15 @@ pub(super) async fn open_discovered(
                 continue;
             }
         };
+        if let Some(trace) = &trace {
+            for candidate in &results {
+                let mut identity = candidate.clone();
+                identity.duration_ms = Some(target.duration_ms);
+                trace.record("metadata_match", search_trace::match_fields(
+                    candidate, target.duration_ms, matches(&identity), None, matches(candidate),
+                ));
+            }
+        }
         let matched = results
             .iter()
             .filter(|candidate| matches(candidate))
@@ -100,6 +117,9 @@ pub(super) async fn open_discovered(
             })
             .take(2);
         for candidate in candidates {
+            if let Some(trace) = &trace {
+                trace.record("catalog_playback_candidate_attempt", search_trace::candidate_fields(&candidate));
+            }
             let source = SourceInput {
                 provider: candidate.provider,
                 external_key: candidate.external_id,
@@ -129,6 +149,9 @@ pub(super) async fn open_discovered(
                     last_error = snapshot
                         .error
                         .unwrap_or(AudioError::ExternalAudioUnavailable);
+                    if let Some(trace) = &trace {
+                        trace.record("catalog_playback_candidate_failed", serde_json::json!({"error": last_error}));
+                    }
                 }
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
@@ -137,8 +160,14 @@ pub(super) async fn open_discovered(
                     | AudioError::AudioPlaybackFailed),
                 ) => {
                     last_error = error;
+                    if let Some(trace) = &trace {
+                        trace.record("catalog_playback_candidate_failed", serde_json::json!({"error": error}));
+                    }
                 }
                 Ok(Some(snapshot)) => {
+                    if let Some(trace) = &trace {
+                        trace.record("catalog_playback_selected", serde_json::json!({"duration_ms": snapshot.duration_ms}));
+                    }
                     super::provider::remember_playable(
                         auth,
                         resolved,
@@ -151,6 +180,9 @@ pub(super) async fn open_discovered(
                 result => return result,
             }
         }
+    }
+    if let Some(trace) = &trace {
+        trace.record("catalog_playback_search_exhausted", serde_json::json!({"error": last_error}));
     }
     Err(last_error)
 }

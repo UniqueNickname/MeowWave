@@ -1,5 +1,8 @@
 //! Convert extractor metadata into bounded recording candidates.
 use serde::Deserialize;
+use serde_json::json;
+
+use crate::search_trace;
 
 use super::{ExternalTrack, MusicError, MusicProvider, MAX_DURATION, RESULT_LIMIT};
 
@@ -78,13 +81,35 @@ pub(super) fn parse_results_with_limit(
         );
         MusicError::ProviderFailed
     })?;
+    search_trace::event("extractor_result_count", || {
+        json!({"provider": provider, "entries": response.entries.len(),
+            "null_entries": response.entries.iter().filter(|entry| entry.is_none()).count(),
+            "result_limit": limit})
+    });
     let mut seen = std::collections::HashSet::new();
     Ok(response
         .entries
         .into_iter()
         .flatten()
         .filter_map(|entry| {
-            let id = entry.id?;
+            search_trace::event("extractor_candidate", || {
+                json!({
+                    "provider": provider,
+                    "external_id": entry.id.as_deref().and_then(|id| {
+                        search_trace::source_id(provider, id.strip_prefix("soundcloud:tracks:").unwrap_or(id))
+                    }),
+                    "raw_title": entry.title.as_deref().map(|name| search_trace::label(name, 300)),
+                    "tagged_title": entry.track.as_deref().map(|name| search_trace::label(name, 300)),
+                    "raw_artist": entry.artist.as_deref().map(|name| search_trace::label(name, 128)),
+                    "raw_channel": entry.channel.as_deref().map(|name| search_trace::label(name, 300)),
+                    "duration_seconds": entry.duration,
+                    "live": matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming")),
+                })
+            });
+            let Some(id) = entry.id else {
+                rejected(provider, None, "missing_id");
+                return None;
+            };
             let id = if provider == MusicProvider::Soundcloud {
                 id.strip_prefix("soundcloud:tracks:")
                     .unwrap_or(&id)
@@ -93,6 +118,7 @@ pub(super) fn parse_results_with_limit(
                 id
             };
             if !provider.valid_id(&id) {
+                rejected(provider, None, "invalid_id");
                 return None;
             }
             let raw = clean_label(entry.title, 300);
@@ -101,7 +127,13 @@ pub(super) fn parse_results_with_limit(
                 (Some(raw), Some(tagged)) if version_marker(&raw) && !version_marker(&tagged) => {
                     raw
                 }
-                (raw, tagged) => tagged.or(raw)?,
+                (raw, tagged) => match tagged.or(raw) {
+                    Some(title) => title,
+                    None => {
+                        rejected(provider, Some(&id), "missing_title");
+                        return None;
+                    }
+                },
             };
             let artists: Vec<String> = entry
                 .artists
@@ -123,15 +155,21 @@ pub(super) fn parse_results_with_limit(
                 .or_else(|| clean_label(entry.artist, 128))
                 .or_else(|| clean_label(entry.creator, 128))
                 .or_else(|| clean_label(entry.channel.or(entry.uploader), 128));
-            let seconds = entry.duration?;
-            if !seconds.is_finite()
-                || !(1.0..=MAX_DURATION).contains(&seconds)
-                || matches!(
-                    entry.live_status.as_deref(),
-                    Some("is_live" | "is_upcoming")
-                )
-                || !seen.insert(id.clone())
-            {
+            let Some(seconds) = entry.duration else {
+                rejected(provider, Some(&id), "missing_duration");
+                return None;
+            };
+            let reason = if !seconds.is_finite() || !(1.0..=MAX_DURATION).contains(&seconds) {
+                Some("duration_outside_supported_range")
+            } else if matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming")) {
+                Some("live_or_upcoming")
+            } else if !seen.insert(id.clone()) {
+                Some("duplicate_source")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                rejected(provider, Some(&id), reason);
                 return None;
             }
             Some(ExternalTrack {
@@ -145,6 +183,12 @@ pub(super) fn parse_results_with_limit(
         })
         .take(limit)
         .collect())
+}
+
+fn rejected(provider: MusicProvider, id: Option<&str>, reason: &str) {
+    search_trace::event("extractor_candidate_rejected", || {
+        json!({"provider": provider, "external_id": id, "reason": reason})
+    });
 }
 
 pub(super) fn incomplete_video_ids(bytes: &[u8]) -> Vec<String> {

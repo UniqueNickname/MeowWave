@@ -1,4 +1,5 @@
 use super::*;
+use meowwave_native_music::search_trace::{self, SearchTrace};
 use crate::{
     auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
     music::{MusicError, MusicSearchProvider},
@@ -10,6 +11,12 @@ pub(super) async fn acquire(
     sources: Vec<ResolvedSource>,
     search: Option<PlaybackSearch>,
 ) -> Result<(), AudioError> {
+    let trace = search.as_ref().and_then(|target| SearchTrace::new(
+        &target.scope.path, &target.title, &target.artist, Some(target.duration_ms),
+    )).or_else(|| sources.first().and_then(source_trace));
+    if let Some(trace) = &trace {
+        trace.record("catalog_download_resolution_started", serde_json::json!({"known_sources": sources.len(), "search_allowed": search.is_some()}));
+    }
     let mut seen = std::collections::HashSet::new();
     for resolved in &sources {
         seen.insert((
@@ -44,14 +51,27 @@ pub(super) async fn acquire(
         }
         let query = query.clone();
         let worker = job.clone();
+        let worker_trace = trace.clone();
         let results = tauri::async_runtime::spawn_blocking(move || {
-            provider.search(&query, || worker.progress(0))
+            search_trace::scoped(worker_trace.as_ref(), || provider.search(&query, || worker.progress(0)))
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         let Ok(results) = results else {
             continue;
         };
+        if let Some(trace) = &trace {
+            for candidate in &results {
+                let mut identity = candidate.clone();
+                identity.duration_ms = Some(target.duration_ms);
+                trace.record("metadata_match", search_trace::match_fields(
+                    candidate, target.duration_ms,
+                    meowwave_native_music::matching::matches_track(&target.artist, &target.title, target.duration_ms, &identity),
+                    None,
+                    meowwave_native_music::matching::matches_track(&target.artist, &target.title, target.duration_ms, candidate),
+                ));
+            }
+        }
         let mismatches = results
             .iter()
             .filter(|candidate| {
@@ -113,6 +133,14 @@ pub(super) async fn acquire(
                 registered: false,
             })
             .collect::<Vec<_>>();
+        if let Some(trace) = &trace {
+            trace.record("catalog_download_candidates_selected", serde_json::json!({
+                "provider": provider,
+                "sources": candidates.iter().map(|item| serde_json::json!({
+                    "provider": item.source.provider, "external_id": item.source.external_key,
+                })).collect::<Vec<_>>(),
+            }));
+        }
         if candidates.is_empty() {
             continue;
         }
@@ -130,11 +158,15 @@ pub(super) async fn acquire(
     if !job.progress(0) {
         return Err(AudioError::DownloadCanceled);
     }
-    Err(if review_found {
+    let error = if review_found {
         AudioError::DownloadIdentityMismatch
     } else {
         last_error
-    })
+    };
+    if let Some(trace) = &trace {
+        trace.record("catalog_download_resolution_exhausted", serde_json::json!({"error": error}));
+    }
+    Err(error)
 }
 
 fn retry_source(error: AudioError) -> bool {
@@ -148,6 +180,13 @@ fn retry_source(error: AudioError) -> bool {
     )
 }
 
+fn source_trace(resolved: &ResolvedSource) -> Option<SearchTrace> {
+    SearchTrace::new(
+        &resolved.scope.path, &resolved.title,
+        resolved.artist.as_deref().unwrap_or_default(), resolved.duration_ms,
+    )
+}
+
 pub(super) async fn download(
     auth: &AuthClient,
     job: &Arc<Job>,
@@ -158,6 +197,13 @@ pub(super) async fn download(
     for resolved in sources {
         if resolved.scope != job.scope {
             return Err(AudioError::AudioProfileUnavailable);
+        }
+        let trace = source_trace(&resolved);
+        if let Some(trace) = &trace {
+            trace.record("catalog_download_source_attempt", serde_json::json!({
+                "provider": resolved.source.provider, "external_id": resolved.source.external_key,
+                "registered": resolved.registered, "ignore_duration": job.ignore_duration,
+            }));
         }
         let (directory, expected) = {
             let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
@@ -177,6 +223,9 @@ pub(super) async fn download(
             let expected = expected_duration(resolved.duration_ms, observed);
             if expected.is_none() && !job.ignore_duration {
                 eprintln!("meowwave: download rejected: no valid duration for source");
+                if let Some(trace) = &trace {
+                    trace.record("download_rejected", serde_json::json!({"reason": "missing_valid_expected_duration", "observed_ms": observed}));
+                }
                 last_error = AudioError::DownloadIdentityMismatch;
                 continue;
             }
@@ -192,13 +241,16 @@ pub(super) async fn download(
         let source = resolved.source.clone();
         let provider = source.provider;
         let title_hint = resolved.title.clone();
+        let worker_trace = trace.clone();
         let prepared = tauri::async_runtime::spawn_blocking(move || {
-            source.provider.prepare_download(
-                &source.external_key,
-                &title_hint,
-                &directory,
-                |bytes| worker.transfer_progress(bytes),
-            )
+            search_trace::scoped(worker_trace.as_ref(), || {
+                source.provider.prepare_download(
+                    &source.external_key,
+                    &title_hint,
+                    &directory,
+                    |bytes| worker.transfer_progress(bytes),
+                )
+            })
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
@@ -219,7 +271,14 @@ pub(super) async fn download(
             tauri::async_runtime::spawn_blocking(move || inspect_with_duration(&path, None))
                 .await
                 .map_err(|_| AudioError::AudioFormatUnsupported)?;
-        let duration = match actual.and_then(|actual| validate_duration(actual, expected)) {
+        let validation = actual.and_then(|actual| validate_duration(actual, expected));
+        if let Some(trace) = &trace {
+            trace.record("download_audio_verification", serde_json::json!({
+                "provider": provider, "external_id": resolved.source.external_key,
+                "expected_ms": expected, "actual_ms": actual.as_ref().ok(), "error": validation.as_ref().err(),
+            }));
+        }
+        let duration = match validation {
             Ok(duration) => duration,
             Err(error) => {
                 duration_mismatch |= error == AudioError::DownloadIdentityMismatch;
@@ -283,6 +342,9 @@ pub(super) async fn download(
                 registered.then_some(resolved.source.clone()),
             )
             .await?;
+        if let Some(trace) = &trace {
+            trace.record("catalog_download_committed", serde_json::json!({"duration_ms": duration}));
+        }
         return Ok(());
     }
     Err(if duration_mismatch {

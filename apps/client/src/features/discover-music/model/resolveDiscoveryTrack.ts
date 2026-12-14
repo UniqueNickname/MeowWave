@@ -1,7 +1,10 @@
 import type { DiscoveryTrack, ExternalTrack, MusicSearchProvider } from '../../../shared/platform'
 import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/platform'
 import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
+import type { MusicTraceTrack } from '../../../shared/platform/music'
+import type { MusicSearchTrace } from './musicSearchTrace'
 import { reportMusicResolution } from '../../../shared/platform/music'
+import { createMusicSearchTrace, traceErrorCode } from './musicSearchTrace'
 import { resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
@@ -20,7 +23,7 @@ export const discoveryProviders: MusicSearchProvider[] = ['soundcloud', 'youtube
 // then try compatible full-audio candidates in priority order.
 export async function resolveDiscoveryTrack(
   track: DiscoveryTrack,
-  accept: (candidate: ExternalTrack) => Promise<boolean>,
+  accept: (candidate: ExternalTrack, traceTrack?: MusicTraceTrack) => Promise<boolean>,
   isCurrent: () => boolean,
   generation?: number,
   onSearch?: () => void,
@@ -29,15 +32,25 @@ export async function resolveDiscoveryTrack(
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
   const searched = new Set<string>()
+  let trace: MusicSearchTrace | undefined
   async function tryCandidate(candidate: ExternalTrack, evidence = track) {
     if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    if (!await accept(candidate).catch((error: unknown) => {
-      console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
+    const source = { provider: candidate.provider, external_id: candidate.external_id }
+    if (seen.has(key)) {
+      if (trace) await trace.report({ stage: 'duplicate_candidate', ...source })
       return false
-    })) return false
+    }
+    seen.add(key)
+    if (trace) await trace.report({ stage: 'candidate_attempt', ...source })
+    let errorCode: string | undefined
+    const accepted = await (trace ? accept(candidate, trace.track) : accept(candidate)).catch((error: unknown) => {
+      console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
+      errorCode = traceErrorCode(error)
+      return false
+    })
+    if (trace) await trace.report({ stage: 'candidate_outcome', ...source, accepted, error_code: errorCode ?? (accepted ? undefined : 'CANDIDATE_NOT_ACCEPTED') })
+    if (!accepted) return false
     if (isCurrent()) await rememberDiscoverySource(evidence, candidate).catch((error: unknown) => {
       console.warn('[music] could not persist resolved source', track.id, error)
     })
@@ -48,107 +61,123 @@ export async function resolveDiscoveryTrack(
     console.warn('[music] source hint unavailable', error)
     return null
   })
-  // Native hint reads validate identity using the same Rust matcher.
-  if (hint && await tryCandidate(hint)) return true
-  async function search(provider: MusicSearchProvider, query: string, evidence = track) {
+  trace = await createMusicSearchTrace(track)
+  if (trace) {
+    await trace.report({ stage: 'started' })
+    await trace.report({ stage: 'hint', found: Boolean(hint) })
+  }
+  async function resolve() {
+    // Native hint reads validate identity using the same Rust matcher.
+    if (hint && await tryCandidate(hint)) return true
+    async function search(provider: MusicSearchProvider, query: string, evidence = track) {
+      if (!isCurrent()) return false
+      const key = `${provider}:${queryKey(query)}`
+      if (searched.has(key)) return false
+      searched.add(key)
+      onSearch?.()
+      const candidates = await queueSearch(provider, query, isCurrent, generation, trace?.track).catch((error: unknown) => {
+        console.warn('[music] provider search failed', provider, error)
+        return undefined
+      })
+      if (!isCurrent()) return false
+      if (!candidates) return false
+      await onCandidates?.(evidence, candidates)
+      if (!isCurrent()) return false
+      const matches = await matchDiscoveryCandidates(evidence, candidates).catch((error: unknown) => {
+        console.warn('[music] native candidate matching failed', error)
+        return []
+      })
+      for (const candidate of matches) {
+        if (!isCurrent()) return false
+        if (await tryCandidate(candidate, evidence)) {
+          await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
+          return true
+        }
+      }
+      await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
+      return false
+    }
+
+    for (const provider of discoveryProviders) {
+      if (!isCurrent()) return false
+      if (await search(provider, query)) return true
+    }
+    // A short title can be drowned out by unrelated artist/channel results.
+    // Keep the artist and album in the focused query; native matching is unchanged.
+    if (track.album?.title && isCurrent()) {
+      const quoted = `"${track.title.replace(quoteCharacters, '')}"`
+      const focused = Array.from(`${track.artist.name} ${quoted} ${track.album.title}`).slice(0, 200).join('')
+      if (await search('youtube', focused)) return true
+      const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
+      if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
+    }
     if (!isCurrent()) return false
-    const key = `${provider}:${queryKey(query)}`
-    if (searched.has(key)) return false
-    searched.add(key)
     onSearch?.()
-    const candidates = await queueSearch(provider, query, isCurrent, generation).catch((error: unknown) => {
-      console.warn('[music] provider search failed', provider, error)
+    const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch((error: unknown) => {
+      console.warn('[music] alternate metadata unavailable', error)
       return undefined
     })
     if (!isCurrent()) return false
-    if (!candidates) return false
-    await onCandidates?.(evidence, candidates)
-    if (!isCurrent()) return false
-    const matches = await matchDiscoveryCandidates(evidence, candidates).catch((error: unknown) => {
-      console.warn('[music] native candidate matching failed', error)
-      return []
-    })
-    for (const candidate of matches) {
-      if (!isCurrent()) return false
-      if (await tryCandidate(candidate, evidence)) {
-        await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
-        return true
-      }
+    const exact = result?.tracks?.find(item => item.id === track.id)
+    if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) {
+      console.warn('[music] no verified alternate metadata', track.id)
+      if (trace) await trace.report({ stage: 'aliases', count: 0 })
+      return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace)
     }
-    await reportMusicResolution(provider, candidates.length, matches.length, false).catch(() => {})
-    return false
-  }
+    console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
+    if (trace) await trace.report({ stage: 'aliases', count: Math.min(6, exact.search_aliases.length) })
+    const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
+    const alternateHint = await readDiscoverySource(evidence).catch(() => null)
+    if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
 
-  for (const provider of discoveryProviders) {
-    if (!isCurrent()) return false
-    if (await search(provider, query)) return true
-  }
-  // A short title can be drowned out by unrelated artist/channel results.
-  // Keep the artist and album in the focused query; native matching is unchanged.
-  if (track.album?.title && isCurrent()) {
-    const quoted = `"${track.title.replace(quoteCharacters, '')}"`
-    const focused = Array.from(`${track.artist.name} ${quoted} ${track.album.title}`).slice(0, 200).join('')
-    if (await search('youtube', focused)) return true
-    const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
-    if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
-  }
-  if (!isCurrent()) return false
-  onSearch?.()
-  const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch((error: unknown) => {
-    console.warn('[music] alternate metadata unavailable', error)
-    return undefined
-  })
-  if (!isCurrent()) return false
-  const exact = result?.tracks?.find(item => item.id === track.id)
-  if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) {
-    console.warn('[music] no verified alternate metadata', track.id)
-    return resolveAlbumSource(track, tryCandidate, isCurrent, generation)
-  }
-  console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
-  const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
-  const alternateHint = await readDiscoverySource(evidence).catch(() => null)
-  if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
-
-  // Keep the display title, source identity and duration unchanged. Try the
-  // verified alternate titles first on international music/video providers.
-  const queries = new Set<string>([queryKey(query)])
-  // A short translated title is easily drowned out by unrelated artist hits.
-  // Search for the complete localized title before spending more requests
-  // on the general providers; matching still requires verified metadata.
-  const localizedTitles = new Set(evidence.search_aliases
-    .filter(alias => queryKey(alias.title) !== queryKey(track.title) && localizedScript.test(alias.title))
-    .map(alias => alias.title))
-  for (const title of localizedTitles) {
-    const quoted = `"${title.replace(quoteCharacters, '')}"`
-    const album = evidence.search_aliases.find(alias => alias.title === title && alias.album)?.album
-    for (const term of [`${quoted} ${track.artist.name}`, quoted, ...(album ? [`${quoted} ${album}`] : [])]) {
-      const alternate = Array.from(term).slice(0, 200).join('')
-      if (queries.has(queryKey(alternate))) continue
-      queries.add(queryKey(alternate))
-      if (!isCurrent()) return false
-      if (await search('youtube', alternate, evidence)) return true
-    }
-  }
-  for (const alias of evidence.search_aliases) {
-    for (const name of [alias.artist, track.artist.name]) {
-      const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
-      if (queries.has(queryKey(alternate))) continue
-      queries.add(queryKey(alternate))
-      for (const provider of ['youtube_music', 'youtube', 'soundcloud'] as const) {
-        if (!isCurrent()) return false
-        if (await search(provider, alternate, evidence)) return true
-      }
-    }
-    const album = alias.album ?? track.album?.title
-    if (album) {
-      const alternate = Array.from(`${alias.title} ${album}`).slice(0, 200).join('')
-      if (!queries.has(queryKey(alternate))) {
+    // Keep the display title, source identity and duration unchanged. Try the
+    // verified alternate titles first on international music/video providers.
+    const queries = new Set<string>([queryKey(query)])
+    // A short translated title is easily drowned out by unrelated artist hits.
+    // Search for the complete localized title before spending more requests
+    // on the general providers; matching still requires verified metadata.
+    const localizedTitles = new Set(evidence.search_aliases
+      .filter(alias => queryKey(alias.title) !== queryKey(track.title) && localizedScript.test(alias.title))
+      .map(alias => alias.title))
+    for (const title of localizedTitles) {
+      const quoted = `"${title.replace(quoteCharacters, '')}"`
+      const album = evidence.search_aliases.find(alias => alias.title === title && alias.album)?.album
+      for (const term of [`${quoted} ${track.artist.name}`, quoted, ...(album ? [`${quoted} ${album}`] : [])]) {
+        const alternate = Array.from(term).slice(0, 200).join('')
+        if (queries.has(queryKey(alternate))) continue
         queries.add(queryKey(alternate))
+        if (!isCurrent()) return false
         if (await search('youtube', alternate, evidence)) return true
       }
     }
+    for (const alias of evidence.search_aliases) {
+      for (const name of [alias.artist, track.artist.name]) {
+        const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
+        if (queries.has(queryKey(alternate))) continue
+        queries.add(queryKey(alternate))
+        for (const provider of ['youtube_music', 'youtube', 'soundcloud'] as const) {
+          if (!isCurrent()) return false
+          if (await search(provider, alternate, evidence)) return true
+        }
+      }
+      const album = alias.album ?? track.album?.title
+      if (album) {
+        const alternate = Array.from(`${alias.title} ${album}`).slice(0, 200).join('')
+        if (!queries.has(queryKey(alternate))) {
+          queries.add(queryKey(alternate))
+          if (await search('youtube', alternate, evidence)) return true
+        }
+      }
+    }
+    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace)) return true
+    console.warn('[music] all alternate searches exhausted', track.id)
+    return false
   }
-  if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation)) return true
-  console.warn('[music] all alternate searches exhausted', track.id)
-  return false
+  let accepted = false
+  try {
+    accepted = await resolve()
+    return accepted
+  } finally {
+    if (trace) await trace.report({ stage: 'finished', accepted, canceled: !isCurrent() })
+  }
 }

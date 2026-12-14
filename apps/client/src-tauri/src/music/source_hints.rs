@@ -1,4 +1,5 @@
 //! Profile-local source hints. A hint is never proof that audio is still available.
+use meowwave_native_music::search_trace;
 use serde::Deserialize;
 use sqlx::SqliteConnection;
 use tauri::State;
@@ -77,17 +78,25 @@ fn valid_text(value: &str, max: usize) -> bool {
 }
 
 fn valid_track(track: &ExternalTrack) -> bool {
-    track.provider.valid_id(&track.external_id)
-        && valid_text(&track.title, 300)
-        && track.artists.len() <= 20
-        && track.artists.iter().all(|artist| valid_text(artist, 128))
-        && track
-            .channel
-            .as_ref()
-            .is_none_or(|channel| valid_text(channel, 300))
-        && track
-            .duration_ms
-            .is_some_and(|duration| (1000..=1200000).contains(&duration))
+    invalid_track_reason(track).is_none()
+}
+
+fn invalid_track_reason(track: &ExternalTrack) -> Option<&'static str> {
+    if !track.provider.valid_id(&track.external_id) {
+        Some("invalid_id")
+    } else if !valid_text(&track.title, 300) {
+        Some("invalid_title")
+    } else if track.artists.len() > 20 || track.artists.iter().any(|artist| !valid_text(artist, 128)) {
+        Some("invalid_artist_credits")
+    } else if track.channel.as_ref().is_some_and(|channel| !valid_text(channel, 300)) {
+        Some("invalid_channel")
+    } else if track.duration_ms.is_none() {
+        Some("missing_duration")
+    } else if !track.duration_ms.is_some_and(|duration| (1000..=1200000).contains(&duration)) {
+        Some("duration_outside_supported_range")
+    } else {
+        None
+    }
 }
 
 fn now_ms() -> Result<i64, MusicError> {
@@ -154,7 +163,8 @@ async fn store(
 }
 
 #[tauri::command]
-pub(crate) fn match_discovery_candidates(
+pub(crate) async fn match_discovery_candidates(
+    auth: State<'_, AuthClient>,
     candidate: CandidateKey,
     tracks: Vec<ExternalTrack>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
@@ -162,9 +172,32 @@ pub(crate) fn match_discovery_candidates(
     if tracks.len() > 32 {
         return Err(MusicError::InvalidQuery);
     }
+    let trace_track = super::search_trace::TraceTrack::new(
+        &candidate.title, &candidate.artist, Some(candidate.duration_ms),
+    );
+    let trace = super::search_trace::for_request(&auth, Some(&trace_track)).await;
+    if let Some(trace) = &trace {
+        trace.record("matching_target", serde_json::json!({
+            "album": candidate.album.as_deref().map(|name| search_trace::label(name, 300)),
+            "aliases": candidate.search_aliases.iter().map(|alias| serde_json::json!({
+                "artist": search_trace::label(&alias.artist, 128),
+                "title": search_trace::label(&alias.title, 300),
+                "album": alias.album.as_deref().map(|name| search_trace::label(name, 300)),
+            })).collect::<Vec<_>>(),
+        }));
+    }
     let mut matches = Vec::new();
     for track in tracks {
-        if valid_track(&track) && candidate.matches(&track) {
+        let invalid = invalid_track_reason(&track);
+        let matched = invalid.is_none() && candidate.matches(&track);
+        if let Some(trace) = &trace {
+            let mut identity = track.clone();
+            identity.duration_ms = Some(candidate.duration_ms);
+            trace.record("metadata_match", search_trace::match_fields(
+                &track, candidate.duration_ms, candidate.matches(&identity), invalid, matched,
+            ));
+        }
+        if matched {
             let title: String = track.title.chars().take(100).collect();
             eprintln!(
                 "meowwave: candidate matched {:?}: id={}, title={title:?}, duration_ms={:?}, expected_ms={}",

@@ -207,3 +207,24 @@ it('does not repeat searches for case-only aliases and retains focused album que
   expect(queries).toContainEqual({ provider: 'youtube', query: 'Aikko "не спать" грейвейв' })
   expect(queries.filter(({ query }) => query === 'не спать грейвейв')).toHaveLength(1)
 })
+
+it('adds track context to searches and records outcomes only when diagnostics are enabled', async () => {
+  const context = { title: track.title, artist: track.artist.name, duration_ms: track.duration_ms }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'music_search_trace') return { enabled: true }
+    if (command === 'discovery_source_hint') return null
+    if (command === 'search_music') return [fallback]
+    if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
+    return null
+  })
+  const accept = vi.fn(async () => true)
+  expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(true)
+  expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: 'Artist Song', traceTrack: context })
+  expect(accept).toHaveBeenCalledExactlyOnceWith(fallback, context)
+  expect(invoke).toHaveBeenCalledWith('music_search_trace', {
+    track: context, event: { stage: 'candidate_outcome', provider: fallback.provider, external_id: fallback.external_id, accepted: true, error_code: undefined },
+  })
+  expect(invoke).toHaveBeenCalledWith('music_search_trace', {
+    track: context, event: { stage: 'finished', accepted: true, canceled: false },
+  })
+})

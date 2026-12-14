@@ -72,6 +72,7 @@
     "allow-search-music",
     "allow-check-music-source",
     "allow-report-music-resolution",
+    "allow-music-search-trace",
     "allow-discovery-source-hint",
     "allow-match-discovery-candidates",
     "allow-remember-discovery-source",

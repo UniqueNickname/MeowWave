@@ -13,12 +13,18 @@ export interface ExternalTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }) })
+export interface MusicTraceTrack {
+  title: string
+  artist: string
+  duration_ms: number | null
 }
 
-export function checkMusicSource(track: ExternalTrack, background = false): Promise<boolean> {
-  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}) })
+export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}) })
+}
+
+export function checkMusicSource(track: ExternalTrack, background = false, traceTrack?: MusicTraceTrack): Promise<boolean> {
+  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}), ...(traceTrack ? { traceTrack } : {}) })
 }
 
 export function reportMusicResolution(provider: MusicSearchProvider, candidates: number, matched: number, accepted: boolean): Promise<void> {

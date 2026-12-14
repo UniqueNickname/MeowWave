@@ -1,7 +1,7 @@
 //! Resolve a stable provider descriptor without preparing or retaining audio.
 use std::collections::HashSet;
 
-use crate::{matching::matches_track, ExternalTrack, MusicSearchProvider};
+use crate::{matching::matches_track, search_trace, ExternalTrack, MusicSearchProvider};
 
 pub fn find_source(
     artist: &str,
@@ -45,23 +45,45 @@ fn resolve(
             return None;
         }
         let candidates = search(provider, &query);
-        for candidate in candidates
-            .into_iter()
-            .filter(|candidate| {
-                candidate.provider.valid_id(&candidate.external_id)
-                    && matches_track(artist, title, duration_ms, candidate)
-                    && seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
-            })
-            .take(2)
-        {
+        let mut selected = 0;
+        for candidate in candidates {
+            let matched = matches_track(artist, title, duration_ms, &candidate);
+            search_trace::event("metadata_match", || {
+                let mut identity = candidate.clone();
+                identity.duration_ms = Some(duration_ms);
+                search_trace::match_fields(
+                    &candidate, duration_ms, matches_track(artist, title, duration_ms, &identity),
+                    (!candidate.provider.valid_id(&candidate.external_id)).then_some("invalid_id"),
+                    matched,
+                )
+            });
+            if !matched {
+                continue;
+            }
+            let reason = if selected >= 2 {
+                Some("provider_candidate_limit")
+            } else if !seen.insert((candidate.provider.as_str(), candidate.external_id.clone())) {
+                Some("duplicate_source")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                search_trace::event("candidate_skipped", || {
+                    serde_json::json!({"candidate": search_trace::candidate_fields(&candidate), "reason": reason})
+                });
+                continue;
+            }
+            selected += 1;
             if !current() {
                 return None;
             }
             if probe(&candidate) && current() {
+                search_trace::event("resolution_selected", || search_trace::candidate_fields(&candidate));
                 return Some(candidate);
             }
         }
     }
+    search_trace::event("resolution_exhausted", || serde_json::json!({}));
     None
 }
 

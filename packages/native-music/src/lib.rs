@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
+pub mod search_trace;
 pub mod source_resolution;
 mod ytdlp;
 
@@ -61,13 +62,26 @@ impl MusicSearchProvider {
         query: &str,
         current: impl Fn() -> bool,
     ) -> Result<Vec<ExternalTrack>, MusicError> {
+        search_trace::event("provider_search_started", || {
+            serde_json::json!({"provider": self, "query": search_trace::label(query, 200)})
+        });
         if !current() {
+            search_trace::event("provider_search_canceled", || serde_json::json!({"provider": self}));
             return Err(MusicError::ProviderFailed);
         }
-        match self {
+        let result = match self {
             Self::HitmosFm => hitmos::search(self.source(), query, current),
             _ => ytdlp::search(self, query, current),
-        }
+        };
+        search_trace::event("provider_search_finished", || match &result {
+            Ok(tracks) => serde_json::json!({
+                "provider": self,
+                "count": tracks.len(),
+                "candidates": tracks.iter().map(search_trace::candidate_fields).collect::<Vec<_>>(),
+            }),
+            Err(error) => serde_json::json!({"provider": self, "error": error}),
+        });
+        result
     }
 
     pub fn source(self) -> MusicProvider {
@@ -119,10 +133,19 @@ impl MusicProvider {
     }
 
     pub fn probe(self, external_id: &str) -> Result<(), MusicError> {
-        match self {
+        let result = match self {
             Self::HitmosFm => hitmos::probe(self, external_id),
             _ => ytdlp::probe(self, external_id),
-        }
+        };
+        search_trace::event("source_probe", || {
+            serde_json::json!({
+                "provider": self,
+                "external_id": search_trace::source_id(self, external_id),
+                "available": result.is_ok(),
+                "error": result.as_ref().err(),
+            })
+        });
+        result
     }
 
     pub fn prepare_playback(
@@ -147,11 +170,23 @@ impl MusicProvider {
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
-        match self {
+        search_trace::event("download_started", || {
+            serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)})
+        });
+        let result = match self {
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }
             _ => ytdlp::prepare(self, external_id, Some(directory), progress),
-        }
+        };
+        search_trace::event("download_finished", || {
+            serde_json::json!({
+                "provider": self,
+                "external_id": search_trace::source_id(self, external_id),
+                "success": result.is_ok(),
+                "error": result.as_ref().err(),
+            })
+        });
+        result
     }
 }

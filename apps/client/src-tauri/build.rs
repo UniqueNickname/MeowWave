@@ -67,6 +67,7 @@ fn main() {
             "search_music",
             "check_music_source",
             "report_music_resolution",
+            "music_search_trace",
             "discovery_source_hint",
             "match_discovery_candidates",
             "remember_discovery_source",
