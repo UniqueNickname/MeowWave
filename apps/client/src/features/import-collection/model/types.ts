@@ -9,6 +9,7 @@ export interface ImportRow {
   title: string
   artists: string[]
   release?: string
+  providerRef?: string
   durationMs?: number
   source: string
   pathOutsideRoot: boolean
@@ -20,6 +21,7 @@ export type ImportErrorCode
     | 'IMPORT_ENCODING_UNKNOWN'
     | 'IMPORT_NOT_A_PLAYLIST'
     | 'IMPORT_EMPTY'
+    | 'IMPORT_MULTIPLE_FILES'
 
 export type ImportWarningCode = 'IMPORT_SKIPPED_ROWS'
 

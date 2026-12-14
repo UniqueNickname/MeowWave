@@ -11,13 +11,13 @@ use crate::{
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
-pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
+pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
     let Some(provider) = catalog
         .discovery
         .as_ref()
         .filter(|p| p.ready_for_background())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String, String, Option<String>)> = sqlx::query_as(
@@ -75,7 +75,7 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
     .fetch_optional(&catalog.database)
     .await?;
     let Some((id, provider_id, name, artwork)) = seed else {
-        return Ok(());
+        return Ok(false);
     };
     let slots = {
         let mut connection = catalog.database.acquire().await?;
@@ -159,7 +159,7 @@ pub(in crate::catalog) async fn refresh(catalog: &Catalog) -> Result<(), AuthFai
     .bind(next)
     .execute(&catalog.database)
     .await?;
-    Ok(())
+    Ok(true)
 }
 
 async fn store(

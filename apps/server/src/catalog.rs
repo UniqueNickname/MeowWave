@@ -28,6 +28,7 @@ use crate::rate_limit::Limiter;
 mod album_identity;
 pub(crate) mod artist_identity;
 mod artwork;
+pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
 mod enrichment;
@@ -204,7 +205,6 @@ pub(crate) fn router(
         discovery,
         artwork,
     });
-    enrichment::start(&catalog);
     let router = Router::new()
         .route(
             "/v1/catalog/recordings/{recording_id}/artwork",
@@ -214,8 +214,7 @@ pub(crate) fn router(
             "/v1/catalog/releases/{release_id}/artwork",
             get(artwork::get_artwork),
         )
-        .route("/v1/catalog/metadata/recordings", get(metadata_api::search))
-        .route("/v1/catalog/discovery", get(metadata_api::discover))
+        .merge(metadata_api::recording_routes())
         .route(
             "/v1/catalog/discovery/albums/{provider_id}/import",
             axum::routing::post(metadata_api::import_album),

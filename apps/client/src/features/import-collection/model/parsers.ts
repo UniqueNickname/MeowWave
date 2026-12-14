@@ -18,11 +18,13 @@ const PLAYLIST_SUFFIX = /\.m3u8?$/i
 const CSV_SUFFIX = /\.csv$/i
 const JSON_SUFFIX = /\.json$/i
 const EXTM3U_HEAD = /^#EXTM3U/i
+const SPOTIFY_TRACK_URI = /^spotify:track:[A-Z0-9]{22}$/i
 
 export interface ParsedEntry {
   title: string
   artists: string[]
   release?: string
+  providerRef?: string
   durationMs?: number
   source: string
   pathOutsideRoot: boolean
@@ -240,6 +242,11 @@ interface JsonRecordShape {
   album?: unknown
   duration_ms?: unknown
   path?: unknown
+  provider_ref?: unknown
+  trackName?: unknown
+  artistName?: unknown
+  albumName?: unknown
+  trackUri?: unknown
 }
 
 export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: ImportErrorCode } {
@@ -250,20 +257,27 @@ export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: I
   catch {
     return { entries: [], errorCode: 'IMPORT_NOT_A_PLAYLIST' }
   }
-  if (!Array.isArray(parsed))
+  const records = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && 'tracks' in parsed && Array.isArray(parsed.tracks)
+      ? parsed.tracks
+      : null
+  if (!records)
     return { entries: [], errorCode: 'IMPORT_NOT_A_PLAYLIST' }
   const entries: ParsedEntry[] = []
-  for (const item of parsed) {
+  for (const item of records) {
     if (item === null || typeof item !== 'object' || Array.isArray(item))
       continue
     const record = item as JsonRecordShape
     const title = typeof record.title === 'string'
       ? record.title.trim()
-      : typeof record.name === 'string' ? record.name.trim() : ''
+      : typeof record.name === 'string' ? record.name.trim() : typeof record.trackName === 'string' ? record.trackName.trim() : ''
     const artists = Array.isArray(record.artists)
       ? record.artists.filter((entry): entry is string => typeof entry === 'string').map(entry => entry.trim()).filter(Boolean)
-      : typeof record.artist === 'string' ? parseArtistsColumn(record.artist) : []
+      : typeof record.artist === 'string' ? parseArtistsColumn(record.artist) : typeof record.artistName === 'string' && record.artistName.trim() ? [record.artistName.trim()] : []
     const path = typeof record.path === 'string' ? record.path.trim() : ''
+    const uri = typeof record.trackUri === 'string' ? record.trackUri.trim() : typeof record.provider_ref === 'string' ? record.provider_ref.trim() : ''
+    const providerRef = SPOTIFY_TRACK_URI.test(uri) ? uri : undefined
     if (!title && !path)
       continue
     const duration = typeof record.duration_ms === 'number' && Number.isInteger(record.duration_ms) && record.duration_ms > 0
@@ -271,11 +285,12 @@ export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: I
       : undefined
     const release = typeof record.release === 'string'
       ? record.release.trim()
-      : typeof record.album === 'string' ? record.album.trim() : ''
+      : typeof record.album === 'string' ? record.album.trim() : typeof record.albumName === 'string' ? record.albumName.trim() : ''
     entries.push({
       title: title || baseName(path),
       artists,
       release: release || undefined,
+      providerRef,
       durationMs: duration,
       source: path,
       pathOutsideRoot: path ? pathOutsideRoot(path) : false,
@@ -334,7 +349,7 @@ export function parseCollection(fileName: string, text: string): ParseOutcome {
 export function toImportRows(entries: ParsedEntry[], origin: ImportRowOrigin, offset = 0): ImportRow[] {
   const used = new Map<string, number>()
   return entries.map((entry, index) => {
-    const base = stableHash(`${entry.source}\u0000${entry.title}\u0000${entry.artists.join('\u0001')}`)
+    const base = stableHash(`${entry.providerRef ?? entry.source}\u0000${entry.title}\u0000${entry.artists.join('\u0001')}`)
     const seen = used.get(base) ?? 0
     used.set(base, seen + 1)
     return {
@@ -344,6 +359,7 @@ export function toImportRows(entries: ParsedEntry[], origin: ImportRowOrigin, of
       title: entry.title,
       artists: entry.artists,
       release: entry.release,
+      providerRef: entry.providerRef,
       durationMs: entry.durationMs,
       source: entry.source,
       pathOutsideRoot: entry.pathOutsideRoot,

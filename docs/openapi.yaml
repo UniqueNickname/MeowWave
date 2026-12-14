@@ -397,6 +397,27 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/catalog/discovery/recordings/{provider_id}/import":
+    "post":
+      "operationId": "importDiscoveryRecording"
+      "summary": "Импорт проверенных метаданных записи"
+      "parameters": [{"name":"provider_id","in":"path","required":true,"schema":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}]
+      "responses":
+        "200":
+          "description": "Каноническая запись и внешняя идентичность"
+          "content":
+            "application/json":
+              "schema": {"$ref":"#/components/schemas/Track"}
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/catalog/discovery/albums/{provider_id}/import":
     "post":
       "operationId": "importDiscoveryAlbum"
@@ -3902,7 +3923,7 @@
     "MusicBrainzArtist": {"type":"object","required":["id","name","disambiguation","country","aliases"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"disambiguation":{"type":"string"},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"aliases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzAlias"}}}}
     "MusicBrainzCredit": {"type":"object","required":["name","artist","joinphrase"],"properties":{"name":{"type":"string"},"artist":{"$ref":"#/components/schemas/MusicBrainzArtist"},"joinphrase":{"type":"string"}}}
     "MusicBrainzReleaseGroup": {"type":"object","required":["id","title","primary-type","first-release-date","artist-credit"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"primary-type":{"anyOf":[{"type":"string"},{"type":"null"}]},"first-release-date":{"anyOf":[{"type":"string"},{"type":"null"}]},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}}}}
-    "MusicBrainzReleaseSummary": {"type":"object","required":["id","title","date","country","release-group"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"release-group":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzReleaseGroup"},{"type":"null"}]}}}
+    "MusicBrainzReleaseSummary": {"type":"object","required":["id","title","date","country","release-group"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"status":{"type":"string"},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"country":{"anyOf":[{"type":"string"},{"type":"null"}]},"release-group":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzReleaseGroup"},{"type":"null"}]}}}
     "MusicBrainzRecording": {"type":"object","required":["id","title","length","disambiguation","artist-credit","isrcs","releases"],"properties":{"id":{"type":"string","format":"uuid"},"title":{"type":"string"},"length":{"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},"disambiguation":{"type":"string"},"artist-credit":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzCredit"}},"isrcs":{"type":"array","items":{"type":"string"}},"releases":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzReleaseSummary"}}}}
     "MusicBrainzRecordingPage": {"type":"object","required":["count","offset","recordings"],"properties":{"count":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"recordings":{"type":"array","items":{"$ref":"#/components/schemas/MusicBrainzRecording"}}}}
     "MusicBrainzSearchResult": {"type":"object","required":["data","stale"],"properties":{"data":{"anyOf":[{"$ref":"#/components/schemas/MusicBrainzRecordingPage"},{"type":"null"}]},"stale":{"type":"boolean"}}}

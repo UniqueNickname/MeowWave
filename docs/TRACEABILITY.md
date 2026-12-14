@@ -102,3 +102,26 @@ TEST-LYRICS-RETRY-002: [фикстуры LRCLIB](../packages/native-music/src/ly
 TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/lookup.rs) проверяет существование локальной загрузки, идемпотентность, бессрочную отметку, другой вариант метаданных и снятие отметки; [UI загрузок](../apps/client/tests/downloads-page.test.ts) проверяет ручное завершение, исчезновение задачи и отсутствие удаления аудио. Реальная приёмка на пользовательской библиотеке не выполнена.
 
 Дополнение AC-06/20 (ручная загрузка): явный YouTube fallback для ошибки источника, сохранение исходной идентичности и очереди. [Контракт](DOWNLOADS.md#ручной-источник-youtube-windows), [URL](../apps/client/tests/manual-youtube-link.test.ts), [очередь](../apps/client/tests/collection-download-queue.test.ts), [UI](../apps/client/tests/downloads-page.test.ts). Сквозная проверка Windows и реального провайдера остаётся обязательной.
+
+### Экспериментальный коннектор Яндекс Музыки
+
+- ADR-12, BR-10, T-02: [нативный коннектор](../apps/client/src-tauri/src/auth/yandex.rs), [адаптер провайдера и нативные тесты](../apps/client/src-tauri/src/auth/yandex/provider.rs), [хранилище](../apps/client/src-tauri/src/auth/yandex/storage.rs), [подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs), [тесты IPC и нормализации](../apps/client/tests/import-remote.test.ts). Проверяются устойчивые id, ограничение URL, сохранение версии и авторов, передача параметров команд. Живой OAuth и ответы провайдера ещё не проверены.
+- Радио записи: [адаптер и unit-тест](../apps/server/src/metadata/deezer/track_radio/yandex.rs), [интеграция](../apps/server/src/catalog/recommendation_tracks.rs). Проверяется отбор семени и дедупликация ответов на фикстуре. Фактическое качество рекомендаций не подтверждено.
+
+- Авторизация по коду: [тесты IPC и таймера](../apps/client/tests/yandex-device-login.test.ts), [фиксированная страница в браузере](../apps/client/src-tauri/src/auth/yandex/browser.rs). Проверка живой авторизации требует разрешённого OAuth-приложения с доступом к Музыке.
+
+- UI переноса: [регрессия назначения импорта](../apps/client/tests/yandex-import-destination.test.ts) проверяет выбор карточки лайков, предзаполненное название отдельного плейлиста и `also_like=false` по умолчанию; отдельно проверяется явное включение лайков. Ручная приёмка оформления Light/Dark и других тем остаётся необходимой.
+
+- Локальный импорт Spotify JSON: [регрессии парсера](../apps/client/tests/import-collection.test.ts) проверяют объект tracks, японские названия, альбом, сохранение URI в нормализованной команде и отказ от произвольного URL в качестве provider_ref. Приёмка на пользовательском JSON и реальном каталоге требуется отдельно.
+
+- File Upload: [тест выбора и drop](../apps/client/tests/file-upload.test.ts), [регрессии парсера и лимита](../apps/client/tests/import-collection.test.ts). Ручная приёмка WebView2 drag-and-drop, тем и клавиатуры не выполнена.
+
+- Проверка совпадений: [карточки и запрет создания](../apps/client/tests/import-match-review.test.ts), [контракт IPC](../apps/client/tests/import-remote.test.ts), [нативное подтверждение](../apps/client/src-tauri/src/auth/import_collections.rs). Реальная проверка обложек и метаданных в пользовательском каталоге требуется отдельно.
+
+- Восстановление отсутствующих треков: [серверные регрессии фильтра исполнителей](../apps/server/tests/imports/matching.rs), [комбинированный поиск MusicBrainz](../apps/server/src/metadata/tests.rs), [проверка независимого поиска](../apps/client/tests/discovery-catalog.test.ts), [клиентский поиск релиза](../apps/client/src/widgets/import-panel/ui/ImportMissingLookup.vue). Реальная проверка Mirage и доступности провайдеров на пользовательском сервере не выполнена.
+
+
+- Ограниченная дневная подготовка внешнего каталога: `apps/server/src/catalog/daily_discovery.rs` (тест устойчивого резервирования слота); расписание `apps/server/src/scheduler`.
+- Общая поисковая выдача и сохранение отдельных версий записей: `apps/client/tests/unified-catalog.test.ts`; явный поиск аудио при наличии каталожных результатов: `apps/client/tests/catalog-player.test.ts`.
+
+- Автоматический внешний поиск ненайденных строк: [регрессии](../apps/client/tests/import-missing-lookup.test.ts); [сопоставление официального тематического клипа](../packages/native-music/src/matching/tests/theme_video.rs). Реальная проверка доступности аудио Mirage на устройстве пользователя не выполнена.

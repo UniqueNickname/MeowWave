@@ -1,6 +1,4 @@
 //! Durable metadata review queue. No source is promoted on descriptive similarity.
-use std::{sync::Arc, time::Duration};
-
 use serde_json::json;
 use sqlx::SqliteConnection;
 
@@ -25,85 +23,6 @@ pub(super) async fn enqueue(db: &mut SqliteConnection, id: &str) -> Result<(), s
     Ok(())
 }
 
-pub(super) fn start(catalog: &Arc<Catalog>) {
-    if catalog.metadata.is_none() && catalog.discovery.is_none() {
-        return;
-    }
-    // Deezer discovery must not wait behind slow MusicBrainz enrichment.
-    if catalog.discovery.is_some() {
-        let discovery_catalog = Arc::downgrade(catalog);
-        tokio::spawn(async move {
-            let period = Duration::from_secs(30);
-            let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                ticks.tick().await;
-                let Some(catalog) = discovery_catalog.upgrade() else {
-                    break;
-                };
-                let (artists, tracks) = tokio::join!(
-                    super::recommendation_metadata::refresh_relations(&catalog),
-                    super::recommendation_tracks::refresh_interest(&catalog),
-                );
-                if artists.is_err() {
-                    eprintln!("Recommendation artist relations refresh failed");
-                }
-                if tracks.is_err() {
-                    eprintln!("Recommendation track relations refresh failed");
-                }
-            }
-        });
-    }
-    // Release discovery starts immediately and is not delayed by metadata review.
-    let releases_catalog = Arc::downgrade(catalog);
-    tokio::spawn(async move {
-        if let (Some(catalog), Some(now)) = (releases_catalog.upgrade(), now_ms()) {
-            if super::recommendation_releases::recover_missing(&catalog.database, now)
-                .await
-                .is_err()
-            {
-                eprintln!("Recommendation release startup recovery failed");
-            }
-        }
-        let mut ticks = tokio::time::interval(Duration::from_secs(30));
-        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticks.tick().await;
-            let Some(catalog) = releases_catalog.upgrade() else {
-                break;
-            };
-            let (official, discovery) = tokio::join!(
-                super::recommendation_releases::refresh(&catalog),
-                super::recommendation_releases::deezer::refresh(&catalog),
-            );
-            if official.is_err() || discovery.is_err() {
-                eprintln!("Recommendation release discovery failed");
-            }
-        }
-    });
-    let catalog = Arc::downgrade(catalog);
-    tokio::spawn(async move {
-        let period = Duration::from_secs(30);
-        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
-        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticks.tick().await;
-            let Some(catalog) = catalog.upgrade() else {
-                break;
-            };
-            if catalog.metadata.is_some() && process(&catalog).await.is_err() {
-                eprintln!("Metadata enrichment attempt failed");
-            }
-            if super::recommendation_metadata::refresh(&catalog)
-                .await
-                .is_err()
-            {
-                eprintln!("Recommendation metadata refresh failed");
-            }
-        }
-    });
-}
-
 #[derive(sqlx::FromRow)]
 struct Pending {
     id: String,
@@ -115,7 +34,7 @@ struct Pending {
     artists: String,
 }
 
-async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
+pub(super) async fn process(catalog: &Catalog) -> Result<(), AuthFailure> {
     let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     if !provider.ready_for_background() {
         return Ok(());

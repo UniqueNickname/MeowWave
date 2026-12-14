@@ -98,14 +98,23 @@ pub(super) async fn match_item(
     let title_key = search_key(title);
     let artist_keys: BTreeSet<String> = item.artists.iter().map(|name| search_key(name)).collect();
 
+    let required_artists =
+        serde_json::to_string(&artist_keys).map_err(|_| AuthFailure::Unavailable)?;
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT r.id FROM recordings r
          WHERE r.merged_to IS NULL AND (r.sort_key = ?1 OR EXISTS (
              SELECT 1 FROM names n
              WHERE n.kind = 'recording' AND n.entity_id = r.id AND n.search_key = ?1))
-         ORDER BY r.added_at DESC, r.id DESC LIMIT ?2",
+         AND NOT EXISTS (SELECT 1 FROM json_each(?2) AS wanted
+             WHERE NOT EXISTS (SELECT 1 FROM recording_credits c
+                 JOIN artists a ON a.id = c.artist_id
+                 WHERE c.recording_id = r.id AND (a.sort_key = wanted.value OR EXISTS (
+                     SELECT 1 FROM names n WHERE n.kind = 'artist'
+                       AND n.entity_id = a.id AND n.search_key = wanted.value))))
+         ORDER BY r.added_at DESC, r.id DESC LIMIT ?3",
     )
     .bind(&title_key)
+    .bind(required_artists)
     .bind(CANDIDATE_LIMIT)
     .fetch_all(&mut *database)
     .await?;
@@ -139,6 +148,10 @@ pub(super) async fn match_item(
         let title_exact = sort_key == title_key;
         let artists_matched =
             artist_keys.is_empty() || artist_keys.iter().all(|k| credit_keys.contains(k));
+        // A shared title is not evidence that two different artists recorded the same song.
+        if !artists_matched {
+            continue;
+        }
         let duration_ok = match (item.duration_ms, duration_ms) {
             (Some(wanted), Some(actual)) => {
                 let tolerance = 5_000.max(actual / 10);
@@ -147,7 +160,7 @@ pub(super) async fn match_item(
             _ => true,
         };
         let score = added_at;
-        if title_exact && artists_matched && duration_ok {
+        if title_exact && !artist_keys.is_empty() && duration_ok {
             strong.push((score, id));
         } else {
             weak.push((score, id));

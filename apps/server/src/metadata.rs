@@ -454,7 +454,6 @@ fn phrase(value: &str) -> Result<String, MetadataError> {
         value.trim().replace('\\', "\\\\").replace('"', "\\\"")
     ))
 }
-
 fn discovery_query(
     query: &str,
     scope: DiscoveryScope,
@@ -463,9 +462,18 @@ fn discovery_query(
     if offset > 500 || !offset.is_multiple_of(25) {
         return Err(MetadataError::Invalid);
     }
+    let words = query
+        .split_whitespace()
+        .map(phrase)
+        .collect::<Result<Vec<_>, _>>()?;
     let query = phrase(query)?;
+    let combined = words
+        .iter()
+        .map(|word| format!("(recording:{word} OR artist:{word} OR release:{word})"))
+        .collect::<Vec<_>>()
+        .join(" AND ");
     Ok(match scope {
-        DiscoveryScope::All => format!("(recording:{query} OR artist:{query} OR release:{query})"),
+        DiscoveryScope::All => combined,
         DiscoveryScope::Recording => format!("recording:{query}"),
         DiscoveryScope::Artist => format!("artist:{query}"),
         DiscoveryScope::Release => format!("release:{query}"),

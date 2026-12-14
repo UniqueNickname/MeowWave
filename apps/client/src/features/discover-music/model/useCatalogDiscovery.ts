@@ -2,6 +2,20 @@ import type { DiscoveryRequest, DiscoveryResult } from '../../../shared/platform
 import { onScopeDispose, ref, watch } from 'vue'
 import { discoverCatalog, isSessionInvalidated } from '../../../shared/platform'
 
+function mergeById<T extends { id: string }>(previous: T[], next: T[]) {
+  return [...new Map([...previous, ...next].map(item => [item.id, item])).values()]
+}
+
+export function mergeDiscoveryPages(previous: DiscoveryResult, next: DiscoveryResult): DiscoveryResult {
+  return {
+    artists: mergeById(previous.artists, next.artists),
+    albums: mergeById(previous.albums, next.albums),
+    tracks: mergeById(previous.tracks, next.tracks),
+    next_offset: next.next_offset,
+    partial: previous.partial || next.partial,
+  }
+}
+
 export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined, revision: () => number, snapshots?: () => Map<string, DiscoveryResult>) {
   const result = ref<DiscoveryResult>()
   const loading = ref(false)
@@ -22,9 +36,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
       if (attempt !== generation) return undefined
       if (!page || !Array.isArray(page.tracks) || !Array.isArray(page.artists) || !Array.isArray(page.albums)) throw new Error('Invalid catalog response')
       if (localOnly && page.partial) throw new Error('Incomplete local discovery page')
-      combined = combined
-        ? { ...combined, tracks: [...new Map([...combined.tracks, ...page.tracks].map(track => [track.id, track])).values()], next_offset: page.next_offset, partial: combined.partial || page.partial }
-        : page
+      combined = combined ? mergeDiscoveryPages(combined, page) : page
       next = page.next_offset
     } while (current.scope === 'release' && next != null)
     return combined

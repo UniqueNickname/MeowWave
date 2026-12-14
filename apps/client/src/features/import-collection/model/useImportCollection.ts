@@ -39,6 +39,10 @@ export function useImportCollection() {
     }
     const skipped = outcome.entries.filter(entry => entry.skipped).length
     const parsed = toImportRows(outcome.entries.filter(entry => !entry.skipped), origin, rows.value.length)
+    if (!parsed.length) {
+      error.value = 'IMPORT_EMPTY'
+      return
+    }
     if (rows.value.length + parsed.length > MAX_IMPORT_ROWS) {
       error.value = 'IMPORT_TOO_MANY_LINES'
       return
@@ -54,6 +58,55 @@ export function useImportCollection() {
     rows.value = [...rows.value, ...parsed]
   }
 
+  function importBytes(name: string, bytes: Uint8Array) {
+    if (bytes.length > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
+    const decoded = decodeCollectionText(name, bytes)
+    if (!decoded) {
+      error.value = 'IMPORT_ENCODING_UNKNOWN'
+      return
+    }
+    appendParsedText(name, decoded.text, 'file', decoded.encoding)
+  }
+
+  async function dropFiles(files: File[]) {
+    if (busy.value || !files.length)
+      return
+    if (files.length !== 1) {
+      error.value = 'IMPORT_MULTIPLE_FILES'
+      return
+    }
+    const file = files[0]
+    if (file.size > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
+    busy.value = true
+    try {
+      const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (reader.result !== null && typeof reader.result !== 'string')
+            resolve(reader.result)
+          else
+            reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        }
+        reader.onerror = () => reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        reader.onabort = () => reject(new Error('IMPORT_ENCODING_UNKNOWN'))
+        reader.readAsArrayBuffer(file)
+      })
+      importBytes(file.name, new Uint8Array(bytes))
+    }
+    catch {
+      error.value = 'IMPORT_ENCODING_UNKNOWN'
+    }
+    finally {
+      busy.value = false
+    }
+  }
+
   async function pickFile() {
     if (busy.value)
       return
@@ -67,16 +120,7 @@ export function useImportCollection() {
         error.value = 'IMPORT_ENCODING_UNKNOWN'
         return
       }
-      if (bytes.length > MAX_IMPORT_BYTES) {
-        error.value = 'IMPORT_FILE_TOO_LARGE'
-        return
-      }
-      const decoded = decodeCollectionText(picked.file_name, bytes)
-      if (!decoded) {
-        error.value = 'IMPORT_ENCODING_UNKNOWN'
-        return
-      }
-      appendParsedText(picked.file_name, decoded.text, 'file', decoded.encoding)
+      importBytes(picked.file_name, bytes)
     }
     catch (reason) {
       error.value = reason === 'COLLECTION_FILE_TOO_LARGE' ? 'IMPORT_FILE_TOO_LARGE' : 'IMPORT_NOT_A_PLAYLIST'
@@ -89,6 +133,10 @@ export function useImportCollection() {
   function addText(text: string) {
     if (!text.trim())
       return
+    if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) {
+      error.value = 'IMPORT_FILE_TOO_LARGE'
+      return
+    }
     appendParsedText('pasted', text, 'text', 'utf-8')
   }
 
@@ -111,14 +159,14 @@ export function useImportCollection() {
     const seen = new Set<string>()
     const duplicateIds: string[] = []
     for (const row of rows.value) {
-      const key = matchKey(row.title, row.artists)
+      const key = row.providerRef ?? matchKey(row.title, row.artists)
       if (seen.has(key))
         duplicateIds.push(row.id)
       else
         seen.add(key)
     }
     const checksum = stableHash(rows.value
-      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}`)
+      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}\u0001${row.providerRef ?? ''}`)
       .join('\u0003'))
     return {
       fileName: fileName.value,
@@ -132,5 +180,5 @@ export function useImportCollection() {
     }
   })
 
-  return { preview, error, busy, pickFile, addText, removeRow, clear }
+  return { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear }
 }

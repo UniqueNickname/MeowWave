@@ -61,7 +61,7 @@ describe('track transition', () => {
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_managed', { recordingId: 'saved-second', generation: 2 }))
       await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#local-player [aria-label="Pause"]')?.disabled).toBe(false))
     } finally {
-      finish([{ provider: 'hitmos_fm', external_id: '10', title: tracks[0].title, channel: tracks[0].artist.name, duration_ms: tracks[0].duration_ms }])
+      finish([{ provider: 'soundcloud', external_id: '10', title: tracks[0].title, channel: tracks[0].artist.name, duration_ms: tracks[0].duration_ms }])
     }
     await vi.waitFor(() => expect(mount.querySelector('#local-player')?.textContent).toContain('Second Song'))
     expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.anything())
@@ -186,7 +186,7 @@ describe('track transition', () => {
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', expect.objectContaining({
       query: 'Second Artist Second Song', playbackGeneration: 1,
     })))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'hitmos_fm', externalId: '11' }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('check_music_source', { provider: 'soundcloud', externalId: '11' }))
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('remember_discovery_source', expect.objectContaining({
       candidate: expect.objectContaining({ id: '11' }),
     })))

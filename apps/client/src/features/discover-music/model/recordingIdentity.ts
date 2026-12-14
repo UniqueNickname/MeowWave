@@ -51,5 +51,13 @@ export function matchesLocalRecording(target: DiscoveryTrack, recording: Catalog
     && !normalize(target.title).split(' ').includes(normalize(recording.version_kind))) return false
   return Boolean(recording.duration_ms && Math.abs(recording.duration_ms - target.duration_ms) <= 5000
     && normalize(recording.title) === normalize(target.title)
-    && recording.artists.some(artist => normalize(artist.name) === normalize(target.artist.name)))
+    && sameCredits(recording.artists.map(artist => artist.name), [
+      target.artist.name,
+      ...(target.contributors ?? []).map(artist => artist.name),
+    ]))
+}
+
+function sameCredits(left: string[], right: string[]) {
+  const keys = (credits: string[]) => [...new Set(credits.map(normalize).filter(Boolean))].sort().join('\u001F')
+  return Boolean(keys(left) && keys(left) === keys(right))
 }

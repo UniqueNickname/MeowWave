@@ -78,16 +78,23 @@ export interface MetadataCandidate {
   length?: number | null
   disambiguation: string
   'artist-credit': { name: string; artist?: { id: string; name: string } }[]
-  releases: { id: string; title: string; 'release-group'?: { 'primary-type'?: string | null } | null }[]
+  releases: {
+    id: string
+    title: string
+    date?: string | null
+    status?: string | null
+    'artist-credit'?: { name: string; artist?: { id: string; name: string } }[]
+    'release-group'?: { id?: string; 'primary-type'?: string | null; 'first-release-date'?: string | null } | null
+  }[]
 }
 
 export interface MetadataSearchResult {
-  data: { recordings: MetadataCandidate[] } | null
+  data: { recordings: MetadataCandidate[]; count?: number; offset?: number } | null
   stale: boolean
 }
 
-export function searchMetadata(query: string, filter?: CatalogFilter): Promise<MetadataSearchResult> {
-  return invoke('metadata_search', { query, filter })
+export function searchMetadata(query: string, filter?: CatalogFilter, artist?: string, offset?: number): Promise<MetadataSearchResult> {
+  return invoke('metadata_search', { query, filter, ...(artist ? { artist } : {}), ...(offset === undefined ? {} : { offset }) })
 }
 
 export function importMetadataRelease(mbid: string): Promise<{ id: string; title: string; group_id?: string; type?: string }> {

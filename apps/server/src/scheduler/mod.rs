@@ -33,10 +33,22 @@ pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
 const POLL: Duration = Duration::from_secs(15);
 
 pub async fn run_snapshot_jobs(database: SqlitePool, config: crate::config::ServerConfig) {
-    run_snapshot_loop(&database, &config).await;
+    run_snapshot_loop(&database, &config, None).await;
 }
 
-async fn run_snapshot_loop(database: &SqlitePool, config: &crate::config::ServerConfig) {
+pub(crate) async fn run_with_catalog(
+    database: SqlitePool,
+    config: crate::config::ServerConfig,
+    catalog: std::sync::Arc<crate::catalog::Catalog>,
+) {
+    run_snapshot_loop(&database, &config, Some(&catalog)).await;
+}
+
+async fn run_snapshot_loop(
+    database: &SqlitePool,
+    config: &crate::config::ServerConfig,
+    catalog: Option<&crate::catalog::Catalog>,
+) {
     let started_at = match clock() {
         Ok(now) => now,
         Err(_) => {
@@ -48,6 +60,14 @@ async fn run_snapshot_loop(database: &SqlitePool, config: &crate::config::Server
     ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
+        if let Some(catalog) = catalog {
+            if crate::catalog::daily_discovery::prepare(catalog)
+                .await
+                .is_err()
+            {
+                eprintln!("Daily catalog preparation failed; using cached data");
+            }
+        }
         if poll_since(database, config, started_at).await.is_err() {
             eprintln!("Could not process the snapshot jobs queue");
         }

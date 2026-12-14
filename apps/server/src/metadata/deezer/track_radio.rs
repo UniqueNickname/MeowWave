@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use super::{Deezer, DiscoveryQuery, DiscoveryTrack, Scope};
 use crate::{catalog::search_key, metadata::MetadataError};
 
+mod yandex;
+
 const CLIENT_VERSION: &str = "1.20260707.12.00";
 const SONGS_PARAMS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
 
