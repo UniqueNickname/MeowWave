@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { yandexItems } from '../src/features/import-collection'
-import { confirmImport, connectYandex, previewImport, readYandexSaved } from '../src/shared/platform'
+import { spotifyItems, yandexItems } from '../src/features/import-collection'
+import { confirmImport, connectYandex, previewImport, readSpotifyPlaylist, readYandexSaved } from '../src/shared/platform'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }))
 
@@ -13,6 +13,21 @@ describe('remote collection import', () => {
     expect(rows[0]?.line_id).not.toBe(rows[1]?.line_id)
     expect(yandexItems([track, track], 'account:likes')).toEqual(rows)
     expect(yandexItems([track], 'account:playlist')[0]?.line_id).not.toBe(rows[0]?.line_id)
+  })
+
+  it('maps Spotify snapshots into the same import pipeline with stable row identities', async () => {
+    const track = { provider_ref: 'spotify:track:0123456789ABCDEFGHIJKL', title: '街の記憶', artists: ['A', 'B'], duration_ms: 123000, album: 'Album' }
+    const snapshot = { id: '37i9dQZEVXcW4CJTImHADC', title: 'Discover Weekly', tracks: [track, track], omitted: 0 }
+    const mapped = spotifyItems(snapshot)
+    expect(mapped.items[0]).toMatchObject({ provider_ref: track.provider_ref, title: track.title, artists: track.artists, duration_ms: track.duration_ms })
+    expect(mapped.items[0]?.line_id).not.toBe(mapped.items[1]?.line_id)
+    expect(mapped.sourceAlbums[mapped.items[0]!.line_id]).toBe('Album')
+    expect(spotifyItems(snapshot)).toEqual(mapped)
+    const url = `https://open.spotify.com/playlist/${snapshot.id}?si=share`
+    await readSpotifyPlaylist(url)
+    expect(invoke).toHaveBeenLastCalledWith('spotify_playlist', { url })
+    await previewImport('spotify', mapped.items)
+    expect(invoke).toHaveBeenLastCalledWith('import_preview', { input: { source: 'spotify', items: mapped.items } })
   })
 
   it('uses native auth and existing preview and confirm commands', async () => {

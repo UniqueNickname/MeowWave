@@ -43,6 +43,7 @@
     "allow-discovery-artwork",
     "allow-collection-file-pick",
     "allow-yandex-music",
+    "allow-spotify-playlist",
     "allow-import-preview",
     "allow-import-confirm",
     "allow-import-jobs",

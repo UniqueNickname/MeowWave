@@ -38,6 +38,7 @@ fn main() {
             "discovery_artwork",
             "collection_file_pick",
             "yandex_music",
+            "spotify_playlist",
             "import_preview",
             "import_confirm",
             "import_jobs",

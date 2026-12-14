@@ -117,3 +117,22 @@ export function readImportJobs(): Promise<{ scope: string; jobs: unknown[] }> {
 export async function saveImportJobs(scope: string, jobs: unknown[]): Promise<void> {
   await invoke('import_jobs', { scope, jobs })
 }
+
+export interface SpotifyTrack {
+  provider_ref: string
+  title: string
+  artists: string[]
+  duration_ms: number | null
+  album: string | null
+}
+
+export interface SpotifySnapshot {
+  id: string
+  title: string
+  tracks: SpotifyTrack[]
+  omitted: number
+}
+
+export function readSpotifyPlaylist(url: string): Promise<SpotifySnapshot> {
+  return invoke('spotify_playlist', { url })
+}

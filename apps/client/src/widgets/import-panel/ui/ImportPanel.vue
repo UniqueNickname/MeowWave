@@ -10,6 +10,7 @@ import { useImportJobs } from '../model/importJobs'
 import ImportConfirmation from './ImportConfirmation.vue'
 import ImportFormatGuide from './ImportFormatGuide.vue'
 import ImportJobsPanel from './ImportJobsPanel.vue'
+import SpotifyImportPanel from './SpotifyImportPanel.vue'
 import YandexImportPanel from './YandexImportPanel.vue'
 
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -17,7 +18,7 @@ const { preview, error, busy, pickFile, dropFiles, addText, removeRow, clear } =
 const manager = useImportJobs()
 const { openJob, openId } = manager
 const pasted = ref('')
-const source = ref<'file' | 'yandex'>('yandex')
+const source = ref<'file' | 'yandex' | 'spotify'>('yandex')
 const fileItems = computed(() => fileImportItems(preview.value?.rows ?? []))
 const sourceAlbums = computed(() => Object.fromEntries((preview.value?.rows ?? []).filter(row => !row.pathOutsideRoot).flatMap((row, index) => {
   const item = fileItems.value[index]
@@ -78,12 +79,17 @@ function submitPasted() {
           <Music :size="18" aria-hidden="true" />
           {{ t('importYandexTitle') }}
         </UiButton>
+        <UiButton :variant="source === 'spotify' ? 'primary' : 'soft'" :aria-pressed="source === 'spotify'" @click="source = 'spotify'">
+          <Music :size="18" aria-hidden="true" />
+          {{ t('importSpotifyTitle') }}
+        </UiButton>
         <UiButton :variant="source === 'file' ? 'primary' : 'soft'" :aria-pressed="source === 'file'" @click="source = 'file'">
           <FileText :size="18" aria-hidden="true" />
           {{ t('importFileSource') }}
         </UiButton>
       </div>
       <YandexImportPanel v-if="source === 'yandex'" />
+      <SpotifyImportPanel v-else-if="source === 'spotify'" />
       <template v-else>
         <UiPanel :class="$style.panel" aria-labelledby="import-file-heading">
           <div :class="$style.header">

@@ -134,6 +134,7 @@ pub fn run() {
             auth::catalog::artwork::discovery::discovery_artwork,
             auth::collection_files::collection_file_pick,
             auth::yandex::yandex_music,
+            auth::spotify::spotify_playlist,
             auth::import_collections::import_preview,
             auth::import_collections::import_confirm,
             auth::import_collections::import_jobs,
