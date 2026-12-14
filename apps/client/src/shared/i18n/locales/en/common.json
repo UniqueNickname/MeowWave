@@ -405,6 +405,7 @@
   "downloadMismatch": "Audio duration does not match the recording metadata.",
   "downloadMismatchDetails": "Audio duration does not match the recording metadata. Expected: {expected}; actual: {actual}; difference: {difference}; allowed: {tolerance}.",
   "downloadExpectedDuration": "Expected duration: {expected} (tolerance: ±{tolerance}).",
+  "downloadExpectedMetadataDuration": "Expected duration from metadata: {expected}.",
   "downloadBusy": "Another download is still running.",
   "downloadCanceled": "Download canceled.",
   "downloadCancelFailed": "Could not cancel the download.",

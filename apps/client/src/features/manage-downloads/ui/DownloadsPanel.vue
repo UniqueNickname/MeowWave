@@ -61,6 +61,7 @@ const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.va
   phase: 'retry',
   error: visibleStatus.value.error,
   duration_mismatch: visibleStatus.value.duration_mismatch,
+  duration_ms: statusTrack.value?.duration_ms,
 } : undefined)
 watch(() => props.historyProfile, () => { manualTarget.value = undefined })
 function submitManualSource(id: string) {
@@ -334,7 +335,7 @@ onUnmounted(() => {
         <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
-    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :duration-mismatch="manualTarget.duration_mismatch" :submit-source="submitManualSource" @close="manualTarget = undefined" />
+    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :duration-mismatch="manualTarget.duration_mismatch" :expected-duration="manualTarget.duration_ms" :submit-source="submitManualSource" @close="manualTarget = undefined" />
   </UiPanel>
 </template>
 

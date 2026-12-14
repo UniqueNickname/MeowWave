@@ -177,6 +177,7 @@ pub(crate) struct QueuedDownload {
     error: Option<String>,
     source_key: Option<String>,
     discovery_id: Option<String>,
+    duration_ms: Option<i64>,
 }
 
 #[cfg(windows)]

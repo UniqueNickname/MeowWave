@@ -225,6 +225,7 @@ export function provideAlbumDownloadQueue(
     phase: job.phase,
     error: job.error,
     duration_mismatch: job.duration_mismatch,
+    duration_ms: job.track.duration_ms,
     source_key: job.youtubeId ? `external:youtube:${job.youtubeId}` : job.source,
   })))
 
@@ -260,7 +261,7 @@ export function provideAlbumDownloadQueue(
     if (!job) {
       if (!row.recording_id) return false
       const entry: Track = { kind: 'catalog', track: {
-        id: row.recording_id, title: row.title, artists: [], version_kind: 'unknown',
+        id: row.recording_id, title: row.title, artists: [], version_kind: 'unknown', duration_ms: row.duration_ms ?? undefined,
       }, album: row.album ?? undefined }
       const id = jobId(entry)
       jobs.set(id, { ...entry, phase: 'retry', error: row.error, tried: [], owners: new Set([`manual:${id}`]) })

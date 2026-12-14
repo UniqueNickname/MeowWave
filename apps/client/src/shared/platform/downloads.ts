@@ -13,7 +13,11 @@ export interface DurationMismatch {
 export function decodeDownloadError(value: unknown): { error: string | null; duration_mismatch?: DurationMismatch } {
   if (typeof value === 'string') {
     if (!value.startsWith('{')) return { error: value }
-    try { return decodeDownloadError(JSON.parse(value)) } catch { return { error: value } }
+    try {
+      return decodeDownloadError(JSON.parse(value))
+    } catch {
+      return { error: value }
+    }
   }
   if (value && typeof value === 'object' && 'code' in value && typeof value.code === 'string') {
     const detail = value as Partial<DurationMismatch>
@@ -117,6 +121,7 @@ export interface QueuedDownload {
   duration_mismatch?: DurationMismatch
   source_key?: string | null
   discovery_id?: string | null
+  duration_ms?: number | null
 }
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {

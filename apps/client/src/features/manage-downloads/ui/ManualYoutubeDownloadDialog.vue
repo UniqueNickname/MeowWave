@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import type { DurationMismatch } from '../../../shared/platform/downloads'
 import type { AppLocale, Messages } from '../../../shared/i18n'
+import type { DurationMismatch } from '../../../shared/platform/downloads'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField, UiModal } from '../../../shared/ui'
 import { formatMismatchDuration } from '../model/formatMismatchDuration'
 import { youtubeVideoId } from '../model/youtubeVideoId'
 
-const props = defineProps<{ title: string; durationMismatch?: DurationMismatch; submitSource: (id: string) => boolean }>()
+const props = defineProps<{ title: string; durationMismatch?: DurationMismatch; expectedDuration?: number | null; submitSource: (id: string) => boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const url = ref('')
@@ -34,6 +34,7 @@ function submit() {
       <h2 id="manual-youtube-title">{{ t('downloadManualYoutube') }}</h2>
       <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
       <p v-if="durationMismatch">{{ t('downloadExpectedDuration', { expected: formatMismatchDuration(durationMismatch.expected_ms), tolerance: formatMismatchDuration(durationMismatch.tolerance_ms) }) }}</p>
+      <p v-else-if="expectedDuration && expectedDuration > 0 && expectedDuration <= 1200000">{{ t('downloadExpectedMetadataDuration', { expected: formatMismatchDuration(expectedDuration) }) }}</p>
       <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
       <p v-if="error" :class="$style.error" role="alert">
         {{ t(error === 'invalid' ? 'downloadManualYoutubeInvalid' : 'downloadManualYoutubeStale') }}

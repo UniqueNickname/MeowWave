@@ -91,14 +91,17 @@ async fn queue_rows(
            WHERE json_extract(h.payload,'$.provider')=provider_observations.provider
            AND json_extract(h.payload,'$.external_id')=provider_observations.external_key
            AND json_valid(h.candidate_key) ORDER BY h.observed_at DESC LIMIT 1
-         )) AS discovery_id
+         )) AS discovery_id,
+         coalesce((SELECT json_extract(c.payload,'$.duration_ms') FROM cached_entities c
+                   WHERE c.kind='recording' AND c.entity_id=provider_observations.recording_id),
+                  observed_duration_ms) AS duration_ms
          FROM provider_observations WHERE device_id=?1 AND download_requested=1
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
                 coalesce(json_extract(c.payload,'$.title'), l.recording_id),
                 json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
                 CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
-                i.download_error, NULL, NULL
+                i.download_error, NULL, NULL, json_extract(c.payload,'$.duration_ms')
          FROM (SELECT recording_id FROM auto_download_likes WHERE coalesce((SELECT enabled FROM auto_download_policy WHERE device_id=?1),1)=1
                UNION SELECT recording_id FROM playlist_download_tracks WHERE device_id=?1) l
          JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id

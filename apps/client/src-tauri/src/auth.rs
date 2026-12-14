@@ -95,6 +95,7 @@ pub(crate) enum AuthError {
         code: &'static str,
         retry_after_seconds: u32,
     },
+    #[cfg(windows)]
     #[serde(untagged)]
     DownloadDurationMismatch {
         code: &'static str,
