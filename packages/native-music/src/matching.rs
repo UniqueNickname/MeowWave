@@ -55,14 +55,24 @@ fn artist_matches(expected: &str, actual: &str) -> bool {
     // Compare the entire expected name before interpreting separators. An
     // ampersand or comma within a catalog artist is not a collaboration.
     let lower = actual.to_ascii_lowercase();
-    [",", ";", " & ", " feat. ", " feat ", " ft. ", " featuring ", " × ", " x "]
-        .into_iter()
-        .any(|separator| {
-            lower.match_indices(separator).any(|(index, _)| {
-                equivalent(expected, actual[..index].trim())
-                    && !normalize(&actual[index + separator.len()..], false).is_empty()
-            })
+    [
+        ",",
+        ";",
+        " & ",
+        " feat. ",
+        " feat ",
+        " ft. ",
+        " featuring ",
+        " × ",
+        " x ",
+    ]
+    .into_iter()
+    .any(|separator| {
+        lower.match_indices(separator).any(|(index, _)| {
+            equivalent(expected, actual[..index].trim())
+                && !normalize(&actual[index + separator.len()..], false).is_empty()
         })
+    })
 }
 
 // Strip an explicit guest credit only at the end of a title. Keep all version
@@ -264,12 +274,24 @@ pub fn source_rank(artist: &str, title: &str, duration_ms: u64, candidate: &Exte
     if !matches_track(artist, title, duration_ms, candidate) {
         return 0;
     }
-    let structured = candidate.artists.iter().any(|credit| artist_matches(artist, credit));
-    let channel = artist_matches(artist, channel_name(candidate.channel.as_deref().unwrap_or_default()));
+    let structured = candidate
+        .artists
+        .iter()
+        .any(|credit| artist_matches(artist, credit));
+    let channel = artist_matches(
+        artist,
+        channel_name(candidate.channel.as_deref().unwrap_or_default()),
+    );
     let exact_title = title_matches(display_title(title), display_title(&candidate.title));
-    let difference = candidate.duration_ms.unwrap_or(duration_ms).abs_diff(duration_ms);
-    100_000 + u64::from(structured) * 40_000 + u64::from(channel) * 20_000
-        + u64::from(exact_title) * 10_000 + 5_000_u64.saturating_sub(difference)
+    let difference = candidate
+        .duration_ms
+        .unwrap_or(duration_ms)
+        .abs_diff(duration_ms);
+    100_000
+        + u64::from(structured) * 40_000
+        + u64::from(channel) * 20_000
+        + u64::from(exact_title) * 10_000
+        + 5_000_u64.saturating_sub(difference)
 }
 
 /// A YouTube soundtrack upload can identify the recording through its release

@@ -14,8 +14,14 @@ fn version_alias(value: &str) -> Option<(&str, &'static str)> {
         value.rsplit_once(" - ")?
     };
     let kind = match normalize(suffix, true).as_str() {
-        "instrumental" | "instrumental version" | "instrumental ver" | "inst"
-        | "off vocal" | "off vocal ver" | "off vocal version" | "インスト" => "instrumental",
+        "instrumental"
+        | "instrumental version"
+        | "instrumental ver"
+        | "inst"
+        | "off vocal"
+        | "off vocal ver"
+        | "off vocal version"
+        | "インスト" => "instrumental",
         "live" | "live version" | "live ver" => "live",
         "acoustic" | "acoustic version" | "acoustic ver" | "unplugged" => "acoustic",
         "tv size" | "tv edit" | "tvサイズ" => "tv size",
@@ -38,8 +44,13 @@ fn presentation_suffix(value: &str) -> bool {
     let suffix = normalize(value, false);
     if matches!(
         suffix.as_str(),
-        "" | "mv" | "music video" | "official music video" | "official audio"
-            | "lyric video" | "lyrics" | "official lyric video"
+        "" | "mv"
+            | "music video"
+            | "official music video"
+            | "official audio"
+            | "lyric video"
+            | "lyrics"
+            | "official lyric video"
     ) {
         return true;
     }
@@ -55,7 +66,18 @@ fn presentation_suffix(value: &str) -> bool {
                 || theme.ends_with("edテーマ")
                 || theme.ends_with("opテーマ"))
             && !theme.split_whitespace().any(|word| {
-                matches!(word, "cover" | "remix" | "live" | "reaction" | "instrumental" | "karaoke" | "size" | "edit" | "version")
+                matches!(
+                    word,
+                    "cover"
+                        | "remix"
+                        | "live"
+                        | "reaction"
+                        | "instrumental"
+                        | "karaoke"
+                        | "size"
+                        | "edit"
+                        | "version"
+                )
             })
     })
 }
@@ -96,7 +118,8 @@ fn quoted_match(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
 
 fn title_first_credit(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
     let mut parts = candidate.title.split(" | ");
-    let (Some(name), Some(credit), Some(suffix)) = (parts.next(), parts.next(), parts.next()) else {
+    let (Some(name), Some(credit), Some(suffix)) = (parts.next(), parts.next(), parts.next())
+    else {
         return false;
     };
     parts.next().is_none()
@@ -104,7 +127,18 @@ fn title_first_credit(artist: &str, title: &str, candidate: &ExternalTrack) -> b
         && explicit_artist(artist, credit)
         && normalize(suffix, false).ends_with("ending song lyric video")
         && !normalize(suffix, false).split_whitespace().any(|word| {
-            matches!(word, "cover" | "remix" | "live" | "reaction" | "instrumental" | "karaoke" | "size" | "edit" | "version")
+            matches!(
+                word,
+                "cover"
+                    | "remix"
+                    | "live"
+                    | "reaction"
+                    | "instrumental"
+                    | "karaoke"
+                    | "size"
+                    | "edit"
+                    | "version"
+            )
         })
 }
 
@@ -150,11 +184,36 @@ mod tests {
     #[test]
     fn requested_version_is_not_a_global_exclusion() {
         let instrumental = video("Song (Off Vocal)", "Artist", 180_000);
-        assert!(matches_track("Artist", "Song (Instrumental)", 180_000, &instrumental));
+        assert!(matches_track(
+            "Artist",
+            "Song (Instrumental)",
+            180_000,
+            &instrumental
+        ));
         assert!(!matches_track("Artist", "Song", 180_000, &instrumental));
-        assert!(!matches_track("Artist", "Song (Karaoke)", 180_000, &instrumental));
-        assert!(!matches_track("Artist", "Song (Instrumental)", 180_000, &video("Song", "Artist", 180_000)));
-        assert!(matches_track("Earth, Wind & Fire", "Song", 180_000, &video("Song", "Earth, Wind & Fire feat. Guest", 180_000)));
-        assert!(!matches_track("MYTH & ROID", "Song", 180_000, &video("Song", "MYTH & Other", 180_000)));
+        assert!(!matches_track(
+            "Artist",
+            "Song (Karaoke)",
+            180_000,
+            &instrumental
+        ));
+        assert!(!matches_track(
+            "Artist",
+            "Song (Instrumental)",
+            180_000,
+            &video("Song", "Artist", 180_000)
+        ));
+        assert!(matches_track(
+            "Earth, Wind & Fire",
+            "Song",
+            180_000,
+            &video("Song", "Earth, Wind & Fire feat. Guest", 180_000)
+        ));
+        assert!(!matches_track(
+            "MYTH & ROID",
+            "Song",
+            180_000,
+            &video("Song", "MYTH & Other", 180_000)
+        ));
     }
 }

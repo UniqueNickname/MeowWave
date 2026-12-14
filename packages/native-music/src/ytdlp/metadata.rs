@@ -193,7 +193,10 @@ fn rejected(provider: MusicProvider, id: Option<&str>, reason: &str) {
 // Query similarity is only a network-budget heuristic, not identity proof.
 fn query_words(value: &str) -> Vec<String> {
     use unicode_normalization::UnicodeNormalization;
-    value.nfkc().flat_map(char::to_lowercase).collect::<String>()
+    value
+        .nfkc()
+        .flat_map(char::to_lowercase)
+        .collect::<String>()
         .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
@@ -206,8 +209,13 @@ fn relevance(query: &[String], name: &str) -> usize {
         return 0;
     }
     let overlap = words.iter().filter(|word| query.contains(word)).count();
-    let suffix = (1..=words.len().min(query.len())).rev()
-        .find(|&len| words.windows(len).any(|part| part == &query[query.len() - len..]))
+    let suffix = (1..=words.len().min(query.len()))
+        .rev()
+        .find(|&len| {
+            words
+                .windows(len)
+                .any(|part| part == &query[query.len() - len..])
+        })
         .unwrap_or(0);
     overlap * 10 + suffix * 20 + overlap * 10 / words.len()
 }
@@ -217,29 +225,49 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
         return Vec::new();
     };
     let words = query_words(query);
-    let mut ranked = response.entries.into_iter().flatten()
+    let mut ranked = response
+        .entries
+        .into_iter()
+        .flatten()
         .filter(|entry| {
-            (entry.duration.is_none() || (entry.channel.is_none()
-                && entry.artist.is_none() && entry.artists.is_none()
-                && entry.uploader.is_none() && entry.creator.is_none()))
-                && !matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming"))
+            (entry.duration.is_none()
+                || (entry.channel.is_none()
+                    && entry.artist.is_none()
+                    && entry.artists.is_none()
+                    && entry.uploader.is_none()
+                    && entry.creator.is_none()))
+                && !matches!(
+                    entry.live_status.as_deref(),
+                    Some("is_live" | "is_upcoming")
+                )
         })
         .filter_map(|entry| {
             let id = entry.id?;
             if !MusicProvider::Youtube.valid_id(&id) {
                 return None;
             }
-            let name = entry.track.as_deref().or(entry.title.as_deref()).unwrap_or_default();
+            let name = entry
+                .track
+                .as_deref()
+                .or(entry.title.as_deref())
+                .unwrap_or_default();
             let score = relevance(&words, name);
-            let credit = entry.artist.as_deref().or(entry.channel.as_deref()).unwrap_or_default();
+            let credit = entry
+                .artist
+                .as_deref()
+                .or(entry.channel.as_deref())
+                .unwrap_or_default();
             let score = score * 10 + relevance(&words, credit);
             (score > 0).then_some((score, id))
         })
         .collect::<Vec<_>>();
     ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     let mut seen = std::collections::HashSet::new();
-    ranked.into_iter().filter_map(|(_, id)| seen.insert(id.clone()).then_some(id))
-        .take(3).collect()
+    ranked
+        .into_iter()
+        .filter_map(|(_, id)| seen.insert(id.clone()).then_some(id))
+        .take(3)
+        .collect()
 }
 
 pub(super) fn parse_video(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
@@ -264,7 +292,10 @@ mod tests {
             {"id":"ddddddddddd","title":"UN APEX From Solo Leveling"}
         ]});
         assert_eq!(
-            incomplete_video_ids(data.to_string().as_bytes(), "TK from Ling tosite sigure UN-APEX")[0],
+            incomplete_video_ids(
+                data.to_string().as_bytes(),
+                "TK from Ling tosite sigure UN-APEX"
+            )[0],
             "ddddddddddd"
         );
     }
