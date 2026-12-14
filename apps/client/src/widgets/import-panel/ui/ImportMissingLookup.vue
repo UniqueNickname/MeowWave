@@ -28,7 +28,7 @@ function normalize(value: string) {
 const canSearch = computed(() => Boolean(props.item.payload.title && props.item.payload.artists?.length))
 const choices = computed(() => {
   const preferred = props.album ? normalize(props.album) : ''
-  return [...new Map(matches.value.flatMap(recording => recording.releases.map(release => ({
+  return [...new Map(matches.value.flatMap(recording => recording.releases.filter(release => !release.status || release.status === 'Official').map(release => ({
     ...release,
     recording: recording.title,
     artists: recording['artist-credit'].map(credit => credit.name).join(', '),

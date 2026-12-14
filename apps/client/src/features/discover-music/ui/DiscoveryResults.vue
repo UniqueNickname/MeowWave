@@ -97,7 +97,7 @@ const tracks = computed(() => {
 })
 
 const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
-const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => props.search ? [] : visibleTracks.value)
+const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => visibleTracks.value)
 const unifiedAlbums = computed(() => [
   ...localAlbums.value.map(entry => ({ kind: 'local' as const, id: entry.release.id, type: entry.release.type, date: entry.release.release_date, entry })),
   ...extraAlbums.value.map(album => ({ kind: 'discovery' as const, id: album.id, type: album.release_type, date: album.release_date, album })),
@@ -331,7 +331,7 @@ async function like(track: DiscoveryTrack) {
           <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
             <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" discography @open="$emit('open', $event)" />
             <UiAlbumCard v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="releaseSubtitle(entry)"
-              :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
+                         :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
             <UiAlbumCard v-else :title="entry.album.title" :subtitle="releaseSubtitle(entry)" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
           </template>
         </UiMediaGrid>

@@ -10,13 +10,13 @@ pub(super) mod deezer;
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
-pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
+pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
     let Some(provider) = catalog
         .metadata
         .as_ref()
         .filter(|p| p.ready_for_background())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
@@ -77,7 +77,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     )
     .bind(now).fetch_optional(&catalog.database).await?;
     let Some((id, mbid)) = seed else {
-        return Ok(());
+        return Ok(false);
     };
     let slots = {
         let mut connection = catalog.database.acquire().await?;
@@ -165,7 +165,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     .bind(next)
     .execute(&catalog.database)
     .await?;
-    Ok(())
+    Ok(true)
 }
 
 fn choose_edition(result: &ReleaseGroupResult, from: Date, today: Date) -> Option<(String, Uuid)> {

@@ -6,7 +6,7 @@ use sqlx::SqlitePool;
 use super::Catalog;
 use crate::auth::{now_ms, AuthFailure};
 
-const SEED_ROUNDS: usize = 3;
+const SEED_ROUNDS: usize = 16;
 const BUDGET: Duration = Duration::from_secs(90);
 
 async fn reserve(db: &SqlitePool, now: i64) -> Result<Option<String>, sqlx::Error> {
@@ -47,18 +47,21 @@ pub(crate) async fn prepare(catalog: &Catalog) -> Result<(), AuthFailure> {
     // Persist the reservation before any network call. Interrupted/failed passes
     // are not replayed after restart; publish from available catalog evidence.
     let outcome = tokio::time::timeout(BUDGET, async {
+        let _ = super::recommendation_metadata::refresh_relations(catalog).await;
+        let _ = super::recommendation_metadata::refresh(catalog).await;
+        let _ = super::enrichment::process(catalog).await;
         for _ in 0..SEED_ROUNDS {
             let (official, discovery) = tokio::join!(
                 super::recommendation_releases::refresh(catalog),
                 super::recommendation_releases::deezer::refresh(catalog),
             );
+            if !matches!(&official, Ok(true)) && !matches!(&discovery, Ok(true)) {
+                break;
+            }
             if official.is_err() || discovery.is_err() {
                 eprintln!("Daily release preparation incomplete");
             }
         }
-        let _ = super::recommendation_metadata::refresh_relations(catalog).await;
-        let _ = super::recommendation_metadata::refresh(catalog).await;
-        let _ = super::enrichment::process(catalog).await;
     })
     .await;
     // Song-specific radio is deliberately NOT called here. Only explicit radio
