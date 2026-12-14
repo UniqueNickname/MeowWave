@@ -124,7 +124,7 @@ it('groups saved visually equivalent choices without merging different albums or
     { ...single, id: '4', versionHint: 'live' },
     { ...single, id: '5', length: 290000 },
   ]
-  const groups = groupMissingChoices(choices, single.album)
+  const groups = groupMissingChoices(choices, single.album ?? undefined)
   expect(groups.map(group => group.choice.id)).toEqual(['1', '4', '5', '3'])
   expect(groups[0]?.count).toBe(2)
   expect(groups[0]?.matchesAlbum).toBe(true)
