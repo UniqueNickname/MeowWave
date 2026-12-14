@@ -6,10 +6,9 @@ import { useI18n } from 'vue-i18n'
 import { importMetadataRelease, searchMetadata } from '../../../shared/platform'
 import { UiAlbumCard, UiArtistCard, UiButton, UiField, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 
-const RELEASE_PATH = /^\/release\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
-
 const props = defineProps<{ query: string; revision: number; filter?: CatalogFilter; audioSearch?: boolean; artistReleases?: boolean }>()
 const emit = defineEmits<{ openCatalog: [destination: CatalogDestination] }>()
+const RELEASE_PATH = /^\/release\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<MetadataCandidate[]>([])
 const busy = ref(false)
