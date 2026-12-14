@@ -158,3 +158,26 @@
   --fill-workspace-header: linear-gradient(135deg, #fff4da 0 76%, #17161655 76% 76.6%, #48d7c5 76.6% 88%, #17161655 88% 88.5%, #ffdd35 88.5%);
   --fill-atmosphere: linear-gradient(140deg, #f7e9ca 0 64%, #29312d 64% 65%, #7ddfd0 65% 82%, #ffde4f 82%);
 }
+
+:root[data-theme='persona-5-royal'] {
+  @include edition(dark, (
+    background: #090909, surface: #151515, elevated: #202020, field: #242424,
+    hover: #302328, selected: #3b141c, border: #9c8589, panel-border: #6c333b,
+    text-primary: #fff, text-secondary: #e6e1e2, text-muted: #c4b8bb,
+    accent: #ff626b, on-accent: #090909, focus: #ffe04b, error: #ff9ba2,
+    primary-start: #ff626b, primary-end: #ff414e,
+  ));
+
+  --radius-panel: 0.35rem;
+  --radius-control: 0.3rem;
+  --radius-pill: 0.35rem;
+  --border-width: 2px;
+  --border-primary: #090909;
+  --panel-shadow: 2px 2px #090909;
+  --shadow-accent: 2px 2px #090909;
+  --fill-shell: linear-gradient(132deg, #090909 0 64%, #e60012 64% 77%, #090909 77%);
+  --fill-panel: linear-gradient(145deg, #e6001214, transparent 35%);
+  --fill-canvas: repeating-linear-gradient(135deg, transparent 0 18px, #ffffff08 18px 19px, transparent 19px 30px);
+  --fill-workspace-header: linear-gradient(135deg, #171717 0 65%, #3b141c 65% 77%, #7d0010 77% 91%, #171717 91%);
+  --fill-atmosphere: linear-gradient(130deg, #090909 0 62%, #98000e 62% 78%, #e60012 78% 85%, #171717 85%);
+}
