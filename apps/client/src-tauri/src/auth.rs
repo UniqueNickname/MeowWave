@@ -13,6 +13,8 @@ mod api;
 mod availability;
 pub(crate) mod catalog;
 pub(crate) mod collection_files;
+pub(crate) mod import_collections;
+pub(crate) mod yandex;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod likes;
@@ -83,6 +85,7 @@ pub(crate) enum AuthError {
     DeviceUnavailable,
     SavedSessionUnreadable,
     CollectionFileTooLarge,
+    YandexUnauthorized,
     CollectionDialogUnavailable,
     #[cfg(windows)]
     CredentialStorageUnavailable,
@@ -199,6 +202,7 @@ pub(crate) struct AuthClient {
     http: Client,
     data_root: PathBuf,
     session: Mutex<Option<Session>>,
+    yandex: Mutex<yandex::YandexState>,
     snapshot: Mutex<()>,
     unreadable_session: AtomicBool,
     network_reauth_required: AtomicBool,
@@ -214,6 +218,7 @@ impl AuthClient {
             http: api::client()?,
             data_root,
             session: Mutex::new(saved.ok().flatten()),
+            yandex: Mutex::new(yandex::YandexState::default()),
             snapshot: Mutex::new(()),
             unreadable_session: AtomicBool::new(unreadable),
             network_reauth_required: AtomicBool::new(false),
@@ -317,6 +322,7 @@ impl AuthClient {
 
     async fn logout(&self) -> Result<(), AuthError> {
         let mut current = self.session.lock().await;
+        *self.yandex.lock().await = yandex::YandexState::default();
         let Some(session) = current.as_mut() else {
             return Ok(());
         };
