@@ -751,5 +751,7 @@
   "downloadWorkServerLimit": "Сервер разрешает до {count} одновременных анализов. Проверьте MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES.",
   "downloadWork_waiting_capacity": "Ожидание свободного слота сервера",
   "downloadWork_rate_limited": "Ожидание снятия лимита запросов",
-  "downloadWork_server_capacity_disabled": "Анализ отключён ограничением на сервере"
+  "downloadWork_server_capacity_disabled": "Анализ отключён ограничением на сервере",
+  "lyricsLibraryMarkMissing": "Отметить: нет текста",
+  "lyricsLibraryMarkMissingFailed": "Не удалось отметить отсутствие текста"
 }

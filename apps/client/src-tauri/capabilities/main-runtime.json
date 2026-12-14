@@ -99,6 +99,7 @@
     "allow-lyrics-resolve",
     "allow-lyrics-offline-cache",
     "allow-lyrics-library-status",
-    "allow-lyrics-retry-missing"
+    "allow-lyrics-retry-missing",
+    "allow-lyrics-mark-missing"
   ]
 }

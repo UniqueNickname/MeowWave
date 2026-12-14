@@ -751,5 +751,7 @@
   "downloadWorkServerLimit": "Server allows up to {count} simultaneous analyses. Check MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES.",
   "downloadWork_waiting_capacity": "Waiting for server capacity",
   "downloadWork_rate_limited": "Waiting for request limit",
-  "downloadWork_server_capacity_disabled": "Analysis disabled by server concurrency limit"
+  "downloadWork_server_capacity_disabled": "Analysis disabled by server concurrency limit",
+  "lyricsLibraryMarkMissing": "Mark as no lyrics",
+  "lyricsLibraryMarkMissingFailed": "Could not mark lyrics as missing"
 }

@@ -55,7 +55,7 @@ impl LrclibAdapter {
         let mut url =
             Url::parse("https://lrclib.net/api/get").map_err(|_| LyricsError::LyricsUnavailable)?;
         url.query_pairs_mut()
-            .append_pair("track_name", &query.title)
+            .append_pair("track_name", &lookup_title(&query.title, &query.artist))
             .append_pair("artist_name", &query.artist);
         if let Some(album) = query.album.as_ref() {
             url.query_pairs_mut().append_pair("album_name", album);
@@ -74,7 +74,15 @@ impl LrclibAdapter {
     ) -> Result<ResolvedLyrics, LyricsError> {
         self.policy.check_query(query)?;
         validate_query(query)?;
-        let track = serde_json::from_slice(bytes).map_err(|_| LyricsError::LyricsUnavailable)?;
+        let track = serde_json::from_slice(json_body(bytes)).map_err(|error| {
+            eprintln!(
+                "Lyrics: LRCLIB exact JSON {:?} at {}:{}",
+                error.classify(),
+                error.line(),
+                error.column()
+            );
+            LyricsError::LyricsUnavailable
+        })?;
         select_track(query, vec![track], false)
     }
 
@@ -93,19 +101,76 @@ struct Track {
     artist_name: String,
     #[serde(default)]
     album_name: Option<String>,
+    #[serde(deserialize_with = "decode_duration")]
     duration: f64,
     #[serde(default)]
-    instrumental: bool,
+    instrumental: Option<bool>,
     plain_lyrics: Option<String>,
     synced_lyrics: Option<String>,
 }
 
-fn normalized(value: &str) -> String {
+fn json_body(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes)
+}
+
+fn decode_duration<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum DurationValue {
+        Number(f64),
+        String(String),
+    }
+    match DurationValue::deserialize(deserializer)? {
+        DurationValue::Number(value) => Ok(value),
+        DurationValue::String(value) => value.parse().map_err(serde::de::Error::custom),
+    }
+}
+
+fn punctuation(value: &str) -> String {
     value
+        .replace(['’', '‘', '＇'], "'")
+        .replace('（', "(")
+        .replace('）', ")")
+        .replace('［', "[")
+        .replace('］', "]")
+}
+
+fn normalized(value: &str) -> String {
+    punctuation(value)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+/// Strip an uploader-style cover wrapper only when it names the same artist.
+/// Preserve all actual title/version markers (Reload, live, remixes, etc.).
+fn japanese_cover_title<'a>(title: &'a str, artist: &str) -> Option<&'a str> {
+    let title = title.trim();
+    let (prefix, rest) = title
+        .strip_prefix('【')
+        .and_then(|value| value.split_once('】'))
+        .or_else(|| {
+            title
+                .strip_prefix('[')
+                .and_then(|value| value.split_once(']'))
+        })?;
+    if normalized(prefix) != normalized(artist) || artist.trim().is_empty() {
+        return None;
+    }
+    let rest = rest.trim();
+    let song = rest
+        .strip_suffix("歌いました")
+        .or_else(|| rest.strip_suffix("歌ってみた"))?
+        .trim();
+    (!song.is_empty()).then_some(song)
+}
+
+pub(super) fn lookup_title(title: &str, artist: &str) -> String {
+    punctuation(japanese_cover_title(title, artist).unwrap_or(title))
 }
 
 fn validate_query(query: &LyricsQuery) -> Result<(), LyricsError> {
@@ -132,6 +197,7 @@ fn validate_query(query: &LyricsQuery) -> Result<(), LyricsError> {
         if let Some(kind) = query.version_kind.as_deref() {
             if kind != "original"
                 && kind != "unknown"
+                && !(kind == "cover" && japanese_cover_title(&query.title, &query.artist).is_some())
                 && !normalized(&query.title).contains(&normalized(kind))
                 && !query
                     .album
@@ -164,7 +230,7 @@ impl LyricsProvider for LrclibAdapter {
         let mut url = Url::parse("https://lrclib.net/api/search")
             .map_err(|_| LyricsError::LyricsUnavailable)?;
         url.query_pairs_mut()
-            .append_pair("track_name", &query.title)
+            .append_pair("track_name", &lookup_title(&query.title, &query.artist))
             .append_pair("artist_name", &query.artist);
         if let Some(album) = query.album.as_ref() {
             url.query_pairs_mut().append_pair("album_name", album);
@@ -178,15 +244,16 @@ impl LyricsProvider for LrclibAdapter {
         if query.external_id.is_some() {
             return self.decode_exact(query, bytes);
         }
-        let rows: Vec<serde_json::Value> = serde_json::from_slice(bytes).map_err(|error| {
-            eprintln!(
-                "Lyrics: LRCLIB search JSON {:?} at {}:{}",
-                error.classify(),
-                error.line(),
-                error.column()
-            );
-            LyricsError::LyricsUnavailable
-        })?;
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_slice(json_body(bytes)).map_err(|error| {
+                eprintln!(
+                    "Lyrics: LRCLIB search JSON {:?} at {}:{}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
+                );
+                LyricsError::LyricsUnavailable
+            })?;
         let mut tracks = Vec::with_capacity(rows.len());
         let mut incomplete = false;
         for row in rows {
@@ -250,11 +317,12 @@ fn select_track(
 
 fn match_distance(query: &LyricsQuery, track: &Track) -> Option<u64> {
     if track.id == 0
-        || track.instrumental
+        || track.instrumental == Some(true)
         || !track.duration.is_finite()
         || track.duration <= 0.0
         || track.duration > 86_400.0
-        || normalized(&track.track_name) != normalized(&query.title)
+        || normalized(&lookup_title(&track.track_name, &track.artist_name))
+            != normalized(&lookup_title(&query.title, &query.artist))
         || normalized(&track.artist_name) != normalized(&query.artist)
         || query
             .external_id

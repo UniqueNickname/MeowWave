@@ -1,10 +1,11 @@
 //! Profile-scoped summary and explicit retry of unresolved local downloads.
 use serde::Serialize;
 use tauri::{command, State};
+use uuid::Uuid;
 
 use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
 
-use super::LyricsError;
+use super::{lookup, service::LyricsService, LyricsError};
 
 #[derive(Serialize)]
 pub struct LibraryStatus {
@@ -109,8 +110,17 @@ pub async fn lyrics_library_status(
 }
 
 #[command]
-pub async fn lyrics_retry_missing(auth: State<'_, AuthClient>) -> Result<(), LyricsError> {
-    let mut profile = LyricsProfile::open(&auth, None)
+pub async fn lyrics_retry_missing(
+    auth: State<'_, AuthClient>,
+    service: State<'_, LyricsService>,
+) -> Result<(), LyricsError> {
+    let profile = LyricsProfile::open(&auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let scope = profile.scope.clone();
+    drop(profile);
+    let _resolution = service.resolution.lock().await;
+    let mut profile = LyricsProfile::open(&auth, Some(&scope))
         .await
         .map_err(|_| LyricsError::LyricsUnavailable)?;
     sqlx::query(
@@ -122,4 +132,22 @@ pub async fn lyrics_retry_missing(auth: State<'_, AuthClient>) -> Result<(), Lyr
     .await
     .map_err(|_| LyricsError::LyricsUnavailable)?;
     Ok(())
+}
+
+#[command]
+pub async fn lyrics_mark_missing(
+    auth: State<'_, AuthClient>,
+    service: State<'_, LyricsService>,
+    recording_id: Uuid,
+) -> Result<(), LyricsError> {
+    let profile = LyricsProfile::open(&auth, None)
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    let scope = profile.scope.clone();
+    drop(profile);
+    let _resolution = service.resolution.lock().await;
+    let mut profile = LyricsProfile::open(&auth, Some(&scope))
+        .await
+        .map_err(|_| LyricsError::LyricsUnavailable)?;
+    lookup::mark_missing(&mut profile.database, recording_id).await
 }
