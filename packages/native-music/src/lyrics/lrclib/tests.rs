@@ -170,3 +170,58 @@ fn exact_metadata_fallback_checks_duration_and_identity() {
         )
         .is_err());
 }
+
+#[test]
+fn response_variants_keep_strict_identity_and_duration_checks() {
+    let adapter = LrclibAdapter::new(true);
+    let mut row = fixture(1, "Song", 180.0, Some("[00:01.00]Correct"));
+    row["duration"] = json!("180.0");
+    row["instrumental"] = Value::Null;
+    let body = format!("\u{feff}{}", json!([row.clone()]));
+    assert!(adapter.decode(&query(), body.as_bytes()).is_ok());
+    assert!(adapter
+        .decode_exact(&query(), row.to_string().as_bytes())
+        .is_ok());
+    row["duration"] = json!("190.0");
+    assert_eq!(
+        adapter.decode_exact(&query(), row.to_string().as_bytes()).err(),
+        Some(LyricsError::LyricsNotFound)
+    );
+}
+
+#[test]
+fn japanese_cover_wrapper_is_searchable_without_accepting_other_artists() {
+    let adapter = LrclibAdapter::new(true);
+    let mut query = query();
+    query.title = "【Artist】 Song 歌いました".into();
+    query.version_kind = Some("cover".into());
+    let url = adapter.request_url(&query).unwrap();
+    assert!(url
+        .query_pairs()
+        .any(|(key, value)| key == "track_name" && value == "Song"));
+    let mut row = fixture(1, "Song", 180.0, Some("[00:01.00]Correct"));
+    assert!(adapter.decode_exact(&query, row.to_string().as_bytes()).is_ok());
+    row["artistName"] = json!("Original artist");
+    assert!(adapter.decode_exact(&query, row.to_string().as_bytes()).is_err());
+    query.title = "【Other】 Song 歌いました".into();
+    assert!(adapter.request_url(&query).is_err());
+}
+
+#[test]
+fn punctuation_equivalence_does_not_remove_version_markers() {
+    let adapter = LrclibAdapter::new(true);
+    let mut query = query();
+    query.title = "It’s a Song ［Reload］".into();
+    assert!(adapter
+        .decode_exact(
+            &query,
+            fixture(1, "It's a Song [Reload]", 180.0, None).to_string().as_bytes(),
+        )
+        .is_ok());
+    assert!(adapter
+        .decode_exact(
+            &query,
+            fixture(1, "It's a Song", 180.0, None).to_string().as_bytes(),
+        )
+        .is_err());
+}
