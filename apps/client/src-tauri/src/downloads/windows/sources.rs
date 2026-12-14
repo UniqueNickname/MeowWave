@@ -51,7 +51,8 @@ pub(super) async fn acquire(
         .filter(|ch| !ch.is_control())
         .take(200)
         .collect();
-    let focused = meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title);
+    let focused =
+        meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title);
     for (provider, query) in [
         (MusicSearchProvider::Soundcloud, &query),
         (MusicSearchProvider::YoutubeMusic, &query),
@@ -77,7 +78,10 @@ pub(super) async fn acquire(
         };
         results.sort_by_key(|candidate| {
             std::cmp::Reverse(meowwave_native_music::matching::source_rank(
-                &target.artist, &target.title, target.duration_ms, candidate,
+                &target.artist,
+                &target.title,
+                target.duration_ms,
+                candidate,
             ))
         });
         if let Some(trace) = &trace {
@@ -112,7 +116,10 @@ pub(super) async fn acquire(
             .iter()
             .filter(|candidate| {
                 if meowwave_native_music::source_assessment::requires_review(
-                    &target.artist, &target.title, target.duration_ms, candidate,
+                    &target.artist,
+                    &target.title,
+                    target.duration_ms,
+                    candidate,
                 ) {
                     return true;
                 }

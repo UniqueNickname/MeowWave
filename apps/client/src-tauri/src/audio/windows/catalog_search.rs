@@ -123,7 +123,10 @@ pub(super) async fn open_discovered(
                 |(artist, title)| (artist.as_str(), title.as_str()),
             );
             std::cmp::Reverse(meowwave_native_music::matching::source_rank(
-                artist, title, target.duration_ms, candidate,
+                artist,
+                title,
+                target.duration_ms,
+                candidate,
             ))
         });
         let matched = results

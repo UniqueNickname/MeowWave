@@ -62,10 +62,7 @@ pub(crate) async fn remember(
     let recording = recording.map(|id| id.to_string());
     let mut saved = 0;
     for track in tracks.iter().take(32) {
-        let Some(actual) = track
-            .duration_ms
-            .filter(|ms| (1..=1_205_000).contains(ms))
-        else {
+        let Some(actual) = track.duration_ms.filter(|ms| (1..=1_205_000).contains(ms)) else {
             continue;
         };
         if track.provider != MusicProvider::Youtube || !track.provider.valid_id(&track.external_id)

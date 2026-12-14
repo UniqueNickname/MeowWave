@@ -245,9 +245,16 @@ pub(crate) async fn match_discovery_candidates(
     }
     matches.sort_by_key(|track| {
         let rank = |artist, title| {
-            meowwave_native_music::matching::source_rank(artist, title, candidate.duration_ms, track)
+            meowwave_native_music::matching::source_rank(
+                artist,
+                title,
+                candidate.duration_ms,
+                track,
+            )
         };
-        let best = candidate.search_aliases.iter()
+        let best = candidate
+            .search_aliases
+            .iter()
             .map(|alias| rank(&alias.artist, &alias.title))
             .max()
             .unwrap_or(0)
@@ -275,10 +282,16 @@ pub(crate) async fn remember_duration_candidates(
                 return false;
             }
             if meowwave_native_music::source_assessment::requires_review(
-                &candidate.artist, &candidate.title, candidate.duration_ms, track,
+                &candidate.artist,
+                &candidate.title,
+                candidate.duration_ms,
+                track,
             ) || candidate.search_aliases.iter().any(|alias| {
                 meowwave_native_music::source_assessment::requires_review(
-                    &alias.artist, &alias.title, candidate.duration_ms, track,
+                    &alias.artist,
+                    &alias.title,
+                    candidate.duration_ms,
+                    track,
                 )
             }) {
                 return true;
