@@ -34,7 +34,7 @@ pub(super) async fn open_discovered(
         MusicSearchProvider::Youtube,
     ] {
         emit_phase(Some(app), generation, "searching");
-        let Ok(results) = search_music(
+        let results = match search_music(
             app.clone(),
             app.state(),
             app.state(),
@@ -43,10 +43,15 @@ pub(super) async fn open_discovered(
             None,
             Some(generation),
         )
-        .await
-        else {
-            continue;
+        .await {
+            Ok(results) => results,
+            Err(error) => {
+                eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
+                continue;
+            }
         };
+        let matched = results.iter().filter(|candidate| playback_match(&target, candidate)).count();
+        eprintln!("meowwave: playback: provider {provider:?} candidates={} matched={matched}", results.len());
         let candidates = results
             .into_iter()
             .filter(|candidate| playback_match(&target, candidate))

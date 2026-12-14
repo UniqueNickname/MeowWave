@@ -18,7 +18,6 @@ import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
 import { unmatchedDiscoveryAlbums, unmatchedDiscoveryArtists, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../model/unifiedCatalog'
 import { useDiscoveryArtwork } from '../model/useDiscoveryArtwork'
 import { useMetadataReleaseAction } from '../model/useMetadataReleaseAction'
-import MetadataReleaseLink from './MetadataReleaseLink.vue'
 
 const props = defineProps<{
   result: DiscoveryResult
@@ -346,7 +345,6 @@ async function like(track: DiscoveryTrack) {
     </p>
     <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">{{ t('authRetry') }}</UiButton>
     <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">{{ t('catalogMore') }}</UiButton>
-    <MetadataReleaseLink v-if="search || discography" :disabled="metadataActionBusy" @open="openRelease" />
   </section>
 </template>
 

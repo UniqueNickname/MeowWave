@@ -120,6 +120,37 @@ fn without_guest_credit(title: &str) -> Option<&str> {
     Some(base.trim_end())
 }
 
+// A trailing anime/theme credit is presentation metadata only when a video
+// explicitly identifies itself as an official music video or audio upload.
+// Never strip arbitrary subtitles, version markers or standalone TV-size tags.
+fn theme_video_title(title: &str) -> &str {
+    let title = title.trim();
+    let Some((base, label)) = title.strip_suffix(']').and_then(|value| value.rsplit_once('[')) else {
+        return title;
+    };
+    let label = normalize(label, false);
+    let Some(theme) = label.strip_prefix("op theme to ")
+        .or_else(|| label.strip_prefix("ed theme to "))
+        .or_else(|| label.strip_prefix("opening theme to "))
+        .or_else(|| label.strip_prefix("ending theme to "))
+    else {
+        return title;
+    };
+    if theme.is_empty() || theme.split_whitespace().any(|word| matches!(word,
+        "cover" | "remix" | "live" | "instrumental" | "karaoke" | "acoustic"
+        | "edit" | "version" | "size" | "slowed" | "sped" | "extended" | "short"
+        | "demo" | "reverb" | "remaster" | "nightcore" | "clean" | "censored"))
+    {
+        return title;
+    }
+    let base = base.trim_end();
+    let lower = base.to_ascii_lowercase();
+    if lower.ends_with("(official music video)") || lower.ends_with("(official audio)") {
+        return base;
+    }
+    title
+}
+
 fn title_matches(expected: &str, actual: &str) -> bool {
     equivalent(expected, actual)
         || (without_guest_credit(expected).is_none()
@@ -220,7 +251,11 @@ pub fn matches_track(
         return false;
     }
     let target_title = display_title(title);
-    let candidate_title = display_title(&candidate.title);
+    let candidate_title = display_title(if candidate.provider == MusicProvider::Youtube {
+        theme_video_title(&candidate.title)
+    } else {
+        &candidate.title
+    });
     let channel = channel_name(candidate.channel.as_deref().unwrap_or_default());
     if title_matches(target_title, candidate_title) {
         let credited = primary_credit(artist).is_none()
@@ -346,6 +381,24 @@ mod tests {
                 &video(title, "Game music archive", duration),
             ));
         }
+    }
+
+    #[test]
+    fn official_anime_theme_video_matches_without_dropping_version_evidence() {
+        let title = "Creepy Nuts - Mirage (Official Music Video) [OP Theme to Call of the Night Season 2]";
+        assert!(matches_track("Creepy Nuts", "Mirage", 140_000,
+            &video(title, "Creepy Nuts", 141_000)));
+        for title in [
+            "Creepy Nuts - Mirage (Cover) (Official Music Video) [OP Theme to Call of the Night Season 2]",
+            "Creepy Nuts - Mirage (Official Music Video) [OP Theme to Call of the Night Season 2 TV Size]",
+            "Other - Mirage (Official Music Video) [OP Theme to Call of the Night Season 2]",
+            "Creepy Nuts - Mirage [OP Theme to Call of the Night Season 2]",
+        ] {
+            assert!(!matches_track("Creepy Nuts", "Mirage", 140_000,
+                &video(title, "Creepy Nuts", 141_000)));
+        }
+        assert!(!matches_track("Creepy Nuts", "Mirage", 140_000,
+            &video(title, "Creepy Nuts", 150_000)));
     }
 
     #[test]
