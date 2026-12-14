@@ -1,0 +1,128 @@
+use super::*;
+
+#[tokio::test]
+async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_device() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let recording = Uuid::new_v4().to_string();
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (status, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let credential = paired["credential"].as_str().unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&json!({"generation":1,"disk_total_bytes":10000,"disk_free_bytes":9000})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision,duration_ms)
+         VALUES (?, 'Track','track','studio',0,1,1000)",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO storage_recording_intents VALUES (?,0)")
+        .bind(&recording)
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=1")
+        .execute(&database)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE storage_jobs SET status='failed',attempt=6,error_code='SOURCE_UNAVAILABLE'
+         WHERE recording_id=?",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    let request = json!({"after_job":""});
+    let next = "/v1/storage/fallback/next";
+    let (status, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(result["grant"].is_null());
+    sqlx::query(
+        "INSERT INTO device_availability
+         SELECT user_id,device_id,?,'available',1,0 FROM sessions LIMIT 1",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    let other = owner_token(&router).await;
+    let (_, result) = call_key(&router, Method::POST, next, Some(&other), None, Some(&request)).await;
+    assert!(result["grant"].is_null());
+    let (_, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    assert_eq!(result["grant"]["recording_id"], recording);
+    let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
+    let claim = "/v1/storage/jobs/fallback-claim";
+    let (status, _) = call_key(&router, Method::POST, claim, Some(&owner), None, Some(&input)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=0")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    sqlx::query("UPDATE storage_policy SET auto_fill_enabled=1")
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, leased) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call_key(&router, Method::POST, claim, Some(credential), None, Some(&input)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let mut payload = json!({
+        "lease":{"generation":1,"policy_revision":leased["policy_revision"],
+                 "job_id":leased["job_id"],"fence":leased["fence"]},
+        "digest":"a".repeat(64),"size_bytes":3,
+        "provenance":"configured authorized library; verified managed client copy",
+        "media":{"kind":"audio","source_id":null,"container":"m4a","codec":"aac",
+                 "bitrate":128000,"sample_rate":44100,"duration_ms":1000}
+    });
+    let complete = "/v1/storage/jobs/complete";
+    payload["media"]["duration_ms"] = json!(10000);
+    let (status, _) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    payload["media"]["duration_ms"] = json!(1000);
+    let (status, first) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, replay) = call_key(&router, Method::POST, complete, Some(credential), None, Some(&payload)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first, replay);
+    let status: String = sqlx::query_scalar("SELECT status FROM storage_jobs WHERE id=?")
+        .bind(leased["job_id"].as_str().unwrap())
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    assert_eq!(status, "completed");
+    let (_, result) = call_key(&router, Method::POST, next, Some(&owner), None, Some(&request)).await;
+    assert!(result["grant"].is_null());
+}
