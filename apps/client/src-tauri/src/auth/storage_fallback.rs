@@ -164,6 +164,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn upload_handle_rejects_replaced_or_truncated_audio() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("audio.mp3");
+        std::fs::write(&path, b"abc").unwrap();
+        let digest = Sha256::digest(b"abc");
+        let file = open_verified(&path, 3, &digest).unwrap();
+        assert!(std::fs::write(&path, b"xyz").is_err());
+        drop(file);
+        std::fs::write(&path, b"xyz").unwrap();
+        assert!(open_verified(&path, 3, &digest).is_none());
+        assert!(open_verified(&path, 2, &digest).is_none());
+    }
+
+    #[test]
     fn uploads_use_only_paired_origin_and_fixed_path() {
         assert_eq!(
             upload_url("https://storage.example").unwrap().as_str(),

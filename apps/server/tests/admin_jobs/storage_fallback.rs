@@ -106,6 +106,66 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     assert_eq!(result["grant"]["recording_id"], recording);
     let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
     let claim = "/v1/storage/jobs/fallback-claim";
+    let job = json!({"job_id":result["grant"]["job_id"]});
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/jobs/cancel",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&job),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // Simulate a fresh external attempt following explicit owner retry.
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/jobs/retry",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&job),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE storage_jobs SET status='failed',attempt=6,fence=fence+1,
+         error_code='SOURCE_UNAVAILABLE' WHERE recording_id=?",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&input),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, result) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
+    let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
     let (status, _) = call_key(
         &router,
         Method::POST,
