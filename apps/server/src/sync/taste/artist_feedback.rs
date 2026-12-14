@@ -20,12 +20,12 @@ async fn resolve_artist(
     {
         return Err(AuthFailure::Validation);
     }
-    Ok(
-        sqlx::query_scalar("SELECT artist_id FROM discovery_artist_identities WHERE discovery_id = ?")
-            .bind(id)
-            .fetch_optional(db)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT artist_id FROM discovery_artist_identities WHERE discovery_id = ?",
     )
+    .bind(id)
+    .fetch_optional(db)
+    .await?)
 }
 
 pub(in crate::sync) async fn get_artist_feedback(

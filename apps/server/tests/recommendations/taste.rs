@@ -98,13 +98,12 @@ async fn artist_dislike_is_independent_and_only_filters_future_generation() {
     let token = login(&router, "Владелец", device).await;
     let owner = user_id(&db, "Владелец").await;
     seed_catalog(&db, &owner, &device.to_string()).await;
-    let artist: String = sqlx::query_scalar(
-        "SELECT artist_id FROM recording_credits WHERE recording_id = ?",
-    )
-    .bind(REC_FRESH_ONE)
-    .fetch_one(&db)
-    .await
-    .unwrap();
+    let artist: String =
+        sqlx::query_scalar("SELECT artist_id FROM recording_credits WHERE recording_id = ?")
+            .bind(REC_FRESH_ONE)
+            .fetch_one(&db)
+            .await
+            .unwrap();
     sqlx::query("INSERT INTO followed_artists VALUES (?, ?, 1, 1, 1)")
         .bind(&owner)
         .bind(&artist)
@@ -115,7 +114,9 @@ async fn artist_dislike_is_independent_and_only_filters_future_generation() {
     let daily = kind_of(&listing, "daily_mix");
     let id = daily["id"].as_str().unwrap();
     let published = all_items(&router, &token, id, 50).await;
-    assert!(published.iter().any(|item| item["recording_id"] == REC_FRESH_ONE));
+    assert!(published
+        .iter()
+        .any(|item| item["recording_id"] == REC_FRESH_ONE));
 
     let path = format!("/v1/me/taste/disliked-artists/{artist}");
     let (status, before) = call(&router, Method::GET, &path, Some(&token), None, None).await;

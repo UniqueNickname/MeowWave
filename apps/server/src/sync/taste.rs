@@ -7,7 +7,9 @@ mod artist_feedback;
 mod feedback;
 mod inputs;
 mod jobs;
-pub(super) use artist_feedback::{get_artist_feedback, remove_artist_feedback, set_artist_feedback};
+pub(super) use artist_feedback::{
+    get_artist_feedback, remove_artist_feedback, set_artist_feedback,
+};
 pub(super) use feedback::{record_less_like_this, undo_less_like_this};
 use inputs::read_inputs;
 pub use jobs::run_taste_refresh;

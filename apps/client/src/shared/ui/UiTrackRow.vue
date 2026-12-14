@@ -237,6 +237,7 @@ button.position:disabled {
     grid-column: 2 / -1;
   }
 }
+
 .row.compact {
   grid-template-columns: 1.5rem minmax(0, 1fr) auto;
   gap: var(--space-xs);

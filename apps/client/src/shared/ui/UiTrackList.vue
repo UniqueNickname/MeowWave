@@ -81,6 +81,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
     display: none;
   }
 }
+
 .compact .header {
   grid-template-columns: 1.5rem minmax(0, 1fr) auto;
 }

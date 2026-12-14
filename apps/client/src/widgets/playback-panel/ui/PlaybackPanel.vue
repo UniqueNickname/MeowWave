@@ -49,10 +49,10 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
         </p>
         <template v-if="contextItems.length">
           <h3>{{ t('queuePlaybackContext') }}</h3>
-          <UiTrackList compact id="playback-context">
+          <UiTrackList id="playback-context" compact>
             <li v-for="(item, index) in contextItems" :key="item.id">
-              <CatalogRow compact
-                v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
+              <CatalogRow
+                v-if="item.track.kind === 'catalog'" compact :entry="{ kind: 'recording', recording: item.track.recording }" :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
                 :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
                 :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
                 :play-label="localAudio ? t('trackPlay', { title: item.track.recording.title }) : undefined" @play="$emit('playContext', item)"
@@ -69,8 +69,8 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                   <TrackMenuButton :target="trackMenuTarget(item.track)" />
                 </template>
               </CatalogRow>
-              <UiTrackRow compact
-                v-else :title="item.track.track.title"
+              <UiTrackRow
+                v-else :title="item.track.track.title" compact
                 :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
                 :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
                 :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined" :album="item.track.kind === 'discovery' ? item.track.track.album?.title : undefined"
@@ -85,10 +85,10 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           </UiTrackList>
           <h3 v-if="items.length">{{ t('queueManual') }}</h3>
         </template>
-        <UiTrackList compact v-if="items.length">
+        <UiTrackList v-if="items.length" compact>
           <li v-for="(item, index) in items" :key="item.id">
-            <CatalogRow compact
-              :entry="{ kind: 'recording', recording: item.recording }" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
+            <CatalogRow
+              compact :entry="{ kind: 'recording', recording: item.recording }" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :disabled="audioBusy" :position="index + 1" :playing="playing" :active="activeQueueId === item.id"
               :play-label="localAudio ? t('trackPlay', { title: item.recording.title }) : undefined" @play="$emit('playItem', item.id)"
             >
               <template #actions>
@@ -114,10 +114,10 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
           <ListMusic :size="24" aria-hidden="true" /> {{ t('queueEmpty') }}
         </p>
       </template>
-      <UiTrackList compact v-else-if="recentItems.length" id="recent-playback-list">
+      <UiTrackList v-else-if="recentItems.length" id="recent-playback-list" compact>
         <li v-for="(item, index) in recentItems" :key="item.keys[0]">
-          <CatalogRow compact
-            v-if="item.track.kind === 'catalog'" :entry="{ kind: 'recording', recording: item.track.recording }"
+          <CatalogRow
+            v-if="item.track.kind === 'catalog'" compact :entry="{ kind: 'recording', recording: item.track.recording }"
             :album="item.track.album" :discovery-artwork="item.track.discoveryArtwork"
             :download="downloadItems?.find(download => download.recording_id === (item.track.kind === 'catalog' ? item.track.recording.id : undefined))"
             :disabled="audioBusy" :position="index + 1" :playing="playing" :active="Boolean(activeTrackKey && item.keys.includes(activeTrackKey))"
@@ -135,8 +135,8 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
               <TrackMenuButton :target="trackMenuTarget(item.track)" />
             </template>
           </CatalogRow>
-          <UiTrackRow compact
-            v-else :title="item.track.track.title"
+          <UiTrackRow
+            v-else :title="item.track.track.title" compact
             :data-discovery-track="item.track.kind === 'discovery' ? item.track.track.id : undefined"
             :subtitle="item.track.kind === 'discovery' ? credits.label(item.track.track) : item.track.track.channel ?? undefined"
             :artwork="item.track.kind === 'discovery' ? item.track.artwork : undefined"
