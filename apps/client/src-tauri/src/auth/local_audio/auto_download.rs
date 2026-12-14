@@ -18,6 +18,7 @@ pub(crate) use policy::{read, write};
 pub(crate) struct Candidate {
     pub(crate) scope: ProfileScope,
     pub(crate) recording: Uuid,
+    pub(crate) youtube_id: Option<String>,
 }
 
 fn storage_error(_: sqlx::Error) -> AudioError {
@@ -154,6 +155,7 @@ pub(crate) async fn next(auth: &AuthClient) -> Result<Option<Candidate>, AudioEr
             device: profile.device,
         },
         recording,
+        youtube_id: None,
     }))
 }
 

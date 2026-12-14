@@ -103,7 +103,7 @@ fn retry_source(error: AudioError) -> bool {
     )
 }
 
-async fn download(
+pub(super) async fn download(
     auth: &AuthClient,
     job: &Arc<Job>,
     sources: Vec<ResolvedSource>,

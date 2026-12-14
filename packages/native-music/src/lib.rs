@@ -78,6 +78,11 @@ impl MusicSearchProvider {
     }
 }
 
+/// Verify a single anonymous YouTube audio source before publishing a manual selection.
+pub fn probe_youtube_duration(id: &str) -> Result<u64, MusicError> {
+    ytdlp::probe_youtube_duration(id)
+}
+
 impl MusicProvider {
     pub fn as_str(self) -> &'static str {
         match self {
