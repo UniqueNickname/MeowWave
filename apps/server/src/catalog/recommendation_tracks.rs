@@ -7,10 +7,18 @@ type SeedMetadata = (String, Option<i64>, Option<String>, Option<String>);
 const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
+fn ytm_enabled() -> bool {
+    !std::env::var("MEOWWAVE_YTM_RADIO_ENABLED")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+}
+
 fn enabled(catalog: &Catalog) -> bool {
     catalog.discovery.is_some()
-        && !std::env::var("MEOWWAVE_YTM_RADIO_ENABLED")
-            .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+        && (ytm_enabled() || crate::metadata::deezer::Deezer::yandex_enabled())
+}
+
+fn ready(provider: &crate::metadata::deezer::Deezer) -> bool {
+    (ytm_enabled() && provider.ytm_ready()) || provider.yandex_ready()
 }
 
 pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailure> {
@@ -18,7 +26,7 @@ pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailur
         || !catalog
             .discovery
             .as_ref()
-            .is_some_and(|provider| provider.ytm_ready() && provider.ready_for_background())
+            .is_some_and(|provider| ready(provider) && provider.ready_for_background())
     {
         return Ok(());
     }
@@ -60,7 +68,7 @@ pub(super) async fn refresh(
     let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(());
     };
-    if !provider.ytm_ready() {
+    if !ready(provider) {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -86,7 +94,8 @@ pub(super) async fn refresh(
         return Ok(());
     }
     let hits = provider
-        .ytm_radio(
+        .combined_track_radio(
+            ytm_enabled(),
             source.as_deref(),
             artist.as_deref(),
             &title,
@@ -136,12 +145,12 @@ pub(super) async fn refresh(
                 tx.commit().await?;
             }
             if crate::metadata::debug_enabled() {
-                eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
+                eprintln!("Recommendation discovery: external track radio seed={seed}, offered={offered}, matched={matched}");
             }
         }
         Err(error) => {
             if crate::metadata::debug_enabled() {
-                eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}");
+                eprintln!("Recommendation discovery: external track radio seed={seed}, failed: {error}");
             }
         }
     }
@@ -169,7 +178,7 @@ pub(super) async fn refresh(
     .execute(&catalog.database)
     .await?;
     if crate::metadata::debug_enabled() {
-        eprintln!("Recommendation discovery: YouTube Music radio (new={count}, total={existing})");
+        eprintln!("Recommendation discovery: external track radio radio (new={count}, total={existing})");
     }
     Ok(())
 }
