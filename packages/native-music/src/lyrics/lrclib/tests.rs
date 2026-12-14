@@ -184,7 +184,9 @@ fn response_variants_keep_strict_identity_and_duration_checks() {
         .is_ok());
     row["duration"] = json!("190.0");
     assert_eq!(
-        adapter.decode_exact(&query(), row.to_string().as_bytes()).err(),
+        adapter
+            .decode_exact(&query(), row.to_string().as_bytes())
+            .err(),
         Some(LyricsError::LyricsNotFound)
     );
 }
@@ -200,9 +202,13 @@ fn japanese_cover_wrapper_is_searchable_without_accepting_other_artists() {
         .query_pairs()
         .any(|(key, value)| key == "track_name" && value == "Song"));
     let mut row = fixture(1, "Song", 180.0, Some("[00:01.00]Correct"));
-    assert!(adapter.decode_exact(&query, row.to_string().as_bytes()).is_ok());
+    assert!(adapter
+        .decode_exact(&query, row.to_string().as_bytes())
+        .is_ok());
     row["artistName"] = json!("Original artist");
-    assert!(adapter.decode_exact(&query, row.to_string().as_bytes()).is_err());
+    assert!(adapter
+        .decode_exact(&query, row.to_string().as_bytes())
+        .is_err());
     query.title = "【Other】 Song 歌いました".into();
     assert!(adapter.request_url(&query).is_err());
 }
@@ -215,13 +221,17 @@ fn punctuation_equivalence_does_not_remove_version_markers() {
     assert!(adapter
         .decode_exact(
             &query,
-            fixture(1, "It's a Song [Reload]", 180.0, None).to_string().as_bytes(),
+            fixture(1, "It's a Song [Reload]", 180.0, None)
+                .to_string()
+                .as_bytes(),
         )
         .is_ok());
     assert!(adapter
         .decode_exact(
             &query,
-            fixture(1, "It's a Song", 180.0, None).to_string().as_bytes(),
+            fixture(1, "It's a Song", 180.0, None)
+                .to_string()
+                .as_bytes(),
         )
         .is_err());
 }

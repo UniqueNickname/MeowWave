@@ -153,7 +153,11 @@ fn japanese_cover_title<'a>(title: &'a str, artist: &str) -> Option<&'a str> {
     let (prefix, rest) = title
         .strip_prefix('【')
         .and_then(|value| value.split_once('】'))
-        .or_else(|| title.strip_prefix('[').and_then(|value| value.split_once(']')))?;
+        .or_else(|| {
+            title
+                .strip_prefix('[')
+                .and_then(|value| value.split_once(']'))
+        })?;
     if normalized(prefix) != normalized(artist) || artist.trim().is_empty() {
         return None;
     }
