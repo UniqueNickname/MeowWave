@@ -5,7 +5,7 @@ import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogV
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
@@ -32,6 +32,7 @@ import { catalogLocation, playlistLocation, readCatalogRoute, readRadioRoute, re
 import CatalogResults from './CatalogResults.vue'
 import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
+import type { PlaylistCollection } from '../model/playlistCollection'
 import PlaylistTracks from './PlaylistTracks.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
@@ -74,6 +75,10 @@ const playlists = usePlaylists(() => account.status === 'active', session.loadPr
 const { cached: cachedPlaylists } = playlists
 const playlistChoices = computed(() => playlists.items.value.filter((playlist) => !playlist.creation_status))
 const selectedPlaylist = ref<Playlist>()
+const playlistSnapshots = shallowRef(new Map<string, PlaylistCollection>())
+watch(() => JSON.stringify([session.serverUrl.value, account.id, account.status]), () => {
+  playlistSnapshots.value = new Map()
+}, { flush: 'sync' })
 const collectionSubtitle = ref('')
 const collectionArtists = ref<(CatalogDestination | DiscoveryDestination)[]>([])
 function updateCollectionSubtitle(subtitle: string, artists: (CatalogDestination | DiscoveryDestination)[] = []) {
@@ -134,6 +139,7 @@ function refreshPlaylist(playlist: Playlist) {
 
 async function removePlaylist(playlist: Playlist, operationId: string, cached: boolean) {
   if (!await playlists.remove(playlist, operationId, cached)) return
+  playlistSnapshots.value.delete(playlist.id)
   if (selectedPlaylist.value?.id !== playlist.id) return
   selectedPlaylist.value = undefined
   if (section !== 'catalog') return
@@ -355,7 +361,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="selectedPlaylist.id" :playlist-id="selectedPlaylist.id" :library-revision="libraryRevision"
+        :key="JSON.stringify([session.serverUrl.value, account.id, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"

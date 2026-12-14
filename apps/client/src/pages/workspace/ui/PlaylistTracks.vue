@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import type { PlaybackTrack } from '../../../entities/playback-queue'
+import type { PlaylistCollection } from '../model/playlistCollection'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogTrack, DiscoveryDestination, DownloadItem, Playlist, PlaylistItem } from '../../../shared/platform'
 import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { editPlaylist, movePlaylistItem, readPlaylistItems, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
+import { editPlaylist, isSessionInvalidated, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { playlistDuration, playlistPlayback, readCompletePlaylistItems } from '../model/playlistCollection'
+import { playlistDuration, playlistPlayback, readPlaylistCollection } from '../model/playlistCollection'
 import PlaylistCoverPicker from './PlaylistCoverPicker.vue'
 import PlaylistDownloadAction from './PlaylistDownloadAction.vue'
 import PlaylistTrackActions from './PlaylistTrackActions.vue'
 
 const props = defineProps<{
   playlistId: string
+  snapshotCache: Map<string, PlaylistCollection>
   sourcePlayback: boolean
   audioBusy: boolean
   downloadBusy: boolean
@@ -32,51 +34,35 @@ const props = defineProps<{
 const emit = defineEmits<{ expired: []; refreshed: [playlist: Playlist]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string]; open: [destination: CatalogDestination | DiscoveryDestination]; download: [recording: CatalogTrack]; enqueue: [recording: CatalogTrack]; toggleLike: [recording: CatalogTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const items = ref<PlaylistItem[]>([])
-const cursor = ref<string | null>(null)
 const cached = ref(false)
 const changesPending = ref(false)
 const version = ref<number | null>(null)
 const loading = ref(false)
+const checkingLocal = ref(false)
+const refreshing = ref(false)
 const error = ref<keyof Messages>()
 const editError = ref<keyof Messages>()
 const editing = ref(false)
-const editDisabled = computed(() => loading.value || editing.value || Boolean(error.value))
+const editDisabled = computed(() => loading.value || refreshing.value || editing.value || Boolean(error.value))
 const playlist = ref<Playlist>()
 const optionsOpen = ref(false)
 const playingCollection = ref(false)
 const coverOpen = ref(false)
 let disposed = false
 
-const complete = ref<PlaylistItem[]>()
-let fullRequest: Promise<PlaylistItem[]> | undefined
+const snapshots = props.snapshotCache
+const complete = computed(() => playlist.value && items.value.length === playlist.value.item_count ? items.value : undefined)
 
 function completeItems() {
-  const card = playlist.value
-  if (!card || !cursor.value) return Promise.resolve([...items.value])
-  if (!fullRequest) {
-    const request = readCompletePlaylistItems(card.id, card.revision, items.value, cursor.value)
-    fullRequest = request
-    void request.catch(() => {
-      if (fullRequest === request) fullRequest = undefined
-    })
-  }
-  return fullRequest
+  return Promise.resolve([...items.value])
 }
 
-watch([playlist, items, cursor], (_, __, onCleanup) => {
+watch([playlist, items], () => {
   const card = playlist.value
   if (!card) return
-  complete.value = undefined
-  let active = true
-  onCleanup(() => { active = false })
   const count = t('playlistItemCount', { count: card.item_count })
-  emit('collectionSubtitle', count)
-  void completeItems().then((list) => {
-    if (!active) return
-    if (list.length === card.item_count) complete.value = list
-    const ms = playlistDuration(list, card.item_count)
-    if (ms !== undefined) emit('collectionSubtitle', `${count} · ${t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 })}`)
-  }).catch(() => { /* Keep the item count when the remaining pages are unavailable. */ })
+  const ms = playlistDuration(items.value, card.item_count)
+  emit('collectionSubtitle', ms === undefined ? count : `${count} · ${t('collectionDuration', { hours: Math.floor(ms / 3600000), minutes: Math.floor(ms / 60000) % 60 })}`)
 }, { immediate: true })
 
 async function play(index: number) {
@@ -85,7 +71,7 @@ async function play(index: number) {
   if (!selected?.recording || !card || playingCollection.value) return
   playingCollection.value = true
   try {
-    const list = complete.value ?? (cursor.value ? await completeItems() : items.value)
+    const list = complete.value ?? items.value
     if (disposed || card.revision !== playlist.value?.revision) return
     const result = playlistPlayback(list, selected.id)
     if (result) emit('playContext', result.tracks, result.index)
@@ -154,7 +140,7 @@ async function changeCover(cover: string) {
     notify.success(t('playlistCoverSaved'))
     editing.value = false
     closeOptions()
-    await load(true)
+    await load()
     if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
   } catch (reason) {
     if (!disposed) {
@@ -182,28 +168,53 @@ async function playAll(shuffled: boolean) {
   }
 }
 
-async function load(reset = false) {
-  if (loading.value) return
-  loading.value = true
+function applyPage(page: PlaylistCollection) {
+  if (JSON.stringify(items.value) !== JSON.stringify(page.items)) items.value = page.items
+  cached.value = page.cached === true
+  changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
+  version.value = page.playlist.revision
+  playlist.value = page.playlist
+  snapshots.delete(props.playlistId)
+  snapshots.set(props.playlistId, page)
+  while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
+  emit('refreshed', page.playlist)
+}
+
+async function load(preferLocal = false) {
+  if (loading.value || refreshing.value) return
+  loading.value = !playlist.value
+  refreshing.value = Boolean(playlist.value)
   error.value = undefined
   try {
-    const page = await readPlaylistItems(props.playlistId, reset ? null : version.value, reset ? null : cursor.value)
-    const loaded = await readCompletePlaylistItems(props.playlistId, page.playlist.revision, page.items, page.next_cursor, () => !disposed)
-    if (disposed) return
-    fullRequest = undefined
-    items.value = reset ? loaded : [...items.value, ...loaded]
-    cursor.value = null
-    cached.value = page.cached === true
-    changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
-    version.value = page.playlist.revision
-    playlist.value = page.playlist
-    emit('refreshed', page.playlist)
+    if (preferLocal) {
+      checkingLocal.value = true
+      const local = await readPlaylistCollection(props.playlistId, () => !disposed, true).catch(() => undefined)
+      if (disposed) return
+      checkingLocal.value = false
+      if (local) {
+        applyPage(local)
+        loading.value = false
+        if (!navigator.onLine) return
+        refreshing.value = true
+      }
+    }
+    const page = await readPlaylistCollection(props.playlistId, () => !disposed)
+    if (!disposed) applyPage(page)
   } catch (reason) {
     if (disposed) return
-    error.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistLoadError'
+    if (reason === 'PLAYLIST_NOT_FOUND' || isSessionInvalidated(reason)) {
+      snapshots.delete(props.playlistId)
+      playlist.value = undefined
+      items.value = []
+    }
+    if (!playlist.value || !preferLocal || reason === 'SYNC_CONFLICT') {
+      error.value = reason === 'SYNC_CONFLICT' ? 'playlistChanged' : 'playlistLoadError'
+    }
     if (requiresProfileRefresh(reason)) emit('expired')
   } finally {
+    checkingLocal.value = false
     loading.value = false
+    refreshing.value = false
   }
 }
 
@@ -242,7 +253,7 @@ async function rename() {
     renameOperation = undefined
     playlist.value = updated
     emit('refreshed', updated)
-    await load(true)
+    await load()
     if (!disposed && navigator.onLine) void props.updateLibrary().catch(() => undefined)
   } catch (reason) {
     if (disposed) return
@@ -287,7 +298,7 @@ async function removePlaylist() {
     if (reason === 'SYNC_CONFLICT') {
       deleteCard.value = undefined
       editError.value = 'playlistChanged'
-      await load(true)
+      await load()
     } else {
       editError.value = 'playlistDeleteError'
       if (requiresProfileRefresh(reason)) emit('expired')
@@ -297,10 +308,10 @@ async function removePlaylist() {
   }
 }
 
-watch([() => props.libraryRevision, loading, editing], ([revision, reading, writing]) => {
-  if (reading || writing || loadedRevision === revision) return
+watch([() => props.libraryRevision, loading, refreshing, editing], ([revision, reading, updating, writing]) => {
+  if (reading || updating || writing || loadedRevision === revision) return
   loadedRevision = revision
-  if (playlist.value?.metadata_status) void load(true)
+  if (playlist.value?.metadata_status) void load()
 })
 
 function move(index: number, direction: -1 | 1) {
@@ -328,13 +339,13 @@ async function edit(itemId: string, anchor?: string | null) {
     pending.delete(editId)
     if (removing) items.value = items.value.filter(item => item.id !== itemId)
     emit('refreshed', playlist)
-    await load(true)
+    await load()
   } catch (reason) {
     if (disposed) return
     if (reason === 'SYNC_CONFLICT') {
       pending.delete(editId)
       editError.value = 'playlistChanged'
-      await load(true)
+      await load()
     } else {
       editError.value = removing ? 'playlistRemoveError' : 'playlistMoveError'
       if (requiresProfileRefresh(reason)) emit('expired')
@@ -344,7 +355,11 @@ async function edit(itemId: string, anchor?: string | null) {
   }
 }
 
-onMounted(() => { void load(true) })
+onMounted(() => {
+  const saved = snapshots.get(props.playlistId)
+  if (saved) applyPage(saved)
+  void load(true)
+})
 onUnmounted(() => { disposed = true })
 </script>
 
@@ -352,7 +367,7 @@ onUnmounted(() => { disposed = true })
   <section :class="$style.tracks" :aria-busy="loading || editing" :aria-label="t('playlistContents')">
     <UiCollectionActions :playable="sourcePlayback && items.some(item => item.recording)" :busy="audioBusy || loading || playingCollection" @play="playAll">
       <PlaylistDownloadAction
-        v-if="sourcePlayback && playlist" :playlist-id="playlist.id" :title="playlist.title" :items="items" :complete="complete" :remaining="Boolean(cursor)"
+        v-if="sourcePlayback && playlist" :playlist-id="playlist.id" :title="playlist.title" :items="items" :complete="complete" :remaining="false"
         :disabled="loading || editing || Boolean(error)" :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :update-library="updateLibrary"
       />
       <UiIconButton
@@ -405,7 +420,7 @@ onUnmounted(() => { disposed = true })
       </template>
       <p v-if="editError" role="alert">{{ t(editError) }}</p>
     </UiModal>
-    <p v-if="cached" role="status">
+    <p v-if="cached && !refreshing" role="status">
       {{ t('playlistCached') }}
     </p>
     <p v-if="playlist?.metadata_status === 'conflict'" role="alert">
@@ -451,7 +466,7 @@ onUnmounted(() => { disposed = true })
     <p v-else-if="!loading && !error">
       {{ t('playlistEmpty') }}
     </p>
-    <p v-if="loading" role="status">
+    <p v-if="loading && !checkingLocal && !playlist" role="status">
       {{ t('playlistLoading') }}
     </p>
     <p v-if="error" role="alert">
@@ -460,10 +475,10 @@ onUnmounted(() => { disposed = true })
     <p v-if="editError && !optionsOpen" role="alert">
       {{ t(editError) }}
     </p>
-    <UiButton v-if="error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load(true)">
+    <UiButton v-if="error" id="playlist-items-more" variant="ghost" :disabled="loading || editing" @click="load()">
       {{ t('authRetry') }}
     </UiButton>
-    <UiButton v-if="cached && !error" variant="ghost" :disabled="loading || editing" @click="load(true)">
+    <UiButton v-if="cached && !refreshing && !error" variant="ghost" :disabled="loading || editing" @click="load()">
       {{ t('playlistReload') }}
     </UiButton>
   </section>

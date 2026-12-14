@@ -16,6 +16,16 @@ export async function readCompletePlaylistItems(playlistId: string, version: num
   return result
 }
 
+export type PlaylistCollection = Awaited<ReturnType<typeof readPlaylistItems>>
+
+export async function readPlaylistCollection(playlistId: string, active: () => boolean, localOnly = false): Promise<PlaylistCollection> {
+  const page = await readPlaylistItems(playlistId, null, null, localOnly)
+  if (localOnly && !page.cached) throw new Error('Expected local playlist page')
+  const items = await readCompletePlaylistItems(playlistId, page.playlist.revision, page.items, page.next_cursor, active, localOnly)
+  if (localOnly && items.length !== page.playlist.item_count) throw new Error('Incomplete local playlist')
+  return { ...page, items, next_cursor: null }
+}
+
 export function playlistDuration(items: readonly PlaylistItem[], expectedCount: number): number | undefined {
   if (items.length !== expectedCount || items.some(item => item.recording?.duration_ms == null)) return undefined
   return items.reduce((sum, item) => sum + (item.recording?.duration_ms ?? 0), 0)
