@@ -240,8 +240,8 @@ onUnmounted(() => {
             >
               <progress v-if="activeStages.includes(row.phase)" :aria-label="label(row.phase)" />
               <span v-if="isLyrics && row.phase === 'retry' && row.last_error">{{ failureLabel(row) }} · {{ t('lyricsFailureAttempts', { count: row.failures ?? 0 }) }}</span>
-              <template v-if="isLyrics && row.phase === 'retry'" #actions>
-                <UiButton variant="ghost" :disabled="Boolean(marking) || retrying" @click="markMissing(row.recording_id)">
+              <template #actions>
+                <UiButton v-if="isLyrics && row.phase === 'retry'" :id="`lyrics-mark-missing-${row.recording_id}`" variant="ghost" :disabled="Boolean(marking) || retrying" @click="markMissing(row.recording_id)">
                   {{ t('lyricsLibraryMarkMissing') }}
                 </UiButton>
               </template>
