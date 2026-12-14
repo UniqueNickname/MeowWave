@@ -2343,6 +2343,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            status?: string;
+            "artist-credit"?: components["schemas"]["MusicBrainzCredit"][];
             date: string | null;
             country: string | null;
             "release-group": components["schemas"]["MusicBrainzReleaseGroup"] | null;

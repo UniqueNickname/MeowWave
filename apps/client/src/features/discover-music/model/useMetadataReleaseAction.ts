@@ -48,5 +48,10 @@ export function useMetadataReleaseAction(
     if (release) void run(release.id, recording)
   }
 
-  return { busy, openRelease: (id: string) => run(id), playMetadata }
+  function openRecordingRelease(recording: MetadataCandidate) {
+    const release = selectMetadataRelease(recording)
+    if (release) void run(release.id)
+  }
+
+  return { busy, openRelease: (id: string) => run(id), playMetadata, openRecordingRelease }
 }
