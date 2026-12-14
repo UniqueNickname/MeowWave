@@ -4,17 +4,17 @@ import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-describe('hitmos native providers', () => {
-  it('opens Hitmos.fm through the common player', async () => {
+describe('active audio providers', () => {
+  it('opens SoundCloud through the common player without searching retired Hitmos', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const base = { external_id: '123', channel: 'Artist', duration_ms: 90000 }
-    const hitmos = { ...base, provider: 'hitmos_fm', title: 'RSC track' }
-    const audio = { title: hitmos.title, state: 'playing', position_ms: 0, duration_ms: 90000, can_seek: true, volume: 0.6 }
+    const soundcloud = { ...base, provider: 'soundcloud', title: 'SoundCloud track' }
+    const audio = { title: soundcloud.title, state: 'playing', position_ms: 0, duration_ms: 90000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'catalog_page') return { items: [], next_cursor: null }
       if (command === 'search_music') {
         const { provider } = args as { provider: string }
-        if (provider === 'hitmos_fm') return [hitmos]
+        if (provider === 'soundcloud') return [soundcloud]
         return []
       }
       if (command === 'lookup_music_sources') return []
@@ -24,9 +24,10 @@ describe('hitmos native providers', () => {
     await signIn()
     enter('#catalog-query', 'fixture')
     submit('#catalog-search')
-    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(hitmos.title))
-    expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'hitmos_fm', externalKeys: ['123'] })
-    mount.querySelector<HTMLButtonElement>('[aria-label="Play RSC track from Hitmos.fm"]')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'hitmos_fm', externalId: '123', title: hitmos.title }))
+    await vi.waitFor(() => expect(mount.querySelector('#external-search')?.textContent).toContain(soundcloud.title))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: 'fixture' })
+    expect(invoke).toHaveBeenCalledWith('lookup_music_sources', { provider: 'soundcloud', externalKeys: ['123'] })
+    mount.querySelector<HTMLButtonElement>('[aria-label="Play SoundCloud track from SoundCloud"]')!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', { provider: 'soundcloud', externalId: '123', title: soundcloud.title }))
   })
 })

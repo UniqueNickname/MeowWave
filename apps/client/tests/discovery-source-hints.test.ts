@@ -193,7 +193,7 @@ it('does not repeat searches for case-only aliases and retains focused album que
     duration_ms: 143000, album: { id: 'release', title: 'грейвейв', artist: track.artist, artwork: null } }
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'search_music') return []
+    if (command === 'search_music' || command === 'match_discovery_candidates') return []
     if (command === 'catalog_discovery' && (args as { request: { scope: string } }).request.scope === 'recording_aliases') {
       return { tracks: [{ ...selected, search_aliases: [{ artist: 'aikko', title: 'не спать', album: 'грейвейв' }] }] }
     }

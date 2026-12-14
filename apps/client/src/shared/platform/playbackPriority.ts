@@ -17,6 +17,9 @@ export function beginForegroundPlayback() {
 }
 
 export async function waitForForegroundPlayback(current: () => boolean) {
-  while (active && current()) await idle
-  return current()
+  while (current()) {
+    if (!active) return true
+    await idle
+  }
+  return false
 }
