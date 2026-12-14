@@ -73,13 +73,18 @@ fn stderr_category(bytes: &[u8]) -> &'static str {
     }
 }
 
-fn report_stderr(stderr: &mut std::fs::File) {
+fn report_stderr(stderr: &mut std::fs::File) -> MusicError {
     let mut bytes = Vec::new();
     if stderr.seek(SeekFrom::Start(0)).is_ok()
         && stderr.take(STDERR_LIMIT).read_to_end(&mut bytes).is_ok()
     {
-        eprintln!("meowwave: yt-dlp: {}", stderr_category(&bytes));
+        let category = stderr_category(&bytes);
+        eprintln!("meowwave: yt-dlp: {category}");
+        if category == "authentication required" {
+            return MusicError::ProviderAuthenticationRequired;
+        }
     }
+    MusicError::ProviderFailed
 }
 
 // Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
@@ -132,8 +137,7 @@ fn run(
             Ok(Some(status)) if status.success() => break,
             Ok(Some(status)) => {
                 eprintln!("meowwave: yt-dlp exit code: {:?}", status.code());
-                report_stderr(&mut stderr);
-                return Err(MusicError::ProviderFailed);
+                return Err(report_stderr(&mut stderr));
             }
             Ok(None) => thread::sleep(Duration::from_millis(100)),
             Err(_) => {
@@ -217,8 +221,17 @@ pub(super) fn search(
                 "--",
                 &format!("https://www.youtube.com/watch?v={id}"),
             ]);
-            let Ok(bytes) = run(&mut lookup, Duration::from_secs(12), &current) else {
-                continue;
+            let bytes = match run(&mut lookup, Duration::from_secs(12), &current) {
+                Ok(bytes) => bytes,
+                Err(MusicError::ProviderAuthenticationRequired) => {
+                    // Do not repeatedly hydrate anonymous video metadata after
+                    // the provider requests authentication.
+                    if tracks.is_empty() {
+                        return Err(MusicError::ProviderAuthenticationRequired);
+                    }
+                    break;
+                }
+                Err(_) => continue,
             };
             if let Ok(rows) = metadata::parse_video(&bytes) {
                 for track in rows.into_iter().filter(|track| track.external_id == id) {

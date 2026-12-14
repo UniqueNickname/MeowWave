@@ -399,6 +399,7 @@ async fn local_radio_imports_new_tracks_before_its_first_batch() {
         database.clone(),
         XChaCha20Poly1305::new(&[0; 32].into()),
         catalog,
+        false,
     );
     let batch = post_json(
         &api,

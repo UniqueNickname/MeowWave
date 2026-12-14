@@ -86,6 +86,7 @@ async fn source_only_song_radio_imports_external_candidates() {
         database.clone(),
         XChaCha20Poly1305::new(&[0; 32].into()),
         catalog,
+        false,
     );
     let batch = post_json(
         &api,

@@ -3,6 +3,9 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::{ExternalTrack, MusicProvider};
 
+mod theme_video;
+use theme_video::{quoted_theme_credit, theme_video_title};
+
 pub const DURATION_TOLERANCE_MS: u64 = 5_000;
 
 /// A missing or invalid duration is not evidence that two recordings match.
@@ -220,7 +223,18 @@ pub fn matches_track(
         return false;
     }
     let target_title = display_title(title);
-    let candidate_title = display_title(&candidate.title);
+    if candidate.provider == MusicProvider::Youtube
+        && quoted_theme_credit(&candidate.title).is_some_and(|(credit, name)| {
+            artist_matches(artist, credit) && title_matches(target_title, name)
+        })
+    {
+        return true;
+    }
+    let candidate_title = display_title(if candidate.provider == MusicProvider::Youtube {
+        theme_video_title(&candidate.title)
+    } else {
+        &candidate.title
+    });
     let channel = channel_name(candidate.channel.as_deref().unwrap_or_default());
     if title_matches(target_title, candidate_title) {
         let credited = primary_credit(artist).is_none()
@@ -302,6 +316,9 @@ fn soundtrack_name(label: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[path = "theme_video.rs"]
+    mod theme_video;
 
     fn video(title: &str, channel: &str, duration: u64) -> ExternalTrack {
         ExternalTrack {

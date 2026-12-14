@@ -7,7 +7,7 @@ use crate::auth::catalog::external::ProfileScope;
 
 use super::{ExternalTrack, MusicProvider, MusicSearchProvider};
 
-const SEARCH_TTL: Duration = Duration::from_secs(30);
+const SEARCH_TTL: Duration = Duration::from_secs(120);
 const AUDIO_TTL: Duration = Duration::from_secs(60);
 const SEARCH_LIMIT: usize = 32;
 const AUDIO_LIMIT: usize = 256;
@@ -54,6 +54,14 @@ impl<K: PartialEq, V: Clone> Cache<K, V> {
     }
 }
 
+fn search_key(query: &str) -> String {
+    query
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
 #[derive(Default)]
 pub(super) struct DiscoveryCache {
     searches: Cache<(ProfileScope, MusicSearchProvider, String), Vec<ExternalTrack>>,
@@ -67,8 +75,10 @@ impl DiscoveryCache {
         provider: MusicSearchProvider,
         query: &str,
     ) -> Option<Vec<ExternalTrack>> {
-        self.searches
-            .get(&(scope.clone(), provider, query.to_owned()), Instant::now())
+        self.searches.get(
+            &(scope.clone(), provider, search_key(query)),
+            Instant::now(),
+        )
     }
 
     pub(super) fn remember_search(
@@ -84,7 +94,7 @@ impl DiscoveryCache {
             SEARCH_TTL
         };
         self.searches.put(
-            (scope, provider, query),
+            (scope, provider, search_key(&query)),
             tracks,
             Instant::now(),
             ttl,
@@ -148,6 +158,21 @@ mod tests {
             path: "second".into(),
             device: uuid::Uuid::nil(),
         };
+        cache.remember_search(
+            first.clone(),
+            MusicSearchProvider::Youtube,
+            "Aikko не спать".into(),
+            Vec::new(),
+        );
+        assert!(cache
+            .search(&first, MusicSearchProvider::Youtube, "aikko   не спать")
+            .is_some());
+        assert!(cache
+            .search(&second, MusicSearchProvider::Youtube, "aikko не спать")
+            .is_none());
+        assert!(cache
+            .search(&first, MusicSearchProvider::YoutubeMusic, "aikko не спать")
+            .is_none());
         cache.remember_available(first.clone(), MusicProvider::HitmosFm, "123".into());
         assert!(cache.available(&first, MusicProvider::HitmosFm, "123"));
         assert!(!cache.available(&second, MusicProvider::HitmosFm, "123"));

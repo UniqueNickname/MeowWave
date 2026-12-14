@@ -66,23 +66,25 @@ pub(crate) async fn list_collections(
     };
     let mut transaction = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let account = require_active(&mut *transaction, &headers).await?;
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let mut generation = transaction.begin().await?;
-    match ensure_runs(&mut generation, &account, kind, now).await {
-        Ok(()) => generation.commit().await?,
-        Err(error) => {
-            generation.rollback().await?;
-            let previous: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM recommendation_runs
-                 WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)
-                   AND state IN ('ready', 'partial'))",
-            )
-            .bind(&account.user_id)
-            .bind(kind.map(CollectionKind::as_str))
-            .fetch_one(&mut *transaction)
-            .await?;
-            if !previous {
-                return Err(error);
+    if !state.scheduled_only {
+        let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+        let mut generation = transaction.begin().await?;
+        match ensure_runs(&mut generation, &account, kind, now).await {
+            Ok(()) => generation.commit().await?,
+            Err(error) => {
+                generation.rollback().await?;
+                let previous: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM recommendation_runs
+                     WHERE user_id = ?1 AND (?2 IS NULL OR kind = ?2)
+                       AND state IN ('ready', 'partial'))",
+                )
+                .bind(&account.user_id)
+                .bind(kind.map(CollectionKind::as_str))
+                .fetch_one(&mut *transaction)
+                .await?;
+                if !previous {
+                    return Err(error);
+                }
             }
         }
     }

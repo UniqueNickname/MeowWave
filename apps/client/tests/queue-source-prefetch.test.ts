@@ -134,3 +134,24 @@ describe('queue source prefetch', () => {
     }
   })
 })
+
+it('does not continually retry failed speculative searches in the same queue', async () => {
+  const scope = effectScope()
+  const prepare = vi.fn(async () => false)
+  try {
+    scope.run(() => {
+      const playback = usePlaybackContext(() => [])
+      playback.begin(['first', 'next', 'last'].map(track), 0)
+      useQueueSourcePrefetch(playback, () => ({
+        profile: 'one', generation: 1, downloaded: new Set(), downloads: [],
+      }), prepare)
+    })
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(2))
+    vi.useFakeTimers()
+    await vi.advanceTimersByTimeAsync(120000)
+    expect(prepare).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+    scope.stop()
+  }
+})

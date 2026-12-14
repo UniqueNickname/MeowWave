@@ -53,6 +53,7 @@ async fn song_radio_recovers_artist_when_youtube_music_is_unavailable() {
         database.clone(),
         XChaCha20Poly1305::new(&[0; 32].into()),
         catalog,
+        false,
     );
     let batch = post_json(
         &api,

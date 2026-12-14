@@ -76,6 +76,10 @@ $text-weights: (
   line-height: 1.3;
 }
 
+@mixin text-device-code-spacing {
+  letter-spacing: 0.25em;
+}
+
 @mixin text-tabular {
   font-variant-numeric: tabular-nums;
 }

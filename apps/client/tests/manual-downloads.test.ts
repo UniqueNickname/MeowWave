@@ -22,7 +22,7 @@ it('queues individual discovery album tracks and plays a saved track during sour
   const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks: [first, second, third], partial: false, next_offset: null }
   const saved = { recording_id: 'saved-recording', title: third.title, size_bytes: 4096, duration_ms: 180000, discovery_track_id: third.id, artist: artist.name, album: album.title }
   const fallback = vi.mocked(invoke).getMockImplementation()!
-  const candidate = (track: DiscoveryTrack, external_id: string) => ({ provider: 'hitmos_fm', external_id, title: track.title, channel: artist.name, duration_ms: track.duration_ms })
+  const candidate = (track: DiscoveryTrack, external_id: string) => ({ provider: 'soundcloud', external_id, title: track.title, channel: artist.name, duration_ms: track.duration_ms })
   let finishSearch!: (tracks: unknown[]) => void
   const searching = new Promise<unknown[]>(resolve => { finishSearch = resolve })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -31,8 +31,8 @@ it('queues individual discovery album tracks and plays a saved track during sour
     if (command === 'download_queue') return []
     if (command === 'search_music') {
       const { provider, query } = args as { provider: string; query: string }
-      if (provider === 'hitmos_fm' && query.endsWith(first.title)) return searching
-      if (provider === 'hitmos_fm' && query.endsWith(second.title)) return [candidate(second, '102')]
+      if (provider === 'soundcloud' && query.endsWith(first.title)) return searching
+      if (provider === 'soundcloud' && query.endsWith(second.title)) return [candidate(second, '102')]
       return []
     }
     if (command === 'request_external_action') return null
@@ -49,7 +49,7 @@ it('queues individual discovery album tracks and plays a saved track during sour
     await vi.waitFor(() => expect(button('Download First song')?.disabled).toBe(false))
     await vi.waitFor(() => expect(button('Saved song downloaded')).not.toBeNull())
     button('Download First song')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'hitmos_fm', query: `${artist.name} ${first.title}` }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${first.title}` }))
     await vi.waitFor(() => expect(button('Downloading First song')?.disabled).toBe(true))
     expect(button('Download Second song')?.disabled).toBe(false)
     button('Download Second song')!.click()

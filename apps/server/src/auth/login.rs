@@ -84,6 +84,16 @@ impl AuthState {
 }
 
 pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
+    build_router(database, signing_key_path, false)
+        .await
+        .map(|(router, _)| router)
+}
+
+pub(super) async fn build_router(
+    database: SqlitePool,
+    signing_key_path: &Path,
+    scheduled_only: bool,
+) -> io::Result<(Router, Arc<crate::catalog::Catalog>)> {
     let grant = OfflineGrant::open(signing_key_path)?;
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
@@ -98,8 +108,12 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
     let sync = crate::sync::router(database.clone(), sync_cursor);
     let recommendation_cursor = grant.receipt_cipher(b"meowwave/recommendation-cursor/v1")?;
-    let recommendations =
-        crate::recommendations::router(database.clone(), recommendation_cursor, catalog_state);
+    let recommendations = crate::recommendations::router(
+        database.clone(),
+        recommendation_cursor,
+        Arc::clone(&catalog_state),
+        scheduled_only,
+    );
     let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
     let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
     let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;
@@ -114,7 +128,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
     .map_err(|_| io::Error::other("could not initialize password verification"))?
     .map_err(|_| io::Error::other("could not initialize password verification"))?;
 
-    Ok(Router::new()
+    let router = Router::new()
         .route("/v1/auth/login", post(login))
         .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
@@ -226,7 +240,8 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .merge(playlists)
         .merge(imports)
         .merge(recommendations)
-        .merge(sync))
+        .merge(sync);
+    Ok((router, catalog_state))
 }
 
 #[derive(Deserialize)]

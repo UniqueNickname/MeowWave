@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use meowwave_native_music::matching::matches_track;
 use tauri::{AppHandle, Manager};
@@ -21,20 +21,53 @@ pub(super) async fn open_discovered(
     mut seen: HashSet<(&'static str, String)>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let generation = launch.generation;
-    let query: String = format!("{} {}", target.artist, target.title)
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(200)
-        .collect();
+    let query = search_query(&target.artist, &target.title);
+    let mut searches = VecDeque::new();
+    let mut queried = HashSet::new();
     eprintln!("meowwave: playback: searching providers after saved sources failed");
     for provider in [
-        MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
     ] {
+        searches.push_back((provider, query.clone(), None));
+    }
+    let mut tried_aliases = false;
+    loop {
+        let Some((provider, query, alias)) = searches.pop_front() else {
+            if tried_aliases {
+                break;
+            }
+            tried_aliases = true;
+            let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+                .await
+                .unwrap_or_default();
+            for alias in aliases {
+                for provider in [
+                    MusicSearchProvider::YoutubeMusic,
+                    MusicSearchProvider::Youtube,
+                ] {
+                    searches.push_back((
+                        provider,
+                        search_query(&alias.artist, &alias.title),
+                        Some((alias.artist.clone(), alias.title.clone())),
+                    ));
+                }
+            }
+            continue;
+        };
+        // Identical query/provider pairs must not start another extractor.
+        if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
+            continue;
+        }
+        let matches = |candidate: &ExternalTrack| {
+            playback_match(&target, candidate)
+                || alias.as_ref().is_some_and(|(artist, title)| {
+                    matches_track(artist, title, target.duration_ms, candidate)
+                })
+        };
         emit_phase(Some(app), generation, "searching");
-        let Ok(results) = search_music(
+        let results = match search_music(
             app.clone(),
             app.state(),
             app.state(),
@@ -44,12 +77,24 @@ pub(super) async fn open_discovered(
             Some(generation),
         )
         .await
-        else {
-            continue;
+        {
+            Ok(results) => results,
+            Err(error) => {
+                eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
+                continue;
+            }
         };
+        let matched = results
+            .iter()
+            .filter(|candidate| matches(candidate))
+            .count();
+        eprintln!(
+            "meowwave: playback: provider {provider:?} candidates={} matched={matched}",
+            results.len()
+        );
         let candidates = results
             .into_iter()
-            .filter(|candidate| playback_match(&target, candidate))
+            .filter(matches)
             .filter(|candidate| {
                 seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
             })
@@ -110,6 +155,14 @@ pub(super) async fn open_discovered(
     Err(last_error)
 }
 
+fn search_query(artist: &str, title: &str) -> String {
+    format!("{artist} {title}")
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(200)
+        .collect()
+}
+
 fn playback_match(target: &PlaybackSearch, candidate: &ExternalTrack) -> bool {
     matches_track(&target.artist, &target.title, target.duration_ms, candidate)
 }
@@ -127,6 +180,7 @@ mod tests {
             title: "Song".into(),
             artist: "Artist".into(),
             duration_ms: 100_000,
+            discovery_id: None,
             scope: ProfileScope {
                 path: "profile".into(),
                 device: Uuid::nil(),

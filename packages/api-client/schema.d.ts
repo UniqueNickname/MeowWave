@@ -279,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/discovery/recordings/{provider_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Импорт проверенных метаданных записи */
+        post: operations["importDiscoveryRecording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/discovery/albums/{provider_id}/import": {
         parameters: {
             query?: never;
@@ -2383,6 +2400,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            status?: string;
+            "artist-credit"?: components["schemas"]["MusicBrainzCredit"][];
             date: string | null;
             country: string | null;
             "release-group": components["schemas"]["MusicBrainzReleaseGroup"] | null;
@@ -4178,6 +4197,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoveryResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    importDiscoveryRecording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Каноническая запись и внешняя идентичность */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Track"];
                 };
             };
             400: components["responses"]["Error400"];

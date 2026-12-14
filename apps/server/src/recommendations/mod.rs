@@ -42,12 +42,14 @@ struct Recommendations {
     database: SqlitePool,
     cursor: XChaCha20Poly1305,
     catalog: Arc<crate::catalog::Catalog>,
+    scheduled_only: bool,
 }
 
 pub(crate) fn router(
     database: SqlitePool,
     cursor: XChaCha20Poly1305,
     catalog: Arc<crate::catalog::Catalog>,
+    scheduled_only: bool,
 ) -> Router {
     Router::new()
         .route("/v1/me/recommendations/collections", get(list_collections))
@@ -70,5 +72,6 @@ pub(crate) fn router(
             database,
             cursor,
             catalog,
+            scheduled_only,
         }))
 }

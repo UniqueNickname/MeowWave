@@ -1,4 +1,5 @@
 import type { components, operations } from '@meowwave/api-client'
+import type { CatalogTrack } from './catalog'
 import type { ExternalTrack } from './music'
 import { invoke } from '@tauri-apps/api/core'
 
@@ -38,6 +39,10 @@ export function rememberDiscoverySource(track: DiscoveryTrack, source: ExternalT
     ...(track.artist.artwork ? { artistArtworkUrl: track.artist.artwork } : {}),
     ...(track.album ? { album: track.album.title, artworkUrl: track.album.artwork } : {}),
   })
+}
+
+export function importDiscoveryRecording(providerId: string): Promise<CatalogTrack> {
+  return invoke('discovery_import_recording', { providerId })
 }
 
 export function readDiscoveryArtwork(url: string): Promise<string | null> {

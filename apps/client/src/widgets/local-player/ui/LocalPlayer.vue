@@ -13,6 +13,7 @@ import { RemoveDownloadDialog, TrackDownloadButton } from '../../../features/man
 import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
+import { beginForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { notify, UiIconButton, UiPlayerBar } from '../../../shared/ui'
 import { buildLyricsQuery } from '../model/buildLyricsQuery'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
@@ -58,7 +59,7 @@ const { downloadedIds, downloadItems, queuedDownloads, manualId, pendingIds, dow
 const { takePreparedSource } = useQueueSourcePrefetch(playback, () => ({
   profile: props.profile, downloaded: downloadedIds.value, downloads: downloadItems.value,
   generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
-    && ['playing', 'paused', 'loading'].includes(snapshot.value.state) ? snapshot.value.generation : undefined,
+    && snapshot.value.state === 'playing' ? snapshot.value.generation : undefined,
 }))
 const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
 const currentRecording = actions.recording
@@ -228,6 +229,7 @@ async function playContextItem(item: ContextItem) {
   error.value = undefined
   phase.value = 'opening'
   snapshot.value = pending
+  const releasePriority = beginForegroundPlayback()
   try {
     const stopped = await stopPlayback()
     if (!current()) return false
@@ -246,6 +248,7 @@ async function playContextItem(item: ContextItem) {
   } catch (reason) {
     if (current()) error.value = message(reason)
   } finally {
+    releasePriority()
     if (current()) phase.value = undefined
   }
   if (current()) snapshot.value = { ...pending, state: 'error' }

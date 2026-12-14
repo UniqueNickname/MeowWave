@@ -12,6 +12,13 @@ pub(crate) struct LocalScope {
 }
 
 impl LocalScope {
+    pub(crate) fn import_scope(&self) -> Uuid {
+        Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("{}\n{}\n{}", self.origin, self.user, self.device).as_bytes(),
+        )
+    }
+
     pub(super) fn matches(&self, session: &Session) -> bool {
         self.origin == session.origin
             && self.user == session.user.id

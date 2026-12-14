@@ -47,6 +47,7 @@ beforeEach(async () => {
   localStorage.clear()
   vi.mocked(invoke).mockReset()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'import_jobs') return { scope: 'test-profile', jobs: [] }
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
     if (command === 'catalog_page') return { items: [], next_cursor: null }

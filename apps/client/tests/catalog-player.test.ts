@@ -177,6 +177,9 @@ describe('catalog and playback', () => {
     await signIn()
     enter('#catalog-query', 'moon')
     submit('#catalog-search')
+    await vi.waitFor(() => expect(mount.querySelector('#search-audio-files')).not.toBeNull())
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    mount.querySelector<HTMLButtonElement>('#search-audio-files')!.click()
     await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain(second.title))
     expect(invoke).toHaveBeenCalledWith('lookup_music_sources', {
       provider: 'youtube', externalKeys: [known.external_id, unknown.external_id, secondSource.external_id],
@@ -474,7 +477,6 @@ describe('catalog and playback', () => {
     mount.querySelector<HTMLButtonElement>('#queue-tab')!.click()
     await nextTick()
     expect(mount.querySelector(queue)?.children).toHaveLength(2)
-
     unmountApp()
     history.replaceState(null, '', location.pathname)
     mountApp()

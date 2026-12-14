@@ -1,7 +1,7 @@
 import type { PickedCollectionFile } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useImportCollection } from '../src/features/import-collection'
+import { fileImportItems, useImportCollection } from '../src/features/import-collection'
 import { matchKey, normalizeText } from '../src/features/import-collection/model/normalize'
 import {
   baseName,
@@ -133,7 +133,25 @@ describe('jSON parsing', () => {
     expect(outcome.entries[2]).toMatchObject({ title: 'only-path', source: 'tracks/only-path.mp3' })
   })
 
-  it('rejects non-array or unparsable JSON', () => {
+  it('reads Spotify tracks objects and preserves Japanese metadata and URI', () => {
+    const outcome = parseCollection('Anime On Replay.json', JSON.stringify({
+      tracks: [
+        { trackUri: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', trackName: 'Suzume', artistName: 'RADWIMPS', albumName: 'Suzume (Motion Picture Soundtrack)' },
+        { trackUri: 'spotify:track:6KYOlIwDHbrbeBbJEtQ0Fj', trackName: 'オトノケ - Otonoke', artistName: 'Creepy Nuts', albumName: 'オトノケ - Otonoke' },
+        { trackUri: 'https://example.test/track', trackName: 'Example', artistName: 'A/B' },
+      ],
+    }))
+    expect(outcome.errorCode).toBeUndefined()
+    const rows = toImportRows(outcome.entries, 'file')
+    expect(rows[0]).toMatchObject({ title: 'Suzume', artists: ['RADWIMPS'], release: 'Suzume (Motion Picture Soundtrack)', providerRef: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', source: '' })
+    expect(rows[1]).toMatchObject({ title: 'オトノケ - Otonoke', artists: ['Creepy Nuts'] })
+    expect(rows[2]?.artists).toEqual(['A/B'])
+    expect(rows[2]?.providerRef).toBeUndefined()
+    expect(fileImportItems(rows)[0]).toMatchObject({ provider_ref: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5', title: 'Suzume' })
+    expect(fileImportItems(rows)[2]).not.toHaveProperty('provider_ref')
+  })
+
+  it('rejects unsupported objects or unparsable JSON', () => {
     expect(parseCollection('mix.json', '{"a":1}').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')
     expect(parseCollection('mix.json', 'nope').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')
   })
@@ -194,6 +212,28 @@ describe('import preview service', () => {
     await service.pickFile()
     expect(service.preview.value?.checksum).toBe(firstChecksum)
     expect(invoke).toHaveBeenCalledWith('collection_file_pick')
+  })
+
+  it('reads a dropped Spotify playlist locally without native file access', async () => {
+    const service = useImportCollection()
+    const file = new File([JSON.stringify({ tracks: [{ trackName: 'アイドル', artistName: 'YOASOBI', albumName: 'Example album' }] })], 'Dropped playlist.json', { type: 'application/json' })
+    await service.dropFiles([file])
+    expect(service.error.value).toBeNull()
+    expect(service.preview.value?.fileName).toBe('Dropped playlist.json')
+    expect(service.preview.value?.rows[0]).toMatchObject({ title: 'アイドル', artists: ['YOASOBI'], release: 'Example album' })
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('rejects multiple dropped files and oversized files without changing the preview', async () => {
+    const service = useImportCollection()
+    const file = new File(['#EXTM3U\n#EXTINF:100,A - S'], 'mix.m3u8')
+    await service.dropFiles([file, file])
+    expect(service.error.value).toBe('IMPORT_MULTIPLE_FILES')
+    expect(service.preview.value).toBeNull()
+    const large = new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'large.json')
+    await service.dropFiles([large])
+    expect(service.error.value).toBe('IMPORT_FILE_TOO_LARGE')
+    expect(service.preview.value).toBeNull()
   })
 
   it('flags parent escapes as unavailable', () => {

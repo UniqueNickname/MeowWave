@@ -7,46 +7,18 @@ type SeedMetadata = (String, Option<i64>, Option<String>, Option<String>);
 const DAY_MS: i64 = 86_400_000;
 const RETRY_MS: i64 = 900_000;
 
-fn enabled(catalog: &Catalog) -> bool {
-    catalog.discovery.is_some()
-        && !std::env::var("MEOWWAVE_YTM_RADIO_ENABLED")
-            .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
+fn ytm_enabled() -> bool {
+    !std::env::var("MEOWWAVE_YTM_RADIO_ENABLED")
+        .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "false" | "0" | "off"))
 }
 
-pub(super) async fn refresh_interest(catalog: &Catalog) -> Result<(), AuthFailure> {
-    if !enabled(catalog)
-        || !catalog
-            .discovery
-            .as_ref()
-            .is_some_and(|provider| provider.ytm_ready() && provider.ready_for_background())
-    {
-        return Ok(());
-    }
-    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let seed: Option<String> = sqlx::query_scalar(
-        "WITH interest(id,priority) AS (
-            SELECT entity_id,0 FROM likes WHERE active=1
-            UNION SELECT recording_id,1 FROM playback_attempts WHERE qualified=1
-                AND terminal IS NOT 'skip' AND started_at > ?1 - 7776000000
-            UNION SELECT seed_id,0 FROM radio_stations WHERE seed_kind='recording'
-                AND source='user' AND updated_at > ?1 - 86400000
-         )
-         SELECT r.id FROM interest i JOIN recordings r ON r.id=i.id AND r.merged_to IS NULL
-         LEFT JOIN recommendation_track_refresh f ON f.recording_id=r.id
-         WHERE coalesce(f.refresh_after,0)<=?1
-           AND (EXISTS (SELECT 1 FROM recording_sources s
-                        WHERE s.recording_id=r.id AND s.provider='youtube')
-             OR EXISTS (SELECT 1 FROM recommendation_credits c
-                        WHERE c.recording_id=r.id AND c.role='credited'))
-         GROUP BY r.id ORDER BY min(i.priority),min(f.refresh_after),r.id LIMIT 1",
-    )
-    .bind(now)
-    .fetch_optional(&catalog.database)
-    .await?;
-    if let Some(seed) = seed {
-        refresh(catalog, &seed, false).await?;
-    }
-    Ok(())
+fn enabled(catalog: &Catalog) -> bool {
+    catalog.discovery.is_some()
+        && (ytm_enabled() || crate::metadata::deezer::Deezer::yandex_enabled())
+}
+
+fn ready(provider: &crate::metadata::deezer::Deezer) -> bool {
+    (ytm_enabled() && provider.ytm_ready()) || provider.yandex_ready()
 }
 
 pub(super) async fn refresh(
@@ -60,7 +32,7 @@ pub(super) async fn refresh(
     let Some(provider) = catalog.discovery.as_ref() else {
         return Ok(());
     };
-    if !provider.ytm_ready() {
+    if !ready(provider) {
         return Ok(());
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -86,7 +58,8 @@ pub(super) async fn refresh(
         return Ok(());
     }
     let hits = provider
-        .ytm_radio(
+        .combined_track_radio(
+            ytm_enabled(),
             source.as_deref(),
             artist.as_deref(),
             &title,
@@ -136,12 +109,14 @@ pub(super) async fn refresh(
                 tx.commit().await?;
             }
             if crate::metadata::debug_enabled() {
-                eprintln!("Recommendation discovery: YouTube Music seed={seed}, offered={offered}, matched={matched}");
+                eprintln!("Recommendation discovery: external track radio seed={seed}, offered={offered}, matched={matched}");
             }
         }
         Err(error) => {
             if crate::metadata::debug_enabled() {
-                eprintln!("Recommendation discovery: YouTube Music seed={seed}, failed: {error}");
+                eprintln!(
+                    "Recommendation discovery: external track radio seed={seed}, failed: {error}"
+                );
             }
         }
     }
@@ -169,7 +144,9 @@ pub(super) async fn refresh(
     .execute(&catalog.database)
     .await?;
     if crate::metadata::debug_enabled() {
-        eprintln!("Recommendation discovery: YouTube Music radio (new={count}, total={existing})");
+        eprintln!(
+            "Recommendation discovery: external track radio radio (new={count}, total={existing})"
+        );
     }
     Ok(())
 }

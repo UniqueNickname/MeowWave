@@ -168,8 +168,8 @@ describe('profile source hints', () => {
   it('reports the difference between unmatched metadata and failed audio', async () => {
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'search_music') {
-        return (args as { provider: string }).provider === 'hitmos_fm'
-          ? [{ ...source, title: 'Different song' }]
+        return (args as { provider: string }).provider === 'youtube_music'
+          ? [{ ...fallback, title: 'Different song' }]
           : [fallback]
       }
       if (command === 'match_discovery_candidates') {
@@ -180,10 +180,30 @@ describe('profile source hints', () => {
     const accept = vi.fn(async () => false)
     expect(await resolveDiscoveryTrack(track, accept, () => true)).toBe(false)
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
-      provider: 'hitmos_fm', candidates: 1, matched: 0, accepted: false,
+      provider: 'youtube_music', candidates: 1, matched: 0, accepted: false,
     })
     expect(invoke).toHaveBeenCalledWith('report_music_resolution', {
       provider: 'soundcloud', candidates: 1, matched: 1, accepted: false,
     })
   })
+})
+
+it('does not repeat searches for case-only aliases and retains focused album queries', async () => {
+  const selected: DiscoveryTrack = { ...track, title: 'не спать', artist: { ...track.artist, name: 'Aikko' },
+    duration_ms: 143000, album: { id: 'release', title: 'грейвейв', artist: track.artist, artwork: null } }
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'search_music' || command === 'match_discovery_candidates') return []
+    if (command === 'catalog_discovery' && (args as { request: { scope: string } }).request.scope === 'recording_aliases') {
+      return { tracks: [{ ...selected, search_aliases: [{ artist: 'aikko', title: 'не спать', album: 'грейвейв' }] }] }
+    }
+    return null
+  })
+  expect(await resolveDiscoveryTrack(selected, async () => false, () => true)).toBe(false)
+  const queries = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_music')
+    .map(([, args]) => args as { provider: string; query: string })
+  expect(queries.filter(({ query }) => query.toLowerCase() === 'aikko не спать')).toHaveLength(3)
+  expect(queries.some(({ provider }) => provider === 'hitmos_fm')).toBe(false)
+  expect(queries).toContainEqual({ provider: 'youtube', query: 'Aikko "не спать" грейвейв' })
+  expect(queries.filter(({ query }) => query === 'не спать грейвейв')).toHaveLength(1)
 })

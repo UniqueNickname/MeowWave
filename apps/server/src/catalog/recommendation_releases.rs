@@ -10,48 +10,13 @@ pub(super) mod deezer;
 const RETRY_MS: i64 = 900_000;
 const RELEASES_PER_RUN: usize = 2;
 
-// On startup, an eligible account without a usable current snapshot may have
-// missed discovery while the server was offline, even if refresh deadlines
-// from an earlier empty/provider-incomplete result are still in the future.
-pub(super) async fn recover_missing(
-    database: &sqlx::SqlitePool,
-    now: i64,
-) -> Result<(), AuthFailure> {
-    let mut tx = database.begin_with("BEGIN IMMEDIATE").await?;
-    let slots = crate::recommendations::current_slots(&mut tx, now).await?;
-    let missing: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM users u
-         JOIN recommendation_readiness ready ON ready.id=u.id
-         WHERE u.status='active' AND (ready.has_signals OR ready.created_at<=?1-86400000)
-           AND NOT EXISTS (SELECT 1 FROM recommendation_runs r
-             JOIN recommendation_run_items i ON i.run_id=r.id
-             WHERE r.user_id=u.id AND r.kind='weekly_releases' AND r.slot=?2
-               AND r.state IN ('ready','partial')))",
-    )
-    .bind(now)
-    .bind(slots.weekly)
-    .fetch_one(&mut *tx)
-    .await?;
-    if missing {
-        sqlx::raw_sql(
-            "UPDATE recommendation_release_artist_refresh SET refresh_after=0;
-             UPDATE recommendation_deezer_release_refresh SET refresh_after=0;",
-        )
-        .execute(&mut *tx)
-        .await?;
-        eprintln!("Recommendation releases: recovering missing current snapshots");
-    }
-    tx.commit().await?;
-    Ok(())
-}
-
-pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
+pub(super) async fn refresh(catalog: &Catalog) -> Result<bool, AuthFailure> {
     let Some(provider) = catalog
         .metadata
         .as_ref()
         .filter(|p| p.ready_for_background())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let seed: Option<(String, String)> = sqlx::query_as(
@@ -112,7 +77,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     )
     .bind(now).fetch_optional(&catalog.database).await?;
     let Some((id, mbid)) = seed else {
-        return Ok(());
+        return Ok(false);
     };
     let slots = {
         let mut connection = catalog.database.acquire().await?;
@@ -200,7 +165,7 @@ pub(super) async fn refresh(catalog: &Catalog) -> Result<(), AuthFailure> {
     .bind(next)
     .execute(&catalog.database)
     .await?;
-    Ok(())
+    Ok(true)
 }
 
 fn choose_edition(result: &ReleaseGroupResult, from: Date, today: Date) -> Option<(String, Uuid)> {

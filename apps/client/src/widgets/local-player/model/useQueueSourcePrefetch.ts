@@ -60,9 +60,8 @@ export function useQueueSourcePrefetch(
   let disposed = false
   let running = false
   let attemptedScope = ''
-  let attempted = new Map<string, number>()
+  let attempted = new Set<string>()
   const prepared = new Map<string, ExternalTrack>()
-  let retryTimer: ReturnType<typeof setTimeout> | undefined
   const scope = computed(() => JSON.stringify([state().profile, playback.revision.value]))
   const candidates = computed(() => {
     const current = playback.items.value.find(item => item.id === playback.sequence.currentId.value)
@@ -71,21 +70,15 @@ export function useQueueSourcePrefetch(
 
   function schedule() {
     if (disposed || running) return
-    clearTimeout(retryTimer)
     if (attemptedScope !== scope.value) {
       attemptedScope = scope.value
-      attempted = new Map()
+      attempted = new Set()
       prepared.clear()
     }
     const generation = state().generation
     if (generation === undefined || !playback.sequence.currentId.value) return
-    const now = Date.now()
-    const item = candidates.value.find(item => (attempted.get(playbackTrackKey(item.track)) ?? 0) <= now)
-    if (!item) {
-      const retryAt = Math.min(...candidates.value.map(item => attempted.get(playbackTrackKey(item.track)) ?? now))
-      if (Number.isFinite(retryAt)) retryTimer = setTimeout(schedule, Math.max(0, retryAt - now))
-      return
-    }
+    const item = candidates.value.find(item => !attempted.has(playbackTrackKey(item.track)))
+    if (!item) return
     const key = playbackTrackKey(item.track)
     const requestScope = scope.value
     const current = () => !disposed && requestScope === scope.value && generation === state().generation
@@ -99,8 +92,8 @@ export function useQueueSourcePrefetch(
       .then((resolved) => {
         if (!current()) return
         if (typeof resolved === 'object') prepared.set(key, resolved)
-        if (!resolved) console.warn('[music] queue source not ready; will retry', key)
-        attempted.set(key, resolved ? Infinity : Date.now() + 30_000)
+        if (!resolved) console.warn('[music] queue source not ready; retry on explicit playback', key)
+        attempted.add(key)
       })
       .finally(() => {
         running = false
@@ -120,7 +113,6 @@ export function useQueueSourcePrefetch(
 
   onScopeDispose(() => {
     disposed = true
-    clearTimeout(retryTimer)
     prepared.clear()
   })
   return { takePreparedSource }
