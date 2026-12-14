@@ -240,15 +240,16 @@ impl LyricsProvider for LrclibAdapter {
         if query.external_id.is_some() {
             return self.decode_exact(query, bytes);
         }
-        let rows: Vec<serde_json::Value> = serde_json::from_slice(json_body(bytes)).map_err(|error| {
-            eprintln!(
-                "Lyrics: LRCLIB search JSON {:?} at {}:{}",
-                error.classify(),
-                error.line(),
-                error.column()
-            );
-            LyricsError::LyricsUnavailable
-        })?;
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_slice(json_body(bytes)).map_err(|error| {
+                eprintln!(
+                    "Lyrics: LRCLIB search JSON {:?} at {}:{}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
+                );
+                LyricsError::LyricsUnavailable
+            })?;
         let mut tracks = Vec::with_capacity(rows.len());
         let mut incomplete = false;
         for row in rows {
