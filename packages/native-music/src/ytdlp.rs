@@ -387,21 +387,6 @@ mod tests {
     }
 
     #[test]
-    fn distinguishes_provider_authentication_from_generic_failure() {
-        use std::io::Write;
-
-        let mut stderr = tempfile::tempfile().unwrap();
-        stderr.write_all(b"ERROR: Sign in to confirm").unwrap();
-        assert_eq!(
-            report_stderr(&mut stderr),
-            MusicError::ProviderAuthenticationRequired
-        );
-        let mut stderr = tempfile::tempfile().unwrap();
-        stderr.write_all(b"ERROR: unspecified failure").unwrap();
-        assert_eq!(report_stderr(&mut stderr), MusicError::ProviderFailed);
-    }
-
-    #[test]
     fn accepts_one_complete_supported_audio_file_only() {
         let directory = tempfile::tempdir().unwrap();
         let mp3 = directory.path().join("audio.mp3");

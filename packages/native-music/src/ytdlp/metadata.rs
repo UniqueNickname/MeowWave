@@ -204,4 +204,19 @@ mod tests {
         assert!(rows[0].artists.is_empty());
         assert!(!matches_track("Takami Asano", "Reset", 182_000, &rows[0]));
     }
+
+    #[test]
+    fn distinguishes_provider_authentication_from_generic_failure() {
+        use std::io::Write;
+
+        let mut stderr = tempfile::tempfile().unwrap();
+        stderr.write_all(b"ERROR: Sign in to confirm").unwrap();
+        assert_eq!(
+            super::super::report_stderr(&mut stderr),
+            MusicError::ProviderAuthenticationRequired
+        );
+        let mut stderr = tempfile::tempfile().unwrap();
+        stderr.write_all(b"ERROR: unspecified failure").unwrap();
+        assert_eq!(super::super::report_stderr(&mut stderr), MusicError::ProviderFailed);
+    }
 }
