@@ -4,7 +4,7 @@ import type { DownloadItem } from '../../../shared/platform'
 import type { EmbeddingAnalysisStatus, LyricsLibraryStatus, WorkTrack } from '../../../shared/platform/downloads'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
+import { markLyricsMissing, readEmbeddingAnalysisStatus, readLyricsLibraryStatus, retryMissingLyrics, setEmbeddingParallelism } from '../../../shared/platform/downloads'
 import { lyricsBackfillActivity, lyricsBackfillWait } from '../../../shared/platform/lyrics-activity'
 import { UiButton, UiSelect } from '../../../shared/ui'
 import DownloadRow from './DownloadRow.vue'
@@ -16,6 +16,8 @@ const embeddings = ref<EmbeddingAnalysisStatus>()
 const unavailable = ref(false)
 const retrying = ref(false)
 const retryFailed = ref(false)
+const marking = ref<string>()
+const markFailed = ref(false)
 const savingParallelism = ref(false)
 const parallelismFailed = ref(false)
 const parallelismOptions = Array.from({ length: 20 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))
@@ -46,7 +48,7 @@ const rows = computed(() => {
   if (current) priority.push({ recording_id: current, phase: stage.value })
   if (latest && latest.recording_id !== current) priority.push(latest)
   const ids = new Set(priority.map(item => item.recording_id))
-  return [...priority, ...tracks.filter(item => !ids.has(item.recording_id))].slice(0, 40)
+  return [...priority, ...tracks.filter(item => !ids.has(item.recording_id) && ['queued', 'retry'].includes(item.phase))].slice(0, 40)
 })
 const loaded = computed(() => isLyrics.value ? !!lyrics.value : !!embeddings.value)
 const known = computed(() => isLyrics.value || embeddings.value?.model_known === true)
@@ -127,8 +129,22 @@ async function refresh() {
   }
 }
 
+async function markMissing(recordingId: string) {
+  if (marking.value || retrying.value) return
+  marking.value = recordingId
+  markFailed.value = false
+  try {
+    await markLyricsMissing(recordingId)
+    await refresh()
+  } catch {
+    if (!disposed) markFailed.value = true
+  } finally {
+    marking.value = undefined
+  }
+}
+
 async function retry() {
-  if (retrying.value) return
+  if (retrying.value || marking.value) return
   retrying.value = true
   retryFailed.value = false
   try {
@@ -207,8 +223,9 @@ onUnmounted(() => {
           </div>
         </template>
         <p v-else-if="embeddings?.phase !== 'unsupported'">{{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}</p>
-        <UiButton v-if="isLyrics && total" :disabled="retrying" @click="retry">{{ t('lyricsLibraryRetry') }}</UiButton>
+        <UiButton v-if="isLyrics && total" :disabled="retrying || Boolean(marking)" @click="retry">{{ t('lyricsLibraryRetry') }}</UiButton>
         <p v-if="retryFailed" role="alert">{{ t('lyricsLibraryRetryFailed') }}</p>
+        <p v-if="markFailed" role="alert">{{ t('lyricsLibraryMarkMissingFailed') }}</p>
       </div>
       <div v-if="rows.length && (known || activeId)" :class="$style.group">
         <h3>{{ t('downloadWorkTracks') }}</h3>
@@ -223,6 +240,11 @@ onUnmounted(() => {
             >
               <progress v-if="activeStages.includes(row.phase)" :aria-label="label(row.phase)" />
               <span v-if="isLyrics && row.phase === 'retry' && row.last_error">{{ failureLabel(row) }} · {{ t('lyricsFailureAttempts', { count: row.failures ?? 0 }) }}</span>
+              <template v-if="isLyrics && row.phase === 'retry'" #actions>
+                <UiButton variant="ghost" :disabled="Boolean(marking) || retrying" @click="markMissing(row.recording_id)">
+                  {{ t('lyricsLibraryMarkMissing') }}
+                </UiButton>
+              </template>
             </DownloadRow>
           </li>
         </ul>

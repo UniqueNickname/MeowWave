@@ -150,3 +150,35 @@ it('switches between songs, lyric checks and real embedding activity', async () 
   await selectTab('audio')
   await vi.waitFor(() => expect(panel()?.textContent).toContain('Saved on this device'))
 })
+
+it('marks a failed lyric check missing without removing the audio', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  let marked = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return [{ recording_id: 'song', title: 'Failed lyric', size_bytes: 1024, duration_ms: 90000 }]
+    if (command === 'lyrics_library_status') return {
+      total: 1, found: 0, missing: Number(marked), pending: Number(!marked), retry: Number(!marked),
+      tracks: [{ recording_id: 'song', phase: marked ? 'missing' : 'retry' }],
+    }
+    if (command === 'lyrics_mark_missing') {
+      marked = true
+      return undefined
+    }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const panel = () => mount.querySelector('#downloads-panel')
+  await vi.waitFor(() => expect(panel()?.querySelector('#downloads-tab-lyrics')).not.toBeNull())
+  panel()?.querySelector<HTMLButtonElement>('#downloads-tab-lyrics')?.click()
+  const button = () => [...(panel()?.querySelectorAll('button') ?? [])].find(item => item.textContent?.includes('Mark as no lyrics'))
+  await vi.waitFor(() => expect(button()).toBeDefined())
+  button()?.click()
+  await vi.waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith('lyrics_mark_missing', { recordingId: 'song' })
+    expect(panel()?.textContent).toContain('Processed 1 of 1')
+    expect(panel()?.textContent).not.toContain('Failed lyric')
+  })
+  expect(invoke).not.toHaveBeenCalledWith('download_remove', expect.anything())
+})
