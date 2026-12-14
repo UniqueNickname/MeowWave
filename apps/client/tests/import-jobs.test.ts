@@ -104,7 +104,14 @@ it('automatically prepares the original edition of a saved review job without re
   const savedJob: ImportJob = {
     id: 'job', source: 'json', title: 'Playlist', initialTitle: 'Playlist', items: [item],
     sourceAlbums: { a: item.title }, alsoLike: false, phase: 'review', result: null,
-    report: { preview: { id: 'preview', items: [{ line_id: 'a', state: 'unmatched', payload: item, candidates: [] }] } } as ImportJob['report'],
+    report: {
+      preview: {
+        id: 'preview', source: 'json', checksum: 'fixture', state: 'open',
+        counts: { exact: 0, probable: 0, unmatched: 1, duplicate: 0, unavailable: 0, already_imported: 0 },
+        created_at: '2026-12-14T00:00:00Z', expires_at: '2026-12-15T00:00:00Z',
+        items: [{ position: 0, line_id: 'a', state: 'unmatched', payload: item, candidates: [], already_imported: false }],
+      },
+    },
     rows: { a: { choices: [exact, { ...exact, id: '102', album: 'Live Tour', length: 225000 }], partial: false, searchedAudioProviders: [], rejectedAudioIds: [] } },
     selected: {}, playlistId: 'playlist',
   }
