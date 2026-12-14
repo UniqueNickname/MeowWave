@@ -44,7 +44,10 @@ fn resolve(
         if !current() {
             return None;
         }
-        let candidates = search(provider, &query);
+        let mut candidates = search(provider, &query);
+        candidates.sort_by_key(|candidate| {
+            std::cmp::Reverse(crate::matching::source_rank(artist, title, duration_ms, candidate))
+        });
         let mut selected = 0;
         for candidate in candidates {
             let matched = matches_track(artist, title, duration_ms, &candidate);

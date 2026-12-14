@@ -52,7 +52,6 @@ pub(super) async fn acquire(
         .take(200)
         .collect();
     for provider in [
-        MusicSearchProvider::HitmosFm,
         MusicSearchProvider::Soundcloud,
         MusicSearchProvider::YoutubeMusic,
         MusicSearchProvider::Youtube,
@@ -71,9 +70,14 @@ pub(super) async fn acquire(
         })
         .await
         .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-        let Ok(results) = results else {
+        let Ok(mut results) = results else {
             continue;
         };
+        results.sort_by_key(|candidate| {
+            std::cmp::Reverse(meowwave_native_music::matching::source_rank(
+                &target.artist, &target.title, target.duration_ms, candidate,
+            ))
+        });
         if let Some(trace) = &trace {
             for candidate in &results {
                 let mut identity = candidate.clone();

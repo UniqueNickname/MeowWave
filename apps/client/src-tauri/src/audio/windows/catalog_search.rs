@@ -76,7 +76,7 @@ pub(super) async fn open_discovered(
                 })
         };
         emit_phase(Some(app), generation, "searching");
-        let results = match search_music(
+        let mut results = match search_music(
             app.clone(),
             app.state(),
             app.state(),
@@ -110,6 +110,15 @@ pub(super) async fn open_discovered(
                 );
             }
         }
+        results.sort_by_key(|candidate| {
+            let (artist, title) = alias.as_ref().map_or(
+                (target.artist.as_str(), target.title.as_str()),
+                |(artist, title)| (artist.as_str(), title.as_str()),
+            );
+            std::cmp::Reverse(meowwave_native_music::matching::source_rank(
+                artist, title, target.duration_ms, candidate,
+            ))
+        });
         let matched = results
             .iter()
             .filter(|candidate| matches(candidate))

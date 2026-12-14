@@ -170,7 +170,7 @@ pub(super) fn search(
     let bytes = run(&mut command, Duration::from_secs(30), &current)?;
     let mut tracks = parse_results(provider.source(), &bytes)?;
     if provider == MusicSearchProvider::YoutubeMusic {
-        for id in metadata::incomplete_video_ids(&bytes) {
+        for id in metadata::incomplete_video_ids(&bytes, query) {
             if !current() {
                 return Err(MusicError::ProviderFailed);
             }

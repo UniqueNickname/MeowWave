@@ -55,6 +55,11 @@ fn version_marker(value: &str) -> bool {
                 | "clean"
                 | "censored"
                 | "explicit"
+                | "reaction"
+                | "tribute"
+                | "mashup"
+                | "カラオケ"
+                | "インスト"
                 | "кавер"
                 | "ремикс"
                 | "лайв"
@@ -124,7 +129,7 @@ pub(super) fn parse_results_with_limit(
             let raw = clean_label(entry.title, 300);
             let tagged = clean_label(entry.track, 300);
             let title = match (raw, tagged) {
-                (Some(raw), Some(tagged)) if version_marker(&raw) && !version_marker(&tagged) => {
+                (Some(raw), Some(tagged)) if version_marker(&raw) && raw != tagged => {
                     raw
                 }
                 (raw, tagged) => match tagged.or(raw) {
@@ -142,19 +147,12 @@ pub(super) fn parse_results_with_limit(
                 .unwrap_or_default()
                 .into_iter()
                 .take(20)
-                .flat_map(|artist| {
-                    artist
-                        .split(',')
-                        .filter_map(|credit| clean_label(Some(credit.to_owned()), 128))
-                        .take(20)
-                        .collect::<Vec<_>>()
-                })
-                .take(20)
+                .filter_map(|artist| clean_label(Some(artist), 128))
                 .collect();
-            let artist = clean_label(Some(artists.join(", ")), 128)
-                .or_else(|| clean_label(entry.artist, 128))
+            let channel = clean_label(entry.channel.or(entry.uploader), 300)
                 .or_else(|| clean_label(entry.creator, 128))
-                .or_else(|| clean_label(entry.channel.or(entry.uploader), 128));
+                .or_else(|| clean_label(Some(artists.join(", ")), 128))
+                .or_else(|| clean_label(entry.artist, 128));
             let Some(seconds) = entry.duration else {
                 rejected(provider, Some(&id), "missing_duration");
                 return None;
@@ -176,7 +174,7 @@ pub(super) fn parse_results_with_limit(
                 provider,
                 external_id: id,
                 title,
-                channel: artist,
+                channel,
                 artists,
                 duration_ms: Some((seconds * 1000.0).round() as u64),
             })
@@ -192,30 +190,56 @@ fn rejected(provider: MusicProvider, id: Option<&str>, reason: &str) {
     );
 }
 
-pub(super) fn incomplete_video_ids(bytes: &[u8]) -> Vec<String> {
+// Query similarity is only a network-budget heuristic, not identity proof.
+fn query_words(value: &str) -> Vec<String> {
+    use unicode_normalization::UnicodeNormalization;
+    value.nfkc().flat_map(char::to_lowercase).collect::<String>()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn relevance(query: &[String], name: &str) -> usize {
+    let words = query_words(name);
+    if words.is_empty() || query.is_empty() {
+        return 0;
+    }
+    let overlap = words.iter().filter(|word| query.contains(word)).count();
+    let suffix = (1..=words.len().min(query.len())).rev()
+        .find(|&len| words.windows(len).any(|part| part == &query[query.len() - len..]))
+        .unwrap_or(0);
+    overlap * 10 + suffix * 20 + overlap * 10 / words.len()
+}
+
+pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str) -> Vec<String> {
     let Ok(response) = serde_json::from_slice::<SearchResponse>(bytes) else {
         return Vec::new();
     };
-    response
-        .entries
-        .into_iter()
-        .flatten()
+    let words = query_words(query);
+    let mut ranked = response.entries.into_iter().flatten()
         .filter(|entry| {
-            (entry.duration.is_none()
-                || (entry.channel.is_none()
-                    && entry.artist.is_none()
-                    && entry.artists.is_none()
-                    && entry.uploader.is_none()
-                    && entry.creator.is_none()))
-                && !matches!(
-                    entry.live_status.as_deref(),
-                    Some("is_live" | "is_upcoming")
-                )
+            (entry.duration.is_none() || (entry.channel.is_none()
+                && entry.artist.is_none() && entry.artists.is_none()
+                && entry.uploader.is_none() && entry.creator.is_none()))
+                && !matches!(entry.live_status.as_deref(), Some("is_live" | "is_upcoming"))
         })
-        .filter_map(|entry| entry.id)
-        .filter(|id| MusicProvider::Youtube.valid_id(id))
-        .take(3)
-        .collect()
+        .filter_map(|entry| {
+            let id = entry.id?;
+            if !MusicProvider::Youtube.valid_id(&id) {
+                return None;
+            }
+            let name = entry.track.as_deref().or(entry.title.as_deref()).unwrap_or_default();
+            let score = relevance(&words, name);
+            let credit = entry.artist.as_deref().or(entry.channel.as_deref()).unwrap_or_default();
+            let score = score * 10 + relevance(&words, credit);
+            (score > 0).then_some((score, id))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    let mut seen = std::collections::HashSet::new();
+    ranked.into_iter().filter_map(|(_, id)| seen.insert(id.clone()).then_some(id))
+        .take(3).collect()
 }
 
 pub(super) fn parse_video(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError> {
@@ -230,6 +254,20 @@ pub(super) fn parse_video(bytes: &[u8]) -> Result<Vec<ExternalTrack>, MusicError
 mod tests {
     use super::*;
     use crate::matching::matches_track;
+
+    #[test]
+    fn hydration_prioritizes_title_over_provider_order() {
+        let data = serde_json::json!({"entries": [
+            {"id":"aaaaaaaaaaa","title":"Other Song"},
+            {"id":"bbbbbbbbbbb","title":"Another Song"},
+            {"id":"ccccccccccc","title":"Third Song"},
+            {"id":"ddddddddddd","title":"UN APEX From Solo Leveling"}
+        ]});
+        assert_eq!(
+            incomplete_video_ids(data.to_string().as_bytes(), "TK from Ling tosite sigure UN-APEX")[0],
+            "ddddddddddd"
+        );
+    }
 
     #[test]
     fn extractor_credits_preserve_non_primary_artists() {
