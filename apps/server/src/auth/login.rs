@@ -202,6 +202,7 @@ pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::R
         .merge(storage_read::router())
         .merge(storage_lyrics::router())
         .merge(storage_complete::router())
+        .merge(super::storage_fallback::router())
         .merge(storage_inventory::router())
         .merge(storage_delete::router())
         .layer(DefaultBodyLimit::max(8192))

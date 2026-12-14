@@ -43,6 +43,7 @@ struct Target {
     kind: String,
     title: Option<String>,
     duration_ms: Option<i64>,
+    client_fallback: bool,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,
 }
@@ -55,6 +56,7 @@ async fn target(
 ) -> Result<Target, AuthFailure> {
     sqlx::query_as(
         "SELECT j.recording_id, j.release_id, j.kind, r.title, r.duration_ms,
+                coalesce(j.error_code='SOURCE_UNAVAILABLE',0) AS client_fallback,
                 (SELECT external_id FROM catalog_external_ids
                  WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
                 (SELECT e.external_id FROM catalog_external_ids e JOIN releases rel
@@ -201,7 +203,7 @@ async fn describe(
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Media {
     Audio {
-        source_id: String,
+        source_id: Option<String>,
         container: String,
         codec: String,
         bitrate: i64,
@@ -289,23 +291,17 @@ async fn save_asset(
             if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
-            let source: Option<(Option<i64>,)> = sqlx::query_as(
-                "WITH RECURSIVE linked(id) AS (
-                     SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
-                 )
-                 SELECT o.duration_ms FROM recording_sources s JOIN linked ON linked.id = s.recording_id
-                 LEFT JOIN storage_source_observations o ON o.source_id = s.id
-                 WHERE s.id = ?2",
+            if source_id.is_none()
+                && input.provenance != super::storage_fallback::PROVENANCE
+            {
+                return Err(AuthFailure::Validation);
+            }
+            if !super::storage_fallback::valid_audio_source(
+                tx, recording, source_id.as_deref(), target.duration_ms, *duration_ms,
+                target.client_fallback,
             )
-            .bind(recording)
-            .bind(source_id)
-            .fetch_optional(&mut **tx)
-            .await?;
-            if !source.is_some_and(|(observed,)| {
-                target.duration_ms.or(observed).is_some_and(|expected| {
-                    (1..=1_205_000).contains(&expected) && expected.abs_diff(*duration_ms) <= 5000
-                })
-            }) {
+            .await?
+            {
                 return Err(AuthFailure::Validation);
             }
             let id: String = sqlx::query_scalar(

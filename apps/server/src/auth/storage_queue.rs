@@ -115,7 +115,7 @@ async fn expire_leases(tx: &mut Transaction<'_, Sqlite>, now: i64) -> Result<(),
              status = CASE WHEN attempt >= ?1 THEN 'failed' ELSE 'retry' END,
              next_attempt_at = ?2 + min(300000, 1000 * (1 << min(attempt, 8)))
                                + abs(random() % 1000),
-             error_code = 'LEASE_EXPIRED',
+             error_code = CASE WHEN error_code = 'SOURCE_UNAVAILABLE' THEN error_code ELSE 'LEASE_EXPIRED' END,
              node_id = NULL, lease_until = NULL, lease_generation = NULL
          WHERE status = 'running' AND (
              lease_until <= ?2 OR NOT EXISTS (
