@@ -158,3 +158,17 @@
   --fill-workspace-header: linear-gradient(135deg, #fff4da 0 76%, #17161655 76% 76.6%, #48d7c5 76.6% 88%, #17161655 88% 88.5%, #ffdd35 88.5%);
   --fill-atmosphere: linear-gradient(140deg, #f7e9ca 0 64%, #29312d 64% 65%, #7ddfd0 65% 82%, #ffde4f 82%);
 }
+
+:root[data-theme='spotify'] {
+  @include edition(dark, (
+    background: #000, surface: #121212, elevated: #181818, field: #242424,
+    hover: #2a2a2a, selected: #282828, border: #727272, panel-border: #282828,
+    text-primary: #fff, text-secondary: #b3b3b3, text-muted: #a7a7a7,
+    accent: #1db954, on-accent: #000, focus: #1ed760, error: #ff9a9a,
+    primary-start: #1ed760, primary-end: #1ed760,
+  ));
+
+  --shadow-accent: none;
+  --fill-workspace-header: linear-gradient(160deg, #173823, #121212);
+  --fill-atmosphere: radial-gradient(ellipse at 50% 0%, #173823, transparent 65%);
+}

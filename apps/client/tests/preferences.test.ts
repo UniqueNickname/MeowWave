@@ -57,6 +57,22 @@ describe('display preferences', () => {
     expect(getInitialTheme()).toBe('dark')
   })
 
+  it('restores Spotify and displays its name in both languages', async () => {
+    open('en')
+    await select('#theme', 'spotify')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Spotify')
+    expect(document.documentElement.dataset.theme).toBe('spotify')
+    await select('#locale', 'ru')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Spotify')
+    app?.unmount()
+
+    open(getInitialLocale('en-US'))
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Spotify')
+    expect(document.documentElement.dataset.theme).toBe('spotify')
+    await select('#theme', 'dark')
+    expect(getInitialTheme()).toBe('dark')
+  })
+
   it('supports keyboard selection and Escape without changing the saved value', async () => {
     open('en')
     const trigger = container.querySelector<HTMLButtonElement>('#theme')!
