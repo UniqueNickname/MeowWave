@@ -11,9 +11,9 @@ import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalo
 import { CollectionDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import CatalogTrackRows from './CatalogTrackRows.vue'
 import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
-import CatalogTrackRows from './CatalogTrackRows.vue'
 import SavedAlbumButton from './SavedAlbumButton.vue'
 
 const props = defineProps<{
@@ -261,14 +261,13 @@ const filters = [
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
-      <template v-if="view.kind === 'search' && visibleTracks.length" #local-tracks>
+      <template v-if="view.kind === 'search' && visibleTracks.length" #local-tracks="{ play: playLocal }">
         <CatalogTrackRows
-          :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
-          :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
+          :visible-tracks="visibleTracks" :download-items="downloadItems"
           :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
           :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :likes-pending="likesPending"
           :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
-          @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
+          @play="playLocal" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
         />
       </template>
       <template #artist-actions>

@@ -201,10 +201,17 @@ function duration(ms?: number | null) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function play(index: number) {
+function unifiedPlayback(): PlaybackTrack[] {
   const local: PlaybackTrack[] = props.search ? props.localTracks.map(recording => ({ kind: 'catalog', recording })) : []
-  const list: PlaybackTrack[] = [...local, ...tracks.value.map(track => ({ kind: 'discovery' as const, track, artwork: artwork(track.album?.artwork) }))]
-  emit('playContext', list, local.length + index)
+  return [...local, ...tracks.value.map(track => ({ kind: 'discovery' as const, track, artwork: artwork(track.album?.artwork) }))]
+}
+
+function play(index: number) {
+  emit('playContext', unifiedPlayback(), (props.search ? props.localTracks.length : 0) + index)
+}
+
+function playLocal(index: number) {
+  emit('playContext', unifiedPlayback(), index)
 }
 
 async function like(track: DiscoveryTrack) {
@@ -249,7 +256,7 @@ async function like(track: DiscoveryTrack) {
       <template v-for="entry in unifiedAlbums" :key="`${entry.kind}:${entry.id}`">
         <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" @open="$emit('open', $event)" />
         <UiAlbumCard v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="entry.album.artist?.name"
-          :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
+                     :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
         <UiAlbumCard v-else :title="entry.album.title" :subtitle="entry.album.artistNames.join(', ')" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
       </template>
     </UiMediaSlider>
@@ -274,7 +281,7 @@ async function like(track: DiscoveryTrack) {
     <template v-if="tracks.length || metadataTracks.length || (search && localTracks.length)">
       <h2>{{ t(artistPage ? 'artistPopularTracks' : 'catalogRecordings') }}</h2>
       <UiTrackList :hide-header="artistPage">
-        <slot name="local-tracks" />
+        <slot name="local-tracks" :play="playLocal" />
         <li v-for="(track, index) in visibleTracks" :key="`${track.id}:${index}`">
           <UiTrackRow
             :data-discovery-track="track.id" :position="index + 1 + (search ? localTracks.length : 0)" :active="activeTrackKey === `discovery:${track.id}`" :playing="playing"

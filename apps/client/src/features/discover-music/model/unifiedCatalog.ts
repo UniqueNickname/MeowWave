@@ -1,5 +1,6 @@
-import type { CatalogArtist, CatalogEntry, CatalogTrack, DiscoveryAlbum, DiscoveryArtist, DiscoveryTrack, MetadataCandidate } from '../../../shared/platform'
+import type { CatalogEntry, CatalogTrack, DiscoveryAlbum, DiscoveryArtist, DiscoveryTrack, MetadataCandidate } from '../../../shared/platform'
 
+type LocalArtist = Extract<CatalogEntry, { kind: 'artist' }>['artist']
 type LocalRelease = Extract<CatalogEntry, { kind: 'release' }>['release']
 export interface MetadataRelease {
   id: string
@@ -10,12 +11,14 @@ export interface MetadataRelease {
   groupId?: string
 }
 
+const whitespace = /\s+/g
+
 function key(value: string) {
-  return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
+  return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
 }
 
 function names(values: string[]) {
-  return [...new Set(values.map(key).filter(Boolean))].sort().join('\u001f')
+  return [...new Set(values.map(key).filter(Boolean))].sort().join('\u001F')
 }
 
 function sameCredits(a: string[], b: string[]) {
@@ -88,7 +91,7 @@ export function unmatchedMetadataReleases(items: MetadataCandidate[], local: Loc
   )
 }
 
-export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: CatalogArtist[]) {
+export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: LocalArtist[]) {
   return items.filter(artist => !local.some(entry => entry.discovery_id === artist.id))
 }
 
