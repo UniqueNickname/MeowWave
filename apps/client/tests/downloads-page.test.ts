@@ -338,18 +338,16 @@ it('queues an explicit VK source on the failed-download page without starting pr
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const failed = { operation_id: 'failed-vk', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING', duration_ms: 254000 }
   let accepted = false
-  let calls = 0
+  const importFile = vi.fn().mockRejectedValueOnce('CRAWLORA_KEY_REQUIRED').mockImplementation(async () => {
+    accepted = true
+    return 'local-file:vk-task'
+  })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_list') return []
     if (command === 'download_queue') return accepted
       ? [{ ...failed, operation_id: 'local-file:vk-task', phase: 'queued', error: null, source_key: 'local-file:vk' }]
       : [failed]
-    if (command === 'download_import_file') {
-      calls++
-      if (calls === 1) return Promise.reject('CRAWLORA_KEY_REQUIRED')
-      accepted = true
-      return 'local-file:vk-task'
-    }
+    if (command === 'download_import_file') return importFile()
     return fallback(command, args)
   })
   await signIn()

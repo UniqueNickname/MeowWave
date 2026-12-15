@@ -86,7 +86,11 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
     }
     let mut urls = Vec::new();
     for (kind, extension) in [("flac", "flac"), ("aac", "m4a"), ("mp3", "mp3")] {
-        for stream in track.audio_streams.iter().filter(|stream| stream.kind == kind) {
+        for stream in track
+            .audio_streams
+            .iter()
+            .filter(|stream| stream.kind == kind)
+        {
             for value in [stream.url.as_deref(), stream.fallback_url.as_deref()]
                 .into_iter()
                 .flatten()
