@@ -260,6 +260,54 @@ mod tests {
     use crate::auth::sync_snapshot::open_database;
 
     #[tokio::test]
+    async fn vk_source_is_durable_and_does_not_change_other_devices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.sqlite");
+        let device = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let recording = Uuid::new_v4();
+        let request = || FileImportRequest {
+            recording_id: Some(recording),
+            discovery_id: None,
+            title: "Song".into(),
+            artist: None,
+            album: None,
+            duration_ms: Some(180_000),
+        };
+        let mut db = open_database(&path).await.unwrap();
+        insert(&mut db, other, request(), "other.mp3", None)
+            .await
+            .unwrap();
+        insert(&mut db, device, request(), "missing.mp3", None)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE local_file_queue SET error='FILE_MISSING' WHERE device_id=?")
+            .bind(device.to_string())
+            .execute(&mut db)
+            .await
+            .unwrap();
+        let id = insert_kind(&mut db, device, request(), "-123_456", None, "vk")
+            .await
+            .unwrap();
+        assert_eq!(
+            insert_kind(&mut db, device, request(), "-123_456", None, "vk")
+                .await
+                .unwrap(),
+            id
+        );
+        db.close().await.unwrap();
+        let mut db = open_database(&path).await.unwrap();
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT device_id,source_path,source_kind FROM local_file_queue")
+                .fetch_all(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.contains(&(device.to_string(), "-123_456".into(), "vk".into())));
+        assert!(rows.contains(&(other.to_string(), "other.mp3".into(), "file".into())));
+    }
+
+    #[tokio::test]
     async fn repeated_selection_is_durable_and_failed_file_can_be_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("profile.sqlite");

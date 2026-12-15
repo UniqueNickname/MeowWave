@@ -5,8 +5,12 @@ pub(crate) fn valid_vk_audio_id(value: &str) -> bool {
     let Some((owner, track)) = value.split_once('_') else {
         return false;
     };
-    owner.parse::<i64>().is_ok_and(|id| id != 0 && id.to_string() == owner)
-        && track.parse::<i64>().is_ok_and(|id| id > 0 && id.to_string() == track)
+    owner
+        .parse::<i64>()
+        .is_ok_and(|id| id != 0 && id.to_string() == owner)
+        && track
+            .parse::<i64>()
+            .is_ok_and(|id| id > 0 && id.to_string() == track)
 }
 
 use serde::Deserialize;
@@ -59,8 +63,18 @@ mod tests {
         for id in ["-123_456", "123_456"] {
             assert!(valid_vk_audio_id(id));
         }
-        for id in ["0_456", "-0_456", "1_0", "01_456", "1_02", "1_-2", "1_2_3",
-            "1_2&access_token=x", "https://vk.com/audio1_2", "9223372036854775808_1"] {
+        for id in [
+            "0_456",
+            "-0_456",
+            "1_0",
+            "01_456",
+            "1_02",
+            "1_-2",
+            "1_2_3",
+            "1_2&access_token=x",
+            "https://vk.com/audio1_2",
+            "9223372036854775808_1",
+        ] {
             assert!(!valid_vk_audio_id(id));
         }
     }

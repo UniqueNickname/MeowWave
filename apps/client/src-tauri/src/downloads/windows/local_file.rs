@@ -69,7 +69,7 @@ pub(in crate::downloads) async fn enqueue_vk(
     if !crate::downloads::local_file::valid_vk_audio_id(id) {
         return Err(AudioError::ExternalSourceMissing);
     }
-    vk_audio::token()?;
+    drop(vk_audio::token()?);
     let scope = scope(auth).await?;
     crate::auth::local_audio::local_file_queue::enqueue_vk(auth, &scope, request, id).await
 }
