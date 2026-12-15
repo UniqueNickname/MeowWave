@@ -1,5 +1,6 @@
 use super::*;
 
+
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(super) enum Media {
@@ -39,4 +40,21 @@ pub(super) async fn validate(
         return Err(AuthFailure::Validation);
     }
     Ok(())
+}
+
+// Only the existing library placement, not a local filesystem path, is
+// included in the signed artwork grant. Bound the opaque token size.
+pub(in crate::auth) async fn location(
+    tx: &mut Transaction<'_, Sqlite>,
+    release: &str,
+) -> Result<serde_json::Value, AuthFailure> {
+    let placement = super::placement(tx, None, Some(release)).await?;
+    let bounded = |value: Option<String>| {
+        value.map(|name| name.trim().chars().take(128).collect::<String>())
+    };
+    Ok(json!({
+        "artist":bounded(placement.artist),
+        "album":bounded(placement.album),
+        "release_date":bounded(placement.release_date),
+    }))
 }

@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::{media, Target};
 use crate::{hash_file, safe_metadata, Storage};
 
-mod local_artwork;
+pub(super) mod local_artwork;
 
 pub(super) enum Failure {
     SourceUnavailable,
@@ -222,7 +222,7 @@ pub(super) async fn acquire(
     budget: u64,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
-        if let Some(acquired) = local_artwork::existing(storage, target).await {
+        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await {
             return Ok(acquired);
         }
         artwork(&storage.root, target, budget).await

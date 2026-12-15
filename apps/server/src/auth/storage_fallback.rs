@@ -49,6 +49,8 @@ struct Claims {
     device_id: String,
     session_id: String,
     expires_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    placement: Option<serde_json::Value>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -175,6 +177,10 @@ async fn next(
         .bind(&input.after_job)
         .fetch_optional(&mut *tx)
         .await?;
+    let placement = match candidate.as_ref().and_then(|item| item.release_id.as_deref()) {
+        Some(release) => Some(super::storage_complete::local_artwork::location(&mut tx, release).await?),
+        None => None,
+    };
     tx.commit().await?;
     let Some(candidate) = candidate else {
         return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
@@ -195,6 +201,7 @@ async fn next(
         device_id: session.device_id,
         session_id: session.session_id,
         expires_at_ms: now + TTL_MS,
+        placement,
     };
     let payload = serde_json::to_vec(&claims).map_err(|_| AuthFailure::Unavailable)?;
     Ok(respond(

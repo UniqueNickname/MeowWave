@@ -15,6 +15,8 @@ use tokio::io::AsyncWriteExt;
 use super::{media, post, report_failure, Lease, Target};
 use crate::{connection::Credentials, hash_file, valid_digest, Kind, Storage};
 
+mod artwork;
+
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
 const PROVENANCE: &str = "configured authorized library; verified managed client copy";
 
@@ -104,6 +106,17 @@ impl Storage {
         let Ok(_writer) = self.write_slot.try_acquire() else {
             return StatusCode::SERVICE_UNAVAILABLE;
         };
+        // A verified, previously staged album cover takes precedence over
+        // a different client thumbnail. The signed release placement is the
+        // only input to this lookup; the normal claim still rechecks authority.
+        let existing = if duration == 0 {
+            artwork::existing(self, credentials, ticket).await
+        } else {
+            None
+        };
+        let (digest, size) = existing
+            .as_ref()
+            .map_or((digest, size), |copy| (copy.digest.as_str(), copy.size));
         let Ok(claim) = post::<Claim>(
             client,
             credentials,
@@ -130,6 +143,7 @@ impl Storage {
             size,
             duration,
             body,
+            existing.as_ref().map(|copy| copy.path.as_path()),
         );
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
         tokio::pin!(transfer);
@@ -181,6 +195,7 @@ impl Storage {
         size: u64,
         duration: i64,
         body: Body,
+        existing: Option<&Path>,
     ) -> Result<(), &'static str> {
         let target: Target = post(client, credentials, "describe", lease)
             .await
@@ -207,13 +222,18 @@ impl Storage {
             .map_err(|_| "DISK_FULL")?
             .saturating_sub(self.reserve)
             / 2;
-        if size > budget.min(available) {
+        if existing.is_none() && size > budget.min(available) {
             return Err("DISK_FULL");
         }
         let directory =
             tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
-        let path = directory.path().join("client-object");
-        receive(body, &path, digest, size).await?;
+        let path = existing.map_or_else(
+            || directory.path().join("client-object"),
+            Path::to_owned,
+        );
+        if existing.is_none() {
+            receive(body, &path, digest, size).await?;
+        }
         // Compare with the verified local copy's duration, not a catalog
         // estimate the user may have explicitly chosen to override.
         let media = if duration == 0 {

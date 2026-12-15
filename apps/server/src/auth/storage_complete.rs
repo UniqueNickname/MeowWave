@@ -21,7 +21,7 @@ use super::{
     storage_nodes::authenticate_node,
 };
 
-mod local_artwork;
+pub(super) mod local_artwork;
 
 use local_artwork::Media;
 
@@ -104,7 +104,8 @@ struct Placement {
 
 async fn placement(
     tx: &mut Transaction<'_, Sqlite>,
-    target: &Target,
+    recording: Option<&str>,
+    release: Option<&str>,
 ) -> Result<Placement, AuthFailure> {
     Ok(sqlx::query_as(
         "WITH chosen AS (
@@ -150,8 +151,8 @@ async fn placement(
              WHERE json_extract(placement,'$.artist') = resolved.artist) AS artist_artwork_url
          FROM resolved",
     )
-    .bind(&target.recording_id)
-    .bind(&target.release_id)
+    .bind(recording)
+    .bind(release)
     .fetch_one(&mut **tx)
     .await?)
 }
@@ -188,7 +189,12 @@ async fn describe(
     .bind(&target.recording_id)
     .fetch_all(&mut *tx)
     .await?;
-    let placement = placement(&mut tx, &target).await?;
+    let placement = placement(
+        &mut tx,
+        target.recording_id.as_deref(),
+        target.release_id.as_deref(),
+    )
+    .await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,

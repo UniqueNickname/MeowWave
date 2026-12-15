@@ -22,17 +22,20 @@ pub(super) fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquir
     })
 }
 
-pub(super) async fn existing(storage: &Storage, target: &Target) -> Option<Acquired> {
+pub(in crate::worker) async fn existing(
+    storage: &Storage,
+    placement: &crate::layout::Placement,
+) -> Option<Acquired> {
     // Unknown folders can contain unrelated recordings; never infer a release
     // identity from an arbitrary file or a collision-suffixed cover.
-    if target.placement.artist.as_deref().is_none_or(str::is_empty)
-        || target.placement.album.as_deref().is_none_or(str::is_empty)
+    if placement.artist.as_deref().is_none_or(str::is_empty)
+        || placement.album.as_deref().is_none_or(str::is_empty)
     {
         return None;
     }
     for mime in ["image/webp", "image/jpeg", "image/png"] {
         let media = json!({"kind":"artwork","mime_type":mime});
-        let relative = target.placement.relative_path(None, &media, &"0".repeat(64)).ok()?;
+        let relative = placement.relative_path(None, &media, &"0".repeat(64)).ok()?;
         let row: Option<(String, i64)> = sqlx::query_as(
             "SELECT p.digest,s.size_bytes FROM object_paths p JOIN staged_objects s
              ON s.kind=p.kind AND s.digest=p.digest WHERE p.kind='artwork'
