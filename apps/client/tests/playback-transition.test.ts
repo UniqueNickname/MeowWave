@@ -121,11 +121,15 @@ describe('track transition', () => {
       const openIndex = calls.findIndex(([command]) => command === 'audio_open_external')
       expect(stopIndex).toBeGreaterThanOrEqual(0)
       expect(openIndex).toBeGreaterThan(stopIndex)
-      // Visible rows can prefetch credits before playback. Switching tracks
-      // must reuse those credits, never reload the list or block audio.
+      // Visible rows can prefetch credits before playback. Source resolution
+      // may additionally fetch verified aliases, but must not reload the list.
       const details = { request: { scope: 'recording', id: '11', offset: 0 } }
+      const aliases = { request: { scope: 'recording_aliases', id: '11', offset: 0 } }
       const metadataCalls = calls.filter(([command]) => command === 'catalog_discovery')
-      for (const call of metadataCalls) expect(call).toEqual(['catalog_discovery', details])
+      for (const call of metadataCalls) {
+        expect([['catalog_discovery', details], ['catalog_discovery', aliases]]).toContainEqual(call)
+      }
+      expect(metadataCalls.filter(([, args]) => (args as { request: { scope: string } }).request.scope === 'recording_aliases')).toHaveLength(1)
       const allDetails = vi.mocked(invoke).mock.calls.filter(([command, args]) =>
         command === 'catalog_discovery' && (args as { request?: { id?: string; scope?: string } })?.request?.id === '11'
         && (args as { request?: { scope?: string } })?.request?.scope === 'recording')

@@ -158,7 +158,7 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
 pub fn reviewable_duration(expected: u64, actual: u64) -> bool {
     (1_000..=1_205_000).contains(&actual)
         && (1_000..=1_200_000).contains(&expected)
-        && actual.abs_diff(expected) <= (expected / 4).max(5_000).min(60_000)
+        && actual.abs_diff(expected) <= (expected / 4).clamp(5_000, 60_000)
 }
 
 pub fn requires_review(

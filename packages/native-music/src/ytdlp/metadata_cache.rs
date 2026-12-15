@@ -36,6 +36,23 @@ pub(super) fn put(track: ExternalTrack) {
     cache.insert(track.external_id.clone(), (Instant::now(), track));
 }
 
+pub(super) fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: ExternalTrack) {
+    if let Some(previous) = tracks
+        .iter_mut()
+        .find(|row| row.external_id == track.external_id)
+    {
+        // Preserve version warnings observed in either extractor response.
+        if !crate::matching::versions::compatible(&previous.title, &track.title)
+            && crate::matching::versions::has_alternate_marker(&previous.title)
+        {
+            track.title = previous.title.clone();
+        }
+        *previous = track;
+    } else {
+        tracks.push(track);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,22 +73,5 @@ mod tests {
         track.artists.push("Artist".into());
         put(track.clone());
         assert_eq!(get(&track.external_id).unwrap().artists, ["Artist"]);
-    }
-}
-
-pub(super) fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: ExternalTrack) {
-    if let Some(previous) = tracks
-        .iter_mut()
-        .find(|row| row.external_id == track.external_id)
-    {
-        // Preserve version warnings observed in either extractor response.
-        if !crate::matching::versions::compatible(&previous.title, &track.title)
-            && crate::matching::versions::has_alternate_marker(&previous.title)
-        {
-            track.title = previous.title.clone();
-        }
-        *previous = track;
-    } else {
-        tracks.push(track);
     }
 }
