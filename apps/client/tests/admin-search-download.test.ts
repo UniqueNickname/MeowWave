@@ -1,7 +1,7 @@
-import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
+import type { DiscoveryResult, DiscoveryTrack, DownloadItem } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { enter, mount, openTrackMenu, signIn, submit, user } from './support/authHarness'
+import { enter, getRouter, mount, openTrackMenu, signIn, submit, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -11,12 +11,13 @@ const track: DiscoveryTrack = { id: '789', title: 'Example Song', artist, album,
 const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: false, next_offset: null }
 const sourceButton = () => [...mount.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === 'Select audio source')
 
-async function openSearch(role: 'user' | 'admin', fileSelection: () => string | null = () => 'file-operation') {
+async function openSearch(role: 'user' | 'admin', fileSelection: () => string | null = () => 'file-operation', downloads: DownloadItem[] = []) {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'auth_connect') return { ...user, role }
     if (command === 'catalog_discovery') return catalog
-    if (command === 'download_list' || command === 'download_queue') return []
+    if (command === 'download_list') return downloads
+    if (command === 'download_queue') return []
     if (command === 'download_import_file') return fileSelection()
     if (command === 'request_external_action') return null
     return fallback(command, args)
@@ -25,7 +26,7 @@ async function openSearch(role: 'user' | 'admin', fileSelection: () => string | 
   enter('#catalog-query', track.title)
   submit('#catalog-search')
   await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(track.title))
-  await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery [aria-label="Download Example Song"]')).not.toBeNull())
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery [aria-label="More actions for Example Song"]')).not.toBeNull())
   await openTrackMenu(track.title)
 }
 
@@ -35,7 +36,29 @@ async function openManualDialog() {
   await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
 }
 
-describe('manual source selection from search', () => {
+describe('manual source selection from track menus', () => {
+  it('opens the same source dialog on an album page for an administrator', async () => {
+    await openSearch('admin')
+    await vi.waitFor(() => expect(sourceButton()).toBeDefined())
+    const albumAction = [...mount.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => /go to album/i.test(button.textContent ?? ''))
+    expect(albumAction).toBeDefined()
+    albumAction!.click()
+    await vi.waitFor(() => expect(getRouter().currentRoute.value.name).toBe('discovery-release'))
+    await vi.waitFor(() => expect(mount.querySelector('main [role="menu"]')).toBeNull())
+    await openTrackMenu(track.title)
+    await openManualDialog()
+  })
+
+  it('hides the action for already downloaded discovery tracks', async () => {
+    await openSearch('admin', () => null, [{
+      recording_id: '98aa7563-af80-46c9-b3c1-8c72dd31bb30',
+      title: track.title, size_bytes: 1234, duration_ms: track.duration_ms,
+      discovery_track_id: track.id, artist: artist.name, album: album.title,
+      discovery_artist_id: artist.id, discovery_album_id: album.id,
+    }])
+    expect(sourceButton()).toBeUndefined()
+  })
+
   it('does not expose the proactive action to an ordinary user', async () => {
     await openSearch('user')
     expect(sourceButton()).toBeUndefined()

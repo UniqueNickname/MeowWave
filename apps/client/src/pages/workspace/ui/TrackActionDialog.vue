@@ -13,7 +13,7 @@ import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; manualDownloadEnabled?: boolean }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; canManualDownload?: (track: PlaybackTrack) => boolean }>()
 const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [recordingId: string]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
@@ -247,7 +247,7 @@ onUnmounted(() => {
         <button v-if="track && playlists.length && (track.kind === 'external' && !resolved || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
         </button>
-        <button v-if="manualDownloadEnabled && track && track.kind !== 'external'" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
+        <button v-if="track && canManualDownload?.(track)" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
           <Link2 :size="20" aria-hidden="true" /> {{ t('downloadManualSource') }}
         </button>
         <button v-if="album || track?.kind === 'catalog'" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
