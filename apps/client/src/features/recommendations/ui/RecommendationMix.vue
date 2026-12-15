@@ -49,9 +49,9 @@ function play(id: string) {
         <template #actions>
           <UiIconButton
             :label="t('recommendationTrackLike', { title: track.title })"
-            :pressed="Boolean(likeState(track)?.active)" @click="$emit('like', track)"
+            :pressed="Boolean(likeState(track)?.active)" :disabled="!likeState(track) || likeState(track)?.conflict" @click="$emit('like', track)"
           >
-            <Heart :size="18" aria-hidden="true" />
+            <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />
           </UiIconButton>
           <TrackDownloadButton
             v-if="enabled" :title="track.title" :downloaded="downloaded.has(track.id)" compact

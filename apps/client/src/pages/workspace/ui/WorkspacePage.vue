@@ -428,7 +428,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :loading="loading"
         :checking-local="checkingLocal" :refreshing="refreshing"
         :error="error"
-        :like-saving="likeSaving"
+        :like-saving="likeSaving" :like-state="likeState"
         :likes-pending="likesPending"
         :like-error="likeError"
         :playlists="playlistChoices" :can-add-to-playlist="playlistChoices.length > 0 && (!cachedPlaylists || cachedCatalog)"

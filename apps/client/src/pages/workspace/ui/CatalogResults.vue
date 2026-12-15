@@ -27,6 +27,7 @@ const props = defineProps<{
   refreshing?: boolean
   error?: keyof Messages
   likeSaving: boolean
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
   likesPending: boolean
   likeError?: keyof Messages
   canAddToPlaylist: boolean
@@ -239,7 +240,7 @@ const filters = [
         :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
         :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
         :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
-        :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :likes-pending="likesPending"
+        :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
         :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
         @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
       />
@@ -265,7 +266,7 @@ const filters = [
         <CatalogTrackRows
           :visible-tracks="visibleTracks" :download-items="downloadItems"
           :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
-          :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :likes-pending="likesPending"
+          :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
           :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
           @play="playLocal" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
         />

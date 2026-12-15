@@ -100,7 +100,7 @@ const tracks = computed(() => {
 })
 
 // Collection order comes from the provider, but likes belong to the local profile.
-const collectionTrackIds = computed(() => props.destination ? [...new Set(tracks.value.map(track => track.id))] : [])
+const collectionTrackIds = computed(() => [...new Set(tracks.value.map(track => track.id))])
 watch([() => props.destination?.scope, () => props.destination?.id, () => props.revision, () => props.libraryRevision, collectionTrackIds], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
@@ -108,7 +108,8 @@ watch([() => props.destination?.scope, () => props.destination?.id, () => props.
   const active = new Set(ids.filter(id => persistedLikes.value.has(id)))
   persistedLikes.value = new Set(active)
   // Limit outstanding local IPC calls even for long, multi-disc releases.
-  for (let offset = 0; offset < ids.length && current; offset += 10) {
+  for (let offset = 0; offset < ids.length; offset += 10) {
+    if (!current) return
     const states = await Promise.all(ids.slice(offset, offset + 10).map(async (id) => {
       try {
         const recording = await readDiscoveryRecording(id)
