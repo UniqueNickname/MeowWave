@@ -44,8 +44,9 @@ pub(super) fn prepare(bytes: &[u8]) -> Option<LocalCopy> {
     let path = decode(bytes)?;
     if !supported_path(&path)
         || path.ancestors().any(|parent| {
-            fs::symlink_metadata(parent)
-                .map_or(true, |info| info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+            fs::symlink_metadata(parent).map_or(true, |info| {
+                info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            })
         })
     {
         return None;

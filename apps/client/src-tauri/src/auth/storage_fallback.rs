@@ -152,12 +152,9 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
             .map(|(_, job)| job.as_str());
         let reply: Reply = session
             .request_json(state, "v1/storage/fallback/next", 8192, |url| {
-                state
-                    .http
-                    .post(url)
-                    .json(&serde_json::json!({
-                        "after_job":cursor.after_job.as_str(),"unavailable_job":unavailable
-                    }))
+                state.http.post(url).json(&serde_json::json!({
+                    "after_job":cursor.after_job.as_str(),"unavailable_job":unavailable
+                }))
             })
             .await
             .ok()?;
@@ -214,7 +211,9 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         Some(StatusCode::NO_CONTENT) => Some(()),
         // A busy writer or an expired ticket is transient, not a missing file.
         Some(
-            StatusCode::SERVICE_UNAVAILABLE | StatusCode::CONFLICT | StatusCode::INSUFFICIENT_STORAGE,
+            StatusCode::SERVICE_UNAVAILABLE
+            | StatusCode::CONFLICT
+            | StatusCode::INSUFFICIENT_STORAGE,
         ) => None,
         _ => {
             cursor.unavailable = Some((device, job));
