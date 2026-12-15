@@ -4,10 +4,11 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton, UiField, UiFileUpload, UiModal } from '../../../shared/ui'
+import { vkAudioId } from '../model/vkAudioId'
 import { youtubeVideoId } from '../model/youtubeVideoId'
 import DurationSourceReview from './DurationSourceReview.vue'
 
-const props = defineProps<{ title: string; item: QueuedDownload; submitSource: (id: string, ignoreDuration: boolean) => boolean; submitFile: () => Promise<boolean> }>()
+const props = defineProps<{ title: string; item: QueuedDownload; submitSource: (id: string, ignoreDuration: boolean) => boolean; submitFile: (vkId?: string) => Promise<boolean> }>()
 const emit = defineEmits<{ close: []; queued: [operation: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 type SourceTab = 'link' | 'file'
@@ -43,6 +44,11 @@ function selectCandidate(videoId: string) {
 
 function submit() {
   if (busy.value || source.value !== 'link') return
+  const vkId = vkAudioId(url.value)
+  if (vkId) {
+    void attachFile(vkId)
+    return
+  }
   const id = youtubeVideoId(url.value)
   if (!id) {
     error.value = 'downloadManualYoutubeInvalid'
@@ -55,21 +61,25 @@ function submit() {
   emit('close')
 }
 
-async function attachFile() {
-  if (busy.value || source.value !== 'file') return
+async function attachFile(vkId?: string) {
+  if (busy.value || source.value !== (vkId ? 'link' : 'file')) return
   importing.value = true
   error.value = undefined
   try {
-    if (await props.submitFile()) emit('close')
+    if (await props.submitFile(vkId)) emit('close')
   } catch (reason) {
     const errors: Record<string, keyof Messages> = {
+      CRAWLORA_KEY_REQUIRED: 'crawloraKeyRequired',
+      CRAWLORA_AUTH_FAILED: 'crawloraAuthFailed',
+      CRAWLORA_RATE_LIMITED: 'crawloraRateLimited',
       DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
       AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
       DOWNLOAD_BUSY: 'downloadBusy',
       AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
       AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',
     }
-    error.value = typeof reason === 'string' ? errors[reason] ?? 'downloadManualFileFailed' : 'downloadManualFileFailed'
+    const fallback = vkId ? 'downloadManualVkFailed' : 'downloadManualFileFailed'
+    error.value = typeof reason === 'string' ? errors[reason] ?? fallback : fallback
   } finally {
     importing.value = false
   }
@@ -101,9 +111,9 @@ async function attachFile() {
         aria-labelledby="manual-source-link-tab" :class="$style.form" novalidate @submit.prevent="submit"
       >
         <p>{{ t('downloadManualYoutubeDescription', { title }) }}</p>
-        <DurationSourceReview v-if="['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(item.error ?? '') || item.source_key === 'local-file:youtube'" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" @select="selectCandidate" />
+        <DurationSourceReview v-if="item.source_key !== 'local-file:vk' && (['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(item.error ?? '') || item.source_key === 'local-file:youtube')" :item="item" :disabled="busy" @busy="reviewing = $event" @queued="emit('queued', $event)" @select="selectCandidate" />
         <UiField id="manual-youtube-url" v-model="url" :label="t('downloadManualYoutubeUrl')" type="url" required :max-length="2048" />
-        <label :class="$style.checkbox">
+        <label v-if="!vkAudioId(url)" :class="$style.checkbox">
           <input id="manual-youtube-ignore-duration" v-model="ignoreDuration" type="checkbox" :disabled="busy">
           {{ t('downloadManualYoutubeIgnoreDuration') }}
         </label>
@@ -123,7 +133,7 @@ async function attachFile() {
         <UiFileUpload
           id="manual-audio-upload" :title="t(importing ? 'downloadManualFileImporting' : 'downloadManualFileAttach')"
           :hint="t('downloadManualFilePickHint')" :formats="t('downloadManualFileFormats')"
-          :disabled="busy" pick-only @pick="attachFile"
+          :disabled="busy" pick-only @pick="attachFile()"
         />
         <p v-if="error && source === 'file'" :class="$style.error" role="alert">
           {{ t(error) }}

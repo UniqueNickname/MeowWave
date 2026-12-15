@@ -207,11 +207,17 @@ const trackMenu = useWorkspaceTrackMenu({
 })
 
 const manualDownloadEnabled = computed(() => account.role === 'admin' && account.status === 'active'
-  && localPlayer.value && !account.network_reauth_required && section === 'catalog' && view.value.kind === 'search')
+  && localPlayer.value && !account.network_reauth_required)
 const manualTrack = shallowRef<Exclude<PlaybackTrack, { kind: 'external' }>>()
-watch([manualDownloadEnabled, () => account.id, () => session.serverUrl.value], () => { manualTrack.value = undefined }, { flush: 'sync' })
+watch([manualDownloadEnabled, () => account.id, () => session.serverUrl.value, () => route.fullPath], () => { manualTrack.value = undefined }, { flush: 'sync' })
+function canManualDownload(track: PlaybackTrack) {
+  if (!manualDownloadEnabled.value || track.kind === 'external') return false
+  return albumDownloads.canChooseManualSource(track.kind === 'catalog'
+    ? { kind: 'catalog', track: track.recording, album: track.album }
+    : { kind: 'discovery', track: track.track }) && (track.kind !== 'catalog' || !pendingDownloadIds.value.has(track.recording.id))
+}
 function openManualDownload(track: PlaybackTrack) {
-  if (!manualDownloadEnabled.value || track.kind === 'external') return
+  if (track.kind === 'external' || !canManualDownload(track)) return
   trackMenu.close()
   manualTrack.value = track
 }
@@ -457,7 +463,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
         :radio-enabled="localPlayer && !account.network_reauth_required"
         @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="startTrackRadio"
-        :manual-download-enabled="manualDownloadEnabled" @manual-download="openManualDownload"
+        :can-manual-download="canManualDownload" @manual-download="openManualDownload"
         @less-like="lessLikeThis"
       />
       <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />

@@ -333,3 +333,41 @@ it('reviews duration mismatches, opens the selected video without downloading an
   expect(invoke).toHaveBeenCalledWith('download_review_decide', expect.objectContaining({ videoId: candidate.video_id, mode: 'silence' }))
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })
+
+it('queues an explicit VK source on the failed-download page without starting provider search', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const failed = { operation_id: 'failed-vk', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING', duration_ms: 254000 }
+  let accepted = false
+  const importFile = vi.fn().mockRejectedValueOnce('CRAWLORA_KEY_REQUIRED').mockImplementation(async () => {
+    accepted = true
+    return 'local-file:vk-task'
+  })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return accepted
+      ? [{ ...failed, operation_id: 'local-file:vk-task', phase: 'queued', error: null, source_key: 'local-file:vk' }]
+      : [failed]
+    if (command === 'download_import_file') return importFile()
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const source = () => mount.querySelector<HTMLButtonElement>('#downloads-panel [aria-label="Select audio source"]')
+  await vi.waitFor(() => expect(source()).not.toBeNull())
+  source()!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
+  enter('#manual-youtube-url', 'https://vk.com/audio-123_456')
+  submit('form:has(#manual-youtube-url)')
+  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')?.textContent).toContain('Crawlora API key'))
+  await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#confirm-manual-youtube')?.disabled).toBe(false))
+  submit('form:has(#manual-youtube-url)')
+  await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).toBeNull())
+  expect(invoke).toHaveBeenCalledWith('download_import_file', {
+    vkAudioId: '-123_456',
+    request: { recording_id: 'failed-recording', discovery_id: null, title: 'Missing source', artist: null, album: null, duration_ms: 254000 },
+  })
+  expect(mount.querySelector('#downloads-panel')?.textContent).toContain('VK Music')
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+  expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+})
