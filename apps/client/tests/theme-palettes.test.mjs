@@ -65,7 +65,8 @@ describe('reference palettes', () => {
     const dark = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     const system = styles.split('[data-theme=system] {')[1]?.split('}')[0] ?? ''
     expect(styles).toContain('@media (prefers-color-scheme: dark)')
-    expect(system.trim()).toBe(dark.trim())
+    const declarations = block => block.trim().split('\n').map(line => line.trim())
+    expect(declarations(system)).toEqual(declarations(dark))
     expect(styles).not.toContain('[data-theme=total-black]')
   })
 
