@@ -72,6 +72,23 @@ fn unique<T: Ord>(values: impl Iterator<Item = T>) -> Option<T> {
     }
 }
 
+pub(super) async fn known_album(target: &Target, limit: usize) -> Option<Vec<u8>> {
+    let url = target
+        .placement
+        .artwork_url
+        .as_deref()
+        .and_then(trusted_image_url)?;
+    let client = Client::builder()
+        .https_only(true)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(8))
+        .build()
+        .ok()?;
+    bytes(&client, url, limit).await
+}
+
 pub(super) async fn discover(target: &Target, placement: &mut Placement) -> Vec<Sidecar> {
     let mut images = Vec::new();
     if let Ok(client) = Client::builder()

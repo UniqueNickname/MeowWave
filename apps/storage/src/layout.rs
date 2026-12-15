@@ -114,7 +114,7 @@ impl Placement {
         } else {
             let extension = media["container"]
                 .as_str()
-                .filter(|ext| matches!(*ext, "m4a" | "mp3" | "flac" | "wav"))
+                .filter(|ext| matches!(*ext, "m4a" | "mp3" | "flac" | "wav" | "aac" | "ogg"))
                 .ok_or("invalid container")?;
             let title = component(title.unwrap_or_default(), &digest[..12]);
             let stem = match self.track.filter(|n| (1..=99999).contains(n)) {

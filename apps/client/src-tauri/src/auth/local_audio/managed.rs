@@ -14,6 +14,9 @@ use uuid::Uuid;
 use sqlx::Connection;
 
 mod inventory;
+mod placement;
+
+use placement::display_name;
 
 use super::{layout, AudioError, FileState, LocalAudioProfile};
 use crate::auth::{
@@ -56,7 +59,10 @@ pub(super) fn asset_path(
     extension: &str,
     relative_path: &str,
 ) -> Result<PathBuf, AudioError> {
-    if !matches!(extension, "m4a" | "mp3" | "flac" | "wav") {
+    if !matches!(
+        extension,
+        "m4a" | "mp3" | "flac" | "wav" | "aac" | "ogg" | "opus"
+    ) {
         return Err(AudioError::AudioFormatUnsupported);
     }
     let path = layout::resolve(directory, relative_path, extension)?;
@@ -486,12 +492,6 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)
     }
-}
-
-fn display_name(value: &str) -> Option<String> {
-    let value = value.trim();
-    (!value.is_empty() && !value.chars().any(char::is_control))
-        .then(|| value.chars().take(300).collect())
 }
 
 #[cfg(test)]

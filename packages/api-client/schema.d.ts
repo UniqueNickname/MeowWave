@@ -2017,6 +2017,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storage/fallback/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Разрешение на резервную передачу локального аудио
+         * @description Активная сессия; приоритет локального аудио или обложки релиза для queued/retry/failed, временный пропуск недоступного файла. Байты не передаются.
+         */
+        post: operations["nextStorageFallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storage/jobs/fallback-claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Взять задачу резервной передачи
+         * @description Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence, digest и размера. Для обложки duration_ms равен 0, для аудио — измеренной длительности.
+         */
+        post: operations["claimStorageFallback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/storage/lyrics/next": {
         parameters: {
             query?: never;
@@ -3308,7 +3348,7 @@ export interface components {
         StorageCompletedAudio: {
             /** @enum {string} */
             kind: "audio";
-            source_id: string;
+            source_id: string | null;
             container: string;
             codec: string;
             bitrate: number;
@@ -3445,6 +3485,34 @@ export interface components {
         };
         StorageReadResult: {
             grant: components["schemas"]["StorageReadGrant"] | null;
+        };
+        StorageFallbackNextInput: {
+            after_job: string;
+            unavailable_job?: string | null;
+        };
+        StorageFallbackGrant: {
+            job_id: string;
+            /** Format: uuid */
+            recording_id: string;
+            release_id: string | null;
+            endpoint: string;
+            ticket: string;
+        };
+        StorageFallbackNextResult: {
+            grant: components["schemas"]["StorageFallbackGrant"] | null;
+        };
+        StorageFallbackClaimInput: {
+            generation: number;
+            ticket: string;
+            digest: string;
+            size_bytes: number;
+            duration_ms: number;
+        };
+        StorageFallbackClaimResult: {
+            job_id: string;
+            fence: number;
+            policy_revision: number;
+            disk_budget_bytes: number;
         };
         StorageLyricsNextInput: {
             generation: number;
@@ -7257,6 +7325,65 @@ export interface operations {
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];
             403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    nextStorageFallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageFallbackNextInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageFallbackNextResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            429: components["responses"]["Error429"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    claimStorageFallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageFallbackClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Успешно */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageFallbackClaimResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
             503: components["responses"]["Error503"];
         };

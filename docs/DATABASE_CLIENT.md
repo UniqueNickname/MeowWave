@@ -72,6 +72,7 @@ erDiagram
 
 - [0047](../apps/client/src-tauri/migrations/0047_lyrics_checks.sql): `lyrics_checks` сохраняет результат missing/retry/plain, исходный запрос, срок повторной проверки и число ошибок по записи/провайдеру в профильной БД.
 - [0048](../apps/client/src-tauri/migrations/0048_managed_audio_unlimited_size.sql): пересоздаёт `managed_audio` без фиксированного максимума размера, сохраняя записи, retention, результаты анализа и триггеры.
+- [0062](../apps/client/src-tauri/migrations/0062_managed_audio_legacy_formats.sql): допускает AAC/Ogg/Opus, сохраняя catalog_payload, реестр, retention, результаты анализа и триггеры.
 - [0049](../apps/client/src-tauri/migrations/0049_embedding_analysis_timings.sql), [0050](../apps/client/src-tauri/migrations/0050_embedding_analysis_parallelism.sql), [0051](../apps/client/src-tauri/migrations/0051_embedding_analysis_rolling_pool.sql): история замеров по устройству и модели, настройка параллелизма 1–20, отдельные интервалы завершения скользящего пула; групповые замеры остаются историческими. Старые завершённые задачи без замера не получают фиктивную длительность.
 - [0052](../apps/client/src-tauri/migrations/0052_lyrics_lookup_timings.sql): история длительности и интервалов фоновых проверок текстов по устройству; сохранённые тексты и результаты поиска не изменяются.
 

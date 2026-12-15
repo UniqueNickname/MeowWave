@@ -332,7 +332,10 @@ pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> 
     inspect_with_duration(path, Some(expected_ms))
 }
 
-fn inspect_with_duration(path: &Path, expected_ms: Option<u64>) -> Result<i64, AudioError> {
+pub(crate) fn inspect_with_duration(
+    path: &Path,
+    expected_ms: Option<u64>,
+) -> Result<i64, AudioError> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{
         core::HSTRING,

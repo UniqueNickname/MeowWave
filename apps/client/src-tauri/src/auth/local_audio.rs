@@ -72,6 +72,28 @@ impl<'a> LocalAudioProfile<'a> {
         }))
     }
 
+    // Only paths already chosen and remembered by this profile are eligible.
+    pub(crate) async fn linked_for_storage(
+        &mut self,
+        recording: Uuid,
+    ) -> Result<Vec<Vec<u8>>, AudioError> {
+        sqlx::query_scalar(
+            "WITH RECURSIVE linked(id) AS (
+               SELECT ?1
+               UNION SELECT json_extract(r.payload,'$.recording_id') FROM cached_entities r
+               JOIN linked l ON r.entity_id=l.id WHERE r.kind='recording_redirect'
+               UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
+               ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
+             )
+             SELECT a.windows_path FROM local_audio_links a JOIN linked l ON l.id=a.recording_id
+             ORDER BY a.recording_id<>?1,a.recording_id",
+        )
+        .bind(recording.to_string())
+        .fetch_all(&mut self.database)
+        .await
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)
+    }
+
     pub(crate) async fn remember(
         &mut self,
         recording: Uuid,

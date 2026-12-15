@@ -201,7 +201,8 @@ async fn issue_for(
                 o.object_key, o.size_bytes,
                 CASE a.container WHEN 'm4a' THEN 'audio/mp4'
                      WHEN 'flac' THEN 'audio/flac' WHEN 'mp3' THEN 'audio/mpeg'
-                     WHEN 'wav' THEN 'audio/wav' END AS mime_type, a.duration_ms
+                     WHEN 'wav' THEN 'audio/wav' WHEN 'aac' THEN 'audio/aac'
+                     WHEN 'ogg' THEN 'audio/ogg' END AS mime_type, a.duration_ms
          FROM audio_assets a JOIN linked l ON l.id = a.recording_id
          JOIN storage_audio_objects x ON x.asset_id = a.id
          JOIN storage_objects o ON o.node_id = x.node_id AND o.object_key = x.object_key
@@ -210,10 +211,12 @@ async fn issue_for(
            AND EXISTS (SELECT 1 FROM storage_asset_permissions p WHERE p.asset_id = a.id AND p.kind = 'audio')
            AND o.object_key = a.sha256 AND o.size_bytes = a.size_bytes
            AND o.size_bytes BETWEEN 1 AND ?2
-           AND ((a.container = 'm4a' AND a.codec = 'aac')
+           AND ((a.container = 'm4a' AND a.codec IN ('aac','alac'))
              OR (a.container = 'flac' AND a.codec = 'flac')
              OR (a.container = 'mp3' AND a.codec = 'mp3')
-             OR (a.container = 'wav' AND a.codec = 'pcm_s16le'))
+             OR (a.container = 'aac' AND a.codec = 'aac')
+             OR (a.container = 'ogg' AND a.codec IN ('opus','vorbis'))
+             OR (a.container = 'wav' AND a.codec IN ('pcm_u8','pcm_s16le','pcm_s24le','pcm_s32le','pcm_f32le','pcm_f64le')))
            AND n.enabled = 1 AND n.revoked_at IS NULL
            AND n.last_heartbeat > ?3 AND o.generation = n.generation
          ORDER BY a.bitrate DESC, a.id, n.id LIMIT 1"
@@ -366,10 +369,12 @@ async fn authorize(
                      WHERE x.node_id = n.id AND x.object_key = o.object_key AND a.id = ?9
                        AND a.verification_state = 'verified'
                        AND a.sha256 = o.object_key AND a.size_bytes = o.size_bytes
-                       AND ((a.container = 'm4a' AND a.codec = 'aac' AND ?12 = 'audio/mp4')
+                       AND ((a.container = 'm4a' AND a.codec IN ('aac','alac') AND ?12 = 'audio/mp4')
                          OR (a.container = 'flac' AND a.codec = 'flac' AND ?12 = 'audio/flac')
                          OR (a.container = 'mp3' AND a.codec = 'mp3' AND ?12 = 'audio/mpeg')
-                         OR (a.container = 'wav' AND a.codec = 'pcm_s16le' AND ?12 = 'audio/wav'))
+                          OR (a.container = 'aac' AND a.codec = 'aac' AND ?12 = 'audio/aac')
+                          OR (a.container = 'ogg' AND a.codec IN ('opus','vorbis') AND ?12 = 'audio/ogg')
+                         OR (a.container = 'wav' AND a.codec IN ('pcm_u8','pcm_s16le','pcm_s24le','pcm_s32le','pcm_f32le','pcm_f64le') AND ?12 = 'audio/wav'))
                  ))
                  OR (?11 = 'artwork:read' AND EXISTS (
                      SELECT 1 FROM storage_artwork_objects x JOIN artwork_assets a ON a.id = x.asset_id

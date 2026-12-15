@@ -3408,6 +3408,66 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/fallback/next":
+    "post":
+      "operationId": "nextStorageFallback"
+      "summary": "Разрешение на резервную передачу локального аудио"
+      "description": "Активная сессия; приоритет локального аудио или обложки релиза для queued/retry/failed, временный пропуск недоступного файла. Байты не передаются."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageFallbackNextInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageFallbackNextResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/jobs/fallback-claim":
+    "post":
+      "operationId": "claimStorageFallback"
+      "summary": "Взять задачу резервной передачи"
+      "description": "Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence, digest и размера. Для обложки duration_ms равен 0, для аудио — измеренной длительности."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageFallbackClaimInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageFallbackClaimResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/lyrics/next":
     "post":
       "operationId": "nextStorageLyrics"
@@ -5367,7 +5427,7 @@
     "StorageSourceDescriptor": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"provider":{"type":"string"},"external_key":{"type":"string"},"observed_duration_ms":{"type":["integer","null"]}},"required":["id","provider","external_key","observed_duration_ms"]}
     "StorageJobPlacement": {"type":"object","additionalProperties":false,"properties":{"artist":{"type":["string","null"]},"album":{"type":["string","null"]},"release_date":{"type":["string","null"]},"disc":{"type":["integer","null"]},"track":{"type":["integer","null"]},"artwork_url":{"type":["string","null"]},"artist_artwork_url":{"type":["string","null"]}},"required":["artist","album","release_date","disc","track"]}
     "StorageJobDescription": {"type":"object","additionalProperties":false,"properties":{"placement":{"$ref":"#/components/schemas/StorageJobPlacement"},"kind":{"type":"string"},"recording_id":{"type":["string","null"]},"release_id":{"type":["string","null"]},"duration_ms":{"type":["integer","null"]},"title":{"type":["string","null"]},"release_mbid":{"type":["string","null"]},"release_group_mbid":{"type":["string","null"]},"sources":{"type":"array","items":{"$ref":"#/components/schemas/StorageSourceDescriptor"}}},"required":["placement","kind","recording_id","release_id","duration_ms","title","release_mbid","release_group_mbid","sources"]}
-    "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":"string"},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
+    "StorageCompletedAudio": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["audio"]},"source_id":{"type":["string","null"]},"container":{"type":"string"},"codec":{"type":"string"},"bitrate":{"type":"integer"},"sample_rate":{"type":"integer"},"duration_ms":{"type":"integer"}},"required":["kind","source_id","container","codec","bitrate","sample_rate","duration_ms"]}
     "StorageCompletedArtwork": {"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["artwork"]},"mime_type":{"type":"string"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["kind","mime_type","width","height"]}
     "StorageJobCompletion": {"type":"object","additionalProperties":false,"properties":{"lease":{"$ref":"#/components/schemas/StorageJobLease"},"digest":{"type":"string"},"size_bytes":{"type":"integer"},"provenance":{"type":"string"},"media":{"oneOf":[{"$ref":"#/components/schemas/StorageCompletedAudio"},{"$ref":"#/components/schemas/StorageCompletedArtwork"}]}},"required":["lease","digest","size_bytes","provenance","media"]}
     "StorageJobCompleted": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string"}},"required":["asset_id"]}
@@ -5390,6 +5450,11 @@
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64},"unavailable_job":{"type":["string","null"],"maxLength":64}},"required":["after_job"]}
+    "StorageFallbackGrant": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"},"release_id":{"type":["string","null"]},"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["job_id","recording_id","release_id","endpoint","ticket"]}
+    "StorageFallbackNextResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageFallbackGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageFallbackClaimInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"ticket":{"type":"string","maxLength":4096},"digest":{"type":"string","minLength":64,"maxLength":64},"size_bytes":{"type":"integer","minimum":1},"duration_ms":{"type":"integer","minimum":0,"maximum":1205000}},"required":["generation","ticket","digest","size_bytes","duration_ms"]}
+    "StorageFallbackClaimResult": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"fence":{"type":"integer"},"policy_revision":{"type":"integer"},"disk_budget_bytes":{"type":"integer"}},"required":["job_id","fence","policy_revision","disk_budget_bytes"]}
     "StorageLyricsNextInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"}},"required":["generation"]}
     "StorageLyricsTarget": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string","format":"uuid"},"recording_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"}},"required":["asset_id","recording_id","audio_digest","query"]}
     "StorageLyricsNextResult": {"type":"object","additionalProperties":false,"properties":{"target":{"oneOf":[{"$ref":"#/components/schemas/StorageLyricsTarget"},{"type":"null"}]}},"required":["target"]}
