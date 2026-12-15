@@ -161,25 +161,67 @@ pub(crate) async fn download_review_open(
     video_id: String,
 ) -> Result<(), AudioError> {
     let candidates = download_review_candidates(auth, recording_id, discovery_id).await?;
-    if !MusicProvider::Youtube.valid_id(&video_id)
+    let url = review_url(&video_id, &candidates)?;
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || open_review_url(&url))
+            .await
+            .map_err(|_| AudioError::ExternalAudioUnavailable)?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Err(AudioError::AudioUnavailable)
+    }
+}
+
+fn review_url(video_id: &str, candidates: &[ReviewCandidate]) -> Result<String, AudioError> {
+    if !MusicProvider::Youtube.valid_id(video_id)
         || !candidates.iter().any(|item| item.video_id == video_id)
     {
         return Err(AudioError::ExternalSourceMissing);
     }
-    #[cfg(windows)]
-    {
-        tauri::async_runtime::spawn_blocking(move || {
-            std::process::Command::new("explorer.exe")
-                .arg(format!("https://www.youtube.com/watch?v={video_id}"))
-                .status()
-                .map(|_| ())
-                .map_err(|_| AudioError::ExternalAudioUnavailable)
-        })
-        .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+    Ok(format!("https://www.youtube.com/watch?v={video_id}"))
+}
+
+#[cfg(windows)]
+fn open_review_url(url: &str) -> Result<(), AudioError> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::{
+        System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        },
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    };
+
+    let url: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: COM is initialized and balanced on this blocking worker.
+    // Both strings are NUL-terminated and remain alive for the shell call.
+    let result = unsafe {
+        let initialized = CoInitializeEx(
+            null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        );
+        if initialized < 0 {
+            return Err(AudioError::ExternalAudioUnavailable);
+        }
+        let result = ShellExecuteW(
+            null_mut(),
+            verb.as_ptr(),
+            url.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        );
+        CoUninitialize();
+        result as isize
+    };
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(AudioError::ExternalAudioUnavailable)
     }
-    #[cfg(not(windows))]
-    Err(AudioError::AudioUnavailable)
 }
 
 #[tauri::command]
@@ -250,6 +292,24 @@ pub(crate) async fn download_review_decide(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_url_accepts_only_listed_youtube_ids() {
+        let candidates = [ReviewCandidate {
+            video_id: "abcdefghijk".into(),
+            title: "Song".into(),
+            channel: None,
+            expected_ms: 180_000,
+            actual_ms: 181_000,
+        }];
+        assert_eq!(
+            review_url("abcdefghijk", &candidates).unwrap(),
+            "https://www.youtube.com/watch?v=abcdefghijk"
+        );
+        assert!(review_url("ABCDEFGHIJK", &candidates).is_err());
+        assert!(review_url("abcdefghijk&x=1", &candidates).is_err());
+        assert!(review_url("abcdefghijk", &[]).is_err());
+    }
 
     #[tokio::test]
     async fn review_lists_only_unrejected_candidates_for_the_requested_profile_and_track() {
