@@ -68,6 +68,7 @@ pub(super) async fn open_discovered(
         searches.push_back((MusicSearchProvider::Youtube, query, None));
     }
     let mut observed = HashSet::new();
+    let mut previews = Vec::new();
     while let Some((provider, query, alias)) = searches.pop_front() {
         // Identical query/provider pairs must not start another extractor.
         if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
@@ -143,6 +144,30 @@ pub(super) async fn open_discovered(
                 candidate,
             ))
         });
+        for candidate in &results {
+            if matches(candidate)
+                || !meowwave_native_music::matching::versions_compatible(
+                    &target.title,
+                    &candidate.title,
+                )
+            {
+                continue;
+            }
+            let score = std::iter::once((target.artist.as_str(), target.title.as_str()))
+                .chain(aliases.iter().map(|alias| (alias.artist.as_str(), alias.title.as_str())))
+                .filter_map(|(artist, title)| {
+                    meowwave_native_music::source_assessment::preview_score(
+                        artist,
+                        title,
+                        target.duration_ms,
+                        candidate,
+                    )
+                })
+                .max();
+            if let Some(score) = score {
+                previews.push((score, candidate.clone()));
+            }
+        }
         let matched = results
             .iter()
             .filter(|candidate| matches(candidate))
@@ -234,6 +259,47 @@ pub(super) async fn open_discovered(
                 }
                 result => return result,
             }
+        }
+    }
+    // Strict candidates from every provider have priority. An audition is
+    // deliberately not a source hint or a verified playback observation.
+    previews.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    for (_, candidate) in previews
+        .into_iter()
+        .filter(|(_, candidate)| {
+            seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
+        })
+        .take(3)
+    {
+        if let Some(trace) = &trace {
+            trace.record(
+                "catalog_playback_preview_attempt",
+                search_trace::candidate_fields(&candidate),
+            );
+        }
+        emit_phase(Some(app), generation, "opening");
+        match super::provider::open_preview(
+            service,
+            auth,
+            candidate,
+            target.title.clone(),
+            target.scope.clone(),
+            launch,
+            target.duration_ms,
+        )
+        .await
+        {
+            Ok(Some(snapshot)) if snapshot.error.is_some() => {
+                last_error = snapshot.error.unwrap_or(AudioError::ExternalAudioUnavailable);
+            }
+            Err(
+                error @ (AudioError::ExternalAudioUnavailable
+                | AudioError::ExternalProviderUnavailable
+                | AudioError::ExternalProviderAuthenticationRequired
+                | AudioError::AudioFormatUnsupported
+                | AudioError::AudioPlaybackFailed),
+            ) => last_error = error,
+            result => return result,
         }
     }
     if let Some(trace) = &trace {

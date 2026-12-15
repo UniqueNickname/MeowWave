@@ -366,6 +366,7 @@ mod catalog_prefetch;
 mod catalog_search;
 mod engine;
 mod maintenance;
+mod preview_audio;
 mod provider;
 mod recent_audio;
 pub(super) use catalog_playback::open_catalog_source;

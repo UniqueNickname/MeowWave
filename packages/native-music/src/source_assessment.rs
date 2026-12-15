@@ -1,5 +1,5 @@
 //! Candidate confidence is not recording identity. Only the strict matcher
-//! authorizes automatic use; medium-confidence candidates require a decision.
+//! authorizes verified use; ambiguous candidates may be auditioned without confirmation.
 use crate::{
     matching::{self, artist_matches, channel_name, equivalent, normalize, title_matches},
     search_trace, ExternalTrack, MusicProvider,
@@ -173,6 +173,33 @@ pub fn requires_review(
         && assess(artist, title, expected, candidate).confidence == "medium"
 }
 
+/// Rank reviewable YouTube candidates for temporary playback only. Identity
+/// evidence is stronger than ambiguous presentation credits; duration breaks ties.
+pub fn preview_score(
+    artist: &str,
+    title: &str,
+    expected: u64,
+    candidate: &ExternalTrack,
+) -> Option<(u8, std::cmp::Reverse<u64>)> {
+    let actual = candidate.duration_ms?;
+    if candidate.provider != MusicProvider::Youtube
+        || !candidate.provider.valid_id(&candidate.external_id)
+        || actual > 1_200_000
+        || !reviewable_duration(expected, actual)
+        || !compatible(title, &candidate.title)
+    {
+        return None;
+    }
+    let score = if matching::matches_identity(artist, title, candidate) {
+        90
+    } else if requires_review(artist, title, expected, candidate) {
+        assess(artist, title, expected, candidate).score
+    } else {
+        return None;
+    };
+    Some((score, std::cmp::Reverse(actual.abs_diff(expected))))
+}
+
 /// Keep the legacy flags and expose the more specific diagnostic alongside
 /// them. An independently verified alias/release can establish identity.
 pub fn trace_fields(
@@ -274,6 +301,26 @@ mod tests {
         assert!(requires_review("カラノア", "番", 189_000, &candidate));
         assert!(!reviewable_duration(189_000, 39_000));
         assert!(reviewable_duration(193_000, 228_000));
+    }
+
+    #[test]
+    fn preview_ranks_review_candidates_without_relaxing_strict_matching() {
+        let exact_identity = video("Song", "Artist - Topic", 192_000);
+        let ambiguous = video("Artist - Song - Lyrics", "Other", 180_000);
+        assert!(!matching::matches_track("Artist", "Song", 180_000, &exact_identity));
+        assert!(preview_score("Artist", "Song", 180_000, &exact_identity).is_some());
+        assert!(preview_score("Artist", "Song", 180_000, &ambiguous).is_some());
+        assert!(
+            preview_score("Artist", "Song", 180_000, &exact_identity)
+                > preview_score("Artist", "Song", 180_000, &ambiguous)
+        );
+        for candidate in [
+            video("Song (Cover)", "Artist", 180_000),
+            video("Song", "Other", 180_000),
+            video("Song", "Artist", 30_000),
+        ] {
+            assert!(preview_score("Artist", "Song", 180_000, &candidate).is_none());
+        }
     }
 
     #[test]

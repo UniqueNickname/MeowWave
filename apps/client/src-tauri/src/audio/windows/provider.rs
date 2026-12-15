@@ -192,3 +192,59 @@ pub(super) async fn open_provider_audio(
     }
     result
 }
+
+// An uncertain candidate may be auditioned, but must never become a verified
+ // source, discovery observation, managed download or canonical journal entry.
+pub(super) async fn open_preview(
+    service: &AudioService,
+    auth: &AuthClient,
+    candidate: crate::music::ExternalTrack,
+    title: String,
+    scope: ProfileScope,
+    launch: PlaybackLaunch,
+    expected: u64,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    let current = service.playback_generation();
+    let generation = launch.generation;
+    if *current.borrow() != generation {
+        return Ok(None);
+    }
+    if profile_scope(auth)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?
+        != scope
+    {
+        return Err(AudioError::AudioProfileUnavailable);
+    }
+    let title_hint = title.clone();
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        let active = || *current.borrow() == generation;
+        let mut audio = candidate
+            .provider
+            .prepare_playback(&candidate.external_id, &title_hint, |_| active())?;
+        if let Some(actual) = candidate.duration_ms {
+            super::preview_audio::trim_edges(&mut audio, actual, expected, active);
+        }
+        Ok::<_, crate::music::MusicError>(audio)
+    })
+    .await
+    .map_err(|_| AudioError::ExternalAudioUnavailable)?
+    .map_err(|error| match error {
+        crate::music::MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+        crate::music::MusicError::ProviderAuthenticationRequired => {
+            AudioError::ExternalProviderAuthenticationRequired
+        }
+        _ => AudioError::ExternalAudioUnavailable,
+    })?;
+    let _lease = hold_profile_scope(auth, &scope)
+        .await
+        .map_err(|_| AudioError::AudioProfileUnavailable)?;
+    service
+        .request(Request::OpenExternal {
+            audio: Arc::new(prepared),
+            title,
+            generation,
+            target: None,
+        })
+        .await
+}
