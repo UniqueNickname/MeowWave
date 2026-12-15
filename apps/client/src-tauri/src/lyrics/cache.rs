@@ -227,19 +227,18 @@ pub(crate) async fn upload_original(
     .await
     .ok()?;
     for id in linked {
-        let Ok(id) = Uuid::parse_str(&id) else { continue };
+        let Ok(id) = Uuid::parse_str(&id) else {
+            continue;
+        };
         let entry = read_entry(&mut profile.database, id, &policy, None)
             .await
             .ok()
             .flatten();
         let entry = if entry.is_some() {
             entry
-        } else if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
-            &mut profile.database,
-            &profile.path,
-            id,
-        )
-        .await
+        } else if let Some(audio) =
+            crate::auth::local_audio::lyrics::audio_path(&mut profile.database, &profile.path, id)
+                .await
         {
             managed::restore(audio, id, &policy.name, None).await
         } else {

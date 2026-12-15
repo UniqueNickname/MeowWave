@@ -73,7 +73,7 @@ const CANDIDATES: &str = "
     ORDER BY c.asset_id,c.node_id LIMIT 1";
 
 fn query_hash(query: &str) -> String {
-        use std::fmt::Write as _;
+    use std::fmt::Write as _;
     let mut digest = String::with_capacity(64);
     for byte in Sha256::digest(query.as_bytes()) {
         let _ = write!(&mut digest, "{byte:02x}");
