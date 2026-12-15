@@ -2,18 +2,8 @@ use super::*;
 
 pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
-    let id: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END
-         FROM provider_observations
-         WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
-           AND download_after<=unixepoch()
-         ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
-    )
-    .bind(profile.device.to_string())
-    .fetch_optional(&mut profile.database)
-    .await
-    .map_err(storage_error)?;
-    let Some((id, youtube_id)) = id else {
+    let id = next_manual_row(&mut profile.database, profile.device).await?;
+    let Some((id, youtube_id, ignore_duration)) = id else {
         return Ok(None);
     };
     sqlx::query(
@@ -32,7 +22,33 @@ pub(crate) async fn next_manual(auth: &AuthClient) -> Result<Option<Candidate>, 
         },
         recording: Uuid::parse_str(&id).map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
         youtube_id,
+        ignore_duration,
     }))
+}
+
+type ManualRow = (String, Option<String>, bool);
+
+async fn next_manual_row(
+    db: &mut SqliteConnection,
+    device: Uuid,
+) -> Result<Option<ManualRow>, AudioError> {
+    sqlx::query_as(
+        "SELECT recording_id, CASE WHEN manual_youtube=1 AND provider='youtube' THEN external_key END,
+                CASE WHEN manual_youtube=1 AND provider='youtube' THEN ignore_duration ELSE 0 END
+         FROM provider_observations
+         WHERE device_id=? AND recording_id IS NOT NULL AND download_requested=1
+           AND download_after<=unixepoch()
+           AND (download_error IS NULL OR download_error='DOWNLOAD_BUSY')
+           AND NOT EXISTS (SELECT 1 FROM local_file_queue f
+             WHERE f.device_id=provider_observations.device_id AND
+             (f.recording_id=provider_observations.recording_id
+              OR f.discovery_id=json_extract(provider_observations.display_metadata,'$.discovery_id')))
+         ORDER BY manual_youtube DESC,download_after,operation_id LIMIT 1",
+    )
+    .bind(device.to_string())
+    .fetch_optional(db)
+    .await
+    .map_err(storage_error)
 }
 
 pub(crate) async fn finish_manual(
@@ -57,7 +73,13 @@ pub(crate) async fn finish_manual(
     )
     .bind(!done)
     .bind(delay)
-    .bind(result.as_ref().err().map(crate::downloads::error_code))
+    .bind(
+        result
+            .as_ref()
+            .err()
+            .filter(|error| **error != AudioError::DownloadBusy)
+            .map(crate::downloads::error_code),
+    )
     .bind(profile.device.to_string())
     .bind(candidate.recording.to_string())
     .execute(&mut profile.database)
@@ -91,14 +113,17 @@ async fn queue_rows(
            WHERE json_extract(h.payload,'$.provider')=provider_observations.provider
            AND json_extract(h.payload,'$.external_id')=provider_observations.external_key
            AND json_valid(h.candidate_key) ORDER BY h.observed_at DESC LIMIT 1
-         )) AS discovery_id
+         )) AS discovery_id,
+         coalesce((SELECT json_extract(c.payload,'$.duration_ms') FROM cached_entities c
+                   WHERE c.kind='recording' AND c.entity_id=provider_observations.recording_id),
+                  observed_duration_ms, json_extract(payload,'$.duration_ms')) AS duration_ms
          FROM provider_observations WHERE device_id=?1 AND download_requested=1
          UNION ALL
          SELECT 'auto:' || l.recording_id, l.recording_id,
                 coalesce(json_extract(c.payload,'$.title'), l.recording_id),
                 json_extract(c.payload,'$.artists[0].name'), NULL, NULL,
                 CASE WHEN i.download_error IS NOT NULL THEN 'retry' ELSE 'queued' END,
-                i.download_error, NULL, NULL
+                i.download_error, NULL, NULL, json_extract(c.payload,'$.duration_ms')
          FROM (SELECT recording_id FROM auto_download_likes WHERE coalesce((SELECT enabled FROM auto_download_policy WHERE device_id=?1),1)=1
                UNION SELECT recording_id FROM playlist_download_tracks WHERE device_id=?1) l
          JOIN cached_entities c ON c.kind='recording' AND c.entity_id=l.recording_id
@@ -107,6 +132,12 @@ async fn queue_rows(
            AND NOT EXISTS (SELECT 1 FROM managed_audio m WHERE m.recording_id=l.recording_id)
            AND NOT EXISTS (SELECT 1 FROM provider_observations o WHERE o.device_id=?1
                AND o.recording_id=l.recording_id AND o.download_requested=1)
+         UNION ALL
+         SELECT operation_id,recording_id,title,artist,album,NULL,
+                CASE WHEN error IS NOT NULL THEN 'retry'
+                     WHEN processing=1 THEN 'resolving' ELSE 'queued' END,
+                error,CASE WHEN review_mode IS NULL THEN 'local-file' ELSE 'local-file:youtube' END,discovery_id,duration_ms
+         FROM local_file_queue WHERE device_id=?1
          ORDER BY operation_id",
     )
     .bind(device.to_string())
@@ -118,7 +149,15 @@ async fn queue_rows(
 pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let device = profile.device.to_string();
-    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+    let changed = if operation.starts_with("local-file:") {
+        sqlx::query(
+            "UPDATE local_file_queue SET error=NULL,processing=0 WHERE device_id=? AND operation_id=? AND error IS NOT NULL",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(&mut profile.database)
+        .await
+    } else if let Some(recording) = operation.strip_prefix("auto:") {
         let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
         sqlx::query(
             "UPDATE auto_download_intents SET next_attempt_at=0, download_error=NULL
@@ -156,7 +195,15 @@ pub(super) async fn discard_row(
     operation: &str,
 ) -> Result<bool, AudioError> {
     let device = device.to_string();
-    let changed = if let Some(recording) = operation.strip_prefix("auto:") {
+    let changed = if operation.starts_with("local-file:") {
+        sqlx::query(
+            "DELETE FROM local_file_queue WHERE device_id=? AND operation_id=? AND processing=0",
+        )
+        .bind(&device)
+        .bind(operation)
+        .execute(db)
+        .await
+    } else if let Some(recording) = operation.strip_prefix("auto:") {
         let id = Uuid::parse_str(recording).map_err(|_| AudioError::AudioUnavailable)?;
         sqlx::query(
             "INSERT INTO auto_download_intents (device_id,recording_id,suppressed)
@@ -187,6 +234,46 @@ mod tests {
     use crate::auth::sync_snapshot::open_database;
 
     #[tokio::test]
+    async fn failed_transfers_wait_for_explicit_retry_and_local_files_take_precedence() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open_database(&directory.path().join("profile.sqlite"))
+            .await
+            .unwrap();
+        let device = Uuid::new_v4();
+        let recording = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO provider_observations
+             (device_id,provider,external_key,operation_id,payload,recording_id,download_requested,download_error)
+             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Track'),?,1,'EXTERNAL_SOURCE_MISSING')",
+        )
+        .bind(device.to_string())
+        .bind(&recording)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        assert!(next_manual_row(&mut db, device).await.unwrap().is_none());
+        sqlx::query("UPDATE provider_observations SET download_error='DOWNLOAD_BUSY'")
+            .execute(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(
+            next_manual_row(&mut db, device).await.unwrap().unwrap().0,
+            recording
+        );
+        sqlx::query(
+            "INSERT INTO local_file_queue (operation_id,device_id,recording_id,source_path,title)
+             VALUES ('local-file:test',?,?, 'track.mp3','Track')",
+        )
+        .bind(device.to_string())
+        .bind(&recording)
+        .execute(&mut db)
+        .await
+        .unwrap();
+        assert!(next_manual_row(&mut db, device).await.unwrap().is_none());
+        assert_eq!(queue_rows(&mut db, device).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
     async fn queue_exposes_display_metadata_even_before_catalog_registration() {
         let directory = tempfile::tempdir().unwrap();
         let mut db = open_database(&directory.path().join("profile.sqlite"))
@@ -196,7 +283,7 @@ mod tests {
         sqlx::query(
             "INSERT INTO provider_observations
              (device_id,provider,external_key,operation_id,payload,download_requested,display_metadata)
-             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Provider title'),1,
+             VALUES (?, 'youtube','abcdefghijk','job',json_object('title','Provider title','duration_ms',183000),1,
                      json_object('title','Album track','artist','Artist','album','Album',
                                  'artwork_url','https://cdn-images.dzcdn.net/cover','discovery_id','123'))",
         )
@@ -211,6 +298,7 @@ mod tests {
         assert_eq!(rows[0]["album"], "Album");
         assert_eq!(rows[0]["artwork_key"], "https://cdn-images.dzcdn.net/cover");
         assert_eq!(rows[0]["phase"], "syncing");
+        assert_eq!(rows[0]["duration_ms"], 183_000);
         assert!(!discard_row(&mut db, Uuid::new_v4(), "job").await.unwrap());
         assert!(discard_row(&mut db, device, "job").await.unwrap());
         assert!(queue_rows(&mut db, device).await.unwrap().is_empty());

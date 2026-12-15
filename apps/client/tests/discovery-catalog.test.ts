@@ -87,9 +87,9 @@ describe('metadata-first discovery', () => {
     const button = () => mount.querySelector<HTMLButtonElement>('#catalog-discovery [aria-label="Download Example Album"]')
     await vi.waitFor(() => expect(button()?.disabled).toBe(false))
     button()!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${track.title}` }))
-    mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
     try {
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${track.title}`, expectedTitles: [track.title] }))
+      mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
       await vi.waitFor(() => {
         const panel = mount.querySelector('#downloads-panel')?.textContent
         expect(panel).toContain(track.title)

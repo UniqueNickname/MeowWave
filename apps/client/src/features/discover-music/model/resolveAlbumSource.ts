@@ -1,4 +1,5 @@
 import type { DiscoveryTrack, ExternalTrack } from '../../../shared/platform'
+import type { MusicSearchTrace } from './musicSearchTrace'
 import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { queueSearch } from './searchQueue'
 
@@ -84,6 +85,7 @@ export async function resolveAlbumSource(
   accept: (candidate: ExternalTrack, evidence: DiscoveryTrack) => Promise<boolean>,
   isCurrent: () => boolean,
   generation?: number,
+  trace?: MusicSearchTrace,
 ): Promise<boolean> {
   const album = track.album
   if (!album || !isCurrent()) return false
@@ -92,7 +94,7 @@ export async function resolveAlbumSource(
   for (const name of names) {
     if (!isCurrent()) return false
     const query = Array.from(name).slice(0, 200).join('')
-    const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation).catch((error: unknown) => {
+    const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation, trace?.track).catch((error: unknown) => {
       console.warn('[music] official album lookup failed', error)
       return undefined
     })
@@ -111,11 +113,15 @@ export async function resolveAlbumSource(
       const result = await discoverCatalog({ scope: 'release', id: album.id, offset: 0 }).catch(() => undefined)
       if (!isCurrent()) return false
       if (!result || result.partial || result.next_offset != null
-        || !result.albums?.some(item => item.id === album.id)) return false
+        || !result.albums?.some(item => item.id === album.id)) {
+        if (trace) await trace.report({ stage: 'album_reference_unavailable' })
+        return false
+      }
       reference = result.tracks
     }
     if (!reference) return false
     const match = matchAlbumPosition(track, reference, candidates)
+    if (trace) await trace.report({ stage: 'album_alignment', matched: Boolean(match), reference_count: reference.length, candidate_count: candidates.length })
     if (!match) {
       console.warn('[music] official album track order could not be verified', track.id, { reference: reference.length, candidates: candidates.length })
       continue

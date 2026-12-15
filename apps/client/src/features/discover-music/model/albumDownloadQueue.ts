@@ -11,6 +11,7 @@ type Job = Track & {
   error: string | null
   source?: string
   youtubeId?: string
+  ignoreDuration?: boolean
   observed?: boolean
   tried: string[]
   owners: Set<string>
@@ -77,6 +78,7 @@ export function provideAlbumDownloadQueue(
           prior.error = null
           prior.tried = []
           prior.youtubeId = undefined
+          prior.ignoreDuration = false
         }
         continue
       }
@@ -88,6 +90,21 @@ export function provideAlbumDownloadQueue(
 
   function enqueueTrack(entry: Track) {
     enqueue([entry], `manual:${jobId(entry)}`)
+  }
+
+  function canChooseManualSource(entry: Track) {
+    return !ready(entry) && !pending(entry)
+      && !native().some(row => sameTrack(entry, row) && isPendingDownload(row))
+  }
+
+  function enqueueManualYoutube(entry: Track, youtubeId: string, ignoreDuration = false) {
+    if (!youtubeIdPattern.test(youtubeId) || !canChooseManualSource(entry)) return false
+    const id = jobId(entry)
+    const owners = new Set(jobs.get(id)?.owners ?? [])
+    owners.add(`manual:${id}`)
+    jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [], owners, youtubeId, ignoreDuration })
+    void run()
+    return true
   }
 
   async function enqueuePages<Cursor extends string | number>(
@@ -145,7 +162,7 @@ export function provideAlbumDownloadQueue(
       if (ready(job)) {
         jobs.delete(id)
       } else if (job.kind === 'catalog') {
-        await startDownload(job.track.id, job.youtubeId)
+        await startDownload(job.track.id, job.youtubeId, job.ignoreDuration)
         if (current()) {
           onCatalogComplete?.(job.track, job.owners.has(`manual:${id}`))
           jobs.delete(id)
@@ -153,7 +170,7 @@ export function provideAlbumDownloadQueue(
       } else {
         const excluded = new Set([...job.tried, ...failedDiscoverySources(job.track, native())])
         const source = job.youtubeId
-          ? await submitManualYoutubeDownload(job.track, job.youtubeId)
+          ? await submitManualYoutubeDownload(job.track, job.youtubeId, job.ignoreDuration)
           : await submitDiscoveryAction(job.track, 'download', current, excluded)
         if (!current()) return
         if (!source) {
@@ -182,7 +199,8 @@ export function provideAlbumDownloadQueue(
       } else if (reason === 'DOWNLOAD_CANCELED') {
         jobs.delete(id)
       } else {
-        job.error = job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
+        job.error = reason instanceof Error && ['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'].includes(reason.message) ? reason.message
+          : job.youtubeId && reason === 'VALIDATION_FAILED' ? 'DOWNLOAD_IDENTITY_MISMATCH'
           : job.youtubeId && reason === 'SERVICE_UNAVAILABLE' ? 'EXTERNAL_PROVIDER_UNAVAILABLE'
             : typeof reason === 'string' ? reason : 'EXTERNAL_AUDIO_UNAVAILABLE'
         job.phase = 'retry'
@@ -195,9 +213,14 @@ export function provideAlbumDownloadQueue(
 
   watch([native, downloads, transferBusy], () => {
     for (const [id, job] of jobs) {
+      if (job.phase !== 'resolving' && ready(job)) {
+        jobs.delete(id)
+        continue
+      }
       if (job.phase !== 'syncing') continue
+      if (native().some(row => sameTrack(job, row) && row.source_key?.startsWith('local-file'))) continue
       const row = native().find(row => sameTrack(job, row) && row.source_key === job.source)
-      if (ready(job) || (!row && job.observed)) {
+      if (!row && job.observed) {
         jobs.delete(id)
       } else if (row && isPendingDownload(row)) {
         job.observed = true
@@ -220,6 +243,7 @@ export function provideAlbumDownloadQueue(
     recording_id: job.kind === 'catalog' ? job.track.id : null,
     phase: job.phase,
     error: job.error,
+    duration_ms: job.track.duration_ms,
     source_key: job.youtubeId ? `external:youtube:${job.youtubeId}` : job.source,
   })))
 
@@ -235,6 +259,7 @@ export function provideAlbumDownloadQueue(
     job.error = null
     job.tried = []
     job.youtubeId = undefined
+    job.ignoreDuration = false
     void run()
   }
 
@@ -243,24 +268,25 @@ export function provideAlbumDownloadQueue(
   }
 
   function canRetryYoutube(row: QueuedDownload) {
-    if (row.phase !== 'retry' || !isDownloadSourceError(row.error)) return false
+    if (row.phase !== 'retry' || (!row.source_key?.startsWith('local-file') && !isDownloadSourceError(row.error))) return false
     const job = matchingJob(row)
-    return job ? job.phase === 'retry' : Boolean(row.recording_id)
+    return job ? job.phase === 'retry' || (Boolean(row.source_key?.startsWith('local-file')) && job.phase === 'syncing') : Boolean(row.recording_id)
   }
 
-  function retryYoutube(row: QueuedDownload, youtubeId: string) {
+  function retryYoutube(row: QueuedDownload, youtubeId: string, ignoreDuration = false) {
     if (!youtubeIdPattern.test(youtubeId) || !canRetryYoutube(row)) return false
     let job = matchingJob(row)
     if (!job) {
       if (!row.recording_id) return false
       const entry: Track = { kind: 'catalog', track: {
-        id: row.recording_id, title: row.title, artists: [], version_kind: 'unknown',
+        id: row.recording_id, title: row.title, artists: [], version_kind: 'unknown', duration_ms: row.duration_ms ?? undefined,
       }, album: row.album ?? undefined }
       const id = jobId(entry)
       jobs.set(id, { ...entry, phase: 'retry', error: row.error, tried: [], owners: new Set([`manual:${id}`]) })
       job = jobs.get(id)!
     }
     job.youtubeId = youtubeId
+    job.ignoreDuration = ignoreDuration
     job.phase = 'queued'
     job.error = null
     job.tried = []
@@ -312,7 +338,7 @@ export function provideAlbumDownloadQueue(
   }
 
   const activeCatalogId = computed(() => [...jobs.values()].find(job => job.kind === 'catalog' && job.phase === 'resolving')?.track.id)
-  const queue = { enqueueTrack, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
+  const queue = { enqueueTrack, canChooseManualSource, enqueueManualYoutube, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
   provide(albumQueueKey, queue)
   return queue
 }

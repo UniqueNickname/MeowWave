@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::*;
 use crate::auth::api::send_json_bounded;
 
-async fn credentials(
+pub(super) async fn credentials(
     state: &AuthClient,
 ) -> Result<(Url, Uuid, Uuid, zeroize::Zeroizing<String>), AuthError> {
     let current = state.session.lock().await;
@@ -17,7 +17,7 @@ async fn credentials(
     ))
 }
 
-async fn verify_profile(
+pub(super) async fn verify_profile(
     state: &AuthClient,
     origin: &Url,
     account: Uuid,
@@ -248,6 +248,21 @@ async fn discover(
 pub(crate) struct PlaybackAlias {
     pub(crate) artist: String,
     pub(crate) title: String,
+    pub(crate) album: Option<String>,
+}
+
+#[cfg(windows)]
+impl PlaybackAlias {
+    pub(crate) fn album_query(&self) -> Option<String> {
+        let album = self.album.as_ref()?;
+        Some(
+            format!("{} {}", self.title, album)
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(200)
+                .collect(),
+        )
+    }
 }
 
 #[cfg(windows)]
@@ -369,6 +384,10 @@ fn verified_playback_aliases(result: &Value, id: &str, duration_ms: u64) -> Vec<
                 && (1..=300).contains(&alias.title.chars().count())
                 && !alias.artist.chars().any(char::is_control)
                 && !alias.title.chars().any(char::is_control)
+                && alias.album.as_ref().is_none_or(|album| {
+                    (1..=300).contains(&album.chars().count())
+                        && !album.chars().any(char::is_control)
+                })
         })
         .take(6)
         .collect()

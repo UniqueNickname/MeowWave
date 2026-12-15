@@ -10,6 +10,7 @@ defineProps<{
   formats: string
   fileName?: string
   disabled?: boolean
+  pickOnly?: boolean
 }>()
 const emit = defineEmits<{ pick: []; files: [files: File[]] }>()
 const dragging = ref(false)
@@ -30,7 +31,7 @@ function drop(event: DragEvent) {
 <template>
   <div
     :class="[$style.upload, { [$style.dragging]: dragging }]"
-    @dragover.prevent="dragging = !disabled" @dragleave="leave" @drop.prevent.stop="!disabled && drop($event)"
+    @dragover.prevent="dragging = !disabled && !pickOnly" @dragleave="leave" @drop.prevent.stop="!disabled && !pickOnly && drop($event)"
   >
     <button type="button" :class="$style.target" :disabled="disabled" @click="emit('pick')">
       <span :class="$style.grid" aria-hidden="true" />

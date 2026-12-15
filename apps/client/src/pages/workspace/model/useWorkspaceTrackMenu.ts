@@ -1,11 +1,11 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
-import type { CatalogTrack } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack } from '../../../shared/platform'
 import { ref } from 'vue'
 import { provideTrackMenu } from '../../../entities/playback-queue'
 
 export function useWorkspaceTrackMenu(options: {
   openCatalog: (destination: TrackDestination) => void
-  pickPlaylist: (track: CatalogTrack) => void
+  pickPlaylist: (track: CatalogTrack | DiscoveryTrack, savedId?: string) => void
   enqueue: (track: PlaybackTrack, next: boolean) => void
 }) {
   const target = ref<TrackMenuTarget>()
@@ -36,9 +36,9 @@ export function useWorkspaceTrackMenu(options: {
     close()
     options.enqueue(track, next)
   }
-  function playlist(track: CatalogTrack) {
+  function playlist(track: CatalogTrack | DiscoveryTrack, savedId?: string) {
     close()
-    options.pickPlaylist(track)
+    options.pickPlaylist(track, savedId)
   }
   return { target, mode, serial, close, navigate, queue, playlist }
 }

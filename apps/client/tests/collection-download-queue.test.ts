@@ -131,3 +131,27 @@ it('deduplicates manual requests and retains them after collection cancellation'
     app.unmount()
   }
 })
+
+it('passes an explicit duration override only for a manually selected YouTube link', async () => {
+  let queue!: ReturnType<typeof provideAlbumDownloadQueue>
+  const app = createApp({
+    setup() {
+      queue = provideAlbumDownloadQueue(() => 'profile', () => [], () => [], () => false)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  vi.mocked(invoke).mockReset()
+  vi.mocked(invoke).mockRejectedValueOnce('EXTERNAL_SOURCE_MISSING')
+  try {
+    queue.enqueueTrack(entry('missing'))
+    await vi.waitFor(() => expect(queue.rows.value[0]?.phase).toBe('retry'))
+    expect(queue.retryYoutube(queue.rows.value[0]!, 'abcdefghijk', true)).toBe(true)
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', {
+      recordingId: 'missing', youtubeId: 'abcdefghijk', ignoreDuration: true,
+    }))
+    await vi.waitFor(() => expect(queue.rows.value).toHaveLength(0))
+  } finally {
+    app.unmount()
+  }
+})
