@@ -218,7 +218,10 @@ fn relevance(query: &[String], name: &str) -> usize {
                 .any(|part| part == &query[query.len() - len..])
         })
         .unwrap_or(0);
-    overlap * 10 + suffix * 20 + overlap * 10 / words.len()
+    // Exact trailing title is stronger than repeating query tokens in a
+    // verbose upload name. Use unique overlap and a precision term.
+    let exact = usize::from(query.ends_with(&words));
+    exact * 1_000 + suffix * 20 + overlap * 10 / words.len()
 }
 
 pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Vec<String> {
@@ -253,6 +256,14 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Ve
                 .as_deref()
                 .or(entry.title.as_deref())
                 .unwrap_or_default();
+            // Filter incompatible versions before spending a metadata lookup.
+            if !crate::matching::versions::compatible(query, name)
+                || entry.title.as_deref().is_some_and(|raw| {
+                    !crate::matching::versions::compatible(query, raw)
+                })
+            {
+                return None;
+            }
             let score = relevance(&words, name);
             let credit = entry
                 .artist
@@ -305,6 +316,24 @@ mod tests {
                 true,
             )[0],
             "ddddddddddd"
+        );
+    }
+
+    #[test]
+    fn exact_title_beats_karaoke_and_other_versions() {
+        let data = serde_json::json!({"entries": [
+            {"id":"aaaaaaaaaaa","title":"Chainsaw Blood (Piano Version)"},
+            {"id":"bbbbbbbbbbb","title":"Chainsaw Blood (Karaoke)"},
+            {"id":"ccccccccccc","title":"Chainsaw Blood (Short ver.)"},
+            {"id":"ddddddddddd","title":"Chainsaw Blood"}
+        ]});
+        assert_eq!(
+            incomplete_video_ids(
+                data.to_string().as_bytes(),
+                "Vaundy Chainsaw Blood",
+                true,
+            ),
+            ["ddddddddddd"]
         );
     }
 

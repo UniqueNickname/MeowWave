@@ -12,51 +12,8 @@ pub struct Assessment {
     pub reason: &'static str,
 }
 
-fn markers(value: &str) -> Vec<&'static str> {
-    let value = normalize(value, false);
-    let words: Vec<_> = value.split_whitespace().collect();
-    let mut result = Vec::new();
-    for (kind, aliases) in [
-        (
-            "instrumental",
-            &["instrumental", "inst", "off vocal", "インスト"][..],
-        ),
-        ("karaoke", &["karaoke", "カラオケ"][..]),
-        ("live", &["live", "concert", "ライブ"][..]),
-        ("cover", &["cover", "歌ってみた", "カバー"][..]),
-        ("remix", &["remix", "ремикс"][..]),
-        ("acoustic", &["acoustic", "unplugged"][..]),
-        ("short", &["tv size", "tv edit", "short version"][..]),
-        ("speed", &["sped up", "nightcore"][..]),
-        ("slowed", &["slowed", "reverb"][..]),
-        ("remaster", &["remaster", "remastered"][..]),
-        ("demo", &["demo"][..]),
-        ("edit", &["radio edit", "extended", "extended version"][..]),
-        ("english", &["english version", "english ver"][..]),
-        ("japanese", &["japanese version", "japanese ver"][..]),
-        ("clean", &["clean", "censored"][..]),
-        ("explicit", &["explicit", "uncensored"][..]),
-        (
-            "non_music",
-            &["reaction", "tribute", "mashup", "review"][..],
-        ),
-    ] {
-        if aliases.iter().any(|&alias| {
-            let parts: Vec<_> = alias.split_whitespace().collect();
-            words
-                .windows(parts.len())
-                .any(|window| window == parts.as_slice())
-                || (!alias.is_ascii() && value.contains(alias))
-        }) {
-            result.push(kind);
-        }
-    }
-    result
-}
-
-pub(crate) fn has_alternate_marker(value: &str) -> bool {
-    !markers(value).is_empty()
-}
+pub(crate) use crate::matching::versions::has_alternate_marker;
+use crate::matching::versions::compatible;
 
 fn segments(value: &str) -> Vec<&str> {
     // Split only at explicit presentation boundaries, not at arbitrary
@@ -123,6 +80,9 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     if candidate.provider == MusicProvider::Soundcloud && actual == 30_000 && expected > 35_000 {
         return low(0, "possible_preview");
     }
+    if !compatible(title, &candidate.title) {
+        return low(0, "version_mismatch_or_non_music");
+    }
     let duration_ok = matching::duration_matches(expected, actual);
     if matching::matches_track(artist, title, expected, candidate) {
         let rank = matching::source_rank(artist, title, expected, candidate);
@@ -133,15 +93,8 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
             reason: "matched",
         };
     }
-    let mut identity = candidate.clone();
-    identity.duration_ms = Some(expected);
-    if matching::matches_track(artist, title, expected, &identity) {
+    if matching::matches_identity(artist, title, candidate) {
         return low(60, "duration_mismatch");
-    }
-    let requested = markers(title);
-    let actual_markers = markers(&candidate.title);
-    if requested != actual_markers || actual_markers.contains(&"non_music") {
-        return low(0, "version_mismatch_or_non_music");
     }
     let (exact_title, credited, presentation) = evidence(artist, title, candidate);
     if !exact_title {
