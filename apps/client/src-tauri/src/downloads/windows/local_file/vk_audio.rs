@@ -117,8 +117,7 @@ async fn resolve(
         return Err(AudioError::ExternalSourceMissing);
     }
     let secret = crate::auth::crawlora::load_key(auth, &job.scope).await?;
-    let mut header =
-        HeaderValue::from_bytes(&secret).map_err(|_| AudioError::CrawloraAuthFailed)?;
+    let mut header = HeaderValue::from_bytes(&secret).map_err(|_| AudioError::CrawloraAuthFailed)?;
     header.set_sensitive(true);
     let client = Client::builder()
         .redirect(Policy::none())

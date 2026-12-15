@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { mount, openAccountSettings, signIn, user } from './support/authHarness'
+import { enter, mount, openAccountSettings, signIn, submit, user } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
@@ -10,6 +10,33 @@ async function click(selector: string) {
 }
 
 describe('settings directory', () => {
+  it('stores and removes the Crawlora key through native IPC without reading it back', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let configured = false
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'crawlora_key') {
+        const key = (args as { key?: string } | undefined)?.key
+        if (key !== undefined) configured = Boolean(key)
+        return configured
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    await click('#open-settings')
+    await click('#open-general-settings')
+    await vi.waitFor(() => expect(mount.querySelector('#crawlora-api-key')).not.toBeNull())
+    expect(mount.querySelector<HTMLInputElement>('#crawlora-api-key')?.type).toBe('password')
+    enter('#crawlora-api-key', 'synthetic-key')
+    submit('form:has(#crawlora-api-key)')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('crawlora_key', { key: 'synthetic-key' }))
+    await vi.waitFor(() => expect(mount.textContent).toContain('API key saved'))
+    expect(mount.querySelector<HTMLInputElement>('#crawlora-api-key')?.value).toBe('')
+    const remove = [...mount.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Remove key')!
+    remove.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('crawlora_key', { key: '' }))
+    await vi.waitFor(() => expect(mount.textContent).toContain('API key not configured'))
+  })
+
   it('shows settings pages for a normal user without granting storage access', async () => {
     await signIn()
     await click('#open-settings')

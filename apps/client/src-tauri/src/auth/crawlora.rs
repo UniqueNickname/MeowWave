@@ -128,7 +128,7 @@ mod windows {
             assert!(read(&path).unwrap().is_none());
             let mut first = b"synthetic-key".to_vec();
             write(&path, &mut first).unwrap();
-            assert_ne!(fs::read(&path).unwrap(), b"synthetic-key");
+            assert_ne!(fs::read(&path).unwrap().as_slice(), b"synthetic-key");
             assert_eq!(read(&path).unwrap().unwrap().as_slice(), b"synthetic-key");
             let mut second = b"replacement-key".to_vec();
             write(&path, &mut second).unwrap();

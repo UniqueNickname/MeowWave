@@ -12,6 +12,7 @@ const busy = ref(false)
 const failed = ref(false)
 
 async function update(value?: string) {
+  if (busy.value) return
   busy.value = true
   failed.value = false
   try {
@@ -32,7 +33,7 @@ onMounted(() => { void update() })
     <h2>{{ t('crawloraSettings') }}</h2>
     <p>{{ t('crawloraDescription') }}</p>
     <p v-if="configured !== null" role="status">{{ t(configured ? 'crawloraKeySaved' : 'crawloraKeyNotSaved') }}</p>
-    <form :class="$style.form" @submit.prevent="update(key.trim())">
+    <form :class="$style.form" @submit.prevent="key.trim() && update(key.trim())">
       <UiField id="crawlora-api-key" v-model="key" type="password" autocomplete="off" :label="t('crawloraKey')" :disabled="busy" :max-length="4096" />
       <div :class="$style.actions">
         <UiButton type="submit" variant="primary" :disabled="busy || !key.trim()">{{ t('crawloraSave') }}</UiButton>
