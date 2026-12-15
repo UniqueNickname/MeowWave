@@ -57,7 +57,11 @@ pub(super) async fn acquire(
         .await
         .unwrap_or_default();
     let mut identities = vec![(target.artist.clone(), target.title.clone())];
-    identities.extend(aliases.iter().map(|alias| (alias.artist.clone(), alias.title.clone())));
+    identities.extend(
+        aliases
+            .iter()
+            .map(|alias| (alias.artist.clone(), alias.title.clone())),
+    );
     let titles = identities
         .iter()
         .map(|(_, title)| title.clone())
