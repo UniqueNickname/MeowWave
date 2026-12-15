@@ -14,12 +14,19 @@ it('restores saved likes for popular tracks and albums without resolving audio',
   const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks, partial: false, next_offset: null }
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const likedIds = new Set(['800', '805'])
+  const canonicalId = (id: string) => `${recording.recording.id.slice(0, -3)}${id}`
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'catalog_discovery') return catalog
     if (command === 'player_recording') {
       const { discoveryId } = args as { discoveryId?: string }
       if (!discoveryId || discoveryId === '802') return null
-      return { ...recording.recording, like: { active: likedIds.has(discoveryId), pending: false, conflict: false } }
+      return { ...recording.recording, id: canonicalId(discoveryId), like: { active: likedIds.has(discoveryId), pending: false, conflict: false } }
+    }
+    if (command === 'set_liked') {
+      const { recordingId, active } = args as { recordingId: string; active: boolean }
+      if (active) likedIds.add(recordingId.slice(-3))
+      else likedIds.delete(recordingId.slice(-3))
+      return null
     }
     return fallback(command, args)
   })
@@ -36,7 +43,9 @@ it('restores saved likes for popular tracks and albums without resolving audio',
   mount.querySelector<HTMLButtonElement>('#artist-popular-toggle')!.click()
   await vi.waitFor(() => expect(heart(5)?.getAttribute('aria-pressed')).toBe('true'))
 
-  likedIds.delete('800')
+  ;(heart(0) as HTMLButtonElement).click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_liked', expect.objectContaining({ recordingId: canonicalId('800'), active: false })))
+  await vi.waitFor(() => expect(heart(0)?.getAttribute('aria-pressed')).toBe('false'))
   await router.push({ name: 'discovery-release', params: { id: album.id }, query: { title: album.title } })
   await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(album.title))
   await vi.waitFor(() => expect(heart(5)?.getAttribute('aria-pressed')).toBe('true'))
@@ -47,6 +56,8 @@ it('restores saved likes for popular tracks and albums without resolving audio',
   await router.push(destination)
   await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe(artist.name))
   await vi.waitFor(() => expect(heart(0)?.getAttribute('aria-pressed')).toBe('false'))
+  await router.push({ name: 'search', query: { q: artist.name } })
+  await vi.waitFor(() => expect(heart(5)?.getAttribute('aria-pressed')).toBe('true'))
   expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
   expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
 })

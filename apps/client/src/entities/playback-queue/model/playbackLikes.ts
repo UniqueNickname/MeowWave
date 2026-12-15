@@ -1,7 +1,7 @@
 import type { InjectionKey } from 'vue'
 import type { CatalogTrack } from '../../../shared/platform'
 import type { PlaybackTrack } from './usePlaybackContext'
-import { inject, provide } from 'vue'
+import { inject, onScopeDispose, provide } from 'vue'
 import { readDiscoveryRecording, readPlayerRecording } from '../../../shared/platform/catalog'
 import { playbackTrackKey } from './usePlaybackContext'
 
@@ -16,6 +16,8 @@ function createContext(likes: PlaybackLikes) {
   let version = likes.revision()
   const cache = new Map<string, Promise<CatalogTrack | null>>()
   let tail = Promise.resolve()
+  let disposed = false
+  onScopeDispose(() => { disposed = true; cache.clear() })
 
   function resolve(track: PlaybackTrack) {
     if (track.kind === 'catalog') return Promise.resolve(track.recording)
@@ -29,7 +31,7 @@ function createContext(likes: PlaybackLikes) {
     if (existing) return existing
     // Native reads use the same profile database; serialize and deduplicate them.
     const request = tail.then(async () => {
-      if (current !== likes.revision()) return null
+      if (disposed || current !== likes.revision()) return null
       return track.kind === 'discovery'
         ? readDiscoveryRecording(track.track.id)
         : readPlayerRecording(undefined, track.track)
