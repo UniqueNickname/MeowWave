@@ -61,7 +61,10 @@ mod tests {
         let ranked = rank(
             &target,
             vec![
-                video("VJDRVEbAy4Y", "【 ニコカラ】BALALAIKA／ 9Lana【ハモリ付き】"),
+                video(
+                    "VJDRVEbAy4Y",
+                    "【 ニコカラ】BALALAIKA／ 9Lana【ハモリ付き】",
+                ),
                 video("vd8SqlJiWZ0", "【ニコカラ】BALALAIKA ／ 9Lana off vocal"),
                 video("abcdefghijk", "BALALAIKA／9Lana"),
             ],
