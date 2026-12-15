@@ -32,8 +32,9 @@ export function startDownload(recordingId: string, youtubeId?: string, ignoreDur
   return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
 }
 
-export function importDownloadFile(item: QueuedDownload): Promise<string | null> {
+export function importDownloadFile(item: QueuedDownload, vkAudioId?: string): Promise<string | null> {
   return invoke('download_import_file', {
+    ...(vkAudioId ? { vkAudioId } : {}),
     request: {
       recording_id: item.recording_id,
       discovery_id: item.discovery_id ?? null,
@@ -205,4 +206,8 @@ export function readEmbeddingAnalysisStatus(): Promise<EmbeddingAnalysisStatus> 
 
 export function setEmbeddingParallelism(parallelism: number): Promise<void> {
   return invoke('set_embedding_parallelism', { parallelism })
+}
+
+export function crawloraKey(key?: string): Promise<boolean | null> {
+  return invoke('crawlora_key', key === undefined ? {} : { key })
 }

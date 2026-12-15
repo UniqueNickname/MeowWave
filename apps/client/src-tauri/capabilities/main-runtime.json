@@ -78,6 +78,7 @@
     "allow-remember-discovery-source",
     "allow-download-start",
     "allow-download-import-file",
+    "allow-crawlora-key",
     "allow-download-review-candidates",
     "allow-download-review-open",
     "allow-download-review-decide",

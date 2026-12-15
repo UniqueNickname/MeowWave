@@ -1,0 +1,336 @@
+//! Caller-directed Crawlora resolution; no VK session or catalog provider.
+use std::time::Duration;
+
+use reqwest::{header::HeaderValue, redirect::Policy, Client, Response};
+use serde::Deserialize;
+use url::Url;
+
+use super::*;
+
+const API: &str = "https://api.crawlora.net/api/v1/vk/music/tracks";
+const API_LIMIT: usize = 512 * 1024;
+
+#[derive(Deserialize)]
+struct Reply {
+    code: u16,
+    #[serde(default)]
+    data: Vec<Track>,
+}
+
+#[derive(Deserialize)]
+struct Track {
+    owner_id: i64,
+    id: i64,
+    #[serde(default)]
+    content_restricted: serde_json::Value,
+    #[serde(default)]
+    audio_streams: Vec<Stream>,
+}
+
+#[derive(Deserialize)]
+struct Stream {
+    #[serde(rename = "type")]
+    kind: String,
+    url: Option<String>,
+    fallback_url: Option<String>,
+}
+
+fn media_url(value: &str) -> Option<Url> {
+    let url = Url::parse(value).ok()?;
+    let trusted = url.host_str().is_some_and(|host| {
+        ["vkuseraudio.net", "userapi.com", "vkuser.net", "okcdn.ru"]
+            .into_iter()
+            .any(|domain| {
+                host == domain
+                    || host
+                        .strip_suffix(domain)
+                        .is_some_and(|prefix| prefix.ends_with('.'))
+            })
+    });
+    (url.scheme() == "https"
+        && trusted
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none())
+    .then_some(url)
+}
+
+fn api_error(code: u16) -> AudioError {
+    match code {
+        401 | 403 => AudioError::CrawloraAuthFailed,
+        402 | 429 => AudioError::CrawloraRateLimited,
+        400 | 404 => AudioError::ExternalSourceMissing,
+        _ => AudioError::ExternalProviderUnavailable,
+    }
+}
+
+fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioError> {
+    let reply: Reply =
+        serde_json::from_slice(body).map_err(|_| AudioError::ExternalProviderUnavailable)?;
+    if reply.code != 200 {
+        return Err(api_error(reply.code));
+    }
+    let mut exact = reply
+        .data
+        .into_iter()
+        .filter(|track| format!("{}_{}", track.owner_id, track.id) == id);
+    let track = exact.next().ok_or(AudioError::ExternalSourceMissing)?;
+    if exact.next().is_some()
+        || !matches!(
+            track.content_restricted,
+            serde_json::Value::Null | serde_json::Value::Bool(false)
+        )
+    {
+        return Err(AudioError::ExternalSourceMissing);
+    }
+    let mut urls = Vec::new();
+    for (kind, extension) in [("flac", "flac"), ("aac", "m4a"), ("mp3", "mp3")] {
+        for stream in track.audio_streams.iter().filter(|stream| stream.kind == kind) {
+            for value in [stream.url.as_deref(), stream.fallback_url.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                if let Some(url) = media_url(value) {
+                    if !urls.iter().any(|(_, existing)| existing == &url) {
+                        urls.push((extension, url));
+                    }
+                }
+                if urls.len() == 6 {
+                    return Ok(urls);
+                }
+            }
+        }
+    }
+    if urls.is_empty() {
+        return Err(AudioError::ExternalAudioUnavailable);
+    }
+    Ok(urls)
+}
+
+async fn resolve(
+    auth: &AuthClient,
+    job: &Job,
+    id: &str,
+) -> Result<Vec<(&'static str, Url)>, AudioError> {
+    if !crate::downloads::local_file::valid_vk_audio_id(id) {
+        return Err(AudioError::ExternalSourceMissing);
+    }
+    let secret = crate::auth::crawlora::load_key(auth, &job.scope).await?;
+    let mut header =
+        HeaderValue::from_bytes(&secret).map_err(|_| AudioError::CrawloraAuthFailed)?;
+    header.set_sensitive(true);
+    let client = Client::builder()
+        .redirect(Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|_| AudioError::ExternalProviderUnavailable)?;
+    let mut url = Url::parse(API).map_err(|_| AudioError::ExternalProviderUnavailable)?;
+    url.query_pairs_mut().append_pair("audios", id);
+    let mut response = client
+        .get(url)
+        .header("x-api-key", header)
+        .send()
+        .await
+        .map_err(|_| AudioError::ExternalProviderUnavailable)?;
+    drop(secret);
+    if response.status().as_u16() != 200 {
+        return Err(api_error(response.status().as_u16()));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| AudioError::ExternalProviderUnavailable)?
+    {
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        if chunk.len() > API_LIMIT.saturating_sub(bytes.len()) {
+            return Err(AudioError::ExternalProviderUnavailable);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    candidates(id, &bytes)
+}
+
+fn media_client() -> Result<Client, AudioError> {
+    Client::builder()
+        .redirect(Policy::custom(|attempt| {
+            if attempt.previous().len() >= 3 || media_url(attempt.url().as_str()).is_none() {
+                attempt.error("unapproved media redirect")
+            } else {
+                attempt.follow()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|_| AudioError::ExternalAudioUnavailable)
+}
+
+async fn transfer(
+    client: &Client,
+    url: Url,
+    audio: &Path,
+    extension: &str,
+    job: &Job,
+) -> Result<(), AudioError> {
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
+    if response.status().as_u16() != 200 {
+        return Err(AudioError::ExternalAudioUnavailable);
+    }
+    write_audio(response, audio, extension, job).await
+}
+
+async fn write_audio(
+    mut response: Response,
+    audio: &Path,
+    extension: &str,
+    job: &Job,
+) -> Result<(), AudioError> {
+    let size = response.content_length();
+    if size.is_some_and(|value| value == 0 || value > job.byte_budget) {
+        return Err(AudioError::AudioLinkStorageUnavailable);
+    }
+    let mut output = File::create(audio).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    let mut total = 0_u64;
+    let mut header = Vec::with_capacity(12);
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| AudioError::ExternalAudioUnavailable)?
+    {
+        total = total
+            .checked_add(chunk.len() as u64)
+            .ok_or(AudioError::AudioFormatUnsupported)?;
+        if total > job.byte_budget {
+            return Err(AudioError::AudioLinkStorageUnavailable);
+        }
+        if !job.transfer_progress(total) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        let needed = (12_usize.saturating_sub(header.len())).min(chunk.len());
+        header.extend_from_slice(&chunk[..needed]);
+        if header.len() == 12 && !signature(extension, &header) {
+            return Err(AudioError::AudioFormatUnsupported);
+        }
+        output
+            .write_all(&chunk)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    }
+    if size.is_some_and(|value| value != total) || !signature(extension, &header) {
+        return Err(AudioError::AudioFormatUnsupported);
+    }
+    output
+        .sync_all()
+        .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+    Ok(())
+}
+
+pub(super) async fn run(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    target: &FileRecording,
+    directory: &Path,
+    id: &str,
+) -> Result<(), AudioError> {
+    {
+        let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
+        if profile.device != job.scope.device {
+            return Err(AudioError::AudioProfileUnavailable);
+        }
+        if let Some((asset, _)) = profile.verified_managed(target.id).await? {
+            if !job.progress(asset.size_bytes as u64) {
+                return Err(AudioError::DownloadCanceled);
+            }
+            job.advance(Phase::Committing)?;
+            return Ok(());
+        }
+    }
+    let expected =
+        expected_duration(target.duration_ms, None).ok_or(AudioError::DownloadIdentityMismatch)?;
+    let urls = resolve(auth, job, id).await?;
+    let client = media_client()?;
+    let mut last = AudioError::ExternalAudioUnavailable;
+    for (extension, url) in urls {
+        // Recheck the selected profile before each bounded transfer.
+        drop(
+            crate::auth::catalog::external::hold_profile_scope(auth, &job.scope)
+                .await
+                .map_err(|_| AudioError::AudioProfileUnavailable)?,
+        );
+        job.advance(Phase::Downloading)?;
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        let staging =
+            tempfile::tempdir_in(directory).map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
+        let audio = staging.path().join(format!("audio.{extension}"));
+        let result = async {
+            transfer(&client, url, &audio, extension, job).await?;
+            verify_and_commit(auth, job, target, &audio, expected).await
+        }
+        .await;
+        match result {
+            Ok(()) => return Ok(()),
+            Err(
+                error @ (AudioError::ExternalAudioUnavailable
+                | AudioError::AudioFormatUnsupported
+                | AudioError::DownloadIdentityMismatch),
+            ) => last = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_id_and_quality_order_without_rewriting_stream_urls() {
+        let response = br#"{"code":200,"data":[{"owner_id":-123,"id":456,"duration":254,"stream_duration":30,
+          "audio_streams":[{"type":"mp3","url":"https://ok1.vkuser.net/?sig=mp3"},
+          {"type":"aac","url":"https://ok1.vkuser.net/?sig=aac"},
+          {"type":"flac","url":"https://ok1.vkuser.net/?sig=flac","fallback_url":"https://vd1.okcdn.ru/?sig=flac"},
+          {"type":"hls_ts","url":"https://ok1.vkuser.net/track.m3u8"}]}]}"#;
+        let urls = candidates("-123_456", response).unwrap();
+        assert_eq!(
+            urls.iter().map(|(format, _)| *format).collect::<Vec<_>>(),
+            ["flac", "flac", "m4a", "mp3"]
+        );
+        assert_eq!(urls[0].1.as_str(), "https://ok1.vkuser.net/?sig=flac");
+        assert_eq!(
+            candidates("123_456", response),
+            Err(AudioError::ExternalSourceMissing)
+        );
+        assert!(candidates(
+            "-123_456",
+            br#"{"code":200,"data":[{"owner_id":-123,"id":456,"content_restricted":true}]}"#,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn only_approved_https_media_origins() {
+        for value in [
+            "https://vkuser.net.evil.test/audio",
+            "https://vkuser.net@evil.test/audio",
+            "http://vkuser.net/audio",
+            "https://vkuser.net:444/audio",
+            "https://127.0.0.1/audio",
+        ] {
+            assert!(media_url(value).is_none());
+        }
+        assert!(media_url("https://vd1.okcdn.ru/?sig=example").is_some());
+        assert_eq!(api_error(429), AudioError::CrawloraRateLimited);
+        assert_eq!(api_error(401), AudioError::CrawloraAuthFailed);
+    }
+}

@@ -82,6 +82,20 @@ describe('manual source selection from track menus', () => {
     await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).toBeNull())
   })
 
+  it('queues an explicit VK track locally with the selected recording metadata', async () => {
+    await openSearch('admin')
+    await openManualDialog()
+    enter('#manual-youtube-url', 'https://vk.com/audio-123_456')
+    await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-ignore-duration')).toBeNull())
+    submit('form:has(#manual-youtube-url)')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_import_file', {
+      vkAudioId: '-123_456',
+      request: { recording_id: null, discovery_id: track.id, title: track.title, artist: artist.name, album: album.title, duration_ms: track.duration_ms },
+    }))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    expect(invoke).not.toHaveBeenCalledWith('request_external_action', expect.anything())
+  })
+
   it('can cancel file selection and then queue a file for the selected recording', async () => {
     const pick = vi.fn<() => string | null>().mockReturnValueOnce(null).mockReturnValueOnce('file-operation')
     await openSearch('admin', pick)

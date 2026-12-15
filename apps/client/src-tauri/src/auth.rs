@@ -13,6 +13,7 @@ mod api;
 mod availability;
 pub(crate) mod catalog;
 pub(crate) mod collection_files;
+pub(crate) mod crawlora;
 mod device;
 pub(crate) mod devices;
 pub(crate) mod import_collections;
