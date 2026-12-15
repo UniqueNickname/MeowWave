@@ -51,7 +51,7 @@ const PROVIDER_NEXT: &str = "WITH RECURSIVE available(device_id,recording_id) AS
                      WHERE skip.device_id=a.device_id AND skip.node_id=c.node_id
                        AND skip.asset_id=c.asset_id AND skip.until_ms>?3)
                ))
-             ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1",;
+             ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1";
 
 pub(super) fn enabled() -> bool {
     std::env::var("MEOWWAVE_SHARED_LYRICS_ENABLED")
@@ -83,9 +83,7 @@ async fn next(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let target: Option<(String, String, String, String)> = if enabled() {
-        sqlx::query_as(
-            PROVIDER_NEXT
-        )
+        sqlx::query_as(PROVIDER_NEXT)
         .bind(&node)
         .bind(input.generation)
         .bind(now)
