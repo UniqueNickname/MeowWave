@@ -34,7 +34,7 @@ fn supported_path(path: &Path) -> bool {
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| {
-                ["m4a", "mp3", "flac", "wav"]
+                ["m4a", "mp3", "flac", "wav", "aac", "ogg", "opus"]
                     .iter()
                     .any(|supported| ext.eq_ignore_ascii_case(supported))
             })
@@ -79,6 +79,8 @@ mod tests {
             .collect();
         assert_eq!(decode(&bytes).unwrap(), path);
         assert!(supported_path(path));
+        assert!(supported_path(Path::new(r"C:\Music\track.opus")));
+        assert!(supported_path(Path::new(r"C:\Music\track.aac")));
         assert!(!supported_path(Path::new(r"\\server\share\track.mp3")));
         assert!(!supported_path(Path::new(r"C:\Music\..\track.mp3")));
         assert!(!supported_path(Path::new(r"C:\Music\track.txt")));

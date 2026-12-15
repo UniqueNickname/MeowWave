@@ -56,7 +56,7 @@ pub(super) fn asset_path(
     extension: &str,
     relative_path: &str,
 ) -> Result<PathBuf, AudioError> {
-    if !matches!(extension, "m4a" | "mp3" | "flac" | "wav") {
+    if !matches!(extension, "m4a" | "mp3" | "flac" | "wav" | "aac" | "ogg" | "opus") {
         return Err(AudioError::AudioFormatUnsupported);
     }
     let path = layout::resolve(directory, relative_path, extension)?;

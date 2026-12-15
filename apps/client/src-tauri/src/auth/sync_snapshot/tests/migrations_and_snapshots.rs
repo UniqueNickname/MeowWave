@@ -339,3 +339,58 @@ fn concurrent_profile_opens_apply_pending_migrations_once() {
         }
     });
 }
+
+#[test]
+fn legacy_audio_format_migration_preserves_existing_registry_and_metadata() {
+    tauri::async_runtime::block_on(async {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sync.sqlite");
+        let mut previous = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+        MIGRATIONS.run_to(61, &mut previous).await.unwrap();
+        sqlx::raw_sql(
+            r#"INSERT INTO managed_audio
+                 VALUES ('old','asset','Old',3,zeroblob(32),1000,0,'flac',
+                         'Artist/Album/Old.flac','{"id":"old"}');
+               INSERT INTO managed_retention VALUES ('old','revision',1,2,3);
+               INSERT INTO local_embedding_analysis VALUES ('device','old','asset','model',1,0);"#,
+        )
+        .execute(&mut previous)
+        .await
+        .unwrap();
+        previous.close().await.unwrap();
+
+        let mut database = open_database(&path).await.unwrap();
+        let original: (String, i64, i64) = sqlx::query_as(
+            "SELECT catalog_payload,(SELECT count(*) FROM managed_retention),
+                    (SELECT count(*) FROM local_embedding_analysis)
+             FROM managed_audio WHERE recording_id='old'",
+        )
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+        assert_eq!(original, (r#"{"id":"old"}"#.into(), 1, 1));
+        for extension in ["aac", "ogg", "opus"] {
+            sqlx::query(
+                "INSERT INTO managed_audio
+                 (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,extension,relative_path)
+                 VALUES (?1,?1,'New',3,zeroblob(32),1000,0,?1,?2)",
+            )
+            .bind(extension)
+            .bind(format!("Artist/Album/New.{extension}"))
+            .execute(&mut database)
+            .await
+            .unwrap();
+        }
+        let violations = sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&mut database)
+            .await
+            .unwrap();
+        assert!(violations.is_empty());
+    });
+}

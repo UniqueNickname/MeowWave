@@ -30,6 +30,7 @@ mod storage_delete;
 mod storage_fallback;
 mod storage_inventory;
 mod storage_lyrics;
+mod storage_media;
 mod storage_nodes;
 mod storage_plan;
 mod storage_queue;

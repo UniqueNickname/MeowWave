@@ -86,7 +86,12 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
                 && i64::try_from(claims.size_bytes).is_ok()
                 && matches!(
                     claims.mime_type.as_str(),
-                    "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"
+                    "audio/mp4"
+                         | "audio/flac"
+                         | "audio/mpeg"
+                         | "audio/wav"
+                         | "audio/aac"
+                         | "audio/ogg"
                 )
         }
         "artwork" => {

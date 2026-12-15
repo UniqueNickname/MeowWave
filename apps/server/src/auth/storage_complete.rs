@@ -246,10 +246,7 @@ impl Complete {
                     duration_ms,
                     ..
                 } => {
-                    matches!(
-                        (container.as_str(), codec.as_str()),
-                        ("m4a", "aac") | ("flac", "flac") | ("mp3", "mp3") | ("wav", "pcm_s16le")
-                    ) && (1..=20_000_000).contains(bitrate)
+                    super::storage_media::supported(container, codec) && (1..=20_000_000).contains(bitrate)
                         && (8_000..=384_000).contains(sample_rate)
                         && (1..=1_205_000).contains(duration_ms)
                 }
