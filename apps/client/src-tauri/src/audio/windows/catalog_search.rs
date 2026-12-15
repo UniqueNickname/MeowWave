@@ -154,7 +154,11 @@ pub(super) async fn open_discovered(
                 continue;
             }
             let score = std::iter::once((target.artist.as_str(), target.title.as_str()))
-                .chain(aliases.iter().map(|alias| (alias.artist.as_str(), alias.title.as_str())))
+                .chain(
+                    aliases
+                        .iter()
+                        .map(|alias| (alias.artist.as_str(), alias.title.as_str())),
+                )
                 .filter_map(|(artist, title)| {
                     meowwave_native_music::source_assessment::preview_score(
                         artist,
@@ -290,7 +294,9 @@ pub(super) async fn open_discovered(
         .await
         {
             Ok(Some(snapshot)) if snapshot.error.is_some() => {
-                last_error = snapshot.error.unwrap_or(AudioError::ExternalAudioUnavailable);
+                last_error = snapshot
+                    .error
+                    .unwrap_or(AudioError::ExternalAudioUnavailable);
             }
             Err(
                 error @ (AudioError::ExternalAudioUnavailable

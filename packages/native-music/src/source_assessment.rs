@@ -312,7 +312,10 @@ mod tests {
             173_000,
         );
         assert!(!matching::matches_track(
-            "Ado", "MAGIC", 172_000, &exact_identity
+            "Ado",
+            "MAGIC",
+            172_000,
+            &exact_identity
         ));
         assert!(preview_score("Ado", "MAGIC", 172_000, &exact_identity).is_some());
         assert!(preview_score("Ado", "MAGIC", 172_000, &ambiguous).is_some());
