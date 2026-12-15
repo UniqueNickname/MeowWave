@@ -38,3 +38,33 @@ async fn discovery_lookup_uses_exact_ids_and_rejects_ambiguous_recordings() {
         .unwrap()
         .is_none());
 }
+
+#[tokio::test]
+async fn discovery_lookup_resolves_another_edition_from_its_recording_redirect() {
+    let root = tempfile::tempdir().unwrap();
+    let mut db = crate::auth::sync_snapshot::open_database(&root.path().join("profile.sqlite"))
+        .await
+        .unwrap();
+    let device = Uuid::new_v4();
+    let canonical = Uuid::new_v4().to_string();
+    let single = Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        b"meowwave/discovery/deezer/recording/2630106122",
+    );
+    sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, ?), ('recording_redirect', ?, 1, ?)")
+        .bind(&canonical)
+        .bind(serde_json::json!({"id": canonical, "metadata": {"discovery_id": "2804347642"}}).to_string())
+        .bind(single.to_string())
+        .bind(serde_json::json!({"recording_id": canonical}).to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    for edition in ["2630106122", "2804347642"] {
+        assert_eq!(
+            discovery_recording_id(&mut db, device, edition)
+                .await
+                .unwrap(),
+            Some(canonical.clone())
+        );
+    }
+}

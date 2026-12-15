@@ -12,11 +12,23 @@ export interface MetadataRelease {
   groupId?: string
 }
 
+interface ReleaseSummary {
+  title: string
+  artists: string[]
+  date?: string | null
+  type?: string | null
+}
+
 const whitespace = /\s+/g
 const fullReleaseDate = /^\d{4}-\d{2}-\d{2}$/
+const titleSeparators = /[^\p{L}\p{N}]+/gu
 
 function key(value: string) {
   return value.normalize('NFKC').trim().toLowerCase().replace(whitespace, ' ')
+}
+
+function displayTitleKey(title: string) {
+  return key(title).replace(titleSeparators, ' ').trim()
 }
 
 function names(values: string[]) {
@@ -81,24 +93,83 @@ export function officialMetadataReleases(items: MetadataCandidate[]): MetadataRe
     }] as const))).values()]
 }
 
-function sameRelease(a: { title: string; artists: string[]; date?: string | null; type?: string | null }, b: MetadataRelease) {
-  return key(a.title) === key(b.title)
+function sameReleaseLabel(a: ReleaseSummary, b: MetadataRelease, titleKey = key) {
+  return titleKey(a.title) === titleKey(b.title)
     && sameCredits(a.artists, b.artistNames)
-    && Boolean(a.date && fullReleaseDate.test(a.date) && a.date === b.editionDate)
     && Boolean(a.type && b.type && a.type === b.type)
 }
 
-export function unmatchedMetadataReleases(items: MetadataCandidate[], local: LocalRelease[], discovery: DiscoveryAlbum[]) {
-  return officialMetadataReleases(items).filter(release =>
-    !local.some(album => sameRelease({
-      title: album.title, artists: album.artists.map(artist => artist.name),
-      date: album.release_date, type: album.type,
-    }, release))
-    && !discovery.some(album => sameRelease({
-      title: album.title, artists: album.artist ? [album.artist.name] : [],
-      date: album.release_date, type: album.release_type,
-    }, release)),
-  )
+function fromDiscovery(album: DiscoveryAlbum): ReleaseSummary {
+  return { title: album.title, artists: album.artist ? [album.artist.name] : [], date: album.release_date, type: album.release_type }
+}
+
+export function discographyEvidenceAlbums(items: MetadataCandidate[], discovery: DiscoveryAlbum[]) {
+  const editions = officialMetadataReleases(items)
+  return discovery.filter((album) => {
+    const sameLabel = editions.filter(edition => sameReleaseLabel(fromDiscovery(album), edition, displayTitleKey))
+    return sameLabel.some(edition => edition.editionDate)
+      && !sameLabel.some(edition => edition.editionDate === album.release_date)
+  })
+}
+
+function matchesReleaseTracks(album: DiscoveryAlbum, tracks: DiscoveryTrack[], candidates: MetadataCandidate[], releaseIds: Set<string>) {
+  if (!tracks.length || (tracks.length === 1 && album.release_type !== 'single')) return false
+  const names = new Set(tracks.map(track => displayTitleKey(track.title)))
+  if (names.size !== tracks.length) return false
+  const linked = candidates.filter(item => !item.disambiguation?.trim() && item.releases.some(release => releaseIds.has(release.id)))
+  return tracks.every(track => linked.some(item =>
+    displayTitleKey(item.title) === displayTitleKey(track.title)
+    && closeDuration(item.length, track.duration_ms)
+    && (sameCredits(discoveryCredits(track), item['artist-credit'].map(credit => credit.name))
+      || (item['artist-credit'].length === 1 && key(item['artist-credit'][0]!.name) === key(track.artist.name))),
+  ))
+}
+
+export function unmatchedMetadataReleases(
+  items: MetadataCandidate[], local: LocalRelease[], discovery: DiscoveryAlbum[],
+  discography = false, releaseTracks?: Readonly<Record<string, DiscoveryTrack[]>>,
+) {
+  const knownLocal = local.map(album => ({
+    title: album.title, artists: album.artists.map(artist => artist.name),
+    date: album.release_date, type: album.type,
+  }))
+  const known = [...knownLocal, ...discovery.map(fromDiscovery)]
+  const editions = officialMetadataReleases(items)
+  const matchesDatedEdition = (release: MetadataRelease, titleKey = key) => known.some(album =>
+    album.date && fullReleaseDate.test(album.date) && album.date === release.editionDate
+    && sameReleaseLabel(album, release, titleKey))
+  if (!discography) return editions.filter(release => !matchesDatedEdition(release))
+
+  const groups = new Map<string, MetadataRelease[]>()
+  for (const edition of editions) {
+    const id = edition.groupId ?? edition.id
+    const group = groups.get(id) ?? []
+    group.push(edition)
+    groups.set(id, group)
+  }
+  // MusicBrainz can list a transliteration as a pseudo-release in the same group.
+  const aliases = items.flatMap(item => item.releases
+    .filter(release => release.status === 'Pseudo-Release' && release['release-group']?.id)
+    .map(release => ({
+      id: release.id,
+      title: release.title,
+      artistNames: (release['artist-credit'] ?? item['artist-credit']).map(credit => credit.name),
+      editionDate: release.date,
+      groupId: release['release-group']?.id,
+      type: release['release-group']?.['primary-type']?.toLowerCase(),
+    })))
+  const representedGroups = new Set(aliases.filter(alias => matchesDatedEdition(alias, displayTitleKey)).map(alias => alias.groupId))
+  const distinctKnown = [...knownLocal, ...unmatchedDiscoveryAlbums(discovery, local).map(fromDiscovery)]
+  return [...groups.values()].flatMap((group) => {
+    const first = group[0]!
+    if (representedGroups.has(first.groupId) || group.some(edition => matchesDatedEdition(edition, displayTitleKey))) return []
+    const dated = group.filter(edition => edition.editionDate && fullReleaseDate.test(edition.editionDate))
+    if (!dated.length && first.type === 'single' && distinctKnown.filter(album => sameReleaseLabel(album, first)).length === 1) return []
+    const releaseIds = new Set(group.map(edition => edition.id))
+    if (releaseTracks && discovery.some(album => sameReleaseLabel(fromDiscovery(album), first, displayTitleKey)
+      && releaseTracks[album.id] && matchesReleaseTracks(album, releaseTracks[album.id]!, items, releaseIds))) return []
+    return [dated[0] ?? first]
+  })
 }
 
 export function unmatchedDiscoveryArtists(items: DiscoveryArtist[], local: LocalArtist[]) {

@@ -2,7 +2,7 @@ import type { CatalogTrack, DiscoveryAlbum, DiscoveryResult, DiscoveryTrack, Met
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
 import { matchesLocalRecording } from '../src/features/discover-music/model/recordingIdentity'
-import { officialMetadataReleases, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
+import { discographyEvidenceAlbums, officialMetadataReleases, unmatchedMetadataReleases, unmatchedMetadataTracks } from '../src/features/discover-music/model/unifiedCatalog'
 import { mergeDiscoveryPages } from '../src/features/discover-music/model/useCatalogDiscovery'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
@@ -82,6 +82,39 @@ it('preserves release editions when a date or type is uncertain', () => {
   expect(unmatchedMetadataReleases([original], [], [{ ...album, release_type: undefined }])).toHaveLength(1)
   expect(unmatchedMetadataReleases([original], [], [{ ...album, release_date: '2025' }])).toHaveLength(1)
   expect(unmatchedMetadataReleases([original], [], [album])).toHaveLength(0)
+})
+
+it('uses release groups and verified transliterations to avoid repeated discography cards', () => {
+  const group = { 'id': 'same-group', 'primary-type': 'Single' }
+  const localized = { ...release, title: 'ミラージュ', 'release-group': group }
+  const alias = { ...release, id: 'translated-edition', status: 'Pseudo-Release', 'release-group': group }
+  const alternate = { ...localized, id: 'physical-edition' }
+  const items = [{ ...original, releases: [localized, alias, alternate] }]
+  expect(unmatchedMetadataReleases(items, [], [album], true)).toEqual([])
+  expect(unmatchedMetadataReleases(items, [], [], true).map(item => item.id)).toEqual([localized.id])
+})
+
+it('omits undated copies on an artist page only when the single has one plausible match', () => {
+  const undated: MetadataCandidate = { ...original, releases: [{
+    ...release, date: null, 'release-group': { 'id': 'undated', 'primary-type': 'Single' },
+  }] }
+  expect(unmatchedMetadataReleases([undated], [], [album], true)).toHaveLength(0)
+  expect(unmatchedMetadataReleases([undated], [], [album, { ...album, id: '457', release_date: '2025-08-04' }], true)).toHaveLength(1)
+})
+
+it('matches a conflicting release date through the edition’s full track list and keeps other formats', () => {
+  const ep = { ...album, id: '458', release_type: 'ep' }
+  const mbEp = { ...release, id: 'ep', date: '2025-07-14', 'release-group': { 'id': 'ep-group', 'primary-type': 'EP' } }
+  const mbSingle = { ...release, date: '2025-07-03', 'release-group': { 'id': 'single-group', 'primary-type': 'Single' } }
+  const secondTrack = { ...track, id: '791', title: 'Second song', duration_ms: 125000 }
+  const candidates = [
+    { ...original, releases: [mbEp, mbSingle] },
+    { ...original, id: 'second-song', title: secondTrack.title, length: secondTrack.duration_ms, releases: [mbEp] },
+  ]
+  expect(discographyEvidenceAlbums(candidates, [ep, album])).toEqual([ep, album])
+  expect(unmatchedMetadataReleases(candidates, [], [ep, album], true, { [ep.id]: [track], [album.id]: [track] })
+    .map(item => item.id)).toEqual([mbEp.id])
+  expect(unmatchedMetadataReleases(candidates, [], [ep, album], true, { [ep.id]: [track, secondTrack], [album.id]: [track] })).toEqual([])
 })
 
 it('merges all catalog result categories across pages without losing pagination or partial status', () => {
