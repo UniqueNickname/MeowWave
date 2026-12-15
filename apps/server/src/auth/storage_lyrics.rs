@@ -19,10 +19,41 @@ use super::{
     storage_nodes::authenticate_node,
 };
 
+mod upload;
+
 const MONTH_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const MAX_SIZE: i64 = 2 * 1024 * 1024;
 
-pub(super) fn enabled() -> bool {
+const PROVIDER_NEXT: &str = "WITH RECURSIVE available(device_id,recording_id) AS (
+                 SELECT d.device_id,d.recording_id FROM device_availability d
+                 JOIN devices dev ON dev.id=d.device_id AND dev.revoked_at IS NULL
+                 JOIN users u ON u.id=d.user_id AND u.status='active'
+                 WHERE d.state='available'
+                 UNION SELECT a.device_id,r.merged_to FROM available a
+                 JOIN recordings r ON r.id=a.recording_id WHERE r.merged_to IS NOT NULL
+             )
+             SELECT c.asset_id,c.recording_id,c.audio_digest,c.query
+             FROM storage_lyrics_candidates c LEFT JOIN storage_lyrics l
+                 ON l.node_id=c.node_id AND l.asset_id=c.asset_id
+             WHERE c.node_id=?1 AND c.generation=?2 AND length(c.query)<=4096
+               AND (l.asset_id IS NULL OR l.generation<>c.generation
+                    OR l.query<>c.query OR l.next_attempt_at<=?3)
+               AND ((l.status='ready' AND l.generation=c.generation AND l.query=c.query)
+                 OR NOT EXISTS (
+                 SELECT 1 FROM available a
+                 WHERE a.recording_id=c.recording_id
+                 AND (EXISTS (SELECT 1 FROM storage_lyrics_upload_presence p
+                        WHERE p.device_id=a.device_id AND p.last_seen>?3-60000)
+                      OR EXISTS (SELECT 1 FROM storage_objects o
+                        WHERE o.node_id=c.node_id AND o.object_key=c.audio_digest
+                        AND o.verified_at>?3-30000))
+                 AND NOT EXISTS (SELECT 1 FROM storage_lyrics_upload_skips skip
+                     WHERE skip.device_id=a.device_id AND skip.node_id=c.node_id
+                       AND skip.asset_id=c.asset_id AND skip.until_ms>?3)
+               ))
+             ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1";
+
+pub(crate) fn enabled() -> bool {
     std::env::var("MEOWWAVE_SHARED_LYRICS_ENABLED")
         .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true"))
 }
@@ -31,6 +62,7 @@ pub(super) fn router() -> Router<Arc<AuthState>> {
     Router::new()
         .route("/v1/storage/lyrics/next", post(next))
         .route("/v1/storage/lyrics/complete", post(complete))
+        .merge(upload::router())
 }
 
 #[derive(Deserialize)]
@@ -51,20 +83,12 @@ async fn next(
     let node = authenticate_node(&mut tx, &headers, input.generation).await?;
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let target: Option<(String, String, String, String)> = if enabled() {
-        sqlx::query_as(
-            "SELECT c.asset_id,c.recording_id,c.audio_digest,c.query
-             FROM storage_lyrics_candidates c LEFT JOIN storage_lyrics l
-                 ON l.node_id=c.node_id AND l.asset_id=c.asset_id
-             WHERE c.node_id=?1 AND c.generation=?2 AND length(c.query)<=4096
-               AND (l.asset_id IS NULL OR l.generation<>c.generation
-                    OR l.query<>c.query OR l.next_attempt_at<=?3)
-             ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1",
-        )
-        .bind(&node)
-        .bind(input.generation)
-        .bind(now)
-        .fetch_optional(&mut *tx)
-        .await?
+        sqlx::query_as(PROVIDER_NEXT)
+            .bind(&node)
+            .bind(input.generation)
+            .bind(now)
+            .fetch_optional(&mut *tx)
+            .await?
     } else {
         None
     };

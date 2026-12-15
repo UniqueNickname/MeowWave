@@ -128,6 +128,7 @@ MW-11 (миграции 0040/0041): до MW-14 журнал `user_deletions` н�
 - [0094](../apps/server/migrations/0094_playlist_item_additions.sql): `playlist_item_additions(item_id PK/FK, added_order, added_at nullable)`. Для старых строк порядок заполнен из прежнего order_key, дата остаётся NULL. Новые позиции получают порядок и время вставки триггером; перемещение не меняет эти поля.
 
 - [0095](../apps/server/migrations/0095_storage_lyrics.sql): `storage_lyrics` хранит состояние, generation, точный запрос, digest/размер/формат и срок повтора по паре (node_id, asset_id); внешняя связь с объектом аудио, view `storage_lyrics_candidates` вычисляет метаданные с учётом canonical redirects. Байты текстов остаются на Storage, общая выдача по умолчанию выключена. [LYRICS.md](LYRICS.md).
+- [0100](../apps/server/migrations/0100_storage_lyrics_upload.sql): `storage_lyrics_upload_presence` фиксирует активность устройства; `storage_lyrics_upload_skips` хранит временные пропуски по устройству, узлу и аудиообъекту. Обе таблицы содержат только метаданные; прямой upload проверяется по короткоживущему ticket. [LYRICS.md](LYRICS.md).
 
 - [0096](../apps/server/migrations/0096_recommendation_source_attempts.sql): историческая таблица `recommendation_source_attempts(recording_id PK/FK, retry_after)` сохранена для совместимости миграций. После удаления серверного воркера подготовки источников таблица не используется; существующие записи `recording_sources` сохранены.
 
