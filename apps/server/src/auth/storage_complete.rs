@@ -246,7 +246,8 @@ impl Complete {
                     duration_ms,
                     ..
                 } => {
-                    super::storage_media::supported(container, codec) && (1..=20_000_000).contains(bitrate)
+                    super::storage_media::supported(container, codec)
+                        && (1..=20_000_000).contains(bitrate)
                         && (8_000..=384_000).contains(sample_rate)
                         && (1..=1_205_000).contains(duration_ms)
                 }
