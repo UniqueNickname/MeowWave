@@ -19,8 +19,8 @@ export interface MusicTraceTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}) })
+export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack, expectedTitles?: string[]): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}), ...(expectedTitles?.length ? { expectedTitles } : {}) })
 }
 
 export function checkMusicSource(track: ExternalTrack, background = false, traceTrack?: MusicTraceTrack): Promise<boolean> {

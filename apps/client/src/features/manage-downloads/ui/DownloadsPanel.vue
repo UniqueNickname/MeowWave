@@ -199,6 +199,8 @@ function size(bytes: number) {
 }
 const reasons: Record<string, keyof Messages> = {
   DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
+  DOWNLOAD_SOURCE_REVIEW_REQUIRED: 'downloadSourceReviewRequired',
+  EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED: 'musicProviderAuthenticationRequired',
   DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',
   FFMPEG_UNAVAILABLE: 'downloadReviewFfmpegMissing',
   DOWNLOAD_BUSY: 'downloadBusy',
@@ -294,7 +296,7 @@ onUnmounted(() => {
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="manualStatus && canManual(manualStatus)" compact :label="t(manualStatus.error === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = manualStatus">
+                <UiIconButton v-if="manualStatus && canManual(manualStatus)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(manualStatus.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = manualStatus">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
@@ -317,7 +319,7 @@ onUnmounted(() => {
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="canManual(item)" compact :label="t(item.error === 'DOWNLOAD_IDENTITY_MISMATCH' ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
+                <UiIconButton v-if="canManual(item)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(item.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">

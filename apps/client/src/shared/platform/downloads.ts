@@ -107,7 +107,8 @@ export interface QueuedDownload {
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {
   return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
-    'DOWNLOAD_IDENTITY_MISMATCH', 'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
+    'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED',
+    'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }
 
 export function isPendingDownload(item: QueuedDownload): boolean {

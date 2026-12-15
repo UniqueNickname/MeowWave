@@ -431,6 +431,8 @@
   "download_canceled": "Canceled",
   "download_failed": "Download failed",
   "downloadMismatch": "Audio duration does not match the recording metadata.",
+  "downloadSourceReviewRequired": "Possible sources were found, but the recording requires manual review.",
+  "musicProviderAuthenticationRequired": "The provider requires authentication. Try another source or select a link.",
   "downloadBusy": "Another download is still running.",
   "downloadCanceled": "Download canceled.",
   "downloadCancelFailed": "Could not cancel the download.",

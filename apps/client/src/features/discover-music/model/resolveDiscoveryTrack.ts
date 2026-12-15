@@ -33,6 +33,7 @@ export async function resolveDiscoveryTrack(
   const seen = new Set<string>()
   const searched = new Set<string>()
   let trace: MusicSearchTrace | undefined
+  let authenticationRequired = false
   async function tryCandidate(candidate: ExternalTrack, evidence = track) {
     if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
@@ -47,6 +48,7 @@ export async function resolveDiscoveryTrack(
     const accepted = await (trace ? accept(candidate, trace.track) : accept(candidate)).catch((error: unknown) => {
       console.warn('[music] candidate rejected', candidate.provider, candidate.external_id, error)
       errorCode = traceErrorCode(error)
+      authenticationRequired ||= errorCode === 'PROVIDER_AUTHENTICATION_REQUIRED' || errorCode === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED'
       return false
     })
     if (trace) await trace.report({ stage: 'candidate_outcome', ...source, accepted, error_code: errorCode ?? (accepted ? undefined : 'CANDIDATE_NOT_ACCEPTED') })
@@ -69,27 +71,50 @@ export async function resolveDiscoveryTrack(
   async function resolve() {
     // Native hint reads validate identity using the same Rust matcher.
     if (hint && await tryCandidate(hint)) return true
-    async function search(provider: MusicSearchProvider, query: string, evidence = track) {
+    if (!isCurrent()) return false
+    onSearch?.()
+    const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch(() => undefined)
+    if (!isCurrent()) return false
+    const exact = result?.tracks?.find(item => item.id === track.id)
+    const aliases = exact && Math.abs(exact.duration_ms - track.duration_ms) <= 5000
+      ? (exact.search_aliases ?? []).slice(0, 6)
+      : []
+    const evidence = aliases.length ? { ...track, search_aliases: aliases } : track
+    if (trace) await trace.report({ stage: 'aliases', count: aliases.length })
+    if (aliases.length) {
+      const alternateHint = await readDiscoverySource(evidence).catch(() => null)
+      if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
+    }
+    const expectedTitles = [...new Set([track.title, ...aliases.map(alias => alias.title)])]
+    const observed = new Set<string>()
+    async function search(provider: MusicSearchProvider, query: string, target = evidence) {
       if (!isCurrent()) return false
       const key = `${provider}:${queryKey(query)}`
       if (searched.has(key)) return false
       searched.add(key)
       onSearch?.()
-      const candidates = await queueSearch(provider, query, isCurrent, generation, trace?.track).catch((error: unknown) => {
+      const candidates = await queueSearch(provider, query, isCurrent, generation, trace?.track, expectedTitles).catch((error: unknown) => {
         console.warn('[music] provider search failed', provider, error)
+        authenticationRequired ||= traceErrorCode(error) === 'PROVIDER_AUTHENTICATION_REQUIRED'
         return undefined
       })
       if (!isCurrent()) return false
       if (!candidates) return false
-      await onCandidates?.(evidence, candidates)
+      const fresh = candidates.filter(candidate => {
+        const key = JSON.stringify([candidate.provider, candidate.external_id, candidate.title, candidate.channel, candidate.artists, candidate.duration_ms])
+        if (observed.has(key)) return false
+        observed.add(key)
+        return true
+      })
+      await onCandidates?.(target, fresh)
       if (!isCurrent()) return false
-      const matches = await matchDiscoveryCandidates(evidence, candidates).catch((error: unknown) => {
+      const matches = await matchDiscoveryCandidates(target, fresh).catch((error: unknown) => {
         console.warn('[music] native candidate matching failed', error)
         return []
       })
       for (const candidate of matches) {
         if (!isCurrent()) return false
-        if (await tryCandidate(candidate, evidence)) {
+        if (await tryCandidate(candidate, target)) {
           await reportMusicResolution(provider, candidates.length, matches.length, true).catch(() => {})
           return true
         }
@@ -115,24 +140,7 @@ export async function resolveDiscoveryTrack(
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
       if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
     }
-    if (!isCurrent()) return false
-    onSearch?.()
-    const result = await discoverCatalog({ scope: 'recording_aliases', id: track.id, offset: 0 }).catch((error: unknown) => {
-      console.warn('[music] alternate metadata unavailable', error)
-      return undefined
-    })
-    if (!isCurrent()) return false
-    const exact = result?.tracks?.find(item => item.id === track.id)
-    if (!exact?.search_aliases?.length || Math.abs(exact.duration_ms - track.duration_ms) > 5000) {
-      console.warn('[music] no verified alternate metadata', track.id)
-      if (trace) await trace.report({ stage: 'aliases', count: 0 })
-      return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace)
-    }
-    console.warn('[music] verified alternate metadata', track.id, exact.search_aliases)
-    if (trace) await trace.report({ stage: 'aliases', count: Math.min(6, exact.search_aliases.length) })
-    const evidence = { ...track, search_aliases: exact.search_aliases.slice(0, 6) }
-    const alternateHint = await readDiscoverySource(evidence).catch(() => null)
-    if (alternateHint && await tryCandidate(alternateHint, evidence)) return true
+    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace)
 
     // Keep the display title, source identity and duration unchanged. Try the
     // verified alternate titles first on international music/video providers.
@@ -140,12 +148,12 @@ export async function resolveDiscoveryTrack(
     // A short translated title is easily drowned out by unrelated artist hits.
     // Search for the complete localized title before spending more requests
     // on the general providers; matching still requires verified metadata.
-    const localizedTitles = new Set(evidence.search_aliases
+    const localizedTitles = new Set(aliases
       .filter(alias => queryKey(alias.title) !== queryKey(track.title) && localizedScript.test(alias.title))
       .map(alias => alias.title))
     for (const title of localizedTitles) {
       const quoted = `"${title.replace(quoteCharacters, '')}"`
-      const album = evidence.search_aliases.find(alias => alias.title === title && alias.album)?.album
+      const album = aliases.find(alias => alias.title === title && alias.album)?.album
       for (const term of [`${quoted} ${track.artist.name}`, quoted, ...(album ? [`${quoted} ${album}`] : [])]) {
         const alternate = Array.from(term).slice(0, 200).join('')
         if (queries.has(queryKey(alternate))) continue
@@ -154,7 +162,7 @@ export async function resolveDiscoveryTrack(
         if (await search('youtube', alternate, evidence)) return true
       }
     }
-    for (const alias of evidence.search_aliases) {
+    for (const alias of aliases) {
       for (const name of [alias.artist, track.artist.name]) {
         const alternate = Array.from(`${name} ${alias.title}`).slice(0, 200).join('')
         if (queries.has(queryKey(alternate))) continue
@@ -180,6 +188,7 @@ export async function resolveDiscoveryTrack(
   let accepted = false
   try {
     accepted = await resolve()
+    if (!accepted && isCurrent() && authenticationRequired) throw new Error('EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED')
     return accepted
   } finally {
     if (trace) await trace.report({ stage: 'finished', accepted, canceled: !isCurrent() })

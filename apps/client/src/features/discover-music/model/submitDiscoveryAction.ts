@@ -48,6 +48,6 @@ export async function submitDiscoveryAction(
     const count = await rememberDurationCandidates(evidence, candidates).catch(() => 0)
     reviewRequired ||= count > 0
   } : undefined)
-  if (current() && !source && reviewRequired) throw new Error('DOWNLOAD_IDENTITY_MISMATCH')
+  if (current() && !source && reviewRequired) throw new Error('DOWNLOAD_SOURCE_REVIEW_REQUIRED')
   return current() ? source : undefined
 }
