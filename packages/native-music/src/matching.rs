@@ -1,10 +1,22 @@
-//! Recording identity shared by Client and Storage; never merges catalog entities.
-use unicode_normalization::UnicodeNormalization;
-
+//! Recording matching facade shared by Client and Storage.
 use crate::{ExternalTrack, MusicProvider};
 
+mod artist;
+mod identity;
+mod normalization;
+mod presentation;
+mod recording_credit;
+#[cfg(test)]
+mod regression;
 mod theme_video;
-use theme_video::{quoted_theme_credit, theme_video_title};
+mod title;
+pub(crate) mod versions;
+mod video_credit;
+
+pub(crate) use artist::{artist_matches, channel_name, different_script};
+pub use identity::matches_identity;
+pub(crate) use normalization::{equivalent, normalize};
+pub(crate) use title::{display_title, title_matches};
 
 pub const DURATION_TOLERANCE_MS: u64 = 5_000;
 
@@ -15,183 +27,9 @@ pub fn duration_matches(expected: u64, actual: u64) -> bool {
         && expected.abs_diff(actual) <= DURATION_TOLERANCE_MS
 }
 
-fn normalize(value: &str, compact: bool) -> String {
-    let mut result = String::new();
-    let mut space = false;
-    for ch in value.nfkc().flat_map(char::to_lowercase) {
-        let ch = if ch == 'ё' { 'е' } else { ch };
-        if compact && matches!(ch, '\'' | '’' | '.' | '/' | '\\') {
-            continue;
-        }
-        if ch.is_alphanumeric() {
-            if space && !result.is_empty() {
-                result.push(' ');
-            }
-            result.push(ch);
-            space = false;
-        } else {
-            space = true;
-        }
-    }
-    result
-}
-
-fn equivalent(left: &str, right: &str) -> bool {
-    [false, true].into_iter().any(|compact| {
-        let left = normalize(left, compact);
-        !left.is_empty() && left == normalize(right, compact)
-    })
-}
-
-// The discovery catalog may expose only the first artist of a collaboration.
-// Permit a longer, explicitly separated credit only on the candidate side.
-// Do not match a guest alone or a different main artist.
-fn primary_credit(value: &str) -> Option<&str> {
-    // The separators contain only ASCII letters and punctuation. ASCII case
-    // folding preserves byte offsets even when an artist name is non-ASCII.
-    let lower = value.to_ascii_lowercase();
-    let separators = [
-        ",",
-        ";",
-        " & ",
-        " feat. ",
-        " feat ",
-        " ft. ",
-        " featuring ",
-        " × ",
-        " x ",
-    ];
-    let index = separators
-        .iter()
-        .filter_map(|separator| lower.find(separator))
-        .min()?;
-    let (main, rest) = value.split_at(index);
-    if main.trim().is_empty() || normalize(rest, false).is_empty() {
-        return None;
-    }
-    Some(main.trim())
-}
-
-fn artist_matches(expected: &str, actual: &str) -> bool {
-    equivalent(expected, actual)
-        || (primary_credit(expected).is_none()
-            && primary_credit(actual).is_some_and(|main| equivalent(expected, main)))
-}
-
-// Strip an explicit guest credit only at the end of a title. Keep all version
-// labels; an extra remix/live/cover marker must not disappear with the credit.
-fn without_guest_credit(title: &str) -> Option<&str> {
-    let (base, credit) = if title.ends_with(')') {
-        title.rsplit_once('(')?
-    } else if title.ends_with(']') {
-        title.rsplit_once('[')?
-    } else {
-        return None;
-    };
-    let credit = normalize(credit, false);
-    let mut words = credit.split_whitespace();
-    if !matches!(words.next(), Some("feat" | "ft" | "featuring")) {
-        return None;
-    }
-    let guests: Vec<_> = words.collect();
-    if guests.is_empty()
-        || guests.iter().any(|word| {
-            matches!(
-                *word,
-                "live"
-                    | "cover"
-                    | "remix"
-                    | "edit"
-                    | "acoustic"
-                    | "instrumental"
-                    | "karaoke"
-                    | "slowed"
-                    | "sped"
-                    | "demo"
-                    | "reverb"
-                    | "remaster"
-                    | "clean"
-                    | "censored"
-                    | "nightcore"
-                    | "extended"
-                    | "version"
-            )
-        })
-    {
-        return None;
-    }
-    Some(base.trim_end())
-}
-
-fn title_matches(expected: &str, actual: &str) -> bool {
-    equivalent(expected, actual)
-        || (without_guest_credit(expected).is_none()
-            && without_guest_credit(actual).is_some_and(|base| equivalent(expected, base)))
-}
-
-fn split_credit(value: &str) -> Option<(&str, &str)> {
-    let separators = [" - ", " – ", " — "];
-    let (artist, title) = separators
-        .iter()
-        .find_map(|separator| value.split_once(*separator))?;
-    let artist = artist.trim();
-    let title = title.trim();
-    if artist.is_empty()
-        || title.is_empty()
-        || separators
-            .iter()
-            .any(|separator| artist.contains(*separator) || title.contains(*separator))
-    {
-        return None;
-    }
-    Some((artist, title))
-}
-
-fn channel_name(value: &str) -> &str {
-    let value = value.trim();
-    for suffix in [" - topic", " – topic", " — topic"] {
-        let lower = value.to_lowercase();
-        if lower.ends_with(suffix) {
-            // ASCII suffix except for the dash; its byte length is unchanged.
-            if let Some(prefix) = value.get(..value.len() - suffix.len()) {
-                return prefix.trim();
-            }
-        }
-    }
-    value
-}
-
-fn display_title(mut title: &str) -> &str {
-    title = title.trim();
-    loop {
-        let open = match title.chars().last() {
-            Some(')') => '(',
-            Some(']') => '[',
-            _ => return title,
-        };
-        let Some((prefix, suffix)) = title.rsplit_once(open) else {
-            return title;
-        };
-        let label = normalize(suffix, true);
-        if !matches!(
-            label.as_str(),
-            "album version"
-                | "original mix"
-                | "soundtrack version"
-                | "official music video"
-                | "music video"
-                | "official video"
-                | "official audio"
-                | "lyric video"
-                | "lyrics"
-                | "official visualizer"
-                | "visualizer"
-                | "mv"
-        ) {
-            return title;
-        }
-        title = prefix.trim_end();
-    }
+/// Alias paths must also preserve the canonical recording version.
+pub fn versions_compatible(expected: &str, actual: &str) -> bool {
+    versions::compatible(expected, actual)
 }
 
 /// Compare metadata from a catalog provider (without video-title heuristics).
@@ -204,63 +42,47 @@ pub fn matches_metadata(
     candidate_duration_ms: u64,
 ) -> bool {
     duration_matches(duration_ms, candidate_duration_ms)
+        && versions::compatible(title, candidate_title)
         && artist_matches(artist, candidate_artist)
         && title_matches(display_title(title), display_title(candidate_title))
 }
 
-/// Compare a selected catalog track with an external audio candidate.
+/// Automatic selection requires both independent gates.
 pub fn matches_track(
     artist: &str,
     title: &str,
     duration_ms: u64,
     candidate: &ExternalTrack,
 ) -> bool {
-    if !candidate.provider.valid_id(&candidate.external_id)
-        || !candidate
-            .duration_ms
-            .is_some_and(|actual| duration_matches(duration_ms, actual))
-    {
-        return false;
+    candidate
+        .duration_ms
+        .is_some_and(|actual| duration_matches(duration_ms, actual))
+        && matches_identity(artist, title, candidate)
+}
+
+/// Rank already verified identities; a score never overrides a failed match.
+pub fn source_rank(artist: &str, title: &str, duration_ms: u64, candidate: &ExternalTrack) -> u64 {
+    if !matches_track(artist, title, duration_ms, candidate) {
+        return 0;
     }
-    let target_title = display_title(title);
-    if candidate.provider == MusicProvider::Youtube
-        && quoted_theme_credit(&candidate.title).is_some_and(|(credit, name)| {
-            artist_matches(artist, credit) && title_matches(target_title, name)
-        })
-    {
-        return true;
-    }
-    let candidate_title = display_title(if candidate.provider == MusicProvider::Youtube {
-        theme_video_title(&candidate.title)
-    } else {
-        &candidate.title
-    });
-    let channel = channel_name(candidate.channel.as_deref().unwrap_or_default());
-    if title_matches(target_title, candidate_title) {
-        let credited = primary_credit(artist).is_none()
-            && candidate
-                .artists
-                .iter()
-                .any(|credit| equivalent(artist, credit));
-        if artist_matches(artist, channel) || credited {
-            return true;
-        }
-        if candidate.provider == MusicProvider::Youtube {
-            let lower = channel.to_lowercase();
-            if let Some(prefix) = lower.strip_suffix("vevo") {
-                let left = normalize(artist, true).replace(' ', "");
-                if !left.is_empty() && left == normalize(prefix, true).replace(' ', "") {
-                    return true;
-                }
-            }
-        }
-    }
-    matches!(
-        candidate.provider,
-        MusicProvider::Youtube | MusicProvider::Soundcloud
-    ) && split_credit(candidate_title).is_some_and(|(credit, name)| {
-        artist_matches(artist, credit) && title_matches(target_title, name)
-    })
+    let structured = candidate
+        .artists
+        .iter()
+        .any(|credit| artist_matches(artist, credit));
+    let channel = artist_matches(
+        artist,
+        channel_name(candidate.channel.as_deref().unwrap_or_default()),
+    );
+    let exact_title = title_matches(display_title(title), display_title(&candidate.title));
+    let difference = candidate
+        .duration_ms
+        .unwrap_or(duration_ms)
+        .abs_diff(duration_ms);
+    100_000
+        + u64::from(structured) * 40_000
+        + u64::from(channel) * 20_000
+        + u64::from(exact_title) * 10_000
+        + 5_000_u64.saturating_sub(difference)
 }
 
 /// A YouTube soundtrack upload can identify the recording through its release
@@ -275,7 +97,8 @@ pub fn matches_release_track(
     if matches_track(artist, title, duration_ms, candidate) {
         return true;
     }
-    if candidate.provider != MusicProvider::Youtube
+    if !versions::compatible(title, &candidate.title)
+        || candidate.provider != MusicProvider::Youtube
         || !candidate.provider.valid_id(&candidate.external_id)
         || !candidate
             .duration_ms
@@ -293,7 +116,7 @@ pub fn matches_release_track(
         let credit = normalize(credit, true);
         soundtrack_name(&credit) == Some(release)
     };
-    if split_credit(upload).is_some_and(|(left, right)| {
+    if identity::split_title_credit(upload).is_some_and(|(left, right)| {
         (same_release(left) && title_matches(title, right))
             || (same_release(right) && title_matches(title, left))
     }) {

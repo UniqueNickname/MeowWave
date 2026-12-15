@@ -1,6 +1,6 @@
 use std::collections::{HashSet, VecDeque};
 
-use meowwave_native_music::matching::matches_track;
+use meowwave_native_music::{matching::matches_track, search_trace};
 use tauri::{AppHandle, Manager};
 
 use super::catalog_playback::emit_phase;
@@ -21,6 +21,15 @@ pub(super) async fn open_discovered(
     mut seen: HashSet<(&'static str, String)>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     let generation = launch.generation;
+    let trace_track = crate::music::search_trace::TraceTrack::new(
+        &target.title,
+        &target.artist,
+        Some(target.duration_ms),
+    );
+    let trace = trace_track.trace(&target.scope);
+    if let Some(trace) = &trace {
+        trace.record("catalog_playback_search_started", serde_json::json!({}));
+    }
     let query = search_query(&target.artist, &target.title);
     let mut searches = VecDeque::new();
     let mut queried = HashSet::new();
@@ -32,42 +41,47 @@ pub(super) async fn open_discovered(
     ] {
         searches.push_back((provider, query.clone(), None));
     }
-    let mut tried_aliases = false;
-    loop {
-        let Some((provider, query, alias)) = searches.pop_front() else {
-            if tried_aliases {
-                break;
-            }
-            tried_aliases = true;
-            let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
-                .await
-                .unwrap_or_default();
-            for alias in aliases {
-                for provider in [
-                    MusicSearchProvider::YoutubeMusic,
-                    MusicSearchProvider::Youtube,
-                ] {
-                    searches.push_back((
-                        provider,
-                        search_query(&alias.artist, &alias.title),
-                        Some((alias.artist.clone(), alias.title.clone())),
-                    ));
-                }
-            }
-            continue;
-        };
+    searches.push_back((
+        MusicSearchProvider::Youtube,
+        meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title),
+        None,
+    ));
+    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+        .await
+        .unwrap_or_default();
+    let mut titles = vec![target.title.clone()];
+    titles.extend(aliases.iter().map(|alias| alias.title.clone()));
+    for alias in aliases.iter().take(2) {
+        for provider in [
+            MusicSearchProvider::YoutubeMusic,
+            MusicSearchProvider::Youtube,
+        ] {
+            searches.push_back((
+                provider,
+                search_query(&alias.artist, &alias.title),
+                Some((alias.artist.clone(), alias.title.clone())),
+            ));
+        }
+    }
+    if let Some(query) = aliases.iter().find_map(|alias| alias.album_query()) {
+        searches.push_back((MusicSearchProvider::YoutubeMusic, query.clone(), None));
+        searches.push_back((MusicSearchProvider::Youtube, query, None));
+    }
+    let mut observed = HashSet::new();
+    while let Some((provider, query, alias)) = searches.pop_front() {
         // Identical query/provider pairs must not start another extractor.
         if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
             continue;
         }
         let matches = |candidate: &ExternalTrack| {
-            playback_match(&target, candidate)
-                || alias.as_ref().is_some_and(|(artist, title)| {
-                    matches_track(artist, title, target.duration_ms, candidate)
-                })
+            meowwave_native_music::matching::versions_compatible(&target.title, &candidate.title)
+                && (playback_match(&target, candidate)
+                    || aliases.iter().any(|alias| {
+                        matches_track(&alias.artist, &alias.title, target.duration_ms, candidate)
+                    }))
         };
         emit_phase(Some(app), generation, "searching");
-        let results = match search_music(
+        let mut results = match search_music(
             app.clone(),
             app.state(),
             app.state(),
@@ -75,15 +89,60 @@ pub(super) async fn open_discovered(
             query.clone(),
             None,
             Some(generation),
+            Some(trace_track.clone()),
+            Some(titles.clone()),
         )
         .await
         {
             Ok(results) => results,
             Err(error) => {
+                if error == crate::music::MusicError::ProviderAuthenticationRequired {
+                    last_error = AudioError::ExternalProviderAuthenticationRequired;
+                }
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
         };
+        results.retain(|candidate| {
+            observed.insert((
+                candidate.provider.as_str(),
+                candidate.external_id.clone(),
+                candidate.title.clone(),
+                candidate.channel.clone(),
+                candidate.artists.clone(),
+                candidate.duration_ms,
+            ))
+        });
+        if let Some(trace) = &trace {
+            for candidate in &results {
+                let mut identity = candidate.clone();
+                identity.duration_ms = Some(target.duration_ms);
+                trace.record(
+                    "metadata_match",
+                    meowwave_native_music::source_assessment::trace_fields(
+                        &target.artist,
+                        &target.title,
+                        candidate,
+                        target.duration_ms,
+                        matches(&identity),
+                        None,
+                        matches(candidate),
+                    ),
+                );
+            }
+        }
+        results.sort_by_key(|candidate| {
+            let (artist, title) = alias.as_ref().map_or(
+                (target.artist.as_str(), target.title.as_str()),
+                |(artist, title)| (artist.as_str(), title.as_str()),
+            );
+            std::cmp::Reverse(meowwave_native_music::matching::source_rank(
+                artist,
+                title,
+                target.duration_ms,
+                candidate,
+            ))
+        });
         let matched = results
             .iter()
             .filter(|candidate| matches(candidate))
@@ -100,6 +159,12 @@ pub(super) async fn open_discovered(
             })
             .take(2);
         for candidate in candidates {
+            if let Some(trace) = &trace {
+                trace.record(
+                    "catalog_playback_candidate_attempt",
+                    search_trace::candidate_fields(&candidate),
+                );
+            }
             let source = SourceInput {
                 provider: candidate.provider,
                 external_key: candidate.external_id,
@@ -129,16 +194,35 @@ pub(super) async fn open_discovered(
                     last_error = snapshot
                         .error
                         .unwrap_or(AudioError::ExternalAudioUnavailable);
+                    if let Some(trace) = &trace {
+                        trace.record(
+                            "catalog_playback_candidate_failed",
+                            serde_json::json!({"error": last_error}),
+                        );
+                    }
                 }
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
                     | AudioError::ExternalProviderUnavailable
+                    | AudioError::ExternalProviderAuthenticationRequired
                     | AudioError::AudioFormatUnsupported
                     | AudioError::AudioPlaybackFailed),
                 ) => {
                     last_error = error;
+                    if let Some(trace) = &trace {
+                        trace.record(
+                            "catalog_playback_candidate_failed",
+                            serde_json::json!({"error": error}),
+                        );
+                    }
                 }
                 Ok(Some(snapshot)) => {
+                    if let Some(trace) = &trace {
+                        trace.record(
+                            "catalog_playback_selected",
+                            serde_json::json!({"duration_ms": snapshot.duration_ms}),
+                        );
+                    }
                     super::provider::remember_playable(
                         auth,
                         resolved,
@@ -151,6 +235,12 @@ pub(super) async fn open_discovered(
                 result => return result,
             }
         }
+    }
+    if let Some(trace) = &trace {
+        trace.record(
+            "catalog_playback_search_exhausted",
+            serde_json::json!({"error": last_error}),
+        );
     }
     Err(last_error)
 }

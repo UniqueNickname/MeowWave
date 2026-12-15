@@ -28,6 +28,12 @@ export function matchDiscoveryCandidates(track: DiscoveryTrack, tracks: External
   return invoke('match_discovery_candidates', { candidate: candidateKey(track), tracks })
 }
 
+export function rememberDurationCandidates(track: DiscoveryTrack, tracks: ExternalTrack[]): Promise<number> {
+  const mismatches = tracks.filter(candidate => candidate.provider === 'youtube' && candidate.duration_ms != null
+    && Math.abs(candidate.duration_ms - track.duration_ms) > 5000)
+  return mismatches.length ? invoke('remember_duration_candidates', { candidate: candidateKey(track), tracks: mismatches }) : Promise.resolve(0)
+}
+
 export function readDiscoverySource(track: DiscoveryTrack): Promise<ExternalTrack | null> {
   return invoke('discovery_source_hint', { candidate: candidateKey(track) })
 }

@@ -11,6 +11,7 @@ use crate::{
     music::MusicProvider,
 };
 
+pub(crate) mod local_file;
 #[cfg(windows)]
 mod windows;
 
@@ -66,16 +67,18 @@ pub(crate) async fn download_start(
     auth: State<'_, AuthClient>,
     recording_id: Uuid,
     youtube_id: Option<String>,
+    ignore_duration: Option<bool>,
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
+        let ignore_duration = ignore_duration.unwrap_or(false);
         service
-            .start(&auth, recording_id, youtube_id.as_deref())
+            .start(&auth, recording_id, youtube_id.as_deref(), ignore_duration)
             .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (service, auth, recording_id, youtube_id);
+        let _ = (service, auth, recording_id, youtube_id, ignore_duration);
         Err(AudioError::AudioUnavailable)
     }
 }
@@ -177,6 +180,7 @@ pub(crate) struct QueuedDownload {
     error: Option<String>,
     source_key: Option<String>,
     discovery_id: Option<String>,
+    duration_ms: Option<i64>,
 }
 
 #[cfg(windows)]
@@ -276,6 +280,7 @@ pub(crate) enum ExternalAction {
     Like,
     Download,
     DownloadYoutube,
+    DownloadYoutubeIgnoreDuration,
 }
 
 #[tauri::command]

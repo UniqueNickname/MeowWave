@@ -139,6 +139,7 @@ fn retry_source(error: AudioError) -> bool {
         error,
         AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
+            | AudioError::ExternalProviderAuthenticationRequired
             | AudioError::AudioFormatUnsupported
             | AudioError::AudioPlaybackFailed
             | AudioError::ExternalSourceMissing
@@ -154,7 +155,21 @@ async fn try_source(
 ) -> Result<Option<AudioSnapshot>, AudioError> {
     emit_phase(app, launch.generation, "opening");
     eprintln!("meowwave: playback: trying saved catalog source");
-    match open_provider_audio(
+    let trace = meowwave_native_music::search_trace::SearchTrace::new(
+        &resolved.scope.path,
+        &resolved.title,
+        resolved.artist.as_deref().unwrap_or_default(),
+        resolved.duration_ms,
+    );
+    if let Some(trace) = &trace {
+        trace.record(
+            "saved_playback_source_attempt",
+            serde_json::json!({
+                "provider": resolved.source.provider, "external_id": resolved.source.external_key,
+            }),
+        );
+    }
+    let result = open_provider_audio(
         service,
         auth,
         resolved.source.clone(),
@@ -163,8 +178,14 @@ async fn try_source(
         Some(resolved.recording),
         launch,
     )
-    .await?
-    {
+    .await;
+    if let Some(trace) = &trace {
+        trace.record("saved_playback_source_result", serde_json::json!({
+            "error": result.as_ref().err().copied().or_else(|| result.as_ref().ok().and_then(|snapshot| snapshot.as_ref()).and_then(|snapshot| snapshot.error)),
+            "opened": result.as_ref().is_ok_and(|snapshot| snapshot.as_ref().is_some_and(|snapshot| snapshot.error.is_none())),
+        }));
+    }
+    match result? {
         Some(snapshot) => {
             if let Some(error) = snapshot.error {
                 return Err(error);

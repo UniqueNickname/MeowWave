@@ -11,6 +11,7 @@ use crate::auth::{catalog::external::profile_scope, AuthClient};
 mod discovery_cache;
 
 const FOREGROUND_WAIT: Duration = Duration::from_secs(35);
+pub(crate) mod search_trace;
 pub(crate) mod source_hints;
 
 #[cfg(windows)]
@@ -36,6 +37,7 @@ impl Default for DiscoveryService {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Keep existing IPC fields backward compatible.
 pub(crate) async fn search_music(
     app: tauri::AppHandle,
     discovery: State<'_, DiscoveryService>,
@@ -44,11 +46,27 @@ pub(crate) async fn search_music(
     query: String,
     background: Option<bool>,
     playback_generation: Option<u64>,
+    trace_track: Option<search_trace::TraceTrack>,
+    expected_titles: Option<Vec<String>>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
         return Err(MusicError::InvalidQuery);
     }
+    let titles = expected_titles.unwrap_or_default();
+    if titles.len() > 7
+        || titles.iter().any(|title| {
+            !(1..=300).contains(&title.chars().count()) || title.chars().any(char::is_control)
+        })
+    {
+        return Err(MusicError::InvalidQuery);
+    }
+    let cache_query = if titles.is_empty() {
+        query.clone()
+    } else {
+        serde_json::to_string(&(&query, &titles)).map_err(|_| MusicError::InvalidQuery)?
+    };
+    let trace = search_trace::for_request(&auth, trace_track.as_ref()).await;
     let background = background.unwrap_or(false);
     if background && provider != MusicSearchProvider::HitmosFm {
         return Err(MusicError::InvalidQuery);
@@ -73,6 +91,9 @@ pub(crate) async fn search_music(
                 .await
                 .map_err(|_| {
                     eprintln!("meowwave: music search/probe wait timed out");
+                    if let Some(trace) = &trace {
+                        trace.record("search_wait_timeout", serde_json::json!({"provider": provider, "query": meowwave_native_music::search_trace::label(&query, 200)}));
+                    }
                     MusicError::DiscoveryBusy
                 })?,
         )
@@ -102,7 +123,7 @@ pub(crate) async fn search_music(
         .cache
         .lock()
         .await
-        .search(&scope, provider, &query)
+        .search(&scope, provider, &cache_query)
     {
         if !background {
             eprintln!(
@@ -110,20 +131,30 @@ pub(crate) async fn search_music(
                 tracks.len()
             );
         }
+        if let Some(trace) = &trace {
+            trace.record("provider_search_cache_hit", serde_json::json!({
+                "provider": provider,
+                "query": meowwave_native_music::search_trace::label(&query, 200),
+                "candidates": tracks.iter().map(meowwave_native_music::search_trace::candidate_fields).collect::<Vec<_>>(),
+            }));
+        }
         return Ok(tracks);
     }
     if !background {
         eprintln!("meowwave: search {provider:?} query={query:?}: started");
     }
     let worker_query = query.clone();
-    let tracks =
-        tauri::async_runtime::spawn_blocking(move || provider.search(&worker_query, current))
-            .await
-            .map_err(|_| MusicError::ProviderFailed)
-            .and_then(|result| result)
-            .inspect_err(|error| {
-                eprintln!("meowwave: search {provider:?}: {error:?}");
-            })?;
+    let tracks = tauri::async_runtime::spawn_blocking(move || {
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+            provider.search_for(&worker_query, &titles, current)
+        })
+    })
+    .await
+    .map_err(|_| MusicError::ProviderFailed)
+    .and_then(|result| result)
+    .inspect_err(|error| {
+        eprintln!("meowwave: search {provider:?}: {error:?}");
+    })?;
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
     }
@@ -138,7 +169,7 @@ pub(crate) async fn search_music(
         .cache
         .lock()
         .await
-        .remember_search(scope, provider, query, tracks.clone());
+        .remember_search(scope, provider, cache_query, tracks.clone());
     Ok(tracks)
 }
 
@@ -149,10 +180,12 @@ pub(crate) async fn check_music_source(
     provider: MusicProvider,
     external_id: String,
     background: Option<bool>,
+    trace_track: Option<search_trace::TraceTrack>,
 ) -> Result<bool, MusicError> {
     if !provider.valid_id(&external_id) {
         return Err(MusicError::InvalidQuery);
     }
+    let trace = search_trace::for_request(&auth, trace_track.as_ref()).await;
     // Direct HTTP probes have a bounded lane of their own; the adapter still
     // enforces its request interval. Keep yt-dlp single-flight.
     let direct = provider == MusicProvider::HitmosFm;
@@ -196,13 +229,24 @@ pub(crate) async fn check_music_source(
         .await
         .available(&scope, provider, &external_id)
     {
+        if let Some(trace) = &trace {
+            trace.record(
+                "source_probe_cache_hit",
+                serde_json::json!({"provider": provider, "external_id": external_id}),
+            );
+        }
         return Ok(true);
     }
     let worker_id = external_id.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || provider.probe(&worker_id))
-        .await
-        .map_err(|_| MusicError::ProviderFailed)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || provider.probe(&worker_id))
+    })
+    .await
+    .map_err(|_| MusicError::ProviderFailed)?;
     let available = result.is_ok();
+    if result == Err(MusicError::ProviderAuthenticationRequired) {
+        return Err(MusicError::ProviderAuthenticationRequired);
+    }
     match result {
         Ok(()) if !background.unwrap_or(false) => {
             eprintln!("meowwave: probe {provider:?}: available");

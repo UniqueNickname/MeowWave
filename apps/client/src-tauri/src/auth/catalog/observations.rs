@@ -109,6 +109,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     let pending: Option<(String, String)> = sqlx::query_as(
         "SELECT operation_id, payload FROM provider_observations
          WHERE device_id = ? AND recording_id IS NULL AND next_attempt_at <= unixepoch()
+           AND (download_requested=0 OR download_error IS NULL)
          ORDER BY download_requested DESC, next_attempt_at, operation_id LIMIT 1",
     )
     .bind(scope.device.to_string())

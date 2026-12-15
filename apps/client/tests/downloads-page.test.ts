@@ -20,7 +20,7 @@ it('shows actionable download errors beside the affected track and the timestamp
     if (command === 'download_queue') return dismissed ? [] : [{
       operation_id: 'needs-retry', recording_id: 'failed', title: 'Failed track', artist: 'Example artist',
       album: 'Example album', artwork_key: artwork, source_key: 'external:youtube:abcdefghijk',
-      phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH',
+      phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH', duration_ms: 183000,
     }]
     if (command === 'discovery_artwork') return 'data:image/jpeg;base64,/9j/'
     return fallback(command, args)
@@ -32,10 +32,11 @@ it('shows actionable download errors beside the affected track and the timestamp
   const row = () => [...(panel()?.querySelectorAll('li') ?? [])].find(item => item.textContent?.includes('Failed track'))
   await vi.waitFor(() => {
     expect(row()?.textContent).toContain('Example artist')
-    expect(row()?.textContent).toContain('Example album')
+    expect(row()?.textContent).toContain('Example album · 3:03')
     expect(row()?.textContent).toContain('YouTube')
     expect(row()?.textContent).toContain('Audio duration does not match the recording metadata.')
     expect(row()?.querySelector('img')).not.toBeNull()
+    expect([...panel()!.querySelectorAll('li')].find(item => item.textContent?.includes('Saved track'))?.textContent).toContain('1:30')
     expect(panel()?.querySelector('time')?.dateTime).toBe('2023-11-14T22:13:20.000Z')
   })
   row()?.querySelector<HTMLButtonElement>('[aria-label="Retry download"]')?.click()
@@ -49,7 +50,7 @@ it('shows actionable download errors beside the affected track and the timestamp
 it('clears only download history, persists it across navigation and keeps new downloads visible', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   const saved = { recording_id: 'saved', title: 'Saved track', size_bytes: 1048576, duration_ms: 90000, saved_at: 1700000000 }
-  const queued = { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null }
+  const queued = { operation_id: 'queued', recording_id: 'next', title: 'Queued track', phase: 'queued', error: null, duration_ms: 125000 }
   const failed = { operation_id: 'failed', recording_id: 'failed', title: 'Failed track', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }
   let downloads = [saved]
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -66,6 +67,7 @@ it('clears only download history, persists it across navigation and keeps new do
     expect(panel()?.textContent).toContain('Saved track')
     expect(panel()?.textContent).toContain('Failed track')
     expect(panel()?.textContent).toContain('Queued track')
+    expect([...panel()!.querySelectorAll('li')].find(item => item.textContent?.includes('Queued track'))?.textContent).toContain('2:05')
     expect(panel()?.querySelector('#cancel-active-download')).not.toBeNull()
   })
   mount.querySelector<HTMLButtonElement>('#clear-download-history')!.click()
@@ -208,15 +210,126 @@ it('offers a manual YouTube source only for a failed source and validates the li
   await signIn()
   await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
   mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
-  const links = () => mount.querySelectorAll<HTMLButtonElement>('#downloads-panel [aria-label="Download from YouTube link"]')
+  const links = () => mount.querySelectorAll<HTMLButtonElement>('#downloads-panel [aria-label="Select audio source"]')
   await vi.waitFor(() => expect(links()).toHaveLength(1))
   links()[0]!.click()
   await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
+  const override = mount.querySelector<HTMLInputElement>('#manual-youtube-ignore-duration')!
+  expect(override.checked).toBe(false)
   enter('#manual-youtube-url', 'https://example.test/watch?v=abcdefghijk')
   submit('form:has(#manual-youtube-url)')
   await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')).not.toBeNull())
   expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+  override.click()
+  expect(override.checked).toBe(true)
   enter('#manual-youtube-url', 'https://youtu.be/abcdefghijk')
+  mount.querySelector<HTMLButtonElement>('#manual-source-file-tab')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-source-file-tab')?.getAttribute('aria-selected')).toBe('true'))
+  expect(mount.querySelector<HTMLElement>('#manual-source-link-panel')?.style.display).toBe('none')
+  expect(invoke).not.toHaveBeenCalledWith('download_import_file', expect.anything())
+  mount.querySelector<HTMLButtonElement>('#manual-source-link-tab')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-source-link-tab')?.getAttribute('aria-selected')).toBe('true'))
+  expect(mount.querySelector<HTMLInputElement>('#manual-youtube-url')?.value).toBe('https://youtu.be/abcdefghijk')
+  expect(override.checked).toBe(true)
   submit('form:has(#manual-youtube-url)')
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'failed-recording', youtubeId: 'abcdefghijk' }))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: 'failed-recording', youtubeId: 'abcdefghijk', ignoreDuration: true }))
+})
+
+
+it('queues a local audio selection for the exact failed recording while another download runs', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const queued = { operation_id: 'local-file:queued', recording_id: 'failed-recording', title: 'Missing source', phase: 'queued', error: null, source_key: 'local-file' }
+  let releaseQueue!: () => void
+  const blockedPoll = new Promise<void>(resolve => { releaseQueue = resolve })
+  const attach = vi.fn<() => Promise<string | null>>()
+    .mockRejectedValueOnce('AUDIO_LINK_STORAGE_UNAVAILABLE')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(queued.operation_id)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') {
+      if (attach.mock.calls.length >= 3) {
+        await blockedPoll
+        return [queued]
+      }
+      return [{ operation_id: 'failed-file', recording_id: 'failed-recording', title: 'Missing source', phase: 'retry', error: 'EXTERNAL_SOURCE_MISSING' }]
+    }
+    if (command === 'download_status') return { recording_id: 'other-recording', phase: 'downloading', bytes: 42, error: null }
+    if (command === 'download_import_file') return attach()
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const source = () => mount.querySelector<HTMLButtonElement>('#downloads-panel [aria-label="Select audio source"]')
+  await vi.waitFor(() => expect(source()).not.toBeNull())
+  source()!.click()
+  const button = () => mount.querySelector<HTMLButtonElement>('#manual-audio-upload button')
+  await vi.waitFor(() => expect(mount.querySelector('#manual-source-file-tab')).not.toBeNull())
+  expect(mount.querySelector<HTMLElement>('#manual-source-file-panel')?.style.display).toBe('none')
+  mount.querySelector<HTMLButtonElement>('#manual-source-file-tab')!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-source-file-tab')?.getAttribute('aria-selected')).toBe('true'))
+  expect(mount.querySelector('#manual-audio-upload')?.textContent).toContain('MP3 · M4A · FLAC · WAV')
+  expect(mount.querySelector<HTMLElement>('#manual-source-link-panel')?.style.display).toBe('none')
+  expect(attach).not.toHaveBeenCalled()
+  button()!.click()
+  await vi.waitFor(() => expect(mount.querySelector('[aria-labelledby="manual-youtube-title"] [role="alert"]')?.textContent).not.toBeUndefined())
+  expect(invoke).toHaveBeenCalledWith('download_import_file', { request: { recording_id: 'failed-recording', discovery_id: null, title: 'Missing source', artist: null, album: null, duration_ms: null } })
+  await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+  button()!.click()
+  await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+  try {
+    button()!.click()
+    await vi.waitFor(() => expect(button()).toBeNull())
+    const row = () => [...mount.querySelectorAll('#downloads-panel li')].find(item => item.textContent?.includes('Missing source'))
+    expect(row()?.textContent).toContain('Waiting to download')
+    expect(row()?.textContent).toContain('Local file')
+    expect(row()?.querySelector('[title="EXTERNAL_SOURCE_MISSING"]')).toBeNull()
+    expect(source()).toBeNull()
+  } finally {
+    releaseQueue()
+  }
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
+})
+
+it('reviews duration mismatches, opens the selected video without downloading and queues the explicit trim mode', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  const failed = { operation_id: 'mismatch', recording_id: 'recording', title: 'Idol', phase: 'retry', error: 'DOWNLOAD_IDENTITY_MISMATCH', duration_ms: 213000 }
+  const candidate = { video_id: 'abcdefghijk', title: 'Idol music video', channel: 'Artist', expected_ms: 213000, actual_ms: 226000 }
+  let accepted = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return []
+    if (command === 'download_queue') return accepted
+      ? [{ ...failed, operation_id: 'local-file:review', phase: 'queued', error: null, source_key: 'local-file:youtube' }]
+      : [failed]
+    if (command === 'download_review_candidates') return [candidate, { ...candidate, video_id: '0123456789A' }]
+    if (command === 'download_review_open') return undefined
+    if (command === 'download_review_decide') {
+      if ((args as { mode: string }).mode === 'reject') return null
+      accepted = true
+      return 'local-file:review'
+    }
+    return fallback(command, args)
+  })
+  await signIn()
+  await vi.waitFor(() => expect(mount.querySelector('#open-downloads')).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const review = () => mount.querySelector<HTMLButtonElement>('#downloads-panel [aria-label="Review found sources"]')
+  await vi.waitFor(() => expect(review()).not.toBeNull())
+  review()!.click()
+  const dialog = () => mount.querySelector('[aria-labelledby="manual-youtube-title"]')
+  const buttons = (label: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+    .filter(button => button.textContent?.trim() === label)
+  await vi.waitFor(() => expect(buttons('Open source and listen')).toHaveLength(2))
+  expect(dialog()?.textContent).toContain('Expected: 3:33 · Found: 3:46')
+  buttons('Open source and listen')[0]!.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_review_open', { recordingId: 'recording', discoveryId: null, videoId: candidate.video_id }))
+  expect(invoke).not.toHaveBeenCalledWith('download_review_decide', expect.anything())
+  buttons('Reject source')[1]!.click()
+  await vi.waitFor(() => expect(buttons('Open source and listen')).toHaveLength(1))
+  buttons('Remove trailing silence')[0]!.click()
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+  expect(invoke).toHaveBeenCalledWith('download_review_decide', expect.objectContaining({ videoId: candidate.video_id, mode: 'silence' }))
+  expect(invoke).not.toHaveBeenCalledWith('download_start', expect.anything())
 })

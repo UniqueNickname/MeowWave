@@ -236,6 +236,7 @@ onUnmounted(() => {
               :artist="trackById.get(row.recording_id)?.artist"
               :album="trackById.get(row.recording_id)?.album"
               :artwork-key="trackById.get(row.recording_id)?.artwork_key"
+              :duration-ms="trackById.get(row.recording_id)?.duration_ms"
               :recording-id="row.recording_id" :status="label(row.phase)" :tone="tone(row)"
             >
               <progress v-if="activeStages.includes(row.phase)" :aria-label="label(row.phase)" />

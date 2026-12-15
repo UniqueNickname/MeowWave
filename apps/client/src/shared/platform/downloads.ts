@@ -28,8 +28,21 @@ export interface DownloadItem {
   discovery_album_id?: string | null
 }
 
-export function startDownload(recordingId: string, youtubeId?: string): Promise<void> {
-  return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId } : {}) })
+export function startDownload(recordingId: string, youtubeId?: string, ignoreDuration = false): Promise<void> {
+  return invoke('download_start', { recordingId, ...(youtubeId ? { youtubeId, ...(ignoreDuration ? { ignoreDuration: true } : {}) } : {}) })
+}
+
+export function importDownloadFile(item: QueuedDownload): Promise<string | null> {
+  return invoke('download_import_file', {
+    request: {
+      recording_id: item.recording_id,
+      discovery_id: item.discovery_id ?? null,
+      title: item.title,
+      artist: item.artist ?? null,
+      album: item.album ?? null,
+      duration_ms: item.duration_ms ?? null,
+    },
+  })
 }
 
 export function readDownloadStatus(): Promise<DownloadStatus | null> {
@@ -89,11 +102,13 @@ export interface QueuedDownload {
   error: string | null
   source_key?: string | null
   discovery_id?: string | null
+  duration_ms?: number | null
 }
 
 export function isDownloadSourceError(error: string | null | undefined): boolean {
   return ['EXTERNAL_SOURCE_MISSING', 'EXTERNAL_PROVIDER_UNAVAILABLE', 'EXTERNAL_AUDIO_UNAVAILABLE',
-    'DOWNLOAD_IDENTITY_MISMATCH', 'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
+    'DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED', 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED',
+    'AUDIO_FORMAT_UNSUPPORTED'].includes(error ?? '')
 }
 
 export function isPendingDownload(item: QueuedDownload): boolean {

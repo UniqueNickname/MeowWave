@@ -13,12 +13,18 @@ export interface ExternalTrack {
   duration_ms: number | null
 }
 
-export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number): Promise<ExternalTrack[]> {
-  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }) })
+export interface MusicTraceTrack {
+  title: string
+  artist: string
+  duration_ms: number | null
 }
 
-export function checkMusicSource(track: ExternalTrack, background = false): Promise<boolean> {
-  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}) })
+export function searchMusic(provider: MusicSearchProvider, query: string, playbackGeneration?: number, traceTrack?: MusicTraceTrack, expectedTitles?: string[]): Promise<ExternalTrack[]> {
+  return invoke('search_music', { provider, query, ...(playbackGeneration === undefined ? {} : { playbackGeneration }), ...(traceTrack ? { traceTrack } : {}), ...(expectedTitles?.length ? { expectedTitles } : {}) })
+}
+
+export function checkMusicSource(track: ExternalTrack, background = false, traceTrack?: MusicTraceTrack): Promise<boolean> {
+  return invoke('check_music_source', { provider: track.provider, externalId: track.external_id, ...(background ? { background: true } : {}), ...(traceTrack ? { traceTrack } : {}) })
 }
 
 export function reportMusicResolution(provider: MusicSearchProvider, candidates: number, matched: number, accepted: boolean): Promise<void> {
@@ -79,7 +85,7 @@ export interface ExternalDisplayMetadata {
   cover_data?: string | null
 }
 
-export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download' | 'download_youtube', metadata?: ExternalDisplayMetadata): Promise<void> {
+export function requestExternalAction(track: ExternalTrack, action: 'like' | 'download' | 'download_youtube' | 'download_youtube_ignore_duration', metadata?: ExternalDisplayMetadata): Promise<void> {
   return invoke('request_external_action', {
     provider: track.provider,
     externalId: track.external_id,
