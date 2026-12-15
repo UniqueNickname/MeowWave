@@ -32,43 +32,83 @@ async fn local_copy_precedes_provider_and_absent_copy_does_not_block() {
     .execute(&mut db)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!("../../../../migrations/0100_storage_lyrics_upload.sql"))
+    sqlx::raw_sql(include_str!(
+        "../../../../migrations/0100_storage_lyrics_upload.sql"
+    ))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let grant: Option<Candidate> = sqlx::query_as(CANDIDATES)
+        .bind("user")
+        .bind("device")
+        .bind(100000_i64)
+        .bind(None::<String>)
+        .bind("")
+        .fetch_optional(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(grant.unwrap().recording_id, "recording");
+    let other: Option<Candidate> = sqlx::query_as(CANDIDATES)
+        .bind("user")
+        .bind("other")
+        .bind(100000_i64)
+        .bind(None::<String>)
+        .bind("")
+        .fetch_optional(&mut db)
+        .await
+        .unwrap();
+    assert!(other.is_none());
+    let provider: Option<(String, String, String, String)> =
+        sqlx::query_as(super::super::PROVIDER_NEXT)
+            .bind("node")
+            .bind(1_i64)
+            .bind(100000_i64)
+            .fetch_optional(&mut db)
+            .await
+            .unwrap();
+    assert!(provider.is_none(), "new audio gets a short local grace");
+    sqlx::query("INSERT INTO storage_lyrics_upload_presence VALUES ('device',140000)")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let provider: Option<(String, String, String, String)> =
+        sqlx::query_as(super::super::PROVIDER_NEXT)
+            .bind("node")
+            .bind(1_i64)
+            .bind(140000_i64)
+            .fetch_optional(&mut db)
+            .await
+            .unwrap();
+    assert!(provider.is_none(), "live client has priority");
+    sqlx::query("INSERT INTO storage_lyrics_upload_skips VALUES ('device','node','asset',740000)")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let provider: Option<(String, String, String, String)> =
+        sqlx::query_as(super::super::PROVIDER_NEXT)
+            .bind("node")
+            .bind(1_i64)
+            .bind(140000_i64)
+            .fetch_optional(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(provider.unwrap().0, "asset");
+    sqlx::query("DELETE FROM storage_lyrics_upload_skips")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO storage_lyrics VALUES ('node','asset',1,'{}','ready',0)")
         .execute(&mut db)
         .await
         .unwrap();
     let grant: Option<Candidate> = sqlx::query_as(CANDIDATES)
-        .bind("user").bind("device").bind(100000_i64)
-        .bind(None::<String>).bind("").fetch_optional(&mut db).await.unwrap();
-    assert_eq!(grant.unwrap().recording_id, "recording");
-    let other: Option<Candidate> = sqlx::query_as(CANDIDATES)
-        .bind("user").bind("other").bind(100000_i64)
-        .bind(None::<String>).bind("").fetch_optional(&mut db).await.unwrap();
-    assert!(other.is_none());
-    let provider: Option<(String, String, String, String)> =
-        sqlx::query_as(super::super::PROVIDER_NEXT)
-            .bind("node").bind(1_i64).bind(100000_i64)
-            .fetch_optional(&mut db).await.unwrap();
-    assert!(provider.is_none(), "new audio gets a short local grace");
-    sqlx::query("INSERT INTO storage_lyrics_upload_presence VALUES ('device',140000)")
-        .execute(&mut db).await.unwrap();
-    let provider: Option<(String, String, String, String)> =
-        sqlx::query_as(super::super::PROVIDER_NEXT)
-            .bind("node").bind(1_i64).bind(140000_i64)
-            .fetch_optional(&mut db).await.unwrap();
-    assert!(provider.is_none(), "live client has priority");
-    sqlx::query("INSERT INTO storage_lyrics_upload_skips VALUES ('device','node','asset',740000)")
-        .execute(&mut db).await.unwrap();
-    let provider: Option<(String, String, String, String)> =
-        sqlx::query_as(super::super::PROVIDER_NEXT)
-            .bind("node").bind(1_i64).bind(140000_i64)
-            .fetch_optional(&mut db).await.unwrap();
-    assert_eq!(provider.unwrap().0, "asset");
-    sqlx::query("DELETE FROM storage_lyrics_upload_skips")
-        .execute(&mut db).await.unwrap();
-    sqlx::query("INSERT INTO storage_lyrics VALUES ('node','asset',1,'{}','ready',0)")
-        .execute(&mut db).await.unwrap();
-    let grant: Option<Candidate> = sqlx::query_as(CANDIDATES)
-        .bind("user").bind("device").bind(140000_i64)
-        .bind(None::<String>).bind("").fetch_optional(&mut db).await.unwrap();
+        .bind("user")
+        .bind("device")
+        .bind(140000_i64)
+        .bind(None::<String>)
+        .bind("")
+        .fetch_optional(&mut db)
+        .await
+        .unwrap();
     assert!(grant.is_none(), "never overwrite ready lyrics");
 }

@@ -73,7 +73,12 @@ const CANDIDATES: &str = "
     ORDER BY c.asset_id,c.node_id LIMIT 1";
 
 fn query_hash(query: &str) -> String {
-    format!("{:x}", Sha256::digest(query.as_bytes()))
+        use std::fmt::Write as _;
+    let mut digest = String::with_capacity(64);
+    for byte in Sha256::digest(query.as_bytes()) {
+        let _ = write!(&mut digest, "{byte:02x}");
+    }
+    digest
 }
 
 fn claims(state: &AuthState, ticket: &str, now: i64) -> Result<Claims, AuthFailure> {
@@ -85,7 +90,9 @@ fn claims(state: &AuthState, ticket: &str, now: i64) -> Result<Claims, AuthFailu
         .verify_storage(ticket)
         .ok_or(AuthFailure::Forbidden)?;
     let value: Claims = serde_json::from_slice(&bytes).map_err(|_| AuthFailure::Forbidden)?;
-    if value.scope != "lyrics:upload" || value.expires_at_ms <= now || value.expires_at_ms > now + TTL
+    if value.scope != "lyrics:upload"
+        || value.expires_at_ms <= now
+        || value.expires_at_ms > now + TTL
     {
         return Err(AuthFailure::Forbidden);
     }
@@ -117,12 +124,14 @@ async fn next(
     if !enabled() {
         return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
     }
-    sqlx::query("INSERT INTO storage_lyrics_upload_presence VALUES (?,?)
-                 ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen")
-        .bind(&session.device_id)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO storage_lyrics_upload_presence VALUES (?,?)
+                 ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen",
+    )
+    .bind(&session.device_id)
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM storage_lyrics_upload_skips WHERE until_ms<=?")
         .bind(now)
         .execute(&mut *tx)
@@ -174,10 +183,13 @@ async fn next(
         expires_at_ms: now + TTL,
     };
     let bytes = serde_json::to_vec(&value).map_err(|_| AuthFailure::Unavailable)?;
-    Ok(respond(StatusCode::OK, Some(json!({"grant":{
-        "target":candidate,
-        "ticket":state.grant.sign_storage(&bytes)
-    }}))))
+    Ok(respond(
+        StatusCode::OK,
+        Some(json!({"grant":{
+            "target":candidate,
+            "ticket":state.grant.sign_storage(&bytes)
+        }})),
+    ))
 }
 
 async fn authorize(
@@ -223,7 +235,8 @@ async fn authorize(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AuthFailure::SyncConflict)?;
-    if candidate.generation != value.generation || query_hash(&candidate.query) != value.query_hash {
+    if candidate.generation != value.generation || query_hash(&candidate.query) != value.query_hash
+    {
         return Err(AuthFailure::SyncConflict);
     }
     tx.commit().await?;

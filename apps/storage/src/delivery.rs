@@ -339,7 +339,11 @@ async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: B
     no_store(status)
 }
 
-async fn upload_lyrics(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: Body) -> Response {
+async fn upload_lyrics(
+    State(state): State<Arc<ReadState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
     let status = state
         .storage
         .upload_lyrics(&state.http, &state.credentials, headers, body)

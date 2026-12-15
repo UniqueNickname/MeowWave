@@ -116,7 +116,14 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
             .as_ref()
             .filter(|s| s.can_read_offline() && scope.matches(s))?;
     }
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let digest = {
+        use std::fmt::Write as _;
+        let mut digest = String::with_capacity(64);
+        for byte in Sha256::digest(&bytes) {
+            let _ = write!(&mut digest, "{byte:02x}");
+        }
+        digest
+    };
     // Retry a busy or temporarily unreachable node once before allowing
     // external acquisition. Otherwise an active client with an unreachable
     // upload endpoint could indefinitely defer the node's provider worker.

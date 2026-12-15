@@ -16,7 +16,9 @@ fn single<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, usize)> {
     let (scheme, ticket) = single(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
     let digest = single(headers, "x-meowwave-sha256")?;
-    let size: usize = single(headers, header::CONTENT_LENGTH.as_str())?.parse().ok()?;
+    let size: usize = single(headers, header::CONTENT_LENGTH.as_str())?
+        .parse()
+        .ok()?;
     (scheme.eq_ignore_ascii_case("Bearer")
         && (1..=4096).contains(&ticket.len())
         && valid_digest(digest)
@@ -25,8 +27,17 @@ fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, usize)> {
     .then_some((ticket, digest, size))
 }
 
+fn sha256(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut digest = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(&mut digest, "{byte:02x}");
+    }
+    digest
+}
+
 fn decode_upload(bytes: &[u8], digest: &str, target: &Target) -> Result<StoredLyrics> {
-    if bytes.is_empty() || bytes.len() > LIMIT || format!("{:x}", Sha256::digest(bytes)) != digest {
+    if bytes.is_empty() || bytes.len() > LIMIT || sha256(bytes) != digest {
         return Err("invalid lyrics digest".into());
     }
     let mut manifest: StoredLyrics = serde_json::from_slice(bytes)?;
@@ -65,13 +76,15 @@ impl Storage {
             "upload-authorize",
             &json!({"generation":credentials.generation,"ticket":ticket}),
         )
-        .await else {
+        .await
+        else {
             return StatusCode::FORBIDDEN;
         };
         let Some(target) = reply.target else {
             return StatusCode::CONFLICT;
         };
-        let Ok(Ok(bytes)) = tokio::time::timeout(Duration::from_secs(10), to_bytes(body, size)).await
+        let Ok(Ok(bytes)) =
+            tokio::time::timeout(Duration::from_secs(10), to_bytes(body, size)).await
         else {
             return StatusCode::BAD_REQUEST;
         };
@@ -105,7 +118,9 @@ impl Storage {
         target: &Target,
         manifest: &StoredLyrics,
     ) -> Result<Value> {
-        let path = self.lyrics_object_path(&target.asset_id, &target.audio_digest).await?;
+        let path = self
+            .lyrics_object_path(&target.asset_id, &target.audio_digest)
+            .await?;
         let previous = owned_manifest(&path, &target.asset_id);
         if let Some((_, stored)) = previous.as_ref() {
             if stored.recording_id == target.recording_id
@@ -156,25 +171,35 @@ mod tests {
                 "id":1,"trackName":"Song","artistName":"Artist","albumName":"Album",
                 "duration":180.0,"instrumental":false,"plainLyrics":"Fixture",
                 "syncedLyrics":"[00:01.00]Fixture"
-            }).to_string(),
+            })
+            .to_string(),
             checked_at: 0,
         };
         let bytes = serde_json::to_vec(&manifest).unwrap();
-        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let digest = sha256(&bytes);
         assert!(decode_upload(&bytes, &digest, &target).is_ok());
         assert!(decode_upload(&bytes, &"b".repeat(64), &target).is_err());
         manifest.asset_id = "another".into();
         let bytes = serde_json::to_vec(&manifest).unwrap();
-        assert!(decode_upload(&bytes, &format!("{:x}", Sha256::digest(&bytes)), &target).is_err());
+        assert!(decode_upload(&bytes, &sha256(&bytes), &target).is_err());
     }
 
     #[test]
     fn upload_requires_bounded_json_and_digest() {
         let mut headers = HeaderMap::new();
-        headers.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer ticket"));
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer ticket"),
+        );
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
-        headers.insert("x-meowwave-sha256", HeaderValue::from_str(&"a".repeat(64)).unwrap());
+        headers.insert(
+            "x-meowwave-sha256",
+            HeaderValue::from_str(&"a".repeat(64)).unwrap(),
+        );
         assert_eq!(transfer_headers(&headers).unwrap().2, 3);
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("2097153"));
         assert!(transfer_headers(&headers).is_none());

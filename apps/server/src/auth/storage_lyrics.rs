@@ -84,11 +84,11 @@ async fn next(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let target: Option<(String, String, String, String)> = if enabled() {
         sqlx::query_as(PROVIDER_NEXT)
-        .bind(&node)
-        .bind(input.generation)
-        .bind(now)
-        .fetch_optional(&mut *tx)
-        .await?
+            .bind(&node)
+            .bind(input.generation)
+            .bind(now)
+            .fetch_optional(&mut *tx)
+            .await?
     } else {
         None
     };
