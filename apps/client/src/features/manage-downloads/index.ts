@@ -3,3 +3,4 @@ export { default as CollectionDownloadButton } from './ui/CollectionDownloadButt
 export { default as DownloadsPanel } from './ui/DownloadsPanel.vue'
 export { default as RemoveDownloadDialog } from './ui/RemoveDownloadDialog.vue'
 export { default as TrackDownloadButton } from './ui/TrackDownloadButton.vue'
+export { default as ManualYoutubeDownloadDialog } from './ui/ManualYoutubeDownloadDialog.vue'

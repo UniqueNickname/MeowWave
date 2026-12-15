@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PlaybackTrack } from '../../../entities/playback-queue'
 import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryResult, Playlist } from '../../../shared/platform'
@@ -35,6 +36,7 @@ import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
+import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
@@ -202,6 +204,16 @@ const trackMenu = useWorkspaceTrackMenu({
     queueTab.value = 'queue'
   },
 })
+
+const manualDownloadEnabled = computed(() => account.role === 'admin' && account.status === 'active'
+  && localPlayer.value && !account.network_reauth_required && section === 'catalog' && view.value.kind === 'search')
+const manualTrack = shallowRef<Exclude<PlaybackTrack, { kind: 'external' }>>()
+watch([manualDownloadEnabled, () => account.id, () => session.serverUrl.value], () => { manualTrack.value = undefined }, { flush: 'sync' })
+function openManualDownload(track: PlaybackTrack) {
+  if (!manualDownloadEnabled.value || track.kind === 'external') return
+  trackMenu.close()
+  manualTrack.value = track
+}
 
 function startTrackRadio(id: string) {
   const title = trackMenu.target.value?.title
@@ -444,8 +456,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         :download-items="player?.downloadItems ?? []" @close="trackMenu.close" @open="trackMenu.navigate"
         :radio-enabled="localPlayer && !account.network_reauth_required"
         @queue="trackMenu.queue" @playlist="trackMenu.playlist" @radio="startTrackRadio"
+        :manual-download-enabled="manualDownloadEnabled" @manual-download="openManualDownload"
         @less-like="lessLikeThis"
       />
+      <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />
     </main>
     <PlaybackPanel
       v-if="account.status === 'active'"

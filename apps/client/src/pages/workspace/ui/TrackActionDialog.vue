@@ -2,7 +2,7 @@
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
-import { ChevronDown, ChevronUp, Disc3, FolderOpen, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, trackAlbumDestination, useTrackMetadata } from '../../../entities/catalog-entry'
@@ -13,8 +13,8 @@ import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
-const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string] }>()
+const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; manualDownloadEnabled?: boolean }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const ready = ref(false)
@@ -249,6 +249,9 @@ onUnmounted(() => {
         </button>
         <button v-if="track && playlists.length && (track.kind !== 'catalog' || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
+        </button>
+        <button v-if="manualDownloadEnabled && track && track.kind !== 'external'" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
+          <Link2 :size="20" aria-hidden="true" /> {{ t('downloadManualSource') }}
         </button>
         <button v-if="album || track?.kind === 'catalog'" type="button" role="menuitem" :disabled="busy" @click="openAlbum">
           <Disc3 :size="20" aria-hidden="true" /> {{ t('trackGoAlbum') }}

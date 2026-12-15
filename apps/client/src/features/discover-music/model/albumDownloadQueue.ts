@@ -92,6 +92,21 @@ export function provideAlbumDownloadQueue(
     enqueue([entry], `manual:${jobId(entry)}`)
   }
 
+  function canChooseManualSource(entry: Track) {
+    return !ready(entry) && !pending(entry)
+      && !native().some(row => sameTrack(entry, row) && isPendingDownload(row))
+  }
+
+  function enqueueManualYoutube(entry: Track, youtubeId: string, ignoreDuration = false) {
+    if (!youtubeIdPattern.test(youtubeId) || !canChooseManualSource(entry)) return false
+    const id = jobId(entry)
+    const owners = new Set(jobs.get(id)?.owners ?? [])
+    owners.add(`manual:${id}`)
+    jobs.set(id, { ...entry, phase: 'queued', error: null, tried: [], owners, youtubeId, ignoreDuration })
+    void run()
+    return true
+  }
+
   async function enqueuePages<Cursor extends string | number>(
     entries: Track[],
     cursor: Cursor | null,
@@ -323,7 +338,7 @@ export function provideAlbumDownloadQueue(
   }
 
   const activeCatalogId = computed(() => [...jobs.values()].find(job => job.kind === 'catalog' && job.phase === 'resolving')?.track.id)
-  const queue = { enqueueTrack, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
+  const queue = { enqueueTrack, canChooseManualSource, enqueueManualYoutube, enqueuePages, pending, retry, canRetryYoutube, retryYoutube, discard, rows, active, cancelCollection, collectionRows, activeCatalogId }
   provide(albumQueueKey, queue)
   return queue
 }
