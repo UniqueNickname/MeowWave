@@ -286,11 +286,11 @@ mod tests {
             .execute(&mut db)
             .await
             .unwrap();
-        let id = insert_kind(&mut db, device, request(), "-123_456", None, "vk")
+        let id = insert_kind(&mut db, device, request(), "-123_456_ab0123456789cd3456", None, "vk")
             .await
             .unwrap();
         assert_eq!(
-            insert_kind(&mut db, device, request(), "-123_456", None, "vk")
+            insert_kind(&mut db, device, request(), "-123_456_ab0123456789cd3456", None, "vk")
                 .await
                 .unwrap(),
             id
@@ -303,7 +303,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(rows.len(), 2);
-        assert!(rows.contains(&(device.to_string(), "-123_456".into(), "vk".into())));
+        assert!(rows.contains(&(device.to_string(), "-123_456_ab0123456789cd3456".into(), "vk".into())));
         assert!(rows.contains(&(other.to_string(), "other.mp3".into(), "file".into())));
     }
 

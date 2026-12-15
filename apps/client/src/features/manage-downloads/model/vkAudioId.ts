@@ -1,6 +1,6 @@
-// The native boundary receives an exact owner/audio ID, never a URL or token.
+// Pass one exact owner/audio ID and its optional link access key, not a URL.
 const leadingSlash = /^\//
-const track = /^audio(-?[1-9]\d{0,18}_[1-9]\d{0,18})$/
+const track = /^audio(-?[1-9]\d{0,18}_[1-9]\d{0,18}(?:_[A-Za-z0-9-]{1,128})?)$/
 const hosts = ['vk.com', 'www.vk.com', 'm.vk.com', 'vk.ru', 'www.vk.ru', 'm.vk.ru', 'music.vk.com']
 
 export function vkAudioId(value: string): string | undefined {

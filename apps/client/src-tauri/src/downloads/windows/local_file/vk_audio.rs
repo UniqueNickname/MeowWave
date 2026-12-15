@@ -71,10 +71,12 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
     if reply.code != 200 {
         return Err(api_error(reply.code));
     }
+    let identity = crate::downloads::local_file::vk_audio_identity(id)
+        .ok_or(AudioError::ExternalSourceMissing)?;
     let mut exact = reply
         .data
         .into_iter()
-        .filter(|track| format!("{}_{}", track.owner_id, track.id) == id);
+        .filter(|track| (track.owner_id, track.id) == identity);
     let track = exact.next().ok_or(AudioError::ExternalSourceMissing)?;
     if exact.next().is_some()
         || !matches!(
@@ -317,6 +319,14 @@ mod tests {
           {"type":"flac","url":"https://ok1.vkuser.net/?sig=flac","fallback_url":"https://vd1.okcdn.ru/?sig=flac"},
           {"type":"hls_ts","url":"https://ok1.vkuser.net/track.m3u8"}]}]}"#;
         let urls = candidates("-123_456", response).unwrap();
+        assert_eq!(
+            candidates("-123_456_ab0123456789cd3456", response).unwrap(),
+            urls
+        );
+        assert_eq!(
+            candidates("-124_456_ab0123456789cd3456", response),
+            Err(AudioError::ExternalSourceMissing)
+        );
         assert_eq!(
             urls.iter().map(|(format, _)| *format).collect::<Vec<_>>(),
             ["flac", "flac", "m4a", "mp3"]
