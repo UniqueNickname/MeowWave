@@ -79,13 +79,13 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
 }
 let disposed = false
 let queueRevision = 0
-async function submitManualFile() {
+async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const operation = await importDownloadFile(live)
+  const operation = await importDownloadFile(live, vkId)
   if (!operation || profile !== props.historyProfile || disposed) return false
-  acknowledge(live, operation, 'local-file')
+  acknowledge(live, operation, vkId ? 'local-file:vk' : 'local-file')
   return true
 }
 function acknowledge(live: QueuedDownload, operation: string, sourceKey: string) {
@@ -213,7 +213,7 @@ const reasons: Record<string, keyof Messages> = {
   AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
   SERVER_UNREACHABLE: 'downloadServerUnavailable',
 }
-const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
+const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', vk: 'VK Music' }
 function provider(item?: QueuedDownload | DownloadItem) {
   if (item && 'source_key' in item && item.source_key === 'local-file:youtube') return 'YouTube'
   if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')

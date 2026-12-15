@@ -11,6 +11,7 @@ use super::*;
 use crate::auth::catalog::file_import::{self, FileRecording};
 
 mod review_audio;
+mod vk_audio;
 
 pub(super) fn begin_job(
     service: &DownloadService,
@@ -60,6 +61,19 @@ pub(in crate::downloads) async fn enqueue(
     Ok(Some(operation))
 }
 
+pub(in crate::downloads) async fn enqueue_vk(
+    auth: &AuthClient,
+    request: crate::downloads::local_file::FileImportRequest,
+    id: &str,
+) -> Result<String, AudioError> {
+    if !crate::downloads::local_file::valid_vk_audio_id(id) {
+        return Err(AudioError::ExternalSourceMissing);
+    }
+    vk_audio::token()?;
+    let scope = scope(auth).await?;
+    crate::auth::local_audio::local_file_queue::enqueue_vk(auth, &scope, request, id).await
+}
+
 pub(super) async fn process_next(
     service: &DownloadService,
     auth: &AuthClient,
@@ -98,7 +112,9 @@ pub(super) async fn process_next(
             (directory, budget)
         };
         let job = begin_job(service, scope.clone(), target.id, budget, false, false)?;
-        let result = if let Some(mode) = selection.review_mode.as_deref() {
+        let result = if selection.source_kind == "vk" {
+            vk_audio::run(auth, &job, &target, &directory, &selection.source_path).await
+        } else if let Some(mode) = selection.review_mode.as_deref() {
             review_audio::run(
                 auth,
                 &job,
@@ -179,29 +195,40 @@ async fn run_file(
         tauri::async_runtime::spawn_blocking(move || stage(&path, &directory, &worker))
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
+    verify_and_commit(auth, job, target, &audio, expected).await?;
+    drop(staging);
+    Ok(())
+}
+
+async fn verify_and_commit(
+    auth: &AuthClient,
+    job: &Arc<Job>,
+    target: &FileRecording,
+    audio: &Path,
+    expected: u64,
+) -> Result<(), AudioError> {
     job.advance(Phase::Verifying)?;
-    let inspect_path = audio.clone();
+    let inspect_path = audio.to_owned();
     let duration = tauri::async_runtime::spawn_blocking(move || inspect(&inspect_path, expected))
         .await
         .map_err(|_| AudioError::AudioFormatUnsupported)??;
-    let metadata = Metadata::prepare_for_file(auth, &job.scope, target, &audio).await;
+    let metadata = Metadata::prepare_for_file(auth, &job.scope, target, audio).await;
     let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;
     if profile.device != job.scope.device {
         return Err(AudioError::AudioProfileUnavailable);
     }
-    job.check_commit_budget(&mut profile, &audio).await?;
+    job.check_commit_budget(&mut profile, audio).await?;
     job.advance(Phase::Committing)?;
     profile
         .commit_managed(
             target.id,
             target.title.clone(),
-            &audio,
+            audio,
             duration,
             &metadata,
             None,
         )
         .await?;
-    drop(staging);
     Ok(())
 }
 

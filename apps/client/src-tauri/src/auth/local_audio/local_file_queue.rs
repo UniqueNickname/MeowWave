@@ -14,6 +14,7 @@ pub(crate) struct Selection {
     pub(crate) discovery_id: Option<String>,
     pub(crate) source_path: String,
     pub(crate) review_mode: Option<String>,
+    pub(crate) source_kind: String,
 }
 
 fn storage_error(_: sqlx::Error) -> AudioError {
@@ -38,6 +39,12 @@ pub(crate) async fn enqueue(
     path: &Path,
 ) -> Result<String, AudioError> {
     let source = path.to_str().ok_or(AudioError::AudioFormatUnsupported)?;
+    validate_target(&request)?;
+    let mut profile = scoped(auth, scope).await?;
+    insert(&mut profile.database, scope.device, request, source, None).await
+}
+
+fn validate_target(request: &FileImportRequest) -> Result<(), AudioError> {
     if request.recording_id.is_none()
         && !request.discovery_id.as_deref().is_some_and(|id| {
             (1..=20).contains(&id.len())
@@ -47,8 +54,21 @@ pub(crate) async fn enqueue(
     {
         return Err(AudioError::ExternalSourceMissing);
     }
+    Ok(())
+}
+
+pub(crate) async fn enqueue_vk(
+    auth: &AuthClient,
+    scope: &ProfileScope,
+    request: FileImportRequest,
+    id: &str,
+) -> Result<String, AudioError> {
+    validate_target(&request)?;
+    if !crate::downloads::local_file::valid_vk_audio_id(id) {
+        return Err(AudioError::ExternalSourceMissing);
+    }
     let mut profile = scoped(auth, scope).await?;
-    insert(&mut profile.database, scope.device, request, source, None).await
+    insert_kind(&mut profile.database, scope.device, request, id, None, "vk").await
 }
 
 pub(crate) async fn insert(
@@ -57,6 +77,17 @@ pub(crate) async fn insert(
     request: FileImportRequest,
     source: &str,
     review_mode: Option<&str>,
+) -> Result<String, AudioError> {
+    insert_kind(db, device, request, source, review_mode, "file").await
+}
+
+async fn insert_kind(
+    db: &mut SqliteConnection,
+    device: Uuid,
+    request: FileImportRequest,
+    source: &str,
+    review_mode: Option<&str>,
+    source_kind: &str,
 ) -> Result<String, AudioError> {
     let device = device.to_string();
     let recording = request.recording_id.map(|id| id.to_string());
@@ -91,8 +122,8 @@ pub(crate) async fn insert(
         .map_err(storage_error)?;
         sqlx::query(
             "INSERT INTO local_file_queue
-             (operation_id,device_id,recording_id,discovery_id,source_path,title,artist,album,duration_ms,review_mode)
-             VALUES (?,?,?,?,?,?,?,?,?,?)",
+             (operation_id,device_id,recording_id,discovery_id,source_path,title,artist,album,duration_ms,review_mode,source_kind)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         )
         .bind(&id)
         .bind(&device)
@@ -112,6 +143,7 @@ pub(crate) async fn insert(
         )
         .bind(request.duration_ms.filter(|ms| *ms > 0))
         .bind(review_mode)
+        .bind(source_kind)
         .execute(&mut *tx)
         .await
         .map_err(storage_error)?;
@@ -144,7 +176,7 @@ pub(crate) async fn claim(
         "UPDATE local_file_queue SET processing=1 WHERE operation_id=(
            SELECT operation_id FROM local_file_queue WHERE device_id=? AND error IS NULL
            ORDER BY processing DESC,rowid LIMIT 1)
-         RETURNING operation_id,recording_id,discovery_id,source_path,review_mode",
+         RETURNING operation_id,recording_id,discovery_id,source_path,review_mode,source_kind",
     )
     .bind(scope.device.to_string())
     .fetch_optional(&mut profile.database)
