@@ -29,7 +29,7 @@ function download(item: ContextItem) {
     <template v-if="station && station.status !== 'idle'">
       <section :class="$style.now" :aria-label="t('radioNowPlaying')">
         <h2>{{ t('radioNowPlaying') }}</h2>
-        <UiTrackList v-if="station.current" hide-header actions-width="3rem">
+        <UiTrackList v-if="station.current" hide-header actions-width="6rem">
           <li>
             <RadioTrackRow
               :item="station.current" :download="download(station.current)"
@@ -47,7 +47,7 @@ function download(item: ContextItem) {
         <h2>
           {{ t(group.label) }}
         </h2>
-        <UiTrackList v-if="group.rows.length" hide-header actions-width="3rem">
+        <UiTrackList v-if="group.rows.length" hide-header actions-width="6rem">
           <li v-for="(item, position) in group.rows" :key="item.id">
             <RadioTrackRow
               :item="item" :download="download(item)" :position="position + 1"

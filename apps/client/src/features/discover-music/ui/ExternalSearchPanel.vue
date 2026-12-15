@@ -6,7 +6,7 @@ import type { QueuedDownload } from '../../../shared/platform/downloads'
 import { Heart, ListPlus, Music2 } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { lookupMusicSources, publishExternalRecording, requestExternalAction } from '../../../shared/platform'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiField, UiIconButton, UiSelect, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -306,14 +306,16 @@ watch([() => props.query, () => props.revision], () => { void search() }, { imme
             @play="play(index)"
           >
             <template #actions>
-              <UiIconButton
-                compact :label="t('trackLike', { title: track.title })"
-                :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
-                :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
-                :class="$style.like" @click="requestAction(track, 'like')"
-              >
-                <Heart :size="18" aria-hidden="true" />
-              </UiIconButton>
+              <PlaybackLikeButton :track="{ kind: 'external', track }">
+                <UiIconButton
+                  compact :label="t('trackLike', { title: track.title })"
+                  :disabled="['pending', 'queued'].includes(actionStates[`${sourceKey(track)}:like`] ?? '')"
+                  :pressed="actionStates[`${sourceKey(track)}:like`] === 'queued'"
+                  :class="$style.like" @click="requestAction(track, 'like')"
+                >
+                  <Heart :size="18" aria-hidden="true" />
+                </UiIconButton>
+              </PlaybackLikeButton>
               <TrackDownloadButton
                 compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
                 :disabled="downloaded(track) ? audioBusy || downloadBusy : !track.duration_ms" @download="download(track)"

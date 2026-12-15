@@ -7,7 +7,7 @@ import { Heart, History, ListMusic, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { LyricsPanel } from '../../../features/lyrics'
 import { TrackDownloadButton } from '../../../features/manage-downloads'
 import { UiButton, UiIconButton, UiPanel, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -77,6 +77,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
                 :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playContext', item)"
               >
                 <template #actions>
+                  <PlaybackLikeButton :track="item.track" />
                   <TrackMenuButton :target="trackMenuTarget(item.track)" />
                 </template>
               </UiTrackRow>
@@ -144,6 +145,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
             :play-label="localAudio ? t('trackPlay', { title: item.track.track.title }) : undefined" @play="$emit('playRecent', item.track)"
           >
             <template #actions>
+              <PlaybackLikeButton :track="item.track" />
               <TrackMenuButton :target="trackMenuTarget(item.track)" />
             </template>
           </UiTrackRow>

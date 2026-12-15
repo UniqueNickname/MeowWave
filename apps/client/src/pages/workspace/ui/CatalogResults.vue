@@ -27,6 +27,7 @@ const props = defineProps<{
   refreshing?: boolean
   error?: keyof Messages
   likeSaving: boolean
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
   likesPending: boolean
   likeError?: keyof Messages
   canAddToPlaylist: boolean
@@ -239,7 +240,7 @@ const filters = [
         :visible-tracks="visibleTracks" :album="view.kind === 'release' ? view.title : undefined"
         :destination="view.kind === 'release' ? view : undefined" :download-items="downloadItems"
         :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
-        :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :likes-pending="likesPending"
+        :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
         :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
         @play="play" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
       />
@@ -254,10 +255,10 @@ const filters = [
       v-if="discovery || view.kind === 'search' || view.kind === 'artist'" :result="discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
       :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : []"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-failed="metadataFailed" :metadata-stale="metadataStale" :metadata-more="metadataMore"
-      :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
+      :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-state="likeState" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"
       :audio-resolving="audioResolving"
-      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @retry-metadata="loadMetadata()" @saved="$emit('published')" @remove-download="$emit('removeDownload', $event)"
+      @open="$emit('openCatalog', $event)" @more="loadDiscovery(true)" @more-metadata="loadMetadata(true)" @retry-metadata="loadMetadata()" @saved="$emit('published')" @toggle-like="$emit('toggleLike', $event)" @remove-download="$emit('removeDownload', $event)"
       @play-context="(tracks, index, shuffled) => $emit('playContext', tracks, index, shuffled)" @collection-subtitle="(subtitle, artists) => $emit('collectionSubtitle', subtitle, artists)"
       @collection-artwork="(destination, artwork) => $emit('collectionArtwork', destination, artwork)"
     >
@@ -265,7 +266,7 @@ const filters = [
         <CatalogTrackRows
           :visible-tracks="visibleTracks" :download-items="downloadItems"
           :playing="playing" :active-recording-id="activeRecordingId" :source-playback="sourcePlayback"
-          :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :likes-pending="likesPending"
+          :audio-busy="audioBusy" :audio-resolving="audioResolving" :like-saving="likeSaving" :like-state="likeState" :likes-pending="likesPending"
           :downloaded-ids="downloadedIds" :pending-ids="pendingIds" :download-busy="downloadBusy" :matched-ids="matchedIds"
           @play="playLocal" @open-catalog="$emit('openCatalog', $event)" @toggle-like="$emit('toggleLike', $event)" @download="$emit('download', $event)"
         />

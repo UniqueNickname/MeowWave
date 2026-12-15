@@ -27,7 +27,7 @@ import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import { useQueueSourcePrefetch } from '../model/useQueueSourcePrefetch'
 import PlayerTransport from './PlayerTransport.vue'
 
-const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; likeError?: keyof Messages }>()
+const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; libraryRevision?: number; likeError?: keyof Messages }>()
 const emit = defineEmits<{ available: [value: boolean]; togglePanel: [panel: 'queue' | 'lyrics']; toggleLike: [recording: CatalogTrack] }>()
 const playback = usePlaybackContext(() => props.queueItems)
 const { context: contextItems, sequence } = playback
@@ -61,7 +61,7 @@ const { takePreparedSource } = useQueueSourcePrefetch(playback, () => ({
   generation: supported.value && !phase.value && snapshot.value?.title && !snapshot.value.error
     && snapshot.value.state === 'playing' ? snapshot.value.generation : undefined,
 }))
-const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value)
+const actions = usePlayerTrackActions(inventory, () => activeRecording.value, () => activeTrackKey.value, () => props.libraryRevision ?? 0)
 const currentRecording = actions.recording
 const albumDownloads = useAlbumDownloadQueue()
 watch(() => albumDownloads?.activeCatalogId.value, id => { manualId.value = id }, { flush: 'sync' })
