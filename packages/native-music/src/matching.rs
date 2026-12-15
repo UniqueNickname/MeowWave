@@ -13,7 +13,7 @@ mod title;
 pub(crate) mod versions;
 mod video_credit;
 
-pub(crate) use artist::{artist_matches, channel_name};
+pub(crate) use artist::{artist_matches, channel_name, different_script};
 pub use identity::matches_identity;
 pub(crate) use normalization::{equivalent, normalize};
 pub(crate) use title::{display_title, title_matches};

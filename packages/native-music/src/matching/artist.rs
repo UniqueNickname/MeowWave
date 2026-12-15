@@ -76,14 +76,6 @@ fn bilingual_name(expected: &str, actual: &str) -> bool {
     if matches(actual) {
         return true;
     }
-    let different_script = |left: &str, right: &str| {
-        let latin = |s: &str| s.chars().any(|ch| ch.is_ascii_alphabetic());
-        let japanese = |s: &str| {
-            s.chars()
-                .any(|ch| matches!(ch as u32, 0x3040..=0x30ff | 0x3400..=0x9fff))
-        };
-        (latin(left) && japanese(right)) || (japanese(left) && latin(right))
-    };
     for separator in [" / ", " [", " (", "【", "（", " "] {
         for (index, _) in actual.match_indices(separator) {
             let left = actual[..index].trim();
@@ -96,4 +88,14 @@ fn bilingual_name(expected: &str, actual: &str) -> bool {
         }
     }
     false
+}
+
+// This is only evidence that a credit might be romanized, not identity.
+pub(crate) fn different_script(left: &str, right: &str) -> bool {
+    let latin = |s: &str| s.chars().any(|ch| ch.is_ascii_alphabetic());
+    let japanese = |s: &str| {
+        s.chars()
+            .any(|ch| matches!(ch as u32, 0x3040..=0x30ff | 0x3400..=0x9fff))
+    };
+    (latin(left) && japanese(right)) || (japanese(left) && latin(right))
 }

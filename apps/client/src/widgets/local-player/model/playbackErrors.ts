@@ -1,12 +1,14 @@
 import type { Messages } from '../../../shared/i18n'
 
 export function exhaustedSources(reason: unknown) {
+  if (reason instanceof Error) reason = reason.message
   return reason === 'EXTERNAL_SOURCE_MISSING' || reason === 'EXTERNAL_PROVIDER_UNAVAILABLE'
     || reason === 'EXTERNAL_AUDIO_UNAVAILABLE' || reason === 'DOWNLOAD_IDENTITY_MISMATCH'
     || reason === 'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED' || reason === 'AUDIO_FORMAT_UNSUPPORTED'
 }
 
 export function message(reason: unknown): keyof Messages {
+  if (reason instanceof Error) reason = reason.message
   switch (reason) {
     case 'EXTERNAL_SOURCE_MISSING': return 'musicSourceMissing'
     case 'EXTERNAL_PROVIDER_UNAVAILABLE': return 'musicProviderMissing'

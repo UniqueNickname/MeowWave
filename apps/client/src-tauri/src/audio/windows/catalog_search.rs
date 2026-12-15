@@ -63,6 +63,11 @@ pub(super) async fn open_discovered(
             ));
         }
     }
+    if let Some(query) = aliases.iter().find_map(|alias| alias.album_query()) {
+        searches.push_back((MusicSearchProvider::YoutubeMusic, query.clone(), None));
+        searches.push_back((MusicSearchProvider::Youtube, query, None));
+    }
+    let mut observed = HashSet::new();
     while let Some((provider, query, alias)) = searches.pop_front() {
         // Identical query/provider pairs must not start another extractor.
         if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
@@ -91,10 +96,23 @@ pub(super) async fn open_discovered(
         {
             Ok(results) => results,
             Err(error) => {
+                if error == crate::music::MusicError::ProviderAuthenticationRequired {
+                    last_error = AudioError::ExternalProviderAuthenticationRequired;
+                }
                 eprintln!("meowwave: playback: provider {provider:?} search failed: {error:?}");
                 continue;
             }
         };
+        results.retain(|candidate| {
+            observed.insert((
+                candidate.provider.as_str(),
+                candidate.external_id.clone(),
+                candidate.title.clone(),
+                candidate.channel.clone(),
+                candidate.artists.clone(),
+                candidate.duration_ms,
+            ))
+        });
         if let Some(trace) = &trace {
             for candidate in &results {
                 let mut identity = candidate.clone();

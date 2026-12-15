@@ -57,7 +57,7 @@ pub(super) async fn acquire(
         .await
         .unwrap_or_default();
     let mut identities = vec![(target.artist.clone(), target.title.clone())];
-    identities.extend(aliases.into_iter().map(|alias| (alias.artist, alias.title)));
+    identities.extend(aliases.iter().map(|alias| (alias.artist.clone(), alias.title.clone())));
     let titles = identities
         .iter()
         .map(|(_, title)| title.clone())
@@ -72,6 +72,10 @@ pub(super) async fn acquire(
         let focused = meowwave_native_music::source_resolution::focused_query(artist, title);
         searches.push_back((MusicSearchProvider::YoutubeMusic, focused.clone()));
         searches.push_back((MusicSearchProvider::Youtube, focused));
+    }
+    if let Some(query) = aliases.iter().find_map(|alias| alias.album_query()) {
+        searches.push_back((MusicSearchProvider::YoutubeMusic, query.clone()));
+        searches.push_back((MusicSearchProvider::Youtube, query));
     }
     let mut queried = std::collections::HashSet::new();
     let mut observed = std::collections::HashSet::new();

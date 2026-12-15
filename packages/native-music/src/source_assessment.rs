@@ -103,6 +103,21 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     if !duration_ok {
         return low(35, "duration_mismatch");
     }
+    // A structured artist and agreeing channel in another script can be a
+    // romanized credit. Without a verified alias this is review only.
+    if candidate.provider == MusicProvider::Youtube
+        && title_matches(matching::display_title(title), matching::display_title(&candidate.title))
+        && candidate.artists.iter().any(|credit| {
+            matching::different_script(artist, credit)
+                && artist_matches(credit, channel_name(candidate.channel.as_deref().unwrap_or_default()))
+        })
+    {
+        return Assessment {
+            confidence: "medium",
+            score: 70,
+            reason: "unverified_cross_script_credit",
+        };
+    }
     // A publisher's theme video may omit the performer, but its label
     // is not proof of identity. Never auto-select such a result.
     let channel = candidate.channel.as_deref().unwrap_or_default();
@@ -238,6 +253,16 @@ mod tests {
                 "{raw}"
             );
         }
+    }
+
+    #[test]
+    fn cross_script_credit_without_alias_requires_review() {
+        let mut candidate = video("番", "karanoah", 190_000);
+        candidate.artists = vec!["karanoah".into()];
+        assert!(!matching::matches_track("カラノア", "番", 189_000, &candidate));
+        assert!(requires_review("カラノア", "番", 189_000, &candidate));
+        assert!(!reviewable_duration(189_000, 39_000));
+        assert!(reviewable_duration(193_000, 228_000));
     }
 
     #[test]
