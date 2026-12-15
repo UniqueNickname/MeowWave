@@ -9,6 +9,7 @@ const nameSeparators = /[^\p{L}\p{N}]/gu
 const versionMarker = /(?:^|[^\p{L}\p{N}])(?:cover|live|remix|karaoke|nightcore|slowed|sped|reverb|demo|acoustic|instrumental|remaster|edit|extended)(?:$|[^\p{L}\p{N}])/iu
 const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
 const topicSuffix = /\s+[-–—]\s+topic$/i
+const singleSuffix = /\s*[-–—]\s*single$/i
 
 function nameKey(title: string) {
   return title.normalize('NFKC').toLowerCase().replace(nameSeparators, '')
@@ -16,7 +17,7 @@ function nameKey(title: string) {
 
 // A self-titled single adds no release evidence to a track search.
 export function isTitleOnlyRelease(title: string, album: string) {
-  return nameKey(title) === nameKey(album.replace(/\s*[-–—]\s*single$/i, ''))
+  return nameKey(title) === nameKey(album.replace(singleSuffix, ''))
 }
 
 function hasVersion(title: string) {

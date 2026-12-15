@@ -420,8 +420,7 @@ mod tests {
     #[test]
     fn music_search_is_song_filtered_and_query_cannot_change_the_url() {
         let query = "песня & #songs?x=1";
-        let target =
-            search_target(MusicSearchProvider::YoutubeMusic, query, RESULT_LIMIT).unwrap();
+        let target = search_target(MusicSearchProvider::YoutubeMusic, query, RESULT_LIMIT).unwrap();
         let url = reqwest::Url::parse(&target).unwrap();
         assert_eq!(url.host_str(), Some("music.youtube.com"));
         assert_eq!(url.path(), "/search");
