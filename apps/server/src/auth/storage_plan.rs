@@ -52,6 +52,34 @@ pub(super) async fn enqueue_missing(
     .bind(retry_terminal)
     .execute(&mut **tx)
     .await?;
+    // A permanent local download also requests its preferred album cover,
+    // even if the user did not separately like the whole album. Use the same
+    // canonical release ordering as Storage placement, not every edition.
+    sqlx::query(
+        "WITH RECURSIVE available(id) AS (
+           SELECT d.recording_id FROM device_availability d
+           JOIN devices dev ON dev.id=d.device_id AND dev.revoked_at IS NULL
+           JOIN users u ON u.id=d.user_id AND u.status='active'
+           WHERE d.state='available'
+           UNION SELECT r.merged_to FROM recordings r JOIN available a ON r.id=a.id
+           WHERE r.merged_to IS NOT NULL
+         ), chosen(release_id) AS (
+           SELECT (SELECT rel.id FROM release_tracks t
+             JOIN releases rel ON rel.id=t.release_id JOIN release_groups g ON g.id=rel.group_id
+             WHERE t.recording_id=a.id
+             ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
+               rel.release_date IS NULL,rel.release_date,rel.id,t.disc,t.position LIMIT 1)
+           FROM available a JOIN storage_recording_intents i ON i.recording_id=a.id
+           JOIN recordings r ON r.id=a.id AND r.merged_to IS NULL
+           WHERE NOT EXISTS (SELECT 1 FROM storage_jobs j WHERE j.recording_id=a.id
+             AND j.status='cancelled' AND j.error_code='OWNER_CANCELLED')
+         )
+         INSERT INTO storage_release_intents SELECT DISTINCT release_id,?1 FROM chosen
+         WHERE release_id IS NOT NULL ON CONFLICT(release_id) DO NOTHING",
+    )
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
     sqlx::query(
         "INSERT INTO storage_jobs (id, release_id, kind, created_at, batch_id)
          SELECT lower(hex(randomblob(16))), i.release_id, 'artwork', ?1, ?2

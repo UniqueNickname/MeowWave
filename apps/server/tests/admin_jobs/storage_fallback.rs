@@ -357,4 +357,138 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     )
     .await;
     assert!(result["grant"].is_null());
+
+    // The local track also creates its preferred release artwork intent,
+    // even without an explicit album like. Recover a hidden terminal failure.
+    let release = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO release_groups (id,title,sort_key,type,date_precision,created_at)
+         VALUES ('local-cover-group','Cover','cover','album','unknown',0)",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO releases (id,group_id,title,date_precision,revision)
+         VALUES (?,'local-cover-group','Cover','unknown',1)",
+    )
+    .bind(&release)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO release_tracks VALUES (?,1,1,?)")
+        .bind(&release)
+        .bind(&recording)
+        .execute(&database)
+        .await
+        .unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&json!({"generation":1,"disk_total_bytes":10000,"disk_free_bytes":9000})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let artwork_job: String = sqlx::query_scalar(
+        "UPDATE storage_jobs SET status='failed',attempt=6,error_code='SOURCE_UNAVAILABLE',
+         history_hidden=1 WHERE release_id=? AND kind='artwork' RETURNING id",
+    )
+    .bind(&release)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    let (_, reply) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&other),
+        None,
+        Some(&request),
+    )
+    .await;
+    assert!(reply["grant"].is_null());
+    let (_, reply) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
+    assert_eq!(reply["grant"]["job_id"], artwork_job);
+    assert_eq!(reply["grant"]["release_id"], release);
+    let mut image_claim = json!({"generation":1,"ticket":reply["grant"]["ticket"],
+        "digest":"c".repeat(64),"size_bytes":3,"duration_ms":1000});
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&image_claim),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    image_claim["duration_ms"] = json!(0);
+    let (status, leased) = call_key(
+        &router,
+        Method::POST,
+        claim,
+        Some(credential),
+        None,
+        Some(&image_claim),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut image = json!({
+        "lease":{"generation":1,"policy_revision":leased["policy_revision"],
+                 "job_id":leased["job_id"],"fence":leased["fence"]},
+        "digest":"d".repeat(64),"size_bytes":3,
+        "provenance":"configured authorized library; verified managed client copy",
+        "media":{"kind":"artwork","mime_type":"image/png","width":1,"height":1}
+    });
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        complete,
+        Some(credential),
+        None,
+        Some(&image),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    image["digest"] = json!("c".repeat(64));
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        complete,
+        Some(credential),
+        None,
+        Some(&image),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let completed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM storage_jobs WHERE status='completed' AND (recording_id=? OR release_id=?)",
+    )
+    .bind(&recording)
+    .bind(&release)
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!(completed, 2);
+    let (_, reply) = call_key(
+        &router,
+        Method::POST,
+        next,
+        Some(&owner),
+        None,
+        Some(&request),
+    )
+    .await;
+    assert!(reply["grant"].is_null());
 }

@@ -142,10 +142,11 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
     if limit == 0 {
         return Err(Failure::SourceUnavailable);
     }
-    if let Some(image) = super::artwork::known_album(target, limit as usize).await {
-        if let Ok(acquired) = local_artwork::from_bytes(root, &image, limit) {
-            return Ok(acquired);
-        }
+    if let Some(acquired) = super::artwork::known_album(target, limit as usize)
+        .await
+        .and_then(|image| local_artwork::from_bytes(root, &image, limit).ok())
+    {
+        return Ok(acquired);
     }
     let client = Client::builder()
         .no_proxy()

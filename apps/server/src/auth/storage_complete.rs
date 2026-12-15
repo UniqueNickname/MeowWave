@@ -115,11 +115,14 @@ async fn placement(
            ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
                     rel.release_date IS NULL, rel.release_date, rel.id, t.disc, t.position LIMIT 1
          ), linked(id) AS (
-           SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
+           SELECT ?1 UNION SELECT recording_id FROM release_tracks WHERE release_id=?2
+           UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
          ), observed AS (
            SELECT o.placement FROM storage_source_observations o
            JOIN recording_sources s ON s.id = o.source_id JOIN linked ON linked.id = s.recording_id
-           WHERE o.placement IS NOT NULL
+           WHERE o.placement IS NOT NULL AND (?2 IS NULL OR EXISTS (
+             SELECT 1 FROM chosen c WHERE c.title=json_extract(o.placement,'$.album')
+           ))
            ORDER BY (json_extract(o.placement,'$.artist') IS NULL),
                     (json_extract(o.placement,'$.album') IS NULL), o.observed_at DESC, s.id LIMIT 1
          ), resolved AS (SELECT coalesce(

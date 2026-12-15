@@ -24,6 +24,7 @@ struct Claim {
 struct Job {
     id: String,
     fence: i64,
+    attempt: i64,
 }
 
 #[derive(Serialize)]
@@ -154,9 +155,15 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
-                    report_failure(client, credentials, &lease, error.code(), error.retryable())
-                        .await?;
-                    eprintln!("Storage job {} ({}): {}", job.id, target.kind, error.code());
+                    let report =
+                        report_failure(client, credentials, &lease, error.code(), error.retryable())
+                            .await?;
+                    if job.attempt == 1 || report["status"] == "failed" {
+                        eprintln!(
+                            "Storage job {} ({}): {} ({})",
+                            job.id, target.kind, error.code(), report["status"]
+                        );
+                    }
                     return Ok(());
                 }
             };
@@ -218,8 +225,8 @@ async fn report_failure(
     lease: &Lease<'_>,
     code: &str,
     retryable: bool,
-) -> Result<()> {
-    let _: Value = post(
+) -> Result<Value> {
+    post(
         client,
         credentials,
         "fail",
@@ -231,6 +238,5 @@ async fn report_failure(
             "retryable": retryable,
         }),
     )
-    .await?;
-    Ok(())
+    .await
 }

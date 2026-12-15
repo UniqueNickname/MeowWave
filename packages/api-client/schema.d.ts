@@ -2028,7 +2028,7 @@ export interface paths {
         put?: never;
         /**
          * Разрешение на резервную передачу локального аудио
-         * @description Активная сессия; приоритет локальной копии для queued/retry/failed, временный пропуск недоступного файла. Аудиобайты не передаются.
+         * @description Активная сессия; приоритет локального аудио или обложки релиза для queued/retry/failed, временный пропуск недоступного файла. Байты не передаются.
          */
         post: operations["nextStorageFallback"];
         delete?: never;
@@ -2048,7 +2048,7 @@ export interface paths {
         put?: never;
         /**
          * Взять задачу резервной передачи
-         * @description Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence и привязка digest, размера и длительности локального файла.
+         * @description Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence, digest и размера. Для обложки duration_ms равен 0, для аудио — измеренной длительности.
          */
         post: operations["claimStorageFallback"];
         delete?: never;
@@ -3494,6 +3494,7 @@ export interface components {
             job_id: string;
             /** Format: uuid */
             recording_id: string;
+            release_id: string | null;
             endpoint: string;
             ticket: string;
         };

@@ -104,10 +104,8 @@ pub(super) async fn prepare(
         device,
     };
     let key = format!("releases/{release}");
-    if let Some(bytes) = artwork::read(state, &scope, &key).await {
-        if let Some(copy) = payload(bytes) {
-            return Some(copy);
-        }
+    if let Some(copy) = artwork::read(state, &scope, &key).await.and_then(payload) {
+        return Some(copy);
     }
     // A cached provider URL is eligible only when associated with this exact
     // release in the local catalog. Do not fetch any URL in this routine.
@@ -123,13 +121,28 @@ pub(super) async fn prepare(
     .fetch_all(&mut database)
     .await
     .unwrap_or_default();
-    let mut keys = vec![key];
-    keys.extend(urls);
+    let mut keys = urls;
+    keys.push(key);
+    // A provider hint belongs to the requested album only if its cached
+    // release title matches. This also recovers the old display_cover cache.
+    let observed: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT DISTINCT json_extract(o.display_metadata,'$.artwork_url'),o.display_cover
+         FROM provider_observations o JOIN cached_entities r ON r.kind='release' AND r.entity_id=?1
+         JOIN json_each(r.payload,'$.tracks') t ON json_extract(t.value,'$.recording_id')=o.recording_id
+         WHERE o.device_id=?2 AND json_extract(o.display_metadata,'$.album')=json_extract(r.payload,'$.release.title')
+           AND json_type(o.display_metadata,'$.artwork_url')='text' LIMIT 32",
+    )
+    .bind(release.to_string())
+    .bind(device.to_string())
+    .fetch_all(&mut database)
+    .await
+    .unwrap_or_default();
+    keys.extend(observed.iter().map(|(url, _)| url.clone()));
+    keys.sort();
+    keys.dedup();
     for key in &keys {
-        if let Some(bytes) = artwork::read(state, &scope, key).await {
-            if let Some(copy) = payload(bytes) {
-                return Some(copy);
-            }
+        if let Some(copy) = artwork::read(state, &scope, key).await.and_then(payload) {
+            return Some(copy);
         }
     }
     let cache_path = profile.to_owned();
@@ -157,6 +170,13 @@ pub(super) async fn prepare(
         if let Some(copy) = bytes.and_then(payload) {
             return Some(copy);
         }
+    }
+    if let Some(copy) = observed
+        .iter()
+        .filter_map(|(_, data)| data.as_deref())
+        .find_map(|data| files::decode(data).and_then(payload))
+    {
+        return Some(copy);
     }
     drop(database);
     let mut local = LocalAudioProfile::open(state, Some(profile)).await.ok()?;

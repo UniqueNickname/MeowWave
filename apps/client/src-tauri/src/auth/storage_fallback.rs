@@ -200,6 +200,13 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         cursor.unavailable = Some((device, grant.job_id));
         return None;
     };
+    let scope = super::catalog::external::ProfileScope {
+        path: profile,
+        device,
+    };
+    super::catalog::external::hold_profile_scope(state, &scope)
+        .await
+        .ok()?;
     let http = Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -237,8 +244,7 @@ async fn audio_copy(
         let managed = local
             .verified_managed_for_playback(recording)
             .await
-            .ok()?
-    .map(Into::into)
+            .ok()?;
         let linked = local.linked_for_storage(recording).await.ok()?;
         (managed, linked)
     };
@@ -256,7 +262,8 @@ async fn audio_copy(
             .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))
     })
     .await
-    .ok()?;
+    .ok()?
+    .map(Into::into)
 }
 
 #[cfg(test)]
