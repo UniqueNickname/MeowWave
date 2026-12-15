@@ -129,9 +129,9 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   min-block-size: 0;
   overflow: hidden;
   padding: var(--space-sm);
-  border: var(--border-width) solid var(--library-edge, var(--color-panel-border));
-  border-radius: var(--radius-panel);
-  background: var(--library-surface, var(--color-surface));
+  border: var(--panel-border-width) solid var(--library-edge, var(--color-panel-border));
+  border-radius: var(--workspace-panel-radius, var(--radius-panel));
+  background: var(--workspace-surface, var(--library-surface, var(--color-surface)));
   background-image: var(--fill-panel);
   color: var(--library-ink, var(--color-text-primary));
   box-shadow: var(--panel-shadow);
@@ -236,7 +236,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 
 :where(.library) section {
   padding: var(--space-sm) var(--space-xs);
-  border-block-start: 1px solid var(--library-edge, var(--color-panel-border));
+  border-block-start: var(--panel-divider-width) solid var(--library-edge, var(--color-panel-border));
 }
 
 :where(.library) h3, :where(.library) p {
