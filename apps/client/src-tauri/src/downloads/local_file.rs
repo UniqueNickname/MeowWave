@@ -7,13 +7,19 @@ pub(crate) fn vk_audio_identity(value: &str) -> Option<(i64, i64)> {
     let track_text = parts.next()?;
     let owner = owner_text.parse::<i64>().ok()?;
     let track = track_text.parse::<i64>().ok()?;
-    if owner == 0 || track <= 0 || owner.to_string() != owner_text || track.to_string() != track_text {
+    if owner == 0
+        || track <= 0
+        || owner.to_string() != owner_text
+        || track.to_string() != track_text
+    {
         return None;
     }
     if let Some(key) = parts.next() {
         if key.is_empty()
             || key.len() > 128
-            || !key.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || !key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
         {
             return None;
         }

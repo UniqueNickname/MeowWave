@@ -118,7 +118,10 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
         eprintln!("meowwave: Crawlora returned no supported direct audio candidates");
         return Err(AudioError::ExternalAudioUnavailable);
     }
-    eprintln!("meowwave: Crawlora resolved {} direct audio candidates", urls.len());
+    eprintln!(
+        "meowwave: Crawlora resolved {} direct audio candidates",
+        urls.len()
+    );
     Ok(urls)
 }
 
@@ -173,14 +176,10 @@ async fn resolve(job: &Job, id: &str) -> Result<Vec<(&'static str, Url)>, AudioE
         return Err(api_error(status));
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| {
-            eprintln!("meowwave: Crawlora response body could not be read");
-            AudioError::CrawloraUnavailable
-        })?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|_| {
+        eprintln!("meowwave: Crawlora response body could not be read");
+        AudioError::CrawloraUnavailable
+    })? {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
@@ -215,19 +214,15 @@ async fn transfer(
     extension: &str,
     job: &Job,
 ) -> Result<(), AudioError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| {
-            eprintln!(
-                "meowwave: VK {extension} request failed (connect={}, timeout={}, redirect={})",
-                error.is_connect(),
-                error.is_timeout(),
-                error.is_redirect()
-            );
-            AudioError::ExternalAudioUnavailable
-        })?;
+    let response = client.get(url).send().await.map_err(|error| {
+        eprintln!(
+            "meowwave: VK {extension} request failed (connect={}, timeout={}, redirect={})",
+            error.is_connect(),
+            error.is_timeout(),
+            error.is_redirect()
+        );
+        AudioError::ExternalAudioUnavailable
+    })?;
     let status = response.status().as_u16();
     eprintln!("meowwave: VK {extension} HTTP {status}");
     if status != 200 {
@@ -381,7 +376,10 @@ mod tests {
             Err(AudioError::CrawloraRateLimited)
         );
         assert_eq!(
-            candidates("-123_456", br#"{"code":503,"data":{"error":"unavailable"}}"#),
+            candidates(
+                "-123_456",
+                br#"{"code":503,"data":{"error":"unavailable"}}"#
+            ),
             Err(AudioError::CrawloraUnavailable)
         );
         assert_eq!(
