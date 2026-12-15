@@ -80,8 +80,11 @@ pub(super) async fn open_discovered(
             continue;
         }
         let matches = |candidate: &ExternalTrack| {
-            meowwave_native_music::matching::versions_compatible(&target.title, &candidate.title)
-                && (playback_match(&target, candidate)
+            meowwave_native_music::matching::candidate_versions_compatible(
+                &target.artist,
+                &target.title,
+                candidate,
+            ) && (playback_match(&target, candidate)
                     || aliases.iter().any(|alias| {
                         matches_track(&alias.artist, &alias.title, target.duration_ms, candidate)
                     }))

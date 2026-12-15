@@ -42,7 +42,11 @@ impl CandidateKey {
                 |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
         };
-        if !meowwave_native_music::matching::versions_compatible(&self.title, &track.title) {
+        if !meowwave_native_music::matching::candidate_versions_compatible(
+            &self.artist,
+            &self.title,
+            track,
+        ) {
             return false;
         }
         matches(&self.artist, &self.title, self.album.as_deref())

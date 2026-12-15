@@ -180,6 +180,30 @@ mod tests {
     }
 
     #[test]
+    fn resolves_performer_cover_from_youtube() {
+        let source = resolve(
+            "9Lana",
+            "propose",
+            234_000,
+            &|| true,
+            |provider, _| {
+                if provider != MusicSearchProvider::Youtube {
+                    return Vec::new();
+                }
+                let mut track = candidate("XPLkkdMFmco", "【MV】propose / 9Lana cover");
+                track.provider = MusicProvider::Youtube;
+                track.channel = Some("9Lana".into());
+                track.artists.clear();
+                track.duration_ms = Some(234_000);
+                vec![track]
+            },
+            |track| track.external_id == "XPLkkdMFmco",
+        )
+        .unwrap();
+        assert_eq!(source.external_id, "XPLkkdMFmco");
+    }
+
+    #[test]
     fn cancellation_during_probe_does_not_return_stale_source() {
         let current = Cell::new(true);
         assert!(resolve(

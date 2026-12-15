@@ -15,7 +15,6 @@ pub struct Assessment {
 mod alternate;
 pub use alternate::review_versions_compatible;
 
-use crate::matching::versions::compatible;
 pub(crate) use crate::matching::versions::has_alternate_marker;
 
 fn segments(value: &str) -> Vec<&str> {
@@ -83,7 +82,7 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     if candidate.provider == MusicProvider::Soundcloud && actual == 30_000 && expected > 35_000 {
         return low(0, "possible_preview");
     }
-    if !compatible(title, &candidate.title) {
+    if !matching::candidate_versions_compatible(artist, title, candidate) {
         if let Some(score) = alternate::score(artist, title, expected, candidate) {
             return Assessment {
                 confidence: "medium",

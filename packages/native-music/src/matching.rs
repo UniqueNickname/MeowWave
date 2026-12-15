@@ -4,6 +4,7 @@ use crate::{ExternalTrack, MusicProvider};
 mod artist;
 mod identity;
 mod normalization;
+mod performer_cover;
 mod presentation;
 mod recording_credit;
 #[cfg(test)]
@@ -30,6 +31,12 @@ pub fn duration_matches(expected: u64, actual: u64) -> bool {
 /// Alias paths must also preserve the canonical recording version.
 pub fn versions_compatible(expected: &str, actual: &str) -> bool {
     versions::compatible(expected, actual)
+}
+
+/// Preserve canonical version gates, with a narrow source-only exception
+/// for an explicit cover performed by the requested artist.
+pub fn candidate_versions_compatible(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
+    versions::compatible(title, &candidate.title) || performer_cover::matches(artist, title, candidate)
 }
 
 /// Compare metadata from a catalog provider (without video-title heuristics).
