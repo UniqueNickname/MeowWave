@@ -92,7 +92,11 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .await
     .unwrap();
     let normal_claim = "/v1/storage/jobs/claim";
-    let normal_input = json!({"generation":1,"policy_revision":1,"kind":"resolve"});
+    let (revision,): (i64,) = sqlx::query_as("SELECT revision FROM storage_policy")
+        .fetch_one(&database)
+        .await
+        .unwrap();
+    let normal_input = json!({"generation":1,"policy_revision":revision,"kind":"resolve"});
     let (status, regular) = call_key(
         &router,
         Method::POST,
