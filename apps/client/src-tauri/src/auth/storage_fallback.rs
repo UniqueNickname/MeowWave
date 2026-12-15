@@ -91,7 +91,7 @@ fn hash_locked(file: &mut File) -> Option<Vec<u8>> {
 
 fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
     let mut file = open_locked(path)?;
-    if file.metadata().ok()?.len() != size || hash_locked(&mut file)? != digest {
+    if file.metadata().ok()?.len() != size || hash_locked(&mut file)?.as_slice() != digest {
         return None;
     }
     Some(file)
@@ -104,7 +104,7 @@ struct LocalCopy {
     duration_ms: i64,
 }
 
-async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<()> {
+async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<StatusCode> {
     let endpoint = upload_url(&grant.endpoint)?;
     let ticket = Zeroizing::new(grant.ticket);
     if ticket.is_empty()
@@ -126,7 +126,7 @@ async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<()> {
         .send()
         .await
         .ok()?;
-    (response.status() == StatusCode::NO_CONTENT).then_some(())
+    Some(response.status())
 }
 
 #[derive(Default)]
@@ -184,20 +184,17 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         (managed, linked)
     };
     let copy = tokio::task::spawn_blocking(move || {
-        if let Some((asset, path)) = managed {
-            if let Some(file) = u64::try_from(asset.size_bytes)
-                .ok()
-                .and_then(|size| open_verified(&path, size, &asset.sha256))
-            {
-                return Some(LocalCopy {
-                    file,
+        managed
+            .and_then(|(asset, path)| {
+                let size = u64::try_from(asset.size_bytes).ok()?;
+                Some(LocalCopy {
+                    file: open_verified(&path, size, &asset.sha256)?,
                     size: asset.size_bytes,
                     digest: hex_digest(&asset.sha256)?,
                     duration_ms: asset.duration_ms,
-                });
-            }
-        }
-        linked.iter().find_map(|path| legacy::prepare(path))
+                })
+            })
+            .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))
     })
     .await
     .ok()?;
@@ -212,7 +209,18 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         .timeout(Duration::from_secs(310))
         .build()
         .ok()?;
-    send(&http, grant, copy).await
+    let job = grant.job_id.clone();
+    match send(&http, grant, copy).await {
+        Some(StatusCode::NO_CONTENT) => Some(()),
+        // A busy writer or an expired ticket is transient, not a missing file.
+        Some(
+            StatusCode::SERVICE_UNAVAILABLE | StatusCode::CONFLICT | StatusCode::INSUFFICIENT_STORAGE,
+        ) => None,
+        _ => {
+            cursor.unavailable = Some((device, job));
+            None
+        }
+    }
 }
 
 #[cfg(test)]

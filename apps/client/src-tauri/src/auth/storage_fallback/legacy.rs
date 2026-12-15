@@ -9,7 +9,7 @@ use std::{
 use super::{hash_locked, hex_digest, open_locked, LocalCopy, FILE_ATTRIBUTE_REPARSE_POINT};
 
 fn decode(bytes: &[u8]) -> Option<PathBuf> {
-    if bytes.is_empty() || bytes.len() % 2 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(2) {
         return None;
     }
     let wide: Vec<u16> = bytes
@@ -72,7 +72,11 @@ mod tests {
     #[test]
     fn only_explicit_local_audio_paths_are_eligible() {
         let path = Path::new(r"C:\Music\Track.MP3");
-        let bytes: Vec<u8> = path.as_os_str().encode_wide().flat_map(u16::to_le_bytes).collect();
+        let bytes: Vec<u8> = path
+            .as_os_str()
+            .encode_wide()
+            .flat_map(u16::to_le_bytes)
+            .collect();
         assert_eq!(decode(&bytes).unwrap(), path);
         assert!(supported_path(path));
         assert!(!supported_path(Path::new(r"\\server\share\track.mp3")));

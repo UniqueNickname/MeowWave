@@ -121,8 +121,16 @@ impl Storage {
             job_id: &claim.job_id,
             fence: claim.fence,
         };
-        let transfer =
-            self.receive_fallback(client, credentials, &lease, &claim, digest, size, duration, body);
+        let transfer = self.receive_fallback(
+            client,
+            credentials,
+            &lease,
+            &claim,
+            digest,
+            size,
+            duration,
+            body,
+        );
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
         tokio::pin!(transfer);
         let result = loop {
@@ -150,7 +158,7 @@ impl Storage {
                 // Preserve fallback eligibility even after interruption, invalid
                 // bytes or a full disk. Retry backoff is owned by Server.
                 let _ =
-                    report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", false).await;
+                    report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", true).await;
                 eprintln!("Storage job {}: client fallback {code}", claim.job_id);
                 match code {
                     "INVALID_MEDIA" => StatusCode::UNPROCESSABLE_ENTITY,

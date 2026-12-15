@@ -268,7 +268,6 @@ impl Complete {
             }
     }
 }
-
 async fn save_asset(
     tx: &mut Transaction<'_, Sqlite>,
     input: &Complete,
@@ -291,13 +290,18 @@ async fn save_asset(
             if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
-            if source_id.is_none() && input.provenance != super::storage_fallback::PROVENANCE {
-                return Err(AuthFailure::Validation);
-            }
             let expected = if source_id.is_none() {
+                if input.provenance != super::storage_fallback::PROVENANCE {
+                    return Err(AuthFailure::Validation);
+                }
                 super::storage_client_priority::expected(
-                    tx, &input.lease.job_id, input.lease.fence, &input.digest, input.size_bytes,
-                ).await?
+                    tx,
+                    &input.lease.job_id,
+                    input.lease.fence,
+                    &input.digest,
+                    input.size_bytes,
+                )
+                .await?
             } else {
                 target.duration_ms
             };

@@ -83,13 +83,12 @@ pub fn run() {
                 });
                 let uploader = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                     let mut cursor = auth::storage_fallback::Cursor::default();
                     loop {
-                        interval.tick().await;
                         let auth = uploader.state::<auth::AuthClient>();
-                        let _ = auth::storage_fallback::step(&auth, &mut cursor).await;
+                        let uploaded = auth::storage_fallback::step(&auth, &mut cursor).await;
+                        let delay = if uploaded.is_some() { 2 } else { 10 };
+                        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
                 });
                 let downloader = app.handle().clone();
