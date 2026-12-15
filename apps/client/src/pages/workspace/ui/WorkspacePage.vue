@@ -11,7 +11,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { provideTrackMetadata } from '../../../entities/catalog-entry'
-import { provideDiscoveryCredits, usePlaybackQueue } from '../../../entities/playback-queue'
+import { provideDiscoveryCredits, providePlaybackLikes, usePlaybackQueue } from '../../../entities/playback-queue'
 import { provideAlbumDownloadQueue } from '../../../features/discover-music'
 import { DownloadsPanel } from '../../../features/manage-downloads'
 import { usePlaylists } from '../../../features/manage-playlists'
@@ -69,6 +69,7 @@ const artistRevision = ref(0)
 const albumRevision = ref(0)
 const libraryCompact = ref(readPreference(libraryPreference) !== 'false')
 provideDiscoveryCredits()
+providePlaybackLikes({ state: likeState, toggle: toggleLike, saving: () => likeSaving.value, revision: () => libraryRevision })
 provideDailyMixArtwork(() => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)
@@ -482,7 +483,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
     </div>
     <LocalPlayer
       v-if="account.status === 'active'" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
-      :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" @toggle-like="toggleLike"
+      :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
       @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event"
     />
   </div>

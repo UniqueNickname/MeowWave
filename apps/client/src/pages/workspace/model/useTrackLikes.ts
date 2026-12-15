@@ -9,6 +9,7 @@ export function useTrackLikes(revision: () => number) {
   const states = ref<Record<string, LikeState>>({})
   const checked = new Map<string, { revision: number }>()
   const pending = new Map<string, { revision: number }>()
+  const localWrites = new Map<string, number>()
   let scheduled = false
   let disposed = false
 
@@ -16,7 +17,8 @@ export function useTrackLikes(revision: () => number) {
 
   async function flush() {
     try {
-      while (!disposed && pending.size) {
+      while (pending.size) {
+        if (disposed) return
         const batch = [...pending.entries()].slice(0, 100)
         for (const [id] of batch) pending.delete(id)
         const records = await readCatalogMetadata(batch.map(([id]) => id)).catch(() => undefined)
@@ -47,11 +49,12 @@ export function useTrackLikes(revision: () => number) {
   }
 
   function remember(track: CatalogTrack, state: LikeState) {
-    states.value[track.id] = state
+    if (localWrites.get(track.id) !== revision()) states.value[track.id] = state
   }
 
   function changed(track: CatalogTrack, state: LikeState) {
-    remember(track, state)
+    states.value[track.id] = state
+    localWrites.set(track.id, revision())
     // In-flight reads must not replace a just-written local operation.
     checked.set(track.id, { revision: revision() })
     pending.delete(track.id)
