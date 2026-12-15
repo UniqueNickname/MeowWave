@@ -42,11 +42,11 @@ function submitSource(id: string, ignoreDuration: boolean) {
   return true
 }
 
-async function submitFile(vkId?: string) {
+async function submitFile() {
   if (!props.allowed || disposed || !queue?.canChooseManualSource(entry.value)) throw new Error('stale')
-  const operation = await importDownloadFile(item.value, vkId)
+  const operation = await importDownloadFile(item.value)
   if (!operation || disposed || !props.allowed) return false
-  notify.success(t(vkId ? 'downloadReviewQueued' : 'downloadManualFileQueued'))
+  notify.success(t('downloadManualFileQueued'))
   return true
 }
 </script>
