@@ -49,6 +49,7 @@ pub struct Storage {
     _lock: File,
     read_slots: std::sync::Arc<tokio::sync::Semaphore>,
     write_slot: tokio::sync::Semaphore,
+    lyrics_slot: tokio::sync::Semaphore,
 }
 
 fn safe_metadata(path: &Path) -> io::Result<Metadata> {
@@ -190,6 +191,7 @@ impl Storage {
             _lock: lock,
             read_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
             write_slot: tokio::sync::Semaphore::new(1),
+            lyrics_slot: tokio::sync::Semaphore::new(1),
         };
         storage.reconcile().await?;
         Ok(storage)

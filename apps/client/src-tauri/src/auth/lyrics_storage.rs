@@ -12,6 +12,9 @@ use zeroize::Zeroizing;
 
 use super::{api::server_url, local_profile::LocalScope, AuthClient};
 
+#[cfg(windows)]
+pub(crate) mod upload;
+
 const LIMIT: u64 = 2 * 1024 * 1024;
 
 #[derive(Deserialize)]
