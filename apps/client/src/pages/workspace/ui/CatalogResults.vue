@@ -11,6 +11,7 @@ import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalo
 import { CollectionDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiIconButton, UiMediaSlider, UiSkeleton, UiTrackList } from '../../../shared/ui'
+import { useDiscoveryArtistCatalog } from '../model/useDiscoveryArtistCatalog'
 import CatalogTrackRows from './CatalogTrackRows.vue'
 import DislikeArtistButton from './DislikeArtistButton.vue'
 import FollowArtistButton from './FollowArtistButton.vue'
@@ -55,6 +56,7 @@ const discoveryRequest = computed<DiscoveryRequest | undefined>(() => props.view
   ? { q: props.view.query }
   : props.view.kind === 'discovery' ? { scope: props.view.scope, id: props.view.id } : undefined)
 const { result: discovery, loading: discoveryLoading, checkingLocal: discoveryCheckingLocal, failed: discoveryFailed, load: loadDiscovery } = useCatalogDiscovery(() => discoveryRequest.value, () => props.searchRevision, () => props.discoverySnapshots)
+const discoveryArtistEntries = useDiscoveryArtistCatalog(() => props.view, () => props.libraryRevision)
 const discoveryAlbum = computed(() => {
   const view = props.view
   if (view.kind !== 'discovery' || view.scope !== 'release') return false
@@ -253,7 +255,7 @@ const filters = [
     </UiButton>
     <DiscoveryResults
       v-if="discovery || view.kind === 'search' || view.kind === 'artist'" :result="discovery ?? emptyDiscovery" :filter="view.kind === 'search' ? view.filter : undefined"
-      :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : []"
+      :search="view.kind === 'search'" :local-artist="view.kind === 'artist'" :local-entries="view.kind === 'search' || view.kind === 'artist' ? mergedItems : discoveryArtistEntries"
       :metadata-items="metadataItems" :metadata-loading="metadataLoading" :metadata-failed="metadataFailed" :metadata-stale="metadataStale" :metadata-more="metadataMore"
       :destination="view.kind === 'discovery' ? view : undefined" :revision="searchRevision" :library-revision="libraryRevision" :like-state="likeState" :like-saving="likeSaving" :local-tracks="trackEntries.map(item => item.recording)" :download-items="downloadItems" :queued-downloads="queuedDownloads" :download-busy="downloadBusy"
       :audio-busy="audioBusy" :source-playback="sourcePlayback" :loading="discoveryLoading" :hide-tracks="rawSearch" :active-track-key="activeTrackKey" :playing="playing"

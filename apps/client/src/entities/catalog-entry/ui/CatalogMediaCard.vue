@@ -19,8 +19,12 @@ watch([releaseId, discoveryArtwork], ([id, url], _, onCleanup) => {
   artwork.value = null
   if (!id && !url) return
   onCleanup(retryOptionalArtwork(async () => {
+    if (props.discography && url) {
+      const cover = await readDiscoveryArtwork(url).catch(() => null)
+      if (cover) return cover
+    }
     const local = id ? await readCatalogArtwork('release', id).catch(() => null) : null
-    return local ?? (url ? await readDiscoveryArtwork(url).catch(() => null) : null)
+    return local ?? (url && !props.discography ? await readDiscoveryArtwork(url).catch(() => null) : null)
   }, (value) => { artwork.value = value }))
 }, { immediate: true })
 const subtitle = computed(() => {

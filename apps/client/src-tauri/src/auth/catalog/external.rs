@@ -350,6 +350,10 @@ async fn discovery_recording_id(
     {
         return Err(AuthError::ValidationFailed);
     }
+    let provider_recording = Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("meowwave/discovery/deezer/recording/{discovery_id}").as_bytes(),
+    );
     let ids: Vec<String> = sqlx::query_scalar(
         "WITH RECURSIVE known(id) AS (
            SELECT entity_id FROM cached_entities WHERE kind='recording'
@@ -363,6 +367,8 @@ async fn discovery_recording_id(
                AND json_extract(h.payload,'$.external_id')=o.external_key
              WHERE o.device_id=?2 AND o.recording_id IS NOT NULL
                AND json_extract(h.candidate_key,'$[0]')=?1
+           UNION SELECT entity_id FROM cached_entities WHERE entity_id=?3
+             AND kind IN ('recording', 'recording_redirect')
          ), linked(id) AS (
            SELECT id FROM known
            UNION SELECT json_extract(r.payload,'$.recording_id') FROM cached_entities r
@@ -374,6 +380,7 @@ async fn discovery_recording_id(
     )
     .bind(discovery_id)
     .bind(device.to_string())
+    .bind(provider_recording.to_string())
     .fetch_all(db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
