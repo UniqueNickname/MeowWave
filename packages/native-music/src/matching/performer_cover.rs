@@ -43,9 +43,9 @@ pub(super) fn matches(artist: &str, title: &str, candidate: &ExternalTrack) -> b
         .any(|separator| {
             raw.split_once(separator).is_some_and(|(name, credit)| {
                 equivalent(title, name)
-                    && ["cover", "歌ってみた", "カバー"].iter().any(|label| {
-                        normalize(credit, false) == format!("{artist_key} {label}")
-                    })
+                    && ["cover", "歌ってみた", "カバー"]
+                        .iter()
+                        .any(|label| normalize(credit, false) == format!("{artist_key} {label}"))
             })
         })
 }

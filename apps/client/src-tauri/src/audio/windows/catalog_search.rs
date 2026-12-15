@@ -85,9 +85,9 @@ pub(super) async fn open_discovered(
                 &target.title,
                 candidate,
             ) && (playback_match(&target, candidate)
-                    || aliases.iter().any(|alias| {
-                        matches_track(&alias.artist, &alias.title, target.duration_ms, candidate)
-                    }))
+                || aliases.iter().any(|alias| {
+                    matches_track(&alias.artist, &alias.title, target.duration_ms, candidate)
+                }))
         };
         emit_phase(Some(app), generation, "searching");
         let mut results = match search_music(

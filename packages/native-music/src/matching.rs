@@ -36,7 +36,8 @@ pub fn versions_compatible(expected: &str, actual: &str) -> bool {
 /// Preserve canonical version gates, with a narrow source-only exception
 /// for an explicit cover performed by the requested artist.
 pub fn candidate_versions_compatible(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
-    versions::compatible(title, &candidate.title) || performer_cover::matches(artist, title, candidate)
+    versions::compatible(title, &candidate.title)
+        || performer_cover::matches(artist, title, candidate)
 }
 
 /// Compare metadata from a catalog provider (without video-title heuristics).
