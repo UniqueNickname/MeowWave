@@ -36,8 +36,8 @@ fn decode_upload(bytes: &[u8], digest: &str, target: &Target) -> Result<StoredLy
         || manifest.provider != "lrclib"
         || manifest.query != query
         || manifest.original_text().is_none()
-        || LrclibAdapter::decode_original(&query, &manifest.original)
-            .map_or(true, |resolved| resolved.text.format != manifest.format)
+        || !LrclibAdapter::decode_original(&query, &manifest.original)
+            .is_ok_and(|resolved| resolved.text.format == manifest.format)
     {
         return Err("invalid lyrics identity or provider response".into());
     }
@@ -129,6 +129,44 @@ impl Storage {
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+
+    #[test]
+    fn upload_revalidates_identity_and_original_provider_text() {
+        let query = LyricsQuery {
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: Some("Album".into()),
+            duration_ms: Some(180_000),
+            external_id: None,
+            version_kind: Some("original".into()),
+        };
+        let target = Target {
+            asset_id: "asset".into(),
+            recording_id: "recording".into(),
+            audio_digest: "a".repeat(64),
+            query: serde_json::to_string(&query).unwrap(),
+        };
+        let mut manifest = StoredLyrics {
+            asset_id: target.asset_id.clone(),
+            recording_id: target.recording_id.clone(),
+            provider: "lrclib".into(),
+            query,
+            format: LyricsFormat::Lrc,
+            original: json!({
+                "id":1,"trackName":"Song","artistName":"Artist","albumName":"Album",
+                "duration":180.0,"instrumental":false,"plainLyrics":"Fixture",
+                "syncedLyrics":"[00:01.00]Fixture"
+            }).to_string(),
+            checked_at: 0,
+        };
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        assert!(decode_upload(&bytes, &digest, &target).is_ok());
+        assert!(decode_upload(&bytes, &"b".repeat(64), &target).is_err());
+        manifest.asset_id = "another".into();
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        assert!(decode_upload(&bytes, &format!("{:x}", Sha256::digest(&bytes)), &target).is_err());
+    }
 
     #[test]
     fn upload_requires_bounded_json_and_digest() {

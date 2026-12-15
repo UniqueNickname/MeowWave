@@ -197,3 +197,6 @@ async fn authorize(
     tx.commit().await?;
     Ok(respond(StatusCode::OK, Some(json!({"target":candidate}))))
 }
+
+#[cfg(test)]
+mod tests;
