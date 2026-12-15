@@ -3526,6 +3526,66 @@
           "$ref": "#/components/responses/Error429"
         "503":
           "$ref": "#/components/responses/Error503"
+  "/v1/storage/lyrics/upload-next":
+    "post":
+      "operationId": "nextStorageLyricsUpload"
+      "summary": "Следующая локальная копия текста"
+      "description": "Активная сессия устройства; при отсутствии работы возвращает null. Только метаданные."
+      "security": [{"deviceToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageLyricsUploadNextInput"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageLyricsUploadNextResult"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
+  "/v1/storage/lyrics/upload-authorize":
+    "post":
+      "operationId": "authorizeStorageLyricsUpload"
+      "summary": "Разрешение на прямую передачу текста"
+      "description": "Credential узла и короткоживущий ticket клиента; повторная проверка устройства, аудиообъекта и метаданных."
+      "security": [{"storageNodeToken":[]}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/StorageLyricsUploadAuthorize"
+      "responses":
+        "200":
+          "description": "Успешно"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/StorageLyricsUploadAuthorized"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          "$ref": "#/components/responses/Error503"
   "/v1/storage/read/authorize":
     "post":
       "operationId": "authorizeStorageRead"
@@ -5460,6 +5520,12 @@
     "StorageLyricsNextResult": {"type":"object","additionalProperties":false,"properties":{"target":{"oneOf":[{"$ref":"#/components/schemas/StorageLyricsTarget"},{"type":"null"}]}},"required":["target"]}
     "StorageLyricsCompleteInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"asset_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"},"status":{"type":"string","enum":["ready","missing","retry"]},"digest":{"type":["string","null"]},"size_bytes":{"type":["integer","null"]},"format":{"type":["string","null"],"enum":["plain","lrc",null]}},"required":["generation","asset_id","audio_digest","query","status"]}
     "StorageLyricsCompleteResult": {"type":"object","additionalProperties":false,"properties":{"accepted":{"type":"boolean"}},"required":["accepted"]}
+    "StorageLyricsUploadNextInput": {"type":"object","additionalProperties":false,"properties":{"after":{"type":"string","maxLength":128},"unavailable_ticket":{"type":["string","null"],"maxLength":4096}},"required":["after"]}
+    "StorageLyricsUploadTarget": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string","format":"uuid"},"recording_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"},"node_id":{"type":"string"},"generation":{"type":"integer"},"endpoint":{"type":"string"}},"required":["asset_id","recording_id","audio_digest","query","node_id","generation","endpoint"]}
+    "StorageLyricsUploadGrant": {"type":"object","additionalProperties":false,"properties":{"target":{"$ref":"#/components/schemas/StorageLyricsUploadTarget"},"ticket":{"type":"string"}},"required":["target","ticket"]}
+    "StorageLyricsUploadNextResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageLyricsUploadGrant"},{"type":"null"}]}},"required":["grant"]}
+    "StorageLyricsUploadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"ticket":{"type":"string","maxLength":4096}},"required":["generation","ticket"]}
+    "StorageLyricsUploadAuthorized": {"type":"object","additionalProperties":false,"properties":{"target":{"$ref":"#/components/schemas/StorageLyricsUploadTarget"}},"required":["target"]}
     "StorageReadAuthorize": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"object_key":{"type":"string"},"ticket":{"type":"string"}},"required":["generation","object_key","ticket"]}
     "StorageReadAuthorized": {"type":"object","additionalProperties":false,"properties":{"size_bytes":{"type":"integer"},"mime_type":{"type":"string"}},"required":["size_bytes","mime_type"]}
     "ProviderPolicy":

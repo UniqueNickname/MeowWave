@@ -339,6 +339,18 @@ async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: B
     no_store(status)
 }
 
+async fn upload_lyrics(
+    State(state): State<Arc<ReadState>>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let status = state
+        .storage
+        .upload_lyrics(&state.http, &state.credentials, headers, body)
+        .await;
+    no_store(status)
+}
+
 impl Storage {
     pub async fn serve(self, address: SocketAddr) -> Result<()> {
         if !address.ip().is_loopback() {
@@ -355,6 +367,7 @@ impl Storage {
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .route("/v1/objects/audio/fallback", put(upload))
             .route("/v1/objects/artwork/fallback", put(upload))
+            .route("/v1/objects/lyrics/fallback", put(upload_lyrics))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind(address).await?;
         println!("Storage listening on {}", listener.local_addr()?);

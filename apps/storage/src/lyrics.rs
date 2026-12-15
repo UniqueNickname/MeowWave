@@ -21,6 +21,8 @@ use super::{
     hash_file, safe_metadata, valid_digest, Result, Storage,
 };
 
+mod upload;
+
 const LIMIT: usize = 2 * 1024 * 1024;
 const MONTH_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
@@ -127,6 +129,30 @@ fn ready(path: &Path, manifest: &StoredLyrics) -> Result<Value> {
     }))
 }
 
+fn restore_text_sidecar(path: &Path, manifest: &StoredLyrics, previous: Option<&StoredLyrics>) {
+    if let Some((extension, text)) = manifest.original_text() {
+        let old = previous
+            .and_then(StoredLyrics::original_text)
+            .filter(|(old_extension, _)| *old_extension == extension);
+        let _ = save(
+            &path.with_extension(extension),
+            text.as_bytes(),
+            old.as_ref().map(|(_, text)| text.as_bytes()),
+        );
+    }
+}
+
+fn persist_manifest(
+    path: &Path,
+    manifest: &StoredLyrics,
+    previous: Option<&(Vec<u8>, StoredLyrics)>,
+) -> Result<()> {
+    let bytes = serde_json::to_vec(manifest)?;
+    save(path, &bytes, previous.map(|(bytes, _)| bytes.as_slice()))?;
+    restore_text_sidecar(path, manifest, previous.map(|(_, manifest)| manifest));
+    Ok(())
+}
+
 impl Storage {
     pub(super) async fn lyrics_object_path(&self, asset: &str, digest: &str) -> Result<PathBuf> {
         let id = Uuid::parse_str(asset)?;
@@ -156,6 +182,9 @@ impl Storage {
         credentials: &Credentials,
         service: &LyricsService,
     ) -> Result<()> {
+        let Ok(_lyrics) = self.lyrics_slot.try_acquire() else {
+            return Ok(());
+        };
         let reply: Reply = post(
             client,
             credentials,
@@ -201,6 +230,7 @@ impl Storage {
             manifest.format == LyricsFormat::Lrc
                 || now().saturating_sub(manifest.checked_at) < MONTH_MS
         }) {
+            restore_text_sidecar(&path, manifest, Some(manifest));
             return ready(&path, manifest);
         }
         if fs2::available_space(&self.root)? < self.reserve.saturating_add(2 * LIMIT as u64) {
@@ -228,24 +258,7 @@ impl Storage {
             original: resolved.original,
             checked_at: now(),
         };
-        let bytes = serde_json::to_vec(&manifest)?;
-        save(
-            &path,
-            &bytes,
-            previous.as_ref().map(|(bytes, _)| bytes.as_slice()),
-        )?;
-        if let Some((extension, text)) = manifest.original_text() {
-            let text_path = path.with_extension(extension);
-            let old = previous
-                .as_ref()
-                .and_then(|(_, manifest)| manifest.original_text())
-                .filter(|(old_extension, _)| *old_extension == extension);
-            let _ = save(
-                &text_path,
-                text.as_bytes(),
-                old.as_ref().map(|(_, text)| text.as_bytes()),
-            );
-        }
+        persist_manifest(&path, &manifest, previous.as_ref())?;
         ready(&path, &manifest)
     }
 }

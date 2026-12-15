@@ -5,6 +5,8 @@
 
 pub mod backfill;
 mod cache;
+#[cfg(windows)]
+pub(crate) use cache::upload_original;
 pub mod commands;
 pub mod library;
 mod lookup;
