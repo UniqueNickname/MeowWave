@@ -346,7 +346,7 @@ it('queues an explicit VK source on the failed-download page without starting pr
       : [failed]
     if (command === 'download_import_file') {
       calls++
-      if (calls === 1) throw 'CRAWLORA_KEY_REQUIRED'
+      if (calls === 1) return Promise.reject('CRAWLORA_KEY_REQUIRED')
       accepted = true
       return 'local-file:vk-task'
     }

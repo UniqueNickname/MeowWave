@@ -109,9 +109,8 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
 }
 
 pub(super) fn api_key() -> Result<HeaderValue, AudioError> {
-    let secret = zeroize::Zeroizing::new(
-        std::env::var("MEOWWAVE_CRAWLORA_API_KEY").unwrap_or_default(),
-    );
+    let secret =
+        zeroize::Zeroizing::new(std::env::var("MEOWWAVE_CRAWLORA_API_KEY").unwrap_or_default());
     key_header(&secret)
 }
 
@@ -128,10 +127,7 @@ fn key_header(secret: &str) -> Result<HeaderValue, AudioError> {
     Ok(header)
 }
 
-async fn resolve(
-    job: &Job,
-    id: &str,
-) -> Result<Vec<(&'static str, Url)>, AudioError> {
+async fn resolve(job: &Job, id: &str) -> Result<Vec<(&'static str, Url)>, AudioError> {
     if !crate::downloads::local_file::valid_vk_audio_id(id) {
         return Err(AudioError::ExternalSourceMissing);
     }
@@ -336,10 +332,7 @@ mod tests {
     #[test]
     fn environment_key_is_validated_and_sensitive() {
         assert_eq!(key_header(""), Err(AudioError::CrawloraKeyRequired));
-        assert_eq!(
-            key_header("bad\nkey"),
-            Err(AudioError::CrawloraAuthFailed)
-        );
+        assert_eq!(key_header("bad\nkey"), Err(AudioError::CrawloraAuthFailed));
         let header = key_header("synthetic-key").unwrap();
         assert!(header.is_sensitive());
         assert_eq!(header.to_str().unwrap(), "synthetic-key");
