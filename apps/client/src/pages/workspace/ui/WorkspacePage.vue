@@ -36,8 +36,8 @@ import HomePlaylistShelf from './HomePlaylistShelf.vue'
 import LibraryBrowse from './LibraryBrowse.vue'
 import PlaylistTracks from './PlaylistTracks.vue'
 import TrackActionDialog from './TrackActionDialog.vue'
-import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceHeading from './WorkspaceHeading.vue'
+import WorkspaceManualDownload from './WorkspaceManualDownload.vue'
 import WorkspaceTopbar from './WorkspaceTopbar.vue'
 
 const { account, session, section, updateLibrary, libraryRevision } = defineProps<{ account: Account; session: AccountSession; section: WorkspaceSection; updateLibrary: () => Promise<void>; libraryRevision: number }>()

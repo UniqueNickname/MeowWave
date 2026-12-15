@@ -1,6 +1,6 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogTrack, DiscoveryTrack, Playlist } from '../../../shared/platform'
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
 import { readDiscoveryRecording, readPlayerRecording } from '../../../shared/platform/catalog'
 import { importDiscoveryRecording } from '../../../shared/platform/discovery'
@@ -15,6 +15,8 @@ export function useWorkspacePlaylistPicker(options: {
 }) {
   const pendingTrack = ref<CatalogTrack | DiscoveryTrack>()
   let savedRecordingId: string | undefined
+  let disposed = false
+  onScopeDispose(() => { disposed = true })
   const targetPlaylist = ref('')
   const adding = ref(false)
   const addError = ref<keyof Messages>()
@@ -38,6 +40,7 @@ export function useWorkspacePlaylistPicker(options: {
     const playlist = options.choices().find((choice) => choice.id === targetPlaylist.value)
     const track = pendingTrack.value
     if (!playlist || !track || adding.value) return
+    const savedId = savedRecordingId
     const cached = options.cachedPlaylists()
     if (cached && !options.cachedCatalog()) return
     adding.value = true
@@ -48,15 +51,17 @@ export function useWorkspacePlaylistPicker(options: {
         // This is a metadata-only action. Resolve the current native profile
         // at submission time, even if the visible inventory is out of date.
         const known = await readDiscoveryRecording(track.id)
-        const recording = known ?? (savedRecordingId
-          ? await readPlayerRecording(savedRecordingId)
+        if (disposed || pendingTrack.value !== track) return
+        const recording = known ?? (savedId
+          ? await readPlayerRecording(savedId)
           : cached ? null : await importDiscoveryRecording(track.id))
+        if (disposed || pendingTrack.value !== track) return
         if (recording) {
           recordingId = recording.id
           pendingTrack.value = recording
-        } else if (savedRecordingId) {
+        } else if (savedId) {
           // A ready inventory entry already proves the exact recording ID.
-          recordingId = savedRecordingId
+          recordingId = savedId
         } else {
           throw new Error('Recording metadata unavailable')
         }
