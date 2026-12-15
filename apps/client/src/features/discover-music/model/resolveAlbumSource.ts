@@ -9,9 +9,15 @@ const nameSeparators = /[^\p{L}\p{N}]/gu
 const versionMarker = /(?:^|[^\p{L}\p{N}])(?:cover|live|remix|karaoke|nightcore|slowed|sped|reverb|demo|acoustic|instrumental|remaster|edit|extended)(?:$|[^\p{L}\p{N}])/iu
 const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
 const topicSuffix = /\s+[-–—]\s+topic$/i
+const singleSuffix = /\s*[-–—]\s*single$/i
 
 function nameKey(title: string) {
   return title.normalize('NFKC').toLowerCase().replace(nameSeparators, '')
+}
+
+// A self-titled single adds no release evidence to a track search.
+export function isTitleOnlyRelease(title: string, album: string) {
+  return nameKey(title) === nameKey(album.replace(singleSuffix, ''))
 }
 
 function hasVersion(title: string) {
@@ -86,6 +92,7 @@ export async function resolveAlbumSource(
   isCurrent: () => boolean,
   generation?: number,
   trace?: MusicSearchTrace,
+  onCandidates?: (candidates: ExternalTrack[]) => void,
 ): Promise<boolean> {
   const album = track.album
   if (!album || !isCurrent()) return false
@@ -93,6 +100,7 @@ export async function resolveAlbumSource(
   let reference: DiscoveryTrack[] | undefined
   for (const name of names) {
     if (!isCurrent()) return false
+    if (isTitleOnlyRelease(track.title, name) || track.search_aliases?.some(alias => isTitleOnlyRelease(alias.title, name))) continue
     const query = Array.from(name).slice(0, 200).join('')
     const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation, trace?.track).catch((error: unknown) => {
       console.warn('[music] official album lookup failed', error)
@@ -100,6 +108,7 @@ export async function resolveAlbumSource(
     })
     if (!isCurrent()) return false
     if (!candidates?.length) continue
+    onCandidates?.(candidates)
     // Strict title/artist matching remains sufficient even if album order
     // cannot be verified. The native matcher receives at most 32 rows.
     for (let offset = 0; offset < candidates.length; offset += 32) {

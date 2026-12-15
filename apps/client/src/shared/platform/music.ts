@@ -40,11 +40,15 @@ export function lookupMusicSources(provider: MusicProvider, externalKeys: string
   return invoke('lookup_music_sources', { provider, externalKeys })
 }
 
-export function openExternalAudio(track: ExternalTrack, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
+export function openExternalAudio(
+  track: ExternalTrack, generation?: number, context?: CollectionListeningContext,
+  preview?: { expected_ms: number; actual_ms: number; title: string },
+): Promise<AudioSnapshot | null> {
   return invoke('audio_open_external', {
     provider: track.provider, externalId: track.external_id, title: track.title,
     ...(generation === undefined ? {} : { generation }),
     ...(context ? { context } : {}),
+    ...(preview ? { preview } : {}),
   })
 }
 

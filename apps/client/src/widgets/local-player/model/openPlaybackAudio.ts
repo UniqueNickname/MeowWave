@@ -84,6 +84,23 @@ export async function openPlaybackAudio(
   }
   if (options.preparedSource && await accept(options.preparedSource).catch(() => false)) return snapshot
   if (!current()) return null
-  const success = await resolveDiscoveryTrack(entry.track, accept, current, generation, () => { if (current()) phase('searching') })
+  async function acceptPreview(candidate: ExternalTrack) {
+    if (!current() || candidate.duration_ms == null || entry.kind !== 'discovery') return false
+    phase('opening')
+    try {
+      const next = await openExternalAudio(candidate, generation, undefined, {
+        expected_ms: entry.track.duration_ms, actual_ms: candidate.duration_ms, title: entry.track.title,
+      })
+      if (!current() || !next?.title || next.error || next.state === 'error') return false
+      snapshot = next
+      // Do not expose this candidate as the resolved source for a later download.
+      return true
+    } finally {
+      if (current() && !snapshot) phase('searching')
+    }
+  }
+  const success = await resolveDiscoveryTrack(
+    entry.track, accept, current, generation, () => { if (current()) phase('searching') }, undefined, acceptPreview,
+  )
   return success ? snapshot : null
 }

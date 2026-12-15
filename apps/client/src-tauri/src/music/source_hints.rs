@@ -8,6 +8,8 @@ use crate::auth::{catalog::display_metadata, local_profile::LocalProfile, AuthCl
 
 use super::{ExternalTrack, MusicError};
 
+mod preview;
+
 const MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Deserialize)]
@@ -40,7 +42,11 @@ impl CandidateKey {
                 |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
         };
-        if !meowwave_native_music::matching::versions_compatible(&self.title, &track.title) {
+        if !meowwave_native_music::matching::candidate_versions_compatible(
+            &self.artist,
+            &self.title,
+            track,
+        ) {
             return false;
         }
         matches(&self.artist, &self.title, self.album.as_deref())
@@ -179,10 +185,14 @@ pub(crate) async fn match_discovery_candidates(
     auth: State<'_, AuthClient>,
     candidate: CandidateKey,
     tracks: Vec<ExternalTrack>,
+    review_only: Option<bool>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     candidate.key()?;
     if tracks.len() > 32 {
         return Err(MusicError::InvalidQuery);
+    }
+    if review_only.unwrap_or(false) {
+        return Ok(preview::rank(&candidate, tracks));
     }
     let trace_track = super::search_trace::TraceTrack::new(
         &candidate.title,
@@ -282,7 +292,7 @@ pub(crate) async fn remember_duration_candidates(
         .into_iter()
         .filter(|track| {
             if !valid_track(track)
-                || !meowwave_native_music::matching::versions_compatible(
+                || !meowwave_native_music::source_assessment::review_versions_compatible(
                     &candidate.title,
                     &track.title,
                 )
