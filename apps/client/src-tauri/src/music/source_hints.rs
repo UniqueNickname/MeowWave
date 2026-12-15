@@ -8,6 +8,8 @@ use crate::auth::{catalog::display_metadata, local_profile::LocalProfile, AuthCl
 
 use super::{ExternalTrack, MusicError};
 
+mod preview;
+
 const MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Deserialize)]
@@ -179,10 +181,14 @@ pub(crate) async fn match_discovery_candidates(
     auth: State<'_, AuthClient>,
     candidate: CandidateKey,
     tracks: Vec<ExternalTrack>,
+    review_only: Option<bool>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     candidate.key()?;
     if tracks.len() > 32 {
         return Err(MusicError::InvalidQuery);
+    }
+    if review_only.unwrap_or(false) {
+        return Ok(preview::rank(&candidate, tracks));
     }
     let trace_track = super::search_trace::TraceTrack::new(
         &candidate.title,

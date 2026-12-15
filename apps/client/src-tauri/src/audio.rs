@@ -158,7 +158,17 @@ pub(crate) async fn audio_control(action: Action) -> Result<AudioSnapshot, Audio
 }
 
 #[cfg(windows)]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PreviewPlayback {
+    expected_ms: u64,
+    actual_ms: u64,
+    title: String,
+}
+
+#[cfg(windows)]
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn audio_open_external(
     service: tauri::State<'_, AudioService>,
     auth: tauri::State<'_, crate::auth::AuthClient>,
@@ -167,7 +177,20 @@ pub(crate) async fn audio_open_external(
     title: String,
     generation: Option<u64>,
     context: Option<ListeningContext>,
+    preview: Option<PreviewPlayback>,
 ) -> Result<Option<AudioSnapshot>, AudioError> {
+    if let Some(preview) = preview {
+        return windows::open_external_preview(
+            &service,
+            &auth,
+            provider,
+            external_id,
+            title,
+            generation,
+            preview,
+        )
+        .await;
+    }
     windows::open_external(
         &service,
         &auth,

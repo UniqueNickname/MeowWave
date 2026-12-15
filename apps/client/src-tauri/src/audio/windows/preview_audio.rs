@@ -63,7 +63,7 @@ fn execute(mut command: Command, active: &impl Fn() -> bool) -> Option<String> {
     Some(output)
 }
 
-fn edge_bounds(log: &str, actual_ms: u64, expected_ms: u64) -> Option<(f64, f64)> {
+fn edge_bounds(log: &str, actual_ms: u64, expected_ms: u64) -> Option<(f64, Option<f64>)> {
     let actual = actual_ms as f64 / 1000.0;
     let expected = expected_ms as f64 / 1000.0;
     let mut first = 0.0_f64;
@@ -100,7 +100,7 @@ fn edge_bounds(log: &str, actual_ms: u64, expected_ms: u64) -> Option<(f64, f64)
         && (remaining - expected).abs() < (actual - expected).abs()
         && remaining >= expected - 5.0
         && (first > 0.0 || last < actual))
-        .then_some((first, remaining))
+        .then_some((first, (last < actual).then_some(remaining)))
 }
 
 pub(super) fn trim_edges(
@@ -133,11 +133,12 @@ pub(super) fn trim_edges(
     let output = audio.path.with_file_name(format!("preview.{extension}"));
     let mut command = ffmpeg(&audio.path);
     command.args(["-n", "-map", "0:a:0", "-vn", "-c:a", "copy", "-ss"]);
-    command.arg(format!("{start:.3}")).arg("-t");
-    command.arg(format!("{length:.3}")).arg(&output);
-    if execute(command, &active).is_some()
-        && output.metadata().is_ok_and(|meta| meta.len() > 0)
-    {
+    command.arg(format!("{start:.3}"));
+    if let Some(length) = length {
+        command.arg("-t").arg(format!("{length:.3}"));
+    }
+    command.arg(&output);
+    if execute(command, &active).is_some() && output.metadata().is_ok_and(|meta| meta.len() > 0) {
         audio.path = output;
     }
 }
@@ -149,7 +150,7 @@ mod tests {
     #[test]
     fn trims_only_edge_silence_and_preserves_internal_pauses() {
         let log = "silence_start: 0\nsilence_end: 3\nsilence_start: 10\nsilence_end: 13\nsilence_start: 183\nsilence_end: 190";
-        assert_eq!(edge_bounds(log, 190_000, 180_000), Some((3.0, 180.0)));
+        assert_eq!(edge_bounds(log, 190_000, 180_000), Some((3.0, Some(180.0))));
         assert_eq!(edge_bounds(log, 190_000, 188_000), None);
         assert_eq!(
             edge_bounds("silence_start: 10\nsilence_end: 20", 190_000, 180_000),

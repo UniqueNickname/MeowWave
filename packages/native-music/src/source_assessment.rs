@@ -305,14 +305,20 @@ mod tests {
 
     #[test]
     fn preview_ranks_review_candidates_without_relaxing_strict_matching() {
-        let exact_identity = video("Song", "Artist - Topic", 192_000);
-        let ambiguous = video("Artist - Song - Lyrics", "Other", 180_000);
-        assert!(!matching::matches_track("Artist", "Song", 180_000, &exact_identity));
-        assert!(preview_score("Artist", "Song", 180_000, &exact_identity).is_some());
-        assert!(preview_score("Artist", "Song", 180_000, &ambiguous).is_some());
+        let exact_identity = video("MAGIC", "Ado - Topic", 184_000);
+        let ambiguous = video(
+            "Ado - MAGIC - Lyrics ( Romaji + English translation )",
+            "Amaraa Tete",
+            173_000,
+        );
+        assert!(!matching::matches_track(
+            "Ado", "MAGIC", 172_000, &exact_identity
+        ));
+        assert!(preview_score("Ado", "MAGIC", 172_000, &exact_identity).is_some());
+        assert!(preview_score("Ado", "MAGIC", 172_000, &ambiguous).is_some());
         assert!(
-            preview_score("Artist", "Song", 180_000, &exact_identity)
-                > preview_score("Artist", "Song", 180_000, &ambiguous)
+            preview_score("Ado", "MAGIC", 172_000, &exact_identity)
+                > preview_score("Ado", "MAGIC", 172_000, &ambiguous)
         );
         for candidate in [
             video("Song (Cover)", "Artist", 180_000),

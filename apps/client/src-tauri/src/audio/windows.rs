@@ -372,5 +372,5 @@ mod recent_audio;
 pub(super) use catalog_playback::open_catalog_source;
 pub(super) use catalog_prefetch::prefetch_catalog_source;
 use engine::Engine;
-pub(super) use provider::open_external;
+pub(super) use provider::{open_external, open_external_preview};
 use provider::open_provider_audio;

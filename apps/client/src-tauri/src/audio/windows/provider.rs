@@ -193,6 +193,62 @@ pub(super) async fn open_provider_audio(
     result
 }
 
+pub(in crate::audio) async fn open_external_preview(
+    service: &AudioService,
+    auth: &AuthClient,
+    provider: crate::music::MusicProvider,
+    external_id: String,
+    source_title: String,
+    generation: Option<u64>,
+    preview: crate::audio::PreviewPlayback,
+) -> Result<Option<AudioSnapshot>, AudioError> {
+    if provider != crate::music::MusicProvider::Youtube
+        || !provider.valid_id(&external_id)
+        || preview.actual_ms > 1_200_000
+        || !meowwave_native_music::source_assessment::reviewable_duration(
+            preview.expected_ms,
+            preview.actual_ms,
+        )
+        || preview.title.trim().is_empty()
+        || preview.title.chars().count() > 300
+        || preview.title.chars().any(char::is_control)
+    {
+        return Err(AudioError::ExternalSourceMissing);
+    }
+    let mut current = service.playback_generation();
+    let generation = generation.unwrap_or(*current.borrow());
+    let play = async {
+        let scope = profile_scope(auth)
+            .await
+            .map_err(|_| AudioError::AudioProfileUnavailable)?;
+        open_preview(
+            service,
+            auth,
+            crate::music::ExternalTrack {
+                provider,
+                external_id,
+                title: source_title,
+                channel: None,
+                artists: Vec::new(),
+                duration_ms: Some(preview.actual_ms),
+            },
+            preview.title,
+            scope,
+            PlaybackLaunch {
+                generation,
+                context: ListeningContext::default(),
+            },
+            preview.expected_ms,
+        )
+        .await
+    };
+    tokio::select! {
+        biased;
+        _ = current.wait_for(|epoch| *epoch != generation) => Ok(None),
+        result = play => result,
+    }
+}
+
 // An uncertain candidate may be auditioned, but must never become a verified
  // source, discovery observation, managed download or canonical journal entry.
 pub(super) async fn open_preview(

@@ -228,3 +228,28 @@ it('adds track context to searches and records outcomes only when diagnostics ar
     track: context, event: { stage: 'finished', accepted: true, canceled: false },
   })
 })
+
+it('auditions ranked review candidates only after strict discovery fails, without saving a hint', async () => {
+  const best: ExternalTrack = { ...source, provider: 'youtube', external_id: 'abcdefghijk', duration_ms: 192000 }
+  const other: ExternalTrack = { ...best, external_id: 'ABCDEFGHIJK', duration_ms: 198000 }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'search_music') {
+      const { provider } = args as { provider: string }
+      return provider === 'youtube_music' ? [other] : provider === 'youtube' ? [best] : []
+    }
+    if (command === 'match_discovery_candidates') {
+      const { reviewOnly, tracks } = args as { reviewOnly?: boolean; tracks: ExternalTrack[] }
+      return reviewOnly ? [...tracks].sort((a, b) => a.duration_ms! - b.duration_ms!) : []
+    }
+    return null
+  })
+  const exact = vi.fn(async () => false)
+  const preview = vi.fn(async (candidate: ExternalTrack) => candidate.external_id === other.external_id)
+  expect(await resolveDiscoveryTrack(track, exact, () => true, undefined, undefined, undefined, preview)).toBe(true)
+  expect(exact).not.toHaveBeenCalled()
+  expect(preview.mock.calls.map(([candidate]) => candidate)).toEqual([best, other])
+  expect(invoke).not.toHaveBeenCalledWith('remember_discovery_source', expect.anything())
+  // Download and prefetch callers have no audition callback.
+  expect(await resolveDiscoveryTrack(track, exact, () => true)).toBe(false)
+  expect(preview).toHaveBeenCalledTimes(2)
+})

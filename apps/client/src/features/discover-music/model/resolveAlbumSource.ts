@@ -86,6 +86,7 @@ export async function resolveAlbumSource(
   isCurrent: () => boolean,
   generation?: number,
   trace?: MusicSearchTrace,
+  onCandidates?: (candidates: ExternalTrack[]) => void,
 ): Promise<boolean> {
   const album = track.album
   if (!album || !isCurrent()) return false
@@ -100,6 +101,7 @@ export async function resolveAlbumSource(
     })
     if (!isCurrent()) return false
     if (!candidates?.length) continue
+    onCandidates?.(candidates)
     // Strict title/artist matching remains sufficient even if album order
     // cannot be verified. The native matcher receives at most 32 rows.
     for (let offset = 0; offset < candidates.length; offset += 32) {
