@@ -354,6 +354,8 @@ async fn discovery_recording_id(
         "WITH RECURSIVE known(id) AS (
            SELECT entity_id FROM cached_entities WHERE kind='recording'
              AND json_extract(payload,'$.metadata.discovery_id')=?1
+           UNION SELECT recording_id FROM managed_audio
+             WHERE json_extract(catalog_payload,'$.metadata.discovery_id')=?1
            UNION SELECT recording_id FROM provider_observations WHERE device_id=?2
              AND recording_id IS NOT NULL AND json_extract(display_metadata,'$.discovery_id')=?1
            UNION SELECT o.recording_id FROM provider_observations o

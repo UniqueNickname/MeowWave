@@ -15,8 +15,13 @@ const MAX_DURATION: f64 = 1200.0;
 mod albums;
 mod manual;
 mod metadata;
+mod metadata_cache;
+mod stderr;
 pub(super) use manual::probe_youtube_duration;
 use metadata::parse_results;
+use stderr::report_stderr;
+#[cfg(test)]
+use stderr::stderr_category;
 
 fn command() -> Command {
     let mut command =
@@ -45,48 +50,6 @@ fn command() -> Command {
     command
 }
 
-// Report only fixed categories: raw extractor errors can contain signed URLs.
-fn stderr_category(bytes: &[u8]) -> &'static str {
-    let message = String::from_utf8_lossy(bytes).to_lowercase();
-    if message.contains("sign in") || message.contains("login required") {
-        "authentication required"
-    } else if message.contains("requested format is not available") {
-        "requested audio format unavailable"
-    } else if message.contains("http error 429") {
-        "HTTP 429 (rate limited)"
-    } else if message.contains("http error 403") {
-        "HTTP 403 (access forbidden)"
-    } else if message.contains("http error 404") {
-        "HTTP 404 (not found)"
-    } else if message.contains("timed out") {
-        "network timeout"
-    } else if message.contains("certificate") {
-        "TLS certificate error"
-    } else if message.contains("unsupported url") {
-        "unsupported extractor URL"
-    } else if message.contains("unable to download") {
-        "provider request failed"
-    } else if message.contains("no such option") || message.contains("unrecognized arguments") {
-        "unsupported yt-dlp argument"
-    } else {
-        "extractor failed (unclassified)"
-    }
-}
-
-fn report_stderr(stderr: &mut std::fs::File) -> MusicError {
-    let mut bytes = Vec::new();
-    if stderr.seek(SeekFrom::Start(0)).is_ok()
-        && stderr.take(STDERR_LIMIT).read_to_end(&mut bytes).is_ok()
-    {
-        let category = stderr_category(&bytes);
-        eprintln!("meowwave: yt-dlp: {category}");
-        if category == "authentication required" {
-            return MusicError::ProviderAuthenticationRequired;
-        }
-    }
-    MusicError::ProviderFailed
-}
-
 // Redirect to a bounded temporary file instead of waiting on a pipe. Kill and
 // reap the child on timeout, excess output, or I/O failure.
 fn run(
@@ -104,6 +67,10 @@ fn run(
         .spawn()
         .map_err(|error| {
             eprintln!("meowwave: yt-dlp spawn failed: {:?}", error.kind());
+            crate::search_trace::event(
+                "extractor_spawn_failed",
+                || serde_json::json!({"io_error": format!("{:?}", error.kind())}),
+            );
             if error.kind() == std::io::ErrorKind::NotFound {
                 MusicError::ProviderUnavailable
             } else {
@@ -130,6 +97,7 @@ fn run(
             let _ = child.kill();
             let _ = child.wait();
             eprintln!("meowwave: yt-dlp stopped: {error:?}");
+            crate::search_trace::event("extractor_stopped", || serde_json::json!({"error": error}));
             report_stderr(&mut stderr);
             return Err(error);
         }
@@ -184,6 +152,7 @@ fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, M
 pub(super) fn search(
     provider: MusicSearchProvider,
     query: &str,
+    titles: &[String],
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     if provider == MusicSearchProvider::YoutubeMusicAlbum {
@@ -202,17 +171,38 @@ pub(super) fn search(
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), &current)?;
     let mut tracks = parse_results(provider.source(), &bytes)?;
-    if provider == MusicSearchProvider::YoutubeMusic {
-        for id in metadata::incomplete_video_ids(&bytes) {
+    if matches!(
+        provider,
+        MusicSearchProvider::YoutubeMusic | MusicSearchProvider::Youtube
+    ) {
+        let music = provider == MusicSearchProvider::YoutubeMusic;
+        let mut budget = if music { 3 } else { 2 };
+        for id in metadata::incomplete_video_ids(&bytes, query, music, titles) {
             if !current() {
                 return Err(MusicError::ProviderFailed);
             }
-            if tracks
-                .iter()
-                .any(|track| track.external_id == id && track.channel.is_some())
-            {
+            if tracks.iter().any(|track| {
+                track.external_id == id
+                    && if music {
+                        track.channel.is_some()
+                    } else {
+                        !track.artists.is_empty()
+                    }
+            }) {
                 continue;
             }
+            if let Some(track) = metadata_cache::get(&id) {
+                metadata_cache::merge_metadata(&mut tracks, track);
+                crate::search_trace::event(
+                    "video_metadata_cache_hit",
+                    || serde_json::json!({"external_id": id}),
+                );
+                continue;
+            }
+            if budget == 0 {
+                continue;
+            }
+            budget -= 1;
             let mut lookup = self::command();
             lookup.args([
                 "--no-playlist",
@@ -235,11 +225,8 @@ pub(super) fn search(
             };
             if let Ok(rows) = metadata::parse_video(&bytes) {
                 for track in rows.into_iter().filter(|track| track.external_id == id) {
-                    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == id) {
-                        *previous = track;
-                    } else {
-                        tracks.push(track);
-                    }
+                    metadata_cache::put(track.clone());
+                    metadata_cache::merge_metadata(&mut tracks, track);
                 }
             }
         }
@@ -340,7 +327,11 @@ pub(super) fn prepare(
                 .is_ok_and(|size| i64::try_from(size).is_ok() && progress(size))
         })
     })?;
-    let path = downloaded_path(directory.path(), i64::MAX as u64)?;
+    let path = downloaded_path(directory.path(), i64::MAX as u64).inspect_err(|_| {
+        crate::search_trace::event("download_artifact_rejected", || {
+            serde_json::json!({"provider": provider, "reason": "missing_or_invalid_supported_audio_file"})
+        });
+    })?;
     Ok(super::PreparedAudio { path, directory })
 }
 
@@ -469,7 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn prefers_music_metadata_over_channel_name() {
+    fn preserves_music_metadata_and_channel_separately() {
         let bytes = br#"{"entries":[
             {"id":"abcdefghijk","title":"Video name","track":"Song","artist":"Artist",
              "channel":"Record label","duration":180},
@@ -477,8 +468,12 @@ mod tests {
         ]}"#;
         let tracks = parse_results(MusicProvider::Youtube, bytes).unwrap();
         assert_eq!(tracks[0].title, "Song");
-        assert_eq!(tracks[0].channel.as_deref(), Some("Artist"));
-        assert_eq!(metadata::incomplete_video_ids(bytes), ["ABCDEFGHIJK"]);
+        assert_eq!(tracks[0].channel.as_deref(), Some("Record label"));
+        assert_eq!(tracks[0].artists, ["Artist"]);
+        assert_eq!(
+            metadata::incomplete_video_ids(bytes, "Artist Song", true, &[]),
+            ["ABCDEFGHIJK"]
+        );
     }
 
     #[test]

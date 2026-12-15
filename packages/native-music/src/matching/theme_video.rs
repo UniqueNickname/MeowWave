@@ -12,11 +12,17 @@ pub(super) fn theme_video_title(title: &str) -> &str {
         return title;
     };
     let label = normalize(label, false);
+    let japanese_theme = (label.starts_with("tvアニメ") || label.starts_with("アニメ"))
+        && (label.ends_with("edテーマ")
+            || label.ends_with("opテーマ")
+            || label.ends_with("オープニングテーマ")
+            || label.ends_with("エンディングテーマ"));
     let Some(theme) = label
         .strip_prefix("op theme to ")
         .or_else(|| label.strip_prefix("ed theme to "))
         .or_else(|| label.strip_prefix("opening theme to "))
         .or_else(|| label.strip_prefix("ending theme to "))
+        .or_else(|| japanese_theme.then_some(label.as_str()))
     else {
         return title;
     };

@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
+pub mod search_trace;
+pub mod source_assessment;
 pub mod source_resolution;
 mod ytdlp;
 
@@ -16,7 +18,7 @@ pub enum MusicProvider {
 }
 
 /// Discovery surfaces are separate from the stable audio-source namespace.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicSearchProvider {
     Youtube,
@@ -61,13 +63,41 @@ impl MusicSearchProvider {
         query: &str,
         current: impl Fn() -> bool,
     ) -> Result<Vec<ExternalTrack>, MusicError> {
+        self.search_for(query, &[], current)
+    }
+
+    /// The caller may supply catalog titles and verified aliases for the
+    /// metadata lookup budget; these do not authorize a recording match.
+    pub fn search_for(
+        self,
+        query: &str,
+        titles: &[String],
+        current: impl Fn() -> bool,
+    ) -> Result<Vec<ExternalTrack>, MusicError> {
+        search_trace::event(
+            "provider_search_started",
+            || serde_json::json!({"provider": self, "query": search_trace::label(query, 200)}),
+        );
         if !current() {
+            search_trace::event(
+                "provider_search_canceled",
+                || serde_json::json!({"provider": self}),
+            );
             return Err(MusicError::ProviderFailed);
         }
-        match self {
+        let result = match self {
             Self::HitmosFm => hitmos::search(self.source(), query, current),
-            _ => ytdlp::search(self, query, current),
-        }
+            _ => ytdlp::search(self, query, titles, current),
+        };
+        search_trace::event("provider_search_finished", || match &result {
+            Ok(tracks) => serde_json::json!({
+                "provider": self,
+                "count": tracks.len(),
+                "candidates": tracks.iter().map(search_trace::candidate_fields).collect::<Vec<_>>(),
+            }),
+            Err(error) => serde_json::json!({"provider": self, "error": error}),
+        });
+        result
     }
 
     pub fn source(self) -> MusicProvider {
@@ -119,10 +149,19 @@ impl MusicProvider {
     }
 
     pub fn probe(self, external_id: &str) -> Result<(), MusicError> {
-        match self {
+        let result = match self {
             Self::HitmosFm => hitmos::probe(self, external_id),
             _ => ytdlp::probe(self, external_id),
-        }
+        };
+        search_trace::event("source_probe", || {
+            serde_json::json!({
+                "provider": self,
+                "external_id": search_trace::source_id(self, external_id),
+                "available": result.is_ok(),
+                "error": result.as_ref().err(),
+            })
+        });
+        result
     }
 
     pub fn prepare_playback(
@@ -147,11 +186,49 @@ impl MusicProvider {
         directory: &std::path::Path,
         progress: impl Fn(u64) -> bool,
     ) -> Result<PreparedAudio, MusicError> {
-        match self {
+        search_trace::event(
+            "download_started",
+            || serde_json::json!({"provider": self, "external_id": search_trace::source_id(self, external_id)}),
+        );
+        let result = match self {
             Self::HitmosFm => {
                 hitmos::prepare(self, external_id, title_hint, Some(directory), progress)
             }
             _ => ytdlp::prepare(self, external_id, Some(directory), progress),
+        };
+        search_trace::event("download_finished", || {
+            serde_json::json!({
+                "provider": self,
+                "external_id": search_trace::source_id(self, external_id),
+                "success": result.is_ok(),
+                "error": result.as_ref().err(),
+            })
+        });
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_provider_serializes_to_stable_diagnostic_names() {
+        for (provider, name) in [
+            (MusicSearchProvider::Youtube, "youtube"),
+            (MusicSearchProvider::YoutubeMusic, "youtube_music"),
+            (
+                MusicSearchProvider::YoutubeMusicAlbum,
+                "youtube_music_album",
+            ),
+            (MusicSearchProvider::Soundcloud, "soundcloud"),
+            (MusicSearchProvider::HitmosFm, "hitmos_fm"),
+        ] {
+            assert_eq!(serde_json::to_value(provider).unwrap(), name);
+            assert_eq!(
+                serde_json::from_value::<MusicSearchProvider>(serde_json::json!(name)).unwrap(),
+                provider
+            );
         }
     }
 }

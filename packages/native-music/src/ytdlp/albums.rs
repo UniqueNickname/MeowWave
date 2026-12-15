@@ -79,6 +79,15 @@ fn playlist(bytes: &[u8], title: &str) -> Result<Vec<ExternalTrack>, MusicError>
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     if !valid_album_id(id) || !same_title(title, actual) || !(1..=ALBUM_LIMIT).contains(&count) {
+        crate::search_trace::event("album_listing_rejected", || {
+            serde_json::json!({
+                "title": crate::search_trace::label(actual, 300),
+                "expected_title": crate::search_trace::label(title, 300),
+                "count": count,
+                "valid_album_id": valid_album_id(id),
+                "title_matches": same_title(title, actual),
+            })
+        });
         eprintln!(
             "meowwave: album listing rejected: title={actual:?}, expected={title:?}, count={count}"
         );
@@ -87,6 +96,10 @@ fn playlist(bytes: &[u8], title: &str) -> Result<Vec<ExternalTrack>, MusicError>
     let tracks = metadata::parse_results_with_limit(MusicProvider::Youtube, bytes, ALBUM_LIMIT)?;
     // Position evidence is unusable when any track is missing or duplicated.
     if tracks.len() != count {
+        crate::search_trace::event(
+            "album_listing_incomplete",
+            || serde_json::json!({"expected_count": count, "actual_count": tracks.len()}),
+        );
         eprintln!(
             "meowwave: album listing incomplete: {} of {count}",
             tracks.len()

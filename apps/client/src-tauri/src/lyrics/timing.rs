@@ -115,7 +115,7 @@ mod tests {
         let recording = Uuid::new_v4();
         let mut db = open_database(&path).await.unwrap();
         sqlx::query(
-            "INSERT INTO managed_audio VALUES
+            "INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,extension,relative_path) VALUES
              (?,'asset','Song',100,zeroblob(32),1000,0,'flac','Artist/Album/Song.flac')",
         )
         .bind(recording.to_string())

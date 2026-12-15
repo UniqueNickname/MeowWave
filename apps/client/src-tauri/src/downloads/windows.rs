@@ -26,6 +26,7 @@ struct Job {
     state: Mutex<DownloadStatus>,
     byte_budget: u64,
     automatic: bool,
+    ignore_duration: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, AudioError> {
@@ -112,13 +113,17 @@ impl DownloadService {
         auth: &AuthClient,
         recording: Uuid,
         youtube_id: Option<&str>,
+        ignore_duration: bool,
     ) -> Result<(), AudioError> {
-        self.start_scoped(auth, recording, None, false, youtube_id)
+        self.start_scoped(auth, recording, None, false, youtube_id, ignore_duration)
             .await
     }
 
     pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
         use crate::auth::local_audio::auto_download;
+        if local_file::process_next(self, auth).await? {
+            return Ok(());
+        }
         if let Some(candidate) = auto_download::next_manual(auth).await? {
             let result = self
                 .start_scoped(
@@ -127,6 +132,7 @@ impl DownloadService {
                     Some(&candidate.scope),
                     false,
                     candidate.youtube_id.as_deref(),
+                    candidate.ignore_duration,
                 )
                 .await;
             auto_download::finish_manual(auth, &candidate, &result).await?;
@@ -142,6 +148,7 @@ impl DownloadService {
                 Some(&candidate.scope),
                 true,
                 None,
+                false,
             )
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
@@ -155,6 +162,7 @@ impl DownloadService {
         expected: Option<&ProfileScope>,
         automatic: bool,
         youtube_id: Option<&str>,
+        ignore_duration: bool,
     ) -> Result<(), AudioError> {
         if youtube_id.is_some_and(|id| !crate::music::MusicProvider::Youtube.valid_id(id)) {
             return Err(AudioError::ExternalSourceMissing);
@@ -172,6 +180,9 @@ impl DownloadService {
             if profile.device != scope.device {
                 return Err(AudioError::AudioProfileUnavailable);
             }
+            if profile.has_pending_file().await? {
+                return Err(AudioError::DownloadBusy);
+            }
             if automatic {
                 profile.auto_download_capacity(recording, 2).await?
             } else {
@@ -184,27 +195,14 @@ impl DownloadService {
         if byte_budget == 0 {
             return Err(AudioError::AudioUnavailable);
         }
-        let job = Arc::new(Job {
+        let job = local_file::begin_job(
+            self,
             scope,
+            recording,
             byte_budget,
             automatic,
-            state: Mutex::new(DownloadStatus {
-                recording_id: recording,
-                phase: Phase::Resolving,
-                bytes: 0,
-                error: None,
-            }),
-        });
-        {
-            let mut active = lock(&self.active)?;
-            if let Some(previous) = &*active {
-                // A canceled worker still owns its lease until it has reaped yt-dlp.
-                if Arc::strong_count(previous) > 1 || running(lock(&previous.state)?.phase) {
-                    return Err(AudioError::DownloadBusy);
-                }
-            }
-            *active = Some(job.clone());
-        }
+            youtube_id.is_some() && ignore_duration,
+        )?;
         let result = run(auth, &job, recording, youtube_id).await;
         if result.is_ok() && youtube_id.is_some() && expected.is_none() {
             // A direct manual retry also fulfills any earlier provider intent.
@@ -212,6 +210,7 @@ impl DownloadService {
                 scope: job.scope.clone(),
                 recording,
                 youtube_id: None,
+                ignore_duration: false,
             };
             let _ =
                 crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result)
@@ -326,9 +325,14 @@ async fn run(
     sources::acquire(auth, job, sources, search).await
 }
 
+pub(super) mod local_file;
 mod sources;
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
+    inspect_with_duration(path, Some(expected_ms))
+}
+
+fn inspect_with_duration(path: &Path, expected_ms: Option<u64>) -> Result<i64, AudioError> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{
         core::HSTRING,
@@ -360,7 +364,15 @@ pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> 
         .map_err(|_| AudioError::AudioFormatUnsupported);
     let _ = source.Close();
     let actual = result?.Duration / 10_000;
-    check_duration(actual, expected_ms)
+    validate_duration(actual, expected_ms)
+}
+
+fn validate_duration(actual: i64, expected_ms: Option<u64>) -> Result<i64, AudioError> {
+    match expected_ms {
+        Some(expected) => check_duration(actual, expected),
+        None if (1..=1_205_000).contains(&actual) => Ok(actual),
+        None => Err(AudioError::DownloadIdentityMismatch),
+    }
 }
 
 fn expected_duration(catalog: Option<u64>, observed: Option<u64>) -> Option<u64> {
@@ -457,5 +469,16 @@ mod tests {
             Err(AudioError::DownloadIdentityMismatch)
         );
         assert!(check_duration(0, 180_000).is_err());
+    }
+
+    #[test]
+    fn manual_duration_override_keeps_absolute_limits() {
+        assert_eq!(validate_duration(240_000, None), Ok(240_000));
+        assert_eq!(
+            validate_duration(240_000, Some(180_000)),
+            Err(AudioError::DownloadIdentityMismatch)
+        );
+        assert!(validate_duration(0, None).is_err());
+        assert!(validate_duration(1_205_001, None).is_err());
     }
 }

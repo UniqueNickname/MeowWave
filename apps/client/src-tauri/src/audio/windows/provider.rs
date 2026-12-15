@@ -141,6 +141,9 @@ pub(super) async fn open_provider_audio(
             eprintln!("meowwave: playback {provider:?}: {error:?}");
             match error {
                 MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
+                MusicError::ProviderAuthenticationRequired => {
+                    AudioError::ExternalProviderAuthenticationRequired
+                }
                 _ => AudioError::ExternalAudioUnavailable,
             }
         })?;

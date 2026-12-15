@@ -55,7 +55,12 @@ async fn pick_and_read(app: &AppHandle) -> Result<Option<PickedCollectionFile>, 
             let chosen = owner
                 .hwnd()
                 .map_err(|_| AuthError::CollectionDialogUnavailable)
-                .and_then(pick_file)
+                .and_then(|owner| {
+                    pick_file(
+                        owner,
+                        "Audio collections\0*.m3u;*.m3u8;*.csv;*.json;*.txt\0All files\0*.*\0\0",
+                    )
+                })
                 .map(|picked| picked.map(|path| read_capped(Path::new(&path))));
             let _ = reply.send(chosen);
         })
@@ -71,8 +76,9 @@ async fn pick_and_read(app: &AppHandle) -> Result<Option<PickedCollectionFile>, 
 }
 
 #[cfg(windows)]
-fn pick_file(
+pub(crate) fn pick_file(
     owner: windows::Win32::Foundation::HWND,
+    filter: &str,
 ) -> Result<Option<std::path::PathBuf>, AuthError> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows::{
@@ -82,9 +88,7 @@ fn pick_file(
             OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
         },
     };
-    let filter: Vec<u16> = "Audio collections\0*.m3u;*.m3u8;*.csv;*.json;*.txt\0All files\0*.*\0\0"
-        .encode_utf16()
-        .collect();
+    let filter: Vec<u16> = filter.encode_utf16().collect();
     let mut buffer = vec![0_u16; 32_768];
     let mut request = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,

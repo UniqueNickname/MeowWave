@@ -1,7 +1,22 @@
 //! Resolve a stable provider descriptor without preparing or retaining audio.
 use std::collections::HashSet;
 
-use crate::{matching::matches_track, ExternalTrack, MusicSearchProvider};
+use crate::{matching::matches_track, search_trace, ExternalTrack, MusicSearchProvider};
+
+/// One bounded, title-focused retry after the ordinary provider chain.
+pub fn focused_query(artist: &str, title: &str) -> String {
+    let title: String = title
+        .chars()
+        .filter(|ch| *ch != '"' && !ch.is_control())
+        .take(160)
+        .collect();
+    let artist: String = artist
+        .chars()
+        .filter(|ch| !ch.is_control() && *ch != '"')
+        .take(197 - title.chars().count())
+        .collect();
+    format!("{artist} \"{title}\"")
+}
 
 pub fn find_source(
     artist: &str,
@@ -14,7 +29,11 @@ pub fn find_source(
         title,
         duration_ms,
         &current,
-        |provider, query| provider.search(query, &current).unwrap_or_default(),
+        |provider, query| {
+            provider
+                .search_for(query, &[title.to_owned()], &current)
+                .unwrap_or_default()
+        },
         |candidate| candidate.provider.probe(&candidate.external_id).is_ok(),
     )
 }
@@ -36,32 +55,71 @@ fn resolve(
         return None;
     }
     let mut seen = HashSet::new();
-    for provider in [
-        MusicSearchProvider::Soundcloud,
-        MusicSearchProvider::YoutubeMusic,
-        MusicSearchProvider::Youtube,
+    let focused = focused_query(artist, title);
+    for (provider, query) in [
+        (MusicSearchProvider::Soundcloud, &query),
+        (MusicSearchProvider::YoutubeMusic, &query),
+        (MusicSearchProvider::Youtube, &query),
+        (MusicSearchProvider::Youtube, &focused),
     ] {
         if !current() {
             return None;
         }
-        let candidates = search(provider, &query);
-        for candidate in candidates
-            .into_iter()
-            .filter(|candidate| {
-                candidate.provider.valid_id(&candidate.external_id)
-                    && matches_track(artist, title, duration_ms, candidate)
-                    && seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
-            })
-            .take(2)
-        {
+        let mut candidates = search(provider, query);
+        candidates.sort_by_key(|candidate| {
+            std::cmp::Reverse(crate::matching::source_rank(
+                artist,
+                title,
+                duration_ms,
+                candidate,
+            ))
+        });
+        let mut selected = 0;
+        for candidate in candidates {
+            let matched = matches_track(artist, title, duration_ms, &candidate);
+            search_trace::event("metadata_match", || {
+                let mut identity = candidate.clone();
+                identity.duration_ms = Some(duration_ms);
+                crate::source_assessment::trace_fields(
+                    artist,
+                    title,
+                    &candidate,
+                    duration_ms,
+                    matches_track(artist, title, duration_ms, &identity),
+                    (!candidate.provider.valid_id(&candidate.external_id)).then_some("invalid_id"),
+                    matched,
+                )
+            });
+            if !matched {
+                continue;
+            }
+            let reason = if selected >= 2 {
+                Some("provider_candidate_limit")
+            } else if !seen.insert((candidate.provider.as_str(), candidate.external_id.clone())) {
+                Some("duplicate_source")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                search_trace::event(
+                    "candidate_skipped",
+                    || serde_json::json!({"candidate": search_trace::candidate_fields(&candidate), "reason": reason}),
+                );
+                continue;
+            }
+            selected += 1;
             if !current() {
                 return None;
             }
             if probe(&candidate) && current() {
+                search_trace::event("resolution_selected", || {
+                    search_trace::candidate_fields(&candidate)
+                });
                 return Some(candidate);
             }
         }
     }
+    search_trace::event("resolution_exhausted", || serde_json::json!({}));
     None
 }
 
