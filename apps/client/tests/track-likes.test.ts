@@ -9,7 +9,9 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true })
 const track: CatalogTrack = { id: 'song', title: 'Song', artists: [], version_kind: 'unknown' }
 const inactive = { active: false, pending: false, conflict: false }
 const active = { ...inactive, active: true }
-beforeEach(() => vi.mocked(invoke).mockReset())
+beforeEach(() => {
+  vi.mocked(invoke).mockReset()
+})
 
 it('hydrates a snapshot without likes and refreshes the same recording for all views after sync', async () => {
   const scope = effectScope()
