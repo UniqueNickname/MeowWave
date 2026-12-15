@@ -36,7 +36,7 @@
 
 ## Проверки и следующий шаг
 
-- Регрессия отображения лайков в популярных треках discovery-исполнителя: [тест](../apps/client/tests/artist-popular-likes.test.ts), [правило UI](UI_DESKTOP.md). Локальное чтение точной записи не инициирует сетевой поиск аудио. Результат проверки CI и ручной приёмки следует сверять отдельно.
+- Регрессия отображения лайков в популярных треках discovery-исполнителя и треклисте discovery-альбома: [тест](../apps/client/tests/artist-popular-likes.test.ts), [правило UI](UI_DESKTOP.md). Локальное чтение точной записи не инициирует сетевой поиск аудио. Результат проверки CI и ручной приёмки следует сверять отдельно.
 
 - В [Checks](../.github/workflows/checks.yml) настроены Windows и Linux (x64/ARM64) серверные проверки, контракт OpenAPI, Vue-проверки, нативные тесты и Tauri-сборка для Windows. Workflow сам по себе не подтверждает Android, Termux, подписанные артефакты и реальные ответы провайдеров.
 - [Checks #49126984537](https://github.com/UniqueNickname/MeowWave/actions/runs/49126984537) на merge PR #34 (`3438ed24`) и [Checks #49135299787](https://github.com/UniqueNickname/MeowWave/actions/runs/49135299787) на финальном коммите PR #35 (`8e8d4ad`) завершились успешно. На merge PR #35 (`17ded86b`) [Checks #49137098550](https://github.com/UniqueNickname/MeowWave/actions/runs/49137098550) на момент сверки выполнялся; frontend-тесты, типы, линт, контракт и лимит файлов прошли. Итог смотрите по ссылке. Граф проверяйте по [GRAPH_REPORT](../graphify-out/GRAPH_REPORT.md) и хешу исходного коммита, а не по дате документа.

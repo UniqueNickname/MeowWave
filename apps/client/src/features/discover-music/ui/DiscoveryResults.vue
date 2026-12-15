@@ -70,7 +70,7 @@ const collectionBusy = ref(false)
 const albumDownloads = useAlbumDownloadQueue()
 let generation = 0
 
-watch([() => props.revision, () => props.destination?.id], () => {
+watch([() => props.revision, () => props.destination?.scope, () => props.destination?.id], () => {
   generation++
   collectionBusy.value = false
   busy.value = undefined
@@ -99,31 +99,36 @@ const tracks = computed(() => {
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
 
-// Popular tracks keep the provider order, but their like state belongs to the local profile.
-watch([() => props.destination?.id, () => props.revision, () => props.libraryRevision, () => artistPage.value ? tracks.value : []], async (_, __, onCleanup) => {
+// Collection order comes from the provider, but likes belong to the local profile.
+const collectionTrackIds = computed(() => props.destination ? [...new Set(tracks.value.map(track => track.id))] : [])
+watch([() => props.destination?.scope, () => props.destination?.id, () => props.revision, () => props.libraryRevision, collectionTrackIds], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
-  if (!artistPage.value) {
-    persistedLikes.value = new Set()
-    return
-  }
-  const ids = [...new Set(tracks.value.map(track => track.id))]
-  const states = await Promise.all(ids.map(async (id) => {
-    try {
-      const recording = await readDiscoveryRecording(id)
-      return [id, recording?.like?.active ?? false] as const
-    } catch {
-      return [id, undefined] as const
+  const ids = collectionTrackIds.value
+  const active = new Set(ids.filter(id => persistedLikes.value.has(id)))
+  persistedLikes.value = new Set(active)
+  // Limit outstanding local IPC calls even for long, multi-disc releases.
+  for (let offset = 0; offset < ids.length && current; offset += 10) {
+    const states = await Promise.all(ids.slice(offset, offset + 10).map(async (id) => {
+      try {
+        const recording = await readDiscoveryRecording(id)
+        return [id, recording?.like?.active ?? false] as const
+      } catch {
+        return [id, undefined] as const
+      }
+    }))
+    if (!current) return
+    for (const [id, state] of states) {
+      if (state === true) {
+        active.add(id)
+        // Once the local profile confirms the like, it becomes authoritative.
+        liked.value.delete(id)
+      } else if (state === false) {
+        active.delete(id)
+      }
     }
-  }))
-  if (!current) return
-  const active = new Set<string>()
-  for (const [id, state] of states) {
-    if (state === true || (state === undefined && persistedLikes.value.has(id))) active.add(id)
-    // Once the local profile confirms the like, it becomes authoritative.
-    if (state === true) liked.value.delete(id)
+    persistedLikes.value = new Set(active)
   }
-  persistedLikes.value = active
 }, { immediate: true })
 
 function isLiked(id: string) {
