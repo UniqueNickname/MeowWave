@@ -1,0 +1,81 @@
+import type { DiscoveryResult, DiscoveryTrack } from '../src/shared/platform'
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { enter, mount, openTrackMenu, signIn, submit, user } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+const artist = { id: '123', name: 'Example Band', artwork: null }
+const album = { id: '456', title: 'Example Album', artist, artwork: null, release_date: '2021-03-19', release_type: 'album' }
+const track: DiscoveryTrack = { id: '789', title: 'Example Song', artist, album, duration_ms: 180000, explicit: false }
+const catalog: DiscoveryResult = { artists: [artist], albums: [album], tracks: [track], partial: false, next_offset: null }
+const sourceButton = () => [...mount.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.trim() === 'Select audio source')
+
+async function openSearch(role: 'user' | 'admin', fileSelection: () => string | null = () => 'file-operation') {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'auth_connect') return { ...user, role }
+    if (command === 'catalog_discovery') return catalog
+    if (command === 'download_list' || command === 'download_queue') return []
+    if (command === 'download_import_file') return fileSelection()
+    if (command === 'request_external_action') return null
+    return fallback(command, args)
+  })
+  await signIn()
+  enter('#catalog-query', track.title)
+  submit('#catalog-search')
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery')?.textContent).toContain(track.title))
+  await vi.waitFor(() => expect(mount.querySelector('#catalog-discovery [aria-label="Download Example Song"]')).not.toBeNull())
+  await openTrackMenu(track.title)
+}
+
+async function openManualDialog() {
+  await vi.waitFor(() => expect(sourceButton()).toBeDefined())
+  sourceButton()!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).not.toBeNull())
+}
+
+describe('manual source selection from search', () => {
+  it('does not expose the proactive action to an ordinary user', async () => {
+    await openSearch('user')
+    expect(sourceButton()).toBeUndefined()
+    expect(mount.querySelector('#manual-youtube-url')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('download_import_file', expect.anything())
+  })
+
+  it('queues an explicit YouTube source with the original discovery identity without searching', async () => {
+    await openSearch('admin')
+    await openManualDialog()
+    expect(mount.querySelector<HTMLInputElement>('#manual-youtube-ignore-duration')?.checked).toBe(false)
+    enter('#manual-youtube-url', 'https://youtu.be/abcdefghijk')
+    submit('form:has(#manual-youtube-url)')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('request_external_action', expect.objectContaining({
+      provider: 'youtube', externalId: 'abcdefghijk', title: track.title, durationMs: track.duration_ms,
+      action: 'download_youtube', metadata: expect.objectContaining({
+        discovery_id: track.id, artist: artist.name, album: album.title,
+      }),
+    })))
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+    await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).toBeNull())
+  })
+
+  it('can cancel file selection and then queue a file for the selected recording', async () => {
+    const pick = vi.fn<() => string | null>().mockReturnValueOnce(null).mockReturnValueOnce('file-operation')
+    await openSearch('admin', pick)
+    await openManualDialog()
+    mount.querySelector<HTMLButtonElement>('#manual-source-file-tab')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#manual-source-file-tab')?.getAttribute('aria-selected')).toBe('true'))
+    const button = () => mount.querySelector<HTMLButtonElement>('#manual-audio-upload button')
+    button()!.click()
+    await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(button()?.disabled).toBe(false))
+    expect(mount.querySelector('#manual-youtube-url')).not.toBeNull()
+    button()!.click()
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_import_file', {
+      request: { recording_id: null, discovery_id: track.id, title: track.title, artist: artist.name, album: album.title, duration_ms: track.duration_ms },
+    }))
+    await vi.waitFor(() => expect(mount.querySelector('#manual-youtube-url')).toBeNull())
+    expect(pick).toHaveBeenCalledTimes(2)
+    expect(invoke).not.toHaveBeenCalledWith('search_music', expect.anything())
+  })
+})
