@@ -155,13 +155,21 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
-                    let report =
-                        report_failure(client, credentials, &lease, error.code(), error.retryable())
-                            .await?;
+                    let report = report_failure(
+                        client,
+                        credentials,
+                        &lease,
+                        error.code(),
+                        error.retryable(),
+                    )
+                    .await?;
                     if job.attempt == 1 || report["status"] == "failed" {
                         eprintln!(
                             "Storage job {} ({}): {} ({})",
-                            job.id, target.kind, error.code(), report["status"]
+                            job.id,
+                            target.kind,
+                            error.code(),
+                            report["status"]
                         );
                     }
                     return Ok(());

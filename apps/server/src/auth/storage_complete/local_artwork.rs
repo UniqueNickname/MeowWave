@@ -1,6 +1,5 @@
 use super::*;
 
-
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(super) enum Media {
@@ -49,9 +48,8 @@ pub(in crate::auth) async fn location(
     release: &str,
 ) -> Result<serde_json::Value, AuthFailure> {
     let placement = super::placement(tx, None, Some(release)).await?;
-    let bounded = |value: Option<String>| {
-        value.map(|name| name.trim().chars().take(128).collect::<String>())
-    };
+    let bounded =
+        |value: Option<String>| value.map(|name| name.trim().chars().take(128).collect::<String>());
     Ok(json!({
         "artist":bounded(placement.artist),
         "album":bounded(placement.album),

@@ -73,7 +73,11 @@ fn unique<T: Ord>(values: impl Iterator<Item = T>) -> Option<T> {
 }
 
 pub(super) async fn known_album(target: &Target, limit: usize) -> Option<Vec<u8>> {
-    let url = target.placement.artwork_url.as_deref().and_then(trusted_image_url)?;
+    let url = target
+        .placement
+        .artwork_url
+        .as_deref()
+        .and_then(trusted_image_url)?;
     let client = Client::builder()
         .https_only(true)
         .no_proxy()

@@ -27,7 +27,13 @@ fn signed_placement(ticket: &str, credentials: &Credentials) -> Option<Placement
         .verify_strict(message.as_bytes(), &signature)
         .ok()?;
     let claims: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(encoded).ok()?).ok()?;
-    let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
+    let now = i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_millis(),
+    )
+    .ok()?;
     (claims.scope == "artwork:fallback"
         && claims.node_id == credentials.node_id
         && claims.generation == credentials.generation

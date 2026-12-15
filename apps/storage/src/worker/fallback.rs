@@ -50,7 +50,7 @@ fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
         && size > 0
         && i64::try_from(size).is_ok()
         && ((1..=1_205_000).contains(&duration) || (duration == 0 && size <= 8 * 1024 * 1024)))
-    .then_some((ticket, digest, size, duration))
+        .then_some((ticket, digest, size, duration))
 }
 
 async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), &'static str> {
@@ -227,10 +227,7 @@ impl Storage {
         }
         let directory =
             tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
-        let path = existing.map_or_else(
-            || directory.path().join("client-object"),
-            Path::to_owned,
-        );
+        let path = existing.map_or_else(|| directory.path().join("client-object"), Path::to_owned);
         if existing.is_none() {
             receive(body, &path, digest, size).await?;
         }

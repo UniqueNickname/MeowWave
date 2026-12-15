@@ -35,7 +35,9 @@ pub(in crate::worker) async fn existing(
     }
     for mime in ["image/webp", "image/jpeg", "image/png"] {
         let media = json!({"kind":"artwork","mime_type":mime});
-        let relative = placement.relative_path(None, &media, &"0".repeat(64)).ok()?;
+        let relative = placement
+            .relative_path(None, &media, &"0".repeat(64))
+            .ok()?;
         let row: Option<(String, i64)> = sqlx::query_as(
             "SELECT p.digest,s.size_bytes FROM object_paths p JOIN staged_objects s
              ON s.kind=p.kind AND s.digest=p.digest WHERE p.kind='artwork'
@@ -47,11 +49,15 @@ pub(in crate::worker) async fn existing(
         .ok()?;
         let Some((digest, size)) = row else { continue };
         let path = storage.object_path("artwork", &digest).await.ok()?;
-        let Ok(actual) = verified_bytes(&path, 8 * 1024 * 1024) else { continue };
+        let Ok(actual) = verified_bytes(&path, 8 * 1024 * 1024) else {
+            continue;
+        };
         if actual != (digest.clone(), u64::try_from(size).ok()?) {
             continue;
         }
-        let Ok(metadata) = media::artwork(&path) else { continue };
+        let Ok(metadata) = media::artwork(&path) else {
+            continue;
+        };
         if metadata["mime_type"] != mime {
             continue;
         }
