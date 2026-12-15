@@ -49,7 +49,7 @@ it('queues individual discovery album tracks and plays a saved track during sour
     await vi.waitFor(() => expect(button('Download First song')?.disabled).toBe(false))
     await vi.waitFor(() => expect(button('Saved song downloaded')).not.toBeNull())
     button('Download First song')!.click()
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${first.title}` }))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('search_music', { provider: 'soundcloud', query: `${artist.name} ${first.title}`, expectedTitles: [first.title] }))
     await vi.waitFor(() => expect(button('Downloading First song')?.disabled).toBe(true))
     expect(button('Download Second song')?.disabled).toBe(false)
     button('Download Second song')!.click()

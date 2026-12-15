@@ -436,12 +436,12 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         sqlx::query(
-            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
              title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
              duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension,
-             relative_path=excluded.relative_path",
+             relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload",
         )
         .bind(&asset.recording_id)
         .bind(&asset.asset_id)
@@ -452,6 +452,7 @@ impl LocalAudioProfile<'_> {
         .bind(asset.saved_at)
         .bind(&asset.extension)
         .bind(&asset.relative_path)
+        .bind(&metadata.catalog_payload)
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;

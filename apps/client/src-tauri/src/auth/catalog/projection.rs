@@ -115,15 +115,17 @@ pub(super) async fn observation_recording(
     id: &str,
 ) -> Result<Option<String>, AuthError> {
     sqlx::query_scalar(
-        "SELECT json_object('id',recording_id,'title',json_extract(payload,'$.title'),
-                 'artists',json('[]'),'version_kind','unknown',
-                 'duration_ms',coalesce(observed_duration_ms,json_extract(payload,'$.duration_ms')))
-         FROM provider_observations WHERE device_id=? AND recording_id=?
-         ORDER BY operation_id LIMIT 1",
+        "SELECT coalesce(
+            (SELECT catalog_payload FROM managed_audio WHERE recording_id=?2),
+            (SELECT json_object('id',recording_id,'title',json_extract(payload,'$.title'),
+                'artists',json('[]'),'version_kind','unknown',
+                'duration_ms',coalesce(observed_duration_ms,json_extract(payload,'$.duration_ms')))
+             FROM provider_observations WHERE device_id=?1 AND recording_id=?2
+             ORDER BY operation_id LIMIT 1))",
     )
     .bind(device.to_string())
     .bind(id)
-    .fetch_optional(db)
+    .fetch_one(db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)
 }

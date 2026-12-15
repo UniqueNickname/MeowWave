@@ -66,11 +66,19 @@ pub(in crate::audio) async fn prefetch_catalog_source(
             if *worker_epoch.borrow() != generation {
                 return false;
             }
-            resolved
-                .source
-                .provider
-                .probe(&resolved.source.external_key)
-                .is_ok()
+            let trace = meowwave_native_music::search_trace::SearchTrace::new(
+                &resolved.scope.path,
+                &resolved.title,
+                resolved.artist.as_deref().unwrap_or_default(),
+                resolved.duration_ms,
+            );
+            meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+                resolved
+                    .source
+                    .provider
+                    .probe(&resolved.source.external_key)
+                    .is_ok()
+            })
         })
     })
     .await
@@ -100,9 +108,17 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         target.duration_ms,
     );
     let worker_epoch = epoch.clone();
+    let trace = meowwave_native_music::search_trace::SearchTrace::new(
+        &target.scope.path,
+        &title,
+        &artist,
+        Some(duration),
+    );
     let candidate = tauri::async_runtime::spawn_blocking(move || {
-        meowwave_native_music::source_resolution::find_source(&artist, &title, duration, || {
-            *worker_epoch.borrow() == generation
+        meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
+            meowwave_native_music::source_resolution::find_source(&artist, &title, duration, || {
+                *worker_epoch.borrow() == generation
+            })
         })
     })
     .await

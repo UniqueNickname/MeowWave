@@ -7,20 +7,18 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shared/platform'
 import { discoverCatalog } from '../../../shared/platform/discovery'
-import { discardDownload, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
+import { discardDownload, importDownloadFile, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
 import DownloadWorkPanel from './DownloadWorkPanel.vue'
 import ManualYoutubeDownloadDialog from './ManualYoutubeDownloadDialog.vue'
-
-const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
+const props = defineProps<{ historyProfile: string; audioBusy: boolean; downloadBusy?: boolean; activeRecordingId?: string; playing?: boolean; albumQueue?: QueuedDownload[]; discardAlbum?: (id: string) => Promise<boolean>; canRetryYoutube?: (item: QueuedDownload) => boolean; retryYoutube?: (item: QueuedDownload, id: string, ignoreDuration: boolean) => boolean; collections?: { id: string; title: string; count: number; fetching: boolean }[] }>()
 const emit = defineEmits<{ play: [item: DownloadItem]; remove: [item: DownloadItem]; retryAlbum: [id: string]; cancelCollection: [id: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const tabs = ['audio', 'lyrics', 'embeddings'] as const
 const tab = ref<typeof tabs[number]>('audio')
-
 function selectTab(name: typeof tabs[number]) {
   tab.value = name
 }
@@ -31,9 +29,11 @@ function sameTrack(a: QueuedDownload, b: QueuedDownload) {
   return (a.recording_id && a.recording_id === b.recording_id) || (a.discovery_id && a.discovery_id === b.discovery_id)
 }
 const jobs = computed(() => {
-  const album = (props.albumQueue ?? []).filter(row => row.phase !== 'syncing'
-    || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key))
-  return [...album, ...queue.value.filter(item => !album.some(row => sameTrack(row, item)))]
+  const files = queue.value.filter(row => row.source_key?.startsWith('local-file'))
+  const album = (props.albumQueue ?? []).filter(row => !files.some(file => sameTrack(row, file))
+    && (row.phase !== 'syncing' || !queue.value.some(item => sameTrack(row, item) && row.source_key === item.source_key)))
+  return [...files, ...album, ...queue.value.filter(item => !item.source_key?.startsWith('local-file')
+    && !files.some(file => sameTrack(file, item)) && !album.some(row => sameTrack(row, item)))]
 })
 const history = useDownloadHistory(() => props.historyProfile)
 const visibleItems = computed(() => history.visibleSaved(items.value))
@@ -59,26 +59,53 @@ const manualStatus = computed<QueuedDownload | undefined>(() => visibleStatus.va
   title: statusTrack.value?.title ?? t('downloadsCurrent'),
   phase: 'retry',
   error: visibleStatus.value.error,
+  duration_ms: statusTrack.value?.duration_ms,
 } : undefined)
 watch(() => props.historyProfile, () => { manualTarget.value = undefined })
-function submitManualSource(id: string) {
+function liveManualTarget() {
   const target = manualTarget.value
-  if (!target) return false
-  const live = pending.value.find(row => row.operation_id === target.operation_id)
+  if (!target) return undefined
+  return pending.value.find(row => row.operation_id === target.operation_id)
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
-  return Boolean(live && props.retryYoutube?.(live, id))
 }
-
+function canManual(item: QueuedDownload) {
+  return item.phase === 'retry' && (item.source_key?.startsWith('local-file') || Boolean(item.discovery_id && item.error) || props.canRetryYoutube?.(item))
+}
+function submitManualSource(id: string, ignoreDuration: boolean) {
+  const live = liveManualTarget()
+  const accepted = Boolean(live && props.retryYoutube?.(live, id, ignoreDuration))
+  if (accepted && live?.source_key?.startsWith('local-file')) void discardDownload(live.operation_id).catch(() => {})
+  return accepted
+}
+let disposed = false
+let queueRevision = 0
+async function submitManualFile() {
+  const live = liveManualTarget()
+  if (!live || !canManual(live)) throw new Error('stale')
+  const profile = props.historyProfile
+  const operation = await importDownloadFile(live)
+  if (!operation || profile !== props.historyProfile || disposed) return false
+  acknowledge(live, operation, 'local-file')
+  return true
+}
+function acknowledge(live: QueuedDownload, operation: string, sourceKey: string) {
+  queueRevision++
+  queue.value = [{ ...live, operation_id: operation, source_key: sourceKey, phase: 'queued', error: null },
+    ...queue.value.filter(row => !row.source_key?.startsWith('local-file') || !sameTrack(row, live))]
+  notify.success(t(sourceKey === 'local-file' ? 'downloadManualFileQueued' : 'downloadReviewQueued'))
+  void refresh()
+}
+function reviewQueued(operation: string) {
+  if (manualTarget.value) acknowledge(manualTarget.value, operation, 'local-file:youtube')
+  manualTarget.value = undefined
+}
 const recovered = new Set<string>()
 let recovering = false
 let timer: ReturnType<typeof setInterval> | undefined
-let disposed = false
 let refreshing = false
-
 watch(() => props.albumQueue, () => {
   if (loaded.value && !refreshing) history.observe(items.value, jobs.value, status.value)
 })
-
 function clearHistory() {
   if (!history.clear(items.value, jobs.value, status.value)) notify.error(t('downloadsClearHistoryFailed'))
 }
@@ -99,13 +126,14 @@ async function recoverMetadata() {
     recovering = false
   }
 }
-
 async function refresh() {
   if (refreshing) return
   refreshing = true
+  const revision = queueRevision
   try {
-    const [next, job, queued] = await Promise.all([readDownloads(), readDownloadStatus(), readDownloadQueue()])
-    if (!disposed) {
+    const queued = await readDownloadQueue()
+    const [next, job] = await Promise.all([readDownloads(), readDownloadStatus()])
+    if (!disposed && revision === queueRevision) {
       items.value = next ?? []
       status.value = job
       queue.value = queued ?? []
@@ -115,12 +143,12 @@ async function refresh() {
       void recoverMetadata()
     }
   } catch {
-    if (!disposed) error.value = true
+    if (!disposed && revision === queueRevision) error.value = true
   } finally {
     refreshing = false
+    if (!disposed && revision !== queueRevision) void refresh()
   }
 }
-
 async function cancel() {
   if (!status.value) return
   try {
@@ -130,7 +158,6 @@ async function cancel() {
     if (!disposed) error.value = true
   }
 }
-
 async function retry(item?: QueuedDownload) {
   if (item && props.albumQueue?.some(row => row.operation_id === item.operation_id)) {
     emit('retryAlbum', item.operation_id)
@@ -149,7 +176,6 @@ async function retry(item?: QueuedDownload) {
     await refresh()
   }
 }
-
 async function discard(item?: QueuedDownload) {
   if (discarding.value) return
   if (!item) {
@@ -168,13 +194,15 @@ async function discard(item?: QueuedDownload) {
     await refresh()
   }
 }
-
 function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
-
 const reasons: Record<string, keyof Messages> = {
   DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
+  DOWNLOAD_SOURCE_REVIEW_REQUIRED: 'downloadSourceReviewRequired',
+  EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED: 'musicProviderAuthenticationRequired',
+  DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',
+  FFMPEG_UNAVAILABLE: 'downloadReviewFfmpegMissing',
   DOWNLOAD_BUSY: 'downloadBusy',
   DOWNLOAD_CANCELED: 'downloadCanceled',
   EXTERNAL_SOURCE_MISSING: 'downloadNoSource',
@@ -186,16 +214,15 @@ const reasons: Record<string, keyof Messages> = {
   SERVER_UNREACHABLE: 'downloadServerUnavailable',
 }
 const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
-
 function provider(item?: QueuedDownload | DownloadItem) {
+  if (item && 'source_key' in item && item.source_key === 'local-file:youtube') return 'YouTube'
+  if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')
   const key = item && 'source_key' in item ? item.source_key?.split(':')[1] : undefined
   return key ? providers[key] : undefined
 }
-
 function reason(code: string) {
   return reasons[code] ? t(reasons[code]) : t('downloadErrorCode', { code })
 }
-
 onMounted(() => {
   void refresh()
   timer = setInterval(refresh, 1500)
@@ -247,7 +274,7 @@ onUnmounted(() => {
           <li v-if="visibleStatus">
             <DownloadRow
               :title="statusTrack?.title ?? t('downloadsCurrent')" :artist="statusTrack?.artist" :album="statusTrack?.album"
-              :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id"
+              :artwork-key="statusTrack?.artwork_key" :recording-id="visibleStatus.recording_id" :duration-ms="statusTrack?.duration_ms"
               :status="t(`download_${visibleStatus.phase}`)" :tone="visibleStatus.error ? 'error' : 'active'" role="status"
             >
               <span v-if="provider(statusTrack)">{{ provider(statusTrack) }}</span>
@@ -269,7 +296,7 @@ onUnmounted(() => {
                 >
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="manualStatus && canRetryYoutube?.(manualStatus)" compact :label="t('downloadManualYoutube')" @click="manualTarget = manualStatus">
+                <UiIconButton v-if="manualStatus && canManual(manualStatus)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(manualStatus.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = manualStatus">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="visibleStatus.phase === 'failed' || visibleStatus.phase === 'canceled'" compact :label="t('downloadDiscard')" @click="discard()">
@@ -281,7 +308,7 @@ onUnmounted(() => {
           <li v-for="item in pending" :key="item.operation_id">
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
-              :artwork-key="item.artwork_key" :recording-id="item.recording_id" :status="t(`download_${item.phase}`)"
+              :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
               :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
             >
               <span v-if="provider(item)">{{ provider(item) }}</span>
@@ -292,7 +319,7 @@ onUnmounted(() => {
                 <UiIconButton v-if="item.phase === 'retry'" compact :label="t('downloadRetry')" :disabled="Boolean(retrying)" @click="retry(item)">
                   <RotateCw :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="canRetryYoutube?.(item)" compact :label="t('downloadManualYoutube')" @click="manualTarget = item">
+                <UiIconButton v-if="canManual(item)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(item.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
                 <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
@@ -325,7 +352,7 @@ onUnmounted(() => {
         <p>{{ t(loaded ? 'downloadsHistoryEmpty' : 'downloadsLoading') }}</p>
       </div>
     </template>
-    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :submit-source="submitManualSource" @close="manualTarget = undefined" />
+    <ManualYoutubeDownloadDialog v-if="manualTarget" :title="manualTarget.title" :item="manualTarget" :submit-source="submitManualSource" :submit-file="submitManualFile" @queued="reviewQueued" @close="manualTarget = undefined" />
   </UiPanel>
 </template>
 

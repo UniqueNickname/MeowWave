@@ -1,4 +1,5 @@
 //! Profile-local source hints. A hint is never proof that audio is still available.
+use meowwave_native_music::search_trace;
 use serde::Deserialize;
 use sqlx::SqliteConnection;
 use tauri::State;
@@ -39,6 +40,9 @@ impl CandidateKey {
                 |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
         };
+        if !meowwave_native_music::matching::versions_compatible(&self.title, &track.title) {
+            return false;
+        }
         matches(&self.artist, &self.title, self.album.as_deref())
             || self.search_aliases.iter().any(|alias| {
                 let album = alias.album.as_deref().or(self.album.as_deref());
@@ -77,17 +81,34 @@ fn valid_text(value: &str, max: usize) -> bool {
 }
 
 fn valid_track(track: &ExternalTrack) -> bool {
-    track.provider.valid_id(&track.external_id)
-        && valid_text(&track.title, 300)
-        && track.artists.len() <= 20
-        && track.artists.iter().all(|artist| valid_text(artist, 128))
-        && track
-            .channel
-            .as_ref()
-            .is_none_or(|channel| valid_text(channel, 300))
-        && track
-            .duration_ms
-            .is_some_and(|duration| (1000..=1200000).contains(&duration))
+    invalid_track_reason(track).is_none()
+}
+
+fn invalid_track_reason(track: &ExternalTrack) -> Option<&'static str> {
+    if !track.provider.valid_id(&track.external_id) {
+        Some("invalid_id")
+    } else if !valid_text(&track.title, 300) {
+        Some("invalid_title")
+    } else if track.artists.len() > 20
+        || track.artists.iter().any(|artist| !valid_text(artist, 128))
+    {
+        Some("invalid_artist_credits")
+    } else if track
+        .channel
+        .as_ref()
+        .is_some_and(|channel| !valid_text(channel, 300))
+    {
+        Some("invalid_channel")
+    } else if track.duration_ms.is_none() {
+        Some("missing_duration")
+    } else if track
+        .duration_ms
+        .is_none_or(|duration| !(1000..=1200000).contains(&duration))
+    {
+        Some("duration_outside_supported_range")
+    } else {
+        None
+    }
 }
 
 fn now_ms() -> Result<i64, MusicError> {
@@ -154,7 +175,8 @@ async fn store(
 }
 
 #[tauri::command]
-pub(crate) fn match_discovery_candidates(
+pub(crate) async fn match_discovery_candidates(
+    auth: State<'_, AuthClient>,
     candidate: CandidateKey,
     tracks: Vec<ExternalTrack>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
@@ -162,9 +184,46 @@ pub(crate) fn match_discovery_candidates(
     if tracks.len() > 32 {
         return Err(MusicError::InvalidQuery);
     }
+    let trace_track = super::search_trace::TraceTrack::new(
+        &candidate.title,
+        &candidate.artist,
+        Some(candidate.duration_ms),
+    );
+    let trace = super::search_trace::for_request(&auth, Some(&trace_track)).await;
+    if let Some(trace) = &trace {
+        trace.record(
+            "matching_target",
+            serde_json::json!({
+                "album": candidate.album.as_deref().map(|name| search_trace::label(name, 300)),
+                "aliases": candidate.search_aliases.iter().map(|alias| serde_json::json!({
+                    "artist": search_trace::label(&alias.artist, 128),
+                    "title": search_trace::label(&alias.title, 300),
+                    "album": alias.album.as_deref().map(|name| search_trace::label(name, 300)),
+                })).collect::<Vec<_>>(),
+            }),
+        );
+    }
     let mut matches = Vec::new();
     for track in tracks {
-        if valid_track(&track) && candidate.matches(&track) {
+        let invalid = invalid_track_reason(&track);
+        let matched = invalid.is_none() && candidate.matches(&track);
+        if let Some(trace) = &trace {
+            let mut identity = track.clone();
+            identity.duration_ms = Some(candidate.duration_ms);
+            trace.record(
+                "metadata_match",
+                meowwave_native_music::source_assessment::trace_fields(
+                    &candidate.artist,
+                    &candidate.title,
+                    &track,
+                    candidate.duration_ms,
+                    candidate.matches(&identity),
+                    invalid,
+                    matched,
+                ),
+            );
+        }
+        if matched {
             let title: String = track.title.chars().take(100).collect();
             eprintln!(
                 "meowwave: candidate matched {:?}: id={}, title={title:?}, duration_ms={:?}, expected_ms={}",
@@ -187,7 +246,98 @@ pub(crate) fn match_discovery_candidates(
             );
         }
     }
+    matches.sort_by_key(|track| {
+        let rank = |artist, title| {
+            meowwave_native_music::matching::source_rank(
+                artist,
+                title,
+                candidate.duration_ms,
+                track,
+            )
+        };
+        let best = candidate
+            .search_aliases
+            .iter()
+            .map(|alias| rank(&alias.artist, &alias.title))
+            .max()
+            .unwrap_or(0)
+            .max(rank(&candidate.artist, &candidate.title));
+        std::cmp::Reverse(best)
+    });
     Ok(matches)
+}
+
+// Persist only explicitly reviewable candidates, never a verified source hint.
+#[tauri::command]
+pub(crate) async fn remember_duration_candidates(
+    auth: State<'_, AuthClient>,
+    candidate: CandidateKey,
+    tracks: Vec<ExternalTrack>,
+) -> Result<usize, MusicError> {
+    candidate.key()?;
+    if tracks.len() > 32 {
+        return Err(MusicError::InvalidQuery);
+    }
+    let mismatches = tracks
+        .into_iter()
+        .filter(|track| {
+            if !valid_track(track)
+                || !meowwave_native_music::matching::versions_compatible(
+                    &candidate.title,
+                    &track.title,
+                )
+                || !track.duration_ms.is_some_and(|actual| {
+                    meowwave_native_music::source_assessment::reviewable_duration(
+                        candidate.duration_ms,
+                        actual,
+                    )
+                })
+            {
+                return false;
+            }
+            if meowwave_native_music::source_assessment::requires_review(
+                &candidate.artist,
+                &candidate.title,
+                candidate.duration_ms,
+                track,
+            ) || candidate.search_aliases.iter().any(|alias| {
+                meowwave_native_music::source_assessment::requires_review(
+                    &alias.artist,
+                    &alias.title,
+                    candidate.duration_ms,
+                    track,
+                )
+            }) {
+                return true;
+            }
+            if track.provider != super::MusicProvider::Youtube
+                || track
+                    .duration_ms
+                    .is_none_or(|ms| ms.abs_diff(candidate.duration_ms) <= 5_000)
+            {
+                return false;
+            }
+            let mut identity = track.clone();
+            identity.duration_ms = Some(candidate.duration_ms);
+            candidate.matches(&identity)
+        })
+        .collect::<Vec<_>>();
+    if mismatches.is_empty() {
+        return Ok(0);
+    }
+    let scope = crate::auth::catalog::external::profile_scope(&auth)
+        .await
+        .map_err(|_| MusicError::AuthRequired)?;
+    crate::downloads::local_file::review::remember(
+        &auth,
+        &scope,
+        None,
+        Some(&candidate.id),
+        candidate.duration_ms,
+        &mismatches,
+    )
+    .await
+    .map_err(|_| MusicError::ProviderFailed)
 }
 
 #[tauri::command]

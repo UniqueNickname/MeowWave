@@ -11,6 +11,7 @@ const props = defineProps<{
   album?: string | null
   artworkKey?: string | null
   recordingId?: string | null
+  durationMs?: number | null
   status: string
   tone?: 'active' | 'ready' | 'error'
   selected?: boolean
@@ -18,9 +19,16 @@ const props = defineProps<{
 const track = useTrackMetadata(() => props.recordingId ? {
   id: props.recordingId, title: props.title, artists: [], version_kind: 'unknown',
 } : undefined)
+const duration = computed(() => {
+  const ms = track.value?.duration_ms ?? props.durationMs
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return undefined
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+})
 const metadata = computed(() => [
   track.value?.artists.map(artist => artist.name).join(', ') || track.value?.metadata?.artist_label || props.artist,
   track.value?.metadata?.album_title ?? props.album,
+  duration.value,
 ].filter(Boolean).join(' · '))
 const artwork = ref<string | null>(null)
 

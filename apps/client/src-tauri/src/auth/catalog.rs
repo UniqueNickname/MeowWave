@@ -18,6 +18,8 @@ pub(crate) mod discovery_albums;
 pub(crate) mod display_metadata;
 pub(crate) mod external;
 mod fetch_page;
+#[cfg(windows)]
+pub(crate) mod file_import;
 pub(crate) mod followed_artists;
 pub(crate) mod metadata;
 #[cfg(windows)]

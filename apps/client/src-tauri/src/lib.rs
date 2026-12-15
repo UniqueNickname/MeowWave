@@ -48,6 +48,18 @@ pub fn run() {
     builder
         .setup(|app| {
             let data_root = app.path().app_data_dir()?;
+            if meowwave_native_music::search_trace::enabled() {
+                eprintln!(
+                    "meowwave: audio search diagnostics enabled; logs: {}",
+                    data_root
+                        .join("profiles")
+                        .join("<profile>")
+                        .join("audio-search-logs")
+                        .display()
+                );
+            } else {
+                eprintln!("meowwave: audio search diagnostics disabled");
+            }
             app.manage(auth::AuthClient::new(data_root.clone())?);
             auth::catalog::artwork::files::start_maintenance(data_root);
             app.manage(lyrics::service::LyricsService::new()?);
@@ -174,10 +186,16 @@ pub fn run() {
             music::search_music,
             music::check_music_source,
             music::report_music_resolution,
+            music::search_trace::music_search_trace,
             music::source_hints::discovery_source_hint,
             music::source_hints::match_discovery_candidates,
             music::source_hints::remember_discovery_source,
             downloads::download_start,
+            downloads::local_file::download_import_file,
+            downloads::local_file::review::download_review_candidates,
+            downloads::local_file::review::download_review_open,
+            downloads::local_file::review::download_review_decide,
+            music::source_hints::remember_duration_candidates,
             downloads::auto_download_policy,
             downloads::set_auto_download_policy,
             downloads::set_download_directory,

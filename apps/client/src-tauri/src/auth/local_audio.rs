@@ -12,6 +12,7 @@ pub(crate) mod artwork;
 pub(crate) mod auto_download;
 pub(crate) mod directory;
 pub(crate) mod layout;
+pub(crate) mod local_file_queue;
 pub(crate) mod lyrics;
 pub(crate) mod managed;
 pub(crate) mod retention;

@@ -25,8 +25,8 @@ async function prepareSource(track: PlaybackTrack, generation: number, current: 
     // The existing resolver matches versions and caches a descriptor. Its
     // acceptance callback only probes availability, never opens or saves audio.
     let source: ExternalTrack | undefined
-    const resolved = await resolveDiscoveryTrack(track.track, async (candidate) => {
-      if (!current() || !await checkMusicSource(candidate)) return false
+    const resolved = await resolveDiscoveryTrack(track.track, async (candidate, traceTrack) => {
+      if (!current() || !await checkMusicSource(candidate, false, traceTrack)) return false
       source = candidate
       return current()
     }, current, generation)

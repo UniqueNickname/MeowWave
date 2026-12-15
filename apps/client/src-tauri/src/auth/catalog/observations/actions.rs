@@ -12,10 +12,16 @@ pub(crate) async fn request_external_action(
     action: ExternalAction,
     metadata: Option<super::super::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
-    let manual_youtube = matches!(action, ExternalAction::DownloadYoutube);
+    let ignore_duration = matches!(action, ExternalAction::DownloadYoutubeIgnoreDuration);
+    let manual_youtube = matches!(
+        action,
+        ExternalAction::DownloadYoutube | ExternalAction::DownloadYoutubeIgnoreDuration
+    );
     if matches!(
         action,
-        ExternalAction::Download | ExternalAction::DownloadYoutube
+        ExternalAction::Download
+            | ExternalAction::DownloadYoutube
+            | ExternalAction::DownloadYoutubeIgnoreDuration
     ) && !duration_ms.is_some_and(|duration| (1..=1_200_000).contains(&duration))
     {
         return Err(AuthError::ValidationFailed);
@@ -33,7 +39,7 @@ pub(crate) async fn request_external_action(
         .await
         .map_err(|_| AuthError::ServiceUnavailable)?
         .map_err(|_| AuthError::ServiceUnavailable)?;
-        if actual.abs_diff(expected) > 5_000 {
+        if !ignore_duration && actual.abs_diff(expected) > 5_000 {
             return Err(AuthError::ValidationFailed);
         }
     }
@@ -80,13 +86,16 @@ pub(crate) async fn request_external_action(
             .await
             .map_err(storage_error)?;
         }
-        ExternalAction::Download | ExternalAction::DownloadYoutube => {
+        ExternalAction::Download
+        | ExternalAction::DownloadYoutube
+        | ExternalAction::DownloadYoutubeIgnoreDuration => {
             sqlx::query(
                 "UPDATE provider_observations SET download_requested=1, download_after=0,
-                 next_attempt_at=0, download_error=NULL, manual_youtube=?
+                 next_attempt_at=0, download_error=NULL, manual_youtube=?, ignore_duration=?
                  WHERE device_id=? AND provider=? AND external_key=?",
             )
             .bind(manual_youtube)
+            .bind(ignore_duration)
             .bind(scope.device.to_string())
             .bind(provider.as_str())
             .bind(&external_id)
@@ -115,7 +124,8 @@ async fn retire_failed_sources(
            AND json_extract(display_metadata,'$.discovery_id')=?
            AND (provider<>? OR external_key<>?)
            AND download_error IN ('EXTERNAL_SOURCE_MISSING','EXTERNAL_PROVIDER_UNAVAILABLE',
-               'EXTERNAL_AUDIO_UNAVAILABLE','DOWNLOAD_IDENTITY_MISMATCH','AUDIO_FORMAT_UNSUPPORTED')",
+               'EXTERNAL_AUDIO_UNAVAILABLE','DOWNLOAD_IDENTITY_MISMATCH','DOWNLOAD_SOURCE_REVIEW_REQUIRED',
+                'EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED','AUDIO_FORMAT_UNSUPPORTED')",
     )
     .bind(device.to_string())
     .bind(discovery_id)
