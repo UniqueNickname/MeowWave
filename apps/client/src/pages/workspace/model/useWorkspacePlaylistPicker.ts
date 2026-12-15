@@ -1,7 +1,9 @@
 import type { Messages } from '../../../shared/i18n'
-import type { CatalogTrack, Playlist } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack, Playlist } from '../../../shared/platform'
 import { ref } from 'vue'
 import { insertPlaylistTrack, readPlaylistItems, requiresProfileRefresh } from '../../../shared/platform'
+import { readDiscoveryRecording, readPlayerRecording } from '../../../shared/platform/catalog'
+import { importDiscoveryRecording } from '../../../shared/platform/discovery'
 
 export function useWorkspacePlaylistPicker(options: {
   choices: () => readonly Playlist[]
@@ -11,20 +13,23 @@ export function useWorkspacePlaylistPicker(options: {
   open: (playlist: Playlist) => void
   onExpired: () => void
 }) {
-  const pendingTrack = ref<CatalogTrack>()
+  const pendingTrack = ref<CatalogTrack | DiscoveryTrack>()
+  let savedRecordingId: string | undefined
   const targetPlaylist = ref('')
   const adding = ref(false)
   const addError = ref<keyof Messages>()
   let pendingInsert: { playlist: Playlist; trackId: string; itemId: string; operationId: string; cached: boolean } | undefined
 
-  function pickPlaylist(track: CatalogTrack) {
+  function pickPlaylist(track: CatalogTrack | DiscoveryTrack, savedId?: string) {
     pendingTrack.value = track
+    savedRecordingId = savedId
     targetPlaylist.value = ''
     addError.value = undefined
   }
 
   function closePlaylistPicker() {
     pendingTrack.value = undefined
+    savedRecordingId = undefined
     targetPlaylist.value = ''
     addError.value = undefined
   }
@@ -33,15 +38,34 @@ export function useWorkspacePlaylistPicker(options: {
     const playlist = options.choices().find((choice) => choice.id === targetPlaylist.value)
     const track = pendingTrack.value
     if (!playlist || !track || adding.value) return
-    if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== track.id) {
-      if (options.cachedPlaylists() && !options.cachedCatalog()) return
-      pendingInsert = { playlist, trackId: track.id, itemId: crypto.randomUUID(), operationId: crypto.randomUUID(), cached: options.cachedPlaylists() }
-    }
+    const cached = options.cachedPlaylists()
+    if (cached && !options.cachedCatalog()) return
     adding.value = true
     addError.value = undefined
     try {
+      let recordingId = track.id
+      if ('artist' in track) {
+        // This is a metadata-only action. Resolve the current native profile
+        // at submission time, even if the visible inventory is out of date.
+        const known = await readDiscoveryRecording(track.id)
+        const recording = known ?? (savedRecordingId
+          ? await readPlayerRecording(savedRecordingId)
+          : cached ? null : await importDiscoveryRecording(track.id))
+        if (recording) {
+          recordingId = recording.id
+          pendingTrack.value = recording
+        } else if (savedRecordingId) {
+          // A ready inventory entry already proves the exact recording ID.
+          recordingId = savedRecordingId
+        } else {
+          throw new Error('Recording metadata unavailable')
+        }
+      }
+      if (pendingInsert?.playlist.id !== playlist.id || pendingInsert.trackId !== recordingId) {
+        pendingInsert = { playlist, trackId: recordingId, itemId: crypto.randomUUID(), operationId: crypto.randomUUID(), cached }
+      }
       const updated = await insertPlaylistTrack(playlist.id, pendingInsert.operationId, {
-        action: 'insert', item_id: pendingInsert.itemId, recording_id: track.id, base_version: pendingInsert.playlist.revision,
+        action: 'insert', item_id: pendingInsert.itemId, recording_id: recordingId, base_version: pendingInsert.playlist.revision,
       }, pendingInsert.cached)
       options.update(updated)
       pendingInsert = undefined

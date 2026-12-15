@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaybackTrack, TrackDestination, TrackMenuMode, TrackMenuTarget } from '../../../entities/playback-queue'
 import type { AppLocale, Messages } from '../../../shared/i18n'
-import type { CatalogTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
+import type { CatalogTrack, DiscoveryTrack, DownloadItem, ExternalTrack } from '../../../shared/platform'
 import { ChevronDown, ChevronUp, Disc3, FolderOpen, Link2, ListEnd, ListPlus, ListStart, Radio, ThumbsDown, UserRound, X } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,7 +14,7 @@ import { requestExternalPlaylist } from '../../../shared/platform/music'
 import { notify, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 
 const props = defineProps<{ target: TrackMenuTarget; mode: TrackMenuMode; playlists: { id: string; title: string; subtitle?: string; artwork?: string | null }[]; catalogPlaylistAvailable: boolean; downloadItems: DownloadItem[]; radioEnabled?: boolean; manualDownloadEnabled?: boolean }>()
-const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack]; radio: [recordingId: string]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
+const emit = defineEmits<{ close: []; open: [destination: TrackDestination]; queue: [track: PlaybackTrack, next: boolean]; playlist: [track: CatalogTrack | DiscoveryTrack, savedId?: string]; radio: [recordingId: string]; lessLike: [recordingId: string]; manualDownload: [track: PlaybackTrack] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const modal = ref<InstanceType<typeof UiModal>>()
 const ready = ref(false)
@@ -22,7 +22,14 @@ const resolved = ref<CatalogTrack>()
 const contributors = ref<TrackDestination[]>()
 const credits = useDiscoveryCredits()
 const discoveryAlbum = ref<TrackDestination>()
-const localDownload = computed(() => props.downloadItems.find(item => item.recording_id === (resolved.value?.id ?? props.target.recordingId)))
+const localDownload = computed(() => {
+  const id = resolved.value?.id ?? props.target.recordingId
+  if (id) return props.downloadItems.find(item => item.recording_id === id)
+  const value = props.target.track
+  if (value?.kind !== 'discovery') return undefined
+  const exact = props.downloadItems.filter(item => downloadDiscoveryId(item) === value.track.id)
+  return exact.length === 1 ? exact[0] : undefined
+})
 const expanded = ref(props.mode === 'artists')
 const choosing = ref(false)
 const playlistId = ref('')
@@ -148,6 +155,7 @@ function addToPlaylist() {
   const value = track.value
   if (value?.kind === 'catalog') emit('playlist', value.recording)
   else if (resolved.value) emit('playlist', resolved.value)
+  else if (value?.kind === 'discovery') emit('playlist', value.track, localDownload.value?.recording_id)
   else {
     playlistId.value = ''
     playlistError.value = undefined
@@ -156,24 +164,13 @@ function addToPlaylist() {
 }
 async function submitPlaylist() {
   const value = track.value
-  if (!value || !props.playlists.some(item => item.id === playlistId.value) || busy.value) return
+  if (value?.kind !== 'external' || !props.playlists.some(item => item.id === playlistId.value) || busy.value) return
   if (playlistRetry?.playlist !== playlistId.value) playlistRetry = { playlist: playlistId.value, id: crypto.randomUUID() }
   const operation = playlistRetry
   busy.value = true
   playlistError.value = undefined
   try {
-    let source: ExternalTrack | undefined
-    if (value.kind === 'external') source = value.track
-    else if (value.kind === 'discovery') {
-      await resolveDiscoveryTrack(value.track, async candidate => {
-        if (!await checkMusicSource(candidate)) return false
-        source = candidate
-        return true
-      }, () => !disposed)
-    }
-    if (!source) throw new Error('No matching source')
-    if (disposed) return
-    await requestExternalPlaylist(source, operation.playlist, operation.id)
+    await requestExternalPlaylist(value.track, operation.playlist, operation.id)
     if (!disposed) emit('close')
   } catch {
     if (!disposed) playlistError.value = 'playlistAddError'
@@ -247,7 +244,7 @@ onUnmounted(() => {
         <button v-if="track" type="button" role="menuitem" :aria-label="t('queueAddTrack', { title: target.title })" :disabled="busy" @click="$emit('queue', track, false)">
           <ListEnd :size="20" aria-hidden="true" /> {{ t('trackAddQueue') }}
         </button>
-        <button v-if="track && playlists.length && (track.kind !== 'catalog' || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
+        <button v-if="track && playlists.length && (track.kind === 'external' && !resolved || catalogPlaylistAvailable)" type="button" role="menuitem" :aria-label="t('playlistAddTrack', { title: target.title })" :disabled="busy" @click="addToPlaylist">
           <ListPlus :size="20" aria-hidden="true" /> {{ t('trackAddPlaylist') }}
         </button>
         <button v-if="manualDownloadEnabled && track && track.kind !== 'external'" type="button" role="menuitem" :disabled="busy" @click="$emit('manualDownload', track)">
