@@ -186,7 +186,7 @@ const credits = useVisibleDiscoveryCredits(() => root.value, () => discoveryTrac
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
-  border-block-end: 1px solid var(--color-panel-border);
+  border-block-end: var(--panel-divider-width) solid var(--color-panel-border);
   padding-block-end: var(--space-xs);
 }
 

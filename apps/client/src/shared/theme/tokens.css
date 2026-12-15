@@ -24,6 +24,9 @@
   --fill-canvas: none;
   --panel-shadow: none;
   --border-width: 1px;
+  --panel-border-width: var(--border-width);
+  --panel-divider-width: 1px;
+  --workspace-gap: var(--space-sm);
   --border-primary: transparent;
   --shadow-accent: none;
   --space-xs: 0.25rem;

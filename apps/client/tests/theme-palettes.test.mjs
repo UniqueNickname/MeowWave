@@ -40,6 +40,19 @@ describe('reference palettes', () => {
     }
   })
 
+  it('uses one workspace surface and removes decorative panel seams only in Total Black', () => {
+    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+    expect(block).toContain('--workspace-surface: var(--color-background);')
+    for (const token of ['workspace-gap', 'workspace-panel-radius', 'panel-border-width', 'panel-divider-width'])
+      expect(block, token).toMatch(new RegExp(`--${token}:\\s*0;`))
+    expect(block).toContain('--button-border-color: transparent;')
+    expect(block).not.toMatch(/--border-width:/)
+    for (const edition of editions.filter(id => id !== 'total-black')) {
+      const blocks = styles.split(`[data-theme=${edition}] {`).slice(1).map(block => block.split('}')[0])
+      expect(blocks.join(''), edition).not.toMatch(/--workspace-(surface|gap|panel-radius):/)
+    }
+  })
+
   it.each(editions)('%s supplies readable semantic colors', (id) => {
     // Typography and palette declarations may occupy separate rules for the same theme.
     const blocks = styles.split(`[data-theme=${id}] {`).slice(1).map(block => block.split('}')[0])

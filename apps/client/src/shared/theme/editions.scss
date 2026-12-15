@@ -213,6 +213,12 @@
 
   --radius-panel: 0.65rem;
   --radius-control: 0.45rem;
+  --workspace-surface: var(--color-background);
+  --workspace-gap: 0;
+  --workspace-panel-radius: 0;
+  --panel-border-width: 0;
+  --panel-divider-width: 0;
+  --button-border-color: transparent;
   --fill-accent: var(--color-primary-start);
   --shadow-accent: none;
   --panel-shadow: none;

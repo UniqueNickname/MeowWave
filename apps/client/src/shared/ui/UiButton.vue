@@ -22,7 +22,7 @@ withDefaults(defineProps<{
   gap: var(--space-sm);
   min-block-size: var(--control-size);
   padding: var(--space-sm) var(--space-md);
-  border: var(--border-width) solid var(--color-border);
+  border: var(--border-width) solid var(--button-border-color, var(--color-border));
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-text-primary);
