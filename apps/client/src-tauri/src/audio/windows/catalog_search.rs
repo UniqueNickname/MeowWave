@@ -46,39 +46,31 @@ pub(super) async fn open_discovered(
         meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title),
         None,
     ));
-    let mut tried_aliases = false;
-    loop {
-        let Some((provider, query, alias)) = searches.pop_front() else {
-            if tried_aliases {
-                break;
-            }
-            tried_aliases = true;
-            let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
-                .await
-                .unwrap_or_default();
-            for alias in aliases {
-                for provider in [
-                    MusicSearchProvider::YoutubeMusic,
-                    MusicSearchProvider::Youtube,
-                ] {
-                    searches.push_back((
-                        provider,
-                        search_query(&alias.artist, &alias.title),
-                        Some((alias.artist.clone(), alias.title.clone())),
-                    ));
-                }
-            }
-            continue;
-        };
+    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+        .await
+        .unwrap_or_default();
+    let mut titles = vec![target.title.clone()];
+    titles.extend(aliases.iter().map(|alias| alias.title.clone()));
+    for alias in aliases.iter().take(2) {
+        for provider in [MusicSearchProvider::YoutubeMusic, MusicSearchProvider::Youtube] {
+            searches.push_back((
+                provider,
+                search_query(&alias.artist, &alias.title),
+                Some((alias.artist.clone(), alias.title.clone())),
+            ));
+        }
+    }
+    while let Some((provider, query, alias)) = searches.pop_front() {
         // Identical query/provider pairs must not start another extractor.
         if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
             continue;
         }
         let matches = |candidate: &ExternalTrack| {
-            playback_match(&target, candidate)
-                || alias.as_ref().is_some_and(|(artist, title)| {
-                    matches_track(artist, title, target.duration_ms, candidate)
-                })
+            meowwave_native_music::matching::versions_compatible(&target.title, &candidate.title)
+                && (playback_match(&target, candidate)
+                    || aliases.iter().any(|alias| {
+                        matches_track(&alias.artist, &alias.title, target.duration_ms, candidate)
+                    }))
         };
         emit_phase(Some(app), generation, "searching");
         let mut results = match search_music(
@@ -90,6 +82,7 @@ pub(super) async fn open_discovered(
             None,
             Some(generation),
             Some(trace_track.clone()),
+            Some(titles.clone()),
         )
         .await
         {
@@ -190,6 +183,7 @@ pub(super) async fn open_discovered(
                 Err(
                     error @ (AudioError::ExternalAudioUnavailable
                     | AudioError::ExternalProviderUnavailable
+                    | AudioError::ExternalProviderAuthenticationRequired
                     | AudioError::AudioFormatUnsupported
                     | AudioError::AudioPlaybackFailed),
                 ) => {

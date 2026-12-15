@@ -139,6 +139,7 @@ fn retry_source(error: AudioError) -> bool {
         error,
         AudioError::ExternalAudioUnavailable
             | AudioError::ExternalProviderUnavailable
+            | AudioError::ExternalProviderAuthenticationRequired
             | AudioError::AudioFormatUnsupported
             | AudioError::AudioPlaybackFailed
             | AudioError::ExternalSourceMissing

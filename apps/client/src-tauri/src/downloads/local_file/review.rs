@@ -65,7 +65,8 @@ pub(crate) async fn remember(
         let Some(actual) = track.duration_ms.filter(|ms| (1..=1_205_000).contains(ms)) else {
             continue;
         };
-        if track.provider != MusicProvider::Youtube || !track.provider.valid_id(&track.external_id)
+        if !meowwave_native_music::source_assessment::reviewable_duration(expected, actual)
+            || track.provider != MusicProvider::Youtube || !track.provider.valid_id(&track.external_id)
         {
             continue;
         }
@@ -125,6 +126,7 @@ async fn list(
          FROM duration_source_reviews WHERE device_id=?1
            AND (recording_id=?2 OR discovery_id=?3)
          GROUP BY video_id HAVING max(rejected)=0
+           AND abs(max(actual_ms)-max(expected_ms)) <= min(60000,max(5000,max(expected_ms)/4))
          ORDER BY abs(max(actual_ms)-max(expected_ms)),video_id LIMIT 20",
     )
     .bind(device.to_string())

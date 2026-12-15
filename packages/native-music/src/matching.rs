@@ -27,6 +27,11 @@ pub fn duration_matches(expected: u64, actual: u64) -> bool {
         && expected.abs_diff(actual) <= DURATION_TOLERANCE_MS
 }
 
+/// Alias paths must also preserve the canonical recording version.
+pub fn versions_compatible(expected: &str, actual: &str) -> bool {
+    versions::compatible(expected, actual)
+}
+
 /// Compare metadata from a catalog provider (without video-title heuristics).
 pub fn matches_metadata(
     artist: &str,

@@ -40,6 +40,9 @@ impl CandidateKey {
                 |album| matches_release_track(artist, title, album, self.duration_ms, track),
             )
         };
+        if !meowwave_native_music::matching::versions_compatible(&self.title, &track.title) {
+            return false;
+        }
         matches(&self.artist, &self.title, self.album.as_deref())
             || self.search_aliases.iter().any(|alias| {
                 let album = alias.album.as_deref().or(self.album.as_deref());
@@ -278,7 +281,12 @@ pub(crate) async fn remember_duration_candidates(
     let mismatches = tracks
         .into_iter()
         .filter(|track| {
-            if !valid_track(track) {
+            if !valid_track(track)
+                || !meowwave_native_music::matching::versions_compatible(&candidate.title, &track.title)
+                || !track.duration_ms.is_some_and(|actual| {
+                    meowwave_native_music::source_assessment::reviewable_duration(candidate.duration_ms, actual)
+                })
+            {
                 return false;
             }
             if meowwave_native_music::source_assessment::requires_review(

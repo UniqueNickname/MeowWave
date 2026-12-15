@@ -47,11 +47,23 @@ pub(crate) async fn search_music(
     background: Option<bool>,
     playback_generation: Option<u64>,
     trace_track: Option<search_trace::TraceTrack>,
+    expected_titles: Option<Vec<String>>,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     let query = query.trim().to_owned();
     if !(1..=200).contains(&query.chars().count()) || query.chars().any(char::is_control) {
         return Err(MusicError::InvalidQuery);
     }
+    let titles = expected_titles.unwrap_or_default();
+    if titles.len() > 7 || titles.iter().any(|title| {
+        !(1..=300).contains(&title.chars().count()) || title.chars().any(char::is_control)
+    }) {
+        return Err(MusicError::InvalidQuery);
+    }
+    let cache_query = if titles.is_empty() {
+        query.clone()
+    } else {
+        serde_json::to_string(&(&query, &titles)).map_err(|_| MusicError::InvalidQuery)?
+    };
     let trace = search_trace::for_request(&auth, trace_track.as_ref()).await;
     let background = background.unwrap_or(false);
     if background && provider != MusicSearchProvider::HitmosFm {
@@ -109,7 +121,7 @@ pub(crate) async fn search_music(
         .cache
         .lock()
         .await
-        .search(&scope, provider, &query)
+        .search(&scope, provider, &cache_query)
     {
         if !background {
             eprintln!(
@@ -132,7 +144,7 @@ pub(crate) async fn search_music(
     let worker_query = query.clone();
     let tracks = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-            provider.search(&worker_query, current)
+            provider.search_for(&worker_query, &titles, current)
         })
     })
     .await
@@ -155,7 +167,7 @@ pub(crate) async fn search_music(
         .cache
         .lock()
         .await
-        .remember_search(scope, provider, query, tracks.clone());
+        .remember_search(scope, provider, cache_query, tracks.clone());
     Ok(tracks)
 }
 
@@ -230,6 +242,9 @@ pub(crate) async fn check_music_source(
     .await
     .map_err(|_| MusicError::ProviderFailed)?;
     let available = result.is_ok();
+    if result == Err(MusicError::ProviderAuthenticationRequired) {
+        return Err(MusicError::ProviderAuthenticationRequired);
+    }
     match result {
         Ok(()) if !background.unwrap_or(false) => {
             eprintln!("meowwave: probe {provider:?}: available");

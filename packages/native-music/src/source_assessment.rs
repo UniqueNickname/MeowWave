@@ -132,13 +132,22 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     )
 }
 
+/// Reject obvious snippets and substantially different recordings from
+/// automatic review suggestions. Explicit manual links remain available.
+pub fn reviewable_duration(expected: u64, actual: u64) -> bool {
+    (1_000..=1_205_000).contains(&actual)
+        && (1_000..=1_200_000).contains(&expected)
+        && actual.abs_diff(expected) <= (expected / 4).max(5_000).min(60_000)
+}
+
 pub fn requires_review(
     artist: &str,
     title: &str,
     expected: u64,
     candidate: &ExternalTrack,
 ) -> bool {
-    assess(artist, title, expected, candidate).confidence == "medium"
+    candidate.duration_ms.is_some_and(|actual| reviewable_duration(expected, actual))
+        && assess(artist, title, expected, candidate).confidence == "medium"
 }
 
 /// Keep the legacy flags and expose the more specific diagnostic alongside
