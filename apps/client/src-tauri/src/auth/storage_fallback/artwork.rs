@@ -148,9 +148,9 @@ pub(super) async fn prepare(
     let cache_path = profile.to_owned();
     let cache_keys = keys.clone();
     if let Some(copy) = tokio::task::spawn_blocking(move || {
-        cache_keys.iter().find_map(|key| {
-            files::cache_read(&cache_path, key).and_then(payload)
-        })
+        cache_keys
+            .iter()
+            .find_map(|key| files::cache_read(&cache_path, key).and_then(payload))
     })
     .await
     .ok()
@@ -194,12 +194,15 @@ pub(super) async fn prepare(
             result.and_then(payload)
         });
         managed.or_else(|| {
-            linked.iter().filter_map(|bytes| legacy::safe_path(bytes)).find_map(|path: PathBuf| {
-                let lease = open_locked(&path)?;
-                let result = embedded(&path);
-                drop(lease);
-                result.and_then(payload)
-            })
+            linked
+                .iter()
+                .filter_map(|bytes| legacy::safe_path(bytes))
+                .find_map(|path: PathBuf| {
+                    let lease = open_locked(&path)?;
+                    let result = embedded(&path);
+                    drop(lease);
+                    result.and_then(payload)
+                })
         })
     })
     .await

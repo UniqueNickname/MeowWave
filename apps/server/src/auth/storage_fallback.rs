@@ -177,7 +177,10 @@ async fn next(
         .bind(&input.after_job)
         .fetch_optional(&mut *tx)
         .await?;
-    let placement = match candidate.as_ref().and_then(|item| item.release_id.as_deref()) {
+    let placement = match candidate
+        .as_ref()
+        .and_then(|item| item.release_id.as_deref())
+    {
         Some(release) => {
             Some(super::storage_complete::local_artwork::location(&mut tx, release).await?)
         }

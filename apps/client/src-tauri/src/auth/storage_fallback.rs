@@ -241,10 +241,7 @@ async fn audio_copy(
         if local.device != device {
             return None;
         }
-        let managed = local
-            .verified_managed_for_playback(recording)
-            .await
-            .ok()?;
+        let managed = local.verified_managed_for_playback(recording).await.ok()?;
         let linked = local.linked_for_storage(recording).await.ok()?;
         (managed, linked)
     };
