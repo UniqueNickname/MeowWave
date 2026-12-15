@@ -99,6 +99,14 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
             .map_err(|_| "Could not initialize authentication")?;
     let app = health_router(database.clone()).merge(auth);
     let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
+    println!(
+        "Storage shared lyrics: {}",
+        if meowwave_server::shared_lyrics_enabled() {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    );
     println!("MeowWave listening on {}", listener.local_addr()?);
     let result = axum::serve(
         listener,

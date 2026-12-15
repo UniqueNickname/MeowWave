@@ -28,6 +28,11 @@ pub use database::{open_database, sqlite_options};
 pub use scheduler::run_snapshot_jobs;
 pub use sync::run_taste_refresh;
 
+/// Effective opt-in for shared lyrics, after loading local configuration.
+pub fn shared_lyrics_enabled() -> bool {
+    auth::storage_lyrics::enabled()
+}
+
 pub fn health_router(database: SqlitePool) -> Router {
     Router::new()
         .route("/health/live", get(healthy))

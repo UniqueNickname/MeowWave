@@ -53,7 +53,7 @@ const PROVIDER_NEXT: &str = "WITH RECURSIVE available(device_id,recording_id) AS
                ))
              ORDER BY coalesce(l.next_attempt_at,0),c.asset_id LIMIT 1";
 
-pub(super) fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     std::env::var("MEOWWAVE_SHARED_LYRICS_ENABLED")
         .is_ok_and(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true"))
 }

@@ -48,3 +48,5 @@
 - `cargo test --locked -p meowwave-storage lyrics`: размер, digest, соответствие метаданным/формату, сохранение исходного .lrc/.txt и защита неизвестных файлов.
 - `cargo test --locked -p meowwave-server storage_lyrics`: проверка eligibility и метаданных upload; не передавать текст в API Server.
 - Приёмка на Windows: включить MEOWWAVE_SHARED_LYRICS_ENABLED=1 на Server, отключить сетевой поиск LRCLIB на Storage, запустить Client с ранее сохранённым текстом и Storage serve. Проверить .lyrics.json и .lrc/.txt рядом с ранее сохранённым аудио, registry ready и чтение другим разрешённым клиентом. Повторить с выключенным клиентом, пропущенным кешем, изменением метаданных, отозванным устройством и повреждённым JSON. После возврата LRCLIB проверить обычный fallback.
+
+Проверка настройки общего хранения текстов: `cargo test --locked -p meowwave-server --bin meowwave-server local_env` проверяет чтение MEOWWAVE_SHARED_LYRICS_ENABLED из .env. Windows meowwave.cmd также должен передавать её Server. При запуске с параметром 1 ожидается `Storage shared lyrics: enabled` в терминале Server; без параметра — disabled.

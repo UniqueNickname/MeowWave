@@ -8,6 +8,7 @@ const SERVER_KEYS: &[&str] = &[
     "MEOWWAVE_DEEZER_ENABLED",
     "MEOWWAVE_METADATA_DEBUG",
     "MEOWWAVE_MUSICBRAINZ_CONTACT",
+    "MEOWWAVE_SHARED_LYRICS_ENABLED",
     "MEOWWAVE_EMBEDDING_CPU_TIME_MS",
     "MEOWWAVE_EMBEDDING_MEMORY_BYTES",
     "MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES",
@@ -53,7 +54,7 @@ mod tests {
         let path = dir.path().join(".env");
         std::fs::write(
             &path,
-            "MEOWWAVE_MUSICBRAINZ_CONTACT=\"owner@example.invalid\"\nMEOWWAVE_DEEZER_ENABLED=true\nMEOWWAVE_BIND=\nUNRELATED=private\n",
+            "MEOWWAVE_MUSICBRAINZ_CONTACT=\"owner@example.invalid\"\nMEOWWAVE_DEEZER_ENABLED=true\nMEOWWAVE_SHARED_LYRICS_ENABLED=1\nMEOWWAVE_BIND=\nUNRELATED=private\n",
         )
         .unwrap();
         assert_eq!(
@@ -63,7 +64,8 @@ mod tests {
                     "MEOWWAVE_MUSICBRAINZ_CONTACT".into(),
                     "owner@example.invalid".into()
                 ),
-                ("MEOWWAVE_DEEZER_ENABLED".into(), "true".into())
+                ("MEOWWAVE_DEEZER_ENABLED".into(), "true".into()),
+                ("MEOWWAVE_SHARED_LYRICS_ENABLED".into(), "1".into())
             ]
         );
     }
