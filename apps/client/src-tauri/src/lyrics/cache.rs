@@ -204,5 +204,57 @@ pub(crate) async fn write(
     Ok(())
 }
 
+// Export only a previously permitted, revalidated provider response. This
+// path never invokes a provider and never exposes the profile cache to the UI.
+#[cfg(windows)]
+pub(crate) async fn upload_original(
+    profile: &mut LyricsProfile<'_>,
+    recording: Uuid,
+    query: &LyricsQuery,
+) -> Option<ResolvedLyrics> {
+    use meowwave_native_music::lyrics::lrclib::{lrclib_provider, LrclibAdapter};
+
+    let policy = lrclib_provider(false);
+    let linked: Vec<String> = sqlx::query_scalar(
+        "WITH RECURSIVE linked(id) AS (
+           SELECT ?1 UNION SELECT r.entity_id FROM cached_entities r
+           JOIN linked l ON json_extract(r.payload,'$.recording_id')=l.id
+           WHERE r.kind='recording_redirect'
+         ) SELECT id FROM linked ORDER BY id<>?1,id LIMIT 128",
+    )
+    .bind(recording.to_string())
+    .fetch_all(&mut profile.database)
+    .await
+    .ok()?;
+    for id in linked {
+        let Ok(id) = Uuid::parse_str(&id) else { continue };
+        let entry = read_entry(&mut profile.database, id, &policy, None)
+            .await
+            .ok()
+            .flatten();
+        let entry = if entry.is_some() {
+            entry
+        } else if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
+            &mut profile.database,
+            &profile.path,
+            id,
+        )
+        .await
+        {
+            managed::restore(audio, id, &policy.name, None).await
+        } else {
+            None
+        };
+        let Some(entry) = entry else { continue };
+        let Ok(resolved) = LrclibAdapter::decode_original(query, &entry.original) else {
+            continue;
+        };
+        if resolved.text.format == entry.text.format {
+            return Some(resolved);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests;

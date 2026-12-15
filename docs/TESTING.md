@@ -42,3 +42,9 @@
 - `cargo test --locked -p meowwave-server --test admin_jobs storage_fallback`: создание intent обложки для локальной записи, скрытая failed-задача, scope, отказ другого устройства и несовпадающего digest, completed audio остаётся completed после публикации artwork.
 - `cargo test --locked -p meowwave-storage fallback`: заголовок duration=0 ограничивает размер 8 МиБ; неверный digest не публикуется. Windows `cargo test --locked --manifest-path apps/client/src-tauri/Cargo.toml storage_fallback`: допустимые растровые форматы и размер.
 - Приёмка: имеющаяся на клиенте обложка, старый кеш, embedded picture (FFmpeg на PATH), уже staged sidecar на Storage; отключить внешние каталоги, убедиться в completed artwork и доступном artwork-ticket. При недоступной картинке проверить продолжение аудио, отсутствие лишних объектов и сохранность отмены владельца.
+
+### Передача локальных текстов в Storage
+
+- `cargo test --locked -p meowwave-storage lyrics`: размер, digest, соответствие метаданным/формату, сохранение исходного .lrc/.txt и защита неизвестных файлов.
+- `cargo test --locked -p meowwave-server storage_lyrics`: проверка eligibility и метаданных upload; не передавать текст в API Server.
+- Приёмка на Windows: включить MEOWWAVE_SHARED_LYRICS_ENABLED=1 на Server, отключить сетевой поиск LRCLIB на Storage, запустить Client с ранее сохранённым текстом и Storage serve. Проверить .lyrics.json и .lrc/.txt рядом с ранее сохранённым аудио, registry ready и чтение другим разрешённым клиентом. Повторить с выключенным клиентом, пропущенным кешем, изменением метаданных, отозванным устройством и повреждённым JSON. После возврата LRCLIB проверить обычный fallback.

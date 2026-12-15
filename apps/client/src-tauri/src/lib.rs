@@ -91,6 +91,16 @@ pub fn run() {
                         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
                 });
+                let lyric_uploader = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut cursor = auth::lyrics_storage::upload::Cursor::default();
+                    loop {
+                        let auth = lyric_uploader.state::<auth::AuthClient>();
+                        let advanced = auth::lyrics_storage::upload::step(&auth, &mut cursor).await;
+                        let delay = if advanced.is_some() { 2 } else { 10 };
+                        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+                    }
+                });
                 let downloader = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
