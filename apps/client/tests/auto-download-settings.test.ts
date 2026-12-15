@@ -16,7 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 describe('local download settings', () => {
   it('shows accounted bytes, saves only policy, and preserves unchanged byte limits', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
-    let policy = { enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
+    let policy = { enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'auto_download_policy') return { ...policy, used_bytes: 1250000000, storage_directory: 'D:/Music/managed-audio', storage_directory_available: true }
       if (command === 'set_auto_download_policy') {
@@ -39,22 +39,56 @@ describe('local download settings', () => {
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
     submit('#auto-download-heading ~ form')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
-      policy: { enabled: false, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
+      policy: { enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
     }))
     await vi.waitFor(() => expect(mount.querySelector('#save-auto-download')).toBeNull())
     enter('#auto-download-budget', '10')
     await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
     submit('#auto-download-heading ~ form')
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
-      policy: { enabled: false, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
+      policy: { enabled: false, auto_cleanup_enabled: true, max_managed_bytes: 10000000000, reserve_free_bytes: 268435456 },
     }))
+  })
+
+  it('saves automatic cleanup independently and restores it when reopening settings', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    let policy = { enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'auto_download_policy') return { ...policy, used_bytes: 0, storage_directory: '', storage_root: null }
+      if (command === 'set_auto_download_policy') {
+        policy = (args as { policy: typeof policy }).policy
+        return policy
+      }
+      return fallback(command, args)
+    })
+    await signIn()
+    mount.querySelector<HTMLButtonElement>('#open-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('true'))
+    mount.querySelector<HTMLButtonElement>('#auto-cleanup-enabled')!.click()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
+    submit('#auto-download-heading ~ form')
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_auto_download_policy', {
+      policy: { enabled: true, auto_cleanup_enabled: false, max_managed_bytes: 5368709120, reserve_free_bytes: 268435456 },
+    }))
+    await vi.waitFor(() => expect(mount.querySelector('#save-auto-download')).toBeNull())
+    await getRouter().push('/settings')
+    await vi.waitFor(() => expect(mount.querySelector('#open-general-settings')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#open-general-settings')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#auto-cleanup-enabled')?.getAttribute('aria-checked')).toBe('false'))
+    expect(mount.querySelector('#auto-download-enabled')?.getAttribute('aria-checked')).toBe('true')
+    mount.querySelector<HTMLButtonElement>('#auto-cleanup-enabled')!.click()
+    await vi.waitFor(() => expect(mount.querySelector<HTMLButtonElement>('#save-auto-download')?.disabled).toBe(false))
+    submit('#auto-download-heading ~ form')
+    await vi.waitFor(() => expect(policy.auto_cleanup_enabled).toBe(true))
   })
 
   it('keeps policy controls available and reports an inaccessible folder', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'auto_download_policy') return {
-        enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+        enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
         used_bytes: 0, storage_directory: 'D:/Music/managed-audio', storage_directory_available: false,
       }
       return fallback(command, args)
@@ -71,7 +105,7 @@ describe('local download settings', () => {
     vi.mocked(launchConfetti).mockClear()
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const policy = {
-      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
       used_bytes: 0, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
     }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -106,7 +140,7 @@ describe('local download settings', () => {
     vi.mocked(launchConfetti).mockClear()
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const policy = {
-      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
       used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
     }
     let complete: (() => void) | undefined
@@ -155,7 +189,7 @@ describe('local download settings', () => {
     vi.mocked(launchConfetti).mockClear()
     const fallback = vi.mocked(invoke).getMockImplementation()!
     const policy = {
-      enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
+      enabled: true, auto_cleanup_enabled: true, max_managed_bytes: 5000000000, reserve_free_bytes: 256000000,
       used_bytes: 100, storage_directory: 'C:/Default/managed-audio', storage_directory_available: true, storage_root: null,
     }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
