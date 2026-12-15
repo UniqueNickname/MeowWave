@@ -17,10 +17,10 @@
   gap: 0 var(--space-sm);
   padding: 0.375rem var(--space-sm);
   min-block-size: 4rem;
-  background: var(--color-surface);
+  background: var(--workspace-surface, var(--color-surface));
   border: 0;
-  border-block-start: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-control);
+  border-block-start: var(--panel-border-width) solid var(--color-panel-border);
+  border-radius: var(--workspace-panel-radius, var(--radius-control));
 }
 
 .track, .transport, .progress, .actions {

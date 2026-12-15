@@ -201,3 +201,40 @@
   --fill-workspace-header: radial-gradient(ellipse at 93% 5%, #008cd780, transparent 58%), linear-gradient(135deg, #102b50 0 72%, #174e89 72% 86%, #12355b 86%);
   --fill-atmosphere: radial-gradient(ellipse at 84% 8%, #008bd480, transparent 55%), radial-gradient(ellipse at 12% 90%, #16458b, transparent 60%), linear-gradient(145deg, #06152d, #0b315f);
 }
+
+@mixin dark-edition {
+  @include edition(dark, (
+    background: #000000, surface: #050505, elevated: #101010, field: #111111,
+    hover: #181818, selected: #202020, border: #666666, panel-border: #252525,
+    text-primary: #ffffff, text-secondary: #cccccc, text-muted: #999999,
+    accent: #ffffff, on-accent: #000000, focus: #ffffff, error: #ff9a9a,
+    primary-start: #ffffff, primary-end: #ffffff,
+  ));
+
+  --radius-panel: 0.65rem;
+  --radius-control: 0.45rem;
+  --workspace-surface: var(--color-background);
+  --workspace-gap: 0;
+  --workspace-panel-radius: 0;
+  --panel-border-width: 0;
+  --panel-divider-width: 0;
+  --button-border-color: transparent;
+  --fill-accent: var(--color-primary-start);
+  --shadow-accent: none;
+  --panel-shadow: none;
+  --fill-shell: none;
+  --fill-panel: none;
+  --fill-canvas: none;
+  --fill-workspace-header: none;
+  --fill-atmosphere: none;
+}
+
+:root[data-theme='dark'] {
+  @include dark-edition;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), :root[data-theme='system'] {
+    @include dark-edition;
+  }
+}
