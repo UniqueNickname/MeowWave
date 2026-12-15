@@ -180,7 +180,9 @@ async fn claim(
                        AND b.cancelled_at IS NULL
                    ))
                  AND NOT EXISTS (
-                     SELECT 1 FROM preferred p WHERE p.recording_id=j.recording_id
+                     SELECT 1 FROM preferred p WHERE (p.recording_id=j.recording_id
+                       OR EXISTS (SELECT 1 FROM release_tracks t
+                         WHERE t.release_id=j.release_id AND t.recording_id=p.recording_id))
                      AND (j.created_at > ?5-30000 OR EXISTS (
                        SELECT 1 FROM storage_client_upload_presence live
                        WHERE live.device_id=p.device_id AND live.last_seen>?5-60000))

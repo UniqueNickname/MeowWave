@@ -18,6 +18,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 use zeroize::Zeroizing;
 
+mod artwork;
 mod legacy;
 
 use super::{
@@ -33,6 +34,7 @@ struct Reply {
 struct Grant {
     job_id: String,
     recording_id: Uuid,
+    release_id: Option<Uuid>,
     endpoint: String,
     ticket: String,
 }
@@ -104,17 +106,38 @@ struct LocalCopy {
     duration_ms: i64,
 }
 
-async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<StatusCode> {
-    let endpoint = upload_url(&grant.endpoint)?;
+struct Payload {
+    body: reqwest::Body,
+    size: i64,
+    digest: String,
+    duration_ms: i64,
+}
+
+impl From<LocalCopy> for Payload {
+    fn from(copy: LocalCopy) -> Self {
+        Self {
+            body: tokio::fs::File::from_std(copy.file).into(),
+            size: copy.size,
+            digest: copy.digest,
+            duration_ms: copy.duration_ms,
+        }
+    }
+}
+
+async fn send(http: &Client, grant: Grant, copy: Payload) -> Option<StatusCode> {
+    let mut endpoint = upload_url(&grant.endpoint)?;
+    if grant.release_id.is_some() {
+        endpoint.set_path("/v1/objects/artwork/fallback");
+    }
     let ticket = Zeroizing::new(grant.ticket);
     if ticket.is_empty()
         || ticket.len() > 4096
         || copy.size <= 0
-        || !(1..=1_205_000).contains(&copy.duration_ms)
+        || (grant.release_id.is_some() && (copy.duration_ms != 0 || copy.size > 8 * 1024 * 1024))
+        || (grant.release_id.is_none() && !(1..=1_205_000).contains(&copy.duration_ms))
     {
         return None;
     }
-    let file = tokio::fs::File::from_std(copy.file);
     let response = http
         .put(endpoint)
         .bearer_auth(ticket.as_str())
@@ -122,7 +145,7 @@ async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<StatusCode
         .header(header::CONTENT_LENGTH, copy.size)
         .header("x-meowwave-sha256", copy.digest)
         .header("x-meowwave-duration-ms", copy.duration_ms)
-        .body(file)
+        .body(copy.body)
         .send()
         .await
         .ok()?;
@@ -168,33 +191,11 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
     // Rotate across jobs, including missing files, so an unavailable local
     // candidate cannot block other recordings or another device.
     cursor.after_job.clone_from(&grant.job_id);
-    let (managed, linked) = {
-        let mut local = LocalAudioProfile::open(state, Some(&profile)).await.ok()?;
-        if local.device != device {
-            return None;
-        }
-        let managed = local
-            .verified_managed_for_playback(grant.recording_id)
-            .await
-            .ok()?;
-        let linked = local.linked_for_storage(grant.recording_id).await.ok()?;
-        (managed, linked)
+    let copy = if let Some(release) = grant.release_id {
+        artwork::prepare(state, &profile, device, grant.recording_id, release).await
+    } else {
+        audio_copy(state, &profile, device, grant.recording_id).await
     };
-    let copy = tokio::task::spawn_blocking(move || {
-        managed
-            .and_then(|(asset, path)| {
-                let size = u64::try_from(asset.size_bytes).ok()?;
-                Some(LocalCopy {
-                    file: open_verified(&path, size, &asset.sha256)?,
-                    size: asset.size_bytes,
-                    digest: hex_digest(&asset.sha256)?,
-                    duration_ms: asset.duration_ms,
-                })
-            })
-            .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))
-    })
-    .await
-    .ok()?;
     let Some(copy) = copy else {
         cursor.unavailable = Some((device, grant.job_id));
         return None;
@@ -220,6 +221,42 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
             None
         }
     }
+}
+
+async fn audio_copy(
+    state: &AuthClient,
+    profile: &Path,
+    device: Uuid,
+    recording: Uuid,
+) -> Option<Payload> {
+    let (managed, linked) = {
+        let mut local = LocalAudioProfile::open(state, Some(profile)).await.ok()?;
+        if local.device != device {
+            return None;
+        }
+        let managed = local
+            .verified_managed_for_playback(recording)
+            .await
+            .ok()?
+    .map(Into::into)
+        let linked = local.linked_for_storage(recording).await.ok()?;
+        (managed, linked)
+    };
+    tokio::task::spawn_blocking(move || {
+        managed
+            .and_then(|(asset, path)| {
+                let size = u64::try_from(asset.size_bytes).ok()?;
+                Some(LocalCopy {
+                    file: open_verified(&path, size, &asset.sha256)?,
+                    size: asset.size_bytes,
+                    digest: hex_digest(&asset.sha256)?,
+                    duration_ms: asset.duration_ms,
+                })
+            })
+            .or_else(|| linked.iter().find_map(|path| legacy::prepare(path)))
+    })
+    .await
+    .ok()?;
 }
 
 #[cfg(test)]

@@ -47,7 +47,7 @@ fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
         && valid_digest(digest)
         && size > 0
         && i64::try_from(size).is_ok()
-        && (1..=1_205_000).contains(&duration))
+        && ((1..=1_205_000).contains(&duration) || (duration == 0 && size <= 8 * 1024 * 1024)))
     .then_some((ticket, digest, size, duration))
 }
 
@@ -149,8 +149,9 @@ impl Storage {
         match result {
             Ok(()) => {
                 println!(
-                    "Storage job {}: completed from managed client audio",
-                    claim.job_id
+                    "Storage job {}: completed from client {}",
+                    claim.job_id,
+                    if duration == 0 { "artwork" } else { "audio" }
                 );
                 StatusCode::NO_CONTENT
             }
@@ -184,13 +185,16 @@ impl Storage {
         let target: Target = post(client, credentials, "describe", lease)
             .await
             .map_err(|_| "NETWORK")?;
-        if !matches!(target.kind.as_str(), "resolve" | "audio") {
-            return Err("INVALID_MEDIA");
-        }
+        let kind = match target.kind.as_str() {
+            "artwork" if duration == 0 => Kind::Artwork,
+            "resolve" | "audio" if duration > 0 => Kind::Audio,
+            _ => return Err("INVALID_MEDIA"),
+        };
         let used: i64 = sqlx::query_scalar(
             "SELECT coalesce(sum(size_bytes),0) FROM staged_objects
-             WHERE state<>'missing' AND NOT (kind='audio' AND digest=?)",
+             WHERE state<>'missing' AND NOT (kind=? AND digest=?)",
         )
+        .bind(kind.directory())
         .bind(digest)
         .fetch_one(&self.database)
         .await
@@ -208,31 +212,33 @@ impl Storage {
         }
         let directory =
             tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
-        let path = directory.path().join("client-audio");
+        let path = directory.path().join("client-object");
         receive(body, &path, digest, size).await?;
         // Compare with the verified local copy's duration, not a catalog
         // estimate the user may have explicitly chosen to override.
-        let mut media = media::audio(&path, String::new(), Some(duration))
-            .await
-            .map_err(|_| "INVALID_MEDIA")?;
-        // A managed copy proves recording identity locally, not the original
-        // provider ID. Never attribute old downloads to an invented source.
-        media["source_id"] = Value::Null;
-        let mut placement = target.placement.clone();
-        let images = super::artwork::discover(&target, &mut placement).await;
+        let media = if duration == 0 {
+            media::artwork(&path).map_err(|_| "INVALID_MEDIA")?
+        } else {
+            let mut audio = media::audio(&path, String::new(), Some(duration))
+                .await
+                .map_err(|_| "INVALID_MEDIA")?;
+            audio["source_id"] = Value::Null;
+            audio
+        };
+        let placement = target.placement.clone();
         post::<Value>(client, credentials, "renew", lease)
             .await
             .map_err(|_| "NETWORK")?;
         let relative = placement
             .relative_path(target.title.as_deref(), &media, digest)
             .map_err(|_| "INVALID_MEDIA")?;
-        self.register_path(Kind::Audio, digest, &relative)
+        self.register_path(kind, digest, &relative)
             .await
             .map_err(|_| "DISK_FULL")?;
-        self.quarantine_corrupt(Kind::Audio, digest, size)
+        self.quarantine_corrupt(kind, digest, size)
             .await
             .map_err(|_| "DISK_FULL")?;
-        self.stage_with_budget(Kind::Audio, &path, digest, claim.disk_budget_bytes)
+        self.stage_with_budget(kind, &path, digest, claim.disk_budget_bytes)
             .await
             .map_err(|_| "DISK_FULL")?;
         let payload = json!({
@@ -247,14 +253,6 @@ impl Storage {
             post::<Value>(client, credentials, "complete", &payload)
                 .await
                 .map_err(|_| "NETWORK")?;
-        }
-        for image in images {
-            if super::artwork::save(self, &placement, image, claim.disk_budget_bytes)
-                .await
-                .is_err()
-            {
-                eprintln!("Storage artwork sidecar unavailable");
-            }
         }
         Ok(())
     }
@@ -279,7 +277,10 @@ mod tests {
         );
         assert!(transfer_headers(&headers).is_none());
         headers.insert("x-meowwave-duration-ms", HeaderValue::from_static("0"));
+        assert_eq!(transfer_headers(&headers).unwrap().3, 0);
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("8388609"));
         assert!(transfer_headers(&headers).is_none());
+        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
         headers.insert("x-meowwave-duration-ms", HeaderValue::from_static("1000"));
         assert_eq!(transfer_headers(&headers).unwrap().2, 3);
         assert_eq!(transfer_headers(&headers).unwrap().3, 1000);

@@ -21,6 +21,10 @@ use super::{
     storage_nodes::authenticate_node,
 };
 
+mod local_artwork;
+
+use local_artwork::Media;
+
 pub(super) fn router() -> Router<Arc<AuthState>> {
     Router::new()
         .route("/v1/storage/jobs/describe", post(describe))
@@ -200,24 +204,6 @@ async fn describe(
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
-enum Media {
-    Audio {
-        source_id: Option<String>,
-        container: String,
-        codec: String,
-        bitrate: i64,
-        sample_rate: i64,
-        duration_ms: i64,
-    },
-    Artwork {
-        mime_type: String,
-        width: i64,
-        height: i64,
-    },
-}
-
-#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Complete {
     lease: Lease,
@@ -271,6 +257,7 @@ async fn save_asset(
     input: &Complete,
     target: &Target,
 ) -> Result<String, AuthFailure> {
+    local_artwork::validate(tx, input, target).await?;
     let id = Uuid::new_v4().to_string();
     match &input.media {
         Media::Audio {

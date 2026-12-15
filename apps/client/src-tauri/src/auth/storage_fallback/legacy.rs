@@ -42,7 +42,7 @@ fn supported_path(path: &Path) -> bool {
             })
 }
 
-pub(super) fn prepare(bytes: &[u8]) -> Option<LocalCopy> {
+pub(super) fn safe_path(bytes: &[u8]) -> Option<PathBuf> {
     let path = decode(bytes)?;
     if !supported_path(&path)
         || path.ancestors().any(|parent| {
@@ -53,6 +53,11 @@ pub(super) fn prepare(bytes: &[u8]) -> Option<LocalCopy> {
     {
         return None;
     }
+    Some(path)
+}
+
+pub(super) fn prepare(bytes: &[u8]) -> Option<LocalCopy> {
+    let path = safe_path(bytes)?;
     let mut file = open_locked(&path)?;
     // The link was explicitly selected for this recording. Keep the actual
     // duration, including manually approved edits, not the catalog estimate.

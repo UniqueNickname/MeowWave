@@ -185,7 +185,7 @@ fn remove_expired(directory: &Path, stem: &str, now: SystemTime) {
     }
 }
 
-pub(super) fn cache_read(profile: &Path, key: &str) -> Option<Vec<u8>> {
+pub(crate) fn cache_read(profile: &Path, key: &str) -> Option<Vec<u8>> {
     let _guard = CACHE_LOCK.lock().ok()?;
     let directory = directory(profile)?;
     if !safe_directory(&directory) {

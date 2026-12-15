@@ -55,6 +55,7 @@ struct Claims {
 struct Candidate {
     job_id: String,
     recording_id: String,
+    release_id: Option<String>,
     fence: i64,
     node_id: String,
     generation: i64,
@@ -72,14 +73,23 @@ const CANDIDATES: &str = "
         UNION SELECT r.merged_to FROM recordings r JOIN available a ON a.id=r.id
         WHERE r.merged_to IS NOT NULL
     )
-    SELECT j.id AS job_id,j.recording_id,j.fence,n.id AS node_id,n.generation,
+    , eligible(job_id,recording_id) AS (
+        SELECT j.id,j.recording_id FROM storage_jobs j JOIN available a ON a.id=j.recording_id
+        JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
+        JOIN storage_recording_intents i ON i.recording_id=j.recording_id
+        WHERE j.kind IN ('resolve','audio')
+        UNION ALL
+        SELECT j.id,min(t.recording_id) FROM storage_jobs j
+        JOIN storage_release_intents i ON i.release_id=j.release_id
+        JOIN release_tracks t ON t.release_id=j.release_id
+        JOIN available a ON a.id=t.recording_id
+        WHERE j.kind='artwork' GROUP BY j.id
+    )
+    SELECT j.id AS job_id,e.recording_id,j.release_id,j.fence,n.id AS node_id,n.generation,
            n.endpoint,p.revision AS policy_revision,p.disk_budget_bytes
-    FROM storage_jobs j JOIN available a ON a.id=j.recording_id
-    JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
-    JOIN storage_recording_intents i ON i.recording_id=j.recording_id
+    FROM storage_jobs j JOIN eligible e ON e.job_id=j.id
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
-    WHERE j.kind IN ('resolve','audio')
-      AND (j.status='queued' OR (j.status IN ('retry','failed')
+    WHERE (j.status='queued' OR (j.status IN ('retry','failed')
         AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA','NETWORK',
                              'DISK_FULL','INTERNAL','LEASE_EXPIRED')))
       AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL
@@ -92,8 +102,8 @@ const CANDIDATES: &str = "
       AND (j.batch_id IS NULL OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL
       ))
-      AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE k.recording_id=j.recording_id
-          AND k.kind IN ('resolve','audio') AND k.id<>j.id
+      AND NOT EXISTS (SELECT 1 FROM storage_jobs k WHERE ((k.recording_id=j.recording_id AND k.kind IN ('resolve','audio'))
+            OR (k.release_id=j.release_id AND k.kind='artwork')) AND k.id<>j.id
           AND (k.status IN ('queued','running','retry')
                OR k.error_code='OWNER_CANCELLED'
                OR (k.created_at,k.id)>(j.created_at,j.id)))
@@ -105,6 +115,15 @@ const CANDIDATES: &str = "
             AND o.status='ready' AND owner.enabled=1 AND owner.revoked_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM storage_deletions d JOIN audio_assets aa ON aa.sha256=d.object_key
           WHERE aa.recording_id=j.recording_id AND
+              (d.completed_at IS NULL OR d.requested_at>=j.created_at))
+      AND NOT EXISTS (SELECT 1 FROM artwork_assets aa
+          JOIN storage_artwork_objects x ON x.asset_id=aa.id
+          JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
+          JOIN storage_nodes owner ON owner.id=o.node_id
+          WHERE aa.release_id=j.release_id AND o.status='ready'
+            AND owner.enabled=1 AND owner.revoked_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM storage_deletions d JOIN artwork_assets aa ON aa.sha256=d.object_key
+          WHERE aa.release_id=j.release_id AND
               (d.completed_at IS NULL OR d.requested_at>=j.created_at))
       AND NOT EXISTS (SELECT 1 FROM storage_deletions d WHERE d.node_id=n.id AND d.completed_at IS NULL)
       AND (SELECT count(*) FROM storage_jobs WHERE status='running')<p.max_concurrent_jobs
@@ -161,7 +180,12 @@ async fn next(
         return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
     };
     let claims = Claims {
-        scope: "audio:fallback".into(),
+        scope: if candidate.release_id.is_some() {
+            "artwork:fallback"
+        } else {
+            "audio:fallback"
+        }
+        .into(),
         job_id: candidate.job_id,
         fence: candidate.fence,
         node_id: candidate.node_id,
@@ -176,7 +200,7 @@ async fn next(
     Ok(respond(
         StatusCode::OK,
         Some(json!({"grant":{
-            "job_id":claims.job_id,"recording_id":candidate.recording_id,
+            "job_id":claims.job_id,"recording_id":candidate.recording_id,"release_id":candidate.release_id,
             "endpoint":candidate.endpoint,"ticket":state.grant.sign_storage(&payload)
         }})),
     ))
@@ -217,7 +241,7 @@ async fn claim(
         .verify_storage(&input.ticket)
         .ok_or(AuthFailure::Forbidden)?;
     let claims: Claims = serde_json::from_slice(&payload).map_err(|_| AuthFailure::Forbidden)?;
-    if claims.scope != "audio:fallback"
+    if !matches!(claims.scope.as_str(), "audio:fallback" | "artwork:fallback")
         || claims.node_id != node
         || claims.generation != input.generation
         || claims.expires_at_ms <= now
@@ -251,7 +275,10 @@ async fn claim(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AuthFailure::SyncConflict)?;
-    if candidate.fence != claims.fence
+    let artwork = candidate.release_id.is_some();
+    if artwork != (claims.scope == "artwork:fallback")
+        || artwork != (input.duration_ms == 0)
+        || candidate.fence != claims.fence
         || candidate.generation != claims.generation
         || candidate.policy_revision != claims.policy_revision
     {
@@ -281,7 +308,9 @@ async fn claim(
     .bind(fence)
     .bind(&input.digest)
     .bind(input.size_bytes)
-    .bind(input.duration_ms)
+    // Artwork has no duration. The existing positive-duration lease column
+    // uses 1 as a sentinel for artwork jobs (whose kind is separately fenced).
+    .bind(input.duration_ms.max(1))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

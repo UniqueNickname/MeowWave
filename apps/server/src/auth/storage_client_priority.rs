@@ -9,7 +9,7 @@ pub(super) fn valid_media(digest: &str, size: i64, duration: i64) -> bool {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         && size > 0
-        && (1..=1_205_000).contains(&duration)
+        && ((1..=1_205_000).contains(&duration) || (duration == 0 && size <= 8 * 1024 * 1024))
 }
 
 pub(super) async fn expected(

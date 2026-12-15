@@ -354,6 +354,7 @@ impl Storage {
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
             .route("/v1/objects/audio/fallback", put(upload))
+            .route("/v1/objects/artwork/fallback", put(upload))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind(address).await?;
         println!("Storage listening on {}", listener.local_addr()?);
