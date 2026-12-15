@@ -54,9 +54,11 @@ pub(crate) async fn search_music(
         return Err(MusicError::InvalidQuery);
     }
     let titles = expected_titles.unwrap_or_default();
-    if titles.len() > 7 || titles.iter().any(|title| {
-        !(1..=300).contains(&title.chars().count()) || title.chars().any(char::is_control)
-    }) {
+    if titles.len() > 7
+        || titles.iter().any(|title| {
+            !(1..=300).contains(&title.chars().count()) || title.chars().any(char::is_control)
+        })
+    {
         return Err(MusicError::InvalidQuery);
     }
     let cache_query = if titles.is_empty() {

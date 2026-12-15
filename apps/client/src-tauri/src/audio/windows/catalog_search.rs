@@ -52,7 +52,10 @@ pub(super) async fn open_discovered(
     let mut titles = vec![target.title.clone()];
     titles.extend(aliases.iter().map(|alias| alias.title.clone()));
     for alias in aliases.iter().take(2) {
-        for provider in [MusicSearchProvider::YoutubeMusic, MusicSearchProvider::Youtube] {
+        for provider in [
+            MusicSearchProvider::YoutubeMusic,
+            MusicSearchProvider::Youtube,
+        ] {
             searches.push_back((
                 provider,
                 search_query(&alias.artist, &alias.title),

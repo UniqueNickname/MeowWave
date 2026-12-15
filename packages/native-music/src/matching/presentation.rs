@@ -34,7 +34,8 @@ fn strip_theme_parenthesis(value: &str) -> &str {
     if (normalized.starts_with("tvアニメ")
         || normalized.starts_with("アニメ")
         || normalized.starts_with("from tv anime "))
-        && (theme_credit(label) || normalized.ends_with("edテーマ")
+        && (theme_credit(label)
+            || normalized.ends_with("edテーマ")
             || normalized.ends_with("opテーマ"))
         && !super::versions::has_alternate_marker(label)
     {

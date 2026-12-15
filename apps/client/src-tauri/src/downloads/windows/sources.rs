@@ -58,7 +58,10 @@ pub(super) async fn acquire(
         .unwrap_or_default();
     let mut identities = vec![(target.artist.clone(), target.title.clone())];
     identities.extend(aliases.into_iter().map(|alias| (alias.artist, alias.title)));
-    let titles = identities.iter().map(|(_, title)| title.clone()).collect::<Vec<_>>();
+    let titles = identities
+        .iter()
+        .map(|(_, title)| title.clone())
+        .collect::<Vec<_>>();
     let mut searches = std::collections::VecDeque::from([
         (MusicSearchProvider::Soundcloud, query.clone()),
         (MusicSearchProvider::YoutubeMusic, query.clone()),
@@ -72,7 +75,8 @@ pub(super) async fn acquire(
     }
     let mut queried = std::collections::HashSet::new();
     let mut observed = std::collections::HashSet::new();
-    let mut authentication_required = last_error == AudioError::ExternalProviderAuthenticationRequired;
+    let mut authentication_required =
+        last_error == AudioError::ExternalProviderAuthenticationRequired;
     while let Some((provider, query)) = searches.pop_front() {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
@@ -111,13 +115,30 @@ pub(super) async fn acquire(
             ))
         });
         let evidence = |candidate: &crate::music::ExternalTrack| {
-            identities.iter().filter(|_| {
-                meowwave_native_music::matching::versions_compatible(&target.title, &candidate.title)
-            }).map(|(artist, title)| {
-                let rank = meowwave_native_music::matching::source_rank(artist, title, target.duration_ms, candidate);
-                let assessment = meowwave_native_music::source_assessment::assess(artist, title, target.duration_ms, candidate);
-                (rank, assessment.score, artist.as_str(), title.as_str())
-            }).max_by_key(|(rank, score, _, _)| (*rank, *score))
+            identities
+                .iter()
+                .filter(|_| {
+                    meowwave_native_music::matching::versions_compatible(
+                        &target.title,
+                        &candidate.title,
+                    )
+                })
+                .map(|(artist, title)| {
+                    let rank = meowwave_native_music::matching::source_rank(
+                        artist,
+                        title,
+                        target.duration_ms,
+                        candidate,
+                    );
+                    let assessment = meowwave_native_music::source_assessment::assess(
+                        artist,
+                        title,
+                        target.duration_ms,
+                        candidate,
+                    );
+                    (rank, assessment.score, artist.as_str(), title.as_str())
+                })
+                .max_by_key(|(rank, score, _, _)| (*rank, *score))
                 .unwrap_or((0, 0, target.artist.as_str(), target.title.as_str()))
         };
         results.sort_by_key(|candidate| std::cmp::Reverse(evidence(candidate).0));
@@ -127,24 +148,43 @@ pub(super) async fn acquire(
                 trace.record(
                     "metadata_match",
                     meowwave_native_music::source_assessment::trace_fields(
-                        artist, title, candidate, target.duration_ms,
+                        artist,
+                        title,
+                        candidate,
+                        target.duration_ms,
                         meowwave_native_music::matching::matches_identity(artist, title, candidate),
-                        None, rank > 0,
+                        None,
+                        rank > 0,
                     ),
                 );
             }
         }
-        let mismatches = results.iter().filter(|candidate| {
-            let (rank, _, artist, title) = evidence(candidate);
-            rank == 0
-                && candidate.provider == crate::music::MusicProvider::Youtube
-                && meowwave_native_music::matching::versions_compatible(&target.title, &candidate.title)
-                && candidate.duration_ms.is_some_and(|actual| {
-                    meowwave_native_music::source_assessment::reviewable_duration(target.duration_ms, actual)
-                })
-                && (meowwave_native_music::matching::matches_identity(artist, title, candidate)
-                    || meowwave_native_music::source_assessment::requires_review(artist, title, target.duration_ms, candidate))
-        }).cloned().collect::<Vec<_>>();
+        let mismatches = results
+            .iter()
+            .filter(|candidate| {
+                let (rank, _, artist, title) = evidence(candidate);
+                rank == 0
+                    && candidate.provider == crate::music::MusicProvider::Youtube
+                    && meowwave_native_music::matching::versions_compatible(
+                        &target.title,
+                        &candidate.title,
+                    )
+                    && candidate.duration_ms.is_some_and(|actual| {
+                        meowwave_native_music::source_assessment::reviewable_duration(
+                            target.duration_ms,
+                            actual,
+                        )
+                    })
+                    && (meowwave_native_music::matching::matches_identity(artist, title, candidate)
+                        || meowwave_native_music::source_assessment::requires_review(
+                            artist,
+                            title,
+                            target.duration_ms,
+                            candidate,
+                        ))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
         if !mismatches.is_empty() {
             review_found |= crate::downloads::local_file::review::remember(
                 auth,
@@ -195,7 +235,8 @@ pub(super) async fn acquire(
         match download(auth, job, candidates).await {
             Ok(()) => return Ok(()),
             Err(error) if retry_source(error) => {
-                authentication_required |= error == AudioError::ExternalProviderAuthenticationRequired;
+                authentication_required |=
+                    error == AudioError::ExternalProviderAuthenticationRequired;
                 if error == AudioError::DownloadIdentityMismatch {
                     review_found = true;
                 }
@@ -322,7 +363,9 @@ pub(super) async fn download(
                 eprintln!("meowwave: {} download failed: {error:?}", provider.as_str());
                 authentication_required |= error == MusicError::ProviderAuthenticationRequired;
                 last_error = match error {
-                    MusicError::ProviderAuthenticationRequired => AudioError::ExternalProviderAuthenticationRequired,
+                    MusicError::ProviderAuthenticationRequired => {
+                        AudioError::ExternalProviderAuthenticationRequired
+                    }
                     MusicError::ProviderUnavailable => AudioError::ExternalProviderUnavailable,
                     _ => AudioError::ExternalAudioUnavailable,
                 };

@@ -66,7 +66,8 @@ pub(crate) async fn remember(
             continue;
         };
         if !meowwave_native_music::source_assessment::reviewable_duration(expected, actual)
-            || track.provider != MusicProvider::Youtube || !track.provider.valid_id(&track.external_id)
+            || track.provider != MusicProvider::Youtube
+            || !track.provider.valid_id(&track.external_id)
         {
             continue;
         }

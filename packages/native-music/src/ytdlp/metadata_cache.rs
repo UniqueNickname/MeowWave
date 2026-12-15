@@ -75,4 +75,3 @@ pub(super) fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: Externa
         tracks.push(track);
     }
 }
-

@@ -282,9 +282,15 @@ pub(crate) async fn remember_duration_candidates(
         .into_iter()
         .filter(|track| {
             if !valid_track(track)
-                || !meowwave_native_music::matching::versions_compatible(&candidate.title, &track.title)
+                || !meowwave_native_music::matching::versions_compatible(
+                    &candidate.title,
+                    &track.title,
+                )
                 || !track.duration_ms.is_some_and(|actual| {
-                    meowwave_native_music::source_assessment::reviewable_duration(candidate.duration_ms, actual)
+                    meowwave_native_music::source_assessment::reviewable_duration(
+                        candidate.duration_ms,
+                        actual,
+                    )
                 })
             {
                 return false;
