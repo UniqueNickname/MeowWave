@@ -192,10 +192,11 @@ pub(super) fn search(
                 continue;
             }
             if let Some(track) = metadata_cache::get(&id) {
-                merge_metadata(&mut tracks, track);
-                crate::search_trace::event("video_metadata_cache_hit", || {
-                    serde_json::json!({"external_id": id})
-                });
+                metadata_cache::merge_metadata(&mut tracks, track);
+                crate::search_trace::event(
+                    "video_metadata_cache_hit",
+                    || serde_json::json!({"external_id": id}),
+                );
                 continue;
             }
             if budget == 0 {
@@ -225,27 +226,13 @@ pub(super) fn search(
             if let Ok(rows) = metadata::parse_video(&bytes) {
                 for track in rows.into_iter().filter(|track| track.external_id == id) {
                     metadata_cache::put(track.clone());
-                    merge_metadata(&mut tracks, track);
+                    metadata_cache::merge_metadata(&mut tracks, track);
                 }
             }
         }
         tracks.truncate(RESULT_LIMIT);
     }
     Ok(tracks)
-}
-
-fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: ExternalTrack) {
-    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == track.external_id) {
-        // Preserve version warnings observed in either extractor response.
-        if !crate::matching::versions::compatible(&previous.title, &track.title)
-            && crate::matching::versions::has_alternate_marker(&previous.title)
-        {
-            track.title = previous.title.clone();
-        }
-        *previous = track;
-    } else {
-        tracks.push(track);
-    }
 }
 
 fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
@@ -340,7 +327,11 @@ pub(super) fn prepare(
                 .is_ok_and(|size| i64::try_from(size).is_ok() && progress(size))
         })
     })?;
-    let path = downloaded_path(directory.path(), i64::MAX as u64)?;
+    let path = downloaded_path(directory.path(), i64::MAX as u64).inspect_err(|_| {
+        crate::search_trace::event("download_artifact_rejected", || {
+            serde_json::json!({"provider": provider, "reason": "missing_or_invalid_supported_audio_file"})
+        });
+    })?;
     Ok(super::PreparedAudio { path, directory })
 }
 

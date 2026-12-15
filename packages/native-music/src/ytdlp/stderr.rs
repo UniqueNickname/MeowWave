@@ -8,7 +8,10 @@ pub(super) fn stderr_category(bytes: &[u8]) -> &'static str {
     let message = String::from_utf8_lossy(bytes).to_lowercase();
     if message.contains("sign in") || message.contains("login required") {
         "authentication required"
-    } else if message.contains("requested format is not available") {
+    } else if message.contains("requested format is not available")
+        || message.contains("no video formats found")
+        || message.contains("no audio formats found")
+    {
         "requested audio format unavailable"
     } else if message.contains("http error 429") {
         "HTTP 429 (rate limited)"
@@ -22,6 +25,16 @@ pub(super) fn stderr_category(bytes: &[u8]) -> &'static str {
         "TLS certificate error"
     } else if message.contains("unsupported url") {
         "unsupported extractor URL"
+    } else if message.contains("not available in your country")
+        || message.contains("geo restricted")
+    {
+        "geographically unavailable"
+    } else if message.contains("preview") && message.contains("only") {
+        "preview only"
+    } else if message.contains("drm protected") {
+        "DRM protected"
+    } else if message.contains("unable to extract") {
+        "extractor metadata parsing failed"
     } else if message.contains("unable to download") {
         "provider request failed"
     } else if message.contains("no such option") || message.contains("unrecognized arguments") {

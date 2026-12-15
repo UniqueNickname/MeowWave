@@ -62,6 +62,12 @@ fn presentation_suffix(value: &str) -> bool {
     ) {
         return true;
     }
+    if suffix.starts_with("tv anime ")
+        && suffix.ends_with("collaboration movie")
+        && !super::versions::has_alternate_marker(&suffix)
+    {
+        return true;
+    }
     // Only explicit video labels followed by a theme credit. Do not remove
     // arbitrary subtitles or alternate recording markers.
     let theme = [

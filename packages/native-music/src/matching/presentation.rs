@@ -26,6 +26,24 @@ fn presentation(value: &str) -> bool {
     ) || theme_credit(value)
 }
 
+fn strip_theme_parenthesis(value: &str) -> &str {
+    let Some((base, label)) = value.strip_suffix(')').and_then(|v| v.rsplit_once('(')) else {
+        return value;
+    };
+    let normalized = normalize(label, false);
+    if (normalized.starts_with("tvアニメ")
+        || normalized.starts_with("アニメ")
+        || normalized.starts_with("from tv anime "))
+        && (theme_credit(label) || normalized.ends_with("edテーマ")
+            || normalized.ends_with("opテーマ"))
+        && !super::versions::has_alternate_marker(label)
+    {
+        base.trim()
+    } else {
+        value
+    }
+}
+
 fn strip_producer(value: &str) -> &str {
     let Some((base, suffix)) = value.strip_suffix(')').and_then(|v| v.rsplit_once('(')) else {
         return value;
@@ -63,6 +81,9 @@ pub(super) fn matches(artist: &str, title: &str, candidate: &ExternalTrack) -> b
             }
         }
         if artist_matches(artist, left.trim()) {
+            if title_matches(title, strip_theme_parenthesis(right.trim())) {
+                return true;
+            }
             if let Some((name, label)) = right.split_once(" / ") {
                 if title_matches(title, strip_producer(name.trim())) && presentation(label) {
                     return true;

@@ -29,7 +29,11 @@ pub fn find_source(
         title,
         duration_ms,
         &current,
-        |provider, query| provider.search_for(query, &[title.to_owned()], &current).unwrap_or_default(),
+        |provider, query| {
+            provider
+                .search_for(query, &[title.to_owned()], &current)
+                .unwrap_or_default()
+        },
         |candidate| candidate.provider.probe(&candidate.external_id).is_ok(),
     )
 }

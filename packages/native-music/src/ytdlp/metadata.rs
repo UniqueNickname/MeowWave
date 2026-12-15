@@ -264,20 +264,31 @@ pub(super) fn incomplete_video_ids(
             // The title is independent of the artist/query. For plain
             // discovery searches without identity context retain query ranking.
             let expected = titles.iter().map(String::as_str).collect::<Vec<_>>();
-            let expected = if expected.is_empty() { vec![query] } else { expected };
+            let expected = if expected.is_empty() {
+                vec![query]
+            } else {
+                expected
+            };
             let compatible = |raw: &str| {
-                expected.iter().any(|title| crate::matching::versions::compatible(title, raw))
+                expected
+                    .iter()
+                    .any(|title| crate::matching::versions::compatible(title, raw))
             };
             if !compatible(name) || entry.title.as_deref().is_some_and(|raw| !compatible(raw)) {
                 return None;
             }
-            let score = expected.iter().map(|title| {
-                let exact = usize::from(crate::matching::title_matches(
-                    crate::matching::display_title(title),
-                    crate::matching::display_title(name),
-                ));
-                exact * 10_000 + relevance(&query_words(title), name)
-            }).max().unwrap_or(0).max(relevance(&words, name));
+            let score = expected
+                .iter()
+                .map(|title| {
+                    let exact = usize::from(crate::matching::title_matches(
+                        crate::matching::display_title(title),
+                        crate::matching::display_title(name),
+                    ));
+                    exact * 10_000 + relevance(&query_words(title), name)
+                })
+                .max()
+                .unwrap_or(0)
+                .max(relevance(&words, name));
             let credit = entry
                 .artist
                 .as_deref()
@@ -342,7 +353,12 @@ mod tests {
             {"id":"ddddddddddd","title":"Chainsaw Blood"}
         ]});
         assert_eq!(
-            incomplete_video_ids(data.to_string().as_bytes(), "Vaundy Chainsaw Blood", true, &[]),
+            incomplete_video_ids(
+                data.to_string().as_bytes(),
+                "Vaundy Chainsaw Blood",
+                true,
+                &[]
+            ),
             ["ddddddddddd"]
         );
     }

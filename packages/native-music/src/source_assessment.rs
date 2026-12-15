@@ -146,7 +146,9 @@ pub fn requires_review(
     expected: u64,
     candidate: &ExternalTrack,
 ) -> bool {
-    candidate.duration_ms.is_some_and(|actual| reviewable_duration(expected, actual))
+    candidate
+        .duration_ms
+        .is_some_and(|actual| reviewable_duration(expected, actual))
         && assess(artist, title, expected, candidate).confidence == "medium"
 }
 

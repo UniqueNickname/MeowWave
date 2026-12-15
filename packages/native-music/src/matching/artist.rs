@@ -85,8 +85,11 @@ fn bilingual_name(expected: &str, actual: &str) -> bool {
         (latin(left) && japanese(right)) || (japanese(left) && latin(right))
     };
     for separator in [" / ", " [", " (", "【", "（", " "] {
-        if let Some((left, right)) = actual.split_once(separator) {
-            let right = right.trim_end_matches([']', ')', '】', '）']).trim();
+        for (index, _) in actual.match_indices(separator) {
+            let left = actual[..index].trim();
+            let right = actual[index + separator.len()..]
+                .trim_end_matches([']', ')', '】', '）'])
+                .trim();
             if different_script(left, right) && (matches(left) || matches(right)) {
                 return true;
             }

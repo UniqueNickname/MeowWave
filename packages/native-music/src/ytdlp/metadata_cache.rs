@@ -25,7 +25,11 @@ pub(super) fn put(track: ExternalTrack) {
     };
     cache.retain(|_, (stored, _)| stored.elapsed() < TTL);
     if cache.len() >= MAX_ENTRIES {
-        if let Some(oldest) = cache.iter().min_by_key(|(_, (time, _))| *time).map(|(key, _)| key.clone()) {
+        if let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, (time, _))| *time)
+            .map(|(key, _)| key.clone())
+        {
             cache.remove(&oldest);
         }
     }
@@ -54,3 +58,21 @@ mod tests {
         assert_eq!(get(&track.external_id).unwrap().artists, ["Artist"]);
     }
 }
+
+pub(super) fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: ExternalTrack) {
+    if let Some(previous) = tracks
+        .iter_mut()
+        .find(|row| row.external_id == track.external_id)
+    {
+        // Preserve version warnings observed in either extractor response.
+        if !crate::matching::versions::compatible(&previous.title, &track.title)
+            && crate::matching::versions::has_alternate_marker(&previous.title)
+        {
+            track.title = previous.title.clone();
+        }
+        *previous = track;
+    } else {
+        tracks.push(track);
+    }
+}
+
