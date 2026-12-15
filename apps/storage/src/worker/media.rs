@@ -28,6 +28,23 @@ pub(super) fn artwork(path: &Path) -> Result<Value> {
     }))
 }
 
+fn audio_container(codec: &str, names: &str) -> Option<&'static str> {
+    let has = |name| names.split(',').any(|item| item == name);
+    match codec {
+        "aac" | "alac" if has("m4a") => Some("m4a"),
+        "aac" if has("aac") => Some("aac"),
+        "flac" if has("flac") => Some("flac"),
+        "mp3" if has("mp3") => Some("mp3"),
+        "opus" | "vorbis" if has("ogg") => Some("ogg"),
+        "pcm_u8" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "pcm_f32le" | "pcm_f64le"
+            if has("wav") =>
+        {
+            Some("wav")
+        }
+        _ => None,
+    }
+}
+
 pub(super) async fn audio(
     path: &Path,
     source_id: String,
@@ -44,7 +61,7 @@ pub(super) async fn audio(
             "-protocol_whitelist",
             "file",
             "-format_whitelist",
-            "mov,mp3,flac,wav",
+            "mov,mp3,flac,wav,aac,ogg",
             "-select_streams",
             "a:0",
             "-show_entries",
@@ -63,14 +80,7 @@ pub(super) async fn audio(
     let format = &value["format"];
     let codec = stream["codec_name"].as_str().ok_or("codec missing")?;
     let names = format["format_name"].as_str().ok_or("container missing")?;
-    let has = |name| names.split(',').any(|item| item == name);
-    let container = match codec {
-        "aac" if has("m4a") => "m4a",
-        "flac" if has("flac") => "flac",
-        "mp3" if has("mp3") => "mp3",
-        "pcm_s16le" if has("wav") => "wav",
-        _ => return Err("unsupported audio format".into()),
-    };
+    let container = audio_container(codec, names).ok_or("unsupported audio format")?;
     let duration: f64 = stream["duration"]
         .as_str()
         .or_else(|| format["duration"].as_str())
@@ -103,4 +113,21 @@ pub(super) async fn audio(
         "codec": codec, "sample_rate": sample_rate, "bitrate": bitrate,
         "duration_ms": duration_ms,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_formats_keep_actual_container_without_transcoding() {
+        assert_eq!(audio_container("aac", "aac"), Some("aac"));
+        assert_eq!(audio_container("aac", "mov,mp4,m4a"), Some("m4a"));
+        assert_eq!(audio_container("alac", "mov,mp4,m4a"), Some("m4a"));
+        assert_eq!(audio_container("opus", "ogg"), Some("ogg"));
+        assert_eq!(audio_container("vorbis", "ogg"), Some("ogg"));
+        assert_eq!(audio_container("pcm_s24le", "wav"), Some("wav"));
+        assert_eq!(audio_container("opus", "wav"), None);
+        assert_eq!(audio_container("h264", "mov,mp4,m4a"), None);
+    }
 }

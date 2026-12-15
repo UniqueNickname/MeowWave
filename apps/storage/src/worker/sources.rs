@@ -17,7 +17,9 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::{media, Target};
-use crate::{hash_file, safe_metadata};
+use crate::{hash_file, safe_metadata, Storage};
+
+pub(super) mod local_artwork;
 
 pub(super) enum Failure {
     SourceUnavailable,
@@ -135,8 +137,17 @@ fn trusted_artwork_url(url: &Url) -> bool {
         })
 }
 
-async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
-    const LIMIT: u64 = 8 * 1024 * 1024;
+async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
+    let limit = budget.min(8 * 1024 * 1024);
+    if limit == 0 {
+        return Err(Failure::SourceUnavailable);
+    }
+    if let Some(acquired) = super::artwork::known_album(target, limit as usize)
+        .await
+        .and_then(|image| local_artwork::from_bytes(root, &image, limit).ok())
+    {
+        return Ok(acquired);
+    }
     let client = Client::builder()
         .no_proxy()
         .https_only(true)
@@ -168,7 +179,7 @@ async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
             continue;
         }
         if !response.status().is_success()
-            || response.content_length().is_some_and(|size| size > LIMIT)
+            || response.content_length().is_some_and(|size| size > limit)
         {
             return Err(Failure::SourceUnavailable);
         }
@@ -183,7 +194,7 @@ async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
             .map_err(|_| Failure::SourceUnavailable)?
         {
             size = size.saturating_add(chunk.len() as u64);
-            if size > LIMIT {
+            if size > limit {
                 return Err(Failure::InvalidMedia);
             }
             file.write_all(&chunk)
@@ -192,7 +203,7 @@ async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
         file.flush().map_err(|_| Failure::SourceUnavailable)?;
         drop(file);
         let media = media::artwork(&path).map_err(|_| Failure::InvalidMedia)?;
-        let (digest, size) = verified_bytes(&path, LIMIT)?;
+        let (digest, size) = verified_bytes(&path, limit)?;
         return Ok(Acquired {
             path,
             digest,
@@ -206,15 +217,17 @@ async fn artwork(root: &Path, target: &Target) -> Result<Acquired, Failure> {
 }
 
 pub(super) async fn acquire(
-    root: &Path,
+    storage: &Storage,
     target: &Target,
     budget: u64,
 ) -> Result<Acquired, Failure> {
-    let is_artwork = target.kind == "artwork";
-    if is_artwork {
-        artwork(root, target).await
+    if target.kind == "artwork" {
+        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await {
+            return Ok(acquired);
+        }
+        artwork(&storage.root, target, budget).await
     } else {
-        audio(root, target, budget).await
+        audio(&storage.root, target, budget).await
     }
 }
 

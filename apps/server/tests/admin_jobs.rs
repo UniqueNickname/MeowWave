@@ -150,3 +150,6 @@ mod storage_completion;
 
 #[path = "admin_jobs/storage_delete.rs"]
 mod storage_delete;
+
+#[path = "admin_jobs/storage_fallback.rs"]
+mod storage_fallback;

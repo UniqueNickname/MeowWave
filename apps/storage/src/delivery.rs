@@ -11,7 +11,7 @@ use axum::{
     extract::{Path, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
     Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -86,7 +86,12 @@ fn verify(ticket: &str, credentials: &Credentials, kind: &str, digest: &str) -> 
                 && i64::try_from(claims.size_bytes).is_ok()
                 && matches!(
                     claims.mime_type.as_str(),
-                    "audio/mp4" | "audio/flac" | "audio/mpeg" | "audio/wav"
+                    "audio/mp4"
+                        | "audio/flac"
+                        | "audio/mpeg"
+                        | "audio/wav"
+                        | "audio/aac"
+                        | "audio/ogg"
                 )
         }
         "artwork" => {
@@ -326,6 +331,14 @@ fn stream_file(file: File, length: u64, permit: OwnedSemaphorePermit) -> Body {
     Body::from_stream(stream)
 }
 
+async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: Body) -> Response {
+    let status = state
+        .storage
+        .upload_fallback(&state.http, &state.credentials, headers, body)
+        .await;
+    no_store(status)
+}
+
 impl Storage {
     pub async fn serve(self, address: SocketAddr) -> Result<()> {
         if !address.ip().is_loopback() {
@@ -340,6 +353,8 @@ impl Storage {
         });
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
+            .route("/v1/objects/audio/fallback", put(upload))
+            .route("/v1/objects/artwork/fallback", put(upload))
             .with_state(state);
         let listener = tokio::net::TcpListener::bind(address).await?;
         println!("Storage listening on {}", listener.local_addr()?);

@@ -21,6 +21,10 @@ use super::{
     storage_nodes::authenticate_node,
 };
 
+pub(super) mod local_artwork;
+
+use local_artwork::Media;
+
 pub(super) fn router() -> Router<Arc<AuthState>> {
     Router::new()
         .route("/v1/storage/jobs/describe", post(describe))
@@ -43,6 +47,7 @@ struct Target {
     kind: String,
     title: Option<String>,
     duration_ms: Option<i64>,
+    client_fallback: bool,
     release_mbid: Option<String>,
     release_group_mbid: Option<String>,
 }
@@ -55,6 +60,7 @@ async fn target(
 ) -> Result<Target, AuthFailure> {
     sqlx::query_as(
         "SELECT j.recording_id, j.release_id, j.kind, r.title, r.duration_ms,
+                coalesce(j.error_code='SOURCE_UNAVAILABLE',0) AS client_fallback,
                 (SELECT external_id FROM catalog_external_ids
                  WHERE release_id = j.release_id AND provider = 'musicbrainz') AS release_mbid,
                 (SELECT e.external_id FROM catalog_external_ids e JOIN releases rel
@@ -98,7 +104,8 @@ struct Placement {
 
 async fn placement(
     tx: &mut Transaction<'_, Sqlite>,
-    target: &Target,
+    recording: Option<&str>,
+    release: Option<&str>,
 ) -> Result<Placement, AuthFailure> {
     Ok(sqlx::query_as(
         "WITH chosen AS (
@@ -109,11 +116,14 @@ async fn placement(
            ORDER BY CASE g.type WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
                     rel.release_date IS NULL, rel.release_date, rel.id, t.disc, t.position LIMIT 1
          ), linked(id) AS (
-           SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
+           SELECT ?1 UNION SELECT recording_id FROM release_tracks WHERE release_id=?2
+           UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
          ), observed AS (
            SELECT o.placement FROM storage_source_observations o
            JOIN recording_sources s ON s.id = o.source_id JOIN linked ON linked.id = s.recording_id
-           WHERE o.placement IS NOT NULL
+           WHERE o.placement IS NOT NULL AND (?2 IS NULL OR EXISTS (
+             SELECT 1 FROM chosen c WHERE c.title=json_extract(o.placement,'$.album')
+           ))
            ORDER BY (json_extract(o.placement,'$.artist') IS NULL),
                     (json_extract(o.placement,'$.album') IS NULL), o.observed_at DESC, s.id LIMIT 1
          ), resolved AS (SELECT coalesce(
@@ -141,8 +151,8 @@ async fn placement(
              WHERE json_extract(placement,'$.artist') = resolved.artist) AS artist_artwork_url
          FROM resolved",
     )
-    .bind(&target.recording_id)
-    .bind(&target.release_id)
+    .bind(recording)
+    .bind(release)
     .fetch_one(&mut **tx)
     .await?)
 }
@@ -179,7 +189,12 @@ async fn describe(
     .bind(&target.recording_id)
     .fetch_all(&mut *tx)
     .await?;
-    let placement = placement(&mut tx, &target).await?;
+    let placement = placement(
+        &mut tx,
+        target.recording_id.as_deref(),
+        target.release_id.as_deref(),
+    )
+    .await?;
     tx.commit().await?;
     Ok(respond(
         StatusCode::OK,
@@ -195,24 +210,6 @@ async fn describe(
             "sources": sources,
         })),
     ))
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
-enum Media {
-    Audio {
-        source_id: String,
-        container: String,
-        codec: String,
-        bitrate: i64,
-        sample_rate: i64,
-        duration_ms: i64,
-    },
-    Artwork {
-        mime_type: String,
-        width: i64,
-        height: i64,
-    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -244,10 +241,8 @@ impl Complete {
                     duration_ms,
                     ..
                 } => {
-                    matches!(
-                        (container.as_str(), codec.as_str()),
-                        ("m4a", "aac") | ("flac", "flac") | ("mp3", "mp3") | ("wav", "pcm_s16le")
-                    ) && (1..=20_000_000).contains(bitrate)
+                    super::storage_media::supported(container, codec)
+                        && (1..=20_000_000).contains(bitrate)
                         && (8_000..=384_000).contains(sample_rate)
                         && (1..=1_205_000).contains(duration_ms)
                 }
@@ -266,12 +261,12 @@ impl Complete {
             }
     }
 }
-
 async fn save_asset(
     tx: &mut Transaction<'_, Sqlite>,
     input: &Complete,
     target: &Target,
 ) -> Result<String, AuthFailure> {
+    local_artwork::validate(tx, input, target).await?;
     let id = Uuid::new_v4().to_string();
     match &input.media {
         Media::Audio {
@@ -289,23 +284,31 @@ async fn save_asset(
             if !matches!(target.kind.as_str(), "resolve" | "audio") {
                 return Err(AuthFailure::Validation);
             }
-            let source: Option<(Option<i64>,)> = sqlx::query_as(
-                "WITH RECURSIVE linked(id) AS (
-                     SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to = linked.id
-                 )
-                 SELECT o.duration_ms FROM recording_sources s JOIN linked ON linked.id = s.recording_id
-                 LEFT JOIN storage_source_observations o ON o.source_id = s.id
-                 WHERE s.id = ?2",
+            let expected = if source_id.is_none() {
+                if input.provenance != super::storage_fallback::PROVENANCE {
+                    return Err(AuthFailure::Validation);
+                }
+                super::storage_client_priority::expected(
+                    tx,
+                    &input.lease.job_id,
+                    input.lease.fence,
+                    &input.digest,
+                    input.size_bytes,
+                )
+                .await?
+            } else {
+                target.duration_ms
+            };
+            if !super::storage_fallback::valid_audio_source(
+                tx,
+                recording,
+                source_id.as_deref(),
+                expected,
+                *duration_ms,
+                target.client_fallback,
             )
-            .bind(recording)
-            .bind(source_id)
-            .fetch_optional(&mut **tx)
-            .await?;
-            if !source.is_some_and(|(observed,)| {
-                target.duration_ms.or(observed).is_some_and(|expected| {
-                    (1..=1_205_000).contains(&expected) && expected.abs_diff(*duration_ms) <= 5000
-                })
-            }) {
+            .await?
+            {
                 return Err(AuthFailure::Validation);
             }
             let id: String = sqlx::query_scalar(

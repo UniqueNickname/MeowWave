@@ -72,6 +72,8 @@ async fn transfer(
         "audio/flac" => "flac",
         "audio/mpeg" => "mp3",
         "audio/wav" => "wav",
+        "audio/aac" => "aac",
+        "audio/ogg" => "ogg",
         _ => return None,
     };
     let ticket = Zeroizing::new(grant.ticket);
@@ -200,16 +202,16 @@ pub(crate) async fn fetch(
         };
         (grant, track, scope)
     };
-    // Older catalog entries can lack a duration although Storage has already
-    // validated this exact asset. Use its measured duration as the fallback.
-    let Some(expected) = track
+    // Storage verified these exact bytes, including manually approved
+    // local edits. Catalog duration is only a compatibility fallback.
+    let Some(expected) = grant
         .duration_ms
-        .filter(|duration| (1..=1_200_000).contains(duration))
+        .and_then(|duration| u64::try_from(duration).ok())
+        .filter(|duration| (1..=1_205_000).contains(duration))
         .or_else(|| {
-            grant
+            track
                 .duration_ms
-                .and_then(|duration| u64::try_from(duration).ok())
-                .filter(|duration| (1..=1_205_000).contains(duration))
+                .filter(|duration| (1..=1_200_000).contains(duration))
         })
     else {
         eprintln!("meowwave: shared audio has no verified duration");

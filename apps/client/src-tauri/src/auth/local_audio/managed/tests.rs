@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn managed_path_uses_only_supported_extensions() {
     let directory = tempfile::tempdir().unwrap();
-    for extension in ["m4a", "mp3", "flac", "wav"] {
+    for extension in ["m4a", "mp3", "flac", "wav", "aac", "ogg", "opus"] {
         let relative = format!("Artist/Album/Track.{extension}");
         let path = asset_path(directory.path(), extension, &relative).unwrap();
         assert_eq!(

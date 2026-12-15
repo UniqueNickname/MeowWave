@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn an_uncommitted_retirement_can_be_restored() {
         let directory = tempfile::tempdir().unwrap();
-        for extension in ["m4a", "mp3", "flac", "wav"] {
+        for extension in ["m4a", "mp3", "flac", "wav", "aac", "ogg", "opus"] {
             let id = Uuid::new_v4();
             let relative = format!("Artist/Album/Track.{extension}");
             let path = asset_path(directory.path(), extension, &relative).unwrap();

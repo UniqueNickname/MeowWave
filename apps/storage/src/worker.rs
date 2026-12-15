@@ -1,5 +1,6 @@
 //! Automatic acquisition from stable catalog sources on an authorized Storage node.
 mod artwork;
+mod fallback;
 mod media;
 mod sources;
 
@@ -23,6 +24,7 @@ struct Claim {
 struct Job {
     id: String,
     fence: i64,
+    attempt: i64,
 }
 
 #[derive(Serialize)]
@@ -82,6 +84,9 @@ impl Storage {
         policy: &Policy,
         cursor: &mut usize,
     ) -> Result<()> {
+        let Ok(_writer) = self.write_slot.try_acquire() else {
+            return Ok(());
+        };
         let kinds = ["resolve", "audio", "artwork"];
         for _ in 0..kinds.len() {
             let kind = kinds[*cursor % kinds.len()];
@@ -119,12 +124,12 @@ impl Storage {
                 .saturating_sub(u64::try_from(used)?);
             let available = fs2::available_space(&self.root)?.saturating_sub(self.reserve) / 2;
             let acquisition_budget = budget.min(available);
-            if acquisition_budget == 0 || (artwork && acquisition_budget < 8 * 1024 * 1024) {
+            if acquisition_budget == 0 && !artwork {
                 report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
                 return Ok(());
             }
             let acquisition = async {
-                let acquired = sources::acquire(&self.root, &target, acquisition_budget).await?;
+                let acquired = sources::acquire(self, &target, acquisition_budget).await?;
                 let mut placement = target.placement.clone();
                 let images = if artwork {
                     Vec::new()
@@ -150,9 +155,23 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
-                    report_failure(client, credentials, &lease, error.code(), error.retryable())
-                        .await?;
-                    eprintln!("Storage job {}: {}", job.id, error.code());
+                    let report = report_failure(
+                        client,
+                        credentials,
+                        &lease,
+                        error.code(),
+                        error.retryable(),
+                    )
+                    .await?;
+                    if job.attempt == 1 || report["status"] == "failed" {
+                        eprintln!(
+                            "Storage job {} ({}): {} ({})",
+                            job.id,
+                            target.kind,
+                            error.code(),
+                            report["status"]
+                        );
+                    }
                     return Ok(());
                 }
             };
@@ -214,8 +233,8 @@ async fn report_failure(
     lease: &Lease<'_>,
     code: &str,
     retryable: bool,
-) -> Result<()> {
-    let _: Value = post(
+) -> Result<Value> {
+    post(
         client,
         credentials,
         "fail",
@@ -227,6 +246,5 @@ async fn report_failure(
             "retryable": retryable,
         }),
     )
-    .await?;
-    Ok(())
+    .await
 }

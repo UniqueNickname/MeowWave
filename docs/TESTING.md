@@ -30,3 +30,15 @@
 Повторная проверка персональных состояний: `catalog_metadata` читает актуальные лайки ограниченными пачками при смене ревизии медиатеки; результаты старых чтений не должны отменять локальную операцию. Проверяются каталог, плейлисты, рекомендации, очередь и плеер.
 
 `track-likes.test.ts` проверяет восстановление состояния для снимков без лайков, изменение после ревизии медиатеки и защиту локальной операции от устаревших чтений. `artist-popular-likes.test.ts` также проверяет снятие лайка по каноническому ID и discovery-поиск. Команда из `apps/client`: `npm test -- --run tests/track-likes.test.ts tests/artist-popular-likes.test.ts`. Для ручной приёмки последовательно открыть поиск, исполнителя, альбом, плейлист, Микс дня, радио, очередь и недавние; сменить лайк в плеере и сверить те же записи после sync.
+
+### Резервная передача managed audio в Storage
+
+- `cargo test --locked -p meowwave-server --test admin_jobs storage_fallback`: queued job получает приоритет перед обычным claim, пропуск отсутствующей копии, старый failed job, выдача только владельцу локальной availability, запрет повторного ticket, отмена и публикация с null source_id, локальная длительность вместо каталожной и несовпадающий digest.
+- `cargo test --locked -p meowwave-storage fallback`: заголовки, точный digest и длина, прерванные/лишние/повреждённые байты. `cargo test --locked -p meowwave-storage legacy_formats` проверяет пары контейнер/кодек; Windows `legacy_audio_format_migration_preserves_existing_registry_and_metadata` проверяет сохранность профиля при миграции 0062.
+- На Windows: `cargo test --locked --manifest-path apps/client/src-tauri/Cargo.toml storage_fallback`: paired origin, digest, строгое декодирование старой локальной привязки и допустимый путь. На реальных устройствах: обычная загрузка, импорт файла, сохранённая старая привязка и ручное принятие иной длительности; запустить клиент и Storage serve, проверить приоритет локальной копии, completed, одинаковый SHA-256 и отсутствие аудиобайтов на Server; повторить с выключенным клиентом, прерыванием, отменой, нехваткой диска и повторным включением. Успешность CI и устройство не считаются подтверждёнными до фактического прогона.
+
+### Локальные обложки Storage
+
+- `cargo test --locked -p meowwave-server --test admin_jobs storage_fallback`: создание intent обложки для локальной записи, скрытая failed-задача, scope, отказ другого устройства и несовпадающего digest, completed audio остаётся completed после публикации artwork.
+- `cargo test --locked -p meowwave-storage fallback`: заголовок duration=0 ограничивает размер 8 МиБ; неверный digest не публикуется. Windows `cargo test --locked --manifest-path apps/client/src-tauri/Cargo.toml storage_fallback`: допустимые растровые форматы и размер.
+- Приёмка: имеющаяся на клиенте обложка, старый кеш, embedded picture (FFmpeg на PATH), уже staged sidecar на Storage; отключить внешние каталоги, убедиться в completed artwork и доступном artwork-ticket. При недоступной картинке проверить продолжение аудио, отсутствие лишних объектов и сохранность отмены владельца.
