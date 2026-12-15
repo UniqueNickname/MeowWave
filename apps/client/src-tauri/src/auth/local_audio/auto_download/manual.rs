@@ -136,7 +136,7 @@ async fn queue_rows(
          SELECT operation_id,recording_id,title,artist,album,NULL,
                 CASE WHEN error IS NOT NULL THEN 'retry'
                      WHEN processing=1 THEN 'resolving' ELSE 'queued' END,
-                error,CASE WHEN review_mode IS NULL THEN 'local-file' ELSE 'local-file:youtube' END,discovery_id,duration_ms
+                error,CASE WHEN source_kind='vk' THEN 'local-file:vk' WHEN review_mode IS NULL THEN 'local-file' ELSE 'local-file:youtube' END,discovery_id,duration_ms
          FROM local_file_queue WHERE device_id=?1
          ORDER BY operation_id",
     )

@@ -55,7 +55,13 @@ pub(crate) async fn resolve(
     let mut recording: Recording =
         send_json_bounded(request.bearer_auth(access.as_str()), 64 * 1024)
             .await
-            .map_err(|_| AudioError::ExternalProviderUnavailable)?;
+            .map_err(|error| {
+                eprintln!(
+                    "meowwave: manual audio catalog resolution failed: {}",
+                    crate::downloads::error_code(&error)
+                );
+                AudioError::ExternalProviderUnavailable
+            })?;
     verify_profile(state, &origin, account, device)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;

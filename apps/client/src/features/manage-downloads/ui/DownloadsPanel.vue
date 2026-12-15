@@ -9,6 +9,7 @@ import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shar
 import { discoverCatalog } from '../../../shared/platform/discovery'
 import { discardDownload, importDownloadFile, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -79,13 +80,13 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
 }
 let disposed = false
 let queueRevision = 0
-async function submitManualFile() {
+async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const operation = await importDownloadFile(live)
+  const operation = await importDownloadFile(live, vkId)
   if (!operation || profile !== props.historyProfile || disposed) return false
-  acknowledge(live, operation, 'local-file')
+  acknowledge(live, operation, vkId ? 'local-file:vk' : 'local-file')
   return true
 }
 function acknowledge(live: QueuedDownload, operation: string, sourceKey: string) {
@@ -197,23 +198,7 @@ async function discard(item?: QueuedDownload) {
 function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
 }
-const reasons: Record<string, keyof Messages> = {
-  DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
-  DOWNLOAD_SOURCE_REVIEW_REQUIRED: 'downloadSourceReviewRequired',
-  EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED: 'musicProviderAuthenticationRequired',
-  DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',
-  FFMPEG_UNAVAILABLE: 'downloadReviewFfmpegMissing',
-  DOWNLOAD_BUSY: 'downloadBusy',
-  DOWNLOAD_CANCELED: 'downloadCanceled',
-  EXTERNAL_SOURCE_MISSING: 'downloadNoSource',
-  EXTERNAL_PROVIDER_UNAVAILABLE: 'downloadProviderUnavailable',
-  EXTERNAL_AUDIO_UNAVAILABLE: 'musicPlaybackUnavailable',
-  AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
-  AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',
-  AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
-  SERVER_UNREACHABLE: 'downloadServerUnavailable',
-}
-const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm' }
+const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', vk: 'VK Music' }
 function provider(item?: QueuedDownload | DownloadItem) {
   if (item && 'source_key' in item && item.source_key === 'local-file:youtube') return 'YouTube'
   if (item && 'source_key' in item && item.source_key === 'local-file') return t('downloadManualFileSource')

@@ -125,3 +125,5 @@ TEST-LYRICS-MANUAL-MISSING-001: [SQLite](../apps/client/src-tauri/src/lyrics/loo
 - Общая поисковая выдача и сохранение отдельных версий записей: `apps/client/tests/unified-catalog.test.ts`; явный поиск аудио при наличии каталожных результатов: `apps/client/tests/catalog-player.test.ts`.
 
 - Автоматический внешний поиск ненайденных строк: [регрессии](../apps/client/tests/import-missing-lookup.test.ts); [сопоставление официального тематического клипа](../packages/native-music/src/matching/tests/theme_video.rs). Реальная проверка доступности аудио Mirage на устройстве пользователя не выполнена.
+
+AC-06/20: ручная загрузка VK через Crawlora в общей модалке Windows, общий для локальных аккаунтов ключ окружения, прежние проверки файла; нет автоматического поиска VK. [Контракт](DOWNLOADS.md), [проверки](TESTING.md). Живая приёмка клиента не выполнена.

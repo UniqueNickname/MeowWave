@@ -10,6 +10,16 @@ async function click(selector: string) {
 }
 
 describe('settings directory', () => {
+  it('does not expose Crawlora credentials in the settings UI', async () => {
+    await signIn()
+    await click('#open-settings')
+    await click('#open-general-settings')
+    await vi.waitFor(() => expect(mount.querySelector('#theme')).not.toBeNull())
+    expect(mount.querySelector('#crawlora-api-key')).toBeNull()
+    expect(mount.textContent).not.toContain('Crawlora')
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'crawlora_key')).toBe(false)
+  })
+
   it('shows settings pages for a normal user without granting storage access', async () => {
     await signIn()
     await click('#open-settings')
