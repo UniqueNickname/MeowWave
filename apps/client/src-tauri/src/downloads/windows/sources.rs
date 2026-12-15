@@ -126,9 +126,10 @@ pub(super) async fn acquire(
             identities
                 .iter()
                 .filter(|_| {
-                    meowwave_native_music::matching::versions_compatible(
+                    meowwave_native_music::matching::candidate_versions_compatible(
+                        &target.artist,
                         &target.title,
-                        &candidate.title,
+                        candidate,
                     )
                 })
                 .map(|(artist, title)| {
@@ -173,9 +174,10 @@ pub(super) async fn acquire(
                 let (rank, _, artist, title) = evidence(candidate);
                 rank == 0
                     && candidate.provider == crate::music::MusicProvider::Youtube
-                    && meowwave_native_music::matching::versions_compatible(
+                    && meowwave_native_music::matching::candidate_versions_compatible(
+                        &target.artist,
                         &target.title,
-                        &candidate.title,
+                        candidate,
                     )
                     && candidate.duration_ms.is_some_and(|actual| {
                         meowwave_native_music::source_assessment::reviewable_duration(

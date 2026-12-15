@@ -1,5 +1,5 @@
 //! Candidate confidence is not recording identity. Only the strict matcher
-//! authorizes automatic use; medium-confidence candidates require a decision.
+//! authorizes verified use; ambiguous candidates may be auditioned without confirmation.
 use crate::{
     matching::{self, artist_matches, channel_name, equivalent, normalize, title_matches},
     search_trace, ExternalTrack, MusicProvider,
@@ -12,7 +12,9 @@ pub struct Assessment {
     pub reason: &'static str,
 }
 
-use crate::matching::versions::compatible;
+mod alternate;
+pub use alternate::review_versions_compatible;
+
 pub(crate) use crate::matching::versions::has_alternate_marker;
 
 fn segments(value: &str) -> Vec<&str> {
@@ -80,7 +82,14 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     if candidate.provider == MusicProvider::Soundcloud && actual == 30_000 && expected > 35_000 {
         return low(0, "possible_preview");
     }
-    if !compatible(title, &candidate.title) {
+    if !matching::candidate_versions_compatible(artist, title, candidate) {
+        if let Some(score) = alternate::score(artist, title, expected, candidate) {
+            return Assessment {
+                confidence: "medium",
+                score,
+                reason: "unverified_karaoke_credit",
+            };
+        }
         return low(0, "version_mismatch_or_non_music");
     }
     let duration_ok = matching::duration_matches(expected, actual);
@@ -98,6 +107,13 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     }
     let (exact_title, credited, presentation) = evidence(artist, title, candidate);
     if !exact_title {
+        if let Some(score) = alternate::score(artist, title, expected, candidate) {
+            return Assessment {
+                confidence: "medium",
+                score,
+                reason: "unverified_upload_credit",
+            };
+        }
         return low(20, "title_mismatch_or_unparsed");
     }
     if !duration_ok {
@@ -143,6 +159,13 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
             },
         };
     }
+    if let Some(score) = alternate::score(artist, title, expected, candidate) {
+        return Assessment {
+            confidence: "medium",
+            score,
+            reason: "unverified_upload_credit",
+        };
+    }
     low(
         40,
         if credited {
@@ -171,6 +194,33 @@ pub fn requires_review(
         .duration_ms
         .is_some_and(|actual| reviewable_duration(expected, actual))
         && assess(artist, title, expected, candidate).confidence == "medium"
+}
+
+/// Rank reviewable YouTube candidates for temporary playback only. Identity
+/// evidence is stronger than ambiguous presentation credits; duration breaks ties.
+pub fn preview_score(
+    artist: &str,
+    title: &str,
+    expected: u64,
+    candidate: &ExternalTrack,
+) -> Option<(u8, std::cmp::Reverse<u64>)> {
+    let actual = candidate.duration_ms?;
+    if candidate.provider != MusicProvider::Youtube
+        || !candidate.provider.valid_id(&candidate.external_id)
+        || actual > 1_200_000
+        || !reviewable_duration(expected, actual)
+        || !review_versions_compatible(title, &candidate.title)
+    {
+        return None;
+    }
+    let score = if matching::matches_identity(artist, title, candidate) {
+        90
+    } else if requires_review(artist, title, expected, candidate) {
+        assess(artist, title, expected, candidate).score
+    } else {
+        return None;
+    };
+    Some((score, std::cmp::Reverse(actual.abs_diff(expected))))
 }
 
 /// Keep the legacy flags and expose the more specific diagnostic alongside
@@ -274,6 +324,35 @@ mod tests {
         assert!(requires_review("カラノア", "番", 189_000, &candidate));
         assert!(!reviewable_duration(189_000, 39_000));
         assert!(reviewable_duration(193_000, 228_000));
+    }
+
+    #[test]
+    fn preview_ranks_review_candidates_without_relaxing_strict_matching() {
+        let exact_identity = video("MAGIC", "Ado - Topic", 184_000);
+        let ambiguous = video(
+            "Ado - MAGIC - Lyrics ( Romaji + English translation )",
+            "Amaraa Tete",
+            173_000,
+        );
+        assert!(!matching::matches_track(
+            "Ado",
+            "MAGIC",
+            172_000,
+            &exact_identity
+        ));
+        assert!(preview_score("Ado", "MAGIC", 172_000, &exact_identity).is_some());
+        assert!(preview_score("Ado", "MAGIC", 172_000, &ambiguous).is_some());
+        assert!(
+            preview_score("Ado", "MAGIC", 172_000, &exact_identity)
+                > preview_score("Ado", "MAGIC", 172_000, &ambiguous)
+        );
+        for candidate in [
+            video("Song (Cover)", "Artist", 180_000),
+            video("Song", "Other", 180_000),
+            video("Song", "Artist", 30_000),
+        ] {
+            assert!(preview_score("Artist", "Song", 180_000, &candidate).is_none());
+        }
     }
 
     #[test]

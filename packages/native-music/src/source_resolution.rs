@@ -18,6 +18,13 @@ pub fn focused_query(artist: &str, title: &str) -> String {
     format!("{artist} \"{title}\"")
 }
 
+/// A video-specific retry, only after the usual provider searches fail.
+pub fn video_query(artist: &str, title: &str) -> String {
+    let focused = focused_query(artist, title);
+    let prefix: String = focused.chars().take(197).collect();
+    format!("{prefix} MV")
+}
+
 pub fn find_source(
     artist: &str,
     title: &str,
@@ -56,11 +63,13 @@ fn resolve(
     }
     let mut seen = HashSet::new();
     let focused = focused_query(artist, title);
+    let video = video_query(artist, title);
     for (provider, query) in [
         (MusicSearchProvider::Soundcloud, &query),
         (MusicSearchProvider::YoutubeMusic, &query),
         (MusicSearchProvider::Youtube, &query),
         (MusicSearchProvider::Youtube, &focused),
+        (MusicSearchProvider::Youtube, &video),
     ] {
         if !current() {
             return None;
@@ -168,6 +177,30 @@ mod tests {
         .unwrap();
         assert_eq!(source.external_id, "3");
         assert_eq!(probes.get(), 2);
+    }
+
+    #[test]
+    fn resolves_performer_cover_from_youtube() {
+        let source = resolve(
+            "9Lana",
+            "propose",
+            234_000,
+            &|| true,
+            |provider, _| {
+                if provider != MusicSearchProvider::Youtube {
+                    return Vec::new();
+                }
+                let mut track = candidate("XPLkkdMFmco", "【MV】propose / 9Lana cover");
+                track.provider = MusicProvider::Youtube;
+                track.channel = Some("9Lana".into());
+                track.artists.clear();
+                track.duration_ms = Some(234_000);
+                vec![track]
+            },
+            |track| track.external_id == "XPLkkdMFmco",
+        )
+        .unwrap();
+        assert_eq!(source.external_id, "XPLkkdMFmco");
     }
 
     #[test]

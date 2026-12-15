@@ -29,10 +29,11 @@ pub(super) fn split_title_credit(value: &str) -> Option<(&str, &str)> {
 }
 
 pub fn matches_identity(artist: &str, title: &str, candidate: &ExternalTrack) -> bool {
-    if !candidate.provider.valid_id(&candidate.external_id)
-        || !versions::compatible(title, &candidate.title)
-    {
+    if !candidate.provider.valid_id(&candidate.external_id) {
         return false;
+    }
+    if !versions::compatible(title, &candidate.title) {
+        return super::performer_cover::matches(artist, title, candidate);
     }
     let target_title = display_title(title);
     if recording_credit::matches(artist, target_title, candidate) {

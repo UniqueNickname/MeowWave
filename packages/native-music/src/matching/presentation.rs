@@ -69,6 +69,18 @@ pub(super) fn matches(artist: &str, title: &str, candidate: &ExternalTrack) -> b
         return false;
     }
     let raw = candidate.title.trim();
+    if let Some((label, rest)) = raw.strip_prefix('【').and_then(|v| v.split_once('】')) {
+        if matches!(
+            normalize(label, false).as_str(),
+            "mv" | "music video" | "official music video" | "official audio"
+        ) {
+            if let Some((name, credit)) = rest.split_once(" / ") {
+                if artist_matches(artist, credit.trim()) && title_matches(title, name.trim()) {
+                    return true;
+                }
+            }
+        }
+    }
     for separator in [" / ", " - ", " – ", " — ", " | "] {
         let Some((left, right)) = raw.split_once(separator) else {
             continue;
@@ -100,4 +112,35 @@ pub(super) fn matches(artist: &str, title: &str, candidate: &ExternalTrack) -> b
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{matching::matches_track, ExternalTrack, MusicProvider};
+
+    #[test]
+    fn title_first_bracketed_mv_requires_matching_credit() {
+        let mut candidate = ExternalTrack {
+            provider: MusicProvider::Youtube,
+            external_id: "S2Xu6_XWy4M".into(),
+            title: "【MV】 「BALALAIKA」 / 9Lana".into(),
+            channel: Some("9Lana".into()),
+            artists: Vec::new(),
+            duration_ms: Some(190_000),
+        };
+        assert!(matches_track("9Lana", "BALALAIKA", 190_000, &candidate));
+        assert!(!matches_track("9Lana", "BALALAIKA", 180_000, &candidate));
+        candidate.channel = Some("Other".into());
+        assert!(!matches_track("9Lana", "BALALAIKA", 190_000, &candidate));
+        candidate.channel = Some("9Lana".into());
+        for title in [
+            "【MV】 「BALALAIKA (Cover)」 / 9Lana",
+            "【MV】 「BALALAIKA Acoustic Ver.」 / 9Lana",
+            "【MV】 「BALALAIKA」 / Other",
+            "【MV】 「Other」 / 9Lana",
+        ] {
+            candidate.title = title.into();
+            assert!(!matches_track("9Lana", "BALALAIKA", 190_000, &candidate));
+        }
+    }
 }

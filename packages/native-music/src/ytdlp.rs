@@ -8,6 +8,7 @@ use std::{
 use super::{ExternalTrack, MusicError, MusicProvider, MusicSearchProvider};
 
 const RESULT_LIMIT: usize = 10;
+const RECORDING_VIDEO_LIMIT: usize = 30;
 const OUTPUT_LIMIT: u64 = 2 * 1024 * 1024;
 const STDERR_LIMIT: u64 = 64 * 1024;
 const MAX_DURATION: f64 = 1200.0;
@@ -18,6 +19,7 @@ mod metadata;
 mod metadata_cache;
 mod stderr;
 pub(super) use manual::probe_youtube_duration;
+#[cfg(test)]
 use metadata::parse_results;
 use stderr::report_stderr;
 #[cfg(test)]
@@ -132,12 +134,16 @@ fn run(
     Ok(bytes)
 }
 
-fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, MusicError> {
+fn search_target(
+    provider: MusicSearchProvider,
+    query: &str,
+    limit: usize,
+) -> Result<String, MusicError> {
     match provider {
         MusicSearchProvider::HitmosFm | MusicSearchProvider::YoutubeMusicAlbum => {
             Err(MusicError::ProviderUnavailable)
         }
-        MusicSearchProvider::Youtube => Ok(format!("ytsearch{RESULT_LIMIT}:{query}")),
+        MusicSearchProvider::Youtube => Ok(format!("ytsearch{limit}:{query}")),
         MusicSearchProvider::Soundcloud => Ok(format!("scsearch{RESULT_LIMIT}:{query}")),
         MusicSearchProvider::YoutubeMusic => {
             let mut url = reqwest::Url::parse("https://music.youtube.com/search")
@@ -158,19 +164,25 @@ pub(super) fn search(
     if provider == MusicSearchProvider::YoutubeMusicAlbum {
         return albums::search(query, current);
     }
-    let target = search_target(provider, query)?;
+    let limit = if provider == MusicSearchProvider::Youtube && !titles.is_empty() {
+        RECORDING_VIDEO_LIMIT
+    } else {
+        RESULT_LIMIT
+    };
+    let target = search_target(provider, query, limit)?;
+    let playlist_end = limit.to_string();
     let mut command = command();
     command.args([
         "--flat-playlist",
         "--skip-download",
         "--dump-single-json",
         "--playlist-end",
-        "10",
+        &playlist_end,
         "--",
         &target,
     ]);
     let bytes = run(&mut command, Duration::from_secs(30), &current)?;
-    let mut tracks = parse_results(provider.source(), &bytes)?;
+    let mut tracks = metadata::parse_results_with_limit(provider.source(), &bytes, limit)?;
     if matches!(
         provider,
         MusicSearchProvider::YoutubeMusic | MusicSearchProvider::Youtube
@@ -230,7 +242,7 @@ pub(super) fn search(
                 }
             }
         }
-        tracks.truncate(RESULT_LIMIT);
+        tracks.truncate(limit);
     }
     Ok(tracks)
 }
@@ -408,7 +420,7 @@ mod tests {
     #[test]
     fn music_search_is_song_filtered_and_query_cannot_change_the_url() {
         let query = "песня & #songs?x=1";
-        let target = search_target(MusicSearchProvider::YoutubeMusic, query).unwrap();
+        let target = search_target(MusicSearchProvider::YoutubeMusic, query, RESULT_LIMIT).unwrap();
         let url = reqwest::Url::parse(&target).unwrap();
         assert_eq!(url.host_str(), Some("music.youtube.com"));
         assert_eq!(url.path(), "/search");
@@ -416,7 +428,7 @@ mod tests {
         assert_eq!(url.query_pairs().count(), 1);
         assert_eq!(url.query_pairs().next().unwrap().1, query);
         assert_eq!(
-            search_target(MusicSearchProvider::Youtube, query).unwrap(),
+            search_target(MusicSearchProvider::Youtube, query, RESULT_LIMIT).unwrap(),
             format!("ytsearch10:{query}")
         );
     }
@@ -443,7 +455,8 @@ mod tests {
 
     #[test]
     fn soundcloud_search_preserves_numeric_track_identity() {
-        let target = search_target(MusicSearchProvider::Soundcloud, "Artist Song").unwrap();
+        let target =
+            search_target(MusicSearchProvider::Soundcloud, "Artist Song", RESULT_LIMIT).unwrap();
         assert_eq!(target, "scsearch10:Artist Song");
         let bytes = br#"{"entries":[
             {"id":"12345678901","title":"Song","uploader":"Artist","duration":180.5},

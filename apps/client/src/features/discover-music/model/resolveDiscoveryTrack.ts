@@ -5,7 +5,7 @@ import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/pl
 import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { reportMusicResolution } from '../../../shared/platform/music'
 import { createMusicSearchTrace, traceErrorCode } from './musicSearchTrace'
-import { resolveAlbumSource } from './resolveAlbumSource'
+import { isTitleOnlyRelease, resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
 const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
@@ -28,12 +28,39 @@ export async function resolveDiscoveryTrack(
   generation?: number,
   onSearch?: () => void,
   onCandidates?: (evidence: DiscoveryTrack, candidates: ExternalTrack[]) => Promise<void>,
+  acceptPreview?: (candidate: ExternalTrack) => Promise<boolean>,
 ): Promise<boolean> {
   const query = Array.from(`${track.artist.name} ${track.title}`).slice(0, 200).join('')
   const seen = new Set<string>()
   const searched = new Set<string>()
   let trace: MusicSearchTrace | undefined
   let authenticationRequired = false
+  const previewPool: ExternalTrack[] = []
+  let previewEvidence = track
+  function collectPreview(candidates: ExternalTrack[]) {
+    if (acceptPreview) previewPool.push(...candidates)
+  }
+  async function tryPreviews() {
+    if (!acceptPreview || !isCurrent()) return false
+    const available = previewPool.filter(candidate => !seen.has(`${candidate.provider}:${candidate.external_id}`))
+    let ranked: ExternalTrack[] = []
+    // Merge small batches through the same native ranking; IPC accepts 32 rows.
+    for (let offset = 0; offset < available.length; offset += 24) {
+      if (!isCurrent()) return false
+      const matches = await matchDiscoveryCandidates(previewEvidence, [...ranked, ...available.slice(offset, offset + 24)], true).catch(() => ranked)
+      const unique = new Map<string, ExternalTrack>()
+      for (const candidate of matches) {
+        const key = `${candidate.provider}:${candidate.external_id}`
+        if (!unique.has(key)) unique.set(key, candidate)
+      }
+      ranked = [...unique.values()].slice(0, 8)
+    }
+    for (const candidate of ranked.slice(0, 3)) {
+      if (!isCurrent()) return false
+      if (await acceptPreview(candidate).catch(() => false)) return isCurrent()
+    }
+    return false
+  }
   async function tryCandidate(candidate: ExternalTrack, evidence = track) {
     if (!isCurrent()) return false
     const key = `${candidate.provider}:${candidate.external_id}`
@@ -80,6 +107,7 @@ export async function resolveDiscoveryTrack(
       ? (exact.search_aliases ?? []).slice(0, 6)
       : []
     const evidence = aliases.length ? { ...track, search_aliases: aliases } : track
+    previewEvidence = evidence
     if (trace) await trace.report({ stage: 'aliases', count: aliases.length })
     if (aliases.length) {
       const alternateHint = await readDiscoverySource(evidence).catch(() => null)
@@ -106,6 +134,7 @@ export async function resolveDiscoveryTrack(
         observed.add(key)
         return true
       })
+      collectPreview(fresh)
       await onCandidates?.(target, fresh)
       if (!isCurrent()) return false
       const matches = await matchDiscoveryCandidates(target, fresh).catch((error: unknown) => {
@@ -133,14 +162,16 @@ export async function resolveDiscoveryTrack(
     if (isCurrent()) {
       const focused = Array.from(`${track.artist.name} ${quoted}`).slice(0, 200).join('')
       if (await search('youtube', focused)) return true
+      const video = `${Array.from(focused).slice(0, 197).join('')} MV`
+      if (await search('youtube', video)) return true
     }
-    if (track.album?.title && isCurrent()) {
+    if (track.album?.title && !isTitleOnlyRelease(track.title, track.album.title) && isCurrent()) {
       const focused = Array.from(`${track.artist.name} ${quoted} ${track.album.title}`).slice(0, 200).join('')
       if (await search('youtube', focused)) return true
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
       if (releaseQuery !== query && await search('youtube', releaseQuery)) return true
     }
-    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace)
+    if (!aliases.length) return resolveAlbumSource(track, tryCandidate, isCurrent, generation, trace, collectPreview)
 
     // Keep the display title, source identity and duration unchanged. Try the
     // verified alternate titles first on international music/video providers.
@@ -173,7 +204,7 @@ export async function resolveDiscoveryTrack(
         }
       }
       const album = alias.album ?? track.album?.title
-      if (album) {
+      if (album && !isTitleOnlyRelease(alias.title, album)) {
         const alternate = Array.from(`${alias.title} ${album}`).slice(0, 200).join('')
         if (!queries.has(queryKey(alternate))) {
           queries.add(queryKey(alternate))
@@ -181,13 +212,14 @@ export async function resolveDiscoveryTrack(
         }
       }
     }
-    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace)) return true
+    if (await resolveAlbumSource(evidence, tryCandidate, isCurrent, generation, trace, collectPreview)) return true
     console.warn('[music] all alternate searches exhausted', track.id)
     return false
   }
   let accepted = false
   try {
     accepted = await resolve()
+    if (!accepted && isCurrent()) accepted = await tryPreviews()
     if (!accepted && isCurrent() && authenticationRequired) throw new Error('EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED')
     return accepted
   } finally {
