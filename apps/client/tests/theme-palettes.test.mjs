@@ -40,6 +40,14 @@ describe('reference palettes', () => {
     }
   })
 
+  it('uses white accents and black foregrounds on primary actions in Total Black', () => {
+    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+    const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
+    for (const token of ['accent', 'focus', 'primary-start', 'primary-end'])
+      expect(luminance(palette[token]), token).toBe(1)
+    expect(luminance(palette['on-accent'])).toBe(0)
+  })
+
   it('uses one workspace surface and removes decorative panel seams only in Total Black', () => {
     const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
     expect(block).toContain('--workspace-surface: var(--color-background);')
