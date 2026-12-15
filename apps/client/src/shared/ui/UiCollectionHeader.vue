@@ -37,8 +37,8 @@ watch(() => props.artwork, () => { failed.value = false })
   align-items: flex-end;
   gap: var(--space-md);
   padding: var(--space-md);
-  background: var(--fill-workspace-header) var(--color-surface);
-  border-block-end: 1px solid var(--color-panel-border);
+  background: var(--fill-workspace-header) var(--workspace-surface, var(--color-surface));
+  border-block-end: var(--panel-divider-width) solid var(--color-panel-border);
 }
 
 .header.featured {
@@ -48,7 +48,7 @@ watch(() => props.artwork, () => { failed.value = false })
   min-block-size: clamp(12rem, 24vw, 19rem);
   gap: clamp(1rem, 3vw, 2rem);
   padding: clamp(1rem, 3vw, 2rem);
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  border-radius: var(--workspace-panel-radius, var(--radius-panel)) var(--workspace-panel-radius, var(--radius-panel)) 0 0;
   background: var(--color-surface);
   color: #fff;
 }

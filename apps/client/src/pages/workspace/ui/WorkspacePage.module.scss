@@ -8,7 +8,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   block-size: 100vh;
   block-size: 100dvh;
-  gap: var(--space-sm);
+  gap: var(--workspace-gap);
   padding: var(--space-sm);
 }
 
@@ -32,12 +32,12 @@
 
 .main {
   overflow: auto;
-  border: var(--border-width) solid var(--color-panel-border);
-  border-radius: var(--radius-panel);
+  border: var(--panel-border-width) solid var(--color-panel-border);
+  border-radius: var(--workspace-panel-radius, var(--radius-panel));
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
-  background: var(--color-elevated);
+  background: var(--workspace-surface, var(--color-elevated));
   background-image: var(--fill-canvas);
   box-shadow: var(--panel-shadow);
 }
