@@ -122,7 +122,10 @@ mod tests {
     fn alternate_upload_from_log_is_reviewable_but_never_verified() {
         let candidate = video("【 ニコカラ】BALALAIKA／ 9Lana【ハモリ付き】", 192_000);
         assert!(source_assessment::requires_review(
-            "9Lana", "BALALAIKA", 190_000, &candidate
+            "9Lana",
+            "BALALAIKA",
+            190_000,
+            &candidate
         ));
         assert!(!matches_track("9Lana", "BALALAIKA", 190_000, &candidate));
         let ordinary = video("BALALAIKA／9Lana", 192_000);
