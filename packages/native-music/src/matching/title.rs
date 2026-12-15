@@ -41,6 +41,7 @@ fn without_guest_credit(title: &str) -> Option<&str> {
 
 pub(crate) fn title_matches(expected: &str, actual: &str) -> bool {
     equivalent(expected, actual)
+        || compact_title_matches(expected, actual)
         || recording_credit::version_alias_matches(expected, actual)
         || (without_guest_credit(expected).is_none()
             && without_guest_credit(actual).is_some_and(|base| equivalent(expected, base)))
@@ -84,3 +85,13 @@ pub(crate) fn display_title(mut title: &str) -> &str {
     }
 }
 
+fn compact_title_matches(expected: &str, actual: &str) -> bool {
+    let left = normalize(expected, true);
+    let right = normalize(actual, true);
+    // Allow letter-joined spelling only for complete Latin title matches.
+    !left.is_empty()
+        && left.is_ascii()
+        && right.is_ascii()
+        && (left.contains(' ') || right.contains(' '))
+        && left.replace(' ', "") == right.replace(' ', "")
+}

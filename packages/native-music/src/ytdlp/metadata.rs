@@ -258,9 +258,10 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Ve
                 .unwrap_or_default();
             // Filter incompatible versions before spending a metadata lookup.
             if !crate::matching::versions::compatible(query, name)
-                || entry.title.as_deref().is_some_and(|raw| {
-                    !crate::matching::versions::compatible(query, raw)
-                })
+                || entry
+                    .title
+                    .as_deref()
+                    .is_some_and(|raw| !crate::matching::versions::compatible(query, raw))
             {
                 return None;
             }
@@ -328,11 +329,7 @@ mod tests {
             {"id":"ddddddddddd","title":"Chainsaw Blood"}
         ]});
         assert_eq!(
-            incomplete_video_ids(
-                data.to_string().as_bytes(),
-                "Vaundy Chainsaw Blood",
-                true,
-            ),
+            incomplete_video_ids(data.to_string().as_bytes(), "Vaundy Chainsaw Blood", true,),
             ["ddddddddddd"]
         );
     }

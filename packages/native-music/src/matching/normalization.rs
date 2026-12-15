@@ -28,4 +28,3 @@ pub(crate) fn equivalent(left: &str, right: &str) -> bool {
         !left.is_empty() && left == normalize(right, compact)
     })
 }
-

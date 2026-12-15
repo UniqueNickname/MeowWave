@@ -1,6 +1,9 @@
 //! Identity matching independent of duration and source ranking.
-use super::{artist_matches, channel_name, display_title, normalize, recording_credit, title_matches, versions, video_credit};
 use super::theme_video::{quoted_theme_credit, theme_video_title};
+use super::{
+    artist_matches, channel_name, display_title, normalize, recording_credit, title_matches,
+    versions, video_credit,
+};
 use crate::{ExternalTrack, MusicProvider};
 
 fn split_credit(value: &str) -> Option<(&str, &str)> {
@@ -79,4 +82,3 @@ pub fn matches_identity(artist: &str, title: &str, candidate: &ExternalTrack) ->
             || (artist_matches(artist, name) && title_matches(target_title, credit))
     })
 }
-

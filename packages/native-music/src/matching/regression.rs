@@ -1,0 +1,62 @@
+//! Regression fixtures from the supplied search traces.
+use super::{matches_identity, matches_track};
+use crate::{ExternalTrack, MusicProvider};
+
+fn video(title: &str, channel: &str, duration: u64) -> ExternalTrack {
+    ExternalTrack {
+        provider: MusicProvider::Youtube,
+        external_id: "abcdefghijk".into(),
+        title: title.into(),
+        channel: Some(channel.into()),
+        artists: Vec::new(),
+        duration_ms: Some(duration),
+    }
+}
+
+#[test]
+fn remix_in_title_first_artist_credit_is_never_an_original() {
+    let mut track = video(
+        "Recollect - Konomi Suzuki feat. Ashnikko  [Chronomesis Remix]",
+        "Chronomesis",
+        191_663,
+    );
+    track.provider = MusicProvider::Soundcloud;
+    track.external_id = "2338262213".into();
+    track.artists = vec!["Chronomesis".into()];
+    assert!(!matches_identity("Konomi Suzuki", "Recollect", &track));
+    assert!(!matches_track("Konomi Suzuki", "Recollect", 190_000, &track));
+}
+
+#[test]
+fn official_japanese_video_and_presentation_credits() {
+    for (artist, title, raw, channel, expected, actual) in [
+        ("YOASOBI", "祝福", "YOASOBI「祝福」Official Music Video (『機動戦士ガンダム 水星の魔女』オープニングテーマ)", "YOASOBI and Echoes", 196_000, 198_000),
+        ("SennaRin", "KONTINUUM", "SennaRin「KONTINUUM」Music Video（アニメ『TO BE HERO X』エンディングテーマ）", "SennaRin official YouTube channel", 190_000, 191_000),
+        ("Vaundy", "CHAINSAW BLOOD", "CHAINSAW BLOOD / Vaundy：MUSIC VIDEO", "Vaundy", 200_000, 228_000),
+        ("LiSA", "QUEEN", "LiSA『QUEEN』MUSiC CLiP", "LiSA Official YouTube", 187_000, 194_000),
+        ("Chanmina", "TEST ME", "ちゃんみな [CHANMINA] - TEST ME (Official Music Video)", "ちゃんみな [CHANMINA]", 171_000, 213_000),
+        ("Kenshi Yonezu", "KICK BACK", "米津玄師 Kenshi Yonezu - KICKBACK (Official Music Video)", "Kenshi Yonezu (Music)", 193_000, 230_000),
+        ("jo0ji", "I-BULL", "jo0ji「I-BULL」Music Video | TVアニメ最終クール『BLEACH 千年血戦篇-禍進譚-』 オープニングテーマ", "jo0ji", 242_000, 248_000),
+        ("Awich", "Frontiers", "Awich - Frontiers (Prod. Chaki Zulu) / Shangri-La Frontier シャングリラ・フロンティア OP", "Awich", 156_000, 156_000),
+    ] {
+        let candidate = video(raw, channel, actual);
+        assert!(matches_identity(artist, title, &candidate), "{raw}");
+        assert_eq!(matches_track(artist, title, expected, &candidate), expected.abs_diff(actual) <= 5_000, "{raw}");
+    }
+}
+
+#[test]
+fn bilingual_and_letter_spaced_channel_credits_do_not_allow_substrings() {
+    assert!(matches_track(
+        "CVLTE",
+        "realitYhurts.",
+        151_000,
+        &video("realitYhurts.", "C V L T E / カ る ト", 152_000)
+    ));
+    assert!(!matches_track(
+        "Artist",
+        "Song",
+        180_000,
+        &video("Song", "Different Artist", 180_000)
+    ));
+}

@@ -10,6 +10,8 @@ mod theme_video;
 mod title;
 pub(crate) mod versions;
 mod video_credit;
+#[cfg(test)]
+mod regression;
 
 pub(crate) use artist::{artist_matches, channel_name};
 pub use identity::matches_identity;

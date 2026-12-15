@@ -64,9 +64,14 @@ fn presentation_suffix(value: &str) -> bool {
     }
     // Only explicit video labels followed by a theme credit. Do not remove
     // arbitrary subtitles or alternate recording markers.
-    let theme = ["mv ", "music video ", "official music video ", "music clip "]
-        .into_iter()
-        .find_map(|prefix| suffix.strip_prefix(prefix));
+    let theme = [
+        "mv ",
+        "music video ",
+        "official music video ",
+        "music clip ",
+    ]
+    .into_iter()
+    .find_map(|prefix| suffix.strip_prefix(prefix));
     theme.is_some_and(|theme| {
         (theme.starts_with("tv anime ")
             || theme.starts_with("tvアニメ")

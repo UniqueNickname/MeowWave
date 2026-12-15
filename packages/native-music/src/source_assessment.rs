@@ -12,8 +12,8 @@ pub struct Assessment {
     pub reason: &'static str,
 }
 
-pub(crate) use crate::matching::versions::has_alternate_marker;
 use crate::matching::versions::compatible;
+pub(crate) use crate::matching::versions::has_alternate_marker;
 
 fn segments(value: &str) -> Vec<&str> {
     // Split only at explicit presentation boundaries, not at arbitrary

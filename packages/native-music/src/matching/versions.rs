@@ -14,12 +14,35 @@ pub(crate) fn markers(value: &str) -> Vec<&'static str> {
         ("live", &["live", "concert", "ライブ", "birthday live"][..]),
         ("cover", &["cover", "歌ってみた", "カバー"][..]),
         ("remix", &["remix", "bootleg", "ремикс", "リミックス"][..]),
-        ("piano", &["piano version", "piano cover", "piano arrangement", "lofi piano"][..]),
-        ("orchestra", &["orchestra", "orchestral", "オーケストラ"][..]),
+        (
+            "piano",
+            &[
+                "piano version",
+                "piano cover",
+                "piano arrangement",
+                "piano",
+                "ピアノ",
+                "lofi piano",
+            ][..],
+        ),
+        (
+            "orchestra",
+            &["orchestra", "orchestral", "オーケストラ"][..],
+        ),
         ("lofi", &["lofi", "lo fi"][..]),
-        ("key_change", &["key", "semitone", "キー変更"][..]),
+        ("key_change", &["key change", "semitone", "キー変更"][..]),
         ("acoustic", &["acoustic", "unplugged"][..]),
-        ("short", &["tv size", "tv edit", "short version", "short ver", "anime edit", "tvサイズ"][..]),
+        (
+            "short",
+            &[
+                "tv size",
+                "tv edit",
+                "short version",
+                "short ver",
+                "anime edit",
+                "tvサイズ",
+            ][..],
+        ),
         ("speed", &["sped up", "nightcore"][..]),
         ("slowed", &["slowed", "reverb"][..]),
         ("remaster", &["remaster", "remastered"][..]),
@@ -44,6 +67,16 @@ pub(crate) fn markers(value: &str) -> Vec<&'static str> {
             result.push(kind);
         }
     }
+    if !result.contains(&"key_change")
+        && words.iter().any(|word| {
+            word.strip_suffix("key").is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        })
+    {
+        result.push("key_change");
+    }
+    result.sort_unstable();
     result
 }
 
@@ -67,7 +100,10 @@ mod tests {
 
     #[test]
     fn version_gate_precedes_credit_and_presentation_parsing() {
-        assert!(!compatible("Recollect", "Recollect - Konomi Suzuki feat. Ashnikko [Chronomesis Remix]"));
+        assert!(!compatible(
+            "Recollect",
+            "Recollect - Konomi Suzuki feat. Ashnikko [Chronomesis Remix]"
+        ));
         assert!(!compatible("Song", "Song (Anime Edit)"));
         assert!(!compatible("Song", "Song +1Key"));
         assert!(compatible("Song (Instrumental)", "Song (Off Vocal)"));

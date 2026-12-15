@@ -34,7 +34,15 @@ pub(crate) fn artist_matches(expected: &str, actual: &str) -> bool {
 
 pub(crate) fn channel_name(value: &str) -> &str {
     let value = value.trim();
-    for suffix in [" - topic", " – topic", " — topic"] {
+    for suffix in [
+        " - topic",
+        " – topic",
+        " — topic",
+        " official youtube channel",
+        " official youtube",
+        " official channel",
+        " (music)",
+    ] {
         let lower = value.to_lowercase();
         if lower.ends_with(suffix) {
             // ASCII suffix except for the dash; its byte length is unchanged.
@@ -57,7 +65,9 @@ fn bilingual_name(expected: &str, actual: &str) -> bool {
     let spaced = |name: &str| {
         let words = normalize(name, false);
         words.split_whitespace().count() > 1
-            && words.split_whitespace().all(|word| word.chars().count() == 1)
+            && words
+                .split_whitespace()
+                .all(|word| word.chars().count() == 1)
     };
     let matches = |name: &str| {
         equivalent(expected, name)
@@ -69,11 +79,12 @@ fn bilingual_name(expected: &str, actual: &str) -> bool {
     let different_script = |left: &str, right: &str| {
         let latin = |s: &str| s.chars().any(|ch| ch.is_ascii_alphabetic());
         let japanese = |s: &str| {
-            s.chars().any(|ch| matches!(ch as u32, 0x3040..=0x30ff | 0x3400..=0x9fff))
+            s.chars()
+                .any(|ch| matches!(ch as u32, 0x3040..=0x30ff | 0x3400..=0x9fff))
         };
         (latin(left) && japanese(right)) || (japanese(left) && latin(right))
     };
-    for separator in [" / ", " [", " (", "【", "（"] {
+    for separator in [" / ", " [", " (", "【", "（", " "] {
         if let Some((left, right)) = actual.split_once(separator) {
             let right = right.trim_end_matches([']', ')', '】', '）']).trim();
             if different_script(left, right) && (matches(left) || matches(right)) {
