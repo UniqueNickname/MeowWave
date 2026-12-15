@@ -84,7 +84,13 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         query,
         format: resolved.text.format,
         original: resolved.original,
-        checked_at: i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?,
+        checked_at: i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .ok()?
+                .as_millis(),
+        )
+        .ok()?,
     };
     let bytes = serde_json::to_vec(&manifest).ok()?;
     if bytes.is_empty() || bytes.len() as u64 > LIMIT || ticket.len() > 4096 {
@@ -106,26 +112,32 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
     // Recheck the active account before transferring any local bytes.
     {
         let current = state.session.lock().await;
-        current.as_ref().filter(|s| s.can_read_offline() && scope.matches(s))?;
+        current
+            .as_ref()
+            .filter(|s| s.can_read_offline() && scope.matches(s))?;
     }
     let digest = format!("{:x}", Sha256::digest(&bytes));
-    let response = http
-        .put(url)
-        .bearer_auth(ticket.as_str())
-        .header(header::CONTENT_TYPE, "application/json")
-        .header(header::CONTENT_LENGTH, bytes.len())
-        .header("x-meowwave-sha256", digest)
-        .body(bytes)
-        .send()
-        .await
-        .ok()?;
-    match response.status() {
-        StatusCode::NO_CONTENT => Some(()),
-        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
-            cursor.unavailable_ticket = Some(ticket);
-            Some(())
+    // Retry a busy or temporarily unreachable node once before allowing
+    // external acquisition. Otherwise an active client with an unreachable
+    // upload endpoint could indefinitely defer the node's provider worker.
+    for attempt in 0..2 {
+        let response = http
+            .put(url.clone())
+            .bearer_auth(ticket.as_str())
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_LENGTH, bytes.len())
+            .header("x-meowwave-sha256", &digest)
+            .body(bytes.clone())
+            .send()
+            .await;
+        match response.map(|reply| reply.status()) {
+            Ok(StatusCode::NO_CONTENT) => return Some(()),
+            Ok(StatusCode::FORBIDDEN | StatusCode::CONFLICT) => return None,
+            Ok(StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY) => break,
+            _ if attempt == 0 => tokio::time::sleep(Duration::from_secs(2)).await,
+            _ => break,
         }
-        // Busy Storage, offline node or a stale grant is not a cache miss.
-        _ => None,
     }
+    cursor.unavailable_ticket = Some(ticket);
+    Some(())
 }

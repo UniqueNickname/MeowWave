@@ -80,11 +80,12 @@ fn claims(state: &AuthState, ticket: &str, now: i64) -> Result<Claims, AuthFailu
     if ticket.len() > 4096 {
         return Err(AuthFailure::Validation);
     }
-    let bytes = state.grant.verify_storage(ticket).ok_or(AuthFailure::Forbidden)?;
+    let bytes = state
+        .grant
+        .verify_storage(ticket)
+        .ok_or(AuthFailure::Forbidden)?;
     let value: Claims = serde_json::from_slice(&bytes).map_err(|_| AuthFailure::Forbidden)?;
-    if value.scope != "lyrics:upload"
-        || value.expires_at_ms <= now
-        || value.expires_at_ms > now + TTL
+    if value.scope != "lyrics:upload" || value.expires_at_ms <= now || value.expires_at_ms > now + TTL
     {
         return Err(AuthFailure::Forbidden);
     }
@@ -99,7 +100,12 @@ async fn next(
 ) -> Result<Response, AuthFailure> {
     local_peer(peer)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if input.after.len() > 128 || input.unavailable_ticket.as_ref().is_some_and(|s| s.len() > 4096) {
+    if input.after.len() > 128
+        || input
+            .unavailable_ticket
+            .as_ref()
+            .is_some_and(|s| s.len() > 4096)
+    {
         return Err(AuthFailure::Validation);
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
@@ -113,29 +119,45 @@ async fn next(
     }
     sqlx::query("INSERT INTO storage_lyrics_upload_presence VALUES (?,?)
                  ON CONFLICT(device_id) DO UPDATE SET last_seen=excluded.last_seen")
-        .bind(&session.device_id).bind(now).execute(&mut *tx).await?;
+        .bind(&session.device_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM storage_lyrics_upload_skips WHERE until_ms<=?")
-        .bind(now).execute(&mut *tx).await?;
-    if let Some(ticket) = input.unavailable_ticket.as_deref() {
-        if let Ok(value) = claims(&state, ticket, now) {
-            if value.user_id == session.user.id
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    if let Some(value) = input
+        .unavailable_ticket
+        .as_deref()
+        .and_then(|ticket| claims(&state, ticket, now).ok())
+        .filter(|value| {
+            value.user_id == session.user.id
                 && value.device_id == session.device_id
                 && value.session_id == session.session_id
-            {
-                sqlx::query(
-                    "INSERT INTO storage_lyrics_upload_skips (device_id,node_id,asset_id,until_ms)
-                     SELECT ?1,node_id,asset_id,?4 FROM storage_audio_objects
-                     WHERE node_id=?2 AND asset_id=?3
-                     ON CONFLICT(device_id,node_id,asset_id) DO UPDATE SET until_ms=excluded.until_ms",
-                )
-                .bind(&session.device_id).bind(&value.node_id).bind(&value.asset_id)
-                .bind(now + 600_000).execute(&mut *tx).await?;
-            }
-        }
+        })
+    {
+        sqlx::query(
+            "INSERT INTO storage_lyrics_upload_skips (device_id,node_id,asset_id,until_ms)
+             SELECT ?1,node_id,asset_id,?4 FROM storage_audio_objects
+             WHERE node_id=?2 AND asset_id=?3
+             ON CONFLICT(device_id,node_id,asset_id) DO UPDATE SET until_ms=excluded.until_ms",
+        )
+        .bind(&session.device_id)
+        .bind(&value.node_id)
+        .bind(&value.asset_id)
+        .bind(now + 600_000)
+        .execute(&mut *tx)
+        .await?;
     }
     let candidate: Option<Candidate> = sqlx::query_as(CANDIDATES)
-        .bind(&session.user.id).bind(&session.device_id).bind(now)
-        .bind(None::<String>).bind(&input.after).fetch_optional(&mut *tx).await?;
+        .bind(&session.user.id)
+        .bind(&session.device_id)
+        .bind(now)
+        .bind(None::<String>)
+        .bind(&input.after)
+        .fetch_optional(&mut *tx)
+        .await?;
     tx.commit().await?;
     let Some(candidate) = candidate else {
         return Ok(respond(StatusCode::OK, Some(json!({"grant":null}))));
@@ -182,14 +204,24 @@ async fn authorize(
          WHERE s.id=? AND s.user_id=? AND s.device_id=? AND s.revoked_at IS NULL
            AND s.expires_at>? AND s.access_expires_at>? AND d.revoked_at IS NULL AND u.status='active')",
     )
-    .bind(&value.session_id).bind(&value.user_id).bind(&value.device_id)
-    .bind(now).bind(now).fetch_one(&mut *tx).await?;
+    .bind(&value.session_id)
+    .bind(&value.user_id)
+    .bind(&value.device_id)
+    .bind(now)
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await?;
     if !active {
         return Err(AuthFailure::Forbidden);
     }
     let candidate: Candidate = sqlx::query_as(CANDIDATES)
-        .bind(&value.user_id).bind(&value.device_id).bind(now)
-        .bind(&value.asset_id).bind(&node).fetch_optional(&mut *tx).await?
+        .bind(&value.user_id)
+        .bind(&value.device_id)
+        .bind(now)
+        .bind(&value.asset_id)
+        .bind(&node)
+        .fetch_optional(&mut *tx)
+        .await?
         .ok_or(AuthFailure::SyncConflict)?;
     if candidate.generation != value.generation || query_hash(&candidate.query) != value.query_hash {
         return Err(AuthFailure::SyncConflict);
