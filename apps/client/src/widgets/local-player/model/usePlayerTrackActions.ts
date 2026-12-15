@@ -4,13 +4,14 @@ import type { useDownloadInventory } from './useDownloadInventory'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useTrackMetadata } from '../../../entities/catalog-entry'
 import { requestExternalAction } from '../../../shared/platform'
-import { readPlayerRecording } from '../../../shared/platform/catalog'
+import { readDiscoveryRecording, readPlayerRecording } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 
 export function usePlayerTrackActions(
   inventory: ReturnType<typeof useDownloadInventory>,
   catalog: () => CatalogTrack | undefined,
   key: () => string | undefined,
+  libraryRevision: () => number = () => 0,
 ) {
   const entry = ref<PlaybackTrack>()
   const source = ref<ExternalTrack>()
@@ -33,7 +34,7 @@ export function usePlayerTrackActions(
   const downloading = computed(() => submitting.value === 'download' || downloadPending.value || queued.value
     || Boolean(id.value && inventory.pendingIds.value.has(id.value)))
   let revision = 0
-  let reading = false
+  let readAttempt = 0
 
   function clear() {
     revision++
@@ -46,24 +47,22 @@ export function usePlayerTrackActions(
   }
 
   async function refresh() {
-    if (reading || !key()) return
+    if (!key()) return
     const recordingId = id.value
     const exact = source.value
-    if (!recordingId && !exact) return
+    const discovery = entry.value?.kind === 'discovery' ? entry.value.track.id : undefined
+    if (!recordingId && !exact && !discovery) return
     const current = revision
-    reading = true
-    try {
-      const match = await readPlayerRecording(recordingId, exact).catch(() => null)
-      if (current === revision && match) {
-        resolved.value = match
-        if (match.like?.active) likedPending.value = false
-      }
-    } finally {
-      reading = false
+    const attempt = ++readAttempt
+    const match = (!recordingId && discovery ? await readDiscoveryRecording(discovery).catch(() => null) : null)
+      ?? (recordingId || exact ? await readPlayerRecording(recordingId, exact).catch(() => null) : null)
+    if (current === revision && attempt === readAttempt && match) {
+      resolved.value = match
+      if (match.like?.active) likedPending.value = false
     }
   }
 
-  watch([key, source], () => { void refresh() })
+  watch([key, source, entry, libraryRevision], () => { void refresh() })
   watch(() => inventory.downloadItems.value, () => {
     if (downloaded.value || queued.value) downloadPending.value = false
     void refresh()
