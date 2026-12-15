@@ -72,9 +72,30 @@ fn bilingual_and_letter_spaced_channel_credits_do_not_allow_substrings() {
 #[test]
 fn previous_successful_sources_remain_eligible() {
     for (artist, title, raw, channel, expected, actual) in [
-        ("KANARIA", "Rendezvous", "Rendezvous - Kanaria", "CatLess", 132_000, 133_363),
-        ("Aimer", "残響散歌", "残響散歌 - Aimer", "綾恵梨＊", 184_893, 185_309),
-        ("Konomi Suzuki", "Recollect", "Recollect - Konomi Suzuki feat. Ashnikko Re:zero Season 4 FULL OP/OPENING", "willow", 190_000, 187_360),
+        (
+            "KANARIA",
+            "Rendezvous",
+            "Rendezvous - Kanaria",
+            "CatLess",
+            132_000,
+            133_363,
+        ),
+        (
+            "Aimer",
+            "残響散歌",
+            "残響散歌 - Aimer",
+            "綾恵梨＊",
+            184_893,
+            185_309,
+        ),
+        (
+            "Konomi Suzuki",
+            "Recollect",
+            "Recollect - Konomi Suzuki feat. Ashnikko Re:zero Season 4 FULL OP/OPENING",
+            "willow",
+            190_000,
+            187_360,
+        ),
     ] {
         let mut candidate = video(raw, channel, actual);
         candidate.provider = MusicProvider::Soundcloud;
@@ -85,9 +106,17 @@ fn previous_successful_sources_remain_eligible() {
         "YOASOBI",
         "Watch me!",
         186_000,
-        &video("YOASOBI「Watch me!」Official Music Video", "YOASOBI", 186_000)
+        &video(
+            "YOASOBI「Watch me!」Official Music Video",
+            "YOASOBI",
+            186_000
+        )
     ));
-    let candidate = video("King Gnu - SPECIALZ", "King Gnu official YouTube channel", 241_000);
+    let candidate = video(
+        "King Gnu - SPECIALZ",
+        "King Gnu official YouTube channel",
+        241_000,
+    );
     assert!(matches_identity("King Gnu", "SPECIALZ", &candidate));
     assert!(!matches_track("King Gnu", "SPECIALZ", 233_000, &candidate));
 }
