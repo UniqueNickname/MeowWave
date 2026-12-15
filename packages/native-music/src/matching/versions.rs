@@ -8,9 +8,17 @@ pub(crate) fn markers(value: &str) -> Vec<&'static str> {
     for (kind, aliases) in [
         (
             "instrumental",
-            &["instrumental", "inst", "off vocal", "インスト"][..],
+            &[
+                "instrumental",
+                "inst",
+                "off vocal",
+                "インスト",
+                "オフボーカル",
+                "ボーカルなし",
+                "歌なし",
+            ][..],
         ),
-        ("karaoke", &["karaoke", "カラオケ"][..]),
+        ("karaoke", &["karaoke", "カラオケ", "ニコカラ"][..]),
         ("live", &["live", "concert", "ライブ", "birthday live"][..]),
         ("cover", &["cover", "歌ってみた", "カバー"][..]),
         ("remix", &["remix", "bootleg", "ремикс", "リミックス"][..]),

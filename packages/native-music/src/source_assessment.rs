@@ -12,6 +12,9 @@ pub struct Assessment {
     pub reason: &'static str,
 }
 
+mod alternate;
+pub use alternate::review_versions_compatible;
+
 use crate::matching::versions::compatible;
 pub(crate) use crate::matching::versions::has_alternate_marker;
 
@@ -81,6 +84,13 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
         return low(0, "possible_preview");
     }
     if !compatible(title, &candidate.title) {
+        if let Some(score) = alternate::score(artist, title, expected, candidate) {
+            return Assessment {
+                confidence: "medium",
+                score,
+                reason: "unverified_karaoke_credit",
+            };
+        }
         return low(0, "version_mismatch_or_non_music");
     }
     let duration_ok = matching::duration_matches(expected, actual);
@@ -98,6 +108,13 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
     }
     let (exact_title, credited, presentation) = evidence(artist, title, candidate);
     if !exact_title {
+        if let Some(score) = alternate::score(artist, title, expected, candidate) {
+            return Assessment {
+                confidence: "medium",
+                score,
+                reason: "unverified_upload_credit",
+            };
+        }
         return low(20, "title_mismatch_or_unparsed");
     }
     if !duration_ok {
@@ -143,6 +160,13 @@ pub fn assess(artist: &str, title: &str, expected: u64, candidate: &ExternalTrac
             },
         };
     }
+    if let Some(score) = alternate::score(artist, title, expected, candidate) {
+        return Assessment {
+            confidence: "medium",
+            score,
+            reason: "unverified_upload_credit",
+        };
+    }
     low(
         40,
         if credited {
@@ -186,7 +210,7 @@ pub fn preview_score(
         || !candidate.provider.valid_id(&candidate.external_id)
         || actual > 1_200_000
         || !reviewable_duration(expected, actual)
-        || !compatible(title, &candidate.title)
+        || !review_versions_compatible(title, &candidate.title)
     {
         return None;
     }

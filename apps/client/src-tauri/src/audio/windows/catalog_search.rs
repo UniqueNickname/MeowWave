@@ -151,7 +151,7 @@ pub(super) async fn open_discovered(
         });
         for candidate in &results {
             if matches(candidate)
-                || !meowwave_native_music::matching::versions_compatible(
+                || !meowwave_native_music::source_assessment::review_versions_compatible(
                     &target.title,
                     &candidate.title,
                 )
