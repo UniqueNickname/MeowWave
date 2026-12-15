@@ -2,8 +2,9 @@ import type { Messages } from '../../../shared/i18n'
 import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
 import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
+import { useTrackLikes } from './useTrackLikes'
 
-export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>) {
+export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>, libraryRevision: () => number = () => 0) {
   const view = ref<CatalogView>({ kind: 'recent' })
   const items = ref<CatalogEntry[]>([])
   const cursor = ref<string | null>(null)
@@ -15,14 +16,11 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const likeSaving = ref(false)
   const likesPending = ref(false)
   const likeError = ref<keyof Messages>()
-  const knownLikes = ref<Record<string, NonNullable<CatalogTrack['like']>>>({})
-
-  function likeState(track: CatalogTrack) {
-    return knownLikes.value[track.id] ?? track.like
-  }
+  const likes = useTrackLikes(libraryRevision)
+  const likeState = likes.read
 
   function rememberLike(track: CatalogTrack, state: NonNullable<CatalogTrack['like']>) {
-    knownLikes.value[track.id] = state
+    likes.changed(track, state)
     track.like = state
     for (const entry of items.value) {
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
@@ -71,7 +69,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           } while (next)
           if (local.length) {
             for (const entry of local) {
-              if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+              if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
             }
             items.value = local
             cached.value = true
@@ -107,7 +105,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         })
         if (request !== generation) return
         for (const entry of page.items) {
-          if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+          if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
         }
         if (fullCollection(currentView)) collected.push(...page.items)
         else items.value.push(...page.items)
@@ -195,7 +193,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         if (next) seen.add(next)
         if (!next || (!fullCollection(target) && updated.length >= wanted)) {
           for (const entry of updated) {
-            if (entry.kind === 'recording' && entry.recording.like) knownLikes.value[entry.recording.id] = entry.recording.like
+            if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
           }
           if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
           if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated

@@ -19,6 +19,7 @@ defineProps<{
   audioBusy: boolean
   audioResolving?: boolean
   likeSaving: boolean
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
   likesPending: boolean
   downloadedIds?: ReadonlySet<string>
   pendingIds?: ReadonlySet<string>
@@ -37,8 +38,8 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)">
       <template #actions>
         <UiIconButton
-          v-if="item.recording.like" :disabled="likeSaving || item.recording.like.conflict" compact
-          :label="t('trackLike', { title: item.recording.title })" :pressed="item.recording.like.active" :class="$style.like"
+          v-if="likeState(item.recording)" :disabled="likeSaving || likeState(item.recording)?.conflict" compact
+          :label="t('trackLike', { title: item.recording.title })" :pressed="likeState(item.recording)?.active" :class="$style.like"
           @click="$emit('toggleLike', item.recording)"
         >
           <Heart :size="19" aria-hidden="true" />
@@ -50,10 +51,10 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         />
         <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)" />
       </template>
-      <template v-if="matchedIds.has(item.recording.id) || item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)" #feedback>
+      <template v-if="matchedIds.has(item.recording.id) || likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)" #feedback>
         <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>
-        <small v-if="item.recording.like?.conflict || (item.recording.like?.pending && !likesPending)">
-          {{ t(item.recording.like.conflict ? 'likeNeedsReview' : 'likePending') }}
+        <small v-if="likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)">
+          {{ t(likeState(item.recording)?.conflict ? 'likeNeedsReview' : 'likePending') }}
         </small>
       </template>
     </CatalogRow>

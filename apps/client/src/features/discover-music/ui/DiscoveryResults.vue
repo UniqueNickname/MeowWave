@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { discoverCatalog } from '../../../shared/platform'
+import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
@@ -32,6 +33,9 @@ const props = defineProps<{
   filter?: CatalogFilter
   destination?: DiscoveryDestination
   revision: number
+  libraryRevision?: number
+  likeState: (track: CatalogTrack) => CatalogTrack['like']
+  likeSaving: boolean
   localTracks: CatalogTrack[]
   audioBusy: boolean
   audioResolving?: boolean
@@ -44,7 +48,7 @@ const props = defineProps<{
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
-const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
+const emit = defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; more: []; moreMetadata: []; retryMetadata: []; saved: []; toggleLike: [recording: CatalogTrack]; removeDownload: [item: DownloadItem]; playContext: [tracks: PlaybackTrack[], index: number, shuffled?: boolean]; collectionSubtitle: [subtitle: string, artists?: DiscoveryDestination[]]; collectionArtwork: [destination: DiscoveryDestination, artwork: string] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { artwork } = useDiscoveryArtwork(() => props.result)
 const headerArtwork = computed(() => {
@@ -63,15 +67,17 @@ watch([() => props.destination?.scope, () => props.destination?.id, headerArtwor
 const busy = ref<string>()
 const discoveryRoot = ref<HTMLElement>()
 const liked = ref<Set<string>>(new Set())
+const knownRecordings = ref<Record<string, CatalogTrack>>({})
 const collectionBusy = ref(false)
 const albumDownloads = useAlbumDownloadQueue()
 let generation = 0
 
-watch([() => props.revision, () => props.destination?.id], () => {
+watch([() => props.revision, () => props.destination?.scope, () => props.destination?.id], () => {
   generation++
   collectionBusy.value = false
   busy.value = undefined
   liked.value = new Set()
+  knownRecordings.value = {}
 })
 onScopeDispose(() => { generation++ })
 
@@ -94,6 +100,46 @@ const tracks = computed(() => {
   if (artistPage.value) return props.result.tracks.slice(0, 10)
   return props.result.tracks.filter(track => !props.localTracks.some(local => matchesLocalRecording(track, local)))
 })
+
+// Collection order comes from the provider, but likes belong to the local profile.
+const collectionTrackIds = computed(() => [...new Set(tracks.value.map(track => track.id))])
+watch([() => props.destination?.scope, () => props.destination?.id, () => props.revision, () => props.libraryRevision, collectionTrackIds], async (_, __, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  const ids = collectionTrackIds.value
+  const records = Object.fromEntries(ids.flatMap(id => knownRecordings.value[id] ? [[id, knownRecordings.value[id]]] : []))
+  knownRecordings.value = { ...records }
+  // Limit outstanding local IPC calls even for long, multi-disc releases.
+  for (let offset = 0; offset < ids.length; offset += 10) {
+    if (!current) return
+    const states = await Promise.all(ids.slice(offset, offset + 10).map(async (id) => {
+      try {
+        return [id, await readDiscoveryRecording(id)] as const
+      } catch {
+        return [id, undefined] as const
+      }
+    }))
+    if (!current) return
+    for (const [id, recording] of states) {
+      if (recording) {
+        records[id] = recording
+        if (recording.like?.active) liked.value.delete(id)
+      } else if (recording === null) {
+        delete records[id]
+      }
+    }
+    knownRecordings.value = { ...records }
+  }
+}, { immediate: true })
+
+function savedLike(id: string) {
+  const recording = knownRecordings.value[id]
+  return recording ? props.likeState(recording) : undefined
+}
+
+function isLiked(id: string) {
+  return Boolean(savedLike(id)?.active || liked.value.has(id))
+}
 
 const visibleTracks = computed(() => artistPage.value && !expanded.value ? tracks.value.slice(0, 5) : tracks.value)
 const credits = useVisibleDiscoveryCredits(() => discoveryRoot.value, () => visibleTracks.value)
@@ -214,7 +260,13 @@ function playLocal(index: number) {
 }
 
 async function like(track: DiscoveryTrack) {
-  if (busy.value || !props.sourcePlayback) return false
+  if (busy.value || !props.sourcePlayback || props.likeSaving) return false
+  const recording = knownRecordings.value[track.id]
+  if (recording && savedLike(track.id)) {
+    if (!savedLike(track.id)?.conflict) emit('toggleLike', recording)
+    return true
+  }
+  if (isLiked(track.id)) return false
   const attempt = generation
   const current = () => attempt === generation
   busy.value = track.id
@@ -291,8 +343,8 @@ async function like(track: DiscoveryTrack) {
             @play="play(index)"
           >
             <template #actions>
-              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="liked.has(track.id)" :disabled="Boolean(busy) || audioBusy || liked.has(track.id)" @click="like(track)">
-                <Heart :size="18" aria-hidden="true" />
+              <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || savedLike(track.id)?.conflict || (isLiked(track.id) && !savedLike(track.id))" @click="like(track)">
+                <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
               <TrackDownloadButton
                 v-if="sourcePlayback" compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"

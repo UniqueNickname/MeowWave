@@ -5,7 +5,7 @@ import type { DownloadItem } from '../../../shared/platform'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { PlaybackLikeButton, TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
 import { UiTrackRow } from '../../../shared/ui'
 
 const props = defineProps<{ item: ContextItem; download?: DownloadItem; active?: boolean; playing?: boolean; disabled?: boolean; position?: number }>()
@@ -35,6 +35,7 @@ const duration = computed(() => {
     :play-label="t('trackPlay', { title })" @play="$emit('play', item)"
   >
     <template #actions>
+      <PlaybackLikeButton :track="track" />
       <TrackMenuButton :target="trackMenuTarget(track)" />
     </template>
   </CatalogRow>
@@ -46,6 +47,7 @@ const duration = computed(() => {
     :play-label="t('trackPlay', { title })" @play="$emit('play', item)"
   >
     <template #actions>
+      <PlaybackLikeButton :track="track" />
       <TrackMenuButton :target="trackMenuTarget(track)" />
     </template>
   </UiTrackRow>
