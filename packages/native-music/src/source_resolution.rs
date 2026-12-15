@@ -18,6 +18,13 @@ pub fn focused_query(artist: &str, title: &str) -> String {
     format!("{artist} \"{title}\"")
 }
 
+/// A video-specific retry, only after the usual provider searches fail.
+pub fn video_query(artist: &str, title: &str) -> String {
+    let focused = focused_query(artist, title);
+    let prefix: String = focused.chars().take(197).collect();
+    format!("{prefix} MV")
+}
+
 pub fn find_source(
     artist: &str,
     title: &str,
@@ -56,11 +63,13 @@ fn resolve(
     }
     let mut seen = HashSet::new();
     let focused = focused_query(artist, title);
+    let video = video_query(artist, title);
     for (provider, query) in [
         (MusicSearchProvider::Soundcloud, &query),
         (MusicSearchProvider::YoutubeMusic, &query),
         (MusicSearchProvider::Youtube, &query),
         (MusicSearchProvider::Youtube, &focused),
+        (MusicSearchProvider::Youtube, &video),
     ] {
         if !current() {
             return None;

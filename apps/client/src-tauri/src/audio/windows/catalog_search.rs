@@ -46,6 +46,11 @@ pub(super) async fn open_discovered(
         meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title),
         None,
     ));
+    searches.push_back((
+        MusicSearchProvider::Youtube,
+        meowwave_native_music::source_resolution::video_query(&target.artist, &target.title),
+        None,
+    ));
     let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
         .await
         .unwrap_or_default();

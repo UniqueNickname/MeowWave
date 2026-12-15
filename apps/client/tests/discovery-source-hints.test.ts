@@ -23,6 +23,26 @@ beforeEach(() => {
 })
 
 describe('profile source hints', () => {
+  it('tries the MV query after a matching but unavailable SoundCloud recording', async () => {
+    const artist = { ...track.artist, name: '9Lana' }
+    const selected = { ...track, artist, title: 'BALALAIKA', duration_ms: 190000, album: { id: '52', title: 'BALALAIKA', artist, artwork: null } }
+    const audio: ExternalTrack = { provider: 'soundcloud', external_id: '2362683368', title: 'BALALAIKA', channel: '9Lana', duration_ms: 190079 }
+    const video: ExternalTrack = { provider: 'youtube', external_id: 'S2Xu6_XWy4M', title: '【MV】 「BALALAIKA」 / 9Lana', channel: '9Lana', duration_ms: 190000 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'search_music') {
+        const { provider, query } = args as { provider: string; query: string }
+        if (provider === 'soundcloud') return [audio]
+        if (provider === 'youtube' && query === '9Lana "BALALAIKA" MV') return [video]
+        return []
+      }
+      if (command === 'match_discovery_candidates') return (args as { tracks: ExternalTrack[] }).tracks
+      return null
+    })
+    const accept = vi.fn(async (candidate: ExternalTrack) => candidate.provider === 'youtube')
+    expect(await resolveDiscoveryTrack(selected, accept, () => true)).toBe(true)
+    expect(accept.mock.calls.map(([candidate]) => candidate)).toEqual([audio, video])
+    expect(invoke).toHaveBeenCalledWith('remember_discovery_source', expect.objectContaining({ track: video }))
+  })
   it('uses the release title to find a soundtrack upload after ordinary searches fail', async () => {
     const release = { ...track, album: { id: '52', title: 'Example Game Original Soundtrack', artist: track.artist, artwork: null } }
     const upload = { ...source, provider: 'youtube', external_id: 'abcdefghijk', title: 'Example Game Original Soundtrack - Song', channel: 'Game music archive' }

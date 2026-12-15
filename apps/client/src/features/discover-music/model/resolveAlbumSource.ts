@@ -14,6 +14,11 @@ function nameKey(title: string) {
   return title.normalize('NFKC').toLowerCase().replace(nameSeparators, '')
 }
 
+// A self-titled single adds no release evidence to a track search.
+export function isTitleOnlyRelease(title: string, album: string) {
+  return nameKey(title) === nameKey(album.replace(/\s*[-–—]\s*single$/i, ''))
+}
+
 function hasVersion(title: string) {
   return versionMarker.test(title)
 }
@@ -94,6 +99,7 @@ export async function resolveAlbumSource(
   let reference: DiscoveryTrack[] | undefined
   for (const name of names) {
     if (!isCurrent()) return false
+    if (isTitleOnlyRelease(track.title, name) || track.search_aliases?.some(alias => isTitleOnlyRelease(alias.title, name))) continue
     const query = Array.from(name).slice(0, 200).join('')
     const candidates = await queueSearch('youtube_music_album', query, isCurrent, generation, trace?.track).catch((error: unknown) => {
       console.warn('[music] official album lookup failed', error)

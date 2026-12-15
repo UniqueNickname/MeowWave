@@ -5,7 +5,7 @@ import { readDiscoverySource, rememberDiscoverySource } from '../../../shared/pl
 import { discoverCatalog, matchDiscoveryCandidates } from '../../../shared/platform/discovery'
 import { reportMusicResolution } from '../../../shared/platform/music'
 import { createMusicSearchTrace, traceErrorCode } from './musicSearchTrace'
-import { resolveAlbumSource } from './resolveAlbumSource'
+import { isTitleOnlyRelease, resolveAlbumSource } from './resolveAlbumSource'
 import { queueSearch } from './searchQueue'
 
 const localizedScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}]/u
@@ -162,8 +162,10 @@ export async function resolveDiscoveryTrack(
     if (isCurrent()) {
       const focused = Array.from(`${track.artist.name} ${quoted}`).slice(0, 200).join('')
       if (await search('youtube', focused)) return true
+      const video = `${Array.from(focused).slice(0, 197).join('')} MV`
+      if (await search('youtube', video)) return true
     }
-    if (track.album?.title && isCurrent()) {
+    if (track.album?.title && !isTitleOnlyRelease(track.title, track.album.title) && isCurrent()) {
       const focused = Array.from(`${track.artist.name} ${quoted} ${track.album.title}`).slice(0, 200).join('')
       if (await search('youtube', focused)) return true
       const releaseQuery = Array.from(`${track.title} ${track.album.title}`).slice(0, 200).join('')
@@ -202,7 +204,7 @@ export async function resolveDiscoveryTrack(
         }
       }
       const album = alias.album ?? track.album?.title
-      if (album) {
+      if (album && !isTitleOnlyRelease(alias.title, album)) {
         const alternate = Array.from(`${alias.title} ${album}`).slice(0, 200).join('')
         if (!queries.has(queryKey(alternate))) {
           queries.add(queryKey(alternate))

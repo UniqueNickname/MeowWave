@@ -326,6 +326,23 @@ mod tests {
     use crate::matching::matches_track;
 
     #[test]
+    fn recording_search_can_include_a_video_beyond_the_first_ten_results() {
+        let mut entries = (0..10)
+            .map(|index| serde_json::json!({"id": format!("video{index:06}"), "title": "Other", "duration": 190}))
+            .collect::<Vec<_>>();
+        entries.push(serde_json::json!({"id": "S2Xu6_XWy4M", "title": "【MV】 「BALALAIKA」 / 9Lana", "channel": "9Lana", "duration": 190}));
+        let bytes = serde_json::to_vec(&serde_json::json!({"entries": entries})).unwrap();
+        let limit = super::super::RECORDING_VIDEO_LIMIT;
+        let tracks = parse_results_with_limit(MusicProvider::Youtube, &bytes, limit).unwrap();
+        assert_eq!(
+            parse_results(MusicProvider::Youtube, &bytes).unwrap().len(),
+            10
+        );
+        assert_eq!(tracks.len(), 11);
+        assert!(matches_track("9Lana", "BALALAIKA", 190_000, &tracks[10]));
+    }
+
+    #[test]
     fn hydration_prioritizes_title_over_provider_order() {
         let data = serde_json::json!({"entries": [
             {"id":"aaaaaaaaaaa","title":"Other Song"},
