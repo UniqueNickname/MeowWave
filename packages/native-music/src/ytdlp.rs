@@ -15,6 +15,7 @@ const MAX_DURATION: f64 = 1200.0;
 mod albums;
 mod manual;
 mod metadata;
+mod metadata_cache;
 mod stderr;
 pub(super) use manual::probe_youtube_duration;
 use metadata::parse_results;
@@ -151,6 +152,7 @@ fn search_target(provider: MusicSearchProvider, query: &str) -> Result<String, M
 pub(super) fn search(
     provider: MusicSearchProvider,
     query: &str,
+    titles: &[String],
     current: impl Fn() -> bool,
 ) -> Result<Vec<ExternalTrack>, MusicError> {
     if provider == MusicSearchProvider::YoutubeMusicAlbum {
@@ -174,7 +176,8 @@ pub(super) fn search(
         MusicSearchProvider::YoutubeMusic | MusicSearchProvider::Youtube
     ) {
         let music = provider == MusicSearchProvider::YoutubeMusic;
-        for id in metadata::incomplete_video_ids(&bytes, query, music) {
+        let mut budget = if music { 3 } else { 2 };
+        for id in metadata::incomplete_video_ids(&bytes, query, music, titles) {
             if !current() {
                 return Err(MusicError::ProviderFailed);
             }
@@ -188,6 +191,17 @@ pub(super) fn search(
             }) {
                 continue;
             }
+            if let Some(track) = metadata_cache::get(&id) {
+                merge_metadata(&mut tracks, track);
+                crate::search_trace::event("video_metadata_cache_hit", || {
+                    serde_json::json!({"external_id": id})
+                });
+                continue;
+            }
+            if budget == 0 {
+                continue;
+            }
+            budget -= 1;
             let mut lookup = self::command();
             lookup.args([
                 "--no-playlist",
@@ -210,17 +224,28 @@ pub(super) fn search(
             };
             if let Ok(rows) = metadata::parse_video(&bytes) {
                 for track in rows.into_iter().filter(|track| track.external_id == id) {
-                    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == id) {
-                        *previous = track;
-                    } else {
-                        tracks.push(track);
-                    }
+                    metadata_cache::put(track.clone());
+                    merge_metadata(&mut tracks, track);
                 }
             }
         }
         tracks.truncate(RESULT_LIMIT);
     }
     Ok(tracks)
+}
+
+fn merge_metadata(tracks: &mut Vec<ExternalTrack>, mut track: ExternalTrack) {
+    if let Some(previous) = tracks.iter_mut().find(|row| row.external_id == track.external_id) {
+        // Preserve version warnings observed in either extractor response.
+        if !crate::matching::versions::compatible(&previous.title, &track.title)
+            && crate::matching::versions::has_alternate_marker(&previous.title)
+        {
+            track.title = previous.title.clone();
+        }
+        *previous = track;
+    } else {
+        tracks.push(track);
+    }
 }
 
 fn audio_target(provider: MusicProvider, id: &str) -> Result<(String, &'static str), MusicError> {
@@ -455,7 +480,7 @@ mod tests {
         assert_eq!(tracks[0].channel.as_deref(), Some("Record label"));
         assert_eq!(tracks[0].artists, ["Artist"]);
         assert_eq!(
-            metadata::incomplete_video_ids(bytes, "Artist Song", true),
+            metadata::incomplete_video_ids(bytes, "Artist Song", true, &[]),
             ["ABCDEFGHIJK"]
         );
     }

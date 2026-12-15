@@ -63,6 +63,17 @@ impl MusicSearchProvider {
         query: &str,
         current: impl Fn() -> bool,
     ) -> Result<Vec<ExternalTrack>, MusicError> {
+        self.search_for(query, &[], current)
+    }
+
+    /// The caller may supply catalog titles and verified aliases for the
+    /// metadata lookup budget; these do not authorize a recording match.
+    pub fn search_for(
+        self,
+        query: &str,
+        titles: &[String],
+        current: impl Fn() -> bool,
+    ) -> Result<Vec<ExternalTrack>, MusicError> {
         search_trace::event(
             "provider_search_started",
             || serde_json::json!({"provider": self, "query": search_trace::label(query, 200)}),
@@ -76,7 +87,7 @@ impl MusicSearchProvider {
         }
         let result = match self {
             Self::HitmosFm => hitmos::search(self.source(), query, current),
-            _ => ytdlp::search(self, query, current),
+            _ => ytdlp::search(self, query, titles, current),
         };
         search_trace::event("provider_search_finished", || match &result {
             Ok(tracks) => serde_json::json!({

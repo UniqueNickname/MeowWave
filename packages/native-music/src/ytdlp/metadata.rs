@@ -224,7 +224,12 @@ fn relevance(query: &[String], name: &str) -> usize {
     exact * 1_000 + suffix * 20 + overlap * 10 / words.len()
 }
 
-pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Vec<String> {
+pub(super) fn incomplete_video_ids(
+    bytes: &[u8],
+    query: &str,
+    music: bool,
+    titles: &[String],
+) -> Vec<String> {
     let Ok(response) = serde_json::from_slice::<SearchResponse>(bytes) else {
         return Vec::new();
     };
@@ -256,16 +261,23 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Ve
                 .as_deref()
                 .or(entry.title.as_deref())
                 .unwrap_or_default();
-            // Filter incompatible versions before spending a metadata lookup.
-            if !crate::matching::versions::compatible(query, name)
-                || entry
-                    .title
-                    .as_deref()
-                    .is_some_and(|raw| !crate::matching::versions::compatible(query, raw))
-            {
+            // The title is independent of the artist/query. For plain
+            // discovery searches without identity context retain query ranking.
+            let expected = titles.iter().map(String::as_str).collect::<Vec<_>>();
+            let expected = if expected.is_empty() { vec![query] } else { expected };
+            let compatible = |raw: &str| {
+                expected.iter().any(|title| crate::matching::versions::compatible(title, raw))
+            };
+            if !compatible(name) || entry.title.as_deref().is_some_and(|raw| !compatible(raw)) {
                 return None;
             }
-            let score = relevance(&words, name);
+            let score = expected.iter().map(|title| {
+                let exact = usize::from(crate::matching::title_matches(
+                    crate::matching::display_title(title),
+                    crate::matching::display_title(name),
+                ));
+                exact * 10_000 + relevance(&query_words(title), name)
+            }).max().unwrap_or(0).max(relevance(&words, name));
             let credit = entry
                 .artist
                 .as_deref()
@@ -285,7 +297,7 @@ pub(super) fn incomplete_video_ids(bytes: &[u8], query: &str, music: bool) -> Ve
     ranked
         .into_iter()
         .filter_map(|(_, id)| seen.insert(id.clone()).then_some(id))
-        .take(if music { 3 } else { 2 })
+        .take(RESULT_LIMIT)
         .collect()
 }
 
@@ -315,6 +327,7 @@ mod tests {
                 data.to_string().as_bytes(),
                 "TK from Ling tosite sigure UN-APEX",
                 true,
+                &[],
             )[0],
             "ddddddddddd"
         );
@@ -329,7 +342,7 @@ mod tests {
             {"id":"ddddddddddd","title":"Chainsaw Blood"}
         ]});
         assert_eq!(
-            incomplete_video_ids(data.to_string().as_bytes(), "Vaundy Chainsaw Blood", true,),
+            incomplete_video_ids(data.to_string().as_bytes(), "Vaundy Chainsaw Blood", true, &[]),
             ["ddddddddddd"]
         );
     }
