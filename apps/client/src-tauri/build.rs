@@ -73,7 +73,6 @@ fn main() {
             "remember_discovery_source",
             "download_start",
             "download_import_file",
-            "crawlora_key",
             "download_review_candidates",
             "download_review_open",
             "download_review_decide",

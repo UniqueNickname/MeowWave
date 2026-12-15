@@ -10,7 +10,7 @@ import { useAccountSession } from '../features/account-session'
 import { useLibrarySync } from '../features/library-sync'
 import { AccessPage } from '../pages/access'
 import { AccountPage } from '../pages/account'
-import { CrawloraSettings, SettingsPage, StorageSettingsPage } from '../pages/settings'
+import { SettingsPage, StorageSettingsPage } from '../pages/settings'
 import { WorkspacePage } from '../pages/workspace'
 import { routeSection, sectionLocation } from '../pages/workspace/model/workspaceRouter'
 import { applyLocale } from '../shared/i18n'
@@ -108,10 +108,7 @@ watchSyncEffect(() => applyTheme(theme.value))
         @open-general="navigate('general-settings')" @open-storage="navigate('storage-settings')"
         @open-import="navigate('import')" @open-account="navigate('account')"
       />
-      <template v-else-if="section === 'general-settings'">
-        <PreferencesPanel v-model="theme" />
-        <CrawloraSettings v-if="account.status === 'active'" />
-      </template>
+      <PreferencesPanel v-else-if="section === 'general-settings'" v-model="theme" />
       <StorageSettingsPage v-else-if="section === 'storage-settings' && canManageStorage" :key="account.id" @expired="session.loadProfile" />
       <ImportPanel v-else-if="section === 'import' && account.status === 'active'" />
       <AccountPage

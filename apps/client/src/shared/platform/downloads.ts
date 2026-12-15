@@ -208,6 +208,3 @@ export function setEmbeddingParallelism(parallelism: number): Promise<void> {
   return invoke('set_embedding_parallelism', { parallelism })
 }
 
-export function crawloraKey(key?: string): Promise<boolean | null> {
-  return invoke('crawlora_key', key === undefined ? {} : { key })
-}

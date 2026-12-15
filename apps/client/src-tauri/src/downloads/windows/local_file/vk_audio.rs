@@ -108,17 +108,34 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
     Ok(urls)
 }
 
+pub(super) fn api_key() -> Result<HeaderValue, AudioError> {
+    let secret = zeroize::Zeroizing::new(
+        std::env::var("MEOWWAVE_CRAWLORA_API_KEY").unwrap_or_default(),
+    );
+    key_header(&secret)
+}
+
+fn key_header(secret: &str) -> Result<HeaderValue, AudioError> {
+    if secret.is_empty() {
+        return Err(AudioError::CrawloraKeyRequired);
+    }
+    if secret.len() > 4096 || !secret.bytes().all(|byte| (33..=126).contains(&byte)) {
+        return Err(AudioError::CrawloraAuthFailed);
+    }
+    let mut header =
+        HeaderValue::from_bytes(secret.as_bytes()).map_err(|_| AudioError::CrawloraAuthFailed)?;
+    header.set_sensitive(true);
+    Ok(header)
+}
+
 async fn resolve(
-    auth: &AuthClient,
     job: &Job,
     id: &str,
 ) -> Result<Vec<(&'static str, Url)>, AudioError> {
     if !crate::downloads::local_file::valid_vk_audio_id(id) {
         return Err(AudioError::ExternalSourceMissing);
     }
-    let secret = crate::auth::crawlora::load_key(auth, &job.scope).await?;
-    let mut header = HeaderValue::from_bytes(&secret).map_err(|_| AudioError::CrawloraAuthFailed)?;
-    header.set_sensitive(true);
+    let header = api_key()?;
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(10))
@@ -133,7 +150,6 @@ async fn resolve(
         .send()
         .await
         .map_err(|_| AudioError::ExternalProviderUnavailable)?;
-    drop(secret);
     if response.status().as_u16() != 200 {
         return Err(api_error(response.status().as_u16()));
     }
@@ -254,7 +270,7 @@ pub(super) async fn run(
     }
     let expected =
         expected_duration(target.duration_ms, None).ok_or(AudioError::DownloadIdentityMismatch)?;
-    let urls = resolve(auth, job, id).await?;
+    let urls = resolve(job, id).await?;
     let client = media_client()?;
     let mut last = AudioError::ExternalAudioUnavailable;
     for (extension, url) in urls {
@@ -315,6 +331,18 @@ mod tests {
             br#"{"code":200,"data":[{"owner_id":-123,"id":456,"content_restricted":true}]}"#,
         )
         .is_err());
+    }
+
+    #[test]
+    fn environment_key_is_validated_and_sensitive() {
+        assert_eq!(key_header(""), Err(AudioError::CrawloraKeyRequired));
+        assert_eq!(
+            key_header("bad\nkey"),
+            Err(AudioError::CrawloraAuthFailed)
+        );
+        let header = key_header("synthetic-key").unwrap();
+        assert!(header.is_sensitive());
+        assert_eq!(header.to_str().unwrap(), "synthetic-key");
     }
 
     #[test]
