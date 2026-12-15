@@ -14,7 +14,7 @@ const API_LIMIT: usize = 512 * 1024;
 struct Reply {
     code: u16,
     #[serde(default)]
-    data: Vec<Track>,
+    data: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -61,20 +61,26 @@ fn api_error(code: u16) -> AudioError {
         401 | 403 => AudioError::CrawloraAuthFailed,
         402 | 429 => AudioError::CrawloraRateLimited,
         400 | 404 => AudioError::ExternalSourceMissing,
-        _ => AudioError::ExternalProviderUnavailable,
+        _ => AudioError::CrawloraUnavailable,
     }
 }
 
 fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioError> {
-    let reply: Reply =
-        serde_json::from_slice(body).map_err(|_| AudioError::ExternalProviderUnavailable)?;
+    let reply: Reply = serde_json::from_slice(body).map_err(|_| {
+        eprintln!("meowwave: Crawlora response is not a valid envelope");
+        AudioError::CrawloraUnavailable
+    })?;
     if reply.code != 200 {
+        eprintln!("meowwave: Crawlora response code {}", reply.code);
         return Err(api_error(reply.code));
     }
+    let tracks: Vec<Track> = serde_json::from_value(reply.data).map_err(|_| {
+        eprintln!("meowwave: Crawlora success response has invalid track data");
+        AudioError::CrawloraUnavailable
+    })?;
     let identity = crate::downloads::local_file::vk_audio_identity(id)
         .ok_or(AudioError::ExternalSourceMissing)?;
-    let mut exact = reply
-        .data
+    let mut exact = tracks
         .into_iter()
         .filter(|track| (track.owner_id, track.id) == identity);
     let track = exact.next().ok_or(AudioError::ExternalSourceMissing)?;
@@ -109,8 +115,10 @@ fn candidates(id: &str, body: &[u8]) -> Result<Vec<(&'static str, Url)>, AudioEr
         }
     }
     if urls.is_empty() {
+        eprintln!("meowwave: Crawlora returned no supported direct audio candidates");
         return Err(AudioError::ExternalAudioUnavailable);
     }
+    eprintln!("meowwave: Crawlora resolved {} direct audio candidates", urls.len());
     Ok(urls)
 }
 
@@ -143,29 +151,42 @@ async fn resolve(job: &Job, id: &str) -> Result<Vec<(&'static str, Url)>, AudioE
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
         .build()
-        .map_err(|_| AudioError::ExternalProviderUnavailable)?;
-    let mut url = Url::parse(API).map_err(|_| AudioError::ExternalProviderUnavailable)?;
+        .map_err(|_| AudioError::CrawloraUnavailable)?;
+    let mut url = Url::parse(API).map_err(|_| AudioError::CrawloraUnavailable)?;
     url.query_pairs_mut().append_pair("audios", id);
     let mut response = client
         .get(url)
         .header("x-api-key", header)
         .send()
         .await
-        .map_err(|_| AudioError::ExternalProviderUnavailable)?;
-    if response.status().as_u16() != 200 {
-        return Err(api_error(response.status().as_u16()));
+        .map_err(|error| {
+            eprintln!(
+                "meowwave: Crawlora request failed (connect={}, timeout={})",
+                error.is_connect(),
+                error.is_timeout()
+            );
+            AudioError::CrawloraUnavailable
+        })?;
+    let status = response.status().as_u16();
+    eprintln!("meowwave: Crawlora HTTP {status}");
+    if status != 200 {
+        return Err(api_error(status));
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|_| AudioError::ExternalProviderUnavailable)?
+        .map_err(|_| {
+            eprintln!("meowwave: Crawlora response body could not be read");
+            AudioError::CrawloraUnavailable
+        })?
     {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
         }
         if chunk.len() > API_LIMIT.saturating_sub(bytes.len()) {
-            return Err(AudioError::ExternalProviderUnavailable);
+            eprintln!("meowwave: Crawlora response exceeded size limit");
+            return Err(AudioError::CrawloraUnavailable);
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -198,8 +219,18 @@ async fn transfer(
         .get(url)
         .send()
         .await
-        .map_err(|_| AudioError::ExternalAudioUnavailable)?;
-    if response.status().as_u16() != 200 {
+        .map_err(|error| {
+            eprintln!(
+                "meowwave: VK {extension} request failed (connect={}, timeout={}, redirect={})",
+                error.is_connect(),
+                error.is_timeout(),
+                error.is_redirect()
+            );
+            AudioError::ExternalAudioUnavailable
+        })?;
+    let status = response.status().as_u16();
+    eprintln!("meowwave: VK {extension} HTTP {status}");
+    if status != 200 {
         return Err(AudioError::ExternalAudioUnavailable);
     }
     write_audio(response, audio, extension, job).await
@@ -341,6 +372,22 @@ mod tests {
             br#"{"code":200,"data":[{"owner_id":-123,"id":456,"content_restricted":true}]}"#,
         )
         .is_err());
+    }
+
+    #[test]
+    fn distinguishes_api_errors_from_invalid_success_payloads() {
+        assert_eq!(
+            candidates("-123_456", br#"{"code":429,"data":null}"#),
+            Err(AudioError::CrawloraRateLimited)
+        );
+        assert_eq!(
+            candidates("-123_456", br#"{"code":503,"data":{"error":"unavailable"}}"#),
+            Err(AudioError::CrawloraUnavailable)
+        );
+        assert_eq!(
+            candidates("-123_456", br#"{"code":200,"data":null}"#),
+            Err(AudioError::CrawloraUnavailable)
+        );
     }
 
     #[test]

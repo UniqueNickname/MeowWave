@@ -20,6 +20,8 @@ pub(crate) enum AudioError {
     CrawloraKeyRequired,
     CrawloraAuthFailed,
     CrawloraRateLimited,
+    CrawloraUnavailable,
+    DownloadCatalogUnavailable,
     DownloadBusy,
     DownloadCanceled,
     DownloadInUse,

@@ -9,6 +9,7 @@ import { cancelDownload, readDownloads, readDownloadStatus } from '../../../shar
 import { discoverCatalog } from '../../../shared/platform/discovery'
 import { discardDownload, importDownloadFile, readDownloadQueue, retryDownload, startDownload } from '../../../shared/platform/downloads'
 import { notify, UiButton, UiIconButton, UiPanel } from '../../../shared/ui'
+import { reasons } from '../model/downloadFailureReasons'
 import { useDownloadHistory } from '../model/useDownloadHistory'
 import DownloadRow from './DownloadRow.vue'
 import DownloadTrackRow from './DownloadTrackRow.vue'
@@ -196,25 +197,6 @@ async function discard(item?: QueuedDownload) {
 }
 function size(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1)
-}
-const reasons: Record<string, keyof Messages> = {
-  CRAWLORA_KEY_REQUIRED: 'crawloraKeyRequired',
-  CRAWLORA_AUTH_FAILED: 'crawloraAuthFailed',
-  CRAWLORA_RATE_LIMITED: 'crawloraRateLimited',
-  DOWNLOAD_IDENTITY_MISMATCH: 'downloadMismatch',
-  DOWNLOAD_SOURCE_REVIEW_REQUIRED: 'downloadSourceReviewRequired',
-  EXTERNAL_PROVIDER_AUTHENTICATION_REQUIRED: 'musicProviderAuthenticationRequired',
-  DOWNLOAD_TRAILING_SILENCE_NOT_FOUND: 'downloadReviewNoSilence',
-  FFMPEG_UNAVAILABLE: 'downloadReviewFfmpegMissing',
-  DOWNLOAD_BUSY: 'downloadBusy',
-  DOWNLOAD_CANCELED: 'downloadCanceled',
-  EXTERNAL_SOURCE_MISSING: 'downloadNoSource',
-  EXTERNAL_PROVIDER_UNAVAILABLE: 'downloadProviderUnavailable',
-  EXTERNAL_AUDIO_UNAVAILABLE: 'musicPlaybackUnavailable',
-  AUDIO_FORMAT_UNSUPPORTED: 'audioFormatUnsupported',
-  AUDIO_LINK_STORAGE_UNAVAILABLE: 'audioLinkStorageUnavailable',
-  AUDIO_PROFILE_UNAVAILABLE: 'audioProfileUnavailable',
-  SERVER_UNREACHABLE: 'downloadServerUnavailable',
 }
 const providers: Record<string, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud', hitmos_fm: 'Hitmos.fm', vk: 'VK Music' }
 function provider(item?: QueuedDownload | DownloadItem) {

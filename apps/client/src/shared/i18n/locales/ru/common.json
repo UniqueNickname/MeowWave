@@ -420,6 +420,8 @@
   "crawloraKeyRequired": "API-ключ Crawlora не настроен на этом Windows-клиенте. Обратитесь к администратору.",
   "crawloraAuthFailed": "Crawlora отклонил API-ключ или доступ к треку.",
   "crawloraRateLimited": "Исчерпан лимит запросов или кредитов Crawlora. Повторите вручную позже.",
+  "crawloraUnavailable": "Crawlora недоступен или вернул некорректный ответ. Проверьте журнал Windows-клиента.",
+  "downloadCatalogUnavailable": "Не удалось получить метаданные записи из каталога MeowWave. Проверьте подключение к серверу и журнал клиента.",
   "downloadManualYoutubeIgnoreDuration": "Игнорировать несовпадение длительности",
   "downloadManualYoutubeInvalid": "Введите корректную ссылку на отдельное видео YouTube или трек VK Музыки.",
   "downloadManualYoutubeStale": "Эта задача больше недоступна для повторной загрузки.",

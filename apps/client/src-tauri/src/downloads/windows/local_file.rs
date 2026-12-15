@@ -97,7 +97,14 @@ pub(super) async fn process_next(
                 .and_then(|id| Uuid::parse_str(id).ok()),
             selection.discovery_id.as_deref(),
         )
-        .await?;
+        .await
+        .map_err(|error| {
+            if selection.source_kind == "vk" && error == AudioError::ExternalProviderUnavailable {
+                AudioError::DownloadCatalogUnavailable
+            } else {
+                error
+            }
+        })?;
         recording = Some(target.id);
         local_file_queue::resolved(auth, &scope, &selection.operation_id, target.id).await?;
         let (directory, budget) = {
