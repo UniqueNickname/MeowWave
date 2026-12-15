@@ -68,7 +68,10 @@ mod tests {
             ],
         );
         assert_eq!(
-            ranked.iter().map(|track| track.duration_ms).collect::<Vec<_>>(),
+            ranked
+                .iter()
+                .map(|track| track.duration_ms)
+                .collect::<Vec<_>>(),
             vec![Some(190_000), Some(200_000)]
         );
     }

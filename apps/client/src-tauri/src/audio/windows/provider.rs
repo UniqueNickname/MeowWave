@@ -250,7 +250,7 @@ pub(in crate::audio) async fn open_external_preview(
 }
 
 // An uncertain candidate may be auditioned, but must never become a verified
- // source, discovery observation, managed download or canonical journal entry.
+// source, discovery observation, managed download or canonical journal entry.
 pub(super) async fn open_preview(
     service: &AudioService,
     auth: &AuthClient,
@@ -275,9 +275,10 @@ pub(super) async fn open_preview(
     let title_hint = title.clone();
     let prepared = tauri::async_runtime::spawn_blocking(move || {
         let active = || *current.borrow() == generation;
-        let mut audio = candidate
-            .provider
-            .prepare_playback(&candidate.external_id, &title_hint, |_| active())?;
+        let mut audio =
+            candidate
+                .provider
+                .prepare_playback(&candidate.external_id, &title_hint, |_| active())?;
         if let Some(actual) = candidate.duration_ms {
             super::preview_audio::trim_edges(&mut audio, actual, expected, active);
         }
