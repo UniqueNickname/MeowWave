@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { themeOptions } from '../src/shared/theme'
 
 const styles = compile(fileURLToPath(new URL('../src/shared/theme/editions.scss', import.meta.url))).css
-const editions = Object.keys(themeOptions).filter((theme) => !['light', 'dark', 'system'].includes(theme))
+const editions = Object.keys(themeOptions).filter((theme) => !['light', 'system'].includes(theme))
 const paletteTokens = [
   'background', 'surface', 'elevated', 'field', 'hover', 'selected', 'border', 'panel-border',
   'text-primary', 'text-secondary', 'text-muted', 'accent', 'on-accent', 'focus', 'error',
@@ -32,33 +32,48 @@ function contrast(first, second) {
 }
 
 describe('reference palettes', () => {
-  it('keeps Total Black truly black without decorative background fills', () => {
-    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+  it('keeps Dark truly black without decorative background fills', () => {
+    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     expect(block).toMatch(/--color-background:\s*#(?:000000|000);/i)
     for (const fill of ['shell', 'panel', 'canvas', 'workspace-header', 'atmosphere']) {
       expect(block, fill).toMatch(new RegExp(`--fill-${fill}:\\s*none;`))
     }
   })
 
-  it('uses white accents and black foregrounds on primary actions in Total Black', () => {
-    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+  it('uses white accents and black foregrounds on primary actions in Dark', () => {
+    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     const palette = Object.fromEntries(Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
     for (const token of ['accent', 'focus', 'primary-start', 'primary-end'])
       expect(luminance(palette[token]), token).toBe(1)
     expect(luminance(palette['on-accent'])).toBe(0)
   })
 
-  it('uses one workspace surface and removes decorative panel seams only in Total Black', () => {
-    const block = styles.split('[data-theme=total-black] {')[1]?.split('}')[0] ?? ''
+  it('uses one workspace surface and removes decorative panel seams only in Dark', () => {
+    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     expect(block).toContain('--workspace-surface: var(--color-background);')
     for (const token of ['workspace-gap', 'workspace-panel-radius', 'panel-border-width', 'panel-divider-width'])
       expect(block, token).toMatch(new RegExp(`--${token}:\\s*0;`))
     expect(block).toContain('--button-border-color: transparent;')
     expect(block).not.toMatch(/--border-width:/)
-    for (const edition of editions.filter(id => id !== 'total-black')) {
+    for (const edition of editions.filter(id => id !== 'dark')) {
       const blocks = styles.split(`[data-theme=${edition}] {`).slice(1).map(block => block.split('}')[0])
       expect(blocks.join(''), edition).not.toMatch(/--workspace-(surface|gap|panel-radius):/)
     }
+  })
+
+  it('uses the same dark palette in System mode', () => {
+    const dark = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
+    const system = styles.split('[data-theme=system] {')[1]?.split('}')[0] ?? ''
+    expect(styles).toContain('@media (prefers-color-scheme: dark)')
+    expect(system.trim()).toBe(dark.trim())
+    expect(styles).not.toContain('[data-theme=total-black]')
+  })
+
+  it('hides scrollbar chrome globally without disabling overflow', () => {
+    const scrollbarStyles = compile(fileURLToPath(new URL('../src/shared/styles/scrollbars.scss', import.meta.url))).css
+    expect(scrollbarStyles).toMatch(/scrollbar-width:\s*none;/)
+    expect(scrollbarStyles).toMatch(/::-webkit-scrollbar\s*\{\s*display:\s*none;/)
+    expect(scrollbarStyles).not.toMatch(/overflow(?:-[xy])?:/)
   })
 
   it.each(editions)('%s supplies readable semantic colors', (id) => {

@@ -202,7 +202,7 @@
   --fill-atmosphere: radial-gradient(ellipse at 84% 8%, #008bd480, transparent 55%), radial-gradient(ellipse at 12% 90%, #16458b, transparent 60%), linear-gradient(145deg, #06152d, #0b315f);
 }
 
-:root[data-theme='total-black'] {
+@mixin dark-edition {
   @include edition(dark, (
     background: #000000, surface: #050505, elevated: #101010, field: #111111,
     hover: #181818, selected: #202020, border: #666666, panel-border: #252525,
@@ -227,4 +227,14 @@
   --fill-canvas: none;
   --fill-workspace-header: none;
   --fill-atmosphere: none;
+}
+
+:root[data-theme='dark'] {
+  @include dark-edition;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), :root[data-theme='system'] {
+    @include dark-edition;
+  }
 }
