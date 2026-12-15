@@ -162,7 +162,12 @@ mod tests {
             assert!(!cleanup_enabled(&mut db, first).await.unwrap());
             assert!(!read_row(&mut db, first).await.unwrap().auto_cleanup_enabled);
             assert!(cleanup_enabled(&mut db, second).await.unwrap());
-            assert!(read_row(&mut db, second).await.unwrap().auto_cleanup_enabled);
+            assert!(
+                read_row(&mut db, second)
+                    .await
+                    .unwrap()
+                    .auto_cleanup_enabled
+            );
             assert!(read_row(&mut db, first).await.unwrap().enabled);
             let observations: i64 = sqlx::query_scalar("SELECT count(*) FROM managed_retention")
                 .fetch_one(&mut db)
