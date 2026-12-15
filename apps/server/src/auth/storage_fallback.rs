@@ -33,6 +33,7 @@ pub(super) fn router() -> Router<Arc<AuthState>> {
 #[serde(deny_unknown_fields)]
 struct NextInput {
     after_job: String,
+    unavailable_job: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -77,9 +78,13 @@ const CANDIDATES: &str = "
     JOIN recordings r ON r.id=j.recording_id AND r.merged_to IS NULL
     JOIN storage_recording_intents i ON i.recording_id=j.recording_id
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
-    WHERE j.kind IN ('resolve','audio') AND j.status IN ('retry','failed')
-      AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA')
-      AND (j.status='retry' OR j.next_attempt_at<=?3) AND n.enabled=1 AND n.revoked_at IS NULL
+    WHERE j.kind IN ('resolve','audio')
+      AND (j.status='queued' OR (j.status IN ('retry','failed')
+        AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA','NETWORK',
+                             'DISK_FULL','INTERNAL','LEASE_EXPIRED')))
+      AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
+          WHERE skip.job_id=j.id AND skip.device_id=?2 AND skip.until_ms>?3)
       AND n.forgotten=0 AND n.last_heartbeat>?4 AND n.disk_free_bytes>0
       AND (p.auto_fill_enabled=1 OR EXISTS (
           SELECT 1 FROM storage_batches b WHERE b.id=j.batch_id AND b.cancelled_at IS NULL
@@ -121,15 +126,27 @@ async fn next(
 ) -> Result<Response, AuthFailure> {
     local_peer(peer)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if !valid_job(&input.after_job) {
+    if !valid_job(&input.after_job)
+        || input
+            .unavailable_job
+            .as_deref()
+            .is_some_and(|id| id.is_empty() || !valid_job(id))
+    {
         return Err(AuthFailure::Validation);
     }
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
-    let mut tx = state.database.begin().await?;
+    let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
     let session = authenticate(&mut *tx, &headers, now).await?;
     if session.user.status != "active" {
         return Err(AuthFailure::Forbidden);
     }
+    super::storage_client_priority::observe(
+        &mut tx,
+        &session.device_id,
+        now,
+        input.unavailable_job.as_deref(),
+    )
+    .await?;
     let candidate: Option<Candidate> = sqlx::query_as(CANDIDATES)
         .bind(&session.user.id)
         .bind(&session.device_id)
@@ -170,6 +187,9 @@ async fn next(
 struct ClaimInput {
     generation: i64,
     ticket: String,
+    digest: String,
+    size_bytes: i64,
+    duration_ms: i64,
 }
 
 async fn claim(
@@ -180,7 +200,13 @@ async fn claim(
 ) -> Result<Response, AuthFailure> {
     local_peer(peer)?;
     let Json(input) = input.map_err(|_| AuthFailure::Validation)?;
-    if input.ticket.len() > 4096 {
+    if input.ticket.len() > 4096
+        || !super::storage_client_priority::valid_media(
+            &input.digest,
+            input.size_bytes,
+            input.duration_ms,
+        )
+    {
         return Err(AuthFailure::Validation);
     }
     let mut tx = state.database.begin_with("BEGIN IMMEDIATE").await?;
@@ -231,8 +257,8 @@ async fn claim(
     {
         return Err(AuthFailure::SyncConflict);
     }
-    // A terminal external-source failure is eligible, without resetting or
-    // discarding its history. The new fence invalidates concurrent grants.
+    // Prefer a local copy before any external attempt, or recover an old
+    // failure. Do not consume an external attempt; the fence invalidates grants.
     let fence: i64 = sqlx::query_scalar(
         "UPDATE storage_jobs SET status='running', fence=fence+1,
          node_id=?1,lease_generation=?2,lease_until=?3,
@@ -245,6 +271,18 @@ async fn claim(
     .bind(&candidate.job_id)
     .bind(claims.fence)
     .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO storage_client_upload_leases (job_id,fence,digest,size_bytes,duration_ms)
+         VALUES (?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET fence=excluded.fence,
+         digest=excluded.digest,size_bytes=excluded.size_bytes,duration_ms=excluded.duration_ms",
+    )
+    .bind(&candidate.job_id)
+    .bind(fence)
+    .bind(&input.digest)
+    .bind(input.size_bytes)
+    .bind(input.duration_ms)
+    .execute(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(respond(
@@ -264,6 +302,12 @@ pub(super) async fn valid_audio_source(
     measured: i64,
     client_fallback: bool,
 ) -> Result<bool, AuthFailure> {
+    if source_id.is_none() {
+        return Ok(client_fallback
+            && duration.is_some_and(|expected| {
+                (1..=1_205_000).contains(&expected) && expected.abs_diff(measured) <= 5000
+            }));
+    }
     let source: Option<(Option<i64>,)> = sqlx::query_as(
         "WITH RECURSIVE linked(id) AS (
              SELECT ?1 UNION SELECT r.id FROM recordings r JOIN linked ON r.merged_to=linked.id
@@ -277,10 +321,7 @@ pub(super) async fn valid_audio_source(
     .bind(source_id)
     .fetch_optional(&mut **tx)
     .await?;
-    if source_id.is_none() && !client_fallback {
-        return Ok(false);
-    }
-    if source_id.is_some() && source.is_none() {
+    if source.is_none() {
         return Ok(false);
     }
     Ok(duration

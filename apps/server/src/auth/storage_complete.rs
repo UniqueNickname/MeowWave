@@ -294,11 +294,18 @@ async fn save_asset(
             if source_id.is_none() && input.provenance != super::storage_fallback::PROVENANCE {
                 return Err(AuthFailure::Validation);
             }
+            let expected = if source_id.is_none() {
+                super::storage_client_priority::expected(
+                    tx, &input.lease.job_id, input.lease.fence, &input.digest, input.size_bytes,
+                ).await?
+            } else {
+                target.duration_ms
+            };
             if !super::storage_fallback::valid_audio_source(
                 tx,
                 recording,
                 source_id.as_deref(),
-                target.duration_ms,
+                expected,
                 *duration_ms,
                 target.client_fallback,
             )

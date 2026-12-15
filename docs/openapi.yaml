@@ -3412,7 +3412,7 @@
     "post":
       "operationId": "nextStorageFallback"
       "summary": "Разрешение на резервную передачу локального аудио"
-      "description": "Активная сессия; только задачи с ошибкой источника и доступной копией текущего устройства. Аудиобайты не передаются."
+      "description": "Активная сессия; приоритет локальной копии для queued/retry/failed, временный пропуск недоступного файла. Аудиобайты не передаются."
       "security": [{"deviceToken":[]}]
       "requestBody":
         "required": true
@@ -3441,7 +3441,7 @@
     "post":
       "operationId": "claimStorageFallback"
       "summary": "Взять задачу резервной передачи"
-      "description": "Credential узла и короткоживущий ticket клиента; повторная проверка устройства, политики, поколения и fence."
+      "description": "Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence и привязка digest, размера и длительности локального файла."
       "security": [{"storageNodeToken":[]}]
       "requestBody":
         "required": true
@@ -5450,10 +5450,10 @@
     "StorageArtworkInput": {"type":"object","additionalProperties":false,"properties":{"release_id":{"type":"string","format":"uuid"}},"required":["release_id"]}
     "StorageReadGrant": {"type":"object","additionalProperties":false,"properties":{"ticket":{"type":"string"},"endpoint":{"type":"string"},"object_key":{"type":"string"},"size_bytes":{"type":"integer"},"mime_type":{"type":"string"},"duration_ms":{"type":["integer","null"]},"expires_at_ms":{"type":"integer"}},"required":["ticket","endpoint","object_key","size_bytes","mime_type","expires_at_ms"]}
     "StorageReadResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageReadGrant"},{"type":"null"}]}},"required":["grant"]}
-    "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64}},"required":["after_job"]}
+    "StorageFallbackNextInput": {"type":"object","additionalProperties":false,"properties":{"after_job":{"type":"string","maxLength":64},"unavailable_job":{"type":["string","null"],"maxLength":64}},"required":["after_job"]}
     "StorageFallbackGrant": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"recording_id":{"type":"string","format":"uuid"},"endpoint":{"type":"string"},"ticket":{"type":"string"}},"required":["job_id","recording_id","endpoint","ticket"]}
     "StorageFallbackNextResult": {"type":"object","additionalProperties":false,"properties":{"grant":{"oneOf":[{"$ref":"#/components/schemas/StorageFallbackGrant"},{"type":"null"}]}},"required":["grant"]}
-    "StorageFallbackClaimInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"ticket":{"type":"string","maxLength":4096}},"required":["generation","ticket"]}
+    "StorageFallbackClaimInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"},"ticket":{"type":"string","maxLength":4096},"digest":{"type":"string","minLength":64,"maxLength":64},"size_bytes":{"type":"integer","minimum":1},"duration_ms":{"type":"integer","minimum":1,"maximum":1205000}},"required":["generation","ticket","digest","size_bytes","duration_ms"]}
     "StorageFallbackClaimResult": {"type":"object","additionalProperties":false,"properties":{"job_id":{"type":"string"},"fence":{"type":"integer"},"policy_revision":{"type":"integer"},"disk_budget_bytes":{"type":"integer"}},"required":["job_id","fence","policy_revision","disk_budget_bytes"]}
     "StorageLyricsNextInput": {"type":"object","additionalProperties":false,"properties":{"generation":{"type":"integer"}},"required":["generation"]}
     "StorageLyricsTarget": {"type":"object","additionalProperties":false,"properties":{"asset_id":{"type":"string","format":"uuid"},"recording_id":{"type":"string","format":"uuid"},"audio_digest":{"type":"string"},"query":{"type":"string"}},"required":["asset_id","recording_id","audio_digest","query"]}

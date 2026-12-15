@@ -18,6 +18,8 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 use zeroize::Zeroizing;
 
+mod legacy;
+
 use super::{
     api::server_url, local_audio::LocalAudioProfile, sync_snapshot::profile_path, AuthClient,
 };
@@ -56,8 +58,8 @@ fn hex_digest(bytes: &[u8]) -> Option<String> {
 
 // Validate the exact handle used for upload. Deny concurrent writers and
 // replacement of the file until the request body has been consumed.
-fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
-    let mut file = OpenOptions::new()
+fn open_locked(path: &Path) -> Option<File> {
+    let file = OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
@@ -66,10 +68,14 @@ fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
     let metadata = file.metadata().ok()?;
     if !metadata.is_file()
         || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-        || metadata.len() != size
+        || metadata.len() == 0
     {
         return None;
     }
+    Some(file)
+}
+
+fn hash_locked(file: &mut File) -> Option<Vec<u8>> {
     let mut hash = Sha256::new();
     let mut buffer = [0_u8; 64 * 1024];
     loop {
@@ -79,26 +85,43 @@ fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
         }
         hash.update(&buffer[..n]);
     }
-    if &hash.finalize()[..] != digest {
+    file.seek(SeekFrom::Start(0)).ok()?;
+    Some(hash.finalize().to_vec())
+}
+
+fn open_verified(path: &Path, size: u64, digest: &[u8]) -> Option<File> {
+    let mut file = open_locked(path)?;
+    if file.metadata().ok()?.len() != size || hash_locked(&mut file)? != digest {
         return None;
     }
-    file.seek(SeekFrom::Start(0)).ok()?;
     Some(file)
 }
 
-async fn send(http: &Client, grant: Grant, file: File, size: i64, digest: &str) -> Option<()> {
+struct LocalCopy {
+    file: File,
+    size: i64,
+    digest: String,
+    duration_ms: i64,
+}
+
+async fn send(http: &Client, grant: Grant, copy: LocalCopy) -> Option<()> {
     let endpoint = upload_url(&grant.endpoint)?;
     let ticket = Zeroizing::new(grant.ticket);
-    if ticket.is_empty() || ticket.len() > 4096 || size <= 0 {
+    if ticket.is_empty()
+        || ticket.len() > 4096
+        || copy.size <= 0
+        || !(1..=1_205_000).contains(&copy.duration_ms)
+    {
         return None;
     }
-    let file = tokio::fs::File::from_std(file);
+    let file = tokio::fs::File::from_std(copy.file);
     let response = http
         .put(endpoint)
         .bearer_auth(ticket.as_str())
         .header(header::CONTENT_TYPE, "application/octet-stream")
-        .header(header::CONTENT_LENGTH, size)
-        .header("x-meowwave-sha256", digest)
+        .header(header::CONTENT_LENGTH, copy.size)
+        .header("x-meowwave-sha256", copy.digest)
+        .header("x-meowwave-duration-ms", copy.duration_ms)
         .body(file)
         .send()
         .await
@@ -106,7 +129,13 @@ async fn send(http: &Client, grant: Grant, file: File, size: i64, digest: &str) 
     (response.status() == StatusCode::NO_CONTENT).then_some(())
 }
 
-pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> {
+#[derive(Default)]
+pub(crate) struct Cursor {
+    after_job: String,
+    unavailable: Option<(Uuid, String)>,
+}
+
+pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> {
     if state.network_reauth_required.load(Ordering::Relaxed) {
         return None;
     }
@@ -116,39 +145,66 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
             .as_mut()
             .filter(|session| session.can_read_offline())?;
         let profile = profile_path(&state.data_root, &session.origin, session.user.id);
+        let unavailable = cursor
+            .unavailable
+            .as_ref()
+            .filter(|(device, _)| *device == session.device)
+            .map(|(_, job)| job.as_str());
         let reply: Reply = session
             .request_json(state, "v1/storage/fallback/next", 8192, |url| {
                 state
                     .http
                     .post(url)
-                    .json(&serde_json::json!({"after_job":cursor.as_str()}))
+                    .json(&serde_json::json!({
+                        "after_job":cursor.after_job.as_str(),"unavailable_job":unavailable
+                    }))
             })
             .await
             .ok()?;
+        cursor.unavailable = None;
         let Some(grant) = reply.grant else {
-            cursor.clear();
+            cursor.after_job.clear();
             return None;
         };
         (grant, profile, session.device)
     };
     // Rotate across jobs, including missing files, so an unavailable local
     // candidate cannot block other recordings or another device.
-    cursor.clone_from(&grant.job_id);
-    let (asset, path) = {
+    cursor.after_job.clone_from(&grant.job_id);
+    let (managed, linked) = {
         let mut local = LocalAudioProfile::open(state, Some(&profile)).await.ok()?;
         if local.device != device {
             return None;
         }
-        local
+        let managed = local
             .verified_managed_for_playback(grant.recording_id)
             .await
-            .ok()??
+            .ok()?;
+        let linked = local.linked_for_storage(grant.recording_id).await.ok()?;
+        (managed, linked)
     };
-    let digest = hex_digest(&asset.sha256)?;
-    let size = u64::try_from(asset.size_bytes).ok()?;
-    let file = tokio::task::spawn_blocking(move || open_verified(&path, size, &asset.sha256))
-        .await
-        .ok()??;
+    let copy = tokio::task::spawn_blocking(move || {
+        if let Some((asset, path)) = managed {
+            if let Some(file) = u64::try_from(asset.size_bytes)
+                .ok()
+                .and_then(|size| open_verified(&path, size, &asset.sha256))
+            {
+                return Some(LocalCopy {
+                    file,
+                    size: asset.size_bytes,
+                    digest: hex_digest(&asset.sha256)?,
+                    duration_ms: asset.duration_ms,
+                });
+            }
+        }
+        linked.iter().find_map(|path| legacy::prepare(path))
+    })
+    .await
+    .ok()?;
+    let Some(copy) = copy else {
+        cursor.unavailable = Some((device, grant.job_id));
+        return None;
+    };
     let http = Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -156,7 +212,7 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut String) -> Option<()> 
         .timeout(Duration::from_secs(310))
         .build()
         .ok()?;
-    send(&http, grant, file, size as i64, &digest).await
+    send(&http, grant, copy).await
 }
 
 #[cfg(test)]

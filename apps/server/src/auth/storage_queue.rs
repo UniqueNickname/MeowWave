@@ -160,7 +160,15 @@ async fn claim(
         None
     } else {
         sqlx::query_as(
-            "UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
+            "WITH RECURSIVE preferred(recording_id,device_id) AS (
+                 SELECT d.recording_id,d.device_id FROM device_availability d
+                 JOIN devices dev ON dev.id=d.device_id AND dev.revoked_at IS NULL
+                 JOIN users u ON u.id=d.user_id AND u.status='active'
+                 WHERE d.state='available'
+                 UNION SELECT r.merged_to,p.device_id FROM preferred p
+                 JOIN recordings r ON r.id=p.recording_id WHERE r.merged_to IS NOT NULL
+             )
+             UPDATE storage_jobs SET status = 'running', attempt = attempt + 1,
                  fence = fence + 1, node_id = ?1, lease_generation = ?2,
                  lease_until = ?3, error_code = NULL
              WHERE id = (
@@ -171,6 +179,14 @@ async fn claim(
                        SELECT 1 FROM storage_batches b WHERE b.id = j.batch_id
                        AND b.cancelled_at IS NULL
                    ))
+                 AND NOT EXISTS (
+                     SELECT 1 FROM preferred p WHERE p.recording_id=j.recording_id
+                     AND (j.created_at > ?5-30000 OR EXISTS (
+                       SELECT 1 FROM storage_client_upload_presence live
+                       WHERE live.device_id=p.device_id AND live.last_seen>?5-60000))
+                     AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
+                       WHERE skip.job_id=j.id AND skip.device_id=p.device_id AND skip.until_ms>?5)
+                   )
                  ORDER BY j.priority DESC, j.created_at, j.id LIMIT 1
              )
              RETURNING id, recording_id, release_id, kind, quality_profile,

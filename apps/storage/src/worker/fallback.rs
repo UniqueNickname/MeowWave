@@ -32,19 +32,23 @@ fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     values.next().is_none().then_some(value)
 }
 
-fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64)> {
+fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
     let (scheme, ticket) =
         single_header(headers, header::AUTHORIZATION.as_str())?.split_once(' ')?;
     let digest = single_header(headers, "x-meowwave-sha256")?;
     let size: u64 = single_header(headers, header::CONTENT_LENGTH.as_str())?
         .parse()
         .ok()?;
+    let duration: i64 = single_header(headers, "x-meowwave-duration-ms")?
+        .parse()
+        .ok()?;
     (scheme.eq_ignore_ascii_case("Bearer")
         && (1..=4096).contains(&ticket.len())
         && valid_digest(digest)
         && size > 0
-        && i64::try_from(size).is_ok())
-    .then_some((ticket, digest, size))
+        && i64::try_from(size).is_ok()
+        && (1..=1_205_000).contains(&duration))
+    .then_some((ticket, digest, size, duration))
 }
 
 async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), &'static str> {
@@ -94,7 +98,7 @@ impl Storage {
         headers: HeaderMap,
         body: Body,
     ) -> StatusCode {
-        let Some((ticket, digest, size)) = transfer_headers(&headers) else {
+        let Some((ticket, digest, size, duration)) = transfer_headers(&headers) else {
             return StatusCode::BAD_REQUEST;
         };
         let Ok(_writer) = self.write_slot.try_acquire() else {
@@ -104,7 +108,8 @@ impl Storage {
             client,
             credentials,
             "fallback-claim",
-            &json!({"generation":credentials.generation,"ticket":ticket}),
+            &json!({"generation":credentials.generation,"ticket":ticket,
+                "digest":digest,"size_bytes":size,"duration_ms":duration}),
         )
         .await
         else {
@@ -117,7 +122,7 @@ impl Storage {
             fence: claim.fence,
         };
         let transfer =
-            self.receive_fallback(client, credentials, &lease, &claim, digest, size, body);
+            self.receive_fallback(client, credentials, &lease, &claim, digest, size, duration, body);
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
         tokio::pin!(transfer);
         let result = loop {
@@ -165,6 +170,7 @@ impl Storage {
         claim: &Claim,
         digest: &str,
         size: u64,
+        duration: i64,
         body: Body,
     ) -> Result<(), &'static str> {
         let target: Target = post(client, credentials, "describe", lease)
@@ -196,13 +202,9 @@ impl Storage {
             tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
         let path = directory.path().join("client-audio");
         receive(body, &path, digest, size).await?;
-        let expected = target.duration_ms.or_else(|| {
-            target
-                .sources
-                .iter()
-                .find_map(|source| source.observed_duration_ms)
-        });
-        let mut media = media::audio(&path, String::new(), expected)
+        // Compare with the verified local copy's duration, not a catalog
+        // estimate the user may have explicitly chosen to override.
+        let mut media = media::audio(&path, String::new(), Some(duration))
             .await
             .map_err(|_| "INVALID_MEDIA")?;
         // A managed copy proves recording identity locally, not the original
@@ -267,7 +269,12 @@ mod tests {
             "x-meowwave-sha256",
             HeaderValue::from_str(&"a".repeat(64)).unwrap(),
         );
+        assert!(transfer_headers(&headers).is_none());
+        headers.insert("x-meowwave-duration-ms", HeaderValue::from_static("0"));
+        assert!(transfer_headers(&headers).is_none());
+        headers.insert("x-meowwave-duration-ms", HeaderValue::from_static("1000"));
         assert_eq!(transfer_headers(&headers).unwrap().2, 3);
+        assert_eq!(transfer_headers(&headers).unwrap().3, 1000);
         headers.append(header::CONTENT_LENGTH, HeaderValue::from_static("3"));
         assert!(transfer_headers(&headers).is_none());
     }

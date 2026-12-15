@@ -2028,7 +2028,7 @@ export interface paths {
         put?: never;
         /**
          * Разрешение на резервную передачу локального аудио
-         * @description Активная сессия; только задачи с ошибкой источника и доступной копией текущего устройства. Аудиобайты не передаются.
+         * @description Активная сессия; приоритет локальной копии для queued/retry/failed, временный пропуск недоступного файла. Аудиобайты не передаются.
          */
         post: operations["nextStorageFallback"];
         delete?: never;
@@ -2048,7 +2048,7 @@ export interface paths {
         put?: never;
         /**
          * Взять задачу резервной передачи
-         * @description Credential узла и короткоживущий ticket клиента; повторная проверка устройства, политики, поколения и fence.
+         * @description Credential узла и короткоживущий ticket клиента; проверка устройства, политики, поколения, fence и привязка digest, размера и длительности локального файла.
          */
         post: operations["claimStorageFallback"];
         delete?: never;
@@ -3488,6 +3488,7 @@ export interface components {
         };
         StorageFallbackNextInput: {
             after_job: string;
+            unavailable_job?: string | null;
         };
         StorageFallbackGrant: {
             job_id: string;
@@ -3502,6 +3503,9 @@ export interface components {
         StorageFallbackClaimInput: {
             generation: number;
             ticket: string;
+            digest: string;
+            size_bytes: number;
+            duration_ms: number;
         };
         StorageFallbackClaimResult: {
             job_id: string;

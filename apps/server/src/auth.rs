@@ -24,6 +24,7 @@ mod registration;
 mod sealed_response;
 mod session;
 mod storage_admin;
+mod storage_client_priority;
 mod storage_complete;
 mod storage_delete;
 mod storage_fallback;

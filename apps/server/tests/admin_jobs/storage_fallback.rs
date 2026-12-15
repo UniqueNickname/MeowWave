@@ -83,6 +83,46 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     .execute(&database)
     .await
     .unwrap();
+    // A queued job with a live local copy must not be acquired externally.
+    sqlx::query("UPDATE storage_jobs SET status='queued',attempt=0,error_code=NULL WHERE recording_id=?")
+        .bind(&recording)
+        .execute(&database)
+        .await
+        .unwrap();
+    let normal_claim = "/v1/storage/jobs/claim";
+    let normal_input = json!({"generation":1,"policy_revision":1,"kind":"resolve"});
+    let (status, regular) = call_key(
+        &router, Method::POST, normal_claim, Some(credential), None, Some(&normal_input),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(regular["job"].is_null());
+    let (_, queued) = call_key(
+        &router, Method::POST, next, Some(&owner), None, Some(&request),
+    ).await;
+    assert_eq!(queued["grant"]["recording_id"], recording);
+    let unavailable = json!({"after_job":"","unavailable_job":queued["grant"]["job_id"]});
+    let (_, skipped) = call_key(
+        &router, Method::POST, next, Some(&owner), None, Some(&unavailable),
+    ).await;
+    assert!(skipped["grant"].is_null());
+    let (status, regular) = call_key(
+        &router, Method::POST, normal_claim, Some(credential), None, Some(&normal_input),
+    ).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(regular["job"]["recording_id"], recording);
+    // A previous external failure remains eligible once a local copy returns.
+    sqlx::query(
+        "UPDATE storage_jobs SET status='failed',attempt=6,error_code='SOURCE_UNAVAILABLE',
+         node_id=NULL,lease_until=NULL,lease_generation=NULL,next_attempt_at=0 WHERE recording_id=?",
+    )
+    .bind(&recording)
+    .execute(&database)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM storage_client_upload_skips")
+        .execute(&database)
+        .await
+        .unwrap();
     let other = owner_token(&router).await;
     let (_, result) = call_key(
         &router,
@@ -104,7 +144,8 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     )
     .await;
     assert_eq!(result["grant"]["recording_id"], recording);
-    let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
+    let input = json!({"generation":1,"ticket":result["grant"]["ticket"],
+        "digest":"a".repeat(64),"size_bytes":3,"duration_ms":15000});
     let claim = "/v1/storage/jobs/fallback-claim";
     let job = json!({"job_id":result["grant"]["job_id"]});
     let (status, _) = call_key(
@@ -165,7 +206,8 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
         Some(&request),
     )
     .await;
-    let input = json!({"generation":1,"ticket":result["grant"]["ticket"]});
+    let input = json!({"generation":1,"ticket":result["grant"]["ticket"],
+        "digest":"a".repeat(64),"size_bytes":3,"duration_ms":15000});
     let (status, _) = call_key(
         &router,
         Method::POST,
@@ -224,7 +266,7 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
                  "bitrate":128000,"sample_rate":44100,"duration_ms":1000}
     });
     let complete = "/v1/storage/jobs/complete";
-    payload["media"]["duration_ms"] = json!(10000);
+    payload["media"]["duration_ms"] = json!(1000);
     let (status, _) = call_key(
         &router,
         Method::POST,
@@ -235,7 +277,13 @@ async fn storage_fallback_recovers_terminal_job_and_rejects_replay_and_other_dev
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    payload["media"]["duration_ms"] = json!(1000);
+    payload["media"]["duration_ms"] = json!(15000);
+    payload["digest"] = json!("b".repeat(64));
+    let (status, _) = call_key(
+        &router, Method::POST, complete, Some(credential), None, Some(&payload),
+    ).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    payload["digest"] = json!("a".repeat(64));
     let (status, first) = call_key(
         &router,
         Method::POST,

@@ -16,7 +16,7 @@ pub(crate) mod local_file;
 mod windows;
 
 #[cfg(windows)]
-pub(crate) use windows::{inspect, DownloadService};
+pub(crate) use windows::{inspect, inspect_with_duration, DownloadService};
 
 #[cfg(not(windows))]
 #[derive(Default)]
