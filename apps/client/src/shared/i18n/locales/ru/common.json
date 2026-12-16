@@ -531,7 +531,7 @@
   "authUnexpected": "Сервер вернул неожиданный ответ.",
   "authDeviceUnavailable": "Не удалось подготовить устройство для входа.",
   "authSavedSessionUnreadable": "Не удалось открыть сохранённую сессию Windows. Войдите снова.",
-  "authCredentialStorageUnavailable": "Windows не смогла обновить сохранённую сессию. Попробуйте ещё раз.",
+  "authCredentialStorageUnavailable": "Защищённое хранение сессии недоступно на этом устройстве.",
   "authPasswordRequired": "Администратор требует сменить пароль.",
   "deviceHeading": "Устройства",
   "deviceCurrent": "Текущее устройство",

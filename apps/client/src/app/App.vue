@@ -14,7 +14,7 @@ import { SettingsPage, StorageSettingsPage } from '../pages/settings'
 import { WorkspacePage } from '../pages/workspace'
 import { routeSection, sectionLocation } from '../pages/workspace/model/workspaceRouter'
 import { applyLocale } from '../shared/i18n'
-import { isNativeApp } from '../shared/platform'
+import { isNativeApp, providePlatformAdapter } from '../shared/platform'
 import { applyTheme, getInitialTheme } from '../shared/theme'
 import { UiButton, UiNotifications } from '../shared/ui'
 import { ImportPanel, provideImportJobs } from '../widgets/import-panel'
@@ -23,6 +23,7 @@ import { PreferencesPanel } from '../widgets/preferences-panel'
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const theme = ref<Theme>(getInitialTheme())
 const nativeApp = isNativeApp()
+providePlatformAdapter()
 const session = useAccountSession()
 const { account } = session
 const importJobs = provideImportJobs()

@@ -10,7 +10,6 @@ use meowwave_server::{
     config::{ConfigError, ServerConfig},
     health_router, open_database,
     restore::apply_pending_restore,
-    run_taste_refresh,
 };
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
@@ -98,7 +97,6 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
             .await
             .map_err(|_| "Could not initialize authentication")?;
     let app = health_router(database.clone()).merge(auth);
-    let taste_refresh = tokio::spawn(run_taste_refresh(database.clone()));
     println!(
         "Storage shared lyrics: {}",
         if meowwave_server::shared_lyrics_enabled() {
@@ -114,10 +112,7 @@ async fn serve(database_path: &Path) -> Result<(), Box<dyn Error>> {
     )
     .with_graceful_shutdown(shutdown_signal())
     .await;
-    taste_refresh.abort();
-    snapshot_jobs.abort();
-    let _ = taste_refresh.await;
-    let _ = snapshot_jobs.await;
+    snapshot_jobs.shutdown().await;
     database.close().await;
     result?;
     Ok(())

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::Entry;
 use crate::{
-    auth::local_audio::lyrics as files,
+    library::local_audio::lyrics as files,
     lyrics::{LyricsFormat, LyricsQuery},
 };
 

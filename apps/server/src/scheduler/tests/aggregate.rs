@@ -99,3 +99,37 @@ async fn aggregate_queue_follows_the_dirty_day_marks() {
     assert_eq!((count, status.as_str(), attempt), (1, "succeeded", 1));
     assert!(dirty_days(&database).await.is_empty());
 }
+
+#[tokio::test]
+async fn scheduled_publication_follows_catalog_preparation_and_aggregate_reconciliation() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("order.sqlite"))
+        .await
+        .unwrap();
+    add_listening_fixture(&db).await;
+    mark_day_dirty(&db, "bob", "2026-01-01").await;
+    sqlx::query("CREATE TABLE test_catalog_ready (ready INTEGER NOT NULL)")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER test_check_dependencies BEFORE INSERT ON recommendation_runs
+         WHEN NOT EXISTS (SELECT 1 FROM test_catalog_ready)
+           OR EXISTS (SELECT 1 FROM listening_dirty_days)
+         BEGIN SELECT RAISE(ABORT, 'snapshot overtook a dependency'); END",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let now = crate::scheduler::clock().unwrap();
+    crate::scheduler::poll_snapshots(&db, now, async |_| {
+        sqlx::query("INSERT INTO test_catalog_ready VALUES (1)")
+            .execute(&db)
+            .await
+            .unwrap();
+    })
+    .await
+    .unwrap();
+    assert!(dirty_days(&db).await.is_empty());
+    assert_eq!(job_status(&db, "daily_mix").await.0, "succeeded");
+}

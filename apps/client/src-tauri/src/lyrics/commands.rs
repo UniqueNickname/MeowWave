@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{command, State};
 use uuid::Uuid;
 
-use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
+use crate::{auth::AuthClient, library::lyrics_profile::LyricsProfile};
 
 use super::{
     cache, lookup, provider::LyricsProvider, service::LyricsService, timing, LyricsError,
@@ -111,7 +111,7 @@ async fn resolve(
     drop(profile);
     let started = Instant::now();
     let shared = if let Some(recording) = recording_id.filter(|_| policy.can_read_offline()) {
-        crate::auth::lyrics_storage::fetch(auth, &scope, recording, query).await
+        crate::library::lyrics_storage::fetch(auth, &scope, recording, query).await
     } else {
         None
     };

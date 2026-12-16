@@ -86,3 +86,10 @@ erDiagram
 
 - [0058](../apps/client/src-tauri/migrations/0058_manual_youtube_ignore_duration.sql): локальный флаг `provider_observations.ignore_duration` (0/1, по умолчанию 0), действует только для явно выбранного YouTube-источника. Новое намерение без галочки сбрасывает флаг; автоматические загрузки его не используют.
 - [0064](../apps/client/src-tauri/migrations/0064_auto_cleanup_policy.sql): добавляет в локальную `auto_download_policy` поле `auto_cleanup_enabled` с default 1 и проверкой 0/1; существующие настройки, реестр аудио и данные сохраняются. Отключение через IPC транзакционно сбрасывает `managed_retention` текущего профиля.
+
+В нативном коде единственный владелец вычисления пути и запуска миграций
+профиля — `library::profile_db`. `library::local_profile` сначала проверяет
+сессию и устройство и удерживает доступ до конца локальной операции.
+`library::sync_snapshot` публикует проекцию, `library::playlists::outbox`
+записывает и воспроизводит локальные изменения; проверка ключей строк общая
+в `library::projection_keys`. Данные на диске не перемещаются.

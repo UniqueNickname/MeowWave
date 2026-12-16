@@ -1,0 +1,80 @@
+use std::{io, sync::Arc};
+
+use axum::{
+    routing::{delete, get, patch, post},
+    Router,
+};
+use chacha20poly1305::XChaCha20Poly1305;
+use sqlx::SqlitePool;
+
+use crate::auth::{OfflineGrant, PasswordChecks};
+
+mod accounts;
+mod deletion;
+mod deletion_data;
+mod jobs;
+pub(crate) use jobs::job_json_by_id;
+
+struct AdminState {
+    database: SqlitePool,
+    password_checks: Arc<PasswordChecks>,
+    admin_users_cursor: XChaCha20Poly1305,
+    admin_devices_cursor: XChaCha20Poly1305,
+    admin_jobs_cursor: XChaCha20Poly1305,
+    receipt_cipher: XChaCha20Poly1305,
+}
+pub(crate) fn router(
+    database: SqlitePool,
+    grant: &OfflineGrant,
+    password_checks: Arc<PasswordChecks>,
+    receipt_cipher: XChaCha20Poly1305,
+) -> io::Result<Router> {
+    let state = AdminState {
+        database,
+        password_checks,
+        admin_users_cursor: grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?,
+        admin_devices_cursor: grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?,
+        admin_jobs_cursor: grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?,
+        receipt_cipher,
+    };
+    Ok(Router::new()
+        .route("/v1/admin/status", get(accounts::status))
+        .route(
+            "/v1/admin/users",
+            get(accounts::list_users).post(accounts::create_user),
+        )
+        .route(
+            "/v1/admin/users/{user_id}",
+            patch(accounts::update_user).delete(deletion::commit),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/delete-preview",
+            post(deletion::preview),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/delete-validate",
+            post(deletion::validate),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/password-reset",
+            post(accounts::reset_password),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/devices",
+            get(accounts::list_devices),
+        )
+        .route(
+            "/v1/admin/users/{user_id}/devices/{device_id}",
+            delete(accounts::revoke_device),
+        )
+        .route(
+            "/v1/admin/jobs",
+            get(jobs::list_jobs).post(jobs::create_job),
+        )
+        .route("/v1/admin/jobs/{job_id}/retry", post(jobs::retry_job))
+        .route(
+            "/v1/admin/schedule",
+            get(jobs::get_schedule).put(jobs::update_schedule),
+        )
+        .with_state(Arc::new(state)))
+}

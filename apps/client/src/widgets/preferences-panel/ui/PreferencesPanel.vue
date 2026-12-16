@@ -3,11 +3,13 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Theme } from '../../../shared/theme'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlatformCapabilities } from '../../../shared/platform'
 import { themeOptions } from '../../../shared/theme'
 import { UiPanel, UiSelect } from '../../../shared/ui'
 import AutoDownloadSettings from './AutoDownloadSettings.vue'
 import RuntimeStatus from './RuntimeStatus.vue'
 
+const capabilities = usePlatformCapabilities()
 const theme = defineModel<Theme>({ required: true })
 const { locale, t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const languageOptions: { value: AppLocale; label: string }[] = [{ value: 'en', label: 'English' }, { value: 'ru', label: 'Русский' }]
@@ -29,7 +31,7 @@ const themes = computed(() => (Object.keys(themeOptions) as Theme[]).map(value =
         <UiSelect id="theme" v-model="theme" :label="t('theme')" :options="themes" />
       </div>
     </UiPanel>
-    <AutoDownloadSettings />
+    <AutoDownloadSettings v-if="capabilities?.downloads" />
     <UiPanel aria-labelledby="runtime-heading">
       <RuntimeStatus />
     </UiPanel>

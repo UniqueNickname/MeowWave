@@ -5,9 +5,9 @@ import type { CatalogDestination, CatalogTrack, DiscoveryDestination } from '../
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, trackMenuTarget } from '../../../entities/playback-queue'
 import { UiIconButton, UiTrackList } from '../../../shared/ui'
-import { TrackDownloadButton } from '../../manage-downloads'
+import { CollectionTrackActions } from '../../manage-downloads'
 
 const props = defineProps<{
   tracks: CatalogTrack[]
@@ -29,8 +29,10 @@ const emit = defineEmits<{
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
 function play(id: string) {
-  const tracks: PlaybackTrack[] = props.tracks.filter(track => !props.offline || props.downloaded.has(track.id))
-    .map(recording => ({ kind: 'catalog', recording, searchUnregistered: true }))
+  const tracks = catalogPlaybackTracks(
+    props.tracks.filter(track => !props.offline || props.downloaded.has(track.id)),
+    { searchUnregistered: true },
+  )
   const index = tracks.findIndex(track => track.kind === 'catalog' && track.recording.id === id)
   if (index >= 0) emit('play', tracks, index)
 }
@@ -53,11 +55,11 @@ function play(id: string) {
           >
             <Heart :size="18" aria-hidden="true" :fill="likeState(track)?.active ? 'currentColor' : 'none'" />
           </UiIconButton>
-          <TrackDownloadButton
-            v-if="enabled" :title="track.title" :downloaded="downloaded.has(track.id)" compact
-            :downloading="pending?.has(track.id)" :disabled="offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy" @download="$emit('download', track)"
+          <CollectionTrackActions
+            :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })"
+            :download="enabled ? { downloaded: downloaded.has(track.id), pending: pending?.has(track.id), disabled: offline && !downloaded.has(track.id) || downloaded.has(track.id) && busy } : undefined"
+            @download="$emit('download', track)"
           />
-          <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: track, searchUnregistered: true })" />
         </template>
       </CatalogRow>
     </li>

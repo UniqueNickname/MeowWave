@@ -3,65 +3,49 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use argon2::{password_hash::PasswordHasher, Argon2};
 use icu_casemap::CaseMapper;
 use icu_normalizer::ComposingNormalizer;
-use sqlx::{SqliteExecutor, SqlitePool};
+use sqlx::SqlitePool;
+
+use crate::preferences::create_preferences;
 use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-mod admin;
-mod admin_backups;
-mod admin_delete;
-mod admin_delete_data;
-mod admin_jobs;
 mod devices;
 mod invites;
 mod login;
 mod offline_grant;
 mod password;
-pub(crate) mod preferences;
 mod refresh;
 mod registration;
 mod sealed_response;
 mod session;
-mod storage_admin;
-mod storage_client_priority;
-mod storage_complete;
-mod storage_delete;
-mod storage_fallback;
-mod storage_inventory;
-pub(crate) mod storage_lyrics;
-mod storage_media;
-mod storage_nodes;
-mod storage_plan;
-mod storage_queue;
-mod storage_queue_admin;
-mod storage_read;
 
-pub use login::auth_router;
-
-/// Production uses one catalog instance for HTTP requests and the daily scheduler.
-pub async fn auth_router_with_scheduler(
-    database: SqlitePool,
-    signing_key_path: &std::path::Path,
-    config: crate::config::ServerConfig,
-) -> std::io::Result<(axum::Router, tokio::task::JoinHandle<()>)> {
-    let (router, catalog) = login::build_router(database.clone(), signing_key_path, true).await?;
-    let task = tokio::spawn(crate::scheduler::run_with_catalog(
-        database, config, catalog,
-    ));
-    Ok((router, task))
-}
-pub(crate) use login::{iso_time, local_peer, AuthFailure};
+pub use crate::app::{auth_router, auth_router_with_scheduler};
+pub(crate) use login::{
+    fresh_token, iso_time, local_peer, token_hash, valid_token, AuthFailure, PasswordChecks,
+};
+pub(crate) use offline_grant::OfflineGrant;
 pub(crate) use sealed_response::{open as open_sealed, seal};
-pub(crate) use session::{idempotency_key, require_active, ActiveAccount};
+pub(crate) use session::{
+    authenticate, deleted_credential_fingerprint, idempotency_key, require_active, require_admin,
+    ActiveAccount, Session,
+};
+
+pub(crate) async fn router(
+    database: SqlitePool,
+    grant: std::sync::Arc<OfflineGrant>,
+    password_checks: std::sync::Arc<PasswordChecks>,
+) -> std::io::Result<axum::Router> {
+    login::router(database, grant, password_checks).await
+}
 
 #[derive(serde::Serialize, sqlx::FromRow)]
-struct User {
-    id: String,
+pub(crate) struct User {
+    pub(crate) id: String,
     username: String,
-    role: String,
-    status: String,
-    version: i64,
+    pub(crate) role: String,
+    pub(crate) status: String,
+    pub(crate) version: i64,
 }
 
 #[derive(Debug, Error)]
@@ -146,20 +130,7 @@ pub async fn bootstrap_admin(
         .map_err(|_| BootstrapError::Storage)
 }
 
-async fn create_preferences<'e>(
-    database: impl SqliteExecutor<'e>,
-    user_id: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO preferences (user_id, data, privacy, version) VALUES (?, '{}', '{}', 1)",
-    )
-    .bind(user_id)
-    .execute(database)
-    .await?;
-    Ok(())
-}
-
-fn normalize_username(username: &str) -> Option<(String, String)> {
+pub(crate) fn normalize_username(username: &str) -> Option<(String, String)> {
     if !(1..=128).contains(&username.chars().count())
         || username.trim() != username
         || username.chars().any(char::is_control)
@@ -174,7 +145,7 @@ fn normalize_username(username: &str) -> Option<(String, String)> {
     Some((username.into_owned(), key))
 }
 
-fn valid_password(password: &str) -> bool {
+pub(crate) fn valid_password(password: &str) -> bool {
     (12..=128).contains(&password.chars().count())
 }
 

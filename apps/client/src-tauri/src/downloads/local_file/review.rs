@@ -1,4 +1,5 @@
 //! Profile-local duration review; candidates are not verified source hints.
+use crate::library::local_profile::{hold_profile_scope, ProfileScope};
 use serde::Serialize;
 use sqlx::SqliteConnection;
 use tauri::State;
@@ -6,13 +7,11 @@ use uuid::Uuid;
 
 use crate::{
     audio::AudioError,
-    auth::{
-        catalog::external::{hold_profile_scope, ProfileScope},
-        local_profile::LocalProfile,
-        sync_snapshot::open_database,
-        AuthClient,
-    },
     music::{ExternalTrack, MusicProvider},
+    {
+        auth::AuthClient,
+        library::{local_profile::LocalProfile, profile_db::open_database},
+    },
 };
 
 use super::FileImportRequest;
@@ -278,7 +277,7 @@ pub(crate) async fn download_review_decide(
     }
     #[cfg(windows)]
     {
-        crate::auth::local_audio::local_file_queue::insert(
+        crate::library::local_audio::local_file_queue::insert(
             &mut profile.database,
             device,
             request,
