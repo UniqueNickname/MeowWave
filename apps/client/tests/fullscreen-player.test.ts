@@ -91,10 +91,21 @@ describe('fullscreen player', () => {
     const normalVolume = mount.querySelector('#audio-volume')!
     expect(normalDownload.compareDocumentPosition(normalVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const artworkButton = mount.querySelector<HTMLButtonElement>('#player-artwork')!
+    const normalLike = mount.querySelector('#player-like')!
+    const normalMenu = artworkButton.parentElement!.querySelector('[aria-haspopup="dialog"]')!
+    expect(normalLike.parentElement).toBe(artworkButton.parentElement)
+    expect(normalMenu.parentElement).toBe(artworkButton.parentElement)
     expect(artworkButton.disabled).toBe(false)
     artworkButton.focus()
     artworkButton.click()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open] #lyrics-panel')).not.toBeNull())
+    const fullLike = mount.querySelector('#fullscreen-player #player-like')!
+    const shuffle = mount.querySelector('#fullscreen-player [aria-label="Shuffle"]')!
+    const repeat = mount.querySelector('#fullscreen-player [aria-label="Repeat off"]')!
+    const fullMenu = shuffle.parentElement!.querySelector('[aria-haspopup="dialog"]')!
+    expect(fullLike.nextElementSibling).toBe(shuffle)
+    expect(repeat.nextElementSibling).toBe(fullMenu)
+    expect(mount.querySelectorAll('#player-like')).toHaveLength(1)
     const fullVolume = mount.querySelector('#fullscreen-player #audio-volume')!
     const fullDownload = mount.querySelector('#fullscreen-player #player-download')!
     expect(fullVolume.compareDocumentPosition(fullDownload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -120,6 +131,7 @@ describe('fullscreen player', () => {
     expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('3900')
     expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('+100 ms')
     expect(document.activeElement?.id).toBe('player-artwork')
+    expect(mount.querySelector('#player-like')?.parentElement).toBe(mount.querySelector('#player-artwork')?.parentElement)
     expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'lyrics_resolve')).toHaveLength(1)
     mount.querySelector<HTMLButtonElement>('#lyrics-timing-later')!.click()

@@ -48,8 +48,16 @@ watch(() => props.title, (title) => {
         </div>
         <div :class="expanded ? $style.controls : undefined">
           <UiPlayerBar :expanded="expanded">
-            <template #track><slot name="track" /></template>
-            <template #transport><slot name="transport" /></template>
+            <template #track>
+              <slot name="track" />
+              <slot v-if="!expanded" name="like" />
+              <slot v-if="!expanded" name="menu" />
+            </template>
+            <template #transport>
+              <slot v-if="expanded" name="like" />
+              <slot name="transport" />
+              <slot v-if="expanded" name="menu" />
+            </template>
             <template #progress><slot name="progress" /></template>
             <template #actions>
               <slot v-if="!expanded" name="download" />
