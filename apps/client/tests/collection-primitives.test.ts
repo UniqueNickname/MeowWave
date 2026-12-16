@@ -15,7 +15,7 @@ describe('collection primitives', () => {
 
   it('walks ordered pages, including an initial zero offset', async () => {
     const visited: number[] = []
-    await walkPages(0, async (offset) => {
+    await walkPages<number>(0, async (offset) => {
       visited.push(offset)
       return offset < 2 ? offset + 1 : null
     })
@@ -27,17 +27,17 @@ describe('collection primitives', () => {
     await expect(walkPages('same', repeated)).rejects.toThrow('Repeated collection cursor')
     expect(repeated).toHaveBeenCalledTimes(1)
     const next = vi.fn(async (offset: number) => offset + 1)
-    await expect(walkPages(0, next, { maxPages: 2 })).rejects.toThrow('Collection page budget exceeded')
+    await expect(walkPages<number>(0, next, { maxPages: 2 })).rejects.toThrow('Collection page budget exceeded')
     expect(next).toHaveBeenCalledTimes(2)
   })
 
   it('rejects an expired time budget', async () => {
-    await expect(walkPages(0, async () => null, { maxMs: 0 })).rejects.toThrow('Collection time budget exceeded')
+    await expect(walkPages<number>(0, async () => null, { maxMs: 0 })).rejects.toThrow('Collection time budget exceeded')
   })
 
   it('times out a stalled page', async () => {
     const never = () => new Promise<null>(() => {})
-    await expect(walkPages(0, never, { maxMs: 10 })).rejects.toThrow('Collection time budget exceeded')
+    await expect(walkPages<number>(0, never, { maxMs: 10 })).rejects.toThrow('Collection time budget exceeded')
   })
 
   it('invalidates outstanding reads when their route or profile changes', async () => {

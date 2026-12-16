@@ -2,37 +2,34 @@ import type { PlaylistItem } from '../../../shared/platform'
 import { walkPages } from '../../../shared/collections'
 import { readPlaylistItems } from '../../../shared/platform'
 
-export async function readCompletePlaylistItems(playlistId: string, version: number, items: readonly PlaylistItem[], cursor: string | null, active: () => boolean = () => true, localOnly = false) {
-  const result = [...items]
-  if (!active()) throw new Error('Collection request cancelled')
-  if (cursor !== null) {
-    await walkPages(cursor, async (next) => {
-      const page = await (localOnly ? readPlaylistItems(playlistId, version, next, true) : readPlaylistItems(playlistId, version, next))
-      if (page.playlist.revision !== version) throw new Error('Playlist changed')
-      if (localOnly && !page.cached) throw new Error('Expected local playlist page')
-      result.push(...page.items)
-      return page.next_cursor
-    }, { active, repeatedMessage: 'Repeated playlist cursor' })
-  }
-  return result
-}
-
 export type PlaylistCollection = Awaited<ReturnType<typeof readPlaylistItems>>
 
-export async function readPlaylistCollection(playlistId: string, active: () => boolean, localOnly = false): Promise<PlaylistCollection> {
+async function collectPlaylistPages(playlistId: string, version: number | null, initial: readonly PlaylistItem[], cursor: string | null, active: () => boolean, localOnly: boolean) {
   let first: PlaylistCollection | undefined
-  const items: PlaylistItem[] = []
-  await walkPages<string | null>(null, async (cursor) => {
-    const page = cursor === null || localOnly
-      ? await readPlaylistItems(playlistId, first?.playlist.revision ?? null, cursor, localOnly)
-      : await readPlaylistItems(playlistId, first?.playlist.revision ?? null, cursor)
+  const items = [...initial]
+  await walkPages<string | null>(cursor, async (next) => {
+    const revision = version ?? first?.playlist.revision ?? null
+    const page = localOnly || next === null
+      ? await readPlaylistItems(playlistId, revision, next, localOnly)
+      : await readPlaylistItems(playlistId, revision, next)
+    if (revision !== null && page.playlist.revision !== revision) throw new Error('Playlist changed')
+    if (first && page.cached !== first.cached) throw new Error('Playlist changed')
     if (localOnly && !page.cached) throw new Error('Expected local playlist page')
-    if (first && (page.playlist.revision !== first.playlist.revision || page.cached !== first.cached)) throw new Error('Playlist changed')
     first ??= page
     items.push(...page.items)
     return page.next_cursor
   }, { active, repeatedMessage: 'Repeated playlist cursor' })
-  const page: PlaylistCollection | undefined = first
+  return { first, items }
+}
+
+export async function readCompletePlaylistItems(playlistId: string, version: number, items: readonly PlaylistItem[], cursor: string | null, active: () => boolean = () => true, localOnly = false) {
+  if (!active()) throw new Error('Collection request cancelled')
+  if (cursor === null) return [...items]
+  return (await collectPlaylistPages(playlistId, version, items, cursor, active, localOnly)).items
+}
+
+export async function readPlaylistCollection(playlistId: string, active: () => boolean, localOnly = false): Promise<PlaylistCollection> {
+  const { first: page, items } = await collectPlaylistPages(playlistId, null, [], null, active, localOnly)
   if (!page || !active()) throw new Error('Collection request cancelled')
   if (items.length !== page.playlist.item_count || new Set(items.map(item => item.id)).size !== items.length) {
     throw new Error(localOnly ? 'Incomplete local playlist' : 'Incomplete playlist')
