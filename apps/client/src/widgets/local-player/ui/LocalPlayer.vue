@@ -16,6 +16,7 @@ import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { beginForegroundPlayback } from '../../../shared/platform/playbackPriority'
 import { notify, UiIconButton } from '../../../shared/ui'
 import { buildLyricsQuery } from '../model/buildLyricsQuery'
+import { formatPlaybackTime } from '../model/formatPlaybackTime'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
 import { message } from '../model/playbackErrors'
@@ -390,11 +391,6 @@ function changeVolume(event: Event) {
   void apply({ kind: 'volume', value: control.valueAsNumber / 100 })
 }
 
-function time(milliseconds: number) {
-  const seconds = Math.floor(milliseconds / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
 watch([() => snapshot.value?.generation, () => snapshot.value?.title, artistLabel, () => currentRecording.value?.metadata?.album_title, phase], ([nativeGeneration, title, artist, album, preparing]) => {
   if (nativeGeneration === undefined || !title || preparing || !supported.value) return
   void controlAudio({ kind: 'metadata', generation: nativeGeneration, title, artist, album: album ?? '' }).catch(() => undefined)
@@ -439,6 +435,8 @@ onUnmounted(() => {
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
           <span v-if="playbackStatus && snapshot?.title" :title="t(playbackStatus)" role="status">{{ t(playbackStatus) }}</span>
         </div>
+      </template>
+      <template #like>
         <UiIconButton
           v-if="snapshot?.title && canLike" id="player-like" compact :label="t('trackLike', { title: snapshot.title })"
           :pressed="liked" :disabled="busy || Boolean(phase) || likeSaving || currentLike?.conflict || Boolean(actions.submitting.value) || actions.likedPending.value" :class="$style.like"
@@ -446,6 +444,8 @@ onUnmounted(() => {
         >
           <Heart :size="18" aria-hidden="true" />
         </UiIconButton>
+      </template>
+      <template #menu>
         <TrackMenuButton v-if="currentMenuTarget" :target="currentMenuTarget" />
       </template>
       <template #transport>
@@ -458,14 +458,14 @@ onUnmounted(() => {
         />
       </template>
       <template #progress>
-        <span :class="$style.time">{{ time(seekPreview ?? snapshot?.position_ms ?? 0) }}</span>
+        <span :class="$style.time">{{ formatPlaybackTime(seekPreview ?? snapshot?.position_ms ?? 0) }}</span>
         <input
           id="audio-position" :class="$style.position" :style="{ '--range-fill': `${Math.min(100, 100 * (seekPreview ?? snapshot?.position_ms ?? 0) / Math.max(1, snapshot?.duration_ms ?? 0))}%` }" type="range" min="0" :max="snapshot?.duration_ms ?? 0"
           :value="seekPreview ?? snapshot?.position_ms ?? 0" :disabled="busy || !snapshot?.can_seek" :aria-label="t('audioPosition')"
           :aria-busy="snapshot?.state === 'loading' || undefined"
           @input="previewPosition" @change="changePosition" @pointercancel="seekPreview = undefined"
         >
-        <span :class="$style.time">{{ snapshot?.duration_ms == null ? '—' : time(snapshot.duration_ms) }}</span>
+        <span :class="$style.time">{{ snapshot?.duration_ms == null ? '—' : formatPlaybackTime(snapshot.duration_ms) }}</span>
       </template>
       <template #download>
         <TrackDownloadButton

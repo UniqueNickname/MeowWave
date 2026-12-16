@@ -86,6 +86,7 @@ function accountAction(id: string) {
   align-items: center;
   gap: var(--space-sm);
   padding-inline: var(--space-sm);
+  padding-block-end: var(--space-sm);
 }
 
 .history, .navigation {

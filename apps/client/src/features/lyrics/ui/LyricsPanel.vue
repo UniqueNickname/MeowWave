@@ -2,6 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { LyricsErrorCode, LyricsLine } from '../model/types'
 import type { LyricsWorkspace } from '../model/useLyricsWorkspace'
+import { LoaderCircle } from '@lucide/vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiButton } from '../../../shared/ui'
@@ -68,20 +69,27 @@ onUnmounted(resume)
 
 <template>
   <section id="lyrics-panel" :class="[$style.panel, { [$style.expanded]: expanded }]" :aria-label="t('lyricsPanel')">
-    <p v-if="loading" role="status">
+    <div v-if="loading && expanded" :class="$style['loading-state']" role="status" :aria-label="t('lyricsLoading')">
+      <LoaderCircle :class="$style.spinner" :size="32" aria-hidden="true" />
+    </div>
+    <p v-else-if="loading" role="status">
       {{ t('lyricsLoading') }}
     </p>
-    <div v-else-if="errorKey" :class="$style.error">
-      <p role="alert">
-        {{ t(errorKey) }}
+    <template v-else-if="errorKey">
+      <div v-if="!expanded" :class="$style.error">
+        <p role="alert">
+          {{ t(errorKey) }}
+        </p>
+        <UiButton variant="ghost" @click="retry">
+          {{ t('lyricsRetry') }}
+        </UiButton>
+      </div>
+    </template>
+    <template v-else-if="!text?.lines.length">
+      <p v-if="!expanded" role="status">
+        {{ t('lyricsEmpty') }}
       </p>
-      <UiButton variant="ghost" @click="retry">
-        {{ t('lyricsRetry') }}
-      </UiButton>
-    </div>
-    <p v-else-if="!text" role="status">
-      {{ t('lyricsEmpty') }}
-    </p>
+    </template>
     <template v-else>
       <UiButton v-if="format === 'lrc' && autoScrollPaused" variant="ghost" @click="resume">
         {{ t('lyricsResumeScroll') }}
@@ -123,6 +131,24 @@ onUnmounted(resume)
   min-inline-size: 0;
   padding: var(--space-sm);
   color: var(--color-text-secondary);
+}
+
+.loading-state {
+  display: grid;
+  flex: 1;
+  min-block-size: 0;
+  place-items: center;
+  color: var(--color-text-primary);
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .error {
@@ -234,6 +260,10 @@ onUnmounted(resume)
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
   .synced .line, .synced .line-text, .synced .seek-button {
     transition: none;
   }
