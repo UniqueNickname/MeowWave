@@ -64,9 +64,9 @@ describe('reference palettes', () => {
       'fill-workspace-header': 'none',
     }
     for (const [name, value] of Object.entries(tokens)) {
-      const declarations = Array.from(baseStyles.matchAll(new RegExp('--' + name + ':\\s*([^;]+);', 'g')), match => match[1].trim())
+      const declarations = Array.from(baseStyles.matchAll(new RegExp(`--${name}:\\s*([^;]+);`, 'g')), match => match[1].trim())
       expect(declarations, name).toEqual([value])
-      expect(styles, name).not.toContain('--' + name + ':')
+      expect(styles, name).not.toContain(`--${name}:`)
     }
     expect(baseStyles).toMatch(/--border-width:\s*1px;/)
     expect(styles).not.toMatch(/--library-[\w-]+:/)
@@ -86,6 +86,13 @@ describe('reference palettes', () => {
     expect(scrollbarStyles).toMatch(/scrollbar-width:\s*none;/)
     expect(scrollbarStyles).toMatch(/::-webkit-scrollbar\s*\{\s*display:\s*none;/)
     expect(scrollbarStyles).not.toMatch(/overflow(?:-[xy])?:/)
+  })
+
+  it('keeps Light and System light readable on the seamless background', () => {
+    const palette = Object.fromEntries(Array.from(baseStyles.matchAll(colorDeclarations), ([, token, value]) => [token, value]))
+    for (const foreground of ['text-primary', 'text-secondary', 'text-muted', 'accent'])
+      expect(contrast(palette[foreground], palette.background), foreground).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(palette.focus, palette.field)).toBeGreaterThanOrEqual(3)
   })
 
   it.each(editions)('%s supplies readable semantic colors', (id) => {
