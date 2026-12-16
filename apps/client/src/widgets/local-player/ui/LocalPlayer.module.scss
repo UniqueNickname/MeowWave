@@ -52,6 +52,12 @@
   @include type.text-style(secondary);
 }
 
+.expanded-track {
+  inline-size: 100%;
+
+  @include type.text-align-center;
+}
+
 .expanded-track strong {
   @include type.text-style(title);
 }
@@ -79,6 +85,10 @@
   @include type.text-family-inherit;
 
   cursor: pointer;
+}
+
+.expanded-track .artist {
+  @include type.text-align-center;
 }
 
 .artist:hover, .artist:focus-visible {
