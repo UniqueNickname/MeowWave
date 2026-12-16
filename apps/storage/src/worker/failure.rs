@@ -106,8 +106,16 @@ mod tests {
         for (kind, expected, retry) in [
             (io::ErrorKind::StorageFull, Failure::DiskFull, true),
             (io::ErrorKind::QuotaExceeded, Failure::DiskFull, true),
-            (io::ErrorKind::PermissionDenied, Failure::PermissionDenied, false),
-            (io::ErrorKind::ReadOnlyFilesystem, Failure::PermissionDenied, false),
+            (
+                io::ErrorKind::PermissionDenied,
+                Failure::PermissionDenied,
+                false,
+            ),
+            (
+                io::ErrorKind::ReadOnlyFilesystem,
+                Failure::PermissionDenied,
+                false,
+            ),
             (io::ErrorKind::Other, Failure::IoError, true),
         ] {
             let error = io::Error::from(kind);
@@ -134,7 +142,11 @@ mod tests {
         let storage = Storage::open(root.path(), 100, 0).await.unwrap();
         for (hash, budget, expected) in [
             (digest, 2, Failure::DiskFull),
-            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 100, Failure::InvalidMedia),
+            (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                100,
+                Failure::InvalidMedia,
+            ),
         ] {
             let error = storage
                 .stage_with_budget(Kind::Audio, &source, hash, budget)

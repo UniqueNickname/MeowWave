@@ -199,16 +199,11 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
                 Failure::InvalidMedia
             });
         }
-        let directory =
-            tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
+        let directory = tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
         let path = directory.path().join("cover");
         let mut file = File::create(&path).map_err(Failure::io)?;
         let mut size = 0_u64;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| Failure::Network)?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
             size = size.saturating_add(chunk.len() as u64);
             if size > limit {
                 return Err(if limit < 8 * 1024 * 1024 {
@@ -217,8 +212,7 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
                     Failure::InvalidMedia
                 });
             }
-            file.write_all(&chunk)
-                .map_err(Failure::io)?;
+            file.write_all(&chunk).map_err(Failure::io)?;
         }
         file.flush().map_err(Failure::io)?;
         drop(file);
@@ -242,7 +236,7 @@ pub(super) async fn acquire(
     budget: u64,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
-        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await {
+        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await? {
             return Ok(acquired);
         }
         artwork(&storage.root, target, budget).await

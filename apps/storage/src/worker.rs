@@ -114,13 +114,33 @@ impl Storage {
         let relative = placement
             .relative_path(target.title.as_deref(), &acquired.media, &acquired.digest)
             .map_err(|error| Failure::media(error.as_ref()))?;
-        self.register_path(kind, &acquired.digest, &relative)
+        self.persist_object(
+            kind,
+            &relative,
+            &acquired.path,
+            &acquired.digest,
+            acquired.size,
+            budget,
+        )
+        .await
+    }
+
+    async fn persist_object(
+        &self,
+        kind: Kind,
+        relative: &str,
+        path: &std::path::Path,
+        digest: &str,
+        size: u64,
+        budget: u64,
+    ) -> std::result::Result<(), Failure> {
+        self.register_path(kind, digest, relative)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))?;
-        self.quarantine_corrupt(kind, &acquired.digest, acquired.size)
+        self.quarantine_corrupt(kind, digest, size)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))?;
-        self.stage_with_budget(kind, &acquired.path, &acquired.digest, budget)
+        self.stage_with_budget(kind, path, digest, budget)
             .await
             .map_err(|error| Failure::classify(error.as_ref()))
     }

@@ -48,5 +48,5 @@ pub(super) async fn existing(
     ticket: &str,
 ) -> Option<Acquired> {
     let placement = signed_placement(ticket, credentials)?;
-    local_artwork::existing(storage, &placement).await
+    local_artwork::existing(storage, &placement).await.ok().flatten()
 }

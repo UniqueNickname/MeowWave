@@ -81,4 +81,4 @@ PR #52: Storage принимает проверенные локальные а�
 
 ### Audit 02 — ошибки общего Storage
 
-Автоматическое получение различает отказ диска, прав, I/O, SQLite, транспорта и валидации медиа; новые коды в OpenAPI и RU/EN панели. Существующие fence, lease, completion receipt и ограниченные повторы сохранены. [Контракт](SHARED_STORAGE.md), [классификатор](../apps/storage/src/worker/failure.rs). Приёмка на реальном заполненном диске и Windows/Termux не выполнена.
+Автоматическое получение и клиентский fallback различают отказ диска, прав, I/O, SQLite, транспорта и валидации медиа; новые коды в OpenAPI и RU/EN панели. Существующие fence, lease, completion receipt и ограниченные повторы сохранены. [Контракт](SHARED_STORAGE.md), [классификатор](../apps/storage/src/worker/failure.rs). Приёмка на реальном заполненном диске и Windows/Termux не выполнена.
