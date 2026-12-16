@@ -189,8 +189,15 @@ impl Storage {
                 }
             };
             if acquisition_budget == 0 && !artwork {
-                report_job_failure(client, credentials, &lease, &job, &target, Failure::DiskFull)
-                    .await?;
+                report_job_failure(
+                    client,
+                    credentials,
+                    &lease,
+                    &job,
+                    &target,
+                    Failure::DiskFull,
+                )
+                .await?;
                 return Ok(());
             }
             let acquisition = async {
@@ -228,7 +235,13 @@ impl Storage {
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
             if let Err(error) = self
-                .persist_acquired(kind, &target, &placement, &acquired, policy.disk_budget_bytes)
+                .persist_acquired(
+                    kind,
+                    &target,
+                    &placement,
+                    &acquired,
+                    policy.disk_budget_bytes,
+                )
                 .await
             {
                 report_job_failure(client, credentials, &lease, &job, &target, error).await?;
@@ -269,7 +282,8 @@ async fn report_job_failure(
     target: &Target,
     error: Failure,
 ) -> Result<()> {
-    let report = report_failure(client, credentials, lease, error.code(), error.retryable()).await?;
+    let report =
+        report_failure(client, credentials, lease, error.code(), error.retryable()).await?;
     if job.attempt == 1 || report["status"] == "failed" {
         eprintln!(
             "Storage job {} ({}): {} ({})",

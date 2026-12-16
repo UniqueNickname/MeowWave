@@ -6,8 +6,7 @@ pub(super) fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquir
     if bytes.is_empty() || bytes.len() as u64 > limit {
         return Err(Failure::InvalidMedia);
     }
-    let directory =
-        tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
+    let directory = tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
     let path = directory.path().join("cover");
     std::fs::write(&path, bytes).map_err(Failure::io)?;
     let media = media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?;
@@ -60,7 +59,12 @@ pub(in crate::worker) async fn existing(
             Err(Failure::InvalidMedia | Failure::DiskFull) => continue,
             Err(error) => return Err(error),
         };
-        if actual != (digest.clone(), u64::try_from(size).map_err(|_| Failure::DatabaseError)?) {
+        if actual
+            != (
+                digest.clone(),
+                u64::try_from(size).map_err(|_| Failure::DatabaseError)?,
+            )
+        {
             continue;
         }
         let metadata = match media::artwork(&path) {

@@ -177,7 +177,8 @@ impl Storage {
                 // A stale lease must not publish or report a new failure.
                 if code != Failure::Cancelled {
                     let retryable = code.retryable() || code == Failure::InvalidMedia;
-                    let _ = report_failure(client, credentials, &lease, code.code(), retryable).await;
+                    let _ =
+                        report_failure(client, credentials, &lease, code.code(), retryable).await;
                 }
                 eprintln!("Storage job {}: client fallback {code}", claim.job_id);
                 match code {
@@ -231,8 +232,7 @@ impl Storage {
         if existing.is_none() && size > budget.min(available) {
             return Err(Failure::DiskFull);
         }
-        let directory =
-            tempfile::tempdir_in(self.root.join("temporary")).map_err(Failure::io)?;
+        let directory = tempfile::tempdir_in(self.root.join("temporary")).map_err(Failure::io)?;
         let path = existing.map_or_else(|| directory.path().join("client-object"), Path::to_owned);
         if existing.is_none() {
             receive(body, &path, digest, size).await?;
@@ -255,8 +255,15 @@ impl Storage {
         let relative = placement
             .relative_path(target.title.as_deref(), &media, digest)
             .map_err(|error| Failure::media(error.as_ref()))?;
-        self.persist_object(kind, &relative, &path, digest, size, claim.disk_budget_bytes)
-            .await?;
+        self.persist_object(
+            kind,
+            &relative,
+            &path,
+            digest,
+            size,
+            claim.disk_budget_bytes,
+        )
+        .await?;
         let payload = json!({
             "lease":lease,"digest":digest,"size_bytes":size,
             "provenance":PROVENANCE,"media":media
