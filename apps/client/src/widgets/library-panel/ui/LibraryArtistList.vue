@@ -4,7 +4,7 @@ import type { ArtistIdentity, CatalogDestination, DiscoveryDestination } from '.
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readFollowedArtists } from '../../../shared/platform'
-import { UiButton, UiMediaGrid } from '../../../shared/ui'
+import { UiButton, UiMediaGrid, UiSelect } from '../../../shared/ui'
 import { compareDate } from '../model/librarySort'
 import LibraryArtistItem from './LibraryArtistItem.vue'
 
@@ -14,6 +14,10 @@ const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'glo
 const items = ref<ArtistIdentity[]>([])
 const loading = ref(false)
 const sort = ref<'title' | 'added'>('title')
+const sortOptions = computed<{ value: 'title' | 'added'; label: string }[]>(() => [
+  { value: 'title', label: t('librarySortName') },
+  { value: 'added', label: t('librarySortAdded') },
+])
 const failed = ref(false)
 let generation = 0
 onScopeDispose(() => { generation++ })
@@ -47,13 +51,10 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
 </script>
 
 <template>
-  <label v-if="grid" :class="$style.sort">
-    {{ t('librarySort') }}
-    <select v-model="sort">
-      <option value="title">{{ t('librarySortName') }}</option>
-      <option value="added">{{ t('librarySortAdded') }}</option>
-    </select>
-  </label>
+  <div v-if="grid" :class="$style.sort">
+    <label for="library-artist-sort">{{ t('librarySort') }}</label>
+    <UiSelect id="library-artist-sort" v-model="sort" :label="t('librarySort')" :options="sortOptions" :class="$style['sort-control']" />
+  </div>
   <UiMediaGrid v-if="grid && visible.length" :title="t('libraryArtists')" :count="visible.length">
     <LibraryArtistItem v-for="artist in visible" :key="artist.id" :artist="artist" grid @open="$emit('open', $event)" />
   </UiMediaGrid>
@@ -76,18 +77,15 @@ watch(() => props.revision, () => { void load() }, { immediate: true })
 <style module lang="scss">
 .sort {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   margin-block-start: var(--space-md);
   color: var(--color-text-secondary);
 }
 
-.sort select {
-  padding: var(--space-xs);
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  color: var(--color-text-primary);
+.sort-control {
+  inline-size: min(100%, 15rem);
 }
 
 .artists {

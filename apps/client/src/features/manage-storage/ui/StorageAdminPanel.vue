@@ -202,6 +202,14 @@ onUnmounted(() => {
   disposed = true
   clearPairing()
 })
+function failureLabel(code: string): string {
+  switch (code) {
+    case 'PERMISSION_DENIED': return t('storagePermissionDenied')
+    case 'IO_ERROR': return t('storageIoError')
+    case 'DATABASE_ERROR': return t('storageDatabaseError')
+    default: return code
+  }
+}
 </script>
 
 <template>
@@ -364,7 +372,9 @@ onUnmounted(() => {
               <details :class="$style.details">
                 <summary>{{ t('storageTechnical') }}</summary>
                 <code>{{ job.recording_id || job.release_id }}</code>
-                <code v-if="job.error_code">{{ job.error_code }}</code>
+                <code v-if="job.error_code" :title="job.error_code">
+                  {{ failureLabel(job.error_code) }}
+                </code>
               </details>
             </li>
           </ul>

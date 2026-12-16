@@ -320,8 +320,10 @@ async function like(track: DiscoveryTrack) {
     >
       <template v-for="entry in unifiedAlbums" :key="`${entry.kind}:${entry.id}`">
         <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" @open="$emit('open', $event)" />
-        <UiAlbumCard v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="entry.album.artist?.name"
-                     :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
+        <UiAlbumCard
+          v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="entry.album.artist?.name"
+          :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })"
+        />
         <UiAlbumCard v-else :title="entry.album.title" :subtitle="entry.album.artistNames.join(', ')" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
       </template>
     </UiMediaSlider>
@@ -395,8 +397,10 @@ async function like(track: DiscoveryTrack) {
         <UiMediaGrid v-if="group.items.length" :title="t(group.label)" :count="group.items.length">
           <template v-for="entry in group.items" :key="`${entry.kind}:${entry.id}`">
             <CatalogMediaCard v-if="entry.kind === 'local'" :entry="entry.entry" discography :release-date="needsReleaseDate(entry)" @open="$emit('open', $event)" />
-            <UiAlbumCard v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="releaseSubtitle(entry)"
-                         :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })" />
+            <UiAlbumCard
+              v-else-if="entry.kind === 'discovery'" :title="entry.album.title" :subtitle="releaseSubtitle(entry)"
+              :artwork="artwork(entry.album.artwork)" @open="$emit('open', { kind: 'discovery', scope: 'release', id: entry.id, title: entry.album.title, artwork: artwork(entry.album.artwork) })"
+            />
             <UiAlbumCard v-else :title="entry.album.title" :subtitle="releaseSubtitle(entry)" :disabled="metadataActionBusy" @open="openRelease(entry.id)" />
           </template>
         </UiMediaGrid>
@@ -405,12 +409,18 @@ async function like(track: DiscoveryTrack) {
     <UiButton v-if="!artistPage && !hideTracks && (!filter || filter === 'recording') && result.next_offset !== null" id="discovery-more" variant="ghost" :disabled="loading" @click="$emit('more')">
       {{ t('catalogMore') }}
     </UiButton>
-    <p v-if="metadataLoading" role="status">{{ t('catalogLoading') }}</p>
+    <p v-if="metadataLoading" role="status">
+      {{ t('catalogLoading') }}
+    </p>
     <p v-if="metadataStale || metadataFailed || result.partial" role="status">
       {{ t('discoveryPartial') }}
     </p>
-    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">{{ t('authRetry') }}</UiButton>
-    <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">{{ t('catalogMore') }}</UiButton>
+    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
+      {{ t('authRetry') }}
+    </UiButton>
+    <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
+      {{ t('catalogMore') }}
+    </UiButton>
   </section>
 </template>
 

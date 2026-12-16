@@ -169,6 +169,8 @@ describe('refreshed workspace', () => {
     const album = '#media-library [title="Moon Album"]'
     await vi.waitFor(() => expect(mount.querySelector(album)).not.toBeNull())
     expect(mount.querySelector('#library-albums')).not.toBeNull()
+    const albumButtons = Array.from(mount.querySelectorAll('#library-content button'))
+    expect(albumButtons.some(button => button.textContent?.trim() === 'Albums')).toBe(false)
     enter('#library-search', 'no match')
     await vi.waitFor(() => expect(mount.querySelector(album)).toBeNull())
     expect(mount.querySelector('#library-albums')).toBeNull()
@@ -179,6 +181,11 @@ describe('refreshed workspace', () => {
     mount.querySelector<HTMLButtonElement>(album)!.click()
     await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent?.trim()).toBe('Moon Album'))
     expect(invoke).toHaveBeenCalledWith('catalog_page', { view: { kind: 'release', id: release.release.id }, cursor: null })
+    mount.querySelector<HTMLButtonElement>('#open-library')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#library-albums-card button')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#library-albums-card button')!.click()
+    await vi.waitFor(() => expect(location.hash).toBe('#/library/albums'))
+    await vi.waitFor(() => expect(mount.querySelector('main')?.textContent).toContain('Moon Album'))
   })
   it('follows artists, searches only library cards and keeps them in the compact rail', async () => {
     const fallback = vi.mocked(invoke).getMockImplementation()!
