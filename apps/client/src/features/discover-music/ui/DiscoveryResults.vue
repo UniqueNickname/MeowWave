@@ -415,8 +415,12 @@ async function like(track: DiscoveryTrack) {
     <p v-if="metadataStale || metadataFailed || result.partial" role="status">
       {{ t('discoveryPartial') }}
     </p>
-    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">{{ t('authRetry') }}</UiButton>
-    <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">{{ t('catalogMore') }}</UiButton>
+    <UiButton v-if="metadataFailed" variant="ghost" :disabled="metadataLoading" @click="$emit('retryMetadata')">
+      {{ t('authRetry') }}
+    </UiButton>
+    <UiButton v-if="metadataMore" variant="ghost" :disabled="metadataLoading" @click="$emit('moreMetadata')">
+      {{ t('catalogMore') }}
+    </UiButton>
   </section>
 </template>
 

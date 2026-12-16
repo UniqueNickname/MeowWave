@@ -41,7 +41,9 @@ function cancel() {
   <UiModal :open="opened" :aria-label="t('collectionDownloadManage')" @close="close">
     <h2>{{ t('collectionDownloadManage') }}</h2>
     <p>{{ t(active ? 'collectionDownloadCancelInfo' : 'collectionDownloadCompleteInfo') }}</p>
-    <p v-if="progress">{{ progress }}</p>
+    <p v-if="progress">
+      {{ progress }}
+    </p>
     <div :class="$style.actions">
       <UiButton v-if="active" @click="cancel">{{ t('collectionDownloadCancel') }}</UiButton>
       <UiButton variant="ghost" @click="close">{{ t('playlistCancel') }}</UiButton>
