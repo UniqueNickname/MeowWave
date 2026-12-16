@@ -1,7 +1,8 @@
 import type { AudioSnapshot, DiscoveryTrack } from '../src/shared/platform'
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
-import { notify } from '../src/shared/ui'
+import { createApp, h } from 'vue'
+import { isPlaybackBlocked, notify, UiModal } from '../src/shared/ui'
 import { enter, mount, signIn, submit } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
@@ -197,17 +198,20 @@ describe('track transition', () => {
     expect(current.title).toBe('First Song')
     expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.objectContaining({ externalId: '11' }))
     const offset = vi.mocked(invoke).mock.calls.length
-    const dialog = document.createElement('dialog')
-    dialog.dataset.modalBlocking = 'true'
-    dialog.setAttribute('open', '')
-    document.body.append(dialog)
+    const modalHost = document.createElement('div')
+    document.body.append(modalHost)
+    const modal = createApp({ render: () => h(UiModal, { dismissible: false, blur: true }) })
+    modal.mount(modalHost)
     try {
+      await vi.waitFor(() => expect(isPlaybackBlocked()).toBe(true))
       current = { ...current, state: 'ended', position_ms: tracks[0].duration_ms }
       await vi.waitFor(() => expect(mount.querySelector('#local-player [aria-label="Play"]')).not.toBeNull())
       expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.objectContaining({ externalId: '11' }))
     } finally {
-      dialog.remove()
+      modal.unmount()
+      modalHost.remove()
     }
+    expect(isPlaybackBlocked()).toBe(false)
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', expect.objectContaining({
       externalId: '11', generation: 2,
     })))

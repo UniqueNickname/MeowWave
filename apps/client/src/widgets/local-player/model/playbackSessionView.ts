@@ -1,0 +1,22 @@
+import type { Ref } from 'vue'
+import type { PlaybackController } from './usePlaybackController'
+import type { WorkspaceDownloads } from './useWorkspaceDownloads'
+import { proxyRefs } from 'vue'
+
+/** Shallow unwrapping matches workspace templates without unwrapping nested lyrics refs. */
+export function createPlaybackSessionView(controller: PlaybackController, downloads: WorkspaceDownloads, expanded: Ref<boolean>) {
+  const {
+    recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
+    playContextItem, playQueueItem, startRadio, radioView, radioCanNext, retryRadio, nextTrack, busy, phase,
+    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems,
+  } = controller
+  const { requestRemove, downloadRecording, completeDownload, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds } = downloads
+  return proxyRefs({
+    expanded, recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove,
+    playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio, radioView, radioCanNext,
+    retryRadio, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds,
+    activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems,
+  })
+}
+
+export type PlaybackSessionView = ReturnType<typeof createPlaybackSessionView>
