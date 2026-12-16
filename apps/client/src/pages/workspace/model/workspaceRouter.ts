@@ -43,7 +43,6 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('weekly-current', '/recommendations/weekly', 'catalog'),
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
-      { path: '/library/saved-albums', redirect: { name: 'library-albums' } },
       record('playlist', '/playlist/:id', 'catalog'),
       record('artist', '/artist/:id', 'catalog'),
       record('release', '/album/:id', 'catalog'),
