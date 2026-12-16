@@ -65,6 +65,7 @@ defineProps<{ expanded?: boolean }>()
     grid-row: 2;
   }
 }
+
 .player.expanded {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-sm);
@@ -87,5 +88,4 @@ defineProps<{ expanded?: boolean }>()
   justify-content: center;
   gap: var(--space-sm);
 }
-
 </style>
