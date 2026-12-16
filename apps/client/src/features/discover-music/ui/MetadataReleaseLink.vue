@@ -30,9 +30,13 @@ function open() {
     <summary>{{ t('metadataOpenOfficialRelease') }}</summary>
     <form :class="$style.form" @submit.prevent="open">
       <UiField id="metadata-release-link" v-model="link" :label="t('metadataReleaseLink')" :disabled="disabled" placeholder="https://musicbrainz.org/release/…" />
-      <UiButton type="submit" :disabled="disabled || !link.trim()">{{ t('metadataOpenOfficialRelease') }}</UiButton>
+      <UiButton type="submit" :disabled="disabled || !link.trim()">
+        {{ t('metadataOpenOfficialRelease') }}
+      </UiButton>
     </form>
-    <p v-if="invalid" role="alert">{{ t('metadataInvalidReleaseLink') }}</p>
+    <p v-if="invalid" role="alert">
+      {{ t('metadataInvalidReleaseLink') }}
+    </p>
   </details>
 </template>
 

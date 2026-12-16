@@ -197,7 +197,17 @@ describe('track transition', () => {
     expect(current.title).toBe('First Song')
     expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.objectContaining({ externalId: '11' }))
     const offset = vi.mocked(invoke).mock.calls.length
-    current = { ...current, state: 'ended', position_ms: tracks[0].duration_ms }
+    const dialog = document.createElement('dialog')
+    dialog.dataset.modalBlocking = 'true'
+    dialog.setAttribute('open', '')
+    document.body.append(dialog)
+    try {
+      current = { ...current, state: 'ended', position_ms: tracks[0].duration_ms }
+      await vi.waitFor(() => expect(mount.querySelector('#local-player [aria-label="Play"]')).not.toBeNull())
+      expect(invoke).not.toHaveBeenCalledWith('audio_open_external', expect.objectContaining({ externalId: '11' }))
+    } finally {
+      dialog.remove()
+    }
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('audio_open_external', expect.objectContaining({
       externalId: '11', generation: 2,
     })))

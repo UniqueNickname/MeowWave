@@ -47,7 +47,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision)
+const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -134,7 +134,7 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
   void playlists.load(true)
-  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) void refreshCatalog()
+  if (!selectedPlaylist.value && view.value.kind === 'liked' && !loading.value) void refreshCatalog()
 })
 
 function refreshPlaylist(playlist: Playlist) {
@@ -172,8 +172,8 @@ function openPlaylist(playlist: Playlist) {
   void router.push(playlistLocation(playlist.id))
 }
 
-function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
-  openView({ kind })
+function openLikedTracks() {
+  openView({ kind: 'liked' })
 }
 
 function openQueuedRecording(id: string) {
@@ -333,7 +333,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
       :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
       :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
-      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
     />
     <main ref="mainScroll" :class="$style.main">
       <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" @open-artist="openCatalog" />
@@ -382,7 +382,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="JSON.stringify([session.serverUrl.value, account.id, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
+        :key="JSON.stringify([session.serverUrl.value, account.id, account.status, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
@@ -488,7 +488,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </UiIconButton>
     </div>
     <LocalPlayer
-      v-if="account.status === 'active'" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
+      v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
       :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
       @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event"
     />
