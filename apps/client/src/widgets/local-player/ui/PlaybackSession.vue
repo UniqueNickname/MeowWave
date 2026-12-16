@@ -5,7 +5,9 @@ import type { CatalogTrack } from '../../../shared/platform'
 import type { PlaybackSessionView } from '../model/playbackSessionView'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlatformAdapter } from '../../../shared/platform'
 import { isPlaybackBlocked, notify } from '../../../shared/ui'
+import { createPlaybackEngine } from '../model/playbackEngine'
 import { createPlaybackSessionView } from '../model/playbackSessionView'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { useLyricsBackfill } from '../model/useLyricsBackfill'
@@ -25,7 +27,7 @@ const controller = usePlaybackController({
   libraryRevision: () => props.libraryRevision ?? 0,
   blocked: isPlaybackBlocked,
   failed,
-}, inventory)
+}, inventory, createPlaybackEngine(usePlatformAdapter()))
 const downloads = useWorkspaceDownloads(inventory, controller, {
   failed,
   removed: title => notify.success(t('downloadRemoved', { title })),

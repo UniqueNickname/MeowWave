@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getNativeRuntime } from '../src/shared/platform'
+import { createPlatformAdapter, getNativeRuntime, platformCapabilities, requirePlatformService } from '../src/shared/platform'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn() }))
 
@@ -26,4 +26,30 @@ describe('native runtime', () => {
     vi.mocked(invoke).mockRejectedValue(new Error('IPC failure'))
     await expect(getNativeRuntime()).rejects.toThrow('NATIVE_RUNTIME_UNAVAILABLE')
   })
+})
+
+describe('platform capability adapter', () => {
+  it('preserves the old Windows bridge and treats unknown runtimes as unsupported', () => {
+    const build = { architecture: 'x86_64', version: '0.1.0' }
+    expect(platformCapabilities({ ...build, platform: 'windows' })).toMatchObject({ playback: true, secure_credentials: true, downloads: true, background_playback: false })
+    expect(Object.values(platformCapabilities({ ...build, platform: 'android' })).every(value => !value)).toBe(true)
+    expect(() => requirePlatformService(undefined)).toThrow('PLATFORM_FEATURE_UNAVAILABLE')
+  })
+
+  it('honors explicit capabilities and shares one runtime read per adapter', async () => {
+    const read = vi.fn(async () => ({ platform: 'windows', architecture: 'x86_64', version: '0.1.0', capabilities: { downloads: true, playback: false } }))
+    const adapter = createPlatformAdapter(read)
+    const [first, second] = await Promise.all([adapter.capabilities(), adapter.capabilities()])
+    expect(first).toBe(second)
+    expect(first).toMatchObject({ downloads: true, playback: false, secure_credentials: false })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a disabled service without invoking the bridge', async () => {
+    const unsupported = createPlatformAdapter(async () => ({ platform: 'android', architecture: 'aarch64', version: '0.1.0' }))
+    await expect(unsupported.service('playback')).rejects.toThrow('PLATFORM_FEATURE_UNAVAILABLE')
+    await expect(unsupported.service('secureCredentials')).rejects.toThrow('PLATFORM_FEATURE_UNAVAILABLE')
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
 })
