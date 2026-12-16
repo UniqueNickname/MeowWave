@@ -47,7 +47,7 @@ const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
 const query = ref('')
 const searchRevision = ref(0)
-const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision)
+const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -382,7 +382,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="JSON.stringify([session.serverUrl.value, account.id, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
+        :key="JSON.stringify([session.serverUrl.value, account.id, account.status, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"
