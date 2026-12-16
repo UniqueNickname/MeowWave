@@ -1,10 +1,11 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
+import { createRequestScope, readLocalSnapshot, rememberBounded, sameSnapshot, walkPages } from '../../../shared/collections'
 import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 import { useTrackLikes } from './useTrackLikes'
 
-export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>, libraryRevision: () => number = () => 0) {
+export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>, libraryRevision: () => number = () => 0, profile: () => string = () => '') {
   const view = ref<CatalogView>({ kind: 'recent' })
   const items = ref<CatalogEntry[]>([])
   const cursor = ref<string | null>(null)
@@ -34,14 +35,14 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     : 'id' in target ? JSON.stringify([target.kind, target.id, 'scope' in target ? target.scope : null]) : target.kind
   const fullCollection = (target: CatalogView) => ['artist', 'release', 'liked'].includes(target.kind)
   const canCache = (target: CatalogView) => target.kind !== 'recent' && target.kind !== 'discovery'
-  let generation = 0
+  const scope = createRequestScope()
   let likeAttempt = 0
   let disposed = false
   let flushLikes = Promise.resolve()
   let retryLike: { id: string; active: boolean; key: string } | undefined
 
   onScopeDispose(() => {
-    generation++
+    scope.invalidate()
     disposed = true
   })
 
@@ -59,81 +60,69 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
 
   async function load() {
     if (loading.value || refreshing.value || view.value.kind === 'discovery') return
-    const request = generation
+    const request = scope.current()
     loading.value = true
     error.value = undefined
     try {
       const currentView = view.value
       if (currentView.kind === 'release' && !cursor.value && !items.value.length) {
         checkingLocal.value = true
-        try {
-          const local: CatalogEntry[] = []
-          const seen = new Set<string>()
-          let next: string | null = null
-          do {
+        const local = await readLocalSnapshot(async () => {
+          const entries: CatalogEntry[] = []
+          let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
+          await walkPages<string | null>(null, async (next) => {
             const page = await readCatalogPage(currentView, next, true)
-            if (request !== generation) return
             if (!page.cached) throw new Error('Expected local catalog page')
-            applyRelease(page.release)
-            local.push(...page.items)
-            next = page.next_cursor
-            if (next && seen.has(next)) throw new Error('Repeated collection cursor')
-            if (next) seen.add(next)
-          } while (next)
-          if (local.length) {
-            for (const entry of local) {
-              if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
-            }
-            items.value = local
-            cached.value = true
-            loading.value = false
-            checkingLocal.value = false
-            void refresh()
-            return
+            entries.push(...page.items)
+            last = page
+            return page.next_cursor
+          }, { active: () => scope.active(request) })
+          return { entries, last }
+        }, () => scope.active(request))
+        if (!scope.active(request)) return
+        checkingLocal.value = false
+        if (local?.entries.length) {
+          applyRelease(local.last?.release)
+          for (const entry of local.entries) {
+            if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
           }
-        } catch {
-          // A missing or inconsistent snapshot is not a failed online load.
-        } finally {
-          if (request === generation) checkingLocal.value = false
+          items.value = local.entries
+          cached.value = true
+          loading.value = false
+          void refresh()
+          return
         }
-        if (request !== generation) return
       }
-      let currentCursor = cursor.value
       const collected: CatalogEntry[] = []
-      const seen = new Set<string>()
-      do {
-        if (currentCursor) {
-          if (seen.has(currentCursor)) throw new Error('Repeated collection cursor')
-          seen.add(currentCursor)
-        }
+      let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
+      const full = fullCollection(currentView)
+      await walkPages<string | null>(cursor.value, async (currentCursor) => {
         const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
-          if (request !== generation || currentView.kind !== 'liked' || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
+          if (!scope.active(request) || currentView.kind !== 'liked' || currentCursor || reason !== 'SERVER_UNREACHABLE') throw reason
           try {
             await updateLibrary()
           } catch (error) {
             if (error !== 'OUTBOX_CONFLICT') throw error
           }
-          if (request !== generation) throw reason
+          if (!scope.active(request)) throw reason
           return readCatalogPage(currentView, null)
         })
-        if (request !== generation) return
-        applyRelease(page.release)
-        for (const entry of page.items) {
-          if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
-        }
-        if (fullCollection(currentView)) collected.push(...page.items)
-        else items.value.push(...page.items)
-        if (!fullCollection(currentView)) cursor.value = page.next_cursor
-        cached.value = page.cached === true
-        likesPending.value = page.likes_pending === true
-        currentCursor = page.next_cursor
-      } while (fullCollection(currentView) && currentCursor)
-      if (fullCollection(currentView)) {
-        items.value = collected
-        cursor.value = null
+        collected.push(...page.items)
+        last = page
+        return full ? page.next_cursor : null
+      }, { active: () => scope.active(request) })
+      if (!scope.active(request) || !last) return
+      const page: Awaited<ReturnType<typeof readCatalogPage>> = last
+      applyRelease(page.release)
+      for (const entry of collected) {
+        if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
       }
+      items.value = full ? collected : [...items.value, ...collected]
+      cursor.value = full ? null : page.next_cursor
+      cached.value = page.cached === true
+      likesPending.value = page.likes_pending === true
     } catch (reason) {
-      if (request !== generation) return
+      if (!scope.active(request)) return
       if (reason === 'SYNC_CONFLICT' && cached.value && (cursor.value || fullCollection(view.value))) {
         show(view.value)
       } else if (requiresProfileRefresh(reason)) {
@@ -145,15 +134,13 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           : view.value.kind === 'liked' ? 'likedTracksUnavailable' : 'catalogUnavailable'
       }
     } finally {
-      if (request === generation) loading.value = false
+      if (scope.active(request)) loading.value = false
     }
   }
 
   function cacheDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
     const key = viewKey(destination)
-    discoveryArtwork.delete(key)
-    discoveryArtwork.set(key, artwork)
-    while (discoveryArtwork.size > 12) discoveryArtwork.delete(discoveryArtwork.keys().next().value!)
+    rememberBounded(discoveryArtwork, key, artwork)
   }
 
   function rememberDiscoveryArtwork(destination: DiscoveryDestination, artwork: string) {
@@ -165,7 +152,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   }
 
   function show(next: CatalogView) {
-    generation++
+    scope.invalidate()
     if (next.kind === 'discovery') {
       const previous = discoveryArtwork.get(viewKey(next))
       const artwork = previous?.startsWith('data:image/') && !next.artwork?.startsWith('data:image/')
@@ -190,37 +177,33 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   // Periodic sync must not clear the visible list or reset its pagination.
   async function refresh() {
     if (loading.value || refreshing.value || view.value.kind === 'discovery') return
-    const request = generation
+    const request = scope.current()
     refreshing.value = true
     const target = view.value
     const wanted = items.value.length
     const updated: CatalogEntry[] = []
-    const seen = new Set<string>()
-    let next: string | null = null
+    let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
     try {
-      do {
+      await walkPages<string | null>(null, async (next) => {
         const page = await readCatalogPage(target, next)
-        if (request !== generation || loading.value) return
-        applyRelease(page.release)
         updated.push(...page.items)
-        next = page.next_cursor
-        if (next && seen.has(next)) return
-        if (next) seen.add(next)
-        if (!next || (!fullCollection(target) && updated.length >= wanted)) {
-          for (const entry of updated) {
-            if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
-          }
-          if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
-          if (JSON.stringify(items.value) !== JSON.stringify(updated)) items.value = updated
-          cursor.value = next
-          cached.value = page.cached === true
-          likesPending.value = page.likes_pending === true
-          return
-        }
-      } while (next)
+        last = page
+        return !fullCollection(target) && updated.length >= wanted ? null : page.next_cursor
+      }, { active: () => scope.active(request) && !loading.value })
+      if (!scope.active(request) || !last) return
+      const page: Awaited<ReturnType<typeof readCatalogPage>> = last
+      if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
+      applyRelease(page.release)
+      for (const entry of updated) {
+        if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
+      }
+      if (!sameSnapshot(items.value, updated)) items.value = updated
+      cursor.value = page.next_cursor
+      cached.value = page.cached === true
+      likesPending.value = page.likes_pending === true
     } catch (reason) {
       // Preserve the last visible page on transient sync/network errors.
-      if (request === generation && requiresProfileRefresh(reason)) {
+      if (scope.active(request) && requiresProfileRefresh(reason)) {
         if (isSessionInvalidated(reason)) {
           snapshots.clear()
           items.value = []
@@ -230,26 +213,24 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         onExpired()
       }
     } finally {
-      if (request === generation) refreshing.value = false
+      if (scope.active(request)) refreshing.value = false
     }
   }
 
   function navigate(next: CatalogView, restore: boolean) {
     if (canCache(view.value) && !loading.value && !error.value) {
       const key = viewKey(view.value)
-      snapshots.delete(key)
-      snapshots.set(key, {
+      rememberBounded(snapshots, key, {
         items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value,
         releaseView: view.value.kind === 'release' ? view.value : undefined,
       })
-      while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
     }
     const saved = restore || fullCollection(next) ? snapshots.get(viewKey(next)) : undefined
     if (!saved) {
       show(next)
       return
     }
-    generation++
+    scope.invalidate()
     view.value = next.kind === 'release' && !next.groupId ? saved.releaseView ?? next : next
     items.value = [...saved.items]
     cursor.value = saved.cursor
@@ -270,7 +251,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   async function toggleLike(track: CatalogTrack) {
     const state = likeState(track)
     if (!state || state.conflict || likeSaving.value) return
-    const request = generation
+    const request = scope.current()
     const attempt = ++likeAttempt
     let refresh = request
     const active = !state.active
@@ -287,7 +268,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       rememberLike(track, { active, pending: true, conflict: false })
       if (view.value.kind === 'liked') {
         show(view.value)
-        refresh = generation
+        refresh = scope.current()
       }
     } catch (reason) {
       if (disposed) return
@@ -302,10 +283,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       flushLikes = flushLikes.then(() => disposed ? undefined : updateLibrary()).catch((reason: unknown) => {
         if (reason !== 'OUTBOX_CONFLICT') throw reason
       }).then(() => {
-        if (refresh === generation && attempt === likeAttempt) show(view.value)
+        if (scope.active(refresh) && attempt === likeAttempt) show(view.value)
       }).catch(() => {})
     }
   }
+
+  watch(profile, () => {
+    snapshots.clear()
+    discoveryArtwork.clear()
+    show({ kind: 'recent' })
+  }, { flush: 'sync' })
 
   return { view, items, cursor, cached, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }
 }
