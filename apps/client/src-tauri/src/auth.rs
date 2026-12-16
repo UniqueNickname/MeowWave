@@ -42,16 +42,13 @@ mod vault {
         Ok(None)
     }
     pub(super) fn save(_: &Path, _: &Session) -> Result<(), AuthError> {
-        Ok(())
-    }
-    pub(super) fn clear(_: &Path) -> Result<(), AuthError> {
-        Ok(())
+        Err(AuthError::CredentialStorageUnavailable)
     }
     pub(super) fn invalidate(_: &Path) -> Result<(), AuthError> {
-        Ok(())
+        Err(AuthError::CredentialStorageUnavailable)
     }
     pub(super) fn allow_new_session(_: &Path) -> Result<(), AuthError> {
-        Ok(())
+        Err(AuthError::CredentialStorageUnavailable)
     }
 }
 
@@ -89,7 +86,6 @@ pub(crate) enum AuthError {
     CollectionFileTooLarge,
     YandexUnauthorized,
     CollectionDialogUnavailable,
-    #[cfg(windows)]
     CredentialStorageUnavailable,
     AccountDeleted,
     #[serde(untagged)]
@@ -243,7 +239,8 @@ impl AuthClient {
         }
         let (platform, name) = match std::env::consts::OS {
             "windows" => ("windows", "MeowWave for Windows"),
-            "android" => ("android", "MeowWave for Android"),
+            // Do not create a server session that this client cannot persist.
+            "android" => return Err(AuthError::CredentialStorageUnavailable),
             _ => return Err(AuthError::DeviceUnavailable),
         };
         let mut current = self.session.lock().await;

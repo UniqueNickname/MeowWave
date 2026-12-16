@@ -4,11 +4,13 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import { KeyRound, LockKeyhole, Server, UserRound } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { usePlatformCapabilities } from '../../../shared/platform'
 import { BrandMark, UiButton, UiField } from '../../../shared/ui'
 
 const { session } = defineProps<{ session: AccountSession }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { serverUrl, busy, checkingProfile, profileFailed, errorKey } = session
+const capabilities = usePlatformCapabilities()
 const username = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -25,7 +27,7 @@ function toggleMode() {
 }
 
 async function submit() {
-  if (busy.value) return
+  if (busy.value || !capabilities.value?.secure_credentials) return
   if (registering.value && password.value !== confirmation.value) {
     errorKey.value = 'authPasswordMismatch'
     return
@@ -51,8 +53,11 @@ async function submit() {
       <UiButton v-if="profileFailed" @click="session.loadProfile">
         {{ t('authRetry') }}
       </UiButton>
-      <p v-else-if="checkingProfile" :class="$style.muted" role="status">
+      <p v-else-if="checkingProfile || !capabilities" :class="$style.muted" role="status">
         {{ t('authChecking') }}
+      </p>
+      <p v-else-if="!capabilities.secure_credentials" :class="$style.error" role="alert">
+        {{ t('authCredentialStorageUnavailable') }}
       </p>
       <form v-else :class="[$style.form, { [$style.registration]: registering }]" @submit.prevent="submit">
         <UiField
