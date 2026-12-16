@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
-use super::{media, post, report_failure, Lease, Target};
+use super::{failure::Failure, media, post, report_failure, Lease, Target};
 use crate::{connection::Credentials, hash_file, valid_digest, Kind, Storage};
 
 mod artwork;
@@ -53,41 +53,42 @@ fn transfer_headers(headers: &HeaderMap) -> Option<(&str, &str, u64, i64)> {
         .then_some((ticket, digest, size, duration))
 }
 
-async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), &'static str> {
+async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(), Failure> {
     let mut stream = body.into_data_stream();
     let mut file = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
         .await
-        .map_err(|_| "DISK_FULL")?;
+        .map_err(Failure::io)?;
     let mut received = 0_u64;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| "NETWORK")?;
+        let chunk = chunk.map_err(|_| Failure::Network)?;
         received = received
             .checked_add(chunk.len() as u64)
-            .ok_or("INVALID_MEDIA")?;
+            .ok_or(Failure::InvalidMedia)?;
         if received > size {
-            return Err("INVALID_MEDIA");
+            return Err(Failure::InvalidMedia);
         }
-        file.write_all(&chunk).await.map_err(|_| "DISK_FULL")?;
+        file.write_all(&chunk).await.map_err(Failure::io)?;
     }
-    file.sync_all().await.map_err(|_| "DISK_FULL")?;
+    file.sync_all().await.map_err(Failure::io)?;
     drop(file);
     if received != size {
-        return Err("NETWORK");
+        return Err(Failure::Network);
     }
     let path = path.to_owned();
     let expected = digest.to_owned();
     let verified = tokio::task::spawn_blocking(move || {
         File::open(path)
             .and_then(|mut file| hash_file(&mut file))
-            .is_ok_and(|actual| actual == (expected, size))
+            .map(|actual| actual == (expected, size))
     })
     .await
-    .unwrap_or(false);
+    .map_err(|_| Failure::Internal)?
+    .map_err(Failure::io)?;
     if !verified {
-        return Err("INVALID_MEDIA");
+        return Err(Failure::InvalidMedia);
     }
     Ok(())
 }
@@ -149,13 +150,15 @@ impl Storage {
         tokio::pin!(transfer);
         let result = loop {
             tokio::select! {
-                result = &mut transfer => break result.unwrap_or(Err("NETWORK")),
+                result = &mut transfer => break result.unwrap_or(Err(Failure::Network)),
                 () = tokio::time::sleep(Duration::from_secs(15)) => {
-                    let current = self.heartbeat(client, credentials).await.ok().flatten();
-                    if !current.is_some_and(|policy| policy.revision == lease.policy_revision)
-                        || post::<Value>(client, credentials, "renew", &lease).await.is_err()
-                    {
-                        break Err("NETWORK");
+                    match self.heartbeat(client, credentials).await {
+                        Ok(Some(policy)) if policy.revision == lease.policy_revision => {}
+                        Ok(_) => break Err(Failure::Cancelled),
+                        Err(_) => break Err(Failure::Network),
+                    }
+                    if let Err(error) = post::<Value>(client, credentials, "renew", &lease).await {
+                        break Err(Failure::classify(error.as_ref()));
                     }
                 }
             }
@@ -170,14 +173,18 @@ impl Storage {
                 StatusCode::NO_CONTENT
             }
             Err(code) => {
-                // Preserve fallback eligibility even after interruption, invalid
-                // bytes or a full disk. Retry backoff is owned by Server.
-                let _ =
-                    report_failure(client, credentials, &lease, "SOURCE_UNAVAILABLE", true).await;
+                // Invalid bytes from one client do not rule out another source.
+                // A stale lease must not publish or report a new failure.
+                if code != Failure::Cancelled {
+                    let retryable = code.retryable() || code == Failure::InvalidMedia;
+                    let _ =
+                        report_failure(client, credentials, &lease, code.code(), retryable).await;
+                }
                 eprintln!("Storage job {}: client fallback {code}", claim.job_id);
                 match code {
-                    "INVALID_MEDIA" => StatusCode::UNPROCESSABLE_ENTITY,
-                    "DISK_FULL" => StatusCode::INSUFFICIENT_STORAGE,
+                    Failure::InvalidMedia => StatusCode::UNPROCESSABLE_ENTITY,
+                    Failure::DiskFull => StatusCode::INSUFFICIENT_STORAGE,
+                    Failure::Cancelled => StatusCode::CONFLICT,
                     _ => StatusCode::SERVICE_UNAVAILABLE,
                 }
             }
@@ -196,14 +203,14 @@ impl Storage {
         duration: i64,
         body: Body,
         existing: Option<&Path>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), Failure> {
         let target: Target = post(client, credentials, "describe", lease)
             .await
-            .map_err(|_| "NETWORK")?;
+            .map_err(|error| Failure::classify(error.as_ref()))?;
         let kind = match target.kind.as_str() {
             "artwork" if duration == 0 => Kind::Artwork,
             "resolve" | "audio" if duration > 0 => Kind::Audio,
-            _ => return Err("INVALID_MEDIA"),
+            _ => return Err(Failure::InvalidMedia),
         };
         let used: i64 = sqlx::query_scalar(
             "SELECT coalesce(sum(size_bytes),0) FROM staged_objects
@@ -213,20 +220,19 @@ impl Storage {
         .bind(digest)
         .fetch_one(&self.database)
         .await
-        .map_err(|_| "DISK_FULL")?;
+        .map_err(|error| Failure::classify(&error))?;
         let budget = self
             .budget
             .min(claim.disk_budget_bytes)
-            .saturating_sub(used as u64);
+            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
         let available = fs2::available_space(&self.root)
-            .map_err(|_| "DISK_FULL")?
+            .map_err(Failure::io)?
             .saturating_sub(self.reserve)
             / 2;
         if existing.is_none() && size > budget.min(available) {
-            return Err("DISK_FULL");
+            return Err(Failure::DiskFull);
         }
-        let directory =
-            tempfile::tempdir_in(self.root.join("temporary")).map_err(|_| "DISK_FULL")?;
+        let directory = tempfile::tempdir_in(self.root.join("temporary")).map_err(Failure::io)?;
         let path = existing.map_or_else(|| directory.path().join("client-object"), Path::to_owned);
         if existing.is_none() {
             receive(body, &path, digest, size).await?;
@@ -234,30 +240,30 @@ impl Storage {
         // Compare with the verified local copy's duration, not a catalog
         // estimate the user may have explicitly chosen to override.
         let media = if duration == 0 {
-            media::artwork(&path).map_err(|_| "INVALID_MEDIA")?
+            media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?
         } else {
             let mut audio = media::audio(&path, String::new(), Some(duration))
                 .await
-                .map_err(|_| "INVALID_MEDIA")?;
+                .map_err(|error| Failure::media(error.as_ref()))?;
             audio["source_id"] = Value::Null;
             audio
         };
         let placement = target.placement.clone();
         post::<Value>(client, credentials, "renew", lease)
             .await
-            .map_err(|_| "NETWORK")?;
+            .map_err(|error| Failure::classify(error.as_ref()))?;
         let relative = placement
             .relative_path(target.title.as_deref(), &media, digest)
-            .map_err(|_| "INVALID_MEDIA")?;
-        self.register_path(kind, digest, &relative)
-            .await
-            .map_err(|_| "DISK_FULL")?;
-        self.quarantine_corrupt(kind, digest, size)
-            .await
-            .map_err(|_| "DISK_FULL")?;
-        self.stage_with_budget(kind, &path, digest, claim.disk_budget_bytes)
-            .await
-            .map_err(|_| "DISK_FULL")?;
+            .map_err(|error| Failure::media(error.as_ref()))?;
+        self.persist_object(
+            kind,
+            &relative,
+            &path,
+            digest,
+            size,
+            claim.disk_budget_bytes,
+        )
+        .await?;
         let payload = json!({
             "lease":lease,"digest":digest,"size_bytes":size,
             "provenance":PROVENANCE,"media":media
@@ -269,7 +275,7 @@ impl Storage {
             tokio::time::sleep(Duration::from_millis(250)).await;
             post::<Value>(client, credentials, "complete", &payload)
                 .await
-                .map_err(|_| "NETWORK")?;
+                .map_err(|error| Failure::classify(error.as_ref()))?;
         }
         Ok(())
     }
