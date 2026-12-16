@@ -377,3 +377,54 @@ async fn radio_seeds_without_history_and_stale_slot() {
     );
     assert!(daily_seed_rows(&database).await.is_empty());
 }
+
+#[tokio::test]
+async fn catalog_pass_crossing_local_five_cannot_publish_the_unprepared_slot() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_database(&directory.path().join("crossing.sqlite"))
+        .await
+        .unwrap();
+    add_user(&db, "alice").await;
+    sqlx::query(
+        "UPDATE schedule_config SET timezone = 'Asia/Omsk', daily_local_time = '05:00'
+         WHERE id = 1",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let five = "2026-12-11T23:00:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    let t = std::cell::Cell::new(five - 1);
+    crate::scheduler::poll_snapshots_at(
+        &db,
+        five - 20_000,
+        async |now| {
+            assert_eq!(now, five - 1);
+            t.set(five);
+        },
+        || Ok(t.get()),
+    )
+    .await
+    .unwrap();
+    let jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM jobs")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(jobs, 0);
+
+    crate::scheduler::poll_snapshots_at(
+        &db,
+        five - 20_000,
+        async |now| assert_eq!(now, five),
+        || Ok(t.get()),
+    )
+    .await
+    .unwrap();
+    let slot: String = sqlx::query_scalar("SELECT slot FROM jobs WHERE kind = 'daily_mix'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(slot, "2026-12-12");
+}

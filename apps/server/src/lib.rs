@@ -31,7 +31,7 @@ mod scheduler;
 mod storage_coordination;
 mod sync;
 pub use database::{open_database, sqlite_options};
-pub use scheduler::run_snapshot_jobs;
+pub use scheduler::{run_snapshot_jobs, Scheduler};
 pub use sync::run_taste_refresh;
 
 /// Effective opt-in for shared lyrics, after loading local configuration.
