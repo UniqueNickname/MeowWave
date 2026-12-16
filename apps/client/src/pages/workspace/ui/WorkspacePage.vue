@@ -4,6 +4,7 @@ import type { AccountSession } from '../../../features/account-session'
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { Account, CatalogDestination, CatalogFilter, CatalogTrack, CatalogView, DiscoveryDestination, DiscoveryResult, Playlist } from '../../../shared/platform'
 import type { RadioLaunchSeed } from '../../../shared/platform/recommendations'
+import type { PlaybackSessionView } from '../../../widgets/local-player'
 import type { PlaylistCollection } from '../model/playlistCollection'
 import type { WorkspaceSection } from '../model/section'
 import { ListMusic } from '@lucide/vue'
@@ -21,7 +22,7 @@ import { setLessLikeThis } from '../../../shared/platform/recommendations'
 import { readPreference, writePreference } from '../../../shared/preferences'
 import { notify, UiButton, UiIconButton, UiMediaPicker, UiModal } from '../../../shared/ui'
 import { LibraryPanel } from '../../../widgets/library-panel'
-import { LocalPlayer } from '../../../widgets/local-player'
+import { PlaybackSession } from '../../../widgets/local-player'
 import { PlaybackPanel } from '../../../widgets/playback-panel'
 import { isLibrarySection } from '../model/section'
 import { useCatalog } from '../model/useCatalog'
@@ -51,7 +52,7 @@ const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refr
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
-const player = ref<InstanceType<typeof LocalPlayer>>()
+const player = shallowRef<PlaybackSessionView>()
 const albumDownloads = provideAlbumDownloadQueue(
   () => JSON.stringify([session.serverUrl.value, account.id, account.status]),
   () => player.value?.queuedDownloads ?? [],
@@ -487,10 +488,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
         <ListMusic :size="19" aria-hidden="true" />
       </UiIconButton>
     </div>
-    <LocalPlayer
-      v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
+    <PlaybackSession
+      v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
       :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
-      @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event"
+      @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event" @model="player = $event"
     />
   </div>
 </template>
