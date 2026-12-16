@@ -382,7 +382,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       />
       <PlaylistTracks
         v-else-if="section === 'catalog' && account.status === 'active' && selectedPlaylist"
-        :key="JSON.stringify([session.serverUrl.value, account.id, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
+        :key="JSON.stringify([session.serverUrl.value, account.id, account.status, selectedPlaylist.id])" :playlist-id="selectedPlaylist.id" :snapshot-cache="playlistSnapshots" :library-revision="libraryRevision"
         :update-library="updateLibrary" :remove-playlist="removePlaylist" :source-playback="localPlayer"
         :audio-busy="player?.busy ?? false" :download-busy="player?.downloading ?? false" :active-recording-id="player?.activeRecordingId" :playing="player?.playing"
         :downloaded-ids="player?.downloadedIds" :pending-ids="pendingDownloadIds" :download-items="player?.downloadItems"

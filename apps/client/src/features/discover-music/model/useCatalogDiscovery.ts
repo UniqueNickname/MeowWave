@@ -31,6 +31,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     await walkPages(offset, async (next) => {
       const page = await discoverCatalog({ ...current, offset: next }, localOnly)
       if (!page || !Array.isArray(page.tracks) || !Array.isArray(page.artists) || !Array.isArray(page.albums)) throw new Error('Invalid catalog response')
+      if (page.next_offset === next) throw new Error('Repeated discovery offset')
       if (localOnly && page.partial) throw new Error('Incomplete local discovery page')
       combined = combined ? mergeDiscoveryPages(combined, page) : page
       return current.scope === 'release' ? page.next_offset ?? null : null

@@ -69,20 +69,20 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         checkingLocal.value = true
         const local = await readLocalSnapshot(async () => {
           const entries: CatalogEntry[] = []
-          let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
+          let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
           await walkPages<string | null>(null, async (next) => {
             const page = await readCatalogPage(currentView, next, true)
             if (!page.cached) throw new Error('Expected local catalog page')
             entries.push(...page.items)
-            last = page
+            release = page.release ?? release
             return page.next_cursor
           }, { active: () => scope.active(request) })
-          return { entries, last }
+          return { entries, release }
         }, () => scope.active(request))
         if (!scope.active(request)) return
         checkingLocal.value = false
         if (local?.entries.length) {
-          applyRelease(local.last?.release)
+          applyRelease(local.release)
           for (const entry of local.entries) {
             if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
           }
@@ -95,6 +95,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       }
       const collected: CatalogEntry[] = []
       let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
+      let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
       const full = fullCollection(currentView)
       await walkPages<string | null>(cursor.value, async (currentCursor) => {
         const page = await readCatalogPage(currentView, currentCursor).catch(async (reason: unknown) => {
@@ -108,14 +109,15 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           return readCatalogPage(currentView, null)
         })
         if (currentCursor !== null && page.next_cursor === currentCursor) throw new Error('Repeated collection cursor')
-        if (full && last && page.cached !== last.cached) throw new Error('Collection source changed')
+        if (full && last && Boolean(page.cached) !== Boolean(last.cached)) throw new Error('Collection source changed')
         collected.push(...page.items)
+        release = page.release ?? release
         last = page
         return full ? page.next_cursor : null
       }, { active: () => scope.active(request) })
       if (!scope.active(request) || !last) return
       const page: Awaited<ReturnType<typeof readCatalogPage>> = last
-      applyRelease(page.release)
+      applyRelease(release)
       for (const entry of collected) {
         if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
       }
@@ -185,19 +187,21 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     const wanted = items.value.length
     const updated: CatalogEntry[] = []
     let last: Awaited<ReturnType<typeof readCatalogPage>> | undefined
+    let release: Awaited<ReturnType<typeof readCatalogPage>>['release']
     try {
       await walkPages<string | null>(null, async (next) => {
         const page = await readCatalogPage(target, next)
         if (next !== null && page.next_cursor === next) throw new Error('Repeated collection cursor')
-        if (fullCollection(target) && last && page.cached !== last.cached) throw new Error('Collection source changed')
+        if (fullCollection(target) && last && Boolean(page.cached) !== Boolean(last.cached)) throw new Error('Collection source changed')
         updated.push(...page.items)
+        release = page.release ?? release
         last = page
         return !fullCollection(target) && updated.length >= wanted ? null : page.next_cursor
       }, { active: () => scope.active(request) && !loading.value })
       if (!scope.active(request) || !last) return
       const page: Awaited<ReturnType<typeof readCatalogPage>> = last
       if (target.kind === 'release' && page.cached && !updated.length && items.value.length) return
-      applyRelease(page.release)
+      applyRelease(release)
       for (const entry of updated) {
         if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
       }
@@ -267,7 +271,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     likeError.value = undefined
     try {
       await setLiked(track.id, retryLike.key, active)
-      if (disposed || profile() !== owner) return
+      if (disposed || profile() !== owner || attempt !== likeAttempt) return
       retryLike = undefined
       invalidateHistory()
       rememberLike(track, { active, pending: true, conflict: false })
@@ -276,16 +280,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         refresh = scope.current()
       }
     } catch (reason) {
-      if (disposed || profile() !== owner) return
+      if (disposed || profile() !== owner || attempt !== likeAttempt) return
       if (requiresProfileRefresh(reason)) onExpired()
       if (reason === 'OUTBOX_CONFLICT') rememberLike(track, { ...state, conflict: true })
       likeError.value = reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'
       return
     } finally {
-      if (profile() === owner) likeSaving.value = false
+      if (profile() === owner && attempt === likeAttempt) likeSaving.value = false
     }
     if (navigator.onLine) {
-      flushLikes = flushLikes.then(() => disposed || profile() !== owner ? undefined : updateLibrary()).catch((reason: unknown) => {
+      flushLikes = flushLikes.then(() => disposed || profile() !== owner || attempt !== likeAttempt ? undefined : updateLibrary()).catch((reason: unknown) => {
         if (reason !== 'OUTBOX_CONFLICT') throw reason
       }).then(() => {
         if (scope.active(refresh) && attempt === likeAttempt) show(view.value)
@@ -296,6 +300,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   watch(profile, () => {
     snapshots.clear()
     discoveryArtwork.clear()
+    likeAttempt++
     retryLike = undefined
     likeSaving.value = false
     const current = view.value
