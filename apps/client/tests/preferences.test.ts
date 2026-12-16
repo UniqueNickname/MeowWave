@@ -58,22 +58,30 @@ describe('display preferences', () => {
     expect(getInitialTheme()).toBe('dark')
   })
 
-  it.each([
-    ['persona-5-royal', 'Persona 5 Royal'],
-    ['persona-3-reload', 'Persona 3 Reload'],
-  ])('restores %s and keeps its label in both locales', async (id, label) => {
+  it.each(['persona-5-royal', 'persona-3-reload'])('falls back to Dark when the saved theme %s was removed', async (id) => {
+    localStorage.setItem('meowwave.theme', id)
+    expect(getInitialTheme()).toBe('dark')
     open('en')
-    await select('#theme', id)
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    const trigger = container.querySelector<HTMLButtonElement>('#theme')!
+    trigger.click()
+    await nextTick()
+    const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+    expect(options.map(option => option.dataset.value)).not.toContain(id)
+    expect(getInitialTheme()).toBe('dark')
+  })
+
+  it('restores Pop Print and its translated label', async () => {
+    open('en')
+    await select('#theme', 'popprint')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Pop Print')
     await select('#locale', 'ru')
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Поп-принт')
     app?.unmount()
 
     open(getInitialLocale('en-US'))
-    expect(document.documentElement.dataset.theme).toBe(id)
-    expect(container.querySelector('#theme')?.textContent?.trim()).toBe(label)
-    await select('#theme', 'dark')
-    expect(getInitialTheme()).toBe('dark')
+    expect(document.documentElement.dataset.theme).toBe('popprint')
+    expect(container.querySelector('#theme')?.textContent?.trim()).toBe('Поп-принт')
   })
 
   it('supports keyboard selection and Escape without changing the saved value', async () => {
