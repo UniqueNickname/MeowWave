@@ -20,7 +20,7 @@ onMounted(() => {
 })
 onUnmounted(() => clearInterval(greetingTimer))
 defineExpose({ focus: () => heading.value?.focus({ preventScroll: true }) })
-const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'saved_albums', 'discovery'].includes(props.view.kind)))
+const featured = computed(() => props.section === 'catalog' && (Boolean(props.playlist) || ['artist', 'release', 'liked', 'discovery'].includes(props.view.kind)))
 const artist = computed(() => !props.playlist && (props.view.kind === 'artist' || (props.view.kind === 'discovery' && props.view.scope === 'artist')))
 const title = computed(() => {
   if (props.titleOverride) return props.titleOverride
@@ -36,7 +36,7 @@ const title = computed(() => {
     if (props.view.kind === 'recent' && props.username) return t(greeting.value, { username: props.username })
     if ('title' in props.view) return props.view.title
   }
-  return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : props.view.kind === 'saved_albums' ? 'libraryAlbums' : 'home')
+  return t(props.section === 'account' ? 'settingsAccount' : props.section === 'general-settings' ? 'settingsGeneral' : props.section === 'storage-settings' ? 'settingsStorage' : props.section === 'settings' ? 'settings' : props.section === 'import' ? 'importTitle' : props.section === 'downloads' ? 'downloadsTitle' : props.view.kind === 'search' ? 'catalogResults' : props.view.kind === 'liked' ? 'libraryLikedTracks' : 'home')
 })
 const label = computed(() => {
   if (!featured.value) return undefined

@@ -1,9 +1,14 @@
-use meowwave_native_music::search_trace::{self, SearchTrace};
+use meowwave_native_music::{
+    search_trace::{self, SearchTrace},
+    source_resolution::{
+        new_source, ObservedCandidates, SearchPlan, SearchPolicy, CANDIDATES_PER_QUERY,
+    },
+};
 
 use super::*;
 use crate::{
     auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
-    music::{MusicError, MusicSearchProvider},
+    music::MusicError,
 };
 
 pub(super) async fn acquire(
@@ -46,51 +51,26 @@ pub(super) async fn acquire(
     let Some(target) = search else {
         return Err(last_error);
     };
-    let query: String = format!("{} {}", target.artist, target.title)
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(200)
-        .collect();
-    let focused =
-        meowwave_native_music::source_resolution::focused_query(&target.artist, &target.title);
     let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
         .await
         .unwrap_or_default();
-    let mut identities = vec![(target.artist.clone(), target.title.clone())];
-    identities.extend(
+    let plan = SearchPlan::new(
+        &target.artist,
+        &target.title,
+        target.duration_ms,
         aliases
             .iter()
             .map(|alias| (alias.artist.clone(), alias.title.clone())),
+        aliases.iter().find_map(|alias| alias.album_query()),
+        SearchPolicy::Download,
     );
-    let titles = identities
-        .iter()
-        .map(|(_, title)| title.clone())
-        .collect::<Vec<_>>();
-    let mut searches = std::collections::VecDeque::from([
-        (MusicSearchProvider::Soundcloud, query.clone()),
-        (MusicSearchProvider::YoutubeMusic, query.clone()),
-        (MusicSearchProvider::Youtube, query),
-        (MusicSearchProvider::Youtube, focused),
-    ]);
-    for (artist, title) in identities.iter().skip(1).take(2) {
-        let focused = meowwave_native_music::source_resolution::focused_query(artist, title);
-        searches.push_back((MusicSearchProvider::YoutubeMusic, focused.clone()));
-        searches.push_back((MusicSearchProvider::Youtube, focused));
-    }
-    if let Some(query) = aliases.iter().find_map(|alias| alias.album_query()) {
-        searches.push_back((MusicSearchProvider::YoutubeMusic, query.clone()));
-        searches.push_back((MusicSearchProvider::Youtube, query));
-    }
-    let mut queried = std::collections::HashSet::new();
-    let mut observed = std::collections::HashSet::new();
+    let titles = plan.titles();
+    let mut observed = ObservedCandidates::default();
     let mut authentication_required =
         last_error == AudioError::ExternalProviderAuthenticationRequired;
-    while let Some((provider, query)) = searches.pop_front() {
+    for (provider, query) in plan.queries().iter().cloned() {
         if !job.progress(0) {
             return Err(AudioError::DownloadCanceled);
-        }
-        if !queried.insert((format!("{provider:?}"), query.to_lowercase())) {
-            continue;
         }
         job.advance(Phase::Resolving)?;
         let worker_titles = titles.clone();
@@ -111,88 +91,19 @@ pub(super) async fn acquire(
             }
             Err(_) => continue,
         };
-        // Re-evaluate only changed observations: hydration can add new credits.
-        results.retain(|candidate| {
-            observed.insert((
-                candidate.provider.as_str(),
-                candidate.external_id.clone(),
-                candidate.title.clone(),
-                candidate.channel.clone(),
-                candidate.artists.clone(),
-                candidate.duration_ms,
-            ))
-        });
-        let evidence = |candidate: &crate::music::ExternalTrack| {
-            identities
-                .iter()
-                .filter(|_| {
-                    meowwave_native_music::matching::candidate_versions_compatible(
-                        &target.artist,
-                        &target.title,
-                        candidate,
-                    )
-                })
-                .map(|(artist, title)| {
-                    let rank = meowwave_native_music::matching::source_rank(
-                        artist,
-                        title,
-                        target.duration_ms,
-                        candidate,
-                    );
-                    let assessment = meowwave_native_music::source_assessment::assess(
-                        artist,
-                        title,
-                        target.duration_ms,
-                        candidate,
-                    );
-                    (rank, assessment.score, artist.as_str(), title.as_str())
-                })
-                .max_by_key(|(rank, score, _, _)| (*rank, *score))
-                .unwrap_or((0, 0, target.artist.as_str(), target.title.as_str()))
-        };
-        results.sort_by_key(|candidate| std::cmp::Reverse(evidence(candidate).0));
+        if !job.progress(0) {
+            return Err(AudioError::DownloadCanceled);
+        }
+        observed.retain_new(&mut results);
+        plan.sort_candidates(&mut results);
         if let Some(trace) = &trace {
             for candidate in &results {
-                let (rank, _, artist, title) = evidence(candidate);
-                trace.record(
-                    "metadata_match",
-                    meowwave_native_music::source_assessment::trace_fields(
-                        artist,
-                        title,
-                        candidate,
-                        target.duration_ms,
-                        meowwave_native_music::matching::matches_identity(artist, title, candidate),
-                        None,
-                        rank > 0,
-                    ),
-                );
+                trace.record("metadata_match", plan.trace_fields(candidate));
             }
         }
         let mismatches = results
             .iter()
-            .filter(|candidate| {
-                let (rank, _, artist, title) = evidence(candidate);
-                rank == 0
-                    && candidate.provider == crate::music::MusicProvider::Youtube
-                    && meowwave_native_music::matching::candidate_versions_compatible(
-                        &target.artist,
-                        &target.title,
-                        candidate,
-                    )
-                    && candidate.duration_ms.is_some_and(|actual| {
-                        meowwave_native_music::source_assessment::reviewable_duration(
-                            target.duration_ms,
-                            actual,
-                        )
-                    })
-                    && (meowwave_native_music::matching::matches_identity(artist, title, candidate)
-                        || meowwave_native_music::source_assessment::requires_review(
-                            artist,
-                            title,
-                            target.duration_ms,
-                            candidate,
-                        ))
-            })
+            .filter(|candidate| plan.reviewable(candidate))
             .cloned()
             .collect::<Vec<_>>();
         if !mismatches.is_empty() {
@@ -210,11 +121,9 @@ pub(super) async fn acquire(
         }
         let candidates = results
             .into_iter()
-            .filter(|candidate| evidence(candidate).0 > 0)
-            .filter(|candidate| {
-                seen.insert((candidate.provider.as_str(), candidate.external_id.clone()))
-            })
-            .take(2)
+            .filter(|candidate| plan.matches(candidate))
+            .filter(|candidate| new_source(&mut seen, candidate))
+            .take(CANDIDATES_PER_QUERY)
             .map(|candidate| ResolvedSource {
                 recording: target.recording,
                 title: target.title.clone(),
