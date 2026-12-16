@@ -94,3 +94,7 @@ Client и Storage используют общий чистый модуль `nat
 ### Audit 05: примитивы коллекций (PR #71)
 
 Каталог, Discovery и плейлисты используют общие ограниченные снимки, проверку актуальности запроса, local-first чтение и бюджет сборки страниц. Плейлисты сохраняют все уникальные позиции одной ревизии; прерванная или неполная загрузка не выдаётся за полную. [Архитектура](FRONTEND_ARCHITECTURE.md), [тесты примитивов](../apps/client/tests/collection-primitives.test.ts), [плейлистов](../apps/client/tests/playlist-collection.test.ts) и [local-first](../apps/client/tests/local-first-collections.test.ts). API/IPC и миграции не изменены; виртуализация отложена до измерений. CI и реальная приёмка Windows требуют подтверждения. Обновление среза запускает штатный Refresh Graphify on main после слияния.
+
+### Архитектурный аудит 06: контроллер воспроизведения
+
+Профильный PlaybackController отделён от LocalPlayer, единая очередь и нативный контракт Windows сохранены; загрузки имеют отдельную модель, диспетчеризация не читает DOM. [Архитектура](FRONTEND_ARCHITECTURE.md), [контракт](AUDIO_ENGINE.md), [контроллер без UI](../apps/client/tests/playback-controller.test.ts) и [регрессия событий](../apps/client/tests/playback-events.test.ts). Автономный нативный сервис и проверка на устройствах остаются отдельными этапами. Обновление среза запускает штатный Refresh Graphify on main после слияния; CI требует подтверждения.
