@@ -1,10 +1,61 @@
 import { invoke } from '@tauri-apps/api/core'
 import { describe, expect, it, vi } from 'vitest'
+import { createApp, h, ref } from 'vue'
+import { useLyricsWorkspace } from '../src/features/lyrics'
+import { createAppI18n } from '../src/shared/i18n'
+import PlayerPresentation from '../src/widgets/local-player/ui/PlayerPresentation.vue'
 import { mount, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn } from './support/authHarness'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('fullscreen player', () => {
+  it('centers the player without lyrics and shows a spinner only while loading', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const workspace = useLyricsWorkspace(undefined, ref({ position_ms: 0, user_offset_ms: 0 }))
+    const app = createApp({
+      render: () => h(PlayerPresentation, {
+        title: 'Fixture track',
+        artwork: null,
+        expanded: true,
+        showLyrics: true,
+        lyricsWorkspace: workspace,
+      }),
+    }).use(createAppI18n('en'))
+    app.mount(host)
+    try {
+      await vi.waitFor(() => expect(host.querySelector('#fullscreen-player[open]')).not.toBeNull())
+      const stage = host.querySelector('#fullscreen-player')!.firstElementChild!
+      const centeredClass = stage.className
+      expect(host.querySelector('#lyrics-panel')).toBeNull()
+
+      workspace.loading.value = true
+      await vi.waitFor(() => expect(host.querySelector('#lyrics-panel [role="status"] svg')).not.toBeNull())
+      expect(host.querySelector('#lyrics-panel [role="status"]')?.textContent?.trim()).toBe('')
+      expect(host.querySelector('#lyrics-panel [role="status"]')?.getAttribute('aria-label')).toBeTruthy()
+      expect(stage.className).not.toBe(centeredClass)
+
+      workspace.text.value = { format: 'plain', offset_ms: 0, lines: [{ text: 'Fixture verse' }] }
+      workspace.loading.value = false
+      await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')?.textContent).toContain('Fixture verse'))
+      expect(host.querySelector('#lyrics-panel [role="status"]')).toBeNull()
+
+      workspace.text.value = null
+      await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')).toBeNull())
+      expect(stage.className).toBe(centeredClass)
+
+      workspace.loading.value = true
+      await vi.waitFor(() => expect(host.querySelector('#lyrics-panel [role="status"] svg')).not.toBeNull())
+      workspace.error.value = 'LYRICS_UNAVAILABLE'
+      workspace.loading.value = false
+      await vi.waitFor(() => expect(host.querySelector('#lyrics-panel')).toBeNull())
+      expect(stage.className).toBe(centeredClass)
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
   it('shares playback and lyrics between the normal and expanded presentation', async () => {
     const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
     let position = 1000
