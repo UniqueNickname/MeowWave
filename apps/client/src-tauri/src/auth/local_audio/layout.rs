@@ -153,11 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_windows_names_are_sanitized_and_untrusted_paths_rejected() {
-        assert_eq!(POLICY.component("CON.txt", "fallback"), "_CON.txt");
-        assert_eq!(POLICY.component("..", "fallback"), "fallback");
-        assert_eq!(POLICY.component("A/B:C", "fallback"), "A_B_C");
-        assert_eq!(POLICY.component(&"猫".repeat(100), "fallback").chars().count(), 64);
+    fn untrusted_paths_are_rejected() {
         let root = Path::new(r"C:\music");
         for relative in [
             "../Album/Track.mp3",

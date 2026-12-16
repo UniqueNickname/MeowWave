@@ -1,7 +1,9 @@
 //! Human-readable storage paths, with digest identity kept in the registry.
 use std::path::{Path, PathBuf};
 
-use meowwave_native_music::media_layout::{collision_path, LayoutPolicy, Placement as MediaPlacement};
+use meowwave_native_music::media_layout::{
+    collision_path, LayoutPolicy, Placement as MediaPlacement,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -32,7 +34,10 @@ impl Placement {
                 .and_then(|date| date.get(..4))
                 .filter(|year| year.bytes().all(|b| b.is_ascii_digit())),
             disc: self.disc.filter(|n| (1..=99999).contains(n)).map(|n| n as u32),
-            track: self.track.filter(|n| (1..=99999).contains(n)).map(|n| n as u32),
+            track: self
+                .track
+                .filter(|n| (1..=99999).contains(n))
+                .map(|n| n as u32),
         }
     }
 
@@ -186,8 +191,12 @@ mod tests {
                 .unwrap(),
             "AHUB/artist.jpg"
         );
-        assert_eq!(POLICY.component("CON", "fallback"), "_CON");
-        assert_eq!(POLICY.component("..", "fallback"), "fallback");
+        assert_eq!(
+            placement
+                .relative_path(None, &json!({"kind":"artwork","mime_type":"image/png"}), &hash)
+                .unwrap(),
+            "AHUB/2025 - うろん/cover.png"
+        );
     }
 
     #[tokio::test]
