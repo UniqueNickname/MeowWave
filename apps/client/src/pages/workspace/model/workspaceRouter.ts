@@ -43,7 +43,7 @@ export function createWorkspaceRouter(history: RouterHistory = createWebHashHist
       record('weekly-current', '/recommendations/weekly', 'catalog'),
       record('recommendation', '/recommendations/:kind(daily_mix|weekly_releases|thematic)/:id', 'catalog'),
       record('liked', '/library/liked', 'catalog'),
-      record('saved_albums', '/library/saved-albums', 'catalog'),
+      { path: '/library/saved-albums', redirect: { name: 'library-albums' } },
       record('playlist', '/playlist/:id', 'catalog'),
       record('artist', '/artist/:id', 'catalog'),
       record('release', '/album/:id', 'catalog'),
@@ -71,7 +71,7 @@ export function playlistLocation(id: string): RouteLocationRaw {
 export function catalogLocation(view: CatalogView): RouteLocationRaw {
   if (view.kind === 'search') return { name: 'search', query: { q: view.query, filter: view.filter } }
   if (view.kind === 'recent') return sectionLocation('catalog')
-  if (view.kind === 'liked' || view.kind === 'saved_albums') return { name: view.kind }
+  if (view.kind === 'liked') return { name: view.kind }
   if (view.kind === 'discovery') return {
     name: `discovery-${view.scope}`, params: { id: view.id }, query: { title: view.title },
   }
@@ -107,7 +107,7 @@ export function readCatalogRoute(route: RouteLocationNormalizedLoaded): CatalogV
     if (!query) return { kind: 'recent' }
     return { kind: 'search', query, filter: filter === 'recording' || filter === 'artist' || filter === 'release' ? filter : undefined }
   }
-  if (name === 'liked' || name === 'saved_albums') return { kind: name }
+  if (name === 'liked') return { kind: name }
   const id = string(route.params.id)
   if (id) {
     const title = string(route.query.title) || id

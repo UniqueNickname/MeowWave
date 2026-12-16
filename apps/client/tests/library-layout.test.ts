@@ -32,6 +32,8 @@ describe('library layout', () => {
     expect(mount.querySelector('main #library-new-playlist')).toBeNull()
     libraryTab('Artists')!.click()
     await vi.waitFor(() => expect(location.hash).toBe('#/library/artists'))
+    location.hash = '#/library/saved-albums'
+    await vi.waitFor(() => expect(location.hash).toBe('#/library/albums'))
     libraryTab('Playlists')!.click()
     await vi.waitFor(() => expect(location.hash).toBe('#/library/playlists'))
     expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()

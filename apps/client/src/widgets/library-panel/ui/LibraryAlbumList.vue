@@ -11,7 +11,7 @@ import { useSavedAlbums } from '../model/useSavedAlbums'
 import LibraryAlbumItem from './LibraryAlbumItem.vue'
 
 const props = defineProps<{ revision: number; query: string; selectedId?: string; compact?: boolean; grid?: boolean }>()
-defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination]; openAll: [] }>()
+defineEmits<{ open: [destination: CatalogDestination | DiscoveryDestination] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const { items, loading, failed, hasMore, load } = useSavedAlbums(() => true, () => props.revision)
 const sort = ref<LibrarySort>('title')
@@ -52,9 +52,6 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
         <LibraryAlbumItem :entry="item" :active="Boolean(selectedId && (selectedId === item.release.id || selectedId === item.release.discovery_id))" :compact="compact" @open="$emit('open', $event)" />
       </li>
     </ul>
-    <UiButton v-if="!compact && !query.trim()" variant="ghost" :class="$style.all" @click="$emit('openAll')">
-      {{ t('libraryAlbums') }}
-    </UiButton>
   </section>
   <p v-if="grid && !loading && !failed && !visible.length">{{ t('libraryNoItems') }}</p>
   <UiButton v-if="(hasMore || failed) && !compact" variant="ghost" :disabled="loading" @click="load(failed)">
@@ -63,8 +60,6 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
 </template>
 
 <style module lang="scss">
-@use '../../../shared/styles/typography' as type;
-
 .sort {
   display: flex;
   align-items: center;
@@ -91,12 +86,5 @@ watch([() => props.query, () => props.compact, () => props.grid, hasMore, loadin
   display: grid;
   justify-items: center;
   gap: var(--space-xs);
-}
-
-.all {
-  min-block-size: var(--control-size-compact);
-  padding: var(--space-xs);
-
-  @include type.text-style(compact);
 }
 </style>

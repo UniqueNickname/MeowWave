@@ -18,8 +18,8 @@ export type CatalogTrack = Pick<components['schemas']['Track'], 'id' | 'title' |
 export type CatalogFilter = 'recording' | 'artist' | 'release'
 export interface CatalogDestination { kind: 'artist' | 'release'; id: string; title: string; groupId?: string; artist?: string; artistCredits?: CatalogArtist[]; year?: string }
 export interface DiscoveryDestination { kind: 'discovery'; scope: 'artist' | 'release'; id: string; title: string; artwork?: string | null }
-export type LocalCatalogView = { kind: 'recent' | 'liked' | 'saved_albums' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination
-export type CatalogView = LocalCatalogView | DiscoveryDestination
+export type CatalogView = { kind: 'recent' | 'liked' } | { kind: 'search'; query: string; filter?: CatalogFilter } | CatalogDestination | DiscoveryDestination
+export type LocalCatalogView = Exclude<CatalogView, DiscoveryDestination> | { kind: 'saved_albums' }
 type DeviceReport = Omit<components['schemas']['Availability'], 'recording_id'>
 export type CatalogEntry =
   | { kind: 'recording'; recording: CatalogTrack; device_reports?: DeviceReport[] }
