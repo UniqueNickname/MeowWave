@@ -61,7 +61,9 @@ describe('fullscreen player', () => {
     let position = 1000
     const local = { title: 'Moonlit.wav', state: 'paused', duration_ms: 9000, can_seek: true, volume: 0.6 }
     vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      const likeableRecording = { ...recording.recording, like: { active: false, pending: false, conflict: false } }
+      if (command === 'catalog_page') return { items: [{ ...recording, recording: likeableRecording }], next_cursor: null }
+      if (command === 'player_recording') return likeableRecording
       if (command === 'audio_open') return { ...local, position_ms: position }
       if (command === 'audio_control') {
         const { action } = args as { action: { kind: string; position_ms?: number } }
@@ -91,6 +93,7 @@ describe('fullscreen player', () => {
     const normalVolume = mount.querySelector('#audio-volume')!
     expect(normalDownload.compareDocumentPosition(normalVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const artworkButton = mount.querySelector<HTMLButtonElement>('#player-artwork')!
+    await vi.waitFor(() => expect(mount.querySelector('#player-like')).not.toBeNull())
     const normalLike = mount.querySelector('#player-like')!
     const normalMenu = artworkButton.parentElement!.querySelector('[aria-haspopup="dialog"]')!
     expect(normalLike.parentElement).toBe(artworkButton.parentElement)
@@ -99,9 +102,10 @@ describe('fullscreen player', () => {
     artworkButton.focus()
     artworkButton.click()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open] #lyrics-panel')).not.toBeNull())
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player #player-like')).not.toBeNull())
     const fullLike = mount.querySelector('#fullscreen-player #player-like')!
     const shuffle = mount.querySelector('#fullscreen-player [aria-label="Shuffle"]')!
-    const repeat = mount.querySelector('#fullscreen-player [aria-label="Repeat off"]')!
+    const repeat = mount.querySelector('#fullscreen-player [aria-label^="Repeat "]')!
     const fullMenu = shuffle.parentElement!.querySelector('[aria-haspopup="dialog"]')!
     expect(fullLike.nextElementSibling).toBe(shuffle)
     expect(repeat.nextElementSibling).toBe(fullMenu)
