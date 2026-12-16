@@ -95,6 +95,7 @@ export function usePlaybackController(
     return track ? { ...trackMenuTarget(track), recordingId: currentRecording.value?.id ?? actions.id.value, artistText: artistLabel.value, artists: contributors.value }
       : { title, recordingId: actions.id.value, artistText: artistLabel.value }
   })
+  let disposed = false
   function enqueueTrack(track: PlaybackTrack, next: boolean) {
     if (disposed) return
     const current = currentMenuTarget.value?.track
@@ -103,7 +104,6 @@ export function usePlaybackController(
     }
     playback.enqueue(track, next)
   }
-  let disposed = false
   const radio = useRadioPlayback(playback, playContextItem, () => options.failed('recommendationRadioError'))
   const lyricsQuery = computed(() => !phase.value && snapshot.value?.title && !snapshot.value.error ? buildLyricsQuery(snapshot.value, currentRecording.value, actions.entry.value, actions.saved.value) : undefined)
   const lyricsPosition = computed(() => ({

@@ -1,7 +1,7 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
-import type { PlaybackController } from './usePlaybackController'
 import type { useDownloadInventory } from './useDownloadInventory'
+import type { PlaybackController } from './usePlaybackController'
 import { computed, onScopeDispose, watch } from 'vue'
 import { useAlbumDownloadQueue } from '../../../features/discover-music'
 import { usePlayerDownloadRemoval } from './usePlayerDownloadRemoval'
