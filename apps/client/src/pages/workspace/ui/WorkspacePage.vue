@@ -134,7 +134,7 @@ watch([() => libraryRevision, playlists.loading], ([revision, busy]) => {
   if (busy || loadedRevision === revision) return
   loadedRevision = revision
   void playlists.load(true)
-  if (!selectedPlaylist.value && ['liked', 'saved_albums'].includes(view.value.kind) && !loading.value) void refreshCatalog()
+  if (!selectedPlaylist.value && view.value.kind === 'liked' && !loading.value) void refreshCatalog()
 })
 
 function refreshPlaylist(playlist: Playlist) {
@@ -172,8 +172,8 @@ function openPlaylist(playlist: Playlist) {
   void router.push(playlistLocation(playlist.id))
 }
 
-function openLikedTracks(kind: 'liked' | 'saved_albums' = 'liked') {
-  openView({ kind })
+function openLikedTracks() {
+  openView({ kind: 'liked' })
 }
 
 function openQueuedRecording(id: string) {
@@ -333,7 +333,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       :selected-liked="section === 'catalog' && !selectedPlaylist && view.kind === 'liked'"
       :selected-album-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'release' || (view.kind === 'discovery' && view.scope === 'release')) ? view.id : undefined"
       :selected-artist-id="section === 'catalog' && !selectedPlaylist && (view.kind === 'artist' || (view.kind === 'discovery' && view.scope === 'artist')) ? view.id : undefined"
-      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()" @open-saved-albums="openLikedTracks('saved_albums')"
+      @open-artist="openCatalog" @open-album="openCatalog" @open-playlist="openPlaylist" @open-liked-tracks="openLikedTracks()"
     />
     <main ref="mainScroll" :class="$style.main">
       <WorkspaceHeading v-if="!recommendationRoute && section !== 'radio'" ref="workspaceHeading" :section="section" :view="view" :playlist="selectedPlaylist" :title-override="route.name === 'thematic-list' ? t('recommendationThematic') : undefined" :username="account.status === 'active' ? account.username : undefined" :collection-subtitle="collectionSubtitle" :collection-artists="collectionArtists" :playlist-artwork="playlistArtwork" @open-artist="openCatalog" />

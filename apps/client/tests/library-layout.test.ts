@@ -30,10 +30,23 @@ describe('library layout', () => {
     mount.querySelector<HTMLButtonElement>('#library-albums-card button')!.click()
     await vi.waitFor(() => expect(location.hash).toBe('#/library/albums'))
     expect(mount.querySelector('main #library-new-playlist')).toBeNull()
+    const search = mount.querySelector<HTMLButtonElement>('main form[role="search"] button[type="submit"]')!
+    expect(search.getAttribute('aria-label')).toBe('Search')
+    search.click()
+    expect(document.activeElement?.id).toBe('library-page-search')
+    const sort = mount.querySelector<HTMLButtonElement>('#library-album-sort')!
+    expect(sort.getAttribute('role')).toBe('combobox')
+    sort.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="option"][data-value="released"]')).not.toBeNull())
+    document.querySelector<HTMLElement>('[role="option"][data-value="released"]')!.click()
+    await vi.waitFor(() => expect(sort.textContent).toContain('Release date'))
+    expect(document.querySelector('[role="listbox"]')).toBeNull()
     libraryTab('Artists')!.click()
     await vi.waitFor(() => expect(location.hash).toBe('#/library/artists'))
+    expect(mount.querySelector('#library-artist-sort')?.getAttribute('role')).toBe('combobox')
     libraryTab('Playlists')!.click()
     await vi.waitFor(() => expect(location.hash).toBe('#/library/playlists'))
+    expect(mount.querySelector('main form[role="search"] button[type="submit"]')).not.toBeNull()
     expect(mount.querySelector('main #library-new-playlist')).not.toBeNull()
 
     mount.querySelector<HTMLButtonElement>(toggle)!.click()
