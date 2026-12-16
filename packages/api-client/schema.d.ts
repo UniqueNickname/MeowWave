@@ -3313,7 +3313,7 @@ export interface components {
             job_id: string;
             fence: number;
             /** @enum {string} */
-            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "DISK_FULL" | "NETWORK" | "CANCELLED" | "INTERNAL";
+            error_code: "SOURCE_UNAVAILABLE" | "RIGHTS_UNVERIFIED" | "INVALID_MEDIA" | "DISK_FULL" | "PERMISSION_DENIED" | "IO_ERROR" | "DATABASE_ERROR" | "NETWORK" | "CANCELLED" | "INTERNAL";
             retryable: boolean;
         };
         StorageLeasedJob: {

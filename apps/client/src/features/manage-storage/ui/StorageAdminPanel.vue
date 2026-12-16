@@ -364,7 +364,9 @@ onUnmounted(() => {
               <details :class="$style.details">
                 <summary>{{ t('storageTechnical') }}</summary>
                 <code>{{ job.recording_id || job.release_id }}</code>
-                <code v-if="job.error_code">{{ job.error_code }}</code>
+                <code v-if="job.error_code" :title="job.error_code">
+                  {{ job.error_code === 'PERMISSION_DENIED' ? t('storagePermissionDenied') : job.error_code === 'IO_ERROR' ? t('storageIoError') : job.error_code === 'DATABASE_ERROR' ? t('storageDatabaseError') : job.error_code }}
+                </code>
               </details>
             </li>
           </ul>

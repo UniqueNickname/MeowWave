@@ -7,10 +7,10 @@ pub(super) fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquir
         return Err(Failure::InvalidMedia);
     }
     let directory =
-        tempfile::tempdir_in(root.join("temporary")).map_err(|_| Failure::SourceUnavailable)?;
+        tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
     let path = directory.path().join("cover");
-    std::fs::write(&path, bytes).map_err(|_| Failure::SourceUnavailable)?;
-    let media = media::artwork(&path).map_err(|_| Failure::InvalidMedia)?;
+    std::fs::write(&path, bytes).map_err(Failure::io)?;
+    let media = media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?;
     let (digest, size) = verified_bytes(&path, limit)?;
     Ok(Acquired {
         path,
