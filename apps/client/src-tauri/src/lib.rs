@@ -220,3 +220,38 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod runtime_contract_tests {
+    use super::*;
+
+    #[test]
+    fn native_runtime_matches_the_frontend_fixture_without_platform_specific_values() {
+        let current = native_runtime();
+        let supported = current.capabilities;
+        assert_eq!(supported.playback, cfg!(windows));
+        assert_eq!(supported.media_session, cfg!(windows));
+        assert_eq!(supported.managed_storage, cfg!(windows));
+        assert_eq!(supported.secure_credentials, cfg!(windows));
+        assert_eq!(supported.downloads, cfg!(windows));
+
+        let mut actual = serde_json::to_value(native_runtime()).unwrap();
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/support/native-runtime.json")).unwrap();
+        for key in ["platform", "architecture", "version"] {
+            assert!(actual[key].is_string());
+            actual[key] = fixture[key].clone();
+        }
+        for key in [
+            "playback",
+            "media_session",
+            "managed_storage",
+            "secure_credentials",
+            "downloads",
+        ] {
+            assert!(actual["capabilities"][key].is_boolean());
+            actual["capabilities"][key] = serde_json::Value::Bool(false);
+        }
+        assert_eq!(actual, fixture);
+    }
+}

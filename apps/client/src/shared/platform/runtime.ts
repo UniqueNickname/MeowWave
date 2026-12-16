@@ -1,10 +1,11 @@
 import type { InjectionKey } from 'vue'
 import type { PlatformServices } from './services'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
 import { inject, provide, ref } from 'vue'
 import { controlAudio, openAudioFile } from './audio'
 import { connectAccount, logoutAccount, readAccount } from './auth'
 import { cancelDownload, readDownloads, readDownloadStatus, removeDownload, startDownload } from './downloads'
+import { invoke } from './invoke'
 import { requirePlatformService } from './services'
 
 export interface PlatformCapabilities {

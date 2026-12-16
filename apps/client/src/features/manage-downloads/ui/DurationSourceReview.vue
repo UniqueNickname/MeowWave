@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { QueuedDownload } from '../../../shared/platform/downloads'
-import { invoke } from '@tauri-apps/api/core'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { invoke } from '../../../shared/platform'
 import { UiButton } from '../../../shared/ui'
 
 interface Candidate {

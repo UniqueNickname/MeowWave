@@ -205,6 +205,24 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
             .await
             .unwrap();
 
+    // An actual pre-restore pull cursor, not a fabricated epoch, must expire.
+    let old_router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
+        .await
+        .unwrap();
+    let token = owner_token(&old_router).await;
+    let (status, page) = call_key(
+        &old_router,
+        Method::GET,
+        "/v1/sync/pull",
+        Some(&token),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let old_cursor = page["next_cursor"].as_str().unwrap();
+    drop(old_router);
+
     // Рестарт: стек закрыт (router уже освобождён в committed_plan), слушатель
     // не занят — стартовый хук исполняет план.
     database.close().await;
@@ -260,6 +278,36 @@ async fn committed_restore_is_applied_on_restart_and_rotates_epoch() {
             .await
             .unwrap();
     assert_ne!(epoch_before, epoch_after);
+
+    let restored_router = auth_router(database.clone(), &directory.path().join("test-signing-key"))
+        .await
+        .unwrap();
+    let token = owner_token(&restored_router).await;
+    let (status, expired) = call_key(
+        &restored_router,
+        Method::GET,
+        &format!("/v1/sync/pull?cursor={old_cursor}"),
+        Some(&token),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, expired["code"].as_str()),
+        (StatusCode::GONE, Some("CURSOR_EXPIRED"))
+    );
+    let (status, new_page) = call_key(
+        &restored_router,
+        Method::GET,
+        "/v1/sync/pull",
+        Some(&token),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(new_page["next_cursor"].as_str().unwrap(), old_cursor);
+    drop(restored_router);
 
     // Аудит итога с null-актором (системное действие запуска).
     let (outcome, actor_id): (String, Option<String>) = sqlx::query_as(

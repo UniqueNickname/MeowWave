@@ -19,12 +19,50 @@ env:
 jobs:
   file-length:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 scripts/check-file-length.py
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            packages/api-client/package-lock.json
+            apps/client/package-lock.json
+      - working-directory: apps/client
+        run: npm ci
+      - name: Check FSD boundaries and runtime dependency cycles
+        working-directory: apps/client
+        run: npm run check:architecture
+      - name: Check English and Russian message contracts
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run check:i18n
+      - name: Check frontend IPC command registry
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run check:ipc
+      - name: Verify guard failure fixtures
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run test:guards
+      - name: Report substantial copy-paste blocks
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run report:duplication
+
+      - name: Install pinned RustSec auditor
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          cargo +${{ env.RUST_VERSION }} install cargo-audit --version 0.22.2 --locked
+      - name: Audit workspace Cargo.lock
+        run: cargo +${{ env.RUST_VERSION }} audit --file Cargo.lock
+      - name: Audit native client Cargo.lock
+        if: ${{ !cancelled() }}
+        run: cargo +${{ env.RUST_VERSION }} audit --file apps/client/src-tauri/Cargo.lock
 
   server:
     strategy:
@@ -65,6 +103,10 @@ jobs:
         run: npm run generate
       - working-directory: packages/api-client
         run: git diff --exit-code -- schema.d.ts
+      - name: Audit API client dependencies
+        if: ${{ !cancelled() }}
+        working-directory: packages/api-client
+        run: npm audit --audit-level=high
 
   client-lint:
     runs-on: windows-2025
@@ -87,6 +129,10 @@ jobs:
       - if: ${{ !cancelled() }}
         working-directory: apps/client
         run: npm run lint:styles
+      - name: Audit UI and test tooling dependencies
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm audit --audit-level=high
 
   client-types:
     runs-on: windows-2025
@@ -125,6 +171,14 @@ jobs:
         run: npm ci
       - working-directory: apps/client
         run: npm test
+      - name: Install locked Playwright Chromium
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npx --no-install playwright install chromium --only-shell
+      - name: Exercise preview and capability-gated UI in Chromium
+        if: ${{ !cancelled() }}
+        working-directory: apps/client
+        run: npm run test:e2e
 
   client-rust:
     runs-on: windows-2025

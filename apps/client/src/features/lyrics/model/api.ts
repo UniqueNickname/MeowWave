@@ -9,7 +9,8 @@
  */
 
 import type { LyricsErrorCode, LyricsQuery, LyricsText } from './types'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
+import { invoke } from '../../../shared/platform'
 
 export interface LyricsBackfillPlan {
   deferred_until: number[]

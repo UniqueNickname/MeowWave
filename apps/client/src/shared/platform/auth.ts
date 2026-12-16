@@ -1,5 +1,5 @@
 import type { components } from '@meowwave/api-client'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 export type Account = components['schemas']['User'] & { network_reauth_required?: boolean }
 export type AccountDevice = components['schemas']['Device']

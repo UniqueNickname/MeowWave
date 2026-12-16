@@ -102,3 +102,22 @@ async fn transient_disconnect_cancels_media_inventory_and_lyrics_before_reconnec
     assert_eq!(observations.into_inner(), [0, 1, 3, 18, 19]);
     assert!(session.current().is_none());
 }
+
+#[tokio::test]
+async fn old_lease_is_never_polled_after_reconnect_even_if_work_is_ready() {
+    let session = Session::default();
+    session.update(Some(policy(1)));
+    let stale = session.current().unwrap();
+    session.update(None);
+    session.update(Some(policy(1)));
+
+    let calls = AtomicUsize::new(0);
+    let write = || async { calls.fetch_add(1, Ordering::SeqCst) };
+    assert_eq!(session.guard(&stale, write()).await, None);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        session.guard(&session.current().unwrap(), write()).await,
+        Some(0)
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}

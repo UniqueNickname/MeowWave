@@ -1,6 +1,6 @@
 import type { DiscoveryTrack } from '../../../shared/platform'
 import type { MusicProvider, MusicTraceTrack } from '../../../shared/platform/music'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '../../../shared/platform'
 
 interface Source { provider: MusicProvider; external_id: string }
 const errorCodePattern = /^[A-Z0-9_]{1,64}$/
