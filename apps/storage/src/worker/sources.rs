@@ -10,7 +10,10 @@ use std::{
     time::Duration,
 };
 
-use meowwave_native_music::{MusicError, MusicProvider};
+use meowwave_native_music::{
+    source_resolution::{descriptor_provider, STORAGE_DESCRIPTOR_LIMIT},
+    MusicError,
+};
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use tempfile::TempDir;
@@ -41,13 +44,10 @@ impl Drop for Cancel {
 async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     let mut network_failure = false;
-    for source in target.sources.iter().take(8) {
-        let Some(provider) = MusicProvider::from_name(&source.provider) else {
+    for source in target.sources.iter().take(STORAGE_DESCRIPTOR_LIMIT) {
+        let Some(provider) = descriptor_provider(&source.provider, &source.external_key) else {
             continue;
         };
-        if !provider.valid_id(&source.external_key) {
-            continue;
-        }
         let Some(duration) = target
             .duration_ms
             .or(source.observed_duration_ms)
