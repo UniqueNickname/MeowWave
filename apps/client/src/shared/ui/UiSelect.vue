@@ -22,7 +22,7 @@ function position() {
   const desired = Math.min(320, (popup.value?.scrollHeight || 318) + 2)
   const flip = below < desired && above > below
   const height = Math.min(desired, flip ? above : below)
-  const width = Math.max(0, Math.min(anchor.width, window.innerWidth - gap * 2))
+  const width = Math.max(0, Math.min(Math.max(anchor.width, 224), window.innerWidth - gap * 2))
   style.value = {
     top: `${flip ? anchor.top - gap - height : anchor.bottom + gap}px`,
     left: `${Math.max(gap, Math.min(anchor.left, window.innerWidth - width - gap))}px`,
@@ -164,6 +164,11 @@ onBeforeUnmount(close)
   @include type.text-align-start;
 
   cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.trigger:hover:enabled {
+  background: var(--color-hover);
 }
 
 .trigger:focus, .trigger[aria-expanded='true'] {
@@ -185,6 +190,15 @@ onBeforeUnmount(close)
   flex: none;
 }
 
+.trigger svg {
+  color: var(--color-text-secondary);
+  transition: transform 120ms ease;
+}
+
+.option svg {
+  color: var(--color-accent);
+}
+
 .rotated {
   transform: rotate(180deg);
 }
@@ -192,13 +206,19 @@ onBeforeUnmount(close)
 .popup {
   position: fixed;
   z-index: 40;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-xs);
   overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--space-xs);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-elevated);
   color: var(--color-text-primary);
   box-shadow: var(--panel-shadow);
+
+  @include type.text-style(secondary);
 }
 
 .option {
@@ -217,7 +237,7 @@ onBeforeUnmount(close)
   color: var(--color-accent);
 }
 
-.option:hover, .option[data-active='true'] {
+.option:not([aria-disabled='true']):hover, .option[data-active='true']:not([aria-selected='true']) {
   background: var(--color-hover);
 }
 
@@ -228,5 +248,11 @@ onBeforeUnmount(close)
 .option[aria-disabled='true'] {
   color: var(--color-text-muted);
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger, .trigger svg {
+    transition: none;
+  }
 }
 </style>
