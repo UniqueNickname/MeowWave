@@ -47,7 +47,7 @@ pub(super) fn load(root: &Path) -> Result<Option<Session>, AuthError> {
     Ok(Some(session))
 }
 
-pub(super) fn save(root: &Path, session: &Session) -> Result<(), AuthError> {
+pub(crate) fn save(root: &Path, session: &Session) -> Result<(), AuthError> {
     let mut plaintext = Zeroizing::new(
         serde_json::to_vec(session).map_err(|_| AuthError::CredentialStorageUnavailable)?,
     );
@@ -96,7 +96,7 @@ pub(super) fn clear(root: &Path) -> Result<(), AuthError> {
     }
 }
 
-pub(super) fn crypt(bytes: &mut [u8], protect: bool) -> io::Result<Zeroizing<Vec<u8>>> {
+pub(crate) fn crypt(bytes: &mut [u8], protect: bool) -> io::Result<Zeroizing<Vec<u8>>> {
     if bytes.is_empty() || bytes.len() > LIMIT {
         return Err(io::Error::new(
             ErrorKind::InvalidData,

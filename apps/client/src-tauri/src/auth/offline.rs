@@ -10,7 +10,7 @@ const MAX_GRANT_BYTES: usize = 4096;
 const MAX_LIFETIME: u64 = 30 * 24 * 60 * 60;
 
 #[cfg_attr(windows, derive(serde::Serialize, Deserialize))]
-pub(super) struct OfflineAccess {
+pub(crate) struct OfflineAccess {
     key: [u8; 32],
     grant: Option<Zeroizing<String>>,
     #[cfg_attr(windows, serde(skip))]
@@ -18,7 +18,7 @@ pub(super) struct OfflineAccess {
 }
 
 impl OfflineAccess {
-    pub(super) fn from_reply(
+    pub(crate) fn from_reply(
         previous: Option<&Self>,
         grant: Option<String>,
         account: Uuid,
@@ -40,7 +40,7 @@ impl OfflineAccess {
         })
     }
 
-    pub(super) fn revoke(&mut self) -> bool {
+    pub(crate) fn revoke(&mut self) -> bool {
         let _ = self.verified.take();
         self.grant.take().is_some()
     }
@@ -49,7 +49,7 @@ impl OfflineAccess {
     /// term of offline access.  An active account's grant remains valid
     /// indefinitely regardless of `exp` elapsed time; only the pinned-key
     /// signature, account, device, and structural TTL check gate access.
-    pub(super) fn allows(&self, account: Uuid, device: Uuid) -> bool {
+    pub(crate) fn allows(&self, account: Uuid, device: Uuid) -> bool {
         let Some(token) = self.grant.as_deref() else {
             return false;
         };
@@ -136,4 +136,4 @@ impl<'a> Grant<'a> {
 }
 
 #[cfg(test)]
-pub(super) mod tests;
+pub(crate) mod tests;

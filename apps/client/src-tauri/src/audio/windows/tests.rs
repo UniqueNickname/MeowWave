@@ -91,7 +91,7 @@ fn winrt_plays_pauses_and_seeks_a_local_wav() {
             source: None,
             context: ListeningContext::Track,
         };
-        let mut database = crate::auth::sync_snapshot::open_database(&target.path)
+        let mut database = crate::library::profile_db::open_database(&target.path)
             .await
             .unwrap();
         let opened = audio

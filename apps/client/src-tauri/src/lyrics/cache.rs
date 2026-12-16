@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::provider::{CachePolicy, LicensePolicy, ProviderPolicy, ResolvedLyrics};
 use super::{LyricsError, LyricsQuery, LyricsText};
-use crate::auth::lyrics_profile::LyricsProfile;
+use crate::library::lyrics_profile::LyricsProfile;
 
 #[cfg(windows)]
 mod managed;
@@ -99,7 +99,7 @@ pub(crate) async fn read_profile(
     let entry = read_entry(&mut profile.database, recording, policy, query).await?;
     #[cfg(windows)]
     if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
-        if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
+        if let Some(audio) = crate::library::local_audio::lyrics::audio_path(
             &mut profile.database,
             &profile.path,
             recording,
@@ -140,7 +140,7 @@ pub(crate) async fn write_profile(
     write(&mut profile.database, recording, policy, query, resolved).await?;
     #[cfg(windows)]
     if policy.can_read_offline() && policy.cache_policy == CachePolicy::Permanent {
-        if let Some(audio) = crate::auth::local_audio::lyrics::audio_path(
+        if let Some(audio) = crate::library::local_audio::lyrics::audio_path(
             &mut profile.database,
             &profile.path,
             recording,
@@ -236,9 +236,12 @@ pub(crate) async fn upload_original(
             .flatten();
         let entry = if entry.is_some() {
             entry
-        } else if let Some(audio) =
-            crate::auth::local_audio::lyrics::audio_path(&mut profile.database, &profile.path, id)
-                .await
+        } else if let Some(audio) = crate::library::local_audio::lyrics::audio_path(
+            &mut profile.database,
+            &profile.path,
+            id,
+        )
+        .await
         {
             managed::restore(audio, id, &policy.name, None).await
         } else {

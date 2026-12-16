@@ -1,10 +1,11 @@
+use crate::library::local_profile::profile_scope;
 use std::collections::HashSet;
 
 use tauri::Emitter;
 
 use super::*;
-use crate::auth::catalog::{
-    external::{load_playback_sources, profile_scope, ResolvedSource},
+use crate::library::catalog::{
+    external::{load_playback_sources, ResolvedSource},
     prefetched_sources, verified_sources,
 };
 
@@ -44,9 +45,10 @@ pub(in crate::audio) async fn open_catalog_source(
             .await
             .map_err(|_| AudioError::AudioProfileUnavailable)?;
         if let Some(shared) =
-            crate::auth::catalog::storage::fetch(auth, recording, i64::MAX as u64, |_| true).await?
+            crate::library::catalog::storage::fetch(auth, recording, i64::MAX as u64, |_| true)
+                .await?
         {
-            let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &shared.scope)
+            let _lease = crate::library::local_profile::hold_profile_scope(auth, &shared.scope)
                 .await
                 .map_err(|_| AudioError::AudioProfileUnavailable)?;
             let result = service

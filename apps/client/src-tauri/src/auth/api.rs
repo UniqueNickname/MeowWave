@@ -9,7 +9,7 @@ use super::{AuthClient, AuthError, Session};
 
 const RESPONSE_LIMIT: usize = 16 * 1024;
 
-pub(super) fn client() -> Result<Client, reqwest::Error> {
+pub(crate) fn client() -> Result<Client, reqwest::Error> {
     Client::builder()
         .no_proxy()
         .redirect(Policy::none())
@@ -18,7 +18,7 @@ pub(super) fn client() -> Result<Client, reqwest::Error> {
         .build()
 }
 
-pub(super) fn server_url(raw: &str) -> Result<Url, AuthError> {
+pub(crate) fn server_url(raw: &str) -> Result<Url, AuthError> {
     let input = raw.trim();
     if input.len() > 2048 || input.contains('\\') || input.chars().any(char::is_control) {
         return Err(AuthError::InvalidServerUrl);
@@ -46,24 +46,24 @@ pub(super) fn server_url(raw: &str) -> Result<Url, AuthError> {
     Ok(url)
 }
 
-pub(super) fn endpoint(base: &Url, path: &str) -> Result<Url, AuthError> {
+pub(crate) fn endpoint(base: &Url, path: &str) -> Result<Url, AuthError> {
     base.join(path).map_err(|_| AuthError::InvalidServerUrl)
 }
 
-pub(super) fn valid_token(token: &str) -> bool {
+pub(crate) fn valid_token(token: &str) -> bool {
     token.len() == 43
         && token
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-pub(super) async fn send_json<T: DeserializeOwned>(
+pub(crate) async fn send_json<T: DeserializeOwned>(
     request: RequestBuilder,
 ) -> Result<T, AuthError> {
     send_json_bounded(request, RESPONSE_LIMIT).await
 }
 
-pub(super) async fn send_json_bounded<T: DeserializeOwned>(
+pub(crate) async fn send_json_bounded<T: DeserializeOwned>(
     request: RequestBuilder,
     limit: usize,
 ) -> Result<T, AuthError> {
@@ -81,15 +81,15 @@ async fn send_json_with_retry_after<T: DeserializeOwned>(
     serde_json::from_slice(&body).map_err(|_| AuthError::UnexpectedResponse)
 }
 
-pub(super) struct ReadProfile {
-    pub(super) origin: Url,
+pub(crate) struct ReadProfile {
+    pub(crate) origin: Url,
     user: uuid::Uuid,
     device: uuid::Uuid,
-    pub(super) access: Zeroizing<String>,
+    pub(crate) access: Zeroizing<String>,
 }
 
 impl ReadProfile {
-    pub(super) fn new(session: &Session) -> Self {
+    pub(crate) fn new(session: &Session) -> Self {
         Self {
             origin: session.origin.clone(),
             user: session.user.id,
@@ -98,13 +98,13 @@ impl ReadProfile {
         }
     }
 
-    pub(super) fn matches(&self, session: &Session) -> bool {
+    pub(crate) fn matches(&self, session: &Session) -> bool {
         self.origin == session.origin
             && self.user == session.user.id
             && self.device == session.device
     }
 
-    pub(super) async fn refresh(&mut self, state: &AuthClient) -> Result<(), AuthError> {
+    pub(crate) async fn refresh(&mut self, state: &AuthClient) -> Result<(), AuthError> {
         let mut current = state.session.lock().await;
         let session = current
             .as_mut()
@@ -117,7 +117,7 @@ impl ReadProfile {
         Ok(())
     }
 
-    pub(super) async fn request<T: DeserializeOwned>(
+    pub(crate) async fn request<T: DeserializeOwned>(
         &mut self,
         state: &AuthClient,
         path: &str,
@@ -129,7 +129,7 @@ impl ReadProfile {
             .map_err(AuthError::without_retry_after)
     }
 
-    pub(super) async fn request_sync<T: DeserializeOwned>(
+    pub(crate) async fn request_sync<T: DeserializeOwned>(
         &mut self,
         state: &AuthClient,
         path: &str,
@@ -157,7 +157,7 @@ impl ReadProfile {
         self.finish(session, state, result)
     }
 
-    pub(super) fn finish<T>(
+    pub(crate) fn finish<T>(
         &self,
         session: &mut Session,
         state: &AuthClient,
@@ -177,7 +177,7 @@ impl ReadProfile {
 }
 
 impl Session {
-    pub(super) async fn request_json<T: DeserializeOwned>(
+    pub(crate) async fn request_json<T: DeserializeOwned>(
         &mut self,
         state: &AuthClient,
         path: &str,
@@ -189,7 +189,7 @@ impl Session {
             .map_err(AuthError::without_retry_after)
     }
 
-    pub(super) async fn request_sync_json<T: DeserializeOwned>(
+    pub(crate) async fn request_sync_json<T: DeserializeOwned>(
         &mut self,
         state: &AuthClient,
         path: &str,
@@ -214,7 +214,7 @@ impl Session {
     }
 }
 
-pub(super) async fn send_empty(request: RequestBuilder) -> Result<(), AuthError> {
+pub(crate) async fn send_empty(request: RequestBuilder) -> Result<(), AuthError> {
     let response = send(request)
         .await
         .map_err(AuthError::without_retry_after)?;

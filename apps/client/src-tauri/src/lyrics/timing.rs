@@ -97,7 +97,7 @@ pub(super) fn estimate(pending: i64, cycle_ms: Option<i64>) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::sync_snapshot::open_database;
+    use crate::library::profile_db::open_database;
     use sqlx::Connection;
 
     #[test]
