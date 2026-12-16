@@ -108,7 +108,9 @@ pub(crate) async fn request_external_action(
             }
         }
     }
-    tx.commit().await.map_err(storage_error)
+    tx.commit().await.map_err(storage_error)?;
+    state.wake.notice(crate::profile_work::wake::Lane::Reports);
+    Ok(())
 }
 
 async fn retire_failed_sources(

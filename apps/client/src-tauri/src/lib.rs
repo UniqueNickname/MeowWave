@@ -3,6 +3,7 @@ use tauri::Manager;
 
 mod audio;
 mod auth;
+mod background;
 mod downloads;
 mod library;
 mod lyrics;
@@ -88,7 +89,6 @@ pub fn run() {
                 eprintln!("meowwave: audio search diagnostics disabled");
             }
             app.manage(auth::AuthClient::new(data_root.clone())?);
-            library::catalog::artwork::files::start_maintenance(data_root);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
             app.manage(library::catalog::artwork::discovery::DiscoveryArtwork::new()?);
@@ -96,65 +96,8 @@ pub fn run() {
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
-                library::local_audio::analysis::start(app.handle().clone());
-                let observer = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                    loop {
-                        interval.tick().await;
-                        let auth = observer.state::<auth::AuthClient>();
-                        let _ = library::catalog::verified_sources::flush(&auth).await;
-                        let _ = library::catalog::observations::flush_one(&auth).await;
-                    }
-                });
-                let uploader = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut cursor = library::storage_fallback::Cursor::default();
-                    loop {
-                        let auth = uploader.state::<auth::AuthClient>();
-                        let uploaded = library::storage_fallback::step(&auth, &mut cursor).await;
-                        let delay = if uploaded.is_some() { 2 } else { 10 };
-                        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
-                    }
-                });
-                let lyric_uploader = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut cursor = library::lyrics_storage::upload::Cursor::default();
-                    loop {
-                        let auth = lyric_uploader.state::<auth::AuthClient>();
-                        let advanced =
-                            library::lyrics_storage::upload::step(&auth, &mut cursor).await;
-                        let delay = if advanced.is_some() { 2 } else { 10 };
-                        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
-                    }
-                });
-                let downloader = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                    loop {
-                        interval.tick().await;
-                        let auth = downloader.state::<auth::AuthClient>();
-                        let downloads = downloader.state::<downloads::DownloadService>();
-                        let _ = downloads.reconcile_likes(&auth).await;
-                    }
-                });
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                    loop {
-                        interval.tick().await;
-                        let audio = handle.state::<audio::AudioService>();
-                        let auth = handle.state::<auth::AuthClient>();
-                        let downloads = handle.state::<downloads::DownloadService>();
-                        if let Some(_lease) = downloads.maintenance_guard() {
-                            let _ = audio.maintain(&auth).await;
-                        };
-                    }
-                });
             }
+            app.manage(background::Background::start(app.handle(), data_root));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -261,9 +204,19 @@ pub fn run() {
             lyrics::library::lyrics_retry_missing,
             lyrics::library::lyrics_mark_missing,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start MeowWave");
+        .build(tauri::generate_context!())
+        .expect("failed to start MeowWave")
+        .run(|app, event| {
+            let Some(background) = app.try_state::<background::Background>() else {
+                return;
+            };
+            match event {
+                tauri::RunEvent::ExitRequested { code, api, .. } if !background.exiting() => {
+                    api.prevent_exit();
+                    background.request_exit(app.clone(), code.unwrap_or(0));
+                }
+                tauri::RunEvent::Exit => background.stop(),
+                _ => {}
+            }
+        });
 }
-
-#[cfg(test)]
-mod permissions_tests;

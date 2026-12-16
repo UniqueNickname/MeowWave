@@ -210,6 +210,8 @@ impl Session {
             }
             result => result,
         };
+        #[cfg(windows)]
+        state.note_transport(&result);
         self.handle_auth_result(&state.data_root, result)
     }
 }

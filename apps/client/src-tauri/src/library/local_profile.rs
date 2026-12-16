@@ -29,6 +29,8 @@ impl LocalScope {
 
 pub(crate) struct LocalProfile<'a> {
     _session: MutexGuard<'a, Option<Session>>,
+    #[cfg(windows)]
+    pub(crate) wake: &'a crate::profile_work::wake::Wake,
     pub scope: LocalScope,
     pub database: SqliteConnection,
     #[cfg(windows)]
@@ -57,6 +59,8 @@ impl<'a> LocalProfile<'a> {
         let database = profile_db::open_database(&path).await?;
         Ok(Self {
             _session: current,
+            #[cfg(windows)]
+            wake: &state.wake,
             scope,
             database,
             #[cfg(windows)]

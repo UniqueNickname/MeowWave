@@ -14,7 +14,7 @@ use uuid::Uuid;
 const LIMIT: usize = 512 * 1024;
 const CACHE_BUDGET: u64 = 100 * 1024 * 1024;
 const CACHE_TTL: Duration = Duration::from_secs(14 * 24 * 60 * 60);
-const CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+pub(crate) const CLEANUP_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 // Serialize cache reads/touches, writes and eviction within the native process.
 static CACHE_LOCK: Mutex<()> = Mutex::new(());
 const EXTENSIONS: [&str; 3] = ["webp", "jpg", "png"];
@@ -282,7 +282,7 @@ fn prune(directory: &Path, now: SystemTime, budget: u64) {
     }
 }
 
-fn maintain(root: &Path) {
+pub(crate) fn maintain(root: &Path, stopped: impl Fn() -> bool) {
     let profiles = root.join("profiles");
     if !safe_directory(&profiles) {
         return;
@@ -291,6 +291,9 @@ fn maintain(root: &Path) {
         return;
     };
     for entry in entries.flatten() {
+        if stopped() {
+            return;
+        }
         if !entry
             .file_name()
             .to_str()
@@ -307,19 +310,6 @@ fn maintain(root: &Path) {
             CACHE_BUDGET,
         );
     }
-}
-
-pub(crate) fn start_maintenance(root: PathBuf) {
-    tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(CLEANUP_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            // The first tick is immediate, subsequent ticks are daily.
-            interval.tick().await;
-            let root = root.clone();
-            let _ = tauri::async_runtime::spawn_blocking(move || maintain(&root)).await;
-        }
-    });
 }
 
 #[cfg(test)]
@@ -441,7 +431,7 @@ mod tests {
             set_modified(&unrelated, stale);
             paths.push((cache, permanent, unrelated));
         }
-        maintain(root.path());
+        maintain(root.path(), || false);
         for (cache, permanent, unrelated) in paths {
             assert!(!cache.exists());
             assert!(permanent.is_file());

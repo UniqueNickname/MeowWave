@@ -142,7 +142,9 @@ pub(crate) async fn sweep(
         return Ok(());
     }
     quarantine::recover(&mut profile.database, &directory).await?;
-    if !super::auto_download::cleanup_enabled(&mut profile.database, profile.device).await? {
+    if !auth.wake.cleanup_allowed()
+        || !super::auto_download::cleanup_enabled(&mut profile.database, profile.device).await?
+    {
         return Ok(());
     }
     if has_pending(&mut profile.database).await? {
@@ -208,7 +210,9 @@ pub(crate) async fn sweep(
             .map_err(storage_error)?;
         // Recheck under the same write lock as retirement: a settings change
         // during the protection request must prevent a new deletion.
-        if !super::auto_download::cleanup_enabled(&mut transaction, profile.device).await? {
+        if !auth.wake.cleanup_allowed()
+            || !super::auto_download::cleanup_enabled(&mut transaction, profile.device).await?
+        {
             return Ok(());
         }
         if has_pending(&mut transaction).await? {
@@ -272,8 +276,15 @@ pub(crate) async fn sweep(
             let held = loaded
                 .as_ref()
                 .is_some_and(|other| canonical_key(other).is_none() || matches_path(&path, other));
+            if !auth.wake.cleanup_allowed() {
+                return Ok(());
+            }
             if !manually_linked && !held && !manual.iter().any(|other| matches_path(&path, other)) {
-                if let Some(tombstone) = quarantine::retire(&directory, &path, asset_id) {
+                if let Some(tombstone) = auth
+                    .wake
+                    .allow_retirement(|| quarantine::retire(&directory, &path, asset_id))
+                    .flatten()
+                {
                     let deleted = sqlx::query(
                         "DELETE FROM managed_audio WHERE recording_id = ? AND asset_id = ?",
                     )

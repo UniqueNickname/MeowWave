@@ -67,7 +67,9 @@ pub(crate) async fn request(
     .execute(&mut *tx)
     .await
     .map_err(storage_error)?;
-    tx.commit().await.map_err(storage_error)
+    tx.commit().await.map_err(storage_error)?;
+    state.wake.notice(crate::profile_work::wake::Lane::Reports);
+    Ok(())
 }
 
 pub(super) async fn reconcile(db: &mut SqliteConnection, device: Uuid) -> Result<(), AuthError> {

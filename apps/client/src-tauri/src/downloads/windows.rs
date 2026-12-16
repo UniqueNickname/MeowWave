@@ -1,3 +1,6 @@
+mod job_run;
+use job_run::JobRun;
+
 use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
@@ -43,63 +46,6 @@ fn running(phase: Phase) -> bool {
     )
 }
 
-impl Job {
-    fn advance(&self, phase: Phase) -> Result<(), AudioError> {
-        let mut state = lock(&self.state)?;
-        if state.phase == Phase::Canceled {
-            return Err(AudioError::DownloadCanceled);
-        }
-        state.phase = phase;
-        Ok(())
-    }
-
-    fn progress(&self, bytes: u64) -> bool {
-        lock(&self.state).is_ok_and(|mut state| {
-            if state.phase == Phase::Canceled {
-                return false;
-            }
-            state.bytes = bytes;
-            true
-        })
-    }
-
-    fn transfer_progress(&self, bytes: u64) -> bool {
-        bytes <= self.byte_budget && self.progress(bytes)
-    }
-
-    async fn check_commit_budget(
-        &self,
-        profile: &mut LocalAudioProfile<'_>,
-        path: &Path,
-    ) -> Result<(), AudioError> {
-        let size = std::fs::metadata(path)
-            .map_err(|_| AudioError::FileMissing)?
-            .len();
-        let recording = lock(&self.state)?.recording_id;
-        if size > self.byte_budget
-            || (self.automatic && size > profile.auto_download_capacity(recording, 1).await?)
-        {
-            return Err(AudioError::AudioUnavailable);
-        }
-        Ok(())
-    }
-
-    fn finish(&self, result: &Result<(), AudioError>) {
-        if let Ok(mut state) = lock(&self.state) {
-            if state.phase == Phase::Canceled {
-                return;
-            }
-            match result {
-                Ok(()) => state.phase = Phase::Ready,
-                Err(error) => {
-                    state.phase = Phase::Failed;
-                    state.error = Some(*error);
-                }
-            }
-        }
-    }
-}
-
 async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
     profile_scope(auth)
         .await
@@ -107,6 +53,18 @@ async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
 }
 
 impl DownloadService {
+    pub(crate) fn committing(&self) -> bool {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|active| {
+                active
+                    .as_ref()
+                    .and_then(|job| lock(&job.state).ok().map(|state| state.phase))
+            })
+            .is_some_and(|phase| phase == Phase::Committing)
+    }
+
     pub(crate) fn maintenance_guard(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
         self.maintenance.try_lock().ok()
     }
@@ -122,10 +80,14 @@ impl DownloadService {
             .await
     }
 
-    pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
+    pub(crate) async fn reconcile_likes(
+        &self,
+        auth: &AuthClient,
+        allow_auto: bool,
+    ) -> Result<bool, AudioError> {
         use crate::library::local_audio::auto_download;
         if local_file::process_next(self, auth).await? {
-            return Ok(());
+            return Ok(true);
         }
         if let Some(candidate) = auto_download::next_manual(auth).await? {
             let result = self
@@ -139,10 +101,13 @@ impl DownloadService {
                 )
                 .await;
             auto_download::finish_manual(auth, &candidate, &result).await?;
-            return result;
+            return result.map(|()| true);
+        }
+        if !allow_auto {
+            return Ok(false);
         }
         let Some(candidate) = auto_download::next(auth).await? else {
-            return Ok(());
+            return Ok(false);
         };
         let result = self
             .start_scoped(
@@ -155,7 +120,7 @@ impl DownloadService {
             )
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
-        result
+        result.map(|()| true)
     }
 
     async fn start_scoped(

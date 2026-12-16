@@ -38,7 +38,10 @@ pub(crate) async fn enqueue(
         title,
         duration_ms,
     )
-    .await
+    .await?;
+    #[cfg(windows)]
+    state.wake.notice(crate::profile_work::wake::Lane::Reports);
+    Ok(())
 }
 
 pub(crate) async fn insert(
@@ -93,10 +96,10 @@ pub(crate) async fn insert(
     Ok(())
 }
 
-pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
+pub(crate) async fn flush_one(state: &AuthClient) -> Result<bool, AuthError> {
     let scope = crate::library::local_profile::profile_scope(state).await?;
     if !scope.path.exists() {
-        return Ok(());
+        return Ok(false);
     }
     let mut db = open_database(&scope.path).await?;
     {
@@ -134,7 +137,7 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
             return Err(AuthError::AuthSessionExpired);
         }
         session
-            .request_json(state, "v1/catalog/recordings", 64 * 1024, |url| {
+            .request_sync_json(state, "v1/catalog/recordings", 64 * 1024, |url| {
                 state
                     .http
                     .post(url)
@@ -145,7 +148,13 @@ pub(crate) async fn flush_one(state: &AuthClient) -> Result<(), AuthError> {
     };
     let _lease = hold_profile_scope(state, &scope).await?;
     match reply {
-        Ok(recording) => complete(&mut db, &operation, recording.id).await,
+        Ok(recording) => {
+            complete(&mut db, &operation, recording.id).await?;
+            state
+                .wake
+                .notice(crate::profile_work::wake::Lane::Downloads);
+            Ok(true)
+        }
         Err(error) => {
             sqlx::query(
                 "UPDATE provider_observations SET next_attempt_at = unixepoch() + 60,

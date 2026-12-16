@@ -352,7 +352,7 @@ impl LocalAudioProfile<'_> {
         let destination = asset_path(&directory, &extension, &relative)?;
         let input_path = source.to_owned();
         let output_path = destination.clone();
-        let (size_bytes, sha256) = tauri::async_runtime::spawn_blocking(move || {
+        let (size_bytes, sha256, part) = tauri::async_runtime::spawn_blocking(move || {
             let (size, hash) = digest(&input_path)?;
             let parent = output_path
                 .parent()
@@ -380,9 +380,7 @@ impl LocalAudioProfile<'_> {
             if digest(part.path())? != (size, hash.clone()) {
                 return Err(AudioError::AudioFormatUnsupported);
             }
-            part.persist_noclobber(&output_path)
-                .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-            Ok::<_, AudioError>((size, hash))
+            Ok::<_, AudioError>((size, hash, part))
         })
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
@@ -401,6 +399,8 @@ impl LocalAudioProfile<'_> {
             extension,
             relative_path: relative,
         };
+        part.persist_noclobber(&destination)
+            .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         if let Err(error) = self.write_managed(&asset, observation, metadata).await {
             let _ = fs::remove_file(destination);
             return Err(error);
@@ -427,6 +427,7 @@ impl LocalAudioProfile<'_> {
         if layout::write_cover(&destination, metadata.cover.as_deref()).is_err() {
             eprintln!("meowwave: could not save optional album artwork");
         }
+        self.managed_committed();
         Ok(asset)
     }
 

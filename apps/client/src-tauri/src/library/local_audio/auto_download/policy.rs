@@ -69,8 +69,12 @@ pub(crate) async fn write(
     {
         return Err(AudioError::AudioUnavailable);
     }
+    let _suspension = (!policy.auto_cleanup_enabled).then(|| auth.wake.suspend_cleanup());
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     write_row(&mut profile.database, profile.device, &policy).await?;
+    auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
+    auth.wake
+        .notice(crate::profile_work::wake::Lane::Maintenance);
     Ok(policy)
 }
 

@@ -8,7 +8,6 @@ use std::{
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
 use super::{AuthClient, LocalAudioProfile};
@@ -100,35 +99,28 @@ impl Scope {
             None => auth.http.get(url),
             Some(body) => auth.http.post(url).json(&body),
         };
-        send_json_bounded(
+        let result = send_json_bounded(
             request
                 .bearer_auth(access.as_str())
                 .timeout(Duration::from_secs(8)),
             RESP_LIMIT,
         )
-        .await
+        .await;
+        auth.note_transport(&result);
+        result
     }
 }
 
-pub(crate) fn start(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let mut ticks = tokio::time::interval(SCAN);
-        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticks.tick().await;
-            let auth = app.state::<AuthClient>();
-            if analyze_next(&auth).await.is_err() {
-                activity::phase(&auth, "retry");
-            }
-        }
-    });
+#[derive(Default)]
+pub(crate) struct ModelProbe {
+    checked: Option<Instant>,
 }
 
 fn paused(auth: &AuthClient) -> bool {
     auth.data_root.join("analysis").join("paused").exists()
 }
 
-async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
+pub(crate) async fn analyze_next(auth: &AuthClient, probe: &mut ModelProbe) -> Result<(), ()> {
     let root = auth.data_root.join("analysis");
     let Some(scope) = Scope::read(auth).await else {
         return Ok(());
@@ -158,8 +150,43 @@ async fn analyze_next(auth: &AuthClient) -> Result<(), ()> {
         activity::phase(auth, "package_missing");
         return Ok(());
     }
+    let has_audio = {
+        let mut profile = LocalAudioProfile::open(auth, Some(&scope.path))
+            .await
+            .map_err(|_| ())?;
+        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM managed_audio)")
+            .fetch_one(&mut profile.database)
+            .await
+            .map_err(|_| ())?
+    };
+    if !has_audio {
+        activity::phase(auth, "idle");
+        return Ok(());
+    }
+    let known = auth
+        .work
+        .analysis_activity
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .current
+        .as_ref()
+        .and_then(|current| current.model_key.clone());
+    if probe
+        .checked
+        .is_some_and(|checked| checked.elapsed() < Duration::from_secs(300))
+    {
+        if let Some(key) = known {
+            if !has_pending(auth, &scope, &key).await? {
+                activity::phase(auth, "idle");
+                return Ok(());
+            }
+        }
+    }
     let model: ActiveModel = match scope.request(auth, &format!("{BASE}/model"), None).await {
-        Ok(model) => model,
+        Ok(model) => {
+            probe.checked = Some(Instant::now());
+            model
+        }
         Err(error) => {
             activity::phase(
                 auth,

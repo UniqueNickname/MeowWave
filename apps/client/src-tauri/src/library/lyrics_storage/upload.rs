@@ -36,7 +36,17 @@ pub(crate) async fn step(state: &AuthClient, cursor: &mut Cursor) -> Option<()> 
         return None;
     }
     let scope = {
-        let profile = LocalProfile::open(state, None).await.ok()?;
+        let mut profile = LocalProfile::open(state, None).await.ok()?;
+        let has_local = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM managed_audio)
+                 OR EXISTS(SELECT 1 FROM text_cache WHERE provider='lrclib' AND locale='und')",
+        )
+        .fetch_one(&mut profile.database)
+        .await
+        .ok()?;
+        if !has_local && cursor.unavailable_ticket.is_none() {
+            return None;
+        }
         profile.scope.clone()
     };
     if cursor.scope.as_ref() != Some(&scope) {
