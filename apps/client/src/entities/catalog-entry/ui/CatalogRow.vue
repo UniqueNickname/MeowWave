@@ -93,15 +93,16 @@ function duration(milliseconds: number) {
 
 <template>
   <UiTrackRow
-    :compact="compact"
-    v-if="entry.kind === 'recording' && recording" ref="row"
+    v-if="entry.kind === 'recording' && recording" ref="row" :compact="compact"
     :title="recording.title" :artwork="artwork" :position="position" :album="album ?? recording.metadata?.album_title ?? download?.album ?? undefined" :playing="playing"
     :show-added="showAdded" :added-at="addedDate"
     :duration="recording.duration_ms != null ? duration(recording.duration_ms) : download?.duration_ms != null ? duration(download.duration_ms) : undefined"
     :play-label="playLabel" :disabled="disabled" :active="active" :resolving="resolving" @play="$emit('play')"
   >
     <template v-if="navigable && albumDestination" #album>
-      <button type="button" :class="$style['artist-link']" @click="emit('openArtist', albumDestination)">{{ albumDestination.title }}</button>
+      <button type="button" :class="$style['artist-link']" @click="emit('openArtist', albumDestination)">
+        {{ albumDestination.title }}
+      </button>
     </template>
     <template #title>
       <span v-if="recording.disc && recording.position" :class="$style.duration">{{ recording.disc }}.{{ recording.track_number ?? recording.position }} · </span>{{ recording.title }}
