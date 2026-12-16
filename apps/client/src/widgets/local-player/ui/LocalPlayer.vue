@@ -14,7 +14,7 @@ import { useRadioPlayback } from '../../../features/recommendations'
 import { controlAudio, getNativeRuntime, openAudioFile, openManagedAudio } from '../../../shared/platform'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { beginForegroundPlayback } from '../../../shared/platform/playbackPriority'
-import { notify, UiIconButton, UiPlayerBar } from '../../../shared/ui'
+import { notify, UiIconButton } from '../../../shared/ui'
 import { buildLyricsQuery } from '../model/buildLyricsQuery'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
@@ -25,6 +25,7 @@ import { usePlayerArtwork } from '../model/usePlayerArtwork'
 import { usePlayerDownloadRemoval } from '../model/usePlayerDownloadRemoval'
 import { usePlayerTrackActions } from '../model/usePlayerTrackActions'
 import { useQueueSourcePrefetch } from '../model/useQueueSourcePrefetch'
+import PlayerPresentation from './PlayerPresentation.vue'
 import PlayerTransport from './PlayerTransport.vue'
 
 const props = defineProps<{ profile: string; panel: 'queue' | 'lyrics' | null; queueItems: QueueItem[]; likeState: (track: CatalogTrack) => CatalogTrack['like']; likeSaving: boolean; libraryRevision?: number; likeError?: keyof Messages }>()
@@ -34,6 +35,7 @@ const { context: contextItems, sequence } = playback
 const { currentId: activeQueueId, shuffle, repeat, nextItem, previousItem } = sequence
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const supported = ref(false)
+const expanded = ref(false)
 const snapshot = ref<AudioSnapshot>()
 const busy = ref(false)
 const phase = ref<PlaybackPhase>()
@@ -372,7 +374,7 @@ function seekLyrics(position_ms: number) {
   if (snapshot.value?.can_seek) void apply({ kind: 'seek', position_ms })
 }
 
-defineExpose({ recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
+defineExpose({ expanded, recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove, playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio: radio.start, radioView: radio.view, radioCanNext: radio.canNext, retryRadio: radio.retry, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds, activeRecordingId, activeQueueId, activeTrackKey, playing, toggleContextItem, contextItems })
 
 function changePosition(event: Event) {
   const control = event.target as HTMLInputElement
@@ -422,13 +424,16 @@ onUnmounted(() => {
 
 <template>
   <footer v-if="supported" id="local-player" :class="$style['local-player']" :aria-label="t('audioPlayer')">
-    <UiPlayerBar>
+    <PlayerPresentation
+      v-model:expanded="expanded" :title="snapshot?.title" :artwork="artwork" :show-lyrics="panel === 'lyrics'"
+      :lyrics-workspace="lyricsWorkspace" @seek="seekLyrics" @artwork-error="artwork = null"
+    >
       <template #track>
-        <span :class="$style.artwork" aria-hidden="true">
+        <span v-if="!expanded" :class="$style.artwork" aria-hidden="true">
           <img v-if="artwork" :src="artwork" alt="" @error="artwork = null">
           <Music2 v-else :size="20" />
         </span>
-        <div :class="$style.track">
+        <div :class="[$style.track, { [$style['expanded-track']]: expanded }]">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
           <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
           <span v-else-if="artistLabel" :title="artistLabel">{{ artistLabel }}</span>
@@ -471,7 +476,7 @@ onUnmounted(() => {
         <UiIconButton v-if="lyricsText?.lines.length" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">
           <MicVocal :size="17" aria-hidden="true" />
         </UiIconButton>
-        <UiIconButton id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="panel === 'queue'" :aria-expanded="panel === 'queue'" aria-controls="playback-panel" @click="$emit('togglePanel', 'queue')">
+        <UiIconButton v-if="!expanded" id="toggle-playback-panel" compact :label="t('playbackPanel')" :pressed="panel === 'queue'" :aria-expanded="panel === 'queue'" aria-controls="playback-panel" @click="$emit('togglePanel', 'queue')">
           <ListMusic :size="18" aria-hidden="true" />
         </UiIconButton>
         <div v-if="snapshot?.title" :class="$style.volume">
@@ -482,7 +487,7 @@ onUnmounted(() => {
           >
         </div>
       </template>
-    </UiPlayerBar>
+    </PlayerPresentation>
     <RemoveDownloadDialog
       v-if="removalTarget" :title="removalTarget.title" :busy="removing"
       @keep="removalTarget = undefined" @remove="confirmRemove"

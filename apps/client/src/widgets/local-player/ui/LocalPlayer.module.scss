@@ -42,6 +42,10 @@
   @include type.text-style(secondary);
 }
 
+.expanded-track strong {
+  @include type.text-style(title);
+}
+
 .like[aria-pressed='true'] svg {
   fill: currentcolor;
 }

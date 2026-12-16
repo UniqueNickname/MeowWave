@@ -7,7 +7,7 @@ const props = withDefaults(defineProps<{
   open?: boolean
   dismissible?: boolean
   blur?: boolean
-  size?: 'normal' | 'wide'
+  size?: 'normal' | 'wide' | 'fullscreen'
   flush?: boolean
 }>(), { open: true, dismissible: true, blur: false, size: 'normal', flush: false })
 const emit = defineEmits<{ close: [] }>()
@@ -62,7 +62,7 @@ defineExpose({ dismiss })
     @enter="show" @after-leave="finish"
   >
     <dialog
-      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.flush]: flush }]"
+      v-if="visible" ref="dialog" v-bind="$attrs" :data-modal-blocking="!dismissible && blur ? 'true' : undefined" :class="[$style.dialog, { [$style.blur]: blur, [$style.wide]: size === 'wide', [$style.fullscreen]: size === 'fullscreen', [$style.flush]: flush }]"
       @cancel.prevent="dismiss" @click="outside"
     >
       <slot />
@@ -88,6 +88,17 @@ defineExpose({ dismiss })
   inline-size: min(32rem, calc(100% - 2rem));
 }
 
+.fullscreen {
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+
 .flush {
   padding: 0;
 }
@@ -108,6 +119,14 @@ defineExpose({ dismiss })
 .leave {
   pointer-events: none;
   animation: modal-leave 200ms ease-in both;
+}
+
+.fullscreen.enter {
+  animation: backdrop-enter 220ms ease-out both;
+}
+
+.fullscreen.leave {
+  animation: backdrop-leave 180ms ease-in both;
 }
 
 .enter::backdrop {
@@ -155,7 +174,7 @@ defineExpose({ dismiss })
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enter, .leave, .enter::backdrop, .leave::backdrop {
+  .enter, .leave, .fullscreen.enter, .fullscreen.leave, .enter::backdrop, .leave::backdrop {
     animation: none;
   }
 }

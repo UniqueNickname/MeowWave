@@ -144,6 +144,8 @@
   "carouselPrevious": "Прокрутить влево",
   "carouselNext": "Прокрутить вправо",
   "audioPlayer": "Локальный плеер",
+  "audioExpandPlayer": "Развернуть плеер",
+  "audioCloseFullscreen": "Закрыть полноэкранный плеер",
   "audioNothingPlaying": "Ничего не играет",
   "audioSearching": "Ищу аудио…",
   "audioPreparing": "Готовлю аудио…",

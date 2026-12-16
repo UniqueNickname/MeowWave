@@ -144,6 +144,8 @@
   "carouselPrevious": "Scroll left",
   "carouselNext": "Scroll right",
   "audioPlayer": "Local player",
+  "audioExpandPlayer": "Expand player",
+  "audioCloseFullscreen": "Close fullscreen player",
   "audioNothingPlaying": "Nothing playing",
   "audioSearching": "Finding audio…",
   "audioPreparing": "Preparing audio…",
