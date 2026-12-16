@@ -49,7 +49,7 @@ describe('reference palettes', () => {
     expect(luminance(palette['on-accent'])).toBe(0)
   })
 
-  it('shares one seamless workspace across all palettes and both System schemes', () => {
+  it('shares one seamless workspace except Pop Print, including both System schemes', () => {
     const tokens = {
       'workspace-surface': 'var(--color-background)',
       'workspace-gap': '0',
@@ -63,13 +63,41 @@ describe('reference palettes', () => {
       'fill-canvas': 'none',
       'fill-workspace-header': 'none',
     }
+    const seamlessStyles = styles.replace(/:root\[data-theme=popprint\] \{[^}]*\}/g, '')
     for (const [name, value] of Object.entries(tokens)) {
       const declarations = Array.from(baseStyles.matchAll(new RegExp(`--${name}:\\s*([^;]+);`, 'g')), match => match[1].trim())
       expect(declarations, name).toEqual([value])
-      expect(styles, name).not.toContain(`--${name}:`)
+      expect(seamlessStyles, name).not.toContain(`--${name}:`)
     }
     expect(baseStyles).toMatch(/--border-width:\s*1px;/)
     expect(styles).not.toMatch(/--library-[\w-]+:/)
+  })
+
+  it('preserves the original framed Pop Print layout', () => {
+    const blocks = styles.split('[data-theme=popprint] {').slice(1).map(block => block.split('}')[0])
+    const palette = blocks.join('\n')
+    const tokens = {
+      'workspace-surface': 'initial',
+      'workspace-panel-radius': 'initial',
+      'button-border-color': 'initial',
+      'workspace-gap': 'var(--space-sm)',
+      'panel-border-width': 'var(--border-width)',
+      'panel-divider-width': '1px',
+      'border-width': '2px',
+      'radius-panel': '0.38rem',
+      'panel-shadow': '2px 2px #171616',
+    }
+    for (const [name, value] of Object.entries(tokens))
+      expect(palette, name).toContain(`--${name}: ${value};`)
+    for (const name of ['shell', 'panel', 'canvas', 'workspace-header'])
+      expect(palette, name).toMatch(new RegExp(`--fill-${name}: (?:repeating-)?linear-gradient\\(`))
+  })
+
+  it('does not emit styles for removed Persona editions', () => {
+    for (const id of ['persona-5-royal', 'persona-3-reload']) {
+      expect(Object.keys(themeOptions)).not.toContain(id)
+      expect(styles).not.toContain(`[data-theme=${id}]`)
+    }
   })
 
   it('uses the same dark palette in System mode', () => {

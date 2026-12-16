@@ -115,41 +115,20 @@
   --radius-pill: 0.32rem;
   --border-width: 2px;
   --border-primary: #171616;
+  // Restore component fallbacks and framed layout for this edition.
+  --workspace-surface: initial;
+  --workspace-panel-radius: initial;
+  --button-border-color: initial;
+  --workspace-gap: var(--space-sm);
+  --panel-border-width: var(--border-width);
+  --panel-divider-width: 1px;
+  --panel-shadow: 2px 2px #171616;
   --shadow-accent: 2px 2px #171616;
+  --fill-shell: repeating-linear-gradient(143deg, transparent 0 20px, #29252334 20px 21px, transparent 21px 31px);
+  --fill-panel: linear-gradient(134deg, #42d4c323, transparent 24%);
+  --fill-canvas: repeating-linear-gradient(130deg, transparent 0 17px, #1b191910 17px 18px);
+  --fill-workspace-header: linear-gradient(135deg, #fff4da 0 76%, #17161655 76% 76.6%, #48d7c5 76.6% 88%, #17161655 88% 88.5%, #ffdd35 88.5%);
   --fill-atmosphere: linear-gradient(140deg, #f7e9ca 0 64%, #29312d 64% 65%, #7ddfd0 65% 82%, #ffde4f 82%);
-}
-
-:root[data-theme='persona-5-royal'] {
-  @include edition(dark, (
-    background: #090909, surface: #151515, elevated: #202020, field: #242424,
-    hover: #302328, selected: #3b141c, border: #9c8589, panel-border: #6c333b,
-    text-primary: #fff, text-secondary: #e6e1e2, text-muted: #c4b8bb,
-    accent: #ff626b, on-accent: #090909, focus: #ffe04b, error: #ff9ba2,
-    primary-start: #ff626b, primary-end: #ff414e,
-  ));
-
-  --radius-panel: 0.35rem;
-  --radius-control: 0.3rem;
-  --radius-pill: 0.35rem;
-  --border-width: 2px;
-  --border-primary: #090909;
-  --shadow-accent: 2px 2px #090909;
-  --fill-atmosphere: linear-gradient(130deg, #090909 0 62%, #98000e 62% 78%, #e60012 78% 85%, #171717 85%);
-}
-
-:root[data-theme='persona-3-reload'] {
-  @include edition(dark, (
-    background: #06152d, surface: #0a2040, elevated: #102b50, field: #12355b,
-    hover: #17416c, selected: #194a77, border: #719bc5, panel-border: #315e8e,
-    text-primary: #fff, text-secondary: #e0f2ff, text-muted: #b9d9f4,
-    accent: #64e6ff, on-accent: #06152d, focus: #93f4ff, error: #ffb2be,
-    primary-start: #64e6ff, primary-end: #36baff,
-  ));
-
-  --radius-panel: 0.65rem;
-  --radius-control: 0.45rem;
-  --radius-pill: 0.65rem;
-  --fill-atmosphere: radial-gradient(ellipse at 84% 8%, #008bd480, transparent 55%), radial-gradient(ellipse at 12% 90%, #16458b, transparent 60%), linear-gradient(145deg, #06152d, #0b315f);
 }
 
 @mixin dark-edition {
