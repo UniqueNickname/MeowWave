@@ -11,26 +11,32 @@ use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
+mod admin;
+mod app;
 pub mod auth;
+mod backups;
 mod catalog;
 mod collection;
 pub mod config;
 mod database;
 mod imports;
 pub mod metadata;
+mod operations;
 mod playlists;
+mod preferences;
 mod rate_limit;
 mod recommendations;
 pub mod restore;
 mod scheduler;
+mod storage_coordination;
 mod sync;
 pub use database::{open_database, sqlite_options};
-pub use scheduler::run_snapshot_jobs;
+pub use scheduler::{run_snapshot_jobs, Scheduler};
 pub use sync::run_taste_refresh;
 
 /// Effective opt-in for shared lyrics, after loading local configuration.
 pub fn shared_lyrics_enabled() -> bool {
-    auth::storage_lyrics::enabled()
+    storage_coordination::shared_lyrics_enabled()
 }
 
 pub fn health_router(database: SqlitePool) -> Router {

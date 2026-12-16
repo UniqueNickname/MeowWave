@@ -1,3 +1,7 @@
+mod job_run;
+use job_run::JobRun;
+
+use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
@@ -8,10 +12,12 @@ use uuid::Uuid;
 use super::{DownloadItem, DownloadStatus, Phase};
 use crate::{
     audio::AudioError,
-    auth::{
-        catalog::external::{load_playback_sources, profile_scope, ProfileScope},
-        local_audio::{layout::Metadata, LocalAudioProfile},
-        AuthClient,
+    {
+        auth::AuthClient,
+        library::{
+            catalog::external::load_playback_sources,
+            local_audio::{layout::Metadata, LocalAudioProfile},
+        },
     },
 };
 
@@ -40,63 +46,6 @@ fn running(phase: Phase) -> bool {
     )
 }
 
-impl Job {
-    fn advance(&self, phase: Phase) -> Result<(), AudioError> {
-        let mut state = lock(&self.state)?;
-        if state.phase == Phase::Canceled {
-            return Err(AudioError::DownloadCanceled);
-        }
-        state.phase = phase;
-        Ok(())
-    }
-
-    fn progress(&self, bytes: u64) -> bool {
-        lock(&self.state).is_ok_and(|mut state| {
-            if state.phase == Phase::Canceled {
-                return false;
-            }
-            state.bytes = bytes;
-            true
-        })
-    }
-
-    fn transfer_progress(&self, bytes: u64) -> bool {
-        bytes <= self.byte_budget && self.progress(bytes)
-    }
-
-    async fn check_commit_budget(
-        &self,
-        profile: &mut LocalAudioProfile<'_>,
-        path: &Path,
-    ) -> Result<(), AudioError> {
-        let size = std::fs::metadata(path)
-            .map_err(|_| AudioError::FileMissing)?
-            .len();
-        let recording = lock(&self.state)?.recording_id;
-        if size > self.byte_budget
-            || (self.automatic && size > profile.auto_download_capacity(recording, 1).await?)
-        {
-            return Err(AudioError::AudioUnavailable);
-        }
-        Ok(())
-    }
-
-    fn finish(&self, result: &Result<(), AudioError>) {
-        if let Ok(mut state) = lock(&self.state) {
-            if state.phase == Phase::Canceled {
-                return;
-            }
-            match result {
-                Ok(()) => state.phase = Phase::Ready,
-                Err(error) => {
-                    state.phase = Phase::Failed;
-                    state.error = Some(*error);
-                }
-            }
-        }
-    }
-}
-
 async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
     profile_scope(auth)
         .await
@@ -104,6 +53,18 @@ async fn scope(auth: &AuthClient) -> Result<ProfileScope, AudioError> {
 }
 
 impl DownloadService {
+    pub(crate) fn committing(&self) -> bool {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|active| {
+                active
+                    .as_ref()
+                    .and_then(|job| lock(&job.state).ok().map(|state| state.phase))
+            })
+            .is_some_and(|phase| phase == Phase::Committing)
+    }
+
     pub(crate) fn maintenance_guard(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
         self.maintenance.try_lock().ok()
     }
@@ -119,10 +80,14 @@ impl DownloadService {
             .await
     }
 
-    pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
-        use crate::auth::local_audio::auto_download;
+    pub(crate) async fn reconcile_likes(
+        &self,
+        auth: &AuthClient,
+        allow_auto: bool,
+    ) -> Result<bool, AudioError> {
+        use crate::library::local_audio::auto_download;
         if local_file::process_next(self, auth).await? {
-            return Ok(());
+            return Ok(true);
         }
         if let Some(candidate) = auto_download::next_manual(auth).await? {
             let result = self
@@ -136,10 +101,13 @@ impl DownloadService {
                 )
                 .await;
             auto_download::finish_manual(auth, &candidate, &result).await?;
-            return result;
+            return result.map(|()| true);
+        }
+        if !allow_auto {
+            return Ok(false);
         }
         let Some(candidate) = auto_download::next(auth).await? else {
-            return Ok(());
+            return Ok(false);
         };
         let result = self
             .start_scoped(
@@ -152,7 +120,7 @@ impl DownloadService {
             )
             .await;
         auto_download::finish(auth, &candidate, &result).await?;
-        result
+        result.map(|()| true)
     }
 
     async fn start_scoped(
@@ -189,7 +157,7 @@ impl DownloadService {
                 let directory = profile.managed_directory()?;
                 std::fs::create_dir_all(&directory)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-                crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
+                crate::library::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
             }
         };
         if byte_budget == 0 {
@@ -206,15 +174,16 @@ impl DownloadService {
         let result = run(auth, &job, recording, youtube_id).await;
         if result.is_ok() && youtube_id.is_some() && expected.is_none() {
             // A direct manual retry also fulfills any earlier provider intent.
-            let candidate = crate::auth::local_audio::auto_download::Candidate {
+            let candidate = crate::library::local_audio::auto_download::Candidate {
                 scope: job.scope.clone(),
                 recording,
                 youtube_id: None,
                 ignore_duration: false,
             };
-            let _ =
-                crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result)
-                    .await;
+            let _ = crate::library::local_audio::auto_download::finish_manual(
+                auth, &candidate, &result,
+            )
+            .await;
         }
         job.finish(&result);
         result
@@ -276,7 +245,7 @@ async fn run(
         }
     }
     if let Some(shared) =
-        crate::auth::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
+        crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
             job.transfer_progress(bytes)
         })
         .await?
@@ -313,7 +282,7 @@ async fn run(
     }
     job.advance(Phase::Resolving)?;
     if let Some(id) = youtube_id {
-        let source = crate::auth::catalog::external::manual_youtube_source(auth, recording, id)
+        let source = crate::library::catalog::external::manual_youtube_source(auth, recording, id)
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         return sources::download(auth, job, vec![source]).await;
@@ -443,7 +412,7 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
             });
         }
     }
-    let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &scope)
+    let _lease = crate::library::local_profile::hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
     Ok(items)

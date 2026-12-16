@@ -1,21 +1,10 @@
-// Фоновый исполнитель (docs/SCHEDULER.md): poller подбирает из jobs задачи
-// daily_mix, weekly_releases и thematic, публикует снимки текущего слота
-// ленивой публикацией recommendations и ведёт lease/fence/backoff. Задачи
-// устаревших слотов закрываются как superseded; публикация снимков
-// радио-заставок появится вместе с их конвейерами. Отдельно поллер пересчитывает
-// грязные сутки агрегатов слушания (listening_aggregate) и ставит эту задачу сам,
-// когда метки появляются. Ещё отдельно исполнитель выполняет снимки БД (ADMIN.md):
-// VACUUM INTO в серверный корень backups/ с проверкой quick_check,
-// foreign_key_check и digest. Физическую замену БД (db_restore) выполняет модуль
-// restore при запуске сервера — до занимания порта, то есть в окне maintenance;
-// поллер эти задачи не берёт.
+//! Independent server workers; SQLite owns durable jobs, leases and publication.
 
-use std::time::Duration;
+use std::sync::Arc;
 
 use sqlx::SqlitePool;
-use tokio::time::{self, MissedTickBehavior};
 
-use crate::auth::now_ms;
+use crate::{auth::now_ms, catalog::Catalog, config::ServerConfig};
 
 mod aggregate;
 #[cfg(test)]
@@ -25,72 +14,48 @@ pub(crate) mod embedding;
 mod maintenance;
 mod queue;
 mod recommendations;
+mod runtime;
 
 pub(crate) use backup::BACKUP_JOB_KIND;
+pub use runtime::Scheduler;
 
 pub(crate) const RESTORE_JOB_KIND: &str = "db_restore";
 
-const POLL: Duration = Duration::from_secs(15);
-
-pub async fn run_snapshot_jobs(database: SqlitePool, config: crate::config::ServerConfig) {
-    run_snapshot_loop(&database, &config, None).await;
+pub async fn run_snapshot_jobs(database: SqlitePool, config: ServerConfig) {
+    runtime::run_snapshot_jobs(database, config).await;
 }
 
-pub(crate) async fn run_with_catalog(
+pub(crate) fn start(
     database: SqlitePool,
-    config: crate::config::ServerConfig,
-    catalog: std::sync::Arc<crate::catalog::Catalog>,
-) {
-    run_snapshot_loop(&database, &config, Some(&catalog)).await;
-}
-
-async fn run_snapshot_loop(
-    database: &SqlitePool,
-    config: &crate::config::ServerConfig,
-    catalog: Option<&crate::catalog::Catalog>,
-) {
-    let started_at = match clock() {
-        Ok(now) => now,
-        Err(_) => {
-            eprintln!("Could not start snapshot jobs: invalid clock");
-            return;
-        }
-    };
-    let mut ticks = time::interval(POLL);
-    ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    loop {
-        ticks.tick().await;
-        if let Some(catalog) = catalog {
-            if crate::catalog::daily_discovery::prepare(catalog)
-                .await
-                .is_err()
-            {
-                eprintln!("Daily catalog preparation failed; using cached data");
-            }
-        }
-        if poll_since(database, config, started_at).await.is_err() {
-            eprintln!("Could not process the snapshot jobs queue");
-        }
-    }
+    config: ServerConfig,
+    catalog: Arc<Catalog>,
+) -> Scheduler {
+    runtime::start(database, config, catalog)
 }
 
 fn clock() -> Result<i64, sqlx::Error> {
     now_ms().ok_or_else(|| sqlx::Error::Protocol("Clock is out of range".into()))
 }
 
-#[cfg(test)]
-async fn poll(
+async fn poll_snapshots(
     database: &SqlitePool,
-    config: &crate::config::ServerConfig,
+    started_at: i64,
+    prepare_catalog: impl AsyncFnOnce(i64),
 ) -> Result<(), sqlx::Error> {
-    poll_since(database, config, clock()?).await
+    poll_snapshots_at(database, started_at, prepare_catalog, clock).await
 }
 
-async fn poll_since(
+async fn poll_snapshots_at(
     database: &SqlitePool,
-    config: &crate::config::ServerConfig,
     started_at: i64,
+    prepare_catalog: impl AsyncFnOnce(i64),
+    read_clock: impl Fn() -> Result<i64, sqlx::Error>,
 ) -> Result<(), sqlx::Error> {
+    let now = read_clock()?;
+    let prepared_slot = daily_slot(database, now).await?;
+    // Preparation uses its own persisted daily reservation and network budget.
+    // Neither it nor the aggregate pass can be overtaken by snapshot publication.
+    prepare_catalog(now).await;
     aggregate::enqueue(database, clock()?).await?;
     // Агрегаты пересчитываются до снимков рекомендаций: планировщик обещает
     // сверку «перед дневной генерацией» (docs/SCHEDULER.md).
@@ -104,7 +69,13 @@ async fn poll_since(
             queue::retry(database, &job, clock()?, aggregate::AGGREGATE_ERROR).await?;
         }
     }
-    recommendations::enqueue(database, clock()?, started_at).await?;
+    let now = read_clock()?;
+    if daily_slot(database, now).await? != prepared_slot {
+        // A slow preparation or aggregate batch can cross 05:00. Let the
+        // next tick prepare the new slot before enqueuing its snapshots.
+        return Ok(());
+    }
+    recommendations::enqueue(database, now, started_at).await?;
     for _ in 0..4 {
         let Some(job) = queue::claim(database, clock()?).await? else {
             break;
@@ -113,6 +84,17 @@ async fn poll_since(
             queue::retry(database, &job, clock()?, queue::SNAPSHOT_ERROR).await?;
         }
     }
+    Ok(())
+}
+
+async fn daily_slot(database: &SqlitePool, now: i64) -> Result<String, sqlx::Error> {
+    let mut connection = database.acquire().await?;
+    Ok(crate::recommendations::current_slots(&mut connection, now)
+        .await?
+        .daily)
+}
+
+async fn poll_backups(database: &SqlitePool) -> Result<(), sqlx::Error> {
     for _ in 0..2 {
         let Some(job) = queue::claim_global(database, clock()?, BACKUP_JOB_KIND).await? else {
             break;
@@ -126,20 +108,32 @@ async fn poll_since(
             }
         }
     }
-    // Воркер анализа эмбеддингов (docs/SCHEDULER.md, ADR-20): поллер ставит
-    // задачи для записей без совместимого вектора при допущенной модели,
-    // кеш-проверка перед получением аудио, анализ через AudioAnalyzer trait,
-    // публикация вектора и закрытие задачи в ОДНОЙ транзакции с проверкой
-    // fence/аренды. Лимиты из конфигурации сервера (единственный источник
-    // размещенческих параметров — SERVER.md, строка 7). Аудио транзиентно:
-    // живёт только на время анализа, физическое отбрасывается сразу после
-    // публикации вектора (ADR-20).
-    embedding::enqueue(database, config, clock()?).await?;
-    // Until a real audio backend is configured, only reconcile cached results.
-    // Missing vectors remain queued for an independent worker; never fabricate them.
-    embedding::reconcile_cached(database, clock()?).await?;
-    maintenance::poll(database, clock()?).await?;
     Ok(())
+}
+
+async fn poll_embeddings(database: &SqlitePool, config: &ServerConfig) -> Result<(), sqlx::Error> {
+    embedding::enqueue(database, config, clock()?).await?;
+    // Only reconcile real cached results. Authorized Windows clients claim jobs
+    // requiring inference and publish under the existing fence.
+    embedding::reconcile_cached(database, clock()?).await
+}
+
+#[cfg(test)]
+async fn poll(database: &SqlitePool, config: &ServerConfig) -> Result<(), sqlx::Error> {
+    poll_since(database, config, clock()?).await
+}
+
+// Drive each production poll body once without a timer in database tests.
+#[cfg(test)]
+async fn poll_since(
+    database: &SqlitePool,
+    config: &ServerConfig,
+    started_at: i64,
+) -> Result<(), sqlx::Error> {
+    poll_snapshots(database, started_at, async |_| {}).await?;
+    poll_backups(database).await?;
+    poll_embeddings(database, config).await?;
+    maintenance::poll(database, clock()?).await
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 export { default as BrandMark } from './BrandMark.vue'
 export { launchConfetti } from './confetti'
 export { notify } from './notifications'
+export { isPlaybackBlocked } from './playbackBlocking'
 export { default as UiAlbumCard } from './UiAlbumCard.vue'
 export { default as UiArtistCard } from './UiArtistCard.vue'
 export { default as UiButton } from './UiButton.vue'

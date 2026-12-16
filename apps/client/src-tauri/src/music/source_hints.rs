@@ -4,7 +4,10 @@ use serde::Deserialize;
 use sqlx::SqliteConnection;
 use tauri::State;
 
-use crate::auth::{catalog::display_metadata, local_profile::LocalProfile, AuthClient};
+use crate::{
+    auth::AuthClient,
+    library::{catalog::display_metadata, local_profile::LocalProfile},
+};
 
 use super::{ExternalTrack, MusicError};
 
@@ -335,7 +338,7 @@ pub(crate) async fn remember_duration_candidates(
     if mismatches.is_empty() {
         return Ok(0);
     }
-    let scope = crate::auth::catalog::external::profile_scope(&auth)
+    let scope = crate::library::local_profile::profile_scope(&auth)
         .await
         .map_err(|_| MusicError::AuthRequired)?;
     crate::downloads::local_file::review::remember(
@@ -408,7 +411,7 @@ pub(crate) async fn remember_discovery_source(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{auth::sync_snapshot::open_database, music::MusicProvider};
+    use crate::{library::profile_db::open_database, music::MusicProvider};
 
     #[test]
     fn localized_title_matches_only_the_verified_alias_and_correct_version() {

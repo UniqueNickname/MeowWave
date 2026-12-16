@@ -60,13 +60,17 @@ pub(crate) async fn download_import_file(
 ) -> Result<Option<String>, AudioError> {
     #[cfg(windows)]
     {
-        if let Some(id) = vk_audio_id {
+        let result = if let Some(id) = vk_audio_id {
             super::windows::local_file::enqueue_vk(&auth, request, &id)
                 .await
                 .map(Some)
         } else {
             super::windows::local_file::enqueue(&app, &auth, request).await
+        };
+        if matches!(result, Ok(Some(_))) {
+            auth.wake.notice(crate::profile_work::wake::Lane::Downloads);
         }
+        result
     }
     #[cfg(not(windows))]
     {

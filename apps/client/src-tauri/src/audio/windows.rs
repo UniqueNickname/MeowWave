@@ -34,7 +34,7 @@ use super::{
     journal::{Journal, Meter, Target},
     Action, AudioError, AudioSnapshot, ListeningContext, PlaybackState,
 };
-use crate::auth::{local_audio::LocalAudioProfile, AuthClient};
+use crate::{auth::AuthClient, library::local_audio::LocalAudioProfile};
 
 const TICKS_PER_MS: u64 = 10_000;
 
@@ -88,6 +88,7 @@ pub(crate) struct AudioService {
     jobs: mpsc::Sender<Job>,
     picker: Mutex<()>,
     playback_generation: watch::Receiver<u64>,
+    playback_activity: watch::Receiver<bool>,
     recent_audio: Mutex<recent_audio::RecentAudio>,
 }
 
@@ -95,6 +96,7 @@ impl AudioService {
     pub(crate) fn new() -> std::io::Result<Self> {
         let (jobs, mut pending) = mpsc::channel::<Job>(16);
         let (playback_epoch, playback_generation) = watch::channel(0);
+        let (playback_status, playback_activity) = watch::channel(false);
         std::thread::Builder::new()
             .name("meowwave-windows-audio".into())
             .spawn(move || {
@@ -105,13 +107,19 @@ impl AudioService {
                 tauri::async_runtime::block_on(async {
                     let mut engine = Engine::new();
                     loop {
-                        let job = if engine.meter.is_some() || engine.journal.has_pending() {
+                        let job = if engine.meter.is_some()
+                            || engine.journal.has_pending()
+                            || *playback_status.borrow()
+                        {
                             match tokio::time::timeout(Duration::from_millis(200), pending.recv())
                                 .await
                             {
                                 Ok(job) => job,
                                 Err(_) => {
                                     engine.sample();
+                                    playback_status.send_if_modified(|busy| {
+                                        update_busy(busy, engine.playback_busy())
+                                    });
                                     engine.journal.flush().await;
                                     continue;
                                 }
@@ -138,6 +146,8 @@ impl AudioService {
                             *generation = engine.generation;
                             changed
                         });
+                        playback_status
+                            .send_if_modified(|busy| update_busy(busy, engine.playback_busy()));
                         engine.journal.flush().await;
                         let _ = reply.send(result);
                     }
@@ -150,6 +160,7 @@ impl AudioService {
             jobs,
             picker: Mutex::new(()),
             playback_generation,
+            playback_activity,
             recent_audio: Mutex::new(recent_audio::RecentAudio::default()),
         })
     }
@@ -180,9 +191,23 @@ impl AudioService {
         let _ = self.request(Request::Checkpoint).await;
     }
 
+    pub(crate) fn playback_activity(&self) -> watch::Receiver<bool> {
+        self.playback_activity.clone()
+    }
+
+    pub(crate) fn playback_busy(&self) -> bool {
+        *self.playback_activity.borrow()
+    }
+
     pub(crate) fn playback_generation(&self) -> watch::Receiver<u64> {
         self.playback_generation.clone()
     }
+}
+
+fn update_busy(status: &mut bool, next: bool) -> bool {
+    let changed = *status != next;
+    *status = next;
+    changed
 }
 
 pub(super) async fn open(

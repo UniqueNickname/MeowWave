@@ -2,12 +2,13 @@
 // и под защитой fence пишет итог в jobs и в строку backups.
 
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
 use sha2::{Digest, Sha256};
 use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection, SqlitePool};
+use tokio::io::AsyncReadExt;
 
 use super::{clock, queue, queue::Claimed};
 
@@ -89,13 +90,8 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         ));
     }
 
-    let bytes = fs::read(&target).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
-    let digest = Sha256::digest(&bytes);
-    let sha256 = digest.iter().fold(String::new(), |mut acc, byte| {
-        acc.push_str(&format!("{byte:02x}"));
-        acc
-    });
-    let size_bytes = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+    // Bound memory and let shutdown interrupt the digest between file reads.
+    let (sha256, size_bytes) = digest_snapshot(&target).await.map_err(sqlx::Error::Io)?;
 
     let mut transaction = database.begin_with("BEGIN IMMEDIATE").await?;
     let now = clock()?;
@@ -114,6 +110,32 @@ pub(super) async fn process(database: &SqlitePool, job: &Claimed) -> Result<(), 
         queue::complete(&mut transaction, job, now).await?;
     }
     transaction.commit().await
+}
+
+async fn digest_snapshot(path: &Path) -> io::Result<(String, i64)> {
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut digest = Sha256::new();
+    let mut size = 0i64;
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let count = match file.read(&mut buffer).await {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+        size = size.saturating_add(count as i64);
+    }
+    let sha256 = digest
+        .finalize()
+        .iter()
+        .fold(String::new(), |mut acc, byte| {
+            acc.push_str(&format!("{byte:02x}"));
+            acc
+        });
+    Ok((sha256, size))
 }
 
 // Исчерпанные попытки снимка: задача и строка backups закрываются вместе.

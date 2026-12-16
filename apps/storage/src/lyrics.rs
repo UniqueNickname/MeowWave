@@ -230,6 +230,10 @@ impl Storage {
             manifest.format == LyricsFormat::Lrc
                 || now().saturating_sub(manifest.checked_at) < MONTH_MS
         }) {
+            let _writer = self.lyrics_writer().await?;
+            let path = self
+                .lyrics_object_path(&target.asset_id, &target.audio_digest)
+                .await?;
             restore_text_sidecar(&path, manifest, Some(manifest));
             return ready(&path, manifest);
         }
@@ -258,8 +262,21 @@ impl Storage {
             original: resolved.original,
             checked_at: now(),
         };
+        // Do not hold the object writer while waiting for the lyrics provider.
+        // Recheck the audio after obtaining it, in case deletion ran meanwhile.
+        let _writer = self.lyrics_writer().await?;
+        let path = self
+            .lyrics_object_path(&target.asset_id, &target.audio_digest)
+            .await?;
         persist_manifest(&path, &manifest, previous.as_ref())?;
         ready(&path, &manifest)
+    }
+
+    async fn lyrics_writer(&self) -> Result<tokio::sync::SemaphorePermit<'_>> {
+        Ok(
+            tokio::time::timeout(std::time::Duration::from_secs(2), self.write_slot.acquire())
+                .await??,
+        )
     }
 }
 

@@ -4,12 +4,17 @@ use meowwave_storage::{Kind, Storage};
 use zeroize::Zeroizing;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<String> = env::args().skip(1).collect();
     let [command, root, budget, reserve, rest @ ..] = args.as_slice() else {
         return Err("Usage: meowwave-storage check|run ROOT BUDGET_BYTES RESERVE_BYTES; serve ROOT BUDGET_BYTES RESERVE_BYTES LOOPBACK_ADDRESS; pair ROOT BUDGET_BYTES RESERVE_BYTES SERVER_ORIGIN; stage ROOT BUDGET_BYTES RESERVE_BYTES KIND FILE SHA256".into());
     };
-    let mut storage = Storage::open(Path::new(root), budget.parse()?, reserve.parse()?).await?;
+    let (budget, reserve) = (budget.parse()?, reserve.parse()?);
+    let mut storage = if matches!(command.as_str(), "run" | "serve") {
+        Storage::open_runtime(Path::new(root), budget, reserve).await?
+    } else {
+        Storage::open(Path::new(root), budget, reserve).await?
+    };
     match (command.as_str(), rest) {
         ("check", []) => {
             println!(
@@ -22,7 +27,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             storage.pair(server, &token).await?;
             println!("Storage node paired");
         }
-        ("run", []) => storage.run_heartbeat().await?,
+        ("run", []) => return storage.run_heartbeat().await,
         ("serve", [address]) => return storage.serve(address.parse()?).await,
         ("stage", [kind, source, digest]) => {
             let kind = match kind.as_str() {

@@ -5,6 +5,7 @@ use std::{
     fs::{self, File, Metadata, OpenOptions},
     io::{self, Read},
     path::{Component, Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -21,11 +22,12 @@ mod delivery;
 mod inventory;
 mod layout;
 mod lyrics;
+mod session;
 mod worker;
 
 use worker::failure::Failure;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -50,7 +52,7 @@ pub struct Storage {
     node_id: String,
     _lock: File,
     read_slots: std::sync::Arc<tokio::sync::Semaphore>,
-    write_slot: tokio::sync::Semaphore,
+    write_slot: Arc<tokio::sync::Semaphore>,
     lyrics_slot: tokio::sync::Semaphore,
 }
 
@@ -100,7 +102,6 @@ fn valid_digest(digest: &str) -> bool {
 }
 
 fn hash_file(file: &mut File) -> io::Result<(String, u64)> {
-    use std::fmt::Write as _;
     let mut hasher = Sha256::new();
     let mut buffer = [0_u8; 64 * 1024];
     let mut size = 0;
@@ -112,15 +113,46 @@ fn hash_file(file: &mut File) -> io::Result<(String, u64)> {
         hasher.update(&buffer[..count]);
         size += count as u64;
     }
+    Ok((digest_hex(hasher), size))
+}
+
+fn digest_hex(hasher: Sha256) -> String {
+    use std::fmt::Write as _;
     let mut digest = String::with_capacity(64);
     for byte in hasher.finalize() {
         write!(&mut digest, "{byte:02x}").expect("writing to String cannot fail");
     }
-    Ok((digest, size))
+    digest
+}
+
+// Read large local objects cooperatively so policy cancellation can stop a
+// verification/copy before publication; no detached task owns managed names.
+async fn hash_file_async(file: &mut tokio::fs::File) -> io::Result<(String, u64)> {
+    use tokio::io::AsyncReadExt as _;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut size = 0;
+    loop {
+        let count = file.read(&mut buffer).await?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+        size += count as u64;
+    }
+    Ok((digest_hex(hasher), size))
 }
 
 impl Storage {
     pub async fn open(root: &Path, budget: u64, reserve: u64) -> Result<Self> {
+        let storage = Self::open_runtime(root, budget, reserve).await?;
+        storage.reconcile().await?;
+        Ok(storage)
+    }
+
+    /// Open the node without hashing the entire library first. The runtime
+    /// publishes heartbeat immediately and gates writes until reconciliation.
+    pub async fn open_runtime(root: &Path, budget: u64, reserve: u64) -> Result<Self> {
         if budget == 0 || budget > i64::MAX as u64 {
             return Err("invalid storage budget".into());
         }
@@ -192,10 +224,9 @@ impl Storage {
             node_id,
             _lock: lock,
             read_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
-            write_slot: tokio::sync::Semaphore::new(1),
+            write_slot: Arc::new(tokio::sync::Semaphore::new(1)),
             lyrics_slot: tokio::sync::Semaphore::new(1),
         };
-        storage.reconcile().await?;
         Ok(storage)
     }
 
@@ -224,13 +255,14 @@ impl Storage {
         Ok(prefix.join(format!("{digest}.blob")))
     }
 
-    fn inspect_object(path: &Path, digest: &str, size: u64) -> Result<&'static str> {
+    async fn inspect_object(path: &Path, digest: &str, size: u64) -> Result<&'static str> {
         match safe_metadata(path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok("missing"),
             Err(error) => Err(error.into()),
             Ok(metadata) if !metadata.is_file() || metadata.len() != size => Ok("corrupt"),
             Ok(_) => {
-                let (actual, length) = hash_file(&mut File::open(path)?)?;
+                let (actual, length) =
+                    hash_file_async(&mut tokio::fs::File::open(path).await?).await?;
                 Ok(if actual == digest && length == size {
                     "verified_bytes"
                 } else {
@@ -241,21 +273,37 @@ impl Storage {
     }
 
     pub async fn reconcile(&self) -> Result<()> {
-        let rows: Vec<(String, String, i64)> =
-            sqlx::query_as("SELECT kind, digest, size_bytes FROM staged_objects")
-                .fetch_all(&self.database)
-                .await?;
-        for (kind, digest, size) in rows {
-            let path = self.object_path(&kind, &digest).await?;
-            let state = Self::inspect_object(&path, &digest, u64::try_from(size)?)?;
-            sqlx::query("UPDATE staged_objects SET state = ? WHERE kind = ? AND digest = ?")
-                .bind(state)
-                .bind(kind)
-                .bind(digest)
-                .execute(&self.database)
-                .await?;
+        self.reconcile_from(&mut None).await
+    }
+
+    async fn reconcile_from(&self, after: &mut Option<(String, String)>) -> Result<()> {
+        loop {
+            let (kind, digest) = after
+                .as_ref()
+                .map_or(("", ""), |(k, d)| (k.as_str(), d.as_str()));
+            let rows: Vec<(String, String, i64)> = sqlx::query_as(
+                "SELECT kind, digest, size_bytes FROM staged_objects
+                 WHERE (kind, digest) > (?, ?) ORDER BY kind, digest LIMIT 128",
+            )
+            .bind(kind)
+            .bind(digest)
+            .fetch_all(&self.database)
+            .await?;
+            if rows.is_empty() {
+                return Ok(());
+            }
+            for (kind, digest, size) in rows {
+                let path = self.object_path(&kind, &digest).await?;
+                let state = Self::inspect_object(&path, &digest, u64::try_from(size)?).await?;
+                sqlx::query("UPDATE staged_objects SET state = ? WHERE kind = ? AND digest = ?")
+                    .bind(state)
+                    .bind(&kind)
+                    .bind(&digest)
+                    .execute(&self.database)
+                    .await?;
+                *after = Some((kind, digest));
+            }
         }
-        Ok(())
     }
 
     /// Stage an explicitly provided local file with a known digest. This does
@@ -280,7 +328,7 @@ impl Storage {
         }
         let size = metadata.len();
         let bytes = i64::try_from(size)?;
-        let state = Self::inspect_object(&path, digest, size)?;
+        let state = Self::inspect_object(&path, digest, size).await?;
         if state == "corrupt" {
             return Err("existing object is corrupt; refusing overwrite".into());
         }
@@ -300,12 +348,20 @@ impl Storage {
             }
             let temporary = self.root.join("temporary");
             ensure_directory(&temporary)?;
-            let mut file = tempfile::NamedTempFile::new_in(temporary)?;
-            let copied = io::copy(&mut File::open(source)?.take(size + 1), &mut file)?;
-            if copied != size || hash_file(&mut file.reopen()?)? != (digest.to_owned(), size) {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            let file = tempfile::NamedTempFile::new_in(temporary)?;
+            let mut writer = tokio::fs::File::from_std(file.reopen()?);
+            let mut source = tokio::fs::File::open(source).await?.take(size + 1);
+            let copied = tokio::io::copy(&mut source, &mut writer).await?;
+            writer.flush().await?;
+            if copied != size
+                || hash_file_async(&mut tokio::fs::File::from_std(file.reopen()?)).await?
+                    != (digest.to_owned(), size)
+            {
                 return Err(Failure::InvalidMedia.into());
             }
-            file.as_file().sync_all()?;
+            writer.sync_all().await?;
+            drop(writer);
             self.record(kind, digest, bytes, "pending").await?;
             file.persist_noclobber(&path)?;
             #[cfg(unix)]
@@ -318,7 +374,7 @@ impl Storage {
     // may quarantine a corrupt managed regular file. Never overwrite it.
     async fn quarantine_corrupt(&self, kind: Kind, digest: &str, size: u64) -> Result<()> {
         let path = self.object_path(kind.directory(), digest).await?;
-        if Self::inspect_object(&path, digest, size)? != "corrupt" {
+        if Self::inspect_object(&path, digest, size).await? != "corrupt" {
             return Ok(());
         }
         if !safe_metadata(&path)?.is_file() {

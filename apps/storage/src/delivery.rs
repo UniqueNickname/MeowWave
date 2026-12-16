@@ -22,7 +22,9 @@ use tokio::{io::AsyncReadExt, sync::OwnedSemaphorePermit};
 
 use super::{
     connection::{client, decode, server_origin, Credentials},
-    hash_file, safe_metadata, valid_digest, Result, Storage,
+    hash_file, safe_metadata,
+    session::Session,
+    valid_digest, Result, Storage,
 };
 
 const MAX_ARTWORK: u64 = 8 * 1024 * 1024;
@@ -31,7 +33,8 @@ const TTL_MS: i64 = 60_000;
 
 struct ReadState {
     storage: Arc<Storage>,
-    credentials: Credentials,
+    credentials: Arc<Credentials>,
+    session: Arc<Session>,
     http: reqwest::Client,
 }
 
@@ -332,11 +335,22 @@ fn stream_file(file: File, length: u64, permit: OwnedSemaphorePermit) -> Body {
 }
 
 async fn upload(State(state): State<Arc<ReadState>>, headers: HeaderMap, body: Body) -> Response {
-    let status = state
+    if !state.session.writes_ready() {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let Some(policy) = state.session.current() else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let upload = state
         .storage
-        .upload_fallback(&state.http, &state.credentials, headers, body)
-        .await;
-    no_store(status)
+        .upload_fallback(&state.http, &state.credentials, headers, body);
+    no_store(
+        state
+            .session
+            .guard(&policy, upload)
+            .await
+            .unwrap_or(StatusCode::CONFLICT),
+    )
 }
 
 async fn upload_lyrics(
@@ -344,11 +358,22 @@ async fn upload_lyrics(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let status = state
+    if !state.session.writes_ready() {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let Some(policy) = state.session.current() else {
+        return no_store(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let upload = state
         .storage
-        .upload_lyrics(&state.http, &state.credentials, headers, body)
-        .await;
-    no_store(status)
+        .upload_lyrics(&state.http, &state.credentials, headers, body);
+    no_store(
+        state
+            .session
+            .guard(&policy, upload)
+            .await
+            .unwrap_or(StatusCode::CONFLICT),
+    )
 }
 
 impl Storage {
@@ -356,12 +381,15 @@ impl Storage {
         if !address.ip().is_loopback() {
             return Err("Storage must listen on loopback behind a trusted HTTPS tunnel".into());
         }
-        let credentials = self.read_credentials()?;
+        let credentials = Arc::new(self.read_credentials()?);
         let storage = Arc::new(self);
+        let session = Arc::new(Session::default());
+        let http = client()?;
         let state = Arc::new(ReadState {
             storage: storage.clone(),
-            credentials,
-            http: client()?,
+            credentials: credentials.clone(),
+            http: http.clone(),
+            session: session.clone(),
         });
         let app = Router::new()
             .route("/v1/objects/{kind}/{digest}", get(read).head(read))
@@ -372,7 +400,7 @@ impl Storage {
         let listener = tokio::net::TcpListener::bind(address).await?;
         println!("Storage listening on {}", listener.local_addr()?);
         tokio::select! {
-            result = storage.run_heartbeat() => result,
+            result = storage.run_session(session, credentials, http) => result,
             result = axum::serve(listener, app) => Ok(result?),
         }
     }

@@ -531,7 +531,7 @@
   "authUnexpected": "The server returned an unexpected response.",
   "authDeviceUnavailable": "Could not prepare this device for sign-in.",
   "authSavedSessionUnreadable": "Your saved Windows session could not be opened. Sign in again.",
-  "authCredentialStorageUnavailable": "Windows could not update the saved session. Try again.",
+  "authCredentialStorageUnavailable": "Secure session storage is unavailable on this device.",
   "authPasswordRequired": "Your administrator requires a password change.",
   "deviceHeading": "Devices",
   "deviceCurrent": "Current device",
