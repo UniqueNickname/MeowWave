@@ -41,7 +41,7 @@ describe('discovery collection scope', () => {
       await old.promise
       await Promise.resolve()
       expect(state.result.value?.tracks[0]?.id).toBe('new')
-      expect([...cache.value.values()].map(value => value.tracks[0]?.id)).toEqual(['new'])
+      expect(Array.from(cache.value.values(), value => value.tracks[0]?.id)).toEqual(['new'])
     } finally {
       scope.stop()
       vi.resetAllMocks()
