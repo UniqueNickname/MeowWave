@@ -6,6 +6,19 @@ import { android, enter, mount, mountApp, openAccountSettings, unmountApp, user 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
 describe('account screen', () => {
+  it('does not offer sign-in when the native runtime has no credential vault', async () => {
+    const fallback = vi.mocked(invoke).getMockImplementation()!
+    unmountApp()
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'native_runtime') return { platform: 'android', architecture: 'aarch64', version: '0.1.0', capabilities: {} }
+      return fallback(command, args)
+    })
+    mountApp()
+    await vi.waitFor(() => expect(mount.querySelector('[role=alert]')?.textContent).toContain('Secure session storage'))
+    expect(mount.querySelector('form')).toBeNull()
+    expect(invoke).not.toHaveBeenCalledWith('auth_connect', expect.anything())
+  })
+
   it('signs in through the native adapter, renders the account, and signs out', async () => {
     enter('#auth-username', 'Listener')
     enter('#auth-password', 'synthetic local password')

@@ -1,14 +1,12 @@
 //! Bounded session-only playback buffers. Never part of managed downloads.
+use crate::library::local_profile::ProfileScope;
 use std::{
     collections::VecDeque,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-use crate::{
-    auth::catalog::external::{ProfileScope, SourceInput},
-    music::PreparedAudio,
-};
+use crate::{library::catalog::external::SourceInput, music::PreparedAudio};
 
 const MAX_TRACKS: usize = 4;
 const TTL: Duration = Duration::from_secs(600);

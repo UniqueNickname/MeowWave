@@ -16,11 +16,11 @@ use super::{
 };
 
 #[derive(sqlx::FromRow)]
-pub(super) struct Session {
-    pub(super) session_id: String,
-    pub(super) device_id: String,
+pub(crate) struct Session {
+    pub(crate) session_id: String,
+    pub(crate) device_id: String,
     #[sqlx(flatten)]
-    pub(super) user: User,
+    pub(crate) user: User,
     pub(super) deleted: bool,
 }
 
@@ -55,7 +55,7 @@ pub(super) async fn logout(
         .into_response())
 }
 
-pub(super) async fn authenticate<'e>(
+pub(crate) async fn authenticate<'e>(
     database: impl SqliteExecutor<'e>,
     headers: &HeaderMap,
     now: i64,
@@ -94,7 +94,7 @@ pub(super) async fn authenticate<'e>(
 
 // A domain-separated second digest is not a session authentication hash.
 // Refresh markers are additionally bound to the original device.
-pub(super) fn deleted_credential_fingerprint(hash: &[u8], device_id: Option<&str>) -> Vec<u8> {
+pub(crate) fn deleted_credential_fingerprint(hash: &[u8], device_id: Option<&str>) -> Vec<u8> {
     let mut digest = Sha256::new();
     digest.update(b"meowwave/deleted-credential/v1");
     match device_id {
@@ -141,4 +141,16 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let (scheme, token) = values.next()?.to_str().ok()?.split_once(' ')?;
     (values.next().is_none() && scheme.eq_ignore_ascii_case("Bearer") && valid_token(token))
         .then_some(token)
+}
+
+pub(crate) async fn require_admin<'e>(
+    database: impl SqliteExecutor<'e>,
+    headers: &HeaderMap,
+) -> Result<(String, String), AuthFailure> {
+    let now = now_ms().ok_or(AuthFailure::Unavailable)?;
+    let session = authenticate(database, headers, now).await?;
+    if session.user.role != "admin" || session.user.status != "active" {
+        return Err(AuthFailure::Forbidden);
+    }
+    Ok((session.user.id, session.device_id))
 }

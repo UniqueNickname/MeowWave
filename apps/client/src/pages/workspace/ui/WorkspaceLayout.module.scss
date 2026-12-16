@@ -1,0 +1,47 @@
+@use '../../../shared/styles/breakpoints' as screen;
+
+.workspace {
+  --library-width: clamp(16rem, 20vw, 21rem);
+
+  display: grid;
+  grid-template-columns: var(--library-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  block-size: 100vh;
+  block-size: 100dvh;
+  gap: var(--workspace-gap);
+  padding: var(--space-sm);
+}
+
+.workspace[data-library-layout='compact'] {
+  --library-width: 3.75rem;
+}
+
+.workspace.with-queue {
+  grid-template-columns: var(--library-width) minmax(0, 3.2fr) minmax(14rem, 1fr);
+}
+
+.workspace.with-player {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.main {
+  overflow: auto;
+  border: var(--panel-border-width) solid var(--color-panel-border);
+  border-radius: var(--workspace-panel-radius, var(--radius-panel));
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--workspace-surface, var(--color-elevated));
+  background-image: var(--fill-canvas);
+  box-shadow: var(--panel-shadow);
+}
+
+@include screen.screen-max(tablet) {
+  .workspace, .workspace.with-queue, .workspace.with-player {
+    block-size: auto;
+    min-block-size: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(18rem, 1fr);
+  }
+
+}

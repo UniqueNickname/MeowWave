@@ -2,7 +2,7 @@ use super::*;
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::json;
 
-pub(in crate::auth) fn signed_grant(
+pub(crate) fn signed_grant(
     account: Uuid,
     device: Uuid,
     start: u64,

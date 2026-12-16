@@ -278,7 +278,7 @@ impl Journal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::sync_snapshot::open_database;
+    use crate::library::profile_db::open_database;
 
     #[test]
     fn counts_audible_time_and_merges_replayed_ranges() {

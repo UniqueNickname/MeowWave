@@ -1,0 +1,62 @@
+use crate::auth::OfflineGrant;
+use axum::{
+    routing::{delete, get, post},
+    Router,
+};
+use chacha20poly1305::XChaCha20Poly1305;
+use sqlx::SqlitePool;
+use std::sync::Arc;
+
+mod admin;
+mod client_priority;
+mod complete;
+mod delete;
+mod fallback;
+mod inventory;
+mod lyrics;
+mod media;
+mod nodes;
+mod plan;
+mod queue;
+mod queue_admin;
+mod read;
+pub(crate) use lyrics::enabled as shared_lyrics_enabled;
+
+struct StorageState {
+    database: SqlitePool,
+    grant: Arc<OfflineGrant>,
+    receipt_cipher: XChaCha20Poly1305,
+}
+pub(crate) fn router(
+    database: SqlitePool,
+    grant: Arc<OfflineGrant>,
+    receipt_cipher: XChaCha20Poly1305,
+) -> Router {
+    Router::new()
+        .route("/v1/admin/storage/pairings", post(nodes::create_pairing))
+        .route("/v1/admin/storage/nodes", get(nodes::list))
+        .route("/v1/admin/storage/nodes/{node_id}", delete(nodes::revoke))
+        .route(
+            "/v1/admin/storage/nodes/{node_id}/forget",
+            delete(nodes::forget),
+        )
+        .route("/v1/storage/pair", post(nodes::pair))
+        .route("/v1/storage/heartbeat", post(nodes::heartbeat))
+        .route(
+            "/v1/admin/storage/policy",
+            get(admin::get_policy).put(admin::update_policy),
+        )
+        .merge(queue::router())
+        .merge(queue_admin::router())
+        .merge(read::router())
+        .merge(lyrics::router())
+        .merge(complete::router())
+        .merge(fallback::router())
+        .merge(inventory::router())
+        .merge(delete::router())
+        .with_state(Arc::new(StorageState {
+            database,
+            grant,
+            receipt_cipher,
+        }))
+}

@@ -7,12 +7,12 @@ import { Heart } from '@lucide/vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { catalogPlaybackTracks, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
 import { discoverCatalog } from '../../../shared/platform'
 import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
 import { notify, UiAlbumCard, UiArtistCard, UiButton, UiCollectionActions, UiIconButton, UiMediaGrid, UiMediaSlider, UiTrackList, UiTrackRow } from '../../../shared/ui'
-import { CollectionDownloadButton, TrackDownloadButton } from '../../manage-downloads'
+import { CollectionDownloadButton, CollectionTrackActions } from '../../manage-downloads'
 import { useAlbumDownloadQueue } from '../model/albumDownloadQueue'
 import { matchesLocalRecording } from '../model/recordingIdentity'
 import { submitDiscoveryAction } from '../model/submitDiscoveryAction'
@@ -261,7 +261,7 @@ function duration(ms?: number | null) {
 }
 
 function unifiedPlayback(): PlaybackTrack[] {
-  const local: PlaybackTrack[] = props.search ? props.localTracks.map(recording => ({ kind: 'catalog', recording })) : []
+  const local: PlaybackTrack[] = props.search ? catalogPlaybackTracks(props.localTracks) : []
   return [...local, ...tracks.value.map(track => ({ kind: 'discovery' as const, track, artwork: artwork(track.album?.artwork) }))]
 }
 
@@ -362,11 +362,11 @@ async function like(track: DiscoveryTrack) {
               <UiIconButton v-if="sourcePlayback" compact :label="t('trackLike', { title: track.title })" :pressed="isLiked(track.id)" :disabled="Boolean(busy) || audioBusy || likeSaving || savedLike(track.id)?.conflict || (isLiked(track.id) && !savedLike(track.id))" @click="like(track)">
                 <Heart :size="18" aria-hidden="true" :fill="isLiked(track.id) ? 'currentColor' : 'none'" />
               </UiIconButton>
-              <TrackDownloadButton
-                v-if="sourcePlayback" compact :title="track.title" :downloaded="Boolean(downloaded(track))" :downloading="pending(track)"
-                :disabled="Boolean(downloaded(track)) && (audioBusy || downloadBusy)" @download="download(track)"
+              <CollectionTrackActions
+                :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })"
+                :download="sourcePlayback ? { downloaded: Boolean(downloaded(track)), pending: pending(track), disabled: Boolean(downloaded(track)) && (audioBusy || downloadBusy) } : undefined"
+                @download="download(track)"
               />
-              <TrackMenuButton :target="trackMenuTarget({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })" />
             </template>
           </UiTrackRow>
         </li>

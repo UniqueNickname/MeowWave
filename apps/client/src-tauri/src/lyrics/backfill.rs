@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{command, State};
 use uuid::Uuid;
 
-use crate::auth::{lyrics_profile::LyricsProfile, AuthClient};
+use crate::{auth::AuthClient, library::lyrics_profile::LyricsProfile};
 
 use super::{
     cache, lookup, provider::LyricsProvider, service::LyricsService, LyricsError, LyricsFormat,

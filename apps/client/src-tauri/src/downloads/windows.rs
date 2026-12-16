@@ -1,3 +1,4 @@
+use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
@@ -8,10 +9,12 @@ use uuid::Uuid;
 use super::{DownloadItem, DownloadStatus, Phase};
 use crate::{
     audio::AudioError,
-    auth::{
-        catalog::external::{load_playback_sources, profile_scope, ProfileScope},
-        local_audio::{layout::Metadata, LocalAudioProfile},
-        AuthClient,
+    {
+        auth::AuthClient,
+        library::{
+            catalog::external::load_playback_sources,
+            local_audio::{layout::Metadata, LocalAudioProfile},
+        },
     },
 };
 
@@ -120,7 +123,7 @@ impl DownloadService {
     }
 
     pub(crate) async fn reconcile_likes(&self, auth: &AuthClient) -> Result<(), AudioError> {
-        use crate::auth::local_audio::auto_download;
+        use crate::library::local_audio::auto_download;
         if local_file::process_next(self, auth).await? {
             return Ok(());
         }
@@ -189,7 +192,7 @@ impl DownloadService {
                 let directory = profile.managed_directory()?;
                 std::fs::create_dir_all(&directory)
                     .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-                crate::auth::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
+                crate::library::local_audio::auto_download::free_bytes(&directory).unwrap_or(0) / 2
             }
         };
         if byte_budget == 0 {
@@ -206,15 +209,16 @@ impl DownloadService {
         let result = run(auth, &job, recording, youtube_id).await;
         if result.is_ok() && youtube_id.is_some() && expected.is_none() {
             // A direct manual retry also fulfills any earlier provider intent.
-            let candidate = crate::auth::local_audio::auto_download::Candidate {
+            let candidate = crate::library::local_audio::auto_download::Candidate {
                 scope: job.scope.clone(),
                 recording,
                 youtube_id: None,
                 ignore_duration: false,
             };
-            let _ =
-                crate::auth::local_audio::auto_download::finish_manual(auth, &candidate, &result)
-                    .await;
+            let _ = crate::library::local_audio::auto_download::finish_manual(
+                auth, &candidate, &result,
+            )
+            .await;
         }
         job.finish(&result);
         result
@@ -276,7 +280,7 @@ async fn run(
         }
     }
     if let Some(shared) =
-        crate::auth::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
+        crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
             job.transfer_progress(bytes)
         })
         .await?
@@ -313,7 +317,7 @@ async fn run(
     }
     job.advance(Phase::Resolving)?;
     if let Some(id) = youtube_id {
-        let source = crate::auth::catalog::external::manual_youtube_source(auth, recording, id)
+        let source = crate::library::catalog::external::manual_youtube_source(auth, recording, id)
             .await
             .map_err(|_| AudioError::ExternalAudioUnavailable)?;
         return sources::download(auth, job, vec![source]).await;
@@ -443,7 +447,7 @@ pub(super) async fn list(auth: &AuthClient) -> Result<Vec<DownloadItem>, AudioEr
             });
         }
     }
-    let _lease = crate::auth::catalog::external::hold_profile_scope(auth, &scope)
+    let _lease = crate::library::local_profile::hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
     Ok(items)

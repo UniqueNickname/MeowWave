@@ -7,7 +7,7 @@ use meowwave_native_music::{
 
 use super::*;
 use crate::{
-    auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
+    library::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput},
     music::MusicError,
 };
 
@@ -51,7 +51,7 @@ pub(super) async fn acquire(
     let Some(target) = search else {
         return Err(last_error);
     };
-    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+    let aliases = crate::library::catalog::metadata::playback_aliases(auth, &target)
         .await
         .unwrap_or_default();
     let plan = SearchPlan::new(
@@ -338,7 +338,7 @@ pub(super) async fn download(
             &prepared.path,
         )
         .await;
-        let remembered = crate::auth::catalog::verified_sources::remember(
+        let remembered = crate::library::catalog::verified_sources::remember(
             auth,
             &resolved,
             u64::try_from(duration).ok(),
@@ -347,7 +347,7 @@ pub(super) async fn download(
         .is_ok();
         let registered = resolved.registered
             || (remembered
-                && crate::auth::catalog::verified_sources::publish(auth, &resolved)
+                && crate::library::catalog::verified_sources::publish(auth, &resolved)
                     .await
                     .is_ok());
         let mut profile = LocalAudioProfile::open(auth, Some(&job.scope.path)).await?;

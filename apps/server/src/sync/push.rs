@@ -9,12 +9,13 @@ use super::availability::{self, Availability, Outcome};
 use super::listening;
 use super::*;
 use crate::{
-    auth::{now_ms, preferences, ActiveAccount},
+    auth::{now_ms, ActiveAccount},
     collection::{self, Collection, SavedOutcome, SavedState},
     playlists::{
         apply_create, apply_delete, apply_edit, apply_item, apply_like, get_playlist,
         ItemOperation, LikeOutcome, LikeState, Playlist, PlaylistInput, PlaylistPatch, SetSaved,
     },
+    preferences,
 };
 
 #[derive(Deserialize)]
