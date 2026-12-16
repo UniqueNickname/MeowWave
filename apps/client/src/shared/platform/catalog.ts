@@ -29,6 +29,7 @@ export type CatalogEntry =
 interface CatalogPage {
   items: CatalogEntry[]
   next_cursor: string | null
+  release?: Extract<CatalogEntry, { kind: 'release' }>['release']
   cached: boolean
   likes_pending?: boolean
 }

@@ -79,6 +79,22 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
     input["policy_revision"] = json!(4);
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES ('already-shared','Shared','shared','original',0,1);
+         INSERT INTO storage_jobs (id,recording_id,kind,created_at,status,priority,error_code)
+         VALUES ('already-shared','already-shared','resolve',0,'retry',100,'SOURCE_UNAVAILABLE');
+         INSERT INTO audio_assets (id,recording_id,sha256,size_bytes,container,codec,duration_ms,verification_state)
+         VALUES ('shared','already-shared',lower(hex(zeroblob(32))),42,'flac','flac',1000,'verified');
+         INSERT INTO storage_asset_permissions VALUES ('shared','audio','test',1);
+         INSERT INTO storage_objects
+         SELECT id,lower(hex(zeroblob(32))),42,generation,'ready',1 FROM storage_nodes;
+         INSERT INTO storage_audio_objects
+         SELECT 'shared',id,lower(hex(zeroblob(32))) FROM storage_nodes;",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
     let (status, first) = call_key(
         &router,
         Method::POST,
@@ -90,6 +106,13 @@ async fn storage_lease_is_policy_gated_fenced_and_retry_receipt_is_durable() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let id = first["job"]["id"].as_str().unwrap();
+    assert_ne!(id, "already-shared");
+    let shared: (String, Option<String>) =
+        sqlx::query_as("SELECT status,error_code FROM storage_jobs WHERE id='already-shared'")
+            .fetch_one(&database)
+            .await
+            .unwrap();
+    assert_eq!(shared, ("completed".into(), None));
     assert_eq!(first["job"]["fence"], 1);
     let (_, second) = call_key(
         &router,

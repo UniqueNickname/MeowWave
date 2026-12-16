@@ -210,6 +210,7 @@ pub(super) async fn page(
     Ok(CatalogPage {
         items,
         next_cursor,
+        release: None,
         cached: true,
         likes_pending: !edits.is_empty(),
     })

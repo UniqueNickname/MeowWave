@@ -55,8 +55,12 @@ const artists = computed<TrackDestination[]>(() => {
   return artist ? [artist] : []
 })
 const album = computed<TrackDestination | undefined>(() => {
-  if (props.target.album) return props.target.album
   const value = track.value
+  const savedRelease = localDownload.value && value?.kind === 'catalog' ? value.recording.metadata : undefined
+  if (savedRelease?.release_id && savedRelease.album_title) {
+    return { kind: 'release', id: savedRelease.release_id, title: savedRelease.album_title }
+  }
+  if (props.target.album) return props.target.album
   if (value?.kind === 'discovery' && value.track.album) {
     const item = value.track.album
     return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }

@@ -88,3 +88,35 @@ it('loads the complete album before downloading and keeps its queue across navig
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('download_start', { recordingId: second.recording.id }))
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'download_start')).toHaveLength(2)
 })
+
+it('saves an album opened from Downloads with its cached release group', async () => {
+  const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+  const album = { id: 'release-id', group_id: 'group-id', title: 'Cached Album', type: 'album', artists: [] }
+  const track = { ...recording.recording, metadata: { album_title: album.title, release_id: album.id, discovery_album_id: '12345' } }
+  const idle = { active: false, pending: false, conflict: false }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'download_list') return [{ recording_id: track.id, title: track.title, size_bytes: 4096, duration_ms: track.duration_ms, album: album.title, artwork_key: album.id }]
+    if (command === 'catalog_metadata') return { [track.id]: track }
+    if (command === 'player_recording') return track
+    if (command === 'catalog_page' && (args as { view: { kind: string } }).view.kind === 'release') {
+      return { items: [{ kind: 'recording', recording: track }], next_cursor: null, cached: true, release: album }
+    }
+    if (command === 'saved_album_state') return idle
+    if (command === 'set_saved_album') return { ...idle, active: true }
+    return defaultInvoke(command, args)
+  })
+  await signIn()
+  mount.querySelector<HTMLButtonElement>('#open-downloads')!.click()
+  const menu = `[aria-label="More actions for ${track.title}"]`
+  await vi.waitFor(() => expect(mount.querySelector(menu)).not.toBeNull())
+  mount.querySelector<HTMLButtonElement>(menu)!.click()
+  await vi.waitFor(() => expect(mount.querySelector('[role="menu"]')).not.toBeNull())
+  const albumAction = [...mount.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent?.includes('Go to album'))
+  albumAction!.click()
+  await vi.waitFor(() => expect(mount.querySelector('#workspace-heading')?.textContent).toBe(album.title))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('saved_album_state', { groupId: album.group_id }))
+  mount.querySelector<HTMLButtonElement>('#album-like')!.click()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('set_saved_album', {
+    groupId: album.group_id, active: true, operationId: expect.any(String),
+  }))
+})

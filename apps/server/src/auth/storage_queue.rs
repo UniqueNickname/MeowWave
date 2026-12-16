@@ -145,6 +145,9 @@ async fn claim(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     let gate = gate(&mut tx, &node, input.policy_revision, now).await?;
     expire_leases(&mut tx, now).await?;
+    if !matches!(input.kind, Kind::Artwork) {
+        super::storage_plan::finish_available_audio(&mut tx).await?;
+    }
     let running: i64 =
         sqlx::query_scalar("SELECT count(*) FROM storage_jobs WHERE status = 'running'")
             .fetch_one(&mut *tx)

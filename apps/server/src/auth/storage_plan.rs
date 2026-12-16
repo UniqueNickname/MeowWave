@@ -3,6 +3,33 @@ use sqlx::{Sqlite, Transaction};
 
 use super::login::AuthFailure;
 
+/// A verified copy may appear after planning, for example through a library import.
+/// Reconcile unleased work before a worker can spend an attempt on it.
+pub(super) async fn finish_available_audio(
+    tx: &mut Transaction<'_, Sqlite>,
+) -> Result<(), AuthFailure> {
+    sqlx::query(
+        "UPDATE storage_jobs AS j SET status='completed', error_code=NULL
+         WHERE j.kind IN ('resolve','audio') AND j.status IN ('queued','retry')
+           AND j.quality_profile='original'
+           AND EXISTS (
+               SELECT 1 FROM audio_assets a
+               JOIN storage_asset_permissions p ON p.asset_id=a.id AND p.kind='audio'
+               JOIN storage_audio_objects x ON x.asset_id=a.id
+               JOIN storage_objects o ON o.node_id=x.node_id AND o.object_key=x.object_key
+               JOIN storage_nodes n ON n.id=o.node_id AND n.generation=o.generation
+               WHERE a.recording_id=j.recording_id AND a.verification_state='verified'
+                 AND o.status='ready' AND n.enabled=1 AND n.revoked_at IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM storage_deletions d
+                     WHERE d.node_id=o.node_id AND d.object_key=o.object_key
+                       AND d.completed_at IS NULL)
+           )",
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Automatic and manual planning cover every durable collection intent.
 /// A temporarily offline, enabled node still owns its known copies.
 pub(super) async fn enqueue_missing(

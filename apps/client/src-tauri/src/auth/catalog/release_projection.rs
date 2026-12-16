@@ -44,6 +44,24 @@ pub(super) async fn read(
     } else {
         0
     };
+    let release = if kind == "release" && cursor.is_none() {
+        let payload: Option<String> = sqlx::query_scalar(
+            "SELECT json_extract(payload,'$.release') FROM cached_entities
+             WHERE kind='release' AND entity_id=?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(storage_error)?
+        .flatten();
+        payload
+            .as_deref()
+            .map(serde_json::from_str::<Release>)
+            .transpose()
+            .map_err(|_| AuthError::SyncStorageUnavailable)?
+    } else {
+        None
+    };
     let sql = if kind == "artist" {
         "SELECT json_extract(payload, '$.release') FROM cached_entities r
          WHERE kind = 'release' AND (
@@ -100,6 +118,7 @@ pub(super) async fn read(
     Ok(CatalogPage {
         items,
         next_cursor,
+        release,
         cached: true,
         likes_pending: false,
     })
