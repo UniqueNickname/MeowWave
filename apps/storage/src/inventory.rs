@@ -75,6 +75,7 @@ impl Inventory {
                     &item.object_key,
                     u64::try_from(item.size_bytes)?,
                 )
+                .await
                 .unwrap_or("corrupt");
                 storage
                     .record(kind, &item.object_key, item.size_bytes, observed)
