@@ -488,7 +488,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       </UiIconButton>
     </div>
     <LocalPlayer
-      v-if="account.status === 'active'" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
+      v-if="account.status === 'active'" :key="JSON.stringify([session.serverUrl.value, account.id])" ref="player" :profile="JSON.stringify([session.serverUrl.value, account.id])" :panel="rightPanel" :queue-items="queueItems"
       :like-state="likeState" :like-saving="likeSaving" :like-error="likeError" :library-revision="libraryRevision" @toggle-like="toggleLike"
       @toggle-panel="rightPanel = rightPanel === $event ? null : $event" @available="localPlayer = $event"
     />

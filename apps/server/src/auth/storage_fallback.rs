@@ -93,7 +93,8 @@ const CANDIDATES: &str = "
     CROSS JOIN storage_nodes n CROSS JOIN storage_policy p
     WHERE (j.status='queued' OR (j.status IN ('retry','failed')
         AND j.error_code IN ('SOURCE_UNAVAILABLE','INVALID_MEDIA','NETWORK',
-                             'DISK_FULL','INTERNAL','LEASE_EXPIRED')))
+                             'DISK_FULL','PERMISSION_DENIED','IO_ERROR','DATABASE_ERROR',
+                             'INTERNAL','LEASE_EXPIRED')))
       AND j.next_attempt_at<=?3 AND n.enabled=1 AND n.revoked_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM storage_client_upload_skips skip
           WHERE skip.job_id=j.id AND skip.device_id=?2 AND skip.until_ms>?3)

@@ -314,3 +314,106 @@ async fn owner_can_remove_job_and_retry_explicitly() {
         .unwrap();
     assert_eq!(status, "queued");
 }
+
+#[tokio::test]
+async fn storage_failure_codes_preserve_diagnostics_and_retry_policy() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let owner = owner_token(&router).await;
+    let node = Uuid::new_v4();
+    let (_, pairing) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/storage/pairings",
+        Some(&owner),
+        Some(Uuid::new_v4()),
+        Some(&json!({"node_id": node, "endpoint": "https://storage.example"})),
+    )
+    .await;
+    let (_, paired) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/pair",
+        None,
+        None,
+        Some(&json!({"node_id": node, "token": pairing["token"]})),
+    )
+    .await;
+    let credential = paired["credential"].as_str().unwrap();
+    let (status, _) = call_key(
+        &router,
+        Method::POST,
+        "/v1/storage/heartbeat",
+        Some(credential),
+        None,
+        Some(&json!({"generation": 1, "disk_total_bytes": 10000, "disk_free_bytes": 9000})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::raw_sql(
+        "INSERT INTO recordings (id,title,sort_key,version_kind,added_at,revision)
+         VALUES ('track','Track','track','studio',0,1);
+         INSERT INTO storage_recording_intents VALUES ('track',0);
+         UPDATE storage_policy SET auto_fill_enabled=1,revision=4;",
+    )
+    .execute(&database)
+    .await
+    .unwrap();
+    for (code, retryable, expected) in [
+        ("DISK_FULL", true, "retry"),
+        ("IO_ERROR", true, "retry"),
+        ("DATABASE_ERROR", true, "retry"),
+        ("PERMISSION_DENIED", false, "failed"),
+    ] {
+        let (status, body) = call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/claim",
+            Some(credential),
+            None,
+            Some(&json!({"generation":1,"policy_revision":4,"kind":"resolve"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let job = &body["job"];
+        assert!(!job.is_null());
+        let report = json!({
+            "generation":1,"job_id":job["id"],"fence":job["fence"],
+            "error_code":code,"retryable":retryable
+        });
+        let (status, result) = call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/fail",
+            Some(credential),
+            None,
+            Some(&report),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["status"], expected);
+        let stored: (String, String) =
+            sqlx::query_as("SELECT error_code,status FROM storage_jobs WHERE id=?")
+                .bind(job["id"].as_str().unwrap())
+                .fetch_one(&database)
+                .await
+                .unwrap();
+        assert_eq!(stored, (code.into(), expected.into()));
+        let (status, replay) = call_key(
+            &router,
+            Method::POST,
+            "/v1/storage/jobs/fail",
+            Some(credential),
+            None,
+            Some(&report),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(replay, result);
+        sqlx::query("UPDATE storage_jobs SET next_attempt_at=0 WHERE id=?")
+            .bind(job["id"].as_str().unwrap())
+            .execute(&database)
+            .await
+            .unwrap();
+    }
+}
