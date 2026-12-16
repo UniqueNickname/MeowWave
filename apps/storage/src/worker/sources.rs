@@ -10,34 +10,16 @@ use std::{
     time::Duration,
 };
 
-use meowwave_native_music::MusicProvider;
+use meowwave_native_music::{MusicError, MusicProvider};
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use super::{media, Target};
+use super::{failure::Failure, media, Target};
 use crate::{hash_file, safe_metadata, Storage};
 
 pub(super) mod local_artwork;
-
-pub(super) enum Failure {
-    SourceUnavailable,
-    InvalidMedia,
-}
-
-impl Failure {
-    pub(super) fn code(&self) -> &'static str {
-        match self {
-            Self::SourceUnavailable => "SOURCE_UNAVAILABLE",
-            Self::InvalidMedia => "INVALID_MEDIA",
-        }
-    }
-
-    pub(super) fn retryable(&self) -> bool {
-        matches!(self, Self::SourceUnavailable)
-    }
-}
 
 pub(super) struct Acquired {
     pub(super) path: PathBuf,
@@ -58,6 +40,7 @@ impl Drop for Cancel {
 
 async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
+    let mut network_failure = false;
     for source in target.sources.iter().take(8) {
         let Some(provider) = MusicProvider::from_name(&source.provider) else {
             continue;
@@ -78,18 +61,40 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
         let temporary = root.join("temporary");
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
+        // Detect a local staging failure before the coarse provider API.
+        tempfile::tempdir_in(&temporary)
+            .map_err(Failure::io)?
+            .close()
+            .map_err(Failure::io)?;
         let prepared = tokio::task::spawn_blocking(move || {
-            provider.prepare_download(&key, &title, &temporary, |bytes| {
-                bytes <= budget && !stopped.load(Ordering::Relaxed)
-            })
+            let exceeded = AtomicBool::new(false);
+            let result = provider.prepare_download(&key, &title, &temporary, |bytes| {
+                if bytes > budget {
+                    exceeded.store(true, Ordering::Relaxed);
+                    return false;
+                }
+                !stopped.load(Ordering::Relaxed)
+            });
+            (result, exceeded.load(Ordering::Relaxed))
         })
-        .await;
-        let Ok(Ok(prepared)) = prepared else {
-            continue;
+        .await
+        .map_err(|_| Failure::Internal)?;
+        let prepared = match prepared {
+            (Ok(prepared), _) => prepared,
+            (Err(_), true) => return Err(Failure::DiskFull),
+            (Err(MusicError::ProviderTimeout), false) => {
+                network_failure = true;
+                continue;
+            }
+            (Err(_), false) => continue,
         };
         let media = match media::audio(&prepared.path, source.id.clone(), Some(duration)).await {
             Ok(media) => media,
-            Err(_) => {
+            Err(error) => {
+                let failure = Failure::media(error.as_ref());
+                if failure != Failure::InvalidMedia {
+                    return Err(failure);
+                }
                 invalid_media = true;
                 continue;
             }
@@ -107,7 +112,9 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
             _directory: prepared.directory,
         });
     }
-    Err(if invalid_media {
+    Err(if network_failure {
+        Failure::Network
+    } else if invalid_media {
         Failure::InvalidMedia
     } else {
         Failure::SourceUnavailable
@@ -115,12 +122,15 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
 }
 
 fn verified_bytes(path: &Path, limit: u64) -> Result<(String, u64), Failure> {
-    let metadata = safe_metadata(path).map_err(|_| Failure::InvalidMedia)?;
-    if !metadata.is_file() || !(1..=limit).contains(&metadata.len()) {
+    let metadata = safe_metadata(path).map_err(Failure::io)?;
+    if !metadata.is_file() || metadata.len() == 0 {
         return Err(Failure::InvalidMedia);
     }
-    let mut file = File::open(path).map_err(|_| Failure::InvalidMedia)?;
-    let (digest, size) = hash_file(&mut file).map_err(|_| Failure::InvalidMedia)?;
+    if metadata.len() > limit {
+        return Err(Failure::DiskFull);
+    }
+    let mut file = File::open(path).map_err(Failure::io)?;
+    let (digest, size) = hash_file(&mut file).map_err(Failure::io)?;
     if size != metadata.len() {
         return Err(Failure::InvalidMedia);
     }
@@ -140,13 +150,14 @@ fn trusted_artwork_url(url: &Url) -> bool {
 async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
     let limit = budget.min(8 * 1024 * 1024);
     if limit == 0 {
-        return Err(Failure::SourceUnavailable);
+        return Err(Failure::DiskFull);
     }
-    if let Some(acquired) = super::artwork::known_album(target, limit as usize)
-        .await
-        .and_then(|image| local_artwork::from_bytes(root, &image, limit).ok())
-    {
-        return Ok(acquired);
+    if let Some(image) = super::artwork::known_album(target, limit as usize).await {
+        match local_artwork::from_bytes(root, &image, limit) {
+            Ok(acquired) => return Ok(acquired),
+            Err(Failure::InvalidMedia) => {}
+            Err(error) => return Err(error),
+        }
     }
     let client = Client::builder()
         .no_proxy()
@@ -162,7 +173,7 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
             }
         }))
         .build()
-        .map_err(|_| Failure::SourceUnavailable)?;
+        .map_err(|_| Failure::Internal)?;
     for (kind, id) in [
         ("release", target.release_mbid.as_deref()),
         ("release-group", target.release_group_mbid.as_deref()),
@@ -174,35 +185,38 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
             .get(format!("https://coverartarchive.org/{kind}/{id}/front"))
             .send()
             .await
-            .map_err(|_| Failure::SourceUnavailable)?;
+            .map_err(|_| Failure::Network)?;
         if response.status() == StatusCode::NOT_FOUND {
             continue;
         }
-        if !response.status().is_success()
-            || response.content_length().is_some_and(|size| size > limit)
-        {
+        if !response.status().is_success() {
             return Err(Failure::SourceUnavailable);
         }
-        let directory =
-            tempfile::tempdir_in(root.join("temporary")).map_err(|_| Failure::SourceUnavailable)?;
+        if response.content_length().is_some_and(|size| size > limit) {
+            return Err(if limit < 8 * 1024 * 1024 {
+                Failure::DiskFull
+            } else {
+                Failure::InvalidMedia
+            });
+        }
+        let directory = tempfile::tempdir_in(root.join("temporary")).map_err(Failure::io)?;
         let path = directory.path().join("cover");
-        let mut file = File::create(&path).map_err(|_| Failure::SourceUnavailable)?;
+        let mut file = File::create(&path).map_err(Failure::io)?;
         let mut size = 0_u64;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| Failure::SourceUnavailable)?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
             size = size.saturating_add(chunk.len() as u64);
             if size > limit {
-                return Err(Failure::InvalidMedia);
+                return Err(if limit < 8 * 1024 * 1024 {
+                    Failure::DiskFull
+                } else {
+                    Failure::InvalidMedia
+                });
             }
-            file.write_all(&chunk)
-                .map_err(|_| Failure::SourceUnavailable)?;
+            file.write_all(&chunk).map_err(Failure::io)?;
         }
-        file.flush().map_err(|_| Failure::SourceUnavailable)?;
+        file.flush().map_err(Failure::io)?;
         drop(file);
-        let media = media::artwork(&path).map_err(|_| Failure::InvalidMedia)?;
+        let media = media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?;
         let (digest, size) = verified_bytes(&path, limit)?;
         return Ok(Acquired {
             path,
@@ -222,7 +236,7 @@ pub(super) async fn acquire(
     budget: u64,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
-        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await {
+        if let Some(acquired) = local_artwork::existing(storage, &target.placement).await? {
             return Ok(acquired);
         }
         artwork(&storage.root, target, budget).await
