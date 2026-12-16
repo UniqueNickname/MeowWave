@@ -20,6 +20,7 @@ import { formatPlaybackTime } from '../model/formatPlaybackTime'
 import { createPlaybackStop, openPlaybackAudio } from '../model/openPlaybackAudio'
 import { pendingTrack } from '../model/pendingTrack'
 import { message } from '../model/playbackErrors'
+import { createPlaybackEvents } from '../model/playbackEvents'
 import { useDownloadInventory } from '../model/useDownloadInventory'
 import { useLyricsBackfill } from '../model/useLyricsBackfill'
 import { usePlayerArtwork } from '../model/usePlayerArtwork'
@@ -135,12 +136,20 @@ watch([lyricsText, lyricsLoading, lyricsError, () => props.panel, phase], ([text
   if (panel === 'lyrics' && !preparing && !loading && !text?.lines.length && !error) emit('togglePanel', 'lyrics')
 })
 let generation = 0
-let polling = false
 let timer: ReturnType<typeof setInterval> | undefined
 const stopPlayback = createPlaybackStop()
+const events = createPlaybackEvents({
+  profile: () => props.profile, generation: () => generation, snapshot: () => snapshot.value,
+  busy: () => busy.value || Boolean(phase.value),
+  blocked: () => Boolean(document.querySelector('dialog[data-modal-blocking="true"][open]')),
+  read: () => controlAudio({ kind: 'snapshot' }), publish: next => { snapshot.value = next },
+  repeat: () => repeat.value, play: () => apply({ kind: 'play' }), next: radio.next, previous: previousTrack,
+  failed: reason => { error.value = message(reason) },
+})
 
 async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot | null>, opened?: (next: AudioSnapshot) => void) {
   if (busy.value) return false
+  if (opened) events.reset()
   const request = ++generation
   busy.value = true
   error.value = undefined
@@ -151,7 +160,7 @@ async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot 
     if (request !== generation) return false
     const next = await run(stopped?.generation)
     if (request === generation && next) {
-      snapshot.value = next
+      events.accept(next)
       opened?.(next)
       return Boolean(next.title && !next.error && next.state !== 'error')
     }
@@ -162,7 +171,7 @@ async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot 
       // The file may have opened before saving its association failed.
       const current = await controlAudio({ kind: 'snapshot' }).catch(() => undefined)
       if (request === generation && current) {
-        snapshot.value = current
+        events.accept(current)
         openedTrack()
         return Boolean(current.title && !current.error && current.state !== 'error')
       }
@@ -170,26 +179,6 @@ async function update(run: (nativeGeneration?: number) => Promise<AudioSnapshot 
     return false
   } finally {
     if (request === generation) busy.value = false
-  }
-}
-
-async function poll() {
-  if (busy.value || phase.value || polling || !snapshot.value?.title || snapshot.value.state === 'error') return
-  const request = generation
-  polling = true
-  try {
-    const next = await controlAudio({ kind: 'snapshot' })
-    if (request === generation) {
-      snapshot.value = next
-      if (!document.querySelector('dialog[data-modal-blocking="true"][open]')) {
-        if (next.media_command === 'next') nextTrack()
-        else if (next.media_command === 'previous') previousTrack()
-      }
-    }
-  } catch (reason) {
-    if (request === generation) error.value = message(reason)
-  } finally {
-    polling = false
   }
 }
 
@@ -215,6 +204,7 @@ function openRecording(recording: CatalogTrack, queueId?: string) {
 
 async function playContextItem(item: ContextItem) {
   if (busy.value || disposed) return false
+  events.reset()
   const request = ++generation
   const current = () => !disposed && request === generation
   const entry = item.track
@@ -231,7 +221,7 @@ async function playContextItem(item: ContextItem) {
   seekPreview.value = undefined
   error.value = undefined
   phase.value = 'opening'
-  snapshot.value = pending
+  events.accept(pending)
   const releasePriority = beginForegroundPlayback()
   try {
     const stopped = await stopPlayback()
@@ -244,7 +234,7 @@ async function playContextItem(item: ContextItem) {
     })
     if (!current()) return false
     if (next?.title && !next.error && next.state !== 'error') {
-      snapshot.value = next
+      events.accept(next)
       return true
     }
     error.value = next?.error ? message(next.error) : 'musicPlaybackUnavailable'
@@ -254,7 +244,7 @@ async function playContextItem(item: ContextItem) {
     releasePriority()
     if (current()) phase.value = undefined
   }
-  if (current()) snapshot.value = { ...pending, state: 'error' }
+  if (current()) events.accept({ ...pending, state: 'error' })
   return false
 }
 
@@ -299,15 +289,9 @@ function nextTrack() {
 }
 
 function previousTrack() {
-  if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) void apply({ kind: 'seek', position_ms: 0 })
-  else if (previousItem.value) void radio.play(previousItem.value)
+  if (snapshot.value?.can_seek && snapshot.value.position_ms > 3000) return apply({ kind: 'seek', position_ms: 0 })
+  if (previousItem.value) return radio.play(previousItem.value)
 }
-
-watch(() => snapshot.value?.state, (state, previous) => {
-  if (state !== 'ended' || previous === 'ended' || busy.value || document.querySelector('dialog[data-modal-blocking="true"][open]')) return
-  if (repeat.value === 'one') void apply({ kind: 'play' })
-  else void radio.next(true)
-})
 
 async function playerLike() {
   if (currentRecording.value && currentLike.value) {
@@ -403,7 +387,7 @@ onMounted(async () => {
     supported.value = true
     emit('available', true)
     inventory.start()
-    timer = setInterval(poll, 400)
+    timer = setInterval(events.poll, 400)
   } catch {
     // The local player is optional when no native runtime is available.
   }
@@ -412,6 +396,7 @@ onMounted(async () => {
 onUnmounted(() => {
   disposed = true
   generation++
+  events.reset()
   clearInterval(timer)
   emit('available', false)
   if (supported.value) void stopPlayback().catch(() => undefined)
