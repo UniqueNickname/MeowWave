@@ -17,7 +17,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   const likeSaving = ref(false)
   const likesPending = ref(false)
   const likeError = ref<keyof Messages>()
-  const likes = useTrackLikes(libraryRevision)
+  const likes = useTrackLikes(libraryRevision, profile)
   const likeState = likes.read
 
   function rememberLike(track: CatalogTrack, state: NonNullable<CatalogTrack['like']>) {
@@ -89,7 +89,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           items.value = local.entries
           cached.value = true
           loading.value = false
-          void refresh()
+          if (navigator.onLine) void refresh()
           return
         }
       }
@@ -107,6 +107,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           if (!scope.active(request)) throw reason
           return readCatalogPage(currentView, null)
         })
+        if (currentCursor !== null && page.next_cursor === currentCursor) throw new Error('Repeated collection cursor')
+        if (full && last && page.cached !== last.cached) throw new Error('Collection source changed')
         collected.push(...page.items)
         last = page
         return full ? page.next_cursor : null
@@ -186,6 +188,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     try {
       await walkPages<string | null>(null, async (next) => {
         const page = await readCatalogPage(target, next)
+        if (next !== null && page.next_cursor === next) throw new Error('Repeated collection cursor')
+        if (fullCollection(target) && last && page.cached !== last.cached) throw new Error('Collection source changed')
         updated.push(...page.items)
         last = page
         return !fullCollection(target) && updated.length >= wanted ? null : page.next_cursor
@@ -252,6 +256,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     const state = likeState(track)
     if (!state || state.conflict || likeSaving.value) return
     const request = scope.current()
+    const owner = profile()
     const attempt = ++likeAttempt
     let refresh = request
     const active = !state.active
@@ -262,8 +267,8 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     likeError.value = undefined
     try {
       await setLiked(track.id, retryLike.key, active)
+      if (disposed || profile() !== owner) return
       retryLike = undefined
-      if (disposed) return
       invalidateHistory()
       rememberLike(track, { active, pending: true, conflict: false })
       if (view.value.kind === 'liked') {
@@ -271,16 +276,16 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
         refresh = scope.current()
       }
     } catch (reason) {
-      if (disposed) return
+      if (disposed || profile() !== owner) return
       if (requiresProfileRefresh(reason)) onExpired()
       if (reason === 'OUTBOX_CONFLICT') rememberLike(track, { ...state, conflict: true })
       likeError.value = reason === 'OUTBOX_CONFLICT' ? 'likeNeedsReview' : 'likeSaveFailed'
       return
     } finally {
-      likeSaving.value = false
+      if (profile() === owner) likeSaving.value = false
     }
     if (navigator.onLine) {
-      flushLikes = flushLikes.then(() => disposed ? undefined : updateLibrary()).catch((reason: unknown) => {
+      flushLikes = flushLikes.then(() => disposed || profile() !== owner ? undefined : updateLibrary()).catch((reason: unknown) => {
         if (reason !== 'OUTBOX_CONFLICT') throw reason
       }).then(() => {
         if (scope.active(refresh) && attempt === likeAttempt) show(view.value)
@@ -291,7 +296,10 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
   watch(profile, () => {
     snapshots.clear()
     discoveryArtwork.clear()
-    show({ kind: 'recent' })
+    retryLike = undefined
+    likeSaving.value = false
+    const current = view.value
+    show(current.kind === 'discovery' ? { ...current, artwork: undefined } : current)
   }, { flush: 'sync' })
 
   return { view, items, cursor, cached, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }

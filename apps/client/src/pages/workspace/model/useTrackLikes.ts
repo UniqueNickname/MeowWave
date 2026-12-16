@@ -1,11 +1,11 @@
 import type { CatalogTrack } from '../../../shared/platform'
-import { onScopeDispose, ref } from 'vue'
+import { onScopeDispose, ref, watch } from 'vue'
 import { readCatalogMetadata } from '../../../shared/platform/catalog'
 
 type LikeState = NonNullable<CatalogTrack['like']>
 
 // Personal state is not part of an immutable recommendation or playback snapshot.
-export function useTrackLikes(revision: () => number) {
+export function useTrackLikes(revision: () => number, profile: () => string = () => '') {
   const states = ref<Record<string, LikeState>>({})
   const checked = new Map<string, { revision: number }>()
   const pending = new Map<string, { revision: number }>()
@@ -14,6 +14,12 @@ export function useTrackLikes(revision: () => number) {
   let disposed = false
 
   onScopeDispose(() => { disposed = true; pending.clear() })
+  watch(profile, () => {
+    states.value = {}
+    checked.clear()
+    pending.clear()
+    localWrites.clear()
+  }, { flush: 'sync' })
 
   async function flush() {
     try {

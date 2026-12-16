@@ -42,9 +42,13 @@ export async function walkPages<C extends string | number | null>(
     check()
     if (seen.has(cursor)) throw new Error(repeatedMessage)
     seen.add(cursor)
-    const next = await read(cursor)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Collection time budget exceeded')), Math.max(0, maxMs - (Date.now() - started)))
+    })
+    const next = await Promise.race([read(cursor), timeout]).finally(() => clearTimeout(timer))
     check()
-    if (next === null) return
+    if (next == null) return
     cursor = next
   }
   throw new Error('Collection page budget exceeded')

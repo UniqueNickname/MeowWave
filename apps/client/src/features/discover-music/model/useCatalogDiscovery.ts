@@ -53,7 +53,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     const cache = snapshots?.()
     const key = JSON.stringify(current)
     const saved = release ? cache?.get(key) : undefined
-    if (saved) result.value = saved
+    if (saved && !result.value) result.value = saved
     loading.value = !release || !result.value
     failed.value = false
     try {
@@ -68,6 +68,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
           loading.value = false
         }
       }
+      if (release && result.value && !navigator.onLine) return
       const updated = await readPages(current, offset, attempt, more ? result.value : undefined)
       if (!scope.active(attempt) || !updated) return
       if (release && result.value && updated.partial) return
@@ -76,7 +77,7 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     } catch (reason) {
       if (!scope.active(attempt)) return
       if (isSessionInvalidated(reason)) {
-        cache?.delete(key)
+        cache?.clear()
         result.value = undefined
       }
       if (!release || !result.value) failed.value = true
@@ -88,9 +89,9 @@ export function useCatalogDiscovery(request: () => DiscoveryRequest | undefined,
     }
   }
 
-  watch([() => JSON.stringify(request()), revision, () => snapshots?.()], () => {
+  watch([() => JSON.stringify(request()), revision, () => snapshots?.()], (next, previous) => {
     scope.invalidate()
-    result.value = undefined
+    if (next[0] !== previous?.[0] || next[2] !== previous?.[2]) result.value = undefined
     failed.value = false
     loading.value = false
     checkingLocal.value = false

@@ -35,6 +35,11 @@ describe('collection primitives', () => {
     await expect(walkPages(0, async () => null, { maxMs: 0 })).rejects.toThrow('Collection time budget exceeded')
   })
 
+  it('times out a stalled page', async () => {
+    const never = () => new Promise<null>(() => {})
+    await expect(walkPages(0, never, { maxMs: 10 })).rejects.toThrow('Collection time budget exceeded')
+  })
+
   it('invalidates outstanding reads when their route or profile changes', async () => {
     const scope = createRequestScope()
     const token = scope.current()
