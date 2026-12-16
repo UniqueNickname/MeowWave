@@ -93,7 +93,10 @@ fn track_artwork_and_collision_fixtures_keep_existing_relative_paths() {
             collision_path(&path, DIGEST).unwrap(),
             format!("AHUB/2025 - うろん/1-01 - うろん [{DIGEST}].m4a")
         );
-        assert_eq!(placement.cover_path("webp"), "AHUB/2025 - うろん/cover.webp");
+        assert_eq!(
+            placement.cover_path("webp"),
+            "AHUB/2025 - うろん/cover.webp"
+        );
         assert_eq!(placement.cover_path("png"), "AHUB/2025 - うろん/cover.png");
         assert_eq!(placement.artist_path("jpg"), "AHUB/artist.jpg");
         assert_eq!(

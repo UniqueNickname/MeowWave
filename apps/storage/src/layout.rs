@@ -33,7 +33,10 @@ impl Placement {
                 .as_deref()
                 .and_then(|date| date.get(..4))
                 .filter(|year| year.bytes().all(|b| b.is_ascii_digit())),
-            disc: self.disc.filter(|n| (1..=99999).contains(n)).map(|n| n as u32),
+            disc: self
+                .disc
+                .filter(|n| (1..=99999).contains(n))
+                .map(|n| n as u32),
             track: self
                 .track
                 .filter(|n| (1..=99999).contains(n))
@@ -62,7 +65,9 @@ impl Placement {
     }
 
     pub(crate) fn artist_path(&self, media: &Value) -> Result<String> {
-        Ok(self.media_placement().artist_path(artwork_extension(media)?))
+        Ok(self
+            .media_placement()
+            .artist_path(artwork_extension(media)?))
     }
 }
 
@@ -193,7 +198,11 @@ mod tests {
         );
         assert_eq!(
             placement
-                .relative_path(None, &json!({"kind":"artwork","mime_type":"image/png"}), &hash)
+                .relative_path(
+                    None,
+                    &json!({"kind":"artwork","mime_type":"image/png"}),
+                    &hash
+                )
                 .unwrap(),
             "AHUB/2025 - うろん/cover.png"
         );
