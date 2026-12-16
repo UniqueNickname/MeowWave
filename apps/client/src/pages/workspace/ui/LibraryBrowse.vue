@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogDestination, DiscoveryDestination } from '../../../shared/platform'
 import type { LibrarySection } from '../model/section'
-import { Disc3, Heart, ListMusic, UserRound } from '@lucide/vue'
+import { Disc3, Heart, ListMusic, Search, UserRound } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { UiAlbumCard, UiButton, UiField, UiMediaGrid } from '../../../shared/ui'
@@ -12,6 +12,7 @@ defineProps<{ section: LibrarySection; albumRevision: number; artistRevision: nu
 defineEmits<{ navigate: [section: LibrarySection]; open: [destination: CatalogDestination | DiscoveryDestination]; liked: [] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const query = ref('')
+const searchField = ref<InstanceType<typeof UiField>>()
 const sections = [
   { id: 'library', label: 'libraryAll' },
   { id: 'library-playlists', label: 'libraryPlaylists' },
@@ -42,7 +43,14 @@ const sections = [
       </UiButton>
       <UiButton variant="ghost" @click="$emit('liked')">{{ t('libraryLikedTracks') }}</UiButton>
     </nav>
-    <UiField v-if="section !== 'library'" id="library-page-search" v-model="query" type="search" :label="t('librarySearchItems')" :max-length="200" inline-label />
+    <form v-if="section !== 'library'" role="search" @submit.prevent="searchField?.focus()">
+      <UiField
+        id="library-page-search" ref="searchField" v-model="query" type="search"
+        :label="t('librarySearchItems')" :max-length="200" autocomplete="off" inline-label :icon-submit-label="t('catalogSubmit')"
+      >
+        <template #icon><Search :size="18" aria-hidden="true" /></template>
+      </UiField>
+    </form>
     <slot v-if="section === 'library-playlists'" :query="query" />
     <LibraryAlbumList v-if="section === 'library-albums'" :revision="albumRevision" :query="query" grid @open="$emit('open', $event)" />
     <LibraryArtistList v-if="section === 'library-artists'" :revision="artistRevision" :query="query" grid @open="$emit('open', $event)" />
