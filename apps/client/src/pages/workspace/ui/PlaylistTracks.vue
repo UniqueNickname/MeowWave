@@ -7,6 +7,7 @@ import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
+import { readLocalSnapshot, rememberBounded, sameSnapshot } from '../../../shared/collections'
 import { editPlaylist, isSessionInvalidated, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
 import { playlistDuration, playlistPlayback, readPlaylistCollection } from '../model/playlistCollection'
@@ -54,7 +55,8 @@ const snapshots = props.snapshotCache
 const complete = computed(() => playlist.value && items.value.length === playlist.value.item_count ? items.value : undefined)
 
 function completeItems() {
-  return Promise.resolve([...items.value])
+  if (!complete.value) return Promise.reject(new Error('Incomplete playlist'))
+  return Promise.resolve([...complete.value])
 }
 
 watch([playlist, items], () => {
@@ -71,7 +73,8 @@ function play(index: number) {
   if (!selected?.recording || !card || playingCollection.value) return
   playingCollection.value = true
   try {
-    const list = complete.value ?? items.value
+    const list = complete.value
+    if (!list) return
     if (disposed || card.revision !== playlist.value?.revision) return
     const result = playlistPlayback(list, selected.id)
     if (result) emit('playContext', result.tracks, result.index)
@@ -169,27 +172,27 @@ async function playAll(shuffled: boolean) {
 }
 
 function applyPage(page: PlaylistCollection) {
-  if (JSON.stringify(items.value) !== JSON.stringify(page.items)) items.value = page.items
+  if (!sameSnapshot(items.value, page.items)) items.value = page.items
   cached.value = page.cached === true
   changesPending.value = Boolean(page.playlist.pending_removals || page.playlist.pending_insertions || page.pending_moves)
   version.value = page.playlist.revision
   playlist.value = page.playlist
-  snapshots.delete(props.playlistId)
-  snapshots.set(props.playlistId, page)
-  while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
+  rememberBounded(snapshots, props.playlistId, page)
   emit('refreshed', page.playlist)
 }
 
 async function load(preferLocal = false) {
   if (loading.value || refreshing.value) return
+  const id = props.playlistId
+  const active = () => !disposed && props.playlistId === id && props.snapshotCache === snapshots
   loading.value = !playlist.value
   refreshing.value = Boolean(playlist.value)
   error.value = undefined
   try {
     if (preferLocal) {
       checkingLocal.value = true
-      const local = await readPlaylistCollection(props.playlistId, () => !disposed, true).catch(() => undefined)
-      if (disposed) return
+      const local = await readLocalSnapshot(() => readPlaylistCollection(id, active, true), active)
+      if (!active()) return
       checkingLocal.value = false
       if (local) {
         applyPage(local)
@@ -198,10 +201,10 @@ async function load(preferLocal = false) {
         refreshing.value = true
       }
     }
-    const page = await readPlaylistCollection(props.playlistId, () => !disposed)
-    if (!disposed) applyPage(page)
+    const page = await readPlaylistCollection(id, active)
+    if (active()) applyPage(page)
   } catch (reason) {
-    if (disposed) return
+    if (!active()) return
     if (reason === 'PLAYLIST_NOT_FOUND' || isSessionInvalidated(reason)) {
       snapshots.delete(props.playlistId)
       playlist.value = undefined
@@ -212,9 +215,11 @@ async function load(preferLocal = false) {
     }
     if (requiresProfileRefresh(reason)) emit('expired')
   } finally {
-    checkingLocal.value = false
-    loading.value = false
-    refreshing.value = false
+    if (active()) {
+      checkingLocal.value = false
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
