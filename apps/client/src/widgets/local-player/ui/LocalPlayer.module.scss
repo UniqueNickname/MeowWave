@@ -14,9 +14,19 @@
   inline-size: 2.75rem;
   block-size: 2.75rem;
   overflow: hidden;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
   background: var(--color-field);
   color: var(--color-accent);
+}
+
+.artwork:enabled {
+  cursor: pointer;
+}
+
+.artwork:hover:enabled {
+  filter: brightness(1.1);
 }
 
 .artwork img {
@@ -40,6 +50,10 @@
 
 .track strong {
   @include type.text-style(secondary);
+}
+
+.expanded-track strong {
+  @include type.text-style(title);
 }
 
 .like[aria-pressed='true'] svg {

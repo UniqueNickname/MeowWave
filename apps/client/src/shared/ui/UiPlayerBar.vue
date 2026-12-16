@@ -1,5 +1,9 @@
+<script setup lang="ts">
+defineProps<{ expanded?: boolean }>()
+</script>
+
 <template>
-  <div :class="$style.player">
+  <div :class="[$style.player, { [$style.expanded]: expanded }]">
     <div :class="$style.track"><slot name="track" /></div>
     <div :class="$style.center">
       <div :class="$style.transport"><slot name="transport" /></div>
@@ -60,5 +64,28 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
+}
+
+.player.expanded {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.expanded .center {
+  grid-column: auto;
+  grid-row: auto;
+  gap: var(--space-sm);
+}
+
+.expanded .progress {
+  grid-row: 1;
+}
+
+.expanded .transport, .expanded .actions {
+  justify-content: center;
+  gap: var(--space-sm);
 }
 </style>

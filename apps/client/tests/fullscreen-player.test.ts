@@ -1,0 +1,86 @@
+import { invoke } from '@tauri-apps/api/core'
+import { describe, expect, it, vi } from 'vitest'
+import { mount, openCatalogLibrary, openQueueAction, openTrackMenu, recording, signIn } from './support/authHarness'
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
+
+describe('fullscreen player', () => {
+  it('shares playback and lyrics between the normal and expanded presentation', async () => {
+    const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+    let position = 1000
+    const local = { title: 'Moonlit.wav', state: 'paused', duration_ms: 9000, can_seek: true, volume: 0.6 }
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'catalog_page') return { items: [recording], next_cursor: null }
+      if (command === 'audio_open') return { ...local, position_ms: position }
+      if (command === 'audio_control') {
+        const { action } = args as { action: { kind: string; position_ms?: number } }
+        if (action.kind === 'seek' && action.position_ms != null) position = action.position_ms
+        return { ...local, position_ms: position }
+      }
+      if (command === 'lyrics_resolve') {
+        return { text: { format: 'lrc', offset_ms: 0, lines: [
+          { timestamp_ms: 0, text: 'Fixture verse' },
+          { timestamp_ms: 4000, text: 'Fixture chorus' },
+        ] }, error: null, cached: true }
+      }
+      return defaultInvoke(command, args)
+    })
+    await signIn()
+    await openCatalogLibrary()
+    await openTrackMenu('Moonlit Signal')
+    const add = '[aria-label="Add Moonlit Signal to queue"]'
+    await vi.waitFor(() => expect(mount.querySelector(add)).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>(add)!.click()
+    await openQueueAction('Moonlit Signal', 'Open local file for Moonlit Signal')
+    await vi.waitFor(() => expect(mount.querySelector('#toggle-lyrics')).not.toBeNull())
+    mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture verse'))
+    await vi.waitFor(() => expect(mount.querySelector('#player-download')).not.toBeNull())
+    const normalDownload = mount.querySelector('#player-download')!
+    const normalVolume = mount.querySelector('#audio-volume')!
+    expect(normalDownload.compareDocumentPosition(normalVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const artworkButton = mount.querySelector<HTMLButtonElement>('#player-artwork')!
+    expect(artworkButton.disabled).toBe(false)
+    artworkButton.focus()
+    artworkButton.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open] #lyrics-panel')).not.toBeNull())
+    const fullVolume = mount.querySelector('#fullscreen-player #audio-volume')!
+    const fullDownload = mount.querySelector('#fullscreen-player #player-download')!
+    expect(fullVolume.compareDocumentPosition(fullDownload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(mount.querySelectorAll('#player-download')).toHaveLength(1)
+    expect(mount.querySelectorAll('#lyrics-panel')).toHaveLength(1)
+    expect(mount.querySelectorAll('#audio-position')).toHaveLength(1)
+    expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('1000')
+    mount.querySelector<HTMLButtonElement>('#fullscreen-player #toggle-lyrics')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player #lyrics-panel')).toBeNull())
+    mount.querySelector<HTMLButtonElement>('#fullscreen-player #toggle-lyrics')!.click()
+    await vi.waitFor(() => expect(mount.querySelectorAll('#fullscreen-player #lyrics-panel li button')).toHaveLength(2))
+    mount.querySelector<HTMLButtonElement>('#lyrics-timing-earlier')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('+100 ms'))
+    expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('1000')
+    expect(vi.mocked(invoke).mock.calls.some(([command, args]) => command === 'audio_control' && (args as { action?: { kind?: string } })?.action?.kind === 'seek')).toBe(false)
+    const lines = mount.querySelectorAll<HTMLButtonElement>('#fullscreen-player #lyrics-panel li button')
+    lines[1]!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture chorus'))
+    expect(invoke).toHaveBeenCalledWith('audio_control', { action: { kind: 'seek', position_ms: 3900 } })
+    mount.querySelector<HTMLButtonElement>('#close-fullscreen-player')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player')).toBeNull())
+    expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture chorus')
+    expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('3900')
+    expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('+100 ms')
+    expect(document.activeElement?.id).toBe('player-artwork')
+    expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'lyrics_resolve')).toHaveLength(1)
+    mount.querySelector<HTMLButtonElement>('#lyrics-timing-later')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('0 ms'))
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture verse'))
+    mount.querySelector<HTMLButtonElement>('#lyrics-timing-later')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).toContain('-100 ms'))
+    mount.querySelector<HTMLButtonElement>('#lyrics-timing-reset')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#lyrics-timing-reset')?.textContent).not.toContain('-100 ms'))
+    mount.querySelector<HTMLButtonElement>('#toggle-fullscreen-player')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open]')).not.toBeNull())
+    mount.querySelector('#fullscreen-player')!.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player')).toBeNull())
+  })
+})

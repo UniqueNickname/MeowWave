@@ -469,7 +469,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleSearchShortcut))
       <WorkspaceManualDownload v-if="manualDownloadEnabled && manualTrack" :track="manualTrack" :allowed="manualDownloadEnabled" @close="manualTrack = undefined" />
     </main>
     <PlaybackPanel
-      v-if="account.status === 'active'"
+      v-if="account.status === 'active' && !(player?.expanded && rightPanel === 'lyrics')"
       v-show="rightPanel !== null" :mode="rightPanel" :lyrics-workspace="player?.lyricsWorkspace"
       :items="queueItems" :context-items="player?.contextItems ?? []" v-model="queueTab" :recent-items="player?.recentTracks ?? []" :active-track-key="player?.activeTrackKey"
       :save-failed="saveFailed"

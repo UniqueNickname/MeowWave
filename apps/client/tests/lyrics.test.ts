@@ -130,6 +130,43 @@ describe('lyrics workspace', () => {
     expect(reactiveWorkspace.currentLine.value?.text).toBe('chorus')
   })
 
+  it('adjusts LRC timing in both directions without changing playback and resets for another track', async () => {
+    const query = ref({ title: 'song', artist: 'artist' })
+    const position = ref({ position_ms: 950, duration_ms: 5000, user_offset_ms: 0 })
+    const scope = effectScope()
+    try {
+      const workspace = scope.run(() => useLyricsWorkspace(query, position))!
+      workspace.text.value = { format: 'lrc', offset_ms: 50, lines: [{ timestamp_ms: 0, text: 'verse' }, { timestamp_ms: 1000, text: 'chorus' }] }
+      const chorus = workspace.text.value.lines[1]!
+      expect(workspace.currentLine.value?.text).toBe('verse')
+      workspace.adjustTiming(1)
+      expect(workspace.timingOffset.value).toBe(100)
+      expect(workspace.currentLine.value?.text).toBe('chorus')
+      expect(workspace.seekByLine(chorus)).toBe(950)
+      workspace.adjustTiming(-1)
+      workspace.adjustTiming(-1)
+      expect(workspace.timingOffset.value).toBe(-100)
+      expect(workspace.currentLine.value?.text).toBe('verse')
+      expect(workspace.seekByLine(chorus)).toBe(1150)
+      expect(position.value.position_ms).toBe(950)
+      workspace.resetTiming()
+      expect(workspace.seekByLine(chorus)).toBe(1050)
+      workspace.adjustTiming(1)
+      query.value = { ...query.value, title: 'another song' }
+      expect(workspace.timingOffset.value).toBe(0)
+      await Promise.resolve()
+    } finally {
+      scope.stop()
+    }
+  })
+
+  it('does not adjust timing for plain lyrics', () => {
+    const workspace = useLyricsWorkspace(undefined, ref({ position_ms: 0, user_offset_ms: 0 }))
+    workspace.text.value = { format: 'plain', offset_ms: 0, lines: [{ text: 'verse' }] }
+    workspace.adjustTiming(1)
+    expect(workspace.timingOffset.value).toBe(0)
+  })
+
   it('seek by line clamps to duration', () => {
     const query = { title: 'song', artist: 'artist' }
     const position = { position_ms: 0, duration_ms: 50_000, user_offset_ms: 0 }

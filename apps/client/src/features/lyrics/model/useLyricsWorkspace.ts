@@ -68,10 +68,27 @@ export function useLyricsWorkspace(
   const offlineCached = ref(false)
   const autoScrollPaused = ref(false)
   const manualScrollOffset = ref(0)
+  const timingOffset = ref(0)
+  const timingStepMs = 100
+  const effectiveOffset = computed(() => position.value.user_offset_ms + timingOffset.value)
+  const queryKey = computed(() => JSON.stringify(toValue(query)))
+
+  watch(queryKey, () => { timingOffset.value = 0 }, { flush: 'sync' })
+
+  function adjustTiming(direction: -1 | 1) {
+    if (text.value?.format !== 'lrc') return
+    timingOffset.value += direction * timingStepMs
+    resumeAutoScroll()
+  }
+
+  function resetTiming() {
+    timingOffset.value = 0
+    resumeAutoScroll()
+  }
 
   // A new track or retry invalidates any older in-flight response. Compare
   // metadata rather than object identity: playback snapshots arrive often.
-  watch([() => JSON.stringify(toValue(query)), attempt], async (_, __, onCleanup) => {
+  watch([queryKey, attempt], async (_, __, onCleanup) => {
     let obsolete = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
     onCleanup(() => {
@@ -116,7 +133,7 @@ export function useLyricsWorkspace(
     return selectCurrentLine(
       text.value,
       position.value.position_ms,
-      position.value.user_offset_ms,
+      effectiveOffset.value,
     )
   })
 
@@ -136,7 +153,7 @@ export function useLyricsWorkspace(
   function seekByLine(line: LyricsLine): number {
     const timestamp = line.timestamp_ms
     if (timestamp == null) return position.value.position_ms
-    return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - position.value.user_offset_ms, position.value.duration_ms)
+    return clampSeek(timestamp + (text.value?.offset_ms ?? 0) - effectiveOffset.value, position.value.duration_ms)
   }
 
   /**
@@ -181,6 +198,10 @@ export function useLyricsWorkspace(
     format,
     seekSupported,
     autoScrollTarget,
+    timingOffset,
+    timingStepMs,
+    adjustTiming,
+    resetTiming,
     seekByLine,
     pauseAutoScroll,
     resumeAutoScroll,
