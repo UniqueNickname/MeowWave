@@ -17,23 +17,16 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.background, .shade {
+.background {
   position: absolute;
   z-index: -1;
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
   pointer-events: none;
-}
-
-.background {
   object-fit: cover;
   filter: blur(56px);
   transform: scale(1.15);
-}
-
-.shade {
-  background: color-mix(in srgb, var(--color-surface) 84%, transparent);
 }
 
 .close {

@@ -177,6 +177,7 @@ onUnmounted(resume)
 
 .synced .line-text, .synced .seek-button {
   transform-origin: left center;
+  transform: scale(0.75);
   transition: transform 280ms ease;
 }
 
@@ -185,7 +186,7 @@ onUnmounted(resume)
   opacity: 1;
 }
 
-.current .line-text, .current .seek-button {
+.synced .current .line-text, .synced .current .seek-button {
   transform: scale(1.1);
 }
 
