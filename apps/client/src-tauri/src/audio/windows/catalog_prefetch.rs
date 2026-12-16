@@ -1,4 +1,6 @@
 //! Sequential source-only preparation. Never send a native playback request.
+use meowwave_native_music::source_resolution::{find_source_with_plan, SearchPlan, SearchPolicy};
+
 use super::{AudioError, AudioService, AuthClient, Uuid};
 use crate::auth::catalog::{
     external::{load_playback_sources, profile_scope, SourceInput},
@@ -107,6 +109,22 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         target.title.clone(),
         target.duration_ms,
     );
+    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+        .await
+        .unwrap_or_default();
+    if !current() || profile_scope(auth).await.ok().as_ref() != Some(&scope) {
+        return Ok(false);
+    }
+    let plan = SearchPlan::new(
+        &artist,
+        &title,
+        duration,
+        aliases
+            .iter()
+            .map(|alias| (alias.artist.clone(), alias.title.clone())),
+        aliases.iter().find_map(|alias| alias.album_query()),
+        SearchPolicy::Prefetch,
+    );
     let worker_epoch = epoch.clone();
     let trace = meowwave_native_music::search_trace::SearchTrace::new(
         &target.scope.path,
@@ -116,9 +134,7 @@ pub(in crate::audio) async fn prefetch_catalog_source(
     );
     let candidate = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-            meowwave_native_music::source_resolution::find_source(&artist, &title, duration, || {
-                *worker_epoch.borrow() == generation
-            })
+            find_source_with_plan(&plan, || *worker_epoch.borrow() == generation)
         })
     })
     .await
@@ -127,6 +143,9 @@ pub(in crate::audio) async fn prefetch_catalog_source(
         eprintln!("meowwave: queue source preparation incomplete: {recording}");
         return Ok(false);
     };
+    if profile_scope(auth).await.ok().as_ref() != Some(&scope) || !current() {
+        return Ok(false);
+    }
     let source = SourceInput {
         provider: candidate.provider,
         external_key: candidate.external_id,

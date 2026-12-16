@@ -1,7 +1,13 @@
 //! Resolve a stable provider descriptor without preparing or retaining audio.
 use std::collections::HashSet;
 
-use crate::{matching::matches_track, search_trace, ExternalTrack, MusicSearchProvider};
+use crate::{search_trace, ExternalTrack, MusicSearchProvider};
+
+mod plan;
+pub use plan::{
+    descriptor_provider, new_source, search_query, ObservedCandidates, SearchPlan, SearchPolicy,
+    CANDIDATES_PER_QUERY, STORAGE_DESCRIPTOR_LIMIT,
+};
 
 /// One bounded, title-focused retry after the ordinary provider chain.
 pub fn focused_query(artist: &str, title: &str) -> String {
@@ -31,14 +37,18 @@ pub fn find_source(
     duration_ms: u64,
     current: impl Fn() -> bool,
 ) -> Option<ExternalTrack> {
+    let plan = SearchPlan::new(artist, title, duration_ms, [], None, SearchPolicy::Prefetch);
+    find_source_with_plan(&plan, current)
+}
+
+pub fn find_source_with_plan(plan: &SearchPlan, current: impl Fn() -> bool) -> Option<ExternalTrack> {
+    let titles = plan.titles();
     resolve(
-        artist,
-        title,
-        duration_ms,
+        plan,
         &current,
         |provider, query| {
             provider
-                .search_for(query, &[title.to_owned()], &current)
+                .search_for(query, &titles, &current)
                 .unwrap_or_default()
         },
         |candidate| candidate.provider.probe(&candidate.external_id).is_ok(),
@@ -46,65 +56,39 @@ pub fn find_source(
 }
 
 fn resolve(
-    artist: &str,
-    title: &str,
-    duration_ms: u64,
+    plan: &SearchPlan,
     current: &impl Fn() -> bool,
     mut search: impl FnMut(MusicSearchProvider, &str) -> Vec<ExternalTrack>,
     mut probe: impl FnMut(&ExternalTrack) -> bool,
 ) -> Option<ExternalTrack> {
-    let query: String = format!("{artist} {title}")
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(200)
-        .collect();
-    if query.trim().is_empty() || !(1..=1_200_000).contains(&duration_ms) {
+    if !plan.valid_target() {
         return None;
     }
     let mut seen = HashSet::new();
-    let focused = focused_query(artist, title);
-    let video = video_query(artist, title);
-    for (provider, query) in [
-        (MusicSearchProvider::Soundcloud, &query),
-        (MusicSearchProvider::YoutubeMusic, &query),
-        (MusicSearchProvider::Youtube, &query),
-        (MusicSearchProvider::Youtube, &focused),
-        (MusicSearchProvider::Youtube, &video),
-    ] {
+    let mut observed = ObservedCandidates::default();
+    for (provider, query) in plan.queries() {
         if !current() {
             return None;
         }
-        let mut candidates = search(provider, query);
-        candidates.sort_by_key(|candidate| {
-            std::cmp::Reverse(crate::matching::source_rank(
-                artist,
-                title,
-                duration_ms,
-                candidate,
-            ))
-        });
+        let mut candidates = search(*provider, query);
+        if !current() {
+            return None;
+        }
+        observed.retain_new(&mut candidates);
+        plan.sort_candidates(&mut candidates);
         let mut selected = 0;
         for candidate in candidates {
-            let matched = matches_track(artist, title, duration_ms, &candidate);
-            search_trace::event("metadata_match", || {
-                let mut identity = candidate.clone();
-                identity.duration_ms = Some(duration_ms);
-                crate::source_assessment::trace_fields(
-                    artist,
-                    title,
-                    &candidate,
-                    duration_ms,
-                    matches_track(artist, title, duration_ms, &identity),
-                    (!candidate.provider.valid_id(&candidate.external_id)).then_some("invalid_id"),
-                    matched,
-                )
-            });
+            if !current() {
+                return None;
+            }
+            let matched = plan.matches(&candidate);
+            search_trace::event("metadata_match", || plan.trace_fields(&candidate));
             if !matched {
                 continue;
             }
-            let reason = if selected >= 2 {
+            let reason = if selected >= CANDIDATES_PER_QUERY {
                 Some("provider_candidate_limit")
-            } else if !seen.insert((candidate.provider.as_str(), candidate.external_id.clone())) {
+            } else if !new_source(&mut seen, &candidate) {
                 Some("duplicate_source")
             } else {
                 None
@@ -153,9 +137,7 @@ mod tests {
     fn resolves_only_exact_available_sources_and_skips_duplicate_probes() {
         let probes = Cell::new(0);
         let source = resolve(
-            "Artist",
-            "Song",
-            180_000,
+            &SearchPlan::new("Artist", "Song", 180_000, [], None, SearchPolicy::Prefetch),
             &|| true,
             |provider, _| {
                 if provider == MusicSearchProvider::Soundcloud {
@@ -182,9 +164,7 @@ mod tests {
     #[test]
     fn resolves_performer_cover_from_youtube() {
         let source = resolve(
-            "9Lana",
-            "propose",
-            234_000,
+            &SearchPlan::new("9Lana", "propose", 234_000, [], None, SearchPolicy::Prefetch),
             &|| true,
             |provider, _| {
                 if provider != MusicSearchProvider::Youtube {
@@ -207,9 +187,7 @@ mod tests {
     fn cancellation_during_probe_does_not_return_stale_source() {
         let current = Cell::new(true);
         assert!(resolve(
-            "Artist",
-            "Song",
-            180_000,
+            &SearchPlan::new("Artist", "Song", 180_000, [], None, SearchPolicy::Prefetch),
             &|| current.get(),
             |_, _| vec![candidate("1", "Song")],
             |_| {
