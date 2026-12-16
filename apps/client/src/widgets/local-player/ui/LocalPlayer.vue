@@ -429,10 +429,10 @@ onUnmounted(() => {
       :lyrics-workspace="lyricsWorkspace" @seek="seekLyrics" @artwork-error="artwork = null"
     >
       <template #track>
-        <span v-if="!expanded" :class="$style.artwork" aria-hidden="true">
+        <button v-if="!expanded" id="player-artwork" type="button" :class="$style.artwork" :disabled="!snapshot?.title" :aria-label="t('audioExpandPlayer')" :title="t('audioExpandPlayer')" @click="expanded = true">
           <img v-if="artwork" :src="artwork" alt="" @error="artwork = null">
-          <Music2 v-else :size="20" />
-        </span>
+          <Music2 v-else :size="20" aria-hidden="true" />
+        </button>
         <div :class="[$style.track, { [$style['expanded-track']]: expanded }]">
           <strong :title="snapshot?.title ?? t('audioNothingPlaying')">{{ snapshot?.title ?? t('audioNothingPlaying') }}</strong>
           <button v-if="artistLabel && currentMenuTarget && openTrackMenu && (currentRecording || actions.entry.value?.kind === 'discovery' || downloadDiscoveryId(actions.saved.value) || actions.saved.value?.discovery_artist_id)" type="button" :class="$style.artist" :title="artistLabel" @click="openTrackMenu(currentMenuTarget, 'artists')">{{ artistLabel }}</button>
@@ -467,12 +467,14 @@ onUnmounted(() => {
         >
         <span :class="$style.time">{{ snapshot?.duration_ms == null ? '—' : time(snapshot.duration_ms) }}</span>
       </template>
-      <template #actions>
+      <template #download>
         <TrackDownloadButton
           v-if="snapshot?.title && canDownload" id="player-download" compact :title="snapshot.title" :downloaded="actions.downloaded.value"
           :downloading="Boolean(actions.downloading.value || queuedCurrent)" :disabled="removing || Boolean(actions.submitting.value) || (actions.downloaded.value && (busy || downloading)) || (!currentRecording && (busy || Boolean(phase)))"
           @download="playerDownload"
         />
+      </template>
+      <template #actions>
         <UiIconButton v-if="lyricsText?.lines.length" id="toggle-lyrics" compact :label="t('lyricsPanel')" :pressed="panel === 'lyrics'" :aria-expanded="panel === 'lyrics'" aria-controls="lyrics-panel" @click="$emit('togglePanel', 'lyrics')">
           <MicVocal :size="17" aria-hidden="true" />
         </UiIconButton>
@@ -482,7 +484,7 @@ onUnmounted(() => {
         <div v-if="snapshot?.title" :class="$style.volume">
           <Volume2 :size="17" aria-hidden="true" />
           <input
-            type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy || Boolean(phase)"
+            id="audio-volume" type="range" min="0" max="100" :style="{ '--range-fill': `${Math.round(snapshot.volume * 100)}%` }" :value="Math.round(snapshot.volume * 100)" :disabled="busy || Boolean(phase)"
             :aria-label="t('audioVolume')" @change="changeVolume"
           >
         </div>

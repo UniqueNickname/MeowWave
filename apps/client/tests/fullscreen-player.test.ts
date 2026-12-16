@@ -35,8 +35,19 @@ describe('fullscreen player', () => {
     await vi.waitFor(() => expect(mount.querySelector('#toggle-lyrics')).not.toBeNull())
     mount.querySelector<HTMLButtonElement>('#toggle-lyrics')!.click()
     await vi.waitFor(() => expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture verse'))
-    mount.querySelector<HTMLButtonElement>('#toggle-fullscreen-player')!.click()
+    await vi.waitFor(() => expect(mount.querySelector('#player-download')).not.toBeNull())
+    const normalDownload = mount.querySelector('#player-download')!
+    const normalVolume = mount.querySelector('#audio-volume')!
+    expect(normalDownload.compareDocumentPosition(normalVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const artworkButton = mount.querySelector<HTMLButtonElement>('#player-artwork')!
+    expect(artworkButton.disabled).toBe(false)
+    artworkButton.focus()
+    artworkButton.click()
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player[open] #lyrics-panel')).not.toBeNull())
+    const fullVolume = mount.querySelector('#fullscreen-player #audio-volume')!
+    const fullDownload = mount.querySelector('#fullscreen-player #player-download')!
+    expect(fullVolume.compareDocumentPosition(fullDownload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(mount.querySelectorAll('#player-download')).toHaveLength(1)
     expect(mount.querySelectorAll('#lyrics-panel')).toHaveLength(1)
     expect(mount.querySelectorAll('#audio-position')).toHaveLength(1)
     expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('1000')
@@ -52,6 +63,7 @@ describe('fullscreen player', () => {
     await vi.waitFor(() => expect(mount.querySelector('#fullscreen-player')).toBeNull())
     expect(mount.querySelector('#lyrics-panel [aria-current="true"]')?.textContent).toContain('Fixture chorus')
     expect(mount.querySelector<HTMLInputElement>('#audio-position')?.value).toBe('4000')
+    expect(document.activeElement?.id).toBe('player-artwork')
     expect(invoke).not.toHaveBeenCalledWith('audio_control', { action: { kind: 'stop' } })
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'lyrics_resolve')).toHaveLength(1)
     mount.querySelector<HTMLButtonElement>('#toggle-fullscreen-player')!.click()

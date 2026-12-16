@@ -12,10 +12,16 @@ const emit = defineEmits<{ seek: [positionMs: number]; artworkError: [] }>()
 const expanded = defineModel<boolean>('expanded', { required: true })
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 
+let openerId = 'toggle-fullscreen-player'
+
+watch(expanded, (open) => {
+  if (open) openerId = document.activeElement?.id === 'player-artwork' ? 'player-artwork' : 'toggle-fullscreen-player'
+}, { flush: 'sync' })
+
 async function close() {
   expanded.value = false
   await nextTick()
-  document.getElementById('toggle-fullscreen-player')?.focus()
+  document.getElementById(openerId)?.focus()
 }
 
 watch(() => props.title, (title) => {
@@ -44,7 +50,9 @@ watch(() => props.title, (title) => {
             <template #transport><slot name="transport" /></template>
             <template #progress><slot name="progress" /></template>
             <template #actions>
+              <slot v-if="!expanded" name="download" />
               <slot name="actions" />
+              <slot v-if="expanded" name="download" />
               <UiIconButton v-if="title && !expanded" id="toggle-fullscreen-player" compact :label="t('audioExpandPlayer')" @click="expanded = true">
                 <Maximize :size="18" aria-hidden="true" />
               </UiIconButton>
