@@ -150,7 +150,8 @@ impl SearchPlan {
             .iter()
             .map(|(artist, title)| {
                 let rank = matching::source_rank(artist, title, self.duration_ms, candidate);
-                let assessment = source_assessment::assess(artist, title, self.duration_ms, candidate);
+                let assessment =
+                    source_assessment::assess(artist, title, self.duration_ms, candidate);
                 (rank, assessment.score, artist.as_str(), title.as_str())
             })
             .max_by_key(|(rank, score, _, _)| (*rank, *score))
@@ -177,9 +178,10 @@ impl SearchPlan {
             candidate,
             self.duration_ms,
             self.canonical_version(candidate)
-                && self.identities.iter().any(|(artist, title)| {
-                    matching::matches_identity(artist, title, candidate)
-                }),
+                && self
+                    .identities
+                    .iter()
+                    .any(|(artist, title)| matching::matches_identity(artist, title, candidate)),
             (!candidate.provider.valid_id(&candidate.external_id)).then_some("invalid_id"),
             rank > 0,
         )

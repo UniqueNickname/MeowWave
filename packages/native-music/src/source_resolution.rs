@@ -41,7 +41,10 @@ pub fn find_source(
     find_source_with_plan(&plan, current)
 }
 
-pub fn find_source_with_plan(plan: &SearchPlan, current: impl Fn() -> bool) -> Option<ExternalTrack> {
+pub fn find_source_with_plan(
+    plan: &SearchPlan,
+    current: impl Fn() -> bool,
+) -> Option<ExternalTrack> {
     let titles = plan.titles();
     resolve(
         plan,
@@ -164,7 +167,14 @@ mod tests {
     #[test]
     fn resolves_performer_cover_from_youtube() {
         let source = resolve(
-            &SearchPlan::new("9Lana", "propose", 234_000, [], None, SearchPolicy::Prefetch),
+            &SearchPlan::new(
+                "9Lana",
+                "propose",
+                234_000,
+                [],
+                None,
+                SearchPolicy::Prefetch,
+            ),
             &|| true,
             |provider, _| {
                 if provider != MusicSearchProvider::Youtube {
