@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog.rs": {
-    "mtime": 1797339979.610134,
-    "seen": 1797351785.6019404,
-    "ast_hash": "a024821f7424b147beb686238ced7d19",
+    "mtime": 1797361160.131488,
+    "seen": 1797361381.1054516,
+    "ast_hash": "78a25a1e9d9d0d5a5c4447a9da455980",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/collection_files.rs": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/model/useCatalog.ts": {
-    "mtime": 1797339979.6568725,
-    "seen": 1797351785.6021845,
-    "ast_hash": "72b510062cefde13fc62c1d565f2b17b",
+    "mtime": 1797361697.2681012,
+    "seen": 1797361711.9684815,
+    "ast_hash": "72351f22b5506670275475de6507df32",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/CatalogResults.vue": {
@@ -816,9 +816,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/catalog.ts": {
-    "mtime": 1797339979.6654882,
-    "seen": 1797351785.602212,
-    "ast_hash": "38a507863188302aa0f7010f82591f50",
+    "mtime": 1797361160.8531654,
+    "seen": 1797361381.1550598,
+    "ast_hash": "a6154932c71e2a92ab92f5da3d2bfe38",
     "semantic_hash": ""
   },
   "apps/client/src/shared/platform/files.ts": {
@@ -2718,8 +2718,8 @@
     "semantic_hash": ""
   },
   "apps/client/tests/catalog-player.test.ts": {
-    "mtime": 1797339979.6902823,
-    "seen": 1797351785.6022964,
+    "mtime": 1797361346.0094175,
+    "seen": 1797361381.1766884,
     "ast_hash": "c56b9ae17a3b733edaf0cf335cf2180e",
     "semantic_hash": ""
   },
@@ -3186,15 +3186,15 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/release_projection.rs": {
-    "mtime": 1796924052.9680698,
-    "seen": 1797351785.6019645,
-    "ast_hash": "fc7209d758d55dcadbad5779b26d26a3",
+    "mtime": 1797361160.66603,
+    "seen": 1797361381.1089067,
+    "ast_hash": "219f4b427309e6f49023049e699aa082",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/saved_albums.rs": {
-    "mtime": 1797138544.9742098,
-    "seen": 1797351785.6019654,
-    "ast_hash": "3f6b3ad57fd38c792ee0ccc079743729",
+    "mtime": 1797361160.2920156,
+    "seen": 1797361381.1089087,
+    "ast_hash": "4a79b468f63015cd9c7fa1fb66eeac79",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/storage.rs": {
@@ -3432,9 +3432,9 @@
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/TrackActionDialog.vue": {
-    "mtime": 1797339979.6614723,
-    "seen": 1797351785.6022034,
-    "ast_hash": "bdce9faad6dcce1e54b3897ac33bc020",
+    "mtime": 1797361597.2869527,
+    "seen": 1797361622.492939,
+    "ast_hash": "8d7d575589fe44cb66bbedf4e5cf3adb",
     "semantic_hash": ""
   },
   "apps/client/src/pages/workspace/ui/WorkspaceHeading.vue": {
@@ -3738,15 +3738,15 @@
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_plan.rs": {
-    "mtime": 1797339979.712768,
-    "seen": 1797351785.6023872,
-    "ast_hash": "07ce1bbcae3f416580c5f05ad0e025e4",
+    "mtime": 1797361195.5053523,
+    "seen": 1797361381.1935594,
+    "ast_hash": "377bf6203f78c5a241881a22819831f4",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_queue.rs": {
-    "mtime": 1797339979.7142823,
-    "seen": 1797351785.6023881,
-    "ast_hash": "b07c7659e00adb054b329fa4d57eed6f",
+    "mtime": 1797361390.223364,
+    "seen": 1797361426.133246,
+    "ast_hash": "4fd36697c388c2d9c690fd68cee063c6",
     "semantic_hash": ""
   },
   "apps/server/src/auth/storage_queue_admin.rs": {
@@ -3834,9 +3834,9 @@
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_queue.rs": {
-    "mtime": 1797115183.498974,
-    "seen": 1797351785.6025283,
-    "ast_hash": "afad78042a1bd8f17efe1de22adfa69e",
+    "mtime": 1797361365.2530715,
+    "seen": 1797361381.217472,
+    "ast_hash": "ad479c2c9c4689a4f4c22ebafccc2bf0",
     "semantic_hash": ""
   },
   "apps/server/tests/admin_jobs/storage_read.rs": {
@@ -4008,9 +4008,9 @@
     "semantic_hash": ""
   },
   "apps/client/tests/album-downloads.test.ts": {
-    "mtime": 1797186506.0986047,
-    "seen": 1797351785.6022913,
-    "ast_hash": "ce0ddc74b923d26e22e5ab788ce84ecb",
+    "mtime": 1797361597.449374,
+    "seen": 1797361622.5098307,
+    "ast_hash": "df1c6866df0c00ba6856ffee9a1d4336",
     "semantic_hash": ""
   },
   "apps/client/src/features/manage-downloads/ui/DownloadRow.vue": {
@@ -4992,9 +4992,9 @@
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/catalog/fetch_page.rs": {
-    "mtime": 1797175435.1832597,
-    "seen": 1797351785.601951,
-    "ast_hash": "a9f57419224d8b409fa886904f818dc1",
+    "mtime": 1797361195.3055072,
+    "seen": 1797361381.1069705,
+    "ast_hash": "93b09c13bc0e5931a391fce22ba7ad83",
     "semantic_hash": ""
   },
   "apps/client/src-tauri/src/auth/local_audio/managed/inventory.rs": {

@@ -1,5 +1,5 @@
 import type { Messages } from '../../../shared/i18n'
-import type { CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
+import type { CatalogDestination, CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref } from 'vue'
 import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
 import { useTrackLikes } from './useTrackLikes'
@@ -26,7 +26,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       if (entry.kind === 'recording' && entry.recording.id === track.id) entry.recording.like = state
     }
   }
-  interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean }
+  interface Snapshot { items: CatalogEntry[]; cursor: string | null; cached: boolean; likesPending: boolean; releaseView?: CatalogDestination }
   const snapshots = new Map<string, Snapshot>()
   const discoveryArtwork = new Map<string, string>()
   const viewKey = (target: CatalogView) => target.kind === 'search'
@@ -45,6 +45,18 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     disposed = true
   })
 
+  function applyRelease(release?: Extract<CatalogEntry, { kind: 'release' }>['release']) {
+    const current = view.value
+    if (current.kind !== 'release' || release?.id !== current.id) return
+    view.value = {
+      ...current,
+      groupId: release.type === 'album' ? release.group_id ?? current.groupId : current.groupId,
+      artist: release.artists.map(artist => artist.name).join(', ') || current.artist,
+      artistCredits: release.artists.length ? release.artists : current.artistCredits,
+      year: release.release_date?.slice(0, 4) ?? current.year,
+    }
+  }
+
   async function load() {
     if (loading.value || refreshing.value || view.value.kind === 'discovery') return
     const request = generation
@@ -62,6 +74,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
             const page = await readCatalogPage(currentView, next, true)
             if (request !== generation) return
             if (!page.cached) throw new Error('Expected local catalog page')
+            applyRelease(page.release)
             local.push(...page.items)
             next = page.next_cursor
             if (next && seen.has(next)) throw new Error('Repeated collection cursor')
@@ -104,6 +117,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
           return readCatalogPage(currentView, null)
         })
         if (request !== generation) return
+        applyRelease(page.release)
         for (const entry of page.items) {
           if (entry.kind === 'recording' && entry.recording.like) likes.remember(entry.recording, entry.recording.like)
         }
@@ -187,6 +201,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       do {
         const page = await readCatalogPage(target, next)
         if (request !== generation || loading.value) return
+        applyRelease(page.release)
         updated.push(...page.items)
         next = page.next_cursor
         if (next && seen.has(next)) return
@@ -225,6 +240,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       snapshots.delete(key)
       snapshots.set(key, {
         items: [...items.value], cursor: cursor.value, cached: cached.value, likesPending: likesPending.value,
+        releaseView: view.value.kind === 'release' ? view.value : undefined,
       })
       while (snapshots.size > 12) snapshots.delete(snapshots.keys().next().value!)
     }
@@ -234,7 +250,7 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
       return
     }
     generation++
-    view.value = next
+    view.value = next.kind === 'release' && !next.groupId ? saved.releaseView ?? next : next
     items.value = [...saved.items]
     cursor.value = saved.cursor
     cached.value = saved.cached

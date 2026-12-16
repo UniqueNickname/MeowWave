@@ -177,6 +177,8 @@ impl From<Recording> for CatalogEntry {
 pub(crate) struct CatalogPage<T> {
     items: Vec<T>,
     next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release: Option<Release>,
     #[serde(skip_deserializing)]
     cached: bool,
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
@@ -372,6 +374,7 @@ async fn cached_recordings(
     Ok(CatalogPage {
         items,
         next_cursor,
+        release: None,
         cached: true,
         likes_pending,
     })
