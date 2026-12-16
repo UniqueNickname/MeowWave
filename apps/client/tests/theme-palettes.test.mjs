@@ -1,10 +1,12 @@
 // @vitest-environment node
 
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compile } from 'sass'
 import { describe, expect, it } from 'vitest'
 import { themeOptions } from '../src/shared/theme'
 
+const baseStyles = readFileSync(new URL('../src/shared/theme/tokens.css', import.meta.url), 'utf8')
 const styles = compile(fileURLToPath(new URL('../src/shared/theme/editions.scss', import.meta.url))).css
 const editions = Object.keys(themeOptions).filter((theme) => !['light', 'system'].includes(theme))
 const paletteTokens = [
@@ -35,9 +37,8 @@ describe('reference palettes', () => {
   it('keeps Dark truly black without decorative background fills', () => {
     const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
     expect(block).toMatch(/--color-background:\s*#(?:000000|000);/i)
-    for (const fill of ['shell', 'panel', 'canvas', 'workspace-header', 'atmosphere']) {
-      expect(block, fill).toMatch(new RegExp(`--fill-${fill}:\\s*none;`))
-    }
+    expect(block).toMatch(/--fill-atmosphere:\s*none;/)
+    expect(block).toContain('--shadow-accent: none;')
   })
 
   it('uses white accents and black foregrounds on primary actions in Dark', () => {
@@ -48,17 +49,27 @@ describe('reference palettes', () => {
     expect(luminance(palette['on-accent'])).toBe(0)
   })
 
-  it('uses one workspace surface and removes decorative panel seams only in Dark', () => {
-    const block = styles.split('[data-theme=dark] {')[1]?.split('}')[0] ?? ''
-    expect(block).toContain('--workspace-surface: var(--color-background);')
-    for (const token of ['workspace-gap', 'workspace-panel-radius', 'panel-border-width', 'panel-divider-width'])
-      expect(block, token).toMatch(new RegExp(`--${token}:\\s*0;`))
-    expect(block).toContain('--button-border-color: transparent;')
-    expect(block).not.toMatch(/--border-width:/)
-    for (const edition of editions.filter(id => id !== 'dark')) {
-      const blocks = styles.split(`[data-theme=${edition}] {`).slice(1).map(block => block.split('}')[0])
-      expect(blocks.join(''), edition).not.toMatch(/--workspace-(surface|gap|panel-radius):/)
+  it('shares one seamless workspace across all palettes and both System schemes', () => {
+    const tokens = {
+      'workspace-surface': 'var(--color-background)',
+      'workspace-gap': '0',
+      'workspace-panel-radius': '0',
+      'panel-border-width': '0',
+      'panel-divider-width': '0',
+      'button-border-color': 'transparent',
+      'panel-shadow': 'none',
+      'fill-shell': 'none',
+      'fill-panel': 'none',
+      'fill-canvas': 'none',
+      'fill-workspace-header': 'none',
     }
+    for (const [name, value] of Object.entries(tokens)) {
+      const declarations = Array.from(baseStyles.matchAll(new RegExp('--' + name + ':\\s*([^;]+);', 'g')), match => match[1].trim())
+      expect(declarations, name).toEqual([value])
+      expect(styles, name).not.toContain('--' + name + ':')
+    }
+    expect(baseStyles).toMatch(/--border-width:\s*1px;/)
+    expect(styles).not.toMatch(/--library-[\w-]+:/)
   })
 
   it('uses the same dark palette in System mode', () => {
@@ -83,7 +94,7 @@ describe('reference palettes', () => {
     const palette = Object.fromEntries(blocks.flatMap(block => Array.from(block.matchAll(colorDeclarations), ([, token, value]) => [token, value])))
     for (const token of paletteTokens)
       expect(palette[token] ?? '', token).toMatch(hexColor)
-    for (const surface of ['surface', 'elevated', 'field', 'selected']) {
+    for (const surface of ['background', 'surface', 'elevated', 'field', 'selected']) {
       for (const foreground of ['text-primary', 'text-secondary', 'text-muted', 'accent'])
         expect(contrast(palette[foreground], palette[surface]), `${foreground} on ${surface}`).toBeGreaterThanOrEqual(4.5)
     }
