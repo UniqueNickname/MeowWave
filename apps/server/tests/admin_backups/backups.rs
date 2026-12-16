@@ -185,3 +185,60 @@ async fn list_backups_pages_and_rejects_bad_queries() {
         );
     }
 }
+
+#[tokio::test]
+async fn privileged_mutations_keep_one_idempotency_namespace_across_routers() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, router) = setup(directory.path()).await;
+    let token = owner_token(&router).await;
+    let key = Uuid::new_v4();
+    let (status, backup) = call_key(
+        &router,
+        Method::POST,
+        "/v1/admin/backups",
+        Some(&token),
+        Some(key),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    for (method, path, body) in [
+        (
+            Method::POST,
+            "/v1/admin/users",
+            json!({"username": "Not created", "role": "user"}),
+        ),
+        (
+            Method::PUT,
+            "/v1/admin/storage/policy",
+            json!({"auto_fill_enabled": false, "revision": 2, "disk_budget_bytes": 1073741824, "max_concurrent_jobs": 2}),
+        ),
+    ] {
+        let (status, body) =
+            call_key(&router, method, path, Some(&token), Some(key), Some(&body)).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
+    }
+
+    let (users, backups, policy): (i64, i64, bool) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM backups),
+         (SELECT auto_fill_enabled FROM storage_policy)",
+    )
+    .fetch_one(&database)
+    .await
+    .unwrap();
+    assert_eq!((users, backups, policy), (1, 1, true));
+
+    assert_eq!(
+        call_key(
+            &router,
+            Method::POST,
+            "/v1/admin/backups",
+            Some(&token),
+            Some(key),
+            None,
+        )
+        .await,
+        (StatusCode::ACCEPTED, backup),
+    );
+}
