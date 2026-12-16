@@ -57,7 +57,7 @@ pub(super) async fn change_password(
         .await?
         .ok_or(AuthFailure::Expired)?;
 
-    let permit = state.reserve_password_check()?;
+    let permit = state.password_checks.reserve_password_check()?;
     let (password, hash) = (current.clone(), stored.clone());
     let verified = tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -72,7 +72,7 @@ pub(super) async fn change_password(
     if !verified {
         return Err(AuthFailure::Credentials);
     }
-    let permit = state.reserve_password_check()?;
+    let permit = state.password_checks.reserve_password_check()?;
     let password = replacement.clone();
     let replacement_hash = tokio::task::spawn_blocking(move || {
         let _permit = permit;

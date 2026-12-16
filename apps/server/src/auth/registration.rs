@@ -43,7 +43,9 @@ pub(super) async fn register(
     if !valid_password(&password) || !input.device.is_valid() {
         return Err(AuthFailure::Validation);
     }
-    state.record_attempt(source, &username_key)?;
+    state
+        .password_checks
+        .record_attempt(source, &username_key)?;
     let invite = Zeroizing::new(input.invite);
     if !valid_token(&invite) {
         return Err(AuthFailure::Credentials);
@@ -52,7 +54,7 @@ pub(super) async fn register(
     let now = now_ms().ok_or(AuthFailure::Unavailable)?;
     active_invite(&state.database, &hash, now).await?;
 
-    let permit = state.reserve_password_check()?;
+    let permit = state.password_checks.reserve_password_check()?;
     let password_hash = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         Argon2::default()

@@ -1,4 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
 
 export { isTauri as isNativeApp }
 export { type AudioAction, type AudioSnapshot, type CollectionListeningContext, collectionListeningContext, controlAudio, openAudioFile } from './audio'
@@ -14,23 +14,8 @@ export { cancelYandexLogin, confirmImport, connectYandex, disconnectYandex, type
 export { type LikeConflict, readLikeConflicts, resolveLike, setLiked } from './likes'
 export { checkMusicSource, type ExternalPublication, type ExternalTrack, lookupMusicSources, type MusicProvider, type MusicSearchProvider, openCatalogSource, openExternalAudio, publishExternalRecording, requestExternalAction, searchMusic } from './music'
 export { createPlaylist, deletePlaylist, editPlaylist, insertPlaylistTrack, movePlaylistItem, type Playlist, type PlaylistItem, readPlaylistItems, readPlaylists, removePlaylistItem } from './playlists'
+export { createPlatformAdapter, getNativeRuntime, type PlatformAdapter, type PlatformCapabilities, platformCapabilities, providePlatformAdapter, type RuntimeInfo, usePlatformAdapter, usePlatformCapabilities } from './runtime'
+export { type PlatformServices, requirePlatformService } from './services'
 export { cancelStorageBatch, cancelStorageJob, clearStorageHistory, createStorageBatch, createStoragePairing, deleteStorageObject, forgetStorageNode, readStorageOverview, retryStorageJob, revokeStorageNode, type StorageDeleteCandidate, type StorageOverview, type StoragePairing, type StoragePolicy, type StorageQueue, updateStoragePolicy } from './storage-admin'
 export { type PlaylistCreationConflict, type PlaylistRemovalConflict, readPlaylistCreationConflicts, readPlaylistRemovalConflicts, resolvePlaylistCreation, resolvePlaylistRemoval, updateLibrarySnapshot } from './sync'
 export { type PlaylistRenameConflict, readPlaylistRenameConflicts, resolvePlaylistRename } from './sync'
-
-
-export interface RuntimeInfo {
-  platform: string
-  architecture: string
-  version: string
-}
-
-export async function getNativeRuntime(): Promise<RuntimeInfo | null> {
-  if (!isTauri()) return null
-
-  try {
-    return await invoke<RuntimeInfo>('native_runtime')
-  } catch {
-    throw new Error('NATIVE_RUNTIME_UNAVAILABLE')
-  }
-}

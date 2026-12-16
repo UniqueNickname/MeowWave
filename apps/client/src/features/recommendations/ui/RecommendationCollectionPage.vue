@@ -7,6 +7,7 @@ import { Ellipsis } from '@lucide/vue'
 import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
+import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { collectionListeningContext } from '../../../shared/platform'
 import { saveRecommendationPlaylist } from '../../../shared/platform/recommendations'
 import { notify, UiButton, UiCollectionActions, UiCollectionHeader, UiField, UiIconButton, UiMediaGrid, UiModal, UiSkeleton } from '../../../shared/ui'
@@ -129,14 +130,14 @@ void load()
 async function play(shuffled = false) {
   if (!snapshot.value || preparing.value || props.busy) return
   if (props.kind !== 'weekly_releases') {
-    if (playable.value.length) emit('play', playable.value.map(recording => ({ kind: 'catalog', recording, searchUnregistered: true })), 0, shuffled, context.value)
+    if (playable.value.length) emit('play', catalogPlaybackTracks(playable.value, { searchUnregistered: true }), 0, shuffled, context.value)
     return
   }
   preparing.value = true
   try {
     const tracks = await weeklyRecordings(snapshot.value.items, current, cached.value, props.downloaded)
     if (!current()) return
-    if (tracks.length) emit('play', tracks.map(recording => ({ kind: 'catalog', recording, searchUnregistered: true })), 0, shuffled, context.value)
+    if (tracks.length) emit('play', catalogPlaybackTracks(tracks, { searchUnregistered: true }), 0, shuffled, context.value)
     else notify.error(t('historyNoPlayable'))
   } catch {
     if (current()) notify.error(t('recommendationLoadError'))

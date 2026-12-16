@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { setPlaybackBlocked } from './playbackBlocking'
 
 defineOptions({ inheritAttrs: false })
 
@@ -15,6 +16,11 @@ const dialog = ref<HTMLDialogElement>()
 const closing = ref(false)
 const visible = computed(() => props.open && !closing.value)
 let previous: HTMLElement | undefined
+const playbackBlocker = Symbol('modal')
+const blocksPlayback = () => !props.dismissible && props.blur
+watch([() => props.dismissible, () => props.blur], () => {
+  setPlaybackBlocked(playbackBlocker, Boolean(dialog.value?.open) && blocksPlayback())
+}, { flush: 'sync' })
 
 watch(() => props.open, (open) => {
   if (open) closing.value = false
@@ -25,6 +31,7 @@ function show(element: Element) {
   previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
   if (panel.showModal) panel.showModal()
   else panel.setAttribute('open', '')
+  setPlaybackBlocked(playbackBlocker, blocksPlayback())
 }
 
 function restoreFocus() {
@@ -32,6 +39,7 @@ function restoreFocus() {
 }
 
 function finish(element: Element) {
+  setPlaybackBlocked(playbackBlocker, false)
   const panel = element as HTMLDialogElement
   if (panel.open) panel.close?.()
   restoreFocus()
@@ -39,6 +47,7 @@ function finish(element: Element) {
 }
 
 onBeforeUnmount(() => {
+  setPlaybackBlocked(playbackBlocker, false)
   if (dialog.value?.open) dialog.value.close?.()
   restoreFocus()
 })
