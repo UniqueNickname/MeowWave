@@ -4,8 +4,8 @@ import type { CatalogDestination, CatalogEntry, CatalogTrack, DiscoveryDestinati
 import { Heart } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
-import { TrackDownloadButton } from '../../../features/manage-downloads'
+import { trackMenuTarget } from '../../../entities/playback-queue'
+import { CollectionTrackActions } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 defineProps<{
@@ -44,12 +44,11 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
         >
           <Heart :size="19" aria-hidden="true" />
         </UiIconButton>
-        <TrackDownloadButton
-          v-if="sourcePlayback" compact :title="item.recording.title" :downloaded="downloadedIds?.has(item.recording.id)"
-          :downloading="pendingIds?.has(item.recording.id)" :disabled="downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy)"
+        <CollectionTrackActions
+          :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)"
+          :download="sourcePlayback ? { downloaded: downloadedIds?.has(item.recording.id), pending: pendingIds?.has(item.recording.id), disabled: downloadedIds?.has(item.recording.id) && (audioBusy || downloadBusy) } : undefined"
           @download="$emit('download', item.recording)"
         />
-        <TrackMenuButton :target="trackMenuTarget({ kind: 'catalog', recording: item.recording }, destination)" />
       </template>
       <template v-if="matchedIds.has(item.recording.id) || likeState(item.recording)?.conflict || (likeState(item.recording)?.pending && !likesPending)" #feedback>
         <small v-if="matchedIds.has(item.recording.id)">{{ t('musicMatchedSource') }}</small>

@@ -3,8 +3,8 @@ import type { AppLocale, Messages } from '../../../shared/i18n'
 import type { CatalogTrack } from '../../../shared/platform'
 import { ChevronDown, ChevronUp, Heart, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
-import { TrackMenuButton, trackMenuTarget } from '../../../entities/playback-queue'
-import { TrackDownloadButton } from '../../../features/manage-downloads'
+import { trackMenuTarget } from '../../../entities/playback-queue'
+import { CollectionTrackActions } from '../../../features/manage-downloads'
 import { UiIconButton } from '../../../shared/ui'
 
 defineProps<{
@@ -29,11 +29,12 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
   <UiIconButton v-if="recording && like" compact :label="t('trackLike', { title })" :pressed="like.active" :disabled="likeSaving || like.conflict" :class="$style.like" @click="$emit('toggleLike', recording)">
     <Heart :size="18" aria-hidden="true" />
   </UiIconButton>
-  <TrackDownloadButton
-    v-if="recording && sourcePlayback" compact :title="title" :downloaded="downloaded"
-    :downloading="downloading" :disabled="downloaded && (audioBusy || downloadBusy)" @download="$emit('download', recording)"
+  <CollectionTrackActions
+    v-if="recording"
+    :target="trackMenuTarget({ kind: 'catalog', recording })"
+    :download="sourcePlayback ? { downloaded, pending: downloading, disabled: downloaded && (audioBusy || downloadBusy) } : undefined"
+    @download="$emit('download', recording)"
   />
-  <TrackMenuButton v-if="recording" :target="trackMenuTarget({ kind: 'catalog', recording })" />
   <UiIconButton compact :disabled="moveUpDisabled" :label="t('playlistMoveUp', { title })" @click="$emit('move', -1)">
     <ChevronUp :size="18" aria-hidden="true" />
   </UiIconButton>

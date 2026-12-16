@@ -7,6 +7,7 @@ import { Music2, Radio } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { artistDestination, CatalogMediaCard } from '../../../entities/catalog-entry'
+import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { DiscoveryResults, ExternalSearchPanel, useAlbumDownloadQueue, useCatalogDiscovery, useUnifiedMetadata } from '../../../features/discover-music'
 import { CollectionDownloadButton } from '../../../features/manage-downloads'
 import { readCatalogPage } from '../../../shared/platform'
@@ -155,7 +156,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
       next = page.next_cursor
     }
     if (props.view !== view || !list.length) return
-    emit('playContext', list.map(recording => ({ kind: 'catalog', recording })), 0, action === 'shuffle')
+    emit('playContext', catalogPlaybackTracks(list), 0, action === 'shuffle')
   } catch {
     notify.error(t('catalogUnavailable'))
   } finally {
@@ -165,7 +166,7 @@ async function albumAction(action: 'download' | 'play' | 'shuffle') {
 
 const matchedIds = computed(() => new Set(matched.value.map(track => track.id)))
 function play(index: number) {
-  emit('playContext', (props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => ({ kind: 'catalog', recording: item.recording })), index)
+  emit('playContext', catalogPlaybackTracks((props.view.kind === 'artist' ? artistTracks.value : trackEntries.value).map(item => item.recording)), index)
 }
 
 const filters = [
@@ -196,7 +197,7 @@ const filters = [
     </h2>
     <UiCollectionActions
       v-if="view.kind === 'artist'" :playable="sourcePlayback && artistTracks.length > 0" :busy="audioBusy || loading"
-      @play="shuffled => $emit('playContext', artistTracks.map(item => ({ kind: 'catalog', recording: item.recording })), 0, shuffled)"
+      @play="shuffled => $emit('playContext', catalogPlaybackTracks(artistTracks.map(item => item.recording)), 0, shuffled)"
     >
       <FollowArtistButton :key="view.id" :artist-id="view.id" :title="view.title" :library-revision="libraryRevision" @changed="$emit('artistChanged')" />
       <DislikeArtistButton :key="`dislike:${view.id}`" :artist-id="view.id" :offline="cached" />
