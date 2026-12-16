@@ -49,6 +49,38 @@ describe('complete playlist collection', () => {
     await expect(readPlaylistCollection('list', () => true, true)).rejects.toThrow('Incomplete local playlist')
   })
 
+  it('rejects cancelled and incomplete remote collections instead of publishing them', async () => {
+    let active = true
+    vi.mocked(readPlaylistItems).mockResolvedValueOnce({ playlist, items: [item('a')], next_cursor: 'next', cached: false })
+      .mockImplementationOnce(async () => {
+        active = false
+        return { playlist, items: [item('b')], next_cursor: null, cached: false }
+      })
+    await expect(readPlaylistCollection('list', () => active)).rejects.toThrow('Collection request cancelled')
+    vi.mocked(readPlaylistItems).mockResolvedValue({ playlist, items: [item('a')], next_cursor: null, cached: false })
+    await expect(readPlaylistCollection('list', () => true)).rejects.toThrow('Incomplete playlist')
+    vi.mocked(readPlaylistItems).mockResolvedValue({ playlist, items: [item('a'), item('a')], next_cursor: null, cached: false })
+    await expect(readPlaylistCollection('list', () => true)).rejects.toThrow('Incomplete playlist')
+  })
+
+  it('retains every position in a large playlist including repeated recordings', async () => {
+    const total = 1000
+    const card = { ...playlist, item_count: total }
+    vi.mocked(readPlaylistItems).mockImplementation(async (_id, _revision, cursor) => {
+      const offset = Number(cursor ?? 0)
+      return {
+        playlist: card,
+        items: Array.from({ length: 10 }, (_, index) => ({ ...item(String(offset + index)), recording_id: 'same' })),
+        next_cursor: offset + 10 < total ? String(offset + 10) : null,
+        cached: false,
+      }
+    })
+    const result = await readPlaylistCollection('list', () => true)
+    expect(result.items.map(row => row.id)).toEqual(Array.from({ length: total }, (_, index) => String(index)))
+    expect(playlistPlayback(result.items, '999')?.index).toBe(999)
+    expect(readPlaylistItems).toHaveBeenCalledTimes(100)
+  })
+
   it('starts on the selected item in the complete queue, skipping unavailable recordings', () => {
     const unavailable = { id: 'missing', recording_id: 'missing', position: 0 } as PlaylistItem
     const items = [unavailable, item('a'), item('b'), item('c')]

@@ -23,6 +23,8 @@ mod layout;
 mod lyrics;
 mod worker;
 
+use worker::failure::Failure;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[derive(Clone, Copy)]
@@ -274,7 +276,7 @@ impl Storage {
         let path = self.object_path(kind, digest).await?;
         let metadata = safe_metadata(source)?;
         if !metadata.is_file() || metadata.len() == 0 {
-            return Err("source is not a nonempty regular file".into());
+            return Err(Failure::InvalidMedia.into());
         }
         let size = metadata.len();
         let bytes = i64::try_from(size)?;
@@ -294,14 +296,14 @@ impl Storage {
             if u64::try_from(used)?.saturating_add(size) > self.budget.min(budget)
                 || fs2::available_space(&self.root)? < size.saturating_add(self.reserve)
             {
-                return Err("storage disk budget or reserve exceeded".into());
+                return Err(Failure::DiskFull.into());
             }
             let temporary = self.root.join("temporary");
             ensure_directory(&temporary)?;
             let mut file = tempfile::NamedTempFile::new_in(temporary)?;
             let copied = io::copy(&mut File::open(source)?.take(size + 1), &mut file)?;
             if copied != size || hash_file(&mut file.reopen()?)? != (digest.to_owned(), size) {
-                return Err("source digest or length mismatch".into());
+                return Err(Failure::InvalidMedia.into());
             }
             file.as_file().sync_all()?;
             self.record(kind, digest, bytes, "pending").await?;
