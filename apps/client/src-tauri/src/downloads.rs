@@ -1,17 +1,23 @@
 //! One active, cancellable, profile-scoped Windows download.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+#[cfg(windows)]
+use crate::library::local_audio;
+use crate::{
+    audio::AudioError,
+    auth::{AuthClient, AuthError},
+    library::catalog,
+    music::MusicProvider,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use uuid::Uuid;
 
-use crate::{
-    audio::AudioError,
-    auth::{AuthClient, AuthError},
-    music::MusicProvider,
-};
-
 pub(crate) mod local_file;
+mod models;
+#[cfg(windows)]
+use models::Phase;
+pub(crate) use models::{DownloadItem, DownloadStatus};
 #[cfg(windows)]
 mod windows;
 
@@ -21,45 +27,6 @@ pub(crate) use windows::{inspect, inspect_with_duration, DownloadService};
 #[cfg(not(windows))]
 #[derive(Default)]
 pub(crate) struct DownloadService;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Phase {
-    Resolving,
-    Downloading,
-    Verifying,
-    Committing,
-    Ready,
-    Canceled,
-    Failed,
-}
-
-#[derive(Clone, Serialize)]
-pub(crate) struct DownloadStatus {
-    recording_id: Uuid,
-    phase: Phase,
-    bytes: u64,
-    error: Option<AudioError>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct DownloadItem {
-    recording_id: String,
-    title: String,
-    size_bytes: i64,
-    duration_ms: i64,
-    saved_at: i64,
-    artist: Option<String>,
-    version_kind: Option<String>,
-    album: Option<String>,
-    artwork_key: Option<String>,
-    artist_artwork_url: Option<String>,
-    recovery_query: Option<String>,
-    identity_keys: Vec<String>,
-    discovery_track_id: Option<String>,
-    discovery_artist_id: Option<String>,
-    discovery_album_id: Option<String>,
-}
 
 #[tauri::command]
 pub(crate) async fn download_start(
@@ -199,7 +166,7 @@ pub(crate) async fn download_queue(
 ) -> Result<Vec<QueuedDownload>, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::queue(&auth).await
+        local_audio::auto_download::queue(&auth).await
     }
     #[cfg(not(windows))]
     {
@@ -215,7 +182,7 @@ pub(crate) async fn download_retry(
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::retry(&auth, &operation_id).await
+        local_audio::auto_download::retry(&auth, &operation_id).await
     }
     #[cfg(not(windows))]
     {
@@ -231,7 +198,7 @@ pub(crate) async fn download_discard(
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::discard(&auth, &operation_id).await
+        local_audio::auto_download::discard(&auth, &operation_id).await
     }
     #[cfg(not(windows))]
     {
@@ -247,7 +214,7 @@ pub(crate) async fn playlist_download_enabled(
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::playlist_enabled(&auth, playlist_id).await
+        local_audio::auto_download::playlist_enabled(&auth, playlist_id).await
     }
     #[cfg(not(windows))]
     {
@@ -264,8 +231,7 @@ pub(crate) async fn set_playlist_download_enabled(
 ) -> Result<bool, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::set_playlist_enabled(&auth, playlist_id, enabled)
-            .await
+        local_audio::auto_download::set_playlist_enabled(&auth, playlist_id, enabled).await
     }
     #[cfg(not(windows))]
     {
@@ -291,11 +257,11 @@ pub(crate) async fn request_external_action(
     title: String,
     duration_ms: Option<u64>,
     action: ExternalAction,
-    metadata: Option<crate::auth::catalog::display_metadata::DisplayMetadata>,
+    metadata: Option<catalog::display_metadata::DisplayMetadata>,
 ) -> Result<(), AuthError> {
     #[cfg(windows)]
     {
-        crate::auth::catalog::observations::request_external_action(
+        catalog::observations::request_external_action(
             &state,
             provider,
             external_id,
@@ -347,7 +313,7 @@ pub(crate) async fn auto_download_policy(
 ) -> Result<AutoDownloadSettings, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::read(&auth).await
+        local_audio::auto_download::read(&auth).await
     }
     #[cfg(not(windows))]
     {
@@ -363,7 +329,7 @@ pub(crate) async fn set_download_directory(
     auth: State<'_, AuthClient>,
     root: Option<String>,
     audio: State<'_, crate::audio::AudioService>,
-    progress: tauri::ipc::Channel<crate::auth::local_audio::directory::DirectoryProgress>,
+    progress: tauri::ipc::Channel<local_audio::directory::DirectoryProgress>,
 ) -> Result<AutoDownloadSettings, AudioError> {
     let _lease = service
         .maintenance_guard()
@@ -371,7 +337,7 @@ pub(crate) async fn set_download_directory(
     let cleanup_pending = audio
         .migrate_download_directory(&auth, root, progress)
         .await?;
-    let mut settings = crate::auth::local_audio::auto_download::read(&auth).await?;
+    let mut settings = local_audio::auto_download::read(&auth).await?;
     settings.migration_cleanup_pending = cleanup_pending;
     Ok(settings)
 }
@@ -392,7 +358,7 @@ pub(crate) async fn set_auto_download_policy(
 ) -> Result<AutoDownloadPolicy, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::auto_download::write(&auth, policy).await
+        local_audio::auto_download::write(&auth, policy).await
     }
     #[cfg(not(windows))]
     {
@@ -419,7 +385,7 @@ pub(crate) async fn request_external_playlist(
 ) -> Result<(), AuthError> {
     #[cfg(windows)]
     {
-        crate::auth::catalog::observations::request(&auth, input).await
+        catalog::observations::request(&auth, input).await
     }
     #[cfg(not(windows))]
     {
@@ -459,7 +425,7 @@ pub(crate) async fn embedding_analysis_status(
 ) -> Result<AnalysisStatus, AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::analysis::activity::read(&auth).await
+        local_audio::analysis::activity::read(&auth).await
     }
     #[cfg(not(windows))]
     {
@@ -490,7 +456,7 @@ pub(crate) async fn set_embedding_parallelism(
 ) -> Result<(), AudioError> {
     #[cfg(windows)]
     {
-        crate::auth::local_audio::analysis::settings::write(&auth, parallelism).await
+        local_audio::analysis::settings::write(&auth, parallelism).await
     }
     #[cfg(not(windows))]
     {

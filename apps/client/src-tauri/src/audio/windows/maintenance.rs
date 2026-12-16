@@ -1,21 +1,21 @@
 use uuid::Uuid;
 
 use super::{AudioError, AudioService, AuthClient, JobRequest, Reply};
-use crate::auth::local_audio::retention;
+use crate::library::local_audio::retention;
 
 impl AudioService {
     pub(crate) async fn migrate_download_directory(
         &self,
         auth: &AuthClient,
         root: Option<String>,
-        progress: tauri::ipc::Channel<crate::auth::local_audio::directory::DirectoryProgress>,
+        progress: tauri::ipc::Channel<crate::library::local_audio::directory::DirectoryProgress>,
     ) -> Result<bool, AudioError> {
         let _picker = self
             .picker
             .try_lock()
             .map_err(|_| AudioError::DownloadBusy)?;
         self.control(crate::audio::Action::Stop).await?;
-        crate::auth::local_audio::directory::change(auth, root, progress).await
+        crate::library::local_audio::directory::change(auth, root, progress).await
     }
 
     pub(crate) async fn remove_managed(
@@ -42,7 +42,7 @@ impl AudioService {
         let Reply::LoadedPath(path) = self.call(JobRequest::LoadedPath).await? else {
             return Err(AudioError::AudioUnavailable);
         };
-        let scope = crate::auth::catalog::external::profile_scope(auth)
+        let scope = crate::library::local_profile::profile_scope(auth)
             .await
             .ok();
         self.recent_audio.lock().await.prune(scope.as_ref());

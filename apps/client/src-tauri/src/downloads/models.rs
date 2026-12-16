@@ -1,0 +1,43 @@
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::audio::AudioError;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Phase {
+    Resolving,
+    Downloading,
+    Verifying,
+    Committing,
+    Ready,
+    Canceled,
+    Failed,
+}
+
+#[derive(Clone, Serialize)]
+pub(crate) struct DownloadStatus {
+    pub(super) recording_id: Uuid,
+    pub(super) phase: Phase,
+    pub(super) bytes: u64,
+    pub(super) error: Option<AudioError>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DownloadItem {
+    pub(super) recording_id: String,
+    pub(super) title: String,
+    pub(super) size_bytes: i64,
+    pub(super) duration_ms: i64,
+    pub(super) saved_at: i64,
+    pub(super) artist: Option<String>,
+    pub(super) version_kind: Option<String>,
+    pub(super) album: Option<String>,
+    pub(super) artwork_key: Option<String>,
+    pub(super) artist_artwork_url: Option<String>,
+    pub(super) recovery_query: Option<String>,
+    pub(super) identity_keys: Vec<String>,
+    pub(super) discovery_track_id: Option<String>,
+    pub(super) discovery_artist_id: Option<String>,
+    pub(super) discovery_album_id: Option<String>,
+}

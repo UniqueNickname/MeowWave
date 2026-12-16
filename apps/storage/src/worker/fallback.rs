@@ -1,6 +1,6 @@
 //! Receive a managed client file directly on Storage, then complete the normal
 //! fenced job. The central server only sees authorization and media metadata.
-use std::{fs::File, path::Path, time::Duration};
+use std::{path::Path, time::Duration};
 
 use axum::{
     body::Body,
@@ -12,8 +12,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
-use super::{failure::Failure, media, post, report_failure, Lease, Target};
-use crate::{connection::Credentials, hash_file, valid_digest, Kind, Storage};
+use super::{failure::Failure, media, post, renew_during, report_failure, Lease, Target};
+use crate::{connection::Credentials, hash_file_async, valid_digest, Kind, Storage};
 
 mod artwork;
 
@@ -77,16 +77,9 @@ async fn receive(body: Body, path: &Path, digest: &str, size: u64) -> Result<(),
     if received != size {
         return Err(Failure::Network);
     }
-    let path = path.to_owned();
-    let expected = digest.to_owned();
-    let verified = tokio::task::spawn_blocking(move || {
-        File::open(path)
-            .and_then(|mut file| hash_file(&mut file))
-            .map(|actual| actual == (expected, size))
-    })
-    .await
-    .map_err(|_| Failure::Internal)?
-    .map_err(Failure::io)?;
+    let mut file = tokio::fs::File::open(path).await.map_err(Failure::io)?;
+    let verified =
+        hash_file_async(&mut file).await.map_err(Failure::io)? == (digest.to_owned(), size);
     if !verified {
         return Err(Failure::InvalidMedia);
     }
@@ -147,21 +140,13 @@ impl Storage {
             existing.as_ref().map(|copy| copy.path.as_path()),
         );
         let transfer = tokio::time::timeout(TRANSFER_TIMEOUT, transfer);
-        tokio::pin!(transfer);
-        let result = loop {
-            tokio::select! {
-                result = &mut transfer => break result.unwrap_or(Err(Failure::Network)),
-                () = tokio::time::sleep(Duration::from_secs(15)) => {
-                    match self.heartbeat(client, credentials).await {
-                        Ok(Some(policy)) if policy.revision == lease.policy_revision => {}
-                        Ok(_) => break Err(Failure::Cancelled),
-                        Err(_) => break Err(Failure::Network),
-                    }
-                    if let Err(error) = post::<Value>(client, credentials, "renew", &lease).await {
-                        break Err(Failure::classify(error.as_ref()));
-                    }
-                }
-            }
+        let result = match renew_during(transfer, || {
+            post::<Value>(client, credentials, "renew", &lease)
+        })
+        .await
+        {
+            Ok(result) => result.unwrap_or(Err(Failure::Network)),
+            Err(error) => Err(Failure::classify(error.as_ref())),
         };
         match result {
             Ok(()) => {

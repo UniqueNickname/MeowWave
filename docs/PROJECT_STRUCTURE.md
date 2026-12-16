@@ -4,7 +4,7 @@
 
 | Путь | Владелец и назначение |
 |---|---|
-| `apps/server` | `auth`, `catalog`, `collection`, `sync`, `listening`, `recommendation`, `jobs`, `admin`; API, миграции и бинарник. |
+| `apps/server` | `app` собирает router; `auth`, `admin`, `backups`, `storage_coordination`, `catalog`, `collection`, `preferences`, `sync`, `recommendations` и `scheduler`; API, миграции и бинарник. |
 | `apps/storage` | Отдельный Rust-процесс: регистрация, heartbeat, worker пополнения, локальный реестр, проверка файлов, авторизованная HTTP-раздача. |
 | `apps/client/src` | FSD, общее состояние, дизайн-система и локализация. |
 | `apps/client/src-tauri` | IPC, адаптеры и сборочные манифесты. Windows-адаптер реализует нативное аудио, загрузки и worker анализа готовых файлов. Целевой Android-сервис и воркеры описаны в [MOBILE.md](MOBILE.md). |

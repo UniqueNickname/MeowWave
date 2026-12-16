@@ -13,7 +13,7 @@ use super::catalog_playback::emit_phase;
 use super::{
     open_provider_audio, AudioError, AudioService, AudioSnapshot, AuthClient, PlaybackLaunch,
 };
-use crate::auth::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput};
+use crate::library::catalog::external::{PlaybackSearch, ResolvedSource, SourceInput};
 use crate::music::search_music;
 
 pub(super) async fn open_discovered(
@@ -35,7 +35,7 @@ pub(super) async fn open_discovered(
     if let Some(trace) = &trace {
         trace.record("catalog_playback_search_started", serde_json::json!({}));
     }
-    let aliases = crate::auth::catalog::metadata::playback_aliases(auth, &target)
+    let aliases = crate::library::catalog::metadata::playback_aliases(auth, &target)
         .await
         .unwrap_or_default();
     let plan = SearchPlan::new(
@@ -258,7 +258,7 @@ fn playback_match(target: &PlaybackSearch, candidate: &crate::music::ExternalTra
 mod tests {
     use super::*;
     use crate::{
-        auth::catalog::external::ProfileScope,
+        library::local_profile::ProfileScope,
         music::{ExternalTrack, MusicProvider},
     };
     use uuid::Uuid;

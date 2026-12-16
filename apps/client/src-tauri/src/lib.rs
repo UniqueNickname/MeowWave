@@ -4,14 +4,30 @@ use tauri::Manager;
 mod audio;
 mod auth;
 mod downloads;
+mod library;
 mod lyrics;
 mod music;
+mod profile_work;
+
+#[derive(Serialize)]
+struct RuntimeCapabilities {
+    playback: bool,
+    media_session: bool,
+    managed_storage: bool,
+    storage_access_framework: bool,
+    secure_credentials: bool,
+    notifications: bool,
+    downloads: bool,
+    background_tasks: bool,
+    background_playback: bool,
+}
 
 #[derive(Serialize)]
 struct RuntimeInfo {
     platform: &'static str,
     architecture: &'static str,
     version: &'static str,
+    capabilities: RuntimeCapabilities,
 }
 
 #[tauri::command]
@@ -20,6 +36,17 @@ fn native_runtime() -> RuntimeInfo {
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,
         version: env!("CARGO_PKG_VERSION"),
+        capabilities: RuntimeCapabilities {
+            playback: cfg!(windows),
+            media_session: cfg!(windows),
+            managed_storage: cfg!(windows),
+            storage_access_framework: false,
+            secure_credentials: cfg!(windows),
+            notifications: false,
+            downloads: cfg!(windows),
+            background_tasks: false,
+            background_playback: false,
+        },
     }
 }
 
@@ -61,15 +88,15 @@ pub fn run() {
                 eprintln!("meowwave: audio search diagnostics disabled");
             }
             app.manage(auth::AuthClient::new(data_root.clone())?);
-            auth::catalog::artwork::files::start_maintenance(data_root);
+            library::catalog::artwork::files::start_maintenance(data_root);
             app.manage(lyrics::service::LyricsService::new()?);
             app.manage(music::DiscoveryService::default());
-            app.manage(auth::catalog::artwork::discovery::DiscoveryArtwork::new()?);
+            app.manage(library::catalog::artwork::discovery::DiscoveryArtwork::new()?);
             app.manage(downloads::DownloadService::default());
             #[cfg(windows)]
             {
                 app.manage(audio::AudioService::new()?);
-                auth::local_audio::analysis::start(app.handle().clone());
+                library::local_audio::analysis::start(app.handle().clone());
                 let observer = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let mut interval = tokio::time::interval(std::time::Duration::from_secs(3));
@@ -77,26 +104,27 @@ pub fn run() {
                     loop {
                         interval.tick().await;
                         let auth = observer.state::<auth::AuthClient>();
-                        let _ = auth::catalog::verified_sources::flush(&auth).await;
-                        let _ = auth::catalog::observations::flush_one(&auth).await;
+                        let _ = library::catalog::verified_sources::flush(&auth).await;
+                        let _ = library::catalog::observations::flush_one(&auth).await;
                     }
                 });
                 let uploader = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut cursor = auth::storage_fallback::Cursor::default();
+                    let mut cursor = library::storage_fallback::Cursor::default();
                     loop {
                         let auth = uploader.state::<auth::AuthClient>();
-                        let uploaded = auth::storage_fallback::step(&auth, &mut cursor).await;
+                        let uploaded = library::storage_fallback::step(&auth, &mut cursor).await;
                         let delay = if uploaded.is_some() { 2 } else { 10 };
                         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
                 });
                 let lyric_uploader = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    let mut cursor = auth::lyrics_storage::upload::Cursor::default();
+                    let mut cursor = library::lyrics_storage::upload::Cursor::default();
                     loop {
                         let auth = lyric_uploader.state::<auth::AuthClient>();
-                        let advanced = auth::lyrics_storage::upload::step(&auth, &mut cursor).await;
+                        let advanced =
+                            library::lyrics_storage::upload::step(&auth, &mut cursor).await;
                         let delay = if advanced.is_some() { 2 } else { 10 };
                         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
@@ -136,62 +164,62 @@ pub fn run() {
             auth::auth_logout,
             auth::devices::auth_devices,
             auth::devices::auth_revoke_device,
-            auth::storage_admin::storage_admin_overview,
-            auth::storage_admin::storage_admin_policy,
-            auth::storage_admin::storage_admin_batch,
-            auth::storage_admin::storage_admin_cancel,
-            auth::storage_admin::storage_admin_retry,
-            auth::storage_admin::storage_admin_cancel_job,
-            auth::storage_admin::storage_admin_clear_history,
-            auth::storage_admin::storage_admin_pairing,
-            auth::storage_admin::storage_admin_revoke,
-            auth::storage_admin::storage_admin_forget,
-            auth::storage_admin::storage_admin_delete_object,
-            auth::catalog::catalog_page,
-            auth::catalog::projection::catalog_metadata,
-            auth::recommendations::recommendations,
-            auth::recommendations::recommendation_cached,
-            auth::catalog::metadata::catalog_discovery,
-            auth::catalog::metadata::metadata_search,
-            auth::catalog::metadata::metadata_import_release,
-            auth::catalog::metadata::discovery_import_recording,
-            auth::catalog::followed_artists::followed_artists,
-            auth::catalog::followed_artists::followed_artist_state,
-            auth::catalog::followed_artists::set_followed_artist,
-            auth::catalog::discovery_albums::discovery_album_state,
-            auth::catalog::discovery_albums::set_discovery_album,
-            auth::catalog::saved_albums::saved_album_state,
-            auth::catalog::saved_albums::set_saved_album,
-            auth::catalog::artwork::catalog_artwork,
-            auth::catalog::artwork::discovery::discovery_artwork,
-            auth::collection_files::collection_file_pick,
-            auth::yandex::yandex_music,
-            auth::import_collections::import_preview,
-            auth::import_collections::import_confirm,
-            auth::import_collections::import_jobs,
-            auth::likes::set_liked,
-            auth::likes::like_conflicts,
-            auth::likes::resolve_like,
-            auth::playlists::playlist_page,
-            auth::playlists::playlist_create,
-            auth::playlists::playlist_rename,
-            auth::playlists::playlist_delete,
-            auth::playlists::playlist_items,
-            auth::playlists::playlist_insert,
-            auth::playlists::playlist_remove,
-            auth::playlists::playlist_move,
-            auth::sync_snapshot::sync_snapshot,
-            auth::playlists::outbox::playlist_removal_conflicts,
-            auth::playlists::outbox::resolve_playlist_removal,
-            auth::playlists::outbox::playlist_creation_conflicts,
-            auth::playlists::outbox::resolve_playlist_creation,
-            auth::playlists::outbox::playlist_rename_conflicts,
-            auth::playlists::outbox::resolve_playlist_rename,
-            auth::catalog::external::publish_external_recording,
+            library::storage_admin::storage_admin_overview,
+            library::storage_admin::storage_admin_policy,
+            library::storage_admin::storage_admin_batch,
+            library::storage_admin::storage_admin_cancel,
+            library::storage_admin::storage_admin_retry,
+            library::storage_admin::storage_admin_cancel_job,
+            library::storage_admin::storage_admin_clear_history,
+            library::storage_admin::storage_admin_pairing,
+            library::storage_admin::storage_admin_revoke,
+            library::storage_admin::storage_admin_forget,
+            library::storage_admin::storage_admin_delete_object,
+            library::catalog::catalog_page,
+            library::catalog::projection::catalog_metadata,
+            library::recommendations::recommendations,
+            library::recommendations::recommendation_cached,
+            library::catalog::metadata::catalog_discovery,
+            library::catalog::metadata::metadata_search,
+            library::catalog::metadata::metadata_import_release,
+            library::catalog::metadata::discovery_import_recording,
+            library::catalog::followed_artists::followed_artists,
+            library::catalog::followed_artists::followed_artist_state,
+            library::catalog::followed_artists::set_followed_artist,
+            library::catalog::discovery_albums::discovery_album_state,
+            library::catalog::discovery_albums::set_discovery_album,
+            library::catalog::saved_albums::saved_album_state,
+            library::catalog::saved_albums::set_saved_album,
+            library::catalog::artwork::catalog_artwork,
+            library::catalog::artwork::discovery::discovery_artwork,
+            library::collection_files::collection_file_pick,
+            library::yandex::yandex_music,
+            library::import_collections::import_preview,
+            library::import_collections::import_confirm,
+            library::import_collections::import_jobs,
+            library::likes::set_liked,
+            library::likes::like_conflicts,
+            library::likes::resolve_like,
+            library::playlists::playlist_page,
+            library::playlists::playlist_create,
+            library::playlists::playlist_rename,
+            library::playlists::playlist_delete,
+            library::playlists::playlist_items,
+            library::playlists::playlist_insert,
+            library::playlists::playlist_remove,
+            library::playlists::playlist_move,
+            library::sync_snapshot::sync_snapshot,
+            library::playlists::outbox::playlist_removal_conflicts,
+            library::playlists::outbox::resolve_playlist_removal,
+            library::playlists::outbox::playlist_creation_conflicts,
+            library::playlists::outbox::resolve_playlist_creation,
+            library::playlists::outbox::playlist_rename_conflicts,
+            library::playlists::outbox::resolve_playlist_rename,
+            library::catalog::external::publish_external_recording,
             downloads::request_external_action,
             downloads::request_external_playlist,
-            auth::catalog::external::lookup_music_sources,
-            auth::catalog::external::player_recording,
+            library::catalog::external::lookup_music_sources,
+            library::catalog::external::player_recording,
             music::search_music,
             music::check_music_source,
             music::report_music_resolution,

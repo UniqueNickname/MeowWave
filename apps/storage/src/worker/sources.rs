@@ -17,10 +17,11 @@ use meowwave_native_music::{
 use reqwest::{Client, StatusCode, Url};
 use serde_json::Value;
 use tempfile::TempDir;
+use tokio::sync::OwnedSemaphorePermit;
 use uuid::Uuid;
 
 use super::{failure::Failure, media, Target};
-use crate::{hash_file, safe_metadata, Storage};
+use crate::{hash_file_async, safe_metadata, Storage};
 
 pub(super) mod local_artwork;
 
@@ -41,7 +42,12 @@ impl Drop for Cancel {
     }
 }
 
-async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Failure> {
+async fn audio(
+    root: &Path,
+    target: &Target,
+    budget: u64,
+    writer: &Arc<OwnedSemaphorePermit>,
+) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     let mut network_failure = false;
     for source in target.sources.iter().take(STORAGE_DESCRIPTOR_LIMIT) {
@@ -66,7 +72,11 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
             .map_err(Failure::io)?
             .close()
             .map_err(Failure::io)?;
+        // Cancellation asks the native downloader to stop. Hold the same
+        // writer permit until its temporary-file activity actually ends.
+        let writer = Arc::clone(writer);
         let prepared = tokio::task::spawn_blocking(move || {
+            let _writer = writer;
             let exceeded = AtomicBool::new(false);
             let result = provider.prepare_download(&key, &title, &temporary, |bytes| {
                 if bytes > budget {
@@ -99,7 +109,7 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
                 continue;
             }
         };
-        let (digest, size) = verified_bytes(&prepared.path, budget)?;
+        let (digest, size) = verified_bytes(&prepared.path, budget).await?;
         return Ok(Acquired {
             path: prepared.path,
             digest,
@@ -121,7 +131,7 @@ async fn audio(root: &Path, target: &Target, budget: u64) -> Result<Acquired, Fa
     })
 }
 
-fn verified_bytes(path: &Path, limit: u64) -> Result<(String, u64), Failure> {
+async fn verified_bytes(path: &Path, limit: u64) -> Result<(String, u64), Failure> {
     let metadata = safe_metadata(path).map_err(Failure::io)?;
     if !metadata.is_file() || metadata.len() == 0 {
         return Err(Failure::InvalidMedia);
@@ -129,8 +139,8 @@ fn verified_bytes(path: &Path, limit: u64) -> Result<(String, u64), Failure> {
     if metadata.len() > limit {
         return Err(Failure::DiskFull);
     }
-    let mut file = File::open(path).map_err(Failure::io)?;
-    let (digest, size) = hash_file(&mut file).map_err(Failure::io)?;
+    let mut file = tokio::fs::File::open(path).await.map_err(Failure::io)?;
+    let (digest, size) = hash_file_async(&mut file).await.map_err(Failure::io)?;
     if size != metadata.len() {
         return Err(Failure::InvalidMedia);
     }
@@ -153,7 +163,7 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
         return Err(Failure::DiskFull);
     }
     if let Some(image) = super::artwork::known_album(target, limit as usize).await {
-        match local_artwork::from_bytes(root, &image, limit) {
+        match local_artwork::from_bytes(root, &image, limit).await {
             Ok(acquired) => return Ok(acquired),
             Err(Failure::InvalidMedia) => {}
             Err(error) => return Err(error),
@@ -217,7 +227,7 @@ async fn artwork(root: &Path, target: &Target, budget: u64) -> Result<Acquired, 
         file.flush().map_err(Failure::io)?;
         drop(file);
         let media = media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?;
-        let (digest, size) = verified_bytes(&path, limit)?;
+        let (digest, size) = verified_bytes(&path, limit).await?;
         return Ok(Acquired {
             path,
             digest,
@@ -234,6 +244,7 @@ pub(super) async fn acquire(
     storage: &Storage,
     target: &Target,
     budget: u64,
+    writer: &Arc<OwnedSemaphorePermit>,
 ) -> Result<Acquired, Failure> {
     if target.kind == "artwork" {
         if let Some(acquired) = local_artwork::existing(storage, &target.placement).await? {
@@ -241,7 +252,7 @@ pub(super) async fn acquire(
         }
         artwork(&storage.root, target, budget).await
     } else {
-        audio(&storage.root, target, budget).await
+        audio(&storage.root, target, budget, writer).await
     }
 }
 
@@ -249,28 +260,28 @@ pub(super) async fn acquire(
 mod tests {
     use super::*;
 
-    #[test]
-    fn bytes_are_bounded_and_hashed_without_a_manifest() {
+    #[tokio::test]
+    async fn bytes_are_bounded_and_hashed_without_a_manifest() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("audio.mp3");
         std::fs::write(&path, b"abc").unwrap();
-        let (digest, size) = verified_bytes(&path, 3).ok().unwrap();
+        let (digest, size) = verified_bytes(&path, 3).await.ok().unwrap();
         assert_eq!(size, 3);
         assert_eq!(
             digest,
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert!(verified_bytes(&path, 2).is_err());
+        assert!(verified_bytes(&path, 2).await.is_err());
     }
 
-    #[test]
-    fn verifies_large_audio_within_actual_budget() {
+    #[tokio::test]
+    async fn verifies_large_audio_within_actual_budget() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("audio.flac");
         let size = 41 * 1024 * 1024;
         File::create(&path).unwrap().set_len(size).unwrap();
-        assert_eq!(verified_bytes(&path, size).ok().unwrap().1, size);
-        assert!(verified_bytes(&path, size - 1).is_err());
+        assert_eq!(verified_bytes(&path, size).await.ok().unwrap().1, size);
+        assert!(verified_bytes(&path, size - 1).await.is_err());
     }
 
     #[test]

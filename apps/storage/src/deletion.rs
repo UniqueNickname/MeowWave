@@ -55,7 +55,7 @@ impl Deletion {
         let Some(removal) = reply.removal else {
             return Ok(());
         };
-        // Do not disrupt active transfers; retry on the next heartbeat.
+        // Do not disrupt active transfers; retry on the next media cycle.
         let Ok(_exclusive) = storage.read_slots.clone().try_acquire_many_owned(4) else {
             return Ok(());
         };

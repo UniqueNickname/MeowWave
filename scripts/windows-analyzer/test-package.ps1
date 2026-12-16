@@ -19,5 +19,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not generate the FLAC fixture' }
 $env:MEOWWAVE_CLAP_TEST_BUNDLE = Join-Path $PackageDirectory 'bundle'
 $env:MEOWWAVE_CLAP_TEST_AUDIO = $fixtures
 $manifest = Join-Path $repo 'apps/client/src-tauri/Cargo.toml'
-cargo test --locked --manifest-path $manifest --features custom-protocol auth::local_audio::analysis -- --include-ignored --nocapture --test-threads=1
+cargo test --locked --manifest-path $manifest --features custom-protocol library::local_audio::analysis -- --include-ignored --nocapture --test-threads=1
 if ($LASTEXITCODE -ne 0) { throw 'Windows analysis checks failed' }

@@ -16,10 +16,10 @@ use zeroize::Zeroizing;
 
 const OFFLINE_TTL_SECONDS: i64 = 30 * 24 * 60 * 60;
 
-pub(super) struct OfflineGrant(SigningKey);
+pub(crate) struct OfflineGrant(SigningKey);
 
 impl OfflineGrant {
-    pub(super) fn receipt_cipher(&self, purpose: &[u8]) -> io::Result<XChaCha20Poly1305> {
+    pub(crate) fn receipt_cipher(&self, purpose: &[u8]) -> io::Result<XChaCha20Poly1305> {
         let mut key = Zeroizing::new([0; 32]);
         Hkdf::<Sha256>::new(None, self.0.as_bytes())
             .expand(purpose, &mut *key)
@@ -28,7 +28,7 @@ impl OfflineGrant {
             .map_err(|_| io::Error::other("could not initialize receipt cipher"))
     }
 
-    pub(super) fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
         match Self::read(path) {
             Err(error) if error.kind() == ErrorKind::NotFound => Self::create(path),
             result => result,
@@ -70,17 +70,17 @@ impl OfflineGrant {
         }
     }
 
-    pub(super) fn storage_public_key(&self) -> String {
+    pub(crate) fn storage_public_key(&self) -> String {
         URL_SAFE_NO_PAD.encode(self.0.verifying_key().as_bytes())
     }
 
-    pub(super) fn sign_storage(&self, payload: &[u8]) -> String {
+    pub(crate) fn sign_storage(&self, payload: &[u8]) -> String {
         let message = format!("mw-storage-v1.{}", URL_SAFE_NO_PAD.encode(payload));
         let signature = self.0.sign(message.as_bytes());
         format!("{message}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
     }
 
-    pub(super) fn verify_storage(&self, token: &str) -> Option<Vec<u8>> {
+    pub(crate) fn verify_storage(&self, token: &str) -> Option<Vec<u8>> {
         if token.len() > 4096 {
             return None;
         }

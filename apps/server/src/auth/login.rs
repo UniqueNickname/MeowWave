@@ -1,7 +1,6 @@
 use std::{
     io,
     net::{IpAddr, SocketAddr},
-    path::Path,
     sync::{Arc, Mutex},
 };
 
@@ -10,10 +9,10 @@ use argon2::{
     Argon2,
 };
 use axum::{
-    extract::{rejection::JsonRejection, ConnectInfo, DefaultBodyLimit, State},
+    extract::{rejection::JsonRejection, ConnectInfo, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, patch, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -28,18 +27,15 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    admin, admin_backups, admin_delete, admin_jobs,
     devices::{list_devices, revoke_device},
     invites::create_invite,
     normalize_username, now_ms,
     offline_grant::OfflineGrant,
     password::change_password,
-    preferences,
     refresh::refresh,
     registration::register,
     session::{current_user, logout},
-    storage_admin, storage_complete, storage_delete, storage_inventory, storage_lyrics,
-    storage_nodes, storage_queue, storage_queue_admin, storage_read, valid_password, User,
+    valid_password, User,
 };
 use crate::rate_limit::LoginAttempts;
 
@@ -48,22 +44,30 @@ const REFRESH_TTL_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
 pub(super) struct AuthState {
     pub(super) database: SqlitePool,
-    pub(super) grant: OfflineGrant,
+    pub(super) grant: Arc<OfflineGrant>,
     pub(super) refresh_cipher: XChaCha20Poly1305,
     pub(super) invite_cipher: XChaCha20Poly1305,
     pub(super) device_cursor: XChaCha20Poly1305,
-    pub(super) admin_users_cursor: XChaCha20Poly1305,
-    pub(super) admin_devices_cursor: XChaCha20Poly1305,
-    pub(super) admin_jobs_cursor: XChaCha20Poly1305,
-    pub(super) admin_backups_cursor: XChaCha20Poly1305,
-    pub(super) admin_receipt_cipher: XChaCha20Poly1305,
-    attempts: Mutex<LoginAttempts>,
-    checks: Arc<Semaphore>,
+    pub(super) password_checks: Arc<PasswordChecks>,
     dummy_hash: Arc<str>,
 }
 
-impl AuthState {
-    pub(super) fn record_attempt(
+pub(crate) struct PasswordChecks {
+    attempts: Mutex<LoginAttempts>,
+    checks: Arc<Semaphore>,
+}
+
+impl Default for PasswordChecks {
+    fn default() -> Self {
+        Self {
+            attempts: Mutex::default(),
+            checks: Arc::new(Semaphore::new(4)),
+        }
+    }
+}
+
+impl PasswordChecks {
+    pub(crate) fn record_attempt(
         &self,
         source: IpAddr,
         username_key: &str,
@@ -75,7 +79,7 @@ impl AuthState {
             .map_err(AuthFailure::RateLimited)
     }
 
-    pub(super) fn reserve_password_check(&self) -> Result<OwnedSemaphorePermit, AuthFailure> {
+    pub(crate) fn reserve_password_check(&self) -> Result<OwnedSemaphorePermit, AuthFailure> {
         self.checks
             .clone()
             .try_acquire_owned()
@@ -83,42 +87,14 @@ impl AuthState {
     }
 }
 
-pub async fn auth_router(database: SqlitePool, signing_key_path: &Path) -> io::Result<Router> {
-    build_router(database, signing_key_path, false)
-        .await
-        .map(|(router, _)| router)
-}
-
-pub(super) async fn build_router(
+pub(super) async fn router(
     database: SqlitePool,
-    signing_key_path: &Path,
-    scheduled_only: bool,
-) -> io::Result<(Router, Arc<crate::catalog::Catalog>)> {
-    let grant = OfflineGrant::open(signing_key_path)?;
+    grant: Arc<OfflineGrant>,
+    password_checks: Arc<PasswordChecks>,
+) -> io::Result<Router> {
     let refresh_cipher = grant.receipt_cipher(b"meowwave/refresh-receipt/v1")?;
     let invite_cipher = grant.receipt_cipher(b"meowwave/invite-receipt/v1")?;
     let device_cursor = grant.receipt_cipher(b"meowwave/device-cursor/v1")?;
-    let catalog_cursor = grant.receipt_cipher(b"meowwave/catalog-cursor/v1")?;
-    let (catalog, catalog_state) = crate::catalog::router(database.clone(), catalog_cursor);
-    let playlist_cursor = grant.receipt_cipher(b"meowwave/playlist-cursor/v1")?;
-    let playlists = crate::playlists::router(database.clone(), playlist_cursor);
-    let imports = crate::imports::router(database.clone());
-    let collection_cursor = grant.receipt_cipher(b"meowwave/collection-cursor/v1")?;
-    let collections = crate::collection::router(database.clone(), collection_cursor);
-    let sync_cursor = grant.receipt_cipher(b"meowwave/sync-cursor/v1")?;
-    let sync = crate::sync::router(database.clone(), sync_cursor);
-    let recommendation_cursor = grant.receipt_cipher(b"meowwave/recommendation-cursor/v1")?;
-    let recommendations = crate::recommendations::router(
-        database.clone(),
-        recommendation_cursor,
-        Arc::clone(&catalog_state),
-        scheduled_only,
-    );
-    let admin_users_cursor = grant.receipt_cipher(b"meowwave/admin-users-cursor/v1")?;
-    let admin_devices_cursor = grant.receipt_cipher(b"meowwave/admin-devices-cursor/v1")?;
-    let admin_jobs_cursor = grant.receipt_cipher(b"meowwave/admin-jobs-cursor/v1")?;
-    let admin_backups_cursor = grant.receipt_cipher(b"meowwave/admin-backups-cursor/v1")?;
-    let admin_receipt_cipher = grant.receipt_cipher(b"meowwave/admin-action-receipt/v1")?;
     let dummy_hash = tokio::task::spawn_blocking(|| {
         Argon2::default()
             .hash_password(b"unused login timing placeholder")
@@ -128,120 +104,25 @@ pub(super) async fn build_router(
     .map_err(|_| io::Error::other("could not initialize password verification"))?
     .map_err(|_| io::Error::other("could not initialize password verification"))?;
 
-    let router = Router::new()
+    Ok(Router::new()
         .route("/v1/auth/login", post(login))
         .route("/v1/auth/register", post(register))
         .route("/v1/auth/refresh", post(refresh))
         .route("/v1/auth/logout", post(logout))
         .route("/v1/auth/password", post(change_password))
         .route("/v1/me", get(current_user))
-        .route(
-            "/v1/me/preferences",
-            get(preferences::get).patch(preferences::patch),
-        )
         .route("/v1/me/devices", get(list_devices))
         .route("/v1/me/devices/{device_id}", delete(revoke_device))
         .route("/v1/admin/invites", post(create_invite))
-        .route("/v1/admin/status", get(admin::status))
-        .route(
-            "/v1/admin/storage/pairings",
-            post(storage_nodes::create_pairing),
-        )
-        .route("/v1/admin/storage/nodes", get(storage_nodes::list))
-        .route(
-            "/v1/admin/storage/nodes/{node_id}",
-            delete(storage_nodes::revoke),
-        )
-        .route(
-            "/v1/admin/storage/nodes/{node_id}/forget",
-            delete(storage_nodes::forget),
-        )
-        .route("/v1/storage/pair", post(storage_nodes::pair))
-        .route("/v1/storage/heartbeat", post(storage_nodes::heartbeat))
-        .route(
-            "/v1/admin/storage/policy",
-            get(storage_admin::get_policy).put(storage_admin::update_policy),
-        )
-        .route(
-            "/v1/admin/users",
-            get(admin::list_users).post(admin::create_user),
-        )
-        .route(
-            "/v1/admin/users/{user_id}",
-            patch(admin::update_user).delete(admin_delete::commit),
-        )
-        .route(
-            "/v1/admin/users/{user_id}/delete-preview",
-            post(admin_delete::preview),
-        )
-        .route(
-            "/v1/admin/users/{user_id}/delete-validate",
-            post(admin_delete::validate),
-        )
-        .route(
-            "/v1/admin/users/{user_id}/password-reset",
-            post(admin::reset_password),
-        )
-        .route(
-            "/v1/admin/users/{user_id}/devices",
-            get(admin::list_devices),
-        )
-        .route(
-            "/v1/admin/users/{user_id}/devices/{device_id}",
-            delete(admin::revoke_device),
-        )
-        .route(
-            "/v1/admin/jobs",
-            get(admin_jobs::list_jobs).post(admin_jobs::create_job),
-        )
-        .route("/v1/admin/jobs/{job_id}/retry", post(admin_jobs::retry_job))
-        .route(
-            "/v1/admin/schedule",
-            get(admin_jobs::get_schedule).put(admin_jobs::update_schedule),
-        )
-        .route(
-            "/v1/admin/backups",
-            get(admin_backups::list_backups).post(admin_backups::create_backup),
-        )
-        .route(
-            "/v1/admin/backups/{backup_id}/restore-plan",
-            post(admin_backups::create_restore_plan),
-        )
-        .route(
-            "/v1/admin/restore-plans/{plan_id}/commit",
-            post(admin_backups::commit_restore),
-        )
-        .merge(storage_queue::router())
-        .merge(storage_queue_admin::router())
-        .merge(storage_read::router())
-        .merge(storage_lyrics::router())
-        .merge(storage_complete::router())
-        .merge(super::storage_fallback::router())
-        .merge(storage_inventory::router())
-        .merge(storage_delete::router())
-        .layer(DefaultBodyLimit::max(8192))
         .with_state(Arc::new(AuthState {
             database,
             grant,
             refresh_cipher,
             invite_cipher,
             device_cursor,
-            admin_users_cursor,
-            admin_devices_cursor,
-            admin_jobs_cursor,
-            admin_backups_cursor,
-            admin_receipt_cipher,
-            attempts: Mutex::default(),
-            checks: Arc::new(Semaphore::new(4)),
+            password_checks,
             dummy_hash: dummy_hash.into(),
-        }))
-        .merge(catalog)
-        .merge(collections)
-        .merge(playlists)
-        .merge(imports)
-        .merge(recommendations)
-        .merge(sync);
-    Ok((router, catalog_state))
+        })))
 }
 
 #[derive(Deserialize)]
@@ -303,7 +184,9 @@ async fn login(
     if !valid_password(&password) || !input.device.is_valid() {
         return Err(AuthFailure::Validation);
     }
-    state.record_attempt(source, &username_key)?;
+    state
+        .password_checks
+        .record_attempt(source, &username_key)?;
 
     let account: Option<Account> = sqlx::query_as(
         "SELECT id, username, password_hash, role, status, version FROM users WHERE username_key = ?",
@@ -315,7 +198,7 @@ async fn login(
         Some(account) => Arc::from(account.password_hash.as_str()),
         None => state.dummy_hash.clone(),
     };
-    let permit = state.reserve_password_check()?;
+    let permit = state.password_checks.reserve_password_check()?;
     let verified = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         PasswordHash::new(&hash).is_ok_and(|hash| {
@@ -458,11 +341,11 @@ impl IntoResponse for IssuedSession {
     }
 }
 
-pub(super) fn token_hash(token: &str) -> Vec<u8> {
+pub(crate) fn token_hash(token: &str) -> Vec<u8> {
     Sha256::digest(token.as_bytes()).to_vec()
 }
 
-pub(super) fn valid_token(token: &str) -> bool {
+pub(crate) fn valid_token(token: &str) -> bool {
     token.len() == 43
         && token
             .bytes()
@@ -474,7 +357,7 @@ pub(crate) fn local_peer(address: SocketAddr) -> Result<IpAddr, AuthFailure> {
     ip.is_loopback().then_some(ip).ok_or(AuthFailure::Forbidden)
 }
 
-pub(super) fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
+pub(crate) fn fresh_token() -> Result<Zeroizing<String>, AuthFailure> {
     let mut bytes = Zeroizing::new([0; 32]);
     getrandom::fill(&mut *bytes).map_err(|_| AuthFailure::Unavailable)?;
     Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes.as_slice())))

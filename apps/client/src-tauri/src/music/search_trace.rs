@@ -1,13 +1,11 @@
 //! IPC boundary for opt-in, profile-scoped diagnostics.
+use crate::library::local_profile::{profile_scope, ProfileScope};
 use meowwave_native_music::search_trace::{self, SearchTrace};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::State;
 
-use crate::auth::{
-    catalog::external::{profile_scope, ProfileScope},
-    AuthClient,
-};
+use crate::auth::AuthClient;
 
 use super::{MusicError, MusicProvider};
 

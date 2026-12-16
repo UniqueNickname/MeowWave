@@ -52,3 +52,41 @@ async fn wrong_digest_and_insufficient_budget_do_not_publish_files() {
     assert!(!path.exists());
     store.close().await;
 }
+
+#[tokio::test]
+async fn runtime_open_can_start_before_local_reconciliation() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("fixture");
+    std::fs::write(&source, b"abc").unwrap();
+    let mut storage = Storage::open(root.path(), 100, 0).await.unwrap();
+    storage.stage(Kind::Audio, &source, HASH).await.unwrap();
+    storage.close().await;
+
+    // Damage is detected at reconciliation, not as a precondition for
+    // opening the runtime that sends the first heartbeat.
+    let object = root
+        .path()
+        .join("audio")
+        .join(&HASH[..2])
+        .join(format!("{HASH}.blob"));
+    fs::write(&object, b"bad").unwrap();
+    let storage = Storage::open_runtime(root.path(), 100, 0).await.unwrap();
+    let database = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new().filename(root.path().join("storage.sqlite")),
+        )
+        .await
+        .unwrap();
+    let state = || async {
+        sqlx::query_scalar::<_, String>("SELECT state FROM staged_objects WHERE digest = ?")
+            .bind(HASH)
+            .fetch_one(&database)
+            .await
+            .unwrap()
+    };
+    assert_eq!(state().await, "verified_bytes");
+    storage.reconcile().await.unwrap();
+    assert_eq!(state().await, "corrupt");
+    database.close().await;
+    storage.close().await;
+}

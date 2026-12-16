@@ -95,9 +95,7 @@ impl Storage {
             return StatusCode::UNPROCESSABLE_ENTITY;
         };
         // Serialize the short publication with deletion/inventory/audio writes.
-        let Ok(Ok(_writer)) =
-            tokio::time::timeout(Duration::from_secs(2), self.write_slot.acquire()).await
-        else {
+        let Ok(_writer) = self.lyrics_writer().await else {
             return StatusCode::SERVICE_UNAVAILABLE;
         };
         let Ok(mut outcome) = self.publish_uploaded_lyrics(&target, &manifest).await else {

@@ -2,7 +2,7 @@
 use super::*;
 use serde_json::json;
 
-pub(super) fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquired, Failure> {
+pub(super) async fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquired, Failure> {
     if bytes.is_empty() || bytes.len() as u64 > limit {
         return Err(Failure::InvalidMedia);
     }
@@ -10,7 +10,7 @@ pub(super) fn from_bytes(root: &Path, bytes: &[u8], limit: u64) -> Result<Acquir
     let path = directory.path().join("cover");
     std::fs::write(&path, bytes).map_err(Failure::io)?;
     let media = media::artwork(&path).map_err(|error| Failure::media(error.as_ref()))?;
-    let (digest, size) = verified_bytes(&path, limit)?;
+    let (digest, size) = verified_bytes(&path, limit).await?;
     Ok(Acquired {
         path,
         digest,
@@ -54,7 +54,7 @@ pub(in crate::worker) async fn existing(
         if !path.try_exists().map_err(Failure::io)? {
             continue;
         }
-        let actual = match verified_bytes(&path, 8 * 1024 * 1024) {
+        let actual = match verified_bytes(&path, 8 * 1024 * 1024).await {
             Ok(actual) => actual,
             Err(Failure::InvalidMedia | Failure::DiskFull) => continue,
             Err(error) => return Err(error),

@@ -304,7 +304,7 @@ pub(super) async fn run(
     for (extension, url) in urls {
         // Recheck the selected profile before each bounded transfer.
         drop(
-            crate::auth::catalog::external::hold_profile_scope(auth, &job.scope)
+            crate::library::local_profile::hold_profile_scope(auth, &job.scope)
                 .await
                 .map_err(|_| AudioError::AudioProfileUnavailable)?,
         );
