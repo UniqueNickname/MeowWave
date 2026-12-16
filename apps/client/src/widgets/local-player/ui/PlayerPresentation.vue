@@ -34,6 +34,7 @@ watch(() => props.title, (title) => {
     <div :class="expanded ? [$style.stage, { [$style['with-lyrics']]: showLyrics }] : undefined">
       <template v-if="expanded">
         <img v-if="artwork" :class="$style.background" :src="artwork" alt="" aria-hidden="true" @error="emit('artworkError')">
+        <div v-if="artwork" :class="$style.shade" aria-hidden="true" />
         <UiIconButton id="close-fullscreen-player" :class="$style.close" :label="t('audioCloseFullscreen')" @click="close">
           <Minimize :size="22" aria-hidden="true" />
         </UiIconButton>
