@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
+pub mod media_layout;
 pub mod search_trace;
 pub mod source_assessment;
 pub mod source_resolution;

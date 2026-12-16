@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use meowwave_native_music::media_layout::{cover_filename, LayoutPolicy, Placement};
 use uuid::Uuid;
 
 use crate::audio::AudioError;
@@ -15,59 +16,7 @@ pub(crate) use metadata::Metadata;
 
 const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
 
-fn forbidden(c: char) -> bool {
-    c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-}
-
-fn reserved(value: &str) -> bool {
-    let stem = value
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"))
-        .is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-}
-
-fn component(value: &str, fallback: &str) -> String {
-    let mut result = String::new();
-    let mut units = 0;
-    for c in value.trim().chars() {
-        let c = if forbidden(c) { '_' } else { c };
-        units += c.len_utf16();
-        if units > 64 {
-            break;
-        }
-        result.push(c);
-    }
-    let result = result.trim_matches([' ', '.']);
-    if result.is_empty() {
-        fallback.to_owned()
-    } else if reserved(result) {
-        format!("_{result}")
-    } else {
-        result.to_owned()
-    }
-}
-
-fn valid_component(value: &str) -> bool {
-    !value.is_empty()
-        && !value.ends_with([' ', '.'])
-        && !value.chars().any(forbidden)
-        && !reserved(value)
-        && value.encode_utf16().count() <= 160
-}
+const POLICY: LayoutPolicy = LayoutPolicy::Client;
 
 pub(super) fn relative_path(
     metadata: &Metadata,
@@ -75,22 +24,17 @@ pub(super) fn relative_path(
     extension: &str,
     collision: Option<Uuid>,
 ) -> String {
-    let artist = component(&metadata.artist, "Unknown artist");
-    let album = component(&metadata.album, "Unknown album");
-    let album = match metadata.year {
-        Some(year) => format!("{year:04} - {album}"),
-        None => album,
-    };
-    let title = component(title, "Untitled");
-    let track = match metadata.track {
-        Some(track) => format!("{}-{track:02} - {title}", metadata.disc.unwrap_or(1)),
-        None => title,
-    };
-    let track = match collision {
-        Some(id) => format!("{track} [{id}]"),
-        None => track,
-    };
-    format!("{artist}/{album}/{track}.{extension}")
+    let year = metadata.year.map(|year| format!("{year:04}"));
+    let collision = collision.map(|id| id.to_string());
+    Placement {
+        policy: POLICY,
+        artist: &metadata.artist,
+        album: &metadata.album,
+        year: year.as_deref(),
+        disc: metadata.disc,
+        track: metadata.track,
+    }
+    .track_path(title, "Untitled", extension, collision.as_deref())
 }
 
 pub(super) fn resolve(
@@ -100,7 +44,7 @@ pub(super) fn resolve(
 ) -> Result<PathBuf, AudioError> {
     let parts: Vec<_> = relative.split('/').collect();
     if parts.len() != 3
-        || !parts.iter().all(|part| valid_component(part))
+        || !parts.iter().all(|part| POLICY.valid_component(part))
         || Path::new(parts[2]).extension().and_then(|ext| ext.to_str()) != Some(extension)
     {
         return Err(ERROR);
@@ -163,7 +107,7 @@ pub(super) fn write_cover(audio: &Path, cover: Option<&[u8]>) -> Result<(), Audi
     };
     let directory = audio.parent().ok_or(ERROR)?;
     check_parents(directory)?;
-    let path = directory.join("cover.webp");
+    let path = directory.join(cover_filename("webp"));
     if occupied(&path)? {
         return Ok(());
     }
@@ -209,11 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_windows_names_are_sanitized_and_untrusted_paths_rejected() {
-        assert_eq!(component("CON.txt", "fallback"), "_CON.txt");
-        assert_eq!(component("..", "fallback"), "fallback");
-        assert_eq!(component("A/B:C", "fallback"), "A_B_C");
-        assert_eq!(component(&"猫".repeat(100), "fallback").chars().count(), 64);
+    fn untrusted_paths_are_rejected() {
         let root = Path::new(r"C:\music");
         for relative in [
             "../Album/Track.mp3",

@@ -10,7 +10,7 @@ import LibraryAlbumList from './LibraryAlbumList.vue'
 import LibraryArtistList from './LibraryArtistList.vue'
 
 const props = defineProps<{ active: boolean; playlists: ReturnType<typeof usePlaylists>; libraryRevision: number; artistRevision: number; albumRevision: number; selectedArtistId?: string; selectedPlaylistId?: string; selectedAlbumId?: string; selectedLiked?: boolean; playlistArtwork?: (id: string) => string | null }>()
-const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: []; openSavedAlbums: []; openAlbum: [destination: CatalogDestination | DiscoveryDestination]; openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
+const emit = defineEmits<{ openPlaylist: [playlist: Playlist]; openLikedTracks: []; openAlbum: [destination: CatalogDestination | DiscoveryDestination]; openArtist: [destination: CatalogDestination | DiscoveryDestination] }>()
 const categories = [
   { id: 'playlists', title: 'libraryPlaylists' },
   { id: 'albums', title: 'libraryAlbums' },
@@ -107,7 +107,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
         </template>
         <LibraryAlbumList
           v-if="compact || selected === 'all' || selected === 'albums'" :query="search" :revision="libraryRevision + albumRevision" :selected-id="selectedAlbumId" :compact="compact"
-          @open="emit('openAlbum', $event)" @open-all="emit('openSavedAlbums')"
+          @open="emit('openAlbum', $event)"
         />
         <LibraryArtistList
           v-if="compact || selected === 'all' || selected === 'artists'" :query="search" :revision="libraryRevision + artistRevision" :selected-id="selectedArtistId" :compact="compact"

@@ -1,5 +1,6 @@
 //! Automatic acquisition from stable catalog sources on an authorized Storage node.
 mod artwork;
+pub(crate) mod failure;
 mod fallback;
 mod media;
 mod sources;
@@ -9,6 +10,8 @@ use std::time::Duration;
 use reqwest::Client;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
+
+use failure::Failure;
 
 use super::{
     connection::{decode, server_origin, Credentials, Policy},
@@ -69,14 +72,79 @@ async fn post<T: DeserializeOwned>(
         .json(input)
         .send()
         .await
-        .map_err(|_| "Storage control request failed")?;
+        .map_err(|_| Failure::Network)?;
     if !response.status().is_success() {
-        return Err("Storage control request rejected".into());
+        return Err(match response.status().as_u16() {
+            401 | 403 | 409 => Failure::Cancelled,
+            429 | 502 | 503 | 504 => Failure::Network,
+            _ => Failure::Internal,
+        }
+        .into());
     }
     decode(response).await
 }
 
 impl Storage {
+    async fn acquisition_budget(&self, policy: &Policy) -> std::result::Result<u64, Failure> {
+        let used: i64 = sqlx::query_scalar(
+            "SELECT coalesce(sum(size_bytes), 0) FROM staged_objects WHERE state <> 'missing'",
+        )
+        .fetch_one(&self.database)
+        .await
+        .map_err(|error| Failure::classify(&error))?;
+        let budget = self
+            .budget
+            .min(policy.disk_budget_bytes)
+            .saturating_sub(u64::try_from(used).map_err(|_| Failure::DatabaseError)?);
+        let available = fs2::available_space(&self.root)
+            .map_err(Failure::io)?
+            .saturating_sub(self.reserve)
+            / 2;
+        Ok(budget.min(available))
+    }
+
+    async fn persist_acquired(
+        &self,
+        kind: Kind,
+        target: &Target,
+        placement: &crate::layout::Placement,
+        acquired: &sources::Acquired,
+        budget: u64,
+    ) -> std::result::Result<(), Failure> {
+        let relative = placement
+            .relative_path(target.title.as_deref(), &acquired.media, &acquired.digest)
+            .map_err(|error| Failure::media(error.as_ref()))?;
+        self.persist_object(
+            kind,
+            &relative,
+            &acquired.path,
+            &acquired.digest,
+            acquired.size,
+            budget,
+        )
+        .await
+    }
+
+    async fn persist_object(
+        &self,
+        kind: Kind,
+        relative: &str,
+        path: &std::path::Path,
+        digest: &str,
+        size: u64,
+        budget: u64,
+    ) -> std::result::Result<(), Failure> {
+        self.register_path(kind, digest, relative)
+            .await
+            .map_err(|error| Failure::classify(error.as_ref()))?;
+        self.quarantine_corrupt(kind, digest, size)
+            .await
+            .map_err(|error| Failure::classify(error.as_ref()))?;
+        self.stage_with_budget(kind, path, digest, budget)
+            .await
+            .map_err(|error| Failure::classify(error.as_ref()))
+    }
+
     pub(super) async fn work_once(
         &self,
         client: &Client,
@@ -113,19 +181,23 @@ impl Storage {
             };
             let target: Target = post(client, credentials, "describe", &lease).await?;
             let artwork = target.kind == "artwork";
-            let used: i64 = sqlx::query_scalar(
-                "SELECT coalesce(sum(size_bytes), 0) FROM staged_objects WHERE state <> 'missing'",
-            )
-            .fetch_one(&self.database)
-            .await?;
-            let budget = self
-                .budget
-                .min(policy.disk_budget_bytes)
-                .saturating_sub(u64::try_from(used)?);
-            let available = fs2::available_space(&self.root)?.saturating_sub(self.reserve) / 2;
-            let acquisition_budget = budget.min(available);
+            let acquisition_budget = match self.acquisition_budget(policy).await {
+                Ok(budget) => budget,
+                Err(error) => {
+                    report_job_failure(client, credentials, &lease, &job, &target, error).await?;
+                    return Ok(());
+                }
+            };
             if acquisition_budget == 0 && !artwork {
-                report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
+                report_job_failure(
+                    client,
+                    credentials,
+                    &lease,
+                    &job,
+                    &target,
+                    Failure::DiskFull,
+                )
+                .await?;
                 return Ok(());
             }
             let acquisition = async {
@@ -136,7 +208,7 @@ impl Storage {
                 } else {
                     artwork::discover(&target, &mut placement).await
                 };
-                Ok::<_, sources::Failure>((acquired, placement, images))
+                Ok::<_, Failure>((acquired, placement, images))
             };
             tokio::pin!(acquisition);
             let acquired = loop {
@@ -144,9 +216,9 @@ impl Storage {
                     result = &mut acquisition => break result,
                     () = tokio::time::sleep(Duration::from_secs(15)) => {
                         let current = self.heartbeat(client, credentials).await?
-                            .ok_or("Storage credential rejected")?;
+                            .ok_or(Failure::Cancelled)?;
                         if current.revision != policy.revision {
-                            return Err("Storage policy changed during download".into());
+                            return Err(Failure::Cancelled.into());
                         }
                         let _: Value = post(client, credentials, "renew", &lease).await?;
                     }
@@ -155,49 +227,24 @@ impl Storage {
             let (acquired, placement, images) = match acquired {
                 Ok(acquired) => acquired,
                 Err(error) => {
-                    let report = report_failure(
-                        client,
-                        credentials,
-                        &lease,
-                        error.code(),
-                        error.retryable(),
-                    )
-                    .await?;
-                    if job.attempt == 1 || report["status"] == "failed" {
-                        eprintln!(
-                            "Storage job {} ({}): {} ({})",
-                            job.id,
-                            target.kind,
-                            error.code(),
-                            report["status"]
-                        );
-                    }
+                    report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                     return Ok(());
                 }
             };
             // Recheck policy and lease before persisting and publishing.
             let _: Value = post(client, credentials, "renew", &lease).await?;
             let kind = if artwork { Kind::Artwork } else { Kind::Audio };
-            let relative = placement.relative_path(
-                target.title.as_deref(),
-                &acquired.media,
-                &acquired.digest,
-            )?;
-            self.register_path(kind, &acquired.digest, &relative)
-                .await?;
-            self.quarantine_corrupt(kind, &acquired.digest, acquired.size)
-                .await?;
-            if self
-                .stage_with_budget(
+            if let Err(error) = self
+                .persist_acquired(
                     kind,
-                    &acquired.path,
-                    &acquired.digest,
+                    &target,
+                    &placement,
+                    &acquired,
                     policy.disk_budget_bytes,
                 )
                 .await
-                .is_err()
             {
-                report_failure(client, credentials, &lease, "DISK_FULL", true).await?;
+                report_job_failure(client, credentials, &lease, &job, &target, error).await?;
                 return Ok(());
             }
             let payload = json!({
@@ -225,6 +272,28 @@ impl Storage {
         }
         Ok(())
     }
+}
+
+async fn report_job_failure(
+    client: &Client,
+    credentials: &Credentials,
+    lease: &Lease<'_>,
+    job: &Job,
+    target: &Target,
+    error: Failure,
+) -> Result<()> {
+    let report =
+        report_failure(client, credentials, lease, error.code(), error.retryable()).await?;
+    if job.attempt == 1 || report["status"] == "failed" {
+        eprintln!(
+            "Storage job {} ({}): {} ({})",
+            job.id,
+            target.kind,
+            error.code(),
+            report["status"]
+        );
+    }
+    Ok(())
 }
 
 async fn report_failure(

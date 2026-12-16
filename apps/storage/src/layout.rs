@@ -1,6 +1,9 @@
 //! Human-readable storage paths, with digest identity kept in the registry.
 use std::path::{Path, PathBuf};
 
+use meowwave_native_music::media_layout::{
+    collision_path, LayoutPolicy, Placement as MediaPlacement,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -17,84 +20,27 @@ pub(crate) struct Placement {
     pub(crate) artist_artwork_url: Option<String>,
 }
 
-fn forbidden(c: char) -> bool {
-    c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-}
-
-fn reserved(value: &str) -> bool {
-    let stem = value
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
-    matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) || stem
-        .strip_prefix("COM")
-        .or_else(|| stem.strip_prefix("LPT"))
-        .is_some_and(|suffix| {
-            matches!(
-                suffix,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-}
-
-fn internal_name(value: &str) -> bool {
-    [
-        "audio",
-        "artwork",
-        "temporary",
-        "quarantine",
-        "incoming",
-        "storage.sqlite",
-        "storage.lock",
-        "storage.sqlite-wal",
-        "storage.sqlite-shm",
-        "node-credential.json",
-    ]
-    .iter()
-    .any(|name| value.eq_ignore_ascii_case(name))
-}
-
-fn component(value: &str, fallback: &str) -> String {
-    let mut result = String::new();
-    let mut units = 0;
-    for c in value.trim().chars() {
-        let c = if forbidden(c) { '_' } else { c };
-        units += c.len_utf16();
-        if units > 64 {
-            break;
-        }
-        result.push(c);
-    }
-    let value = result.trim_matches([' ', '.']);
-    if value.is_empty() {
-        fallback.to_owned()
-    } else if reserved(value) || internal_name(value) {
-        format!("_{value}")
-    } else {
-        value.to_owned()
-    }
-}
+const POLICY: LayoutPolicy = LayoutPolicy::Storage;
 
 impl Placement {
-    fn artist_dir(&self) -> String {
-        component(self.artist.as_deref().unwrap_or_default(), "Unknown artist")
-    }
-
-    fn album_dir(&self) -> String {
-        let album = component(self.album.as_deref().unwrap_or_default(), "Unknown album");
-        match self
-            .release_date
-            .as_deref()
-            .and_then(|date| date.get(..4))
-            .filter(|year| year.bytes().all(|b| b.is_ascii_digit()))
-        {
-            Some(year) => format!("{year} - {album}"),
-            None => album,
+    fn media_placement(&self) -> MediaPlacement<'_> {
+        MediaPlacement {
+            policy: POLICY,
+            artist: self.artist.as_deref().unwrap_or_default(),
+            album: self.album.as_deref().unwrap_or_default(),
+            year: self
+                .release_date
+                .as_deref()
+                .and_then(|date| date.get(..4))
+                .filter(|year| year.bytes().all(|b| b.is_ascii_digit())),
+            disc: self
+                .disc
+                .filter(|n| (1..=99999).contains(n))
+                .map(|n| n as u32),
+            track: self
+                .track
+                .filter(|n| (1..=99999).contains(n))
+                .map(|n| n as u32),
         }
     }
 
@@ -107,34 +53,21 @@ impl Placement {
         if !valid_digest(digest) {
             return Err("invalid digest".into());
         }
-        let artist = self.artist_dir();
-        let album = self.album_dir();
-        let filename = if media["kind"] == "artwork" {
-            format!("cover.{}", artwork_extension(media)?)
-        } else {
-            let extension = media["container"]
-                .as_str()
-                .filter(|ext| matches!(*ext, "m4a" | "mp3" | "flac" | "wav" | "aac" | "ogg"))
-                .ok_or("invalid container")?;
-            let title = component(title.unwrap_or_default(), &digest[..12]);
-            let stem = match self.track.filter(|n| (1..=99999).contains(n)) {
-                Some(track) => {
-                    let disc = self.disc.filter(|n| (1..=99999).contains(n)).unwrap_or(1);
-                    format!("{disc}-{track:02} - {title}")
-                }
-                None => title,
-            };
-            format!("{stem}.{extension}")
-        };
-        Ok(format!("{artist}/{album}/{filename}"))
+        let placement = self.media_placement();
+        if media["kind"] == "artwork" {
+            return Ok(placement.cover_path(artwork_extension(media)?));
+        }
+        let extension = media["container"]
+            .as_str()
+            .filter(|ext| matches!(*ext, "m4a" | "mp3" | "flac" | "wav" | "aac" | "ogg"))
+            .ok_or("invalid container")?;
+        Ok(placement.track_path(title.unwrap_or_default(), &digest[..12], extension, None))
     }
 
     pub(crate) fn artist_path(&self, media: &Value) -> Result<String> {
-        Ok(format!(
-            "{}/artist.{}",
-            self.artist_dir(),
-            artwork_extension(media)?
-        ))
+        Ok(self
+            .media_placement()
+            .artist_path(artwork_extension(media)?))
     }
 }
 
@@ -150,16 +83,8 @@ fn artwork_extension(media: &Value) -> Result<&'static str> {
 pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf> {
     let parts: Vec<_> = relative.split('/').collect();
     if !(2..=3).contains(&parts.len())
-        || internal_name(parts[0])
-        || parts.iter().any(|part| {
-            part.is_empty()
-                || *part == "."
-                || *part == ".."
-                || part.ends_with([' ', '.'])
-                || part.encode_utf16().count() > 200
-                || part.chars().any(forbidden)
-                || reserved(part)
-        })
+        || POLICY.is_internal_name(parts[0])
+        || parts.iter().any(|part| !POLICY.valid_component(part))
     {
         return Err("invalid library path".into());
     }
@@ -222,8 +147,7 @@ impl Storage {
                 .fetch_one(&self.database)
                 .await?;
         let relative = if reserved || occupied(&path)? {
-            let (stem, extension) = relative.rsplit_once('.').ok_or("missing extension")?;
-            format!("{stem} [{digest}].{extension}")
+            collision_path(relative, digest).ok_or("missing extension")?
         } else {
             relative.to_owned()
         };
@@ -272,8 +196,16 @@ mod tests {
                 .unwrap(),
             "AHUB/artist.jpg"
         );
-        assert_eq!(component("CON", "fallback"), "_CON");
-        assert_eq!(component("..", "fallback"), "fallback");
+        assert_eq!(
+            placement
+                .relative_path(
+                    None,
+                    &json!({"kind":"artwork","mime_type":"image/png"}),
+                    &hash
+                )
+                .unwrap(),
+            "AHUB/2025 - うろん/cover.png"
+        );
     }
 
     #[tokio::test]
