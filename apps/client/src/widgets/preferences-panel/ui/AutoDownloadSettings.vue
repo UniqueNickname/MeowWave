@@ -11,6 +11,7 @@ import DirectoryMigrationDialog from './DirectoryMigrationDialog.vue'
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const original = ref<AutoDownloadPolicy>()
 const enabled = ref(false)
+const autoCleanupEnabled = ref(true)
 const budget = ref<number | string>(0)
 const reserve = ref<number | string>(0)
 const used = ref<number>()
@@ -51,6 +52,7 @@ const draft = computed<AutoDownloadPolicy | undefined>(() => {
   if (!original.value) return undefined
   return {
     enabled: enabled.value,
+    auto_cleanup_enabled: autoCleanupEnabled.value,
     max_managed_bytes: bytes(budget.value, gb, original.value.max_managed_bytes),
     reserve_free_bytes: bytes(reserve.value, mb, original.value.reserve_free_bytes),
   }
@@ -58,6 +60,7 @@ const draft = computed<AutoDownloadPolicy | undefined>(() => {
 const valid = computed(() => Boolean(draft.value && [draft.value.max_managed_bytes, draft.value.reserve_free_bytes].every(value => value >= 0 && value <= maxBytes)))
 const dirty = computed(() => Boolean(draft.value && original.value && (
   draft.value.enabled !== original.value.enabled
+  || draft.value.auto_cleanup_enabled !== original.value.auto_cleanup_enabled
   || draft.value.max_managed_bytes !== original.value.max_managed_bytes
   || draft.value.reserve_free_bytes !== original.value.reserve_free_bytes
 )))
@@ -74,6 +77,7 @@ function formatGb(value: number) {
 function apply(policy: AutoDownloadPolicy) {
   original.value = policy
   enabled.value = policy.enabled
+  autoCleanupEnabled.value = policy.auto_cleanup_enabled
   budget.value = rounded(policy.max_managed_bytes, gb)
   reserve.value = rounded(policy.reserve_free_bytes, mb)
 }
@@ -195,6 +199,13 @@ async function save() {
           <span :class="$style.hint">{{ t('autoDownloadEnabledHint') }}</span>
         </div>
         <UiSwitch id="auto-download-enabled" v-model="enabled" :label="t('autoDownloadEnabled')" :disabled="busy" />
+      </div>
+      <div :class="$style.row">
+        <div :class="$style.copy">
+          <label for="auto-cleanup-enabled">{{ t('autoCleanupEnabled') }}</label>
+          <span :class="$style.hint">{{ t('autoCleanupEnabledHint') }}</span>
+        </div>
+        <UiSwitch id="auto-cleanup-enabled" v-model="autoCleanupEnabled" :label="t('autoCleanupEnabled')" :disabled="busy || changingDirectory" />
       </div>
       <div :class="$style.row">
         <div :class="$style.copy">

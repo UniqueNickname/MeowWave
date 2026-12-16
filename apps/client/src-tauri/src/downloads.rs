@@ -325,6 +325,7 @@ pub(crate) async fn request_external_action(
 #[cfg_attr(windows, derive(sqlx::FromRow))]
 pub(crate) struct AutoDownloadPolicy {
     pub(crate) enabled: bool,
+    pub(crate) auto_cleanup_enabled: bool,
     pub(crate) max_managed_bytes: i64,
     pub(crate) reserve_free_bytes: i64,
 }

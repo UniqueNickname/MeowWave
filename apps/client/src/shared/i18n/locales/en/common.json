@@ -287,6 +287,8 @@
   "autoDownloadUsage": "Local music",
   "autoDownloadDescription": "Personal downloads on this device, independent of shared server storage.",
   "autoDownloadEnabled": "Download liked tracks",
+  "autoCleanupEnabled": "Automatically remove unused music",
+  "autoCleanupEnabledHint": "Remove local tracks after 14 days without a like, saved album or personal playlist. Applies only to this device; re-enabling starts a new 14-day period.",
   "autoDownloadBudget": "Storage limit (GB)",
   "autoDownloadReserve": "Minimum free disk space (MB)",
   "autoDownloadSaved": "Settings saved",

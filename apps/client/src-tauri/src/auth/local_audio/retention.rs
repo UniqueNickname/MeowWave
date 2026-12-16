@@ -142,6 +142,9 @@ pub(crate) async fn sweep(
         return Ok(());
     }
     quarantine::recover(&mut profile.database, &directory).await?;
+    if !super::auto_download::cleanup_enabled(&mut profile.database, profile.device).await? {
+        return Ok(());
+    }
     if has_pending(&mut profile.database).await? {
         sqlx::query("DELETE FROM managed_retention")
             .execute(&mut profile.database)
@@ -203,6 +206,11 @@ pub(crate) async fn sweep(
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(storage_error)?;
+        // Recheck under the same write lock as retirement: a settings change
+        // during the protection request must prevent a new deletion.
+        if !super::auto_download::cleanup_enabled(&mut transaction, profile.device).await? {
+            return Ok(());
+        }
         if has_pending(&mut transaction).await? {
             sqlx::query("DELETE FROM managed_retention")
                 .execute(&mut *transaction)

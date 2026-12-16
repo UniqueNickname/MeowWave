@@ -72,6 +72,7 @@ export function openManagedAudio(recordingId: string, generation?: number, conte
 
 export interface AutoDownloadPolicy {
   enabled: boolean
+  auto_cleanup_enabled: boolean
   max_managed_bytes: number
   reserve_free_bytes: number
 }
