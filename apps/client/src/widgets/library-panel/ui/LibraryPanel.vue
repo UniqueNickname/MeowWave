@@ -129,11 +129,11 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
   min-block-size: 0;
   overflow: hidden;
   padding: var(--space-sm);
-  border: var(--panel-border-width) solid var(--library-edge, var(--color-panel-border));
+  border: var(--panel-border-width) solid var(--color-panel-border);
   border-radius: var(--workspace-panel-radius, var(--radius-panel));
-  background: var(--workspace-surface, var(--library-surface, var(--color-surface)));
+  background: var(--workspace-surface, var(--color-surface));
   background-image: var(--fill-panel);
-  color: var(--library-ink, var(--color-text-primary));
+  color: var(--color-text-primary);
   box-shadow: var(--panel-shadow);
 }
 
@@ -149,11 +149,11 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 .library :focus-visible {
-  outline-color: var(--library-focus, var(--color-focus));
+  outline-color: var(--color-focus);
 }
 
 .library button {
-  color: var(--library-ink, var(--color-accent));
+  color: var(--color-accent);
 }
 
 :where(.library) header, :where(.library) h3 {
@@ -231,12 +231,12 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 .filters [aria-pressed='true'] {
-  background: var(--library-selected, var(--color-selected));
+  background: var(--color-selected);
 }
 
 :where(.library) section {
   padding: var(--space-sm) var(--space-xs);
-  border-block-start: var(--panel-divider-width) solid var(--library-edge, var(--color-panel-border));
+  border-block-start: var(--panel-divider-width) solid var(--color-panel-border);
 }
 
 :where(.library) h3, :where(.library) p {
@@ -246,12 +246,12 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 :where(.library) h3 svg {
-  color: var(--library-ink, var(--color-accent));
+  color: var(--color-accent);
 }
 
 :where(.library) p {
   margin-block-start: var(--space-xs);
-  color: var(--library-muted, var(--color-text-secondary));
+  color: var(--color-text-secondary);
 }
 
 .small-button {
@@ -273,7 +273,7 @@ watch([search, compact, cursor, loading, loadFailed], ([query, collapsed, next, 
 }
 
 :where(.library) small {
-  color: var(--library-muted, var(--color-text-secondary));
+  color: var(--color-text-secondary);
 }
 
 @include screen.screen-max(tablet) {

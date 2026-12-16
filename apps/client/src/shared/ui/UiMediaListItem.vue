@@ -39,7 +39,7 @@ watch(() => props.artwork, () => { failed.value = false })
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--library-ink, var(--color-text-primary));
+  color: var(--color-text-primary);
 
   @include type.text-inherit;
   @include type.text-align-start;
@@ -48,11 +48,11 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .item:hover {
-  background: var(--library-field, var(--color-hover));
+  background: var(--color-hover);
 }
 
 .item.active {
-  background: var(--library-selected, var(--color-selected));
+  background: var(--color-selected);
 }
 
 .artwork {
@@ -63,7 +63,7 @@ watch(() => props.artwork, () => { failed.value = false })
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--radius-control);
-  background: var(--library-field, var(--color-field));
+  background: var(--color-field);
 }
 
 .compact {
@@ -104,7 +104,7 @@ watch(() => props.artwork, () => { failed.value = false })
 }
 
 .info span {
-  color: var(--library-muted, var(--color-text-secondary));
+  color: var(--color-text-secondary);
 
   @include type.text-style(compact);
 }
