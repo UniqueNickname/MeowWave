@@ -9,7 +9,7 @@ import { UiButton } from '../../../shared/ui'
 const props = defineProps<{ workspace: LyricsWorkspace; expanded?: boolean }>()
 const emit = defineEmits<{ seek: [positionMs: number] }>()
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
-const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll } = props.workspace
+const { text, error, loading, retry, autoScrollPaused, currentLine, format, seekSupported, seekByLine, pauseAutoScroll, resumeAutoScroll, timingOffset, timingStepMs, adjustTiming, resetTiming } = props.workspace
 
 const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
   LYRICS_UNAVAILABLE: 'lyricsErrorUnavailable',
@@ -22,6 +22,7 @@ const errorKeys: Record<LyricsErrorCode, keyof Messages> = {
 const errorKey = computed(() => error.value ? errorKeys[error.value] : null)
 const lines = computed(() => text.value?.lines ?? [])
 const scrollRef = ref<HTMLDivElement>()
+const timingValue = computed(() => t('lyricsTimingValue', { value: timingOffset.value > 0 ? `+${timingOffset.value}` : timingOffset.value }))
 let resumeTimer: ReturnType<typeof setTimeout> | undefined
 
 watch([scrollRef, currentLine, format, autoScrollPaused], async () => {
@@ -95,6 +96,17 @@ onUnmounted(resume)
           </li>
         </ul>
       </div>
+      <div v-if="format === 'lrc' && lines.length" :class="$style.timing" role="group" :aria-label="t('lyricsOffset')">
+        <UiButton id="lyrics-timing-later" variant="ghost" :aria-label="t('lyricsTimingLater', { step: timingStepMs })" :title="t('lyricsTimingLater', { step: timingStepMs })" @click="adjustTiming(-1)">
+          −{{ timingStepMs }}
+        </UiButton>
+        <UiButton id="lyrics-timing-reset" variant="ghost" :aria-label="t('lyricsTimingReset', { offset: timingValue })" :title="t('lyricsTimingReset', { offset: timingValue })" @click="resetTiming">
+          <span aria-live="polite">{{ timingValue }}</span>
+        </UiButton>
+        <UiButton id="lyrics-timing-earlier" variant="ghost" :aria-label="t('lyricsTimingEarlier', { step: timingStepMs })" :title="t('lyricsTimingEarlier', { step: timingStepMs })" @click="adjustTiming(1)">
+          +{{ timingStepMs }}
+        </UiButton>
+      </div>
     </template>
   </section>
 </template>
@@ -115,6 +127,22 @@ onUnmounted(resume)
 
 .error {
   color: var(--color-error);
+}
+
+.timing {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.timing button {
+  padding-inline: var(--space-sm);
+  color: var(--color-text-primary);
+
+  @include type.text-style(secondary);
+  @include type.text-tabular;
 }
 
 .scroll {
