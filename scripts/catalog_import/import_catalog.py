@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 
+from config import read_catalog_config
 from database import (
     FORMAT_VERSION, connect_stage, ingest_batch, published_manifest, read_manifest,
     script, seal,
@@ -29,8 +30,8 @@ def print_status(value):
     print(canonical_json(value), flush=True)
 
 
-def directory_from_env(name):
-    value = os.getenv(name)
+def directory_from_env(config, name):
+    value = config.get(name)
     if not value:
         raise CatalogError(f"CATALOG_CONFIG: set {name}")
     path = Path(value).expanduser()
@@ -236,14 +237,15 @@ def main(args=None):
     parsed = parser.parse_args(args)
     started = time.monotonic()
     try:
-        root = directory_from_env("MEOWWAVE_CATALOG_PATH")
+        config = read_catalog_config(Path(".env"))
+        root = directory_from_env(config, "MEOWWAVE_CATALOG_PATH")
         if parsed.command == "status":
             value = current(root)
             print_status(summary(root, value) if value else {"state": "missing"})
             return 0
-        if os.getenv("MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT") != "1":
+        if config.get("MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT") != "1":
             raise CatalogError("CATALOG_RIGHTS: confirm local processing permission before setup")
-        source = directory_from_env("MEOWWAVE_EMBEAT_PATH")
+        source = directory_from_env(config, "MEOWWAVE_EMBEAT_PATH")
         value = build(source, root, rebuild=parsed.rebuild)
         print_status({**summary(root, value), "seconds": round(time.monotonic() - started, 2)})
         return 0
