@@ -1,11 +1,15 @@
 use super::*;
+use std::sync::Mutex as StdMutex;
 use windows::Media::Playback::MediaPlaybackItem;
+
+use crate::audio::media_queue::MediaQueue;
 
 mod transport;
 use transport::Transport;
 
 pub(super) struct Engine {
     track: Option<Track>,
+    media: Arc<StdMutex<MediaQueue>>,
     pub(super) meter: Option<(Target, Meter)>,
     pub(super) journal: Journal,
     volume: f64,
@@ -16,6 +20,7 @@ impl Engine {
     pub(super) fn new() -> Self {
         Self {
             track: None,
+            media: Self::new_media(),
             meter: None,
             journal: Journal::default(),
             volume: 0.65,
@@ -24,20 +29,23 @@ impl Engine {
     }
 
     pub(super) fn handle(&mut self, request: Request) -> Result<Option<AudioSnapshot>, AudioError> {
-        let read_commands = matches!(&request, Request::Control(Action::Snapshot));
+        let read_commands = match &request {
+            Request::Control(Action::Snapshot { media_ack }) => Some(*media_ack),
+            _ => None,
+        };
         match request {
             Request::Open {
                 path,
                 generation,
                 target,
             } if generation == self.generation => {
-                let track = Track::open(&path, self.volume)?;
+                let track = Track::open(&path, self.volume, self.media_for_open())?;
                 self.interrupt();
                 self.meter = target.map(|target| {
                     let meter = Meter::new(target.recording, target.context);
                     (target, meter)
                 });
-                self.track = Some(track);
+                self.activate(track);
             }
             Request::OpenExternal {
                 audio,
@@ -46,7 +54,7 @@ impl Engine {
                 target,
             } if generation == self.generation => {
                 let path: Vec<u16> = audio.path.as_os_str().encode_wide().collect();
-                let mut track = Track::open(&path, self.volume)?;
+                let mut track = Track::open(&path, self.volume, self.media_for_open())?;
                 track.title = title;
                 track.update_metadata(&track.title, "", "");
                 track._temporary_audio = Some(audio);
@@ -56,7 +64,7 @@ impl Engine {
                     let meter = Meter::new(target.recording, target.context);
                     (target, meter)
                 });
-                self.track = Some(track);
+                self.activate(track);
             }
             Request::OpenManaged {
                 path,
@@ -65,7 +73,7 @@ impl Engine {
                 target,
                 autoplay,
             } if generation == self.generation => {
-                let mut track = Track::open(&path, self.volume)?;
+                let mut track = Track::open(&path, self.volume, self.media_for_open())?;
                 track.title = title;
                 track.update_metadata(&track.title, "", "");
                 if autoplay {
@@ -74,7 +82,7 @@ impl Engine {
                 self.interrupt();
                 let meter = Meter::new(target.recording, target.context);
                 self.meter = Some((target, meter));
-                self.track = Some(track);
+                self.activate(track);
             }
             Request::Open { .. } | Request::OpenExternal { .. } | Request::OpenManaged { .. } => {
                 return Ok(None)
@@ -86,7 +94,7 @@ impl Engine {
                 }
                 return Ok(None);
             }
-            Request::Control(Action::Snapshot) => {}
+            Request::Control(Action::Snapshot { .. }) => {}
             Request::Control(Action::Metadata {
                 generation,
                 title,
@@ -99,7 +107,16 @@ impl Engine {
                     }
                 }
             }
-            Request::Control(Action::Stop) => {
+            Request::Control(Action::Stop { media_from }) => {
+                let carry = media_from
+                    .is_some_and(|id| self.track.as_ref().is_some_and(|track| track.id == id));
+                self.media
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .set_source(None);
+                if !carry {
+                    self.media = Self::new_media();
+                }
                 self.generation = self.generation.wrapping_add(1);
                 self.interrupt();
                 self.track = None;
@@ -126,13 +143,44 @@ impl Engine {
             }
         }
         let mut snapshot = self.snapshot()?;
-        if read_commands {
-            snapshot.media_command = self
-                .track
-                .as_ref()
-                .and_then(|track| track.transport.as_ref()?.take());
+        if let Some(ack) = read_commands {
+            if self.track.is_some() {
+                let mut media = self.media.lock().unwrap_or_else(|error| error.into_inner());
+                if let Some(ack) = ack {
+                    media.acknowledge(ack);
+                }
+                snapshot.media_events = Some(media.snapshot());
+            }
         }
         Ok(Some(snapshot))
+    }
+
+    fn new_media() -> Arc<StdMutex<MediaQueue>> {
+        Arc::new(StdMutex::new(MediaQueue::new(Uuid::new_v4())))
+    }
+
+    fn media_for_open(&self) -> Arc<StdMutex<MediaQueue>> {
+        // Direct replacement starts a new queue; only an intentional stop
+        // handoff can leave a nonempty queue for the next source.
+        if self.track.is_some() {
+            Self::new_media()
+        } else {
+            self.media.clone()
+        }
+    }
+
+    fn activate(&mut self, track: Track) {
+        self.media
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .set_source(None);
+        track
+            .media
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .set_source(Some(track.id));
+        self.media = track.media.clone();
+        self.track = Some(track);
     }
 
     pub(super) fn sample(&mut self) {
@@ -185,7 +233,8 @@ impl Engine {
                 can_seek: false,
                 volume: self.volume,
                 error: None,
-                media_command: None,
+                track_id: None,
+                media_events: None,
             }),
         }
     }
@@ -201,6 +250,8 @@ enum TrackEvent {
 }
 
 struct Track {
+    id: Uuid,
+    media: Arc<StdMutex<MediaQueue>>,
     title: String,
     path: Vec<u16>,
     player: MediaPlayer,
@@ -216,7 +267,11 @@ struct Track {
 }
 
 impl Track {
-    fn open(path: &[u16], volume: f64) -> Result<Self, AudioError> {
+    fn open(
+        path: &[u16],
+        volume: f64,
+        media: Arc<StdMutex<MediaQueue>>,
+    ) -> Result<Self, AudioError> {
         let owned_path = OsString::from_wide(path);
         let path_name = Path::new(&owned_path);
         let file_name = path_name.file_name().ok_or(AudioError::FileMissing)?;
@@ -227,7 +282,8 @@ impl Track {
             .map_err(|_| AudioError::AudioFormatUnsupported)?;
         let player = playback(MediaPlayer::new())?;
         playback(player.SetAutoPlay(false))?;
-        let transport = Transport::attach(&player).ok();
+        let id = Uuid::new_v4();
+        let transport = Transport::attach(&player, id, media.clone()).ok();
         let item = playback(MediaPlaybackItem::Create(&source))?;
         playback(player.SetVolume(volume))?;
         let event = Arc::new(AtomicU8::new(TrackEvent::Active as u8));
@@ -265,6 +321,8 @@ impl Track {
             }),
         ))?;
         let track = Self {
+            id,
+            media,
             title: file_name.to_string_lossy().into_owned(),
             path: path.to_vec(),
             player,
@@ -365,7 +423,8 @@ impl Track {
             can_seek,
             volume,
             error,
-            media_command: None,
+            track_id: Some(self.id),
+            media_events: None,
         })
     }
 }

@@ -72,7 +72,9 @@ function start() {
 <template>
   <UiPanel :class="$style.section" aria-labelledby="import-destination-heading">
     <div :class="$style.heading">
-      <h2 id="import-destination-heading">{{ t(job ? 'importJobsHeading' : 'importDestination') }}</h2>
+      <h2 id="import-destination-heading">
+        {{ t(job ? 'importJobsHeading' : 'importDestination') }}
+      </h2>
       <p>{{ t(job ? 'importJobStorageLocal' : 'importJobCreateHint') }}</p>
     </div>
     <UiField id="import-confirm-title" v-model="title" :label="t('importPlaylistName')" :max-length="200" :disabled="!!job && !editable" />
@@ -83,7 +85,9 @@ function start() {
       </div>
       <UiSwitch id="import-also-like" v-model="alsoLike" :label="t('importAlsoLike')" :disabled="!!job && !editable" />
     </div>
-    <p v-if="items.length > 1000" role="alert">{{ t('importServerLimit') }}</p>
+    <p v-if="items.length > 1000" role="alert">
+      {{ t('importServerLimit') }}
+    </p>
     <UiButton v-if="!job" variant="primary" :disabled="!available || storageFailed || jobs.length >= 8 || !items.length || items.length > 1000 || !title.trim()" @click="start">
       {{ t('importMatch') }}
     </UiButton>
@@ -97,21 +101,35 @@ function start() {
         <span v-if="preparingCount(job)">{{ t('importJobPreparingCount', { count: preparingCount(job) }) }}</span>
       </div>
       <div :class="$style.actions">
-        <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">{{ t('importJobPause') }}</UiButton>
-        <UiButton v-if="job.phase === 'paused' || job.phase === 'error'" :disabled="activeJobId === job.id" @click="manager.resume(job)">{{ t('importJobResume') }}</UiButton>
+        <UiButton v-if="job.phase === 'running' || job.phase === 'queued'" variant="soft" @click="manager.pause(job)">
+          {{ t('importJobPause') }}
+        </UiButton>
+        <UiButton v-if="job.phase === 'paused' || job.phase === 'error'" :disabled="activeJobId === job.id" @click="manager.resume(job)">
+          {{ t('importJobResume') }}
+        </UiButton>
         <UiButton v-if="review && retryable" variant="ghost" @click="manager.resume(job, true)">
           {{ t('importJobRetry') }}
         </UiButton>
       </div>
-      <p v-if="storageFailed" role="alert">{{ t('importJobStorageFailed') }}</p>
-      <p v-if="job.error" role="alert">{{ t('importRequestFailed') }}</p>
-      <p v-if="report?.previously_applied" role="status">{{ t('importAlreadyApplied') }}</p>
+      <p v-if="storageFailed" role="alert">
+        {{ t('importJobStorageFailed') }}
+      </p>
+      <p v-if="job.error" role="alert">
+        {{ t('importRequestFailed') }}
+      </p>
+      <p v-if="report?.previously_applied" role="status">
+        {{ t('importAlreadyApplied') }}
+      </p>
       <template v-else-if="job.phase !== 'completed' && report">
         <section :class="$style.section" aria-labelledby="import-review-heading">
           <div :class="$style.heading">
-            <h3 id="import-review-heading">{{ t('importJobReviewHeading') }}</h3>
+            <h3 id="import-review-heading">
+              {{ t('importJobReviewHeading') }}
+            </h3>
             <p>{{ t('importMissingHint') }}</p>
-            <p v-if="editable && !review">{{ t('importJobChooseWhileSearching') }}</p>
+            <p v-if="editable && !review">
+              {{ t('importJobChooseWhileSearching') }}
+            </p>
           </div>
           <div :class="$style.actions">
             <UiButton v-for="option in filters" :key="option.key" :variant="filter === option.key ? 'primary' : 'ghost'" :aria-pressed="filter === option.key" @click="filter = option.key">
@@ -123,16 +141,26 @@ function start() {
             :active="activeJobId === job.id && activeLine === entry.item.line_id" :disabled="!editable"
             @choose="choose(entry.item.line_id, $event)" @skip="manager.select(job, entry.item.line_id, '')"
           />
-          <p v-if="!filtered.length">{{ t('importJobNoItems') }}</p>
-          <UiButton v-if="filtered.length > limit" variant="ghost" @click="limit += 25">{{ t('importJobShowMore') }}</UiButton>
+          <p v-if="!filtered.length">
+            {{ t('importJobNoItems') }}
+          </p>
+          <UiButton v-if="filtered.length > limit" variant="ghost" @click="limit += 25">
+            {{ t('importJobShowMore') }}
+          </UiButton>
         </section>
         <UiButton variant="primary" :disabled="!review || !ready || !title.trim() || storageFailed" @click="manager.apply(job)">
           {{ t('importConfirm') }}
         </UiButton>
       </template>
-      <p v-if="job.result" role="status">{{ t('importFinished', { imported: job.result.imported.length, unresolved: job.result.unresolved.length }) }}</p>
-      <p v-if="job.result?.like_failed?.length" role="alert">{{ t('importLikesFailed', { count: job.result.like_failed.length }) }}</p>
-      <p v-if="job.syncFailed" role="alert">{{ t('importSyncFailed') }}</p>
+      <p v-if="job.result" role="status">
+        {{ t('importFinished', { imported: job.result.imported.length, unresolved: job.result.unresolved.length }) }}
+      </p>
+      <p v-if="job.result?.like_failed?.length" role="alert">
+        {{ t('importLikesFailed', { count: job.result.like_failed.length }) }}
+      </p>
+      <p v-if="job.syncFailed" role="alert">
+        {{ t('importSyncFailed') }}
+      </p>
     </template>
   </UiPanel>
 </template>

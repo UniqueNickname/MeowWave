@@ -77,9 +77,10 @@ export function useDownloadHistory(profile: () => string) {
   }
 
   function observe(items: readonly DownloadItem[], jobs: readonly QueuedDownload[], status: DownloadStatus | null) {
-    const saved = new Set(items.map(savedKey))
-    const failures = new Set(jobs.filter(failed).map(failureKey))
     const previous = hidden.value
+    if (!previous.saved.length && !previous.failed.length && !previous.status) return
+    const saved = previous.saved.length ? new Set(items.map(savedKey)) : new Set<string>()
+    const failures = previous.failed.length ? new Set(jobs.filter(failed).map(failureKey)) : new Set<string>()
     const next = {
       saved: previous.saved.filter(item => saved.has(item)),
       failed: previous.failed.filter(item => failures.has(item)),

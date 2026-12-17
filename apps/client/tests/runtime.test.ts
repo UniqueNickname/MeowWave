@@ -52,4 +52,22 @@ describe('platform capability adapter', () => {
     expect(invoke).not.toHaveBeenCalled()
   })
 
+  it('never exposes unbound services advertised by the bridge, including the generic SMTC service', async () => {
+    const runtime = async () => ({
+      platform: 'windows', architecture: 'x86_64', version: 'test',
+      capabilities: { playback: true, media_session: true, storage_access_framework: true, notifications: true, background_tasks: true, background_playback: true },
+    })
+    const adapter = createPlatformAdapter(runtime)
+    await expect(adapter.capabilities()).resolves.toMatchObject({
+      playback: true, media_session: false, storage_access_framework: false, notifications: false, background_tasks: false, background_playback: false,
+    })
+    for (const service of ['mediaSession', 'fileAccess', 'notifications', 'background'] as const) {
+      await expect(adapter.service(service)).rejects.toThrow('PLATFORM_FEATURE_UNAVAILABLE')
+    }
+    const empty = createPlatformAdapter(runtime, {})
+    await expect(empty.capabilities()).resolves.toMatchObject({ playback: false })
+    await expect(empty.service('playback')).rejects.toThrow('PLATFORM_FEATURE_UNAVAILABLE')
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
 })
