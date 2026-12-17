@@ -35,7 +35,12 @@ pub(super) async fn run(
     if mode != "keep" && expected.is_none() {
         return Err(AudioError::DownloadIdentityMismatch);
     }
-    job.advance(Phase::Downloading)?;
+    job.attempt(
+        Phase::Downloading,
+        Some(DownloadAttempt::Provider {
+            provider: MusicProvider::Youtube.definition().id,
+        }),
+    )?;
     let worker = job.clone();
     let directory = directory.to_owned();
     let origin = AudioOrigin::descriptor(

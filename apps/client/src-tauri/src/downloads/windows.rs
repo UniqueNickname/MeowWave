@@ -10,7 +10,7 @@ use std::{
 
 use uuid::Uuid;
 
-use super::{DownloadItem, DownloadStatus, Phase};
+use super::{models::DownloadAttempt, DownloadItem, DownloadStatus, Phase};
 use crate::{
     audio::AudioError,
     {
@@ -245,6 +245,7 @@ async fn run(
             return Ok(());
         }
     }
+    job.attempt(Phase::Resolving, Some(DownloadAttempt::Storage))?;
     if let Some(shared) =
         crate::library::catalog::storage::fetch(auth, recording, job.byte_budget, |bytes| {
             job.transfer_progress(bytes)
@@ -281,7 +282,7 @@ async fn run(
             .await?;
         return Ok(());
     }
-    job.advance(Phase::Resolving)?;
+    job.attempt(Phase::Resolving, None)?;
     if let Some(id) = youtube_id {
         let source = crate::library::catalog::external::manual_youtube_source(auth, recording, id)
             .await
