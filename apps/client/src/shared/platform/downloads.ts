@@ -67,6 +67,21 @@ export function readDownloads(): Promise<DownloadItem[]> {
   return invoke('download_list')
 }
 
+export interface DownloadInventorySnapshot {
+  revision: string
+  items?: DownloadItem[]
+  unavailable_ids?: string[]
+  preview_total?: number
+}
+
+export function readDownloadInventorySnapshot(knownRevision?: string, reconcile = false, preview = false): Promise<DownloadInventorySnapshot> {
+  return invoke('download_inventory_snapshot', {
+    ...(knownRevision === undefined ? {} : { knownRevision }),
+    ...(reconcile ? { reconcile } : {}),
+    ...(preview ? { preview } : {}),
+  })
+}
+
 export function openManagedAudio(recordingId: string, generation?: number, context?: CollectionListeningContext): Promise<AudioSnapshot | null> {
   return invoke('audio_open_managed', { recordingId, ...(generation === undefined ? {} : { generation }), ...(context ? { context } : {}) })
 }

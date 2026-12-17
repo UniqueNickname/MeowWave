@@ -1,11 +1,13 @@
 import type { InjectionKey } from 'vue'
 import type { CatalogTrack } from '../../../shared/platform'
 import type { PlaybackTrack } from './usePlaybackContext'
+import type { TrackLikes } from './useTrackLikes'
 import { inject, onScopeDispose, provide } from 'vue'
-import { readDiscoveryRecording, readPlayerRecording } from '../../../shared/platform/catalog'
+import { readPlayerRecording } from '../../../shared/platform/catalog'
 import { playbackTrackKey } from './usePlaybackContext'
 
 interface PlaybackLikes {
+  trackLikes: TrackLikes
   state: (recording: CatalogTrack) => CatalogTrack['like']
   toggle: (recording: CatalogTrack) => void
   saving: () => boolean
@@ -14,6 +16,7 @@ interface PlaybackLikes {
 
 function createContext(likes: PlaybackLikes) {
   let version = likes.revision()
+  let profile = likes.trackLikes.profile()
   const cache = new Map<string, Promise<CatalogTrack | null>>()
   let tail = Promise.resolve()
   let disposed = false
@@ -21,8 +24,11 @@ function createContext(likes: PlaybackLikes) {
 
   function resolve(track: PlaybackTrack) {
     if (track.kind === 'catalog') return Promise.resolve(track.recording)
+    if (track.kind === 'discovery') return Promise.resolve(null)
     const current = likes.revision()
-    if (version !== current) {
+    const owner = likes.trackLikes.profile()
+    if (version !== current || profile !== owner) {
+      profile = owner
       version = current
       cache.clear()
     }
@@ -31,11 +37,13 @@ function createContext(likes: PlaybackLikes) {
     if (existing) return existing
     // Native reads use the same profile database; serialize and deduplicate them.
     const request = tail.then(async () => {
-      if (disposed || current !== likes.revision()) return null
-      return track.kind === 'discovery'
-        ? readDiscoveryRecording(track.track.id)
-        : readPlayerRecording(undefined, track.track)
-    }).catch(() => null)
+      if (disposed || current !== likes.revision() || owner !== likes.trackLikes.profile()) return null
+      const record = await readPlayerRecording(undefined, track.track)
+      return !disposed && current === likes.revision() && owner === likes.trackLikes.profile() ? record : null
+    }).catch(() => {
+      if (cache.get(key) === request) cache.delete(key)
+      return null
+    })
     cache.set(key, request)
     while (cache.size > 500) cache.delete(cache.keys().next().value!)
     tail = request.then(() => undefined)
