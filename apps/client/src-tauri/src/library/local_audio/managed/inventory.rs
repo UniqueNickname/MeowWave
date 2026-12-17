@@ -56,7 +56,7 @@ async fn priority_assets(
     for id in ids.iter().take(PRIORITY_LIMIT) {
         binds.push_bind(id.to_string());
     }
-    binds.push_unseparated(")");
+    binds.push_unseparated(") ORDER BY recording_id");
     query
         .build_query_as()
         .fetch_all(db)
@@ -82,24 +82,39 @@ pub(crate) async fn read_priority(
     let (root, legacy) = super::super::directory::read_root(&mut tx, &scope.path).await?;
     let directory = super::super::directory::managed_path(&scope.path, root.as_deref(), legacy)?;
     let rows = priority_assets(&mut tx, ids).await?;
-    // Only enrich confirmed rows, using the same batched projection as the registry.
-    let available = tauri::async_runtime::spawn_blocking(move || {
-        rows.into_iter()
-            .filter(|asset| present(&directory, asset))
-            .collect::<Vec<_>>()
+    tx.commit().await.map_err(|_| ERROR)?;
+    // Filesystem checks run without a database transaction or a profile lease.
+    let checked_directory = directory.clone();
+    let (mut rows, present_ids) = tauri::async_runtime::spawn_blocking(move || {
+        let present_ids = rows
+            .iter()
+            .filter(|asset| present(&checked_directory, asset))
+            .map(|asset| asset.recording_id.clone())
+            .collect::<std::collections::HashSet<_>>();
+        (rows, present_ids)
     })
     .await
     .map_err(|_| ERROR)?;
-    let rows = display::assemble(&mut tx, scope.device, available, true).await?;
+    let mut tx = db.begin().await.map_err(|_| ERROR)?;
+    let current = revision(&mut tx).await?;
+    if current != token {
+        // Writes to unrelated tracks or metadata must not starve a visible batch.
+        // If any requested file or its root changed, retry with a new disk check.
+        let (root, legacy) = super::super::directory::read_root(&mut tx, &scope.path).await?;
+        if super::super::directory::managed_path(&scope.path, root.as_deref(), legacy)? != directory
+            || priority_assets(&mut tx, ids).await? != rows
+        {
+            return Err(ERROR);
+        }
+    }
+    rows.retain(|asset| present_ids.contains(&asset.recording_id));
+    let rows = display::assemble(&mut tx, scope.device, rows, true).await?;
     tx.commit().await.map_err(|_| ERROR)?;
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    if revision(&mut db).await? != token {
-        return Err(ERROR);
-    }
     Ok(Inventory {
-        revision: token,
+        revision: current,
         registry: Some(rows),
         unavailable_ids: None,
         preview_total: None,
@@ -208,7 +223,9 @@ pub(crate) async fn read(
     let _lease = hold_profile_scope(auth, &scope)
         .await
         .map_err(|_| AudioError::AudioProfileUnavailable)?;
-    if revision(&mut db).await? != token {
+    // A registry snapshot can be one revision behind while downloads continue;
+    // the next probe fetches the latest. Only a presence proof requires an unchanged stamp.
+    if reconcile && revision(&mut db).await? != token {
         return Err(ERROR);
     }
     Ok(Inventory {

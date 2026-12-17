@@ -50,6 +50,7 @@ export function useDownloadInventory(profile = () => '') {
   let lastPresence = 0
   let inventoryFlight: Promise<void> | undefined
   let inventoryPending = false
+  let presenceFlight: Promise<void> | undefined
   let jobsFlight: Promise<void> | undefined
   let jobsPending = false
   let attempted = new Set<string>()
@@ -100,12 +101,31 @@ export function useDownloadInventory(profile = () => '') {
     }).catch(() => {}).finally(() => { recovering = false })
   }
 
+  function reconcilePresence() {
+    const revision = stamp
+    if (presenceFlight || !revision || (lastPresence && Date.now() - lastPresence < STABLE_RECONCILE_MS)) return
+    const currentProfile = epoch
+    const mutation = inventoryEpoch
+    const valid = () => currentProfile === epoch && mutation === inventoryEpoch && revision === stamp && !disposed
+    presenceFlight = readDownloadInventorySnapshot(revision, true).then((confirmed) => {
+      if (!valid()) return
+      if (confirmed.revision === revision && Array.isArray(confirmed.unavailable_ids)) {
+        unavailable.value = new Set(confirmed.unavailable_ids)
+        checked.value = true
+        lastPresence = Date.now()
+      } else {
+        checked.value = false
+      }
+    }).catch(() => {
+      if (valid()) checked.value = false
+    }).finally(() => { presenceFlight = undefined })
+  }
+
   function refresh(forcePresence = false): Promise<void> {
     if (disposed) return Promise.resolve()
     if (forcePresence) {
       lastPresence = 0
       checked.value = false
-      inventoryEpoch++
     }
     if (inventoryFlight) {
       if (forcePresence) inventoryPending = true
@@ -129,8 +149,9 @@ export function useDownloadInventory(profile = () => '') {
         const next = await readDownloadInventorySnapshot(stamp)
         if (!current()) return
         if (Array.isArray(next.items)) {
+          const previous = items.value
           items.value = next.items
-          priority.reconcileRegistry(next.items)
+          priority.reconcileRegistry(previous, next.items)
           recoverable = next.items.filter(item => (downloadDiscoveryId(item) || item.recovery_query)
             && (!item.artist || !item.discovery_artist_id || !item.album || !item.discovery_album_id || item.artist_artwork_url === null))
           recoverIndex = 0
@@ -145,18 +166,7 @@ export function useDownloadInventory(profile = () => '') {
           stamp = next.revision
         }
         error.value = false
-        if (loaded.value && stamp && (lastPresence === 0 || Date.now() - lastPresence >= STABLE_RECONCILE_MS)) {
-          const confirmed = await readDownloadInventorySnapshot(stamp, true)
-          if (!current()) return
-          if (confirmed.revision === stamp && Array.isArray(confirmed.unavailable_ids)) {
-            unavailable.value = new Set(confirmed.unavailable_ids)
-            checked.value = true
-            lastPresence = Date.now()
-          } else {
-            checked.value = false
-            lastPresence = 0
-          }
-        }
+        reconcilePresence()
         recoverMetadata(token)
       } catch {
         if (current()) {
@@ -176,6 +186,13 @@ export function useDownloadInventory(profile = () => '') {
     return task
   }
 
+  // Read after the committed job/queue snapshot, not from an older request
+  // that may have started before the file was written.
+  async function refreshAfterCommit(generation: number) {
+    await inventoryFlight
+    if (!disposed && generation === epoch) await refresh()
+  }
+
   function refreshJobs(): Promise<void> {
     if (disposed) return Promise.resolve()
     if (jobsFlight) {
@@ -190,12 +207,20 @@ export function useDownloadInventory(profile = () => '') {
         if (disposed || generation !== epoch || token !== jobEpoch) return
         const previous = status.value
         if (next.status === 'fulfilled') status.value = next.value
-        if (queue.status === 'fulfilled' && Array.isArray(queue.value)) queuedDownloads.value = queue.value
         jobsError.value = next.status === 'rejected' || queue.status === 'rejected'
         const commit = status.value
-        if (commit?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== commit.recording_id)) {
-          priority.refresh(true)
-          void refresh(true)
+        const ready = commit?.phase === 'ready' && (previous?.phase !== 'ready' || previous.recording_id !== commit.recording_id)
+        if (ready) priority.refresh(true)
+        if (queue.status === 'fulfilled' && Array.isArray(queue.value)) {
+          const remaining = new Set(queue.value.map(row => row.operation_id))
+          const saved = new Set(items.value.map(item => item.recording_id))
+          const ended = queuedDownloads.value.some(row => isPendingDownload(row) && !remaining.has(row.operation_id)
+            && (!row.recording_id || !saved.has(row.recording_id)))
+          if (ended) await refreshAfterCommit(generation)
+          if (!disposed && generation === epoch && token === jobEpoch) queuedDownloads.value = queue.value
+        }
+        if (ready && !disposed && generation === epoch && token === jobEpoch) {
+          void refresh()
         }
       } finally {
         jobsFlight = undefined
@@ -230,10 +255,11 @@ export function useDownloadInventory(profile = () => '') {
   }
   function complete(_id: string) {
     priority.refresh(true)
-    void refresh(true)
     void refreshJobs()
+    return refreshAfterCommit(epoch)
   }
   function removed(id: string) {
+    inventoryEpoch++
     items.value = items.value.filter(item => item.recording_id !== id)
     priority.forget(id)
     priority.refresh(true)
@@ -247,7 +273,7 @@ export function useDownloadInventory(profile = () => '') {
   })
   return {
     items, downloadedIds, downloadItems, queuedDownloads, status, manualId, pendingIds, downloading,
-    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register,
+    loaded, listComplete, previewTotal, checked, refreshing, error, jobsError, unavailable, savedPage, queuePage, collectionsPage, start, complete, removed, refresh, refreshJobs, acknowledge, priority: priority.register, priorityChecked: priority.checked,
   }
 }
 

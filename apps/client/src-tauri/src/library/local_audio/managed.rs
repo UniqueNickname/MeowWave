@@ -59,7 +59,7 @@ pub(crate) struct DownloadDisplay {
     pub(crate) discovery_album_id: Option<String>,
 }
 
-#[derive(sqlx::FromRow, Serialize)]
+#[derive(sqlx::FromRow, Serialize, PartialEq)]
 pub(crate) struct ManagedAudio {
     pub(crate) recording_id: String,
     pub(crate) asset_id: String,

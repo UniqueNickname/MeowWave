@@ -117,9 +117,12 @@ function refresh() {
   return Promise.all([inventory.refresh(true), inventory.refreshJobs()])
 }
 const savedPages = useDownloadPages(visibleItems, inventory.savedPage)
+inventory.priority(() => tab.value === 'audio' ? savedPages.rows.value.map(item => item.recording_id) : [])
 const queuePages = useDownloadPages(pending, inventory.queuePage)
 const collectionsPages = useDownloadPages(computed(() => props.collections ?? []), inventory.collectionsPage)
 function availability(id: string) {
+  if (inventory.downloadedIds.value.has(id)) return 'ready'
+  if (inventory.priorityChecked.value.has(id)) return 'missing'
   return !checked.value || !unavailable.value ? 'checking' : unavailable.value.has(id) ? 'missing' : 'ready'
 }
 async function cancel() {
@@ -212,7 +215,7 @@ onScopeDispose(() => { disposed = true })
         </UiButton>
       </div>
 
-      <p v-if="loaded && !checked && visibleItems.length" role="status">
+      <p v-if="loaded && savedPages.rows.value.some(item => availability(item.recording_id) === 'checking')" role="status">
         {{ t(error ? 'downloadsInventoryStale' : 'downloadsInventoryChecking') }}
       </p>
 
@@ -278,7 +281,7 @@ onScopeDispose(() => { disposed = true })
             <DownloadRow
               :title="item.title" :artist="item.artist" :album="item.album"
               :artwork-key="item.artwork_key" :recording-id="item.recording_id" :duration-ms="item.duration_ms" :status="t(`download_${item.phase}`)"
-              :tone="item.error ? 'error' : item.phase === 'resolving' ? 'active' : undefined"
+              :tone="item.error ? 'error' : ['resolving', 'committing'].includes(item.phase) ? 'active' : undefined"
             >
               <span v-if="provider(item)">{{ t('fileSource.planned', { source: provider(item) }) }}</span>
               <template v-if="item.error" #feedback>
@@ -291,7 +294,7 @@ onScopeDispose(() => { disposed = true })
                 <UiIconButton v-if="canManual(item)" compact :label="t(['DOWNLOAD_IDENTITY_MISMATCH', 'DOWNLOAD_SOURCE_REVIEW_REQUIRED'].includes(item.error ?? '') ? 'downloadReviewSources' : 'downloadManualSource')" @click="manualTarget = item">
                   <Link2 :size="17" aria-hidden="true" />
                 </UiIconButton>
-                <UiIconButton v-if="item.phase !== 'resolving'" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
+                <UiIconButton v-if="!['resolving', 'committing'].includes(item.phase)" compact :label="t('downloadDiscard')" :disabled="Boolean(discarding)" @click="discard(item)">
                   <Trash2 :size="17" aria-hidden="true" />
                 </UiIconButton>
               </template>

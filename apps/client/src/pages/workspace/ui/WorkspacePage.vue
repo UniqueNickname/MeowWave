@@ -64,7 +64,7 @@ const albumDownloads = provideAlbumDownloadQueue(
   () => inventory.queuedDownloads.value,
   () => inventory.downloadItems.value,
   () => inventory.downloading.value,
-  (recording, manual) => player.value?.completeDownload(recording, manual),
+  (recording, manual) => player.value?.completeDownload(recording, manual) ?? inventory.complete(recording.id),
 )
 const albumRows = albumDownloads.rows
 const pendingDownloadIds = computed(() => new Set([

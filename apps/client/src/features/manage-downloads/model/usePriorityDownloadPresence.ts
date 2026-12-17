@@ -76,11 +76,16 @@ export function usePriorityDownloadPresence(online: () => boolean) {
     })
   }
 
-  function reconcileRegistry(items: DownloadItem[]) {
-    if (!available.value.length) return
-    const markers = new Map(items.map(item => [item.recording_id, item.asset_id]))
-    available.value = available.value.filter(item => markers.has(item.recording_id)
-      && markers.get(item.recording_id) === item.asset_id)
+  function reconcileRegistry(previous: DownloadItem[], next: DownloadItem[]) {
+    const wanted = requested.value
+    if (!wanted.length) return
+    const prior = new Map(previous.map(item => [item.recording_id, item.asset_id]))
+    const current = new Map(next.map(item => [item.recording_id, item.asset_id]))
+    const changed = new Set(wanted.filter(id => prior.has(id) !== current.has(id) || prior.get(id) !== current.get(id)))
+    if (!changed.size) return
+    checked.value = new Set([...checked.value].filter(id => !changed.has(id)))
+    available.value = available.value.filter(item => !changed.has(item.recording_id))
+    refresh(true)
   }
 
   function forget(id?: string) {

@@ -404,7 +404,11 @@ it('bounds mounted rows and restores the saved page without reading the full inv
   const full = vi.fn()
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'download_inventory_snapshot') {
-      const options = args as { preview?: boolean; knownRevision?: string; reconcile?: boolean }
+      const options = args as { preview?: boolean; knownRevision?: string; reconcile?: boolean; recordingIds?: string[] }
+      if (options.recordingIds) {
+        const requested = new Set(options.recordingIds)
+        return { revision: 'stable', items: files.filter(item => requested.has(item.recording_id)) }
+      }
       if (options.preview) return { revision: 'stable', items: files.slice(0, 40), preview_total: files.length }
       if (options.reconcile) return { revision: 'stable', unavailable_ids: [] }
       if (options.knownRevision === 'stable') return { revision: 'stable' }

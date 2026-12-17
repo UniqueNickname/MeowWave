@@ -146,7 +146,7 @@ export interface QueuedDownload {
   artist?: string | null
   album?: string | null
   artwork_key?: string | null
-  phase: 'syncing' | 'queued' | 'resolving' | 'retry'
+  phase: 'syncing' | 'queued' | 'resolving' | 'committing' | 'retry'
   error: string | null
   source_key?: string | null
   discovery_id?: string | null
