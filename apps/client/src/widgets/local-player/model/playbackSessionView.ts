@@ -12,6 +12,7 @@ export function createPlaybackSessionView(controller: PlaybackController, downlo
   } = controller
   const { requestRemove, downloadRecording, completeDownload, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds } = downloads
   return proxyRefs({
+    presentation: { controller, downloads },
     expanded, recentTracks, lyricsWorkspace, seekLyrics, enqueueTrack, openRecording, openManagedTrack, requestRemove,
     playContext, playContextItem, playQueueItem, downloadRecording, completeDownload, startRadio, radioView, radioCanNext,
     retryRadio, nextTrack, busy, phase, downloading, downloadedIds, downloadItems, queuedDownloads, pendingIds,
