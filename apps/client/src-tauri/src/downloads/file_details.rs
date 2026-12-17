@@ -7,7 +7,9 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub(super) struct FileDetails {
-    delivery: Delivery,
+    delivery: Option<Delivery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    legacy_provider: Option<String>,
     origin: Option<OriginDetails>,
     audio: Option<MeasuredAudio>,
 }
@@ -21,24 +23,49 @@ struct OriginDetails {
 }
 
 impl FileDetails {
+    #[cfg(test)]
     pub(super) fn from_stored_json(value: Option<&str>) -> Option<Self> {
-        let stored = serde_json::from_str::<AudioProvenance>(value?).ok()?;
+        Self::with_legacy_provider(value, None)
+    }
+
+    pub(super) fn with_legacy_provider(
+        value: Option<&str>,
+        legacy: Option<String>,
+    ) -> Option<Self> {
+        let stored = value.and_then(|value| serde_json::from_str::<AudioProvenance>(value).ok());
+        let legacy =
+            legacy.filter(|value| matches!(value.as_str(), "youtube" | "soundcloud" | "hitmos_fm"));
+        if stored.is_none() && legacy.is_none() {
+            return None;
+        }
+        let delivery = stored.as_ref().map(|stored| stored.downloaded_via);
+        let origin = stored
+            .as_ref()
+            .and_then(|stored| stored.origin.clone())
+            .and_then(AudioOrigin::validated)
+            .map(|origin| OriginDetails {
+                provider: origin.provider,
+                method: origin.method,
+                confidence: origin.confidence,
+                source_url: if origin.confidence == Confidence::VerifiedDescriptor {
+                    origin.canonical_url
+                } else {
+                    None
+                },
+            });
         Some(Self {
-            delivery: stored.downloaded_via,
-            origin: stored
-                .origin
-                .and_then(AudioOrigin::validated)
-                .map(|origin| OriginDetails {
-                    provider: origin.provider,
-                    method: origin.method,
-                    confidence: origin.confidence,
-                    source_url: if origin.confidence == Confidence::VerifiedDescriptor {
-                        origin.canonical_url
-                    } else {
-                        None
-                    },
-                }),
-            audio: stored.measured_audio.and_then(MeasuredAudio::validated),
+            delivery,
+            legacy_provider: if origin.is_none()
+                && !matches!(delivery, Some(Delivery::LocalImport | Delivery::Manual))
+            {
+                legacy
+            } else {
+                None
+            },
+            origin,
+            audio: stored
+                .and_then(|stored| stored.measured_audio)
+                .and_then(MeasuredAudio::validated),
         })
     }
 }
@@ -51,6 +78,16 @@ mod tests {
 
     fn display(value: &Value) -> Value {
         serde_json::to_value(FileDetails::from_stored_json(Some(&value.to_string()))).unwrap()
+    }
+
+    #[test]
+    fn legacy_provider_never_creates_a_copyable_link_or_known_delivery() {
+        let details = FileDetails::with_legacy_provider(None, Some("youtube".into())).unwrap();
+        let value = json!(details);
+        assert_eq!(value["legacy_provider"], "youtube");
+        assert!(value["delivery"].is_null());
+        assert!(value["origin"].is_null());
+        assert!(FileDetails::with_legacy_provider(None, Some("unknown-provider".into())).is_none());
     }
 
     #[test]
