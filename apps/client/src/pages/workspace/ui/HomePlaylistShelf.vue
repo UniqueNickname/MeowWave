@@ -72,17 +72,23 @@ async function submitPlaylist() {
       v-bind="manage ? { count: visible.length + 2 } : { previousLabel: t('carouselPrevious'), nextLabel: t('carouselNext') }"
     >
       <UiAlbumCard v-if="manage" id="library-new-playlist" :title="t('playlistCreate')" @open="showForm">
-        <template #fallback><Plus :size="36" aria-hidden="true" /></template>
+        <template #fallback>
+          <Plus :size="36" aria-hidden="true" />
+        </template>
       </UiAlbumCard>
       <UiAlbumCard :title="t('libraryLikedTracks')" fallback-gradient @open="$emit('openLikedTracks')">
-        <template #fallback><Heart :size="36" aria-hidden="true" /></template>
+        <template #fallback>
+          <Heart :size="36" aria-hidden="true" />
+        </template>
       </UiAlbumCard>
       <UiAlbumCard
         v-for="playlist in visible" :key="playlist.id" :title="playlist.title" :artwork="artwork?.(playlist.id)"
         :subtitle="playlist.creation_status ? t(playlist.creation_status === 'pending' ? 'playlistCreationPending' : 'playlistCreationConflict') : t('playlistItemCount', { count: playlist.item_count })"
         @open="$emit('openPlaylist', playlist)"
       >
-        <template #fallback><ListMusic :size="36" aria-hidden="true" /></template>
+        <template #fallback>
+          <ListMusic :size="36" aria-hidden="true" />
+        </template>
       </UiAlbumCard>
     </component>
     <UiButton v-if="manage && (cursor || loadFailed)" variant="ghost" :disabled="loading" @click="load(loadFailed)">

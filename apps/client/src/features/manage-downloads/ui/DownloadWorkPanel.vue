@@ -171,7 +171,9 @@ onUnmounted(() => {
   <section :class="$style.work" :aria-label="t(isLyrics ? 'downloadsTab_lyrics' : 'downloadsTab_embeddings')">
     <div v-if="unavailable" role="alert" :class="$style.notice">
       <span>{{ t('downloadWorkUnavailable') }}</span>
-      <UiButton variant="ghost" @click="refresh">{{ t('downloadsRefresh') }}</UiButton>
+      <UiButton variant="ghost" @click="refresh">
+        {{ t('downloadsRefresh') }}
+      </UiButton>
     </div>
     <template v-if="loaded && !unavailable">
       <div :class="$style.summary">
@@ -188,16 +190,24 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <p v-if="!isLyrics && blockedStages.includes(stage)" role="status" :class="$style.stage">{{ label(stage) }}</p>
+        <p v-if="!isLyrics && blockedStages.includes(stage)" role="status" :class="$style.stage">
+          {{ label(stage) }}
+        </p>
         <small v-if="parallelismFailed" role="alert">{{ t('downloadWorkParallelismFailed') }}</small>
         <small v-if="!isLyrics && embeddings?.server_limit != null && embeddings.server_limit < embeddings.parallelism" :class="$style['capacity-note']">
           {{ t('downloadWorkServerLimit', { count: embeddings.server_limit }) }}
         </small>
         <template v-if="known">
           <div :class="$style.metrics">
-            <div v-if="isLyrics"><span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong></div>
-            <div v-if="isLyrics"><span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong></div>
-            <div v-else><span>{{ t('downloadWorkDone') }}</span><strong>{{ done }}</strong></div>
+            <div v-if="isLyrics">
+              <span>{{ t('lyricsLibraryFound') }}</span><strong>{{ lyrics?.found }}</strong>
+            </div>
+            <div v-if="isLyrics">
+              <span>{{ t('lyricsLibraryMissing') }}</span><strong>{{ lyrics?.missing }}</strong>
+            </div>
+            <div v-else>
+              <span>{{ t('downloadWorkDone') }}</span><strong>{{ done }}</strong>
+            </div>
             <div v-if="!isLyrics">
               <span>{{ t('downloadWorkAnalyzers') }}</span>
               <strong>{{ embeddings?.analyzing_count ?? 0 }} / {{ embeddings?.parallelism ?? 1 }}</strong>
@@ -222,10 +232,18 @@ onUnmounted(() => {
             </div>
           </div>
         </template>
-        <p v-else-if="embeddings?.phase !== 'unsupported'">{{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}</p>
-        <UiButton v-if="isLyrics && total" :disabled="retrying || Boolean(marking)" @click="retry">{{ t('lyricsLibraryRetry') }}</UiButton>
-        <p v-if="retryFailed" role="alert">{{ t('lyricsLibraryRetryFailed') }}</p>
-        <p v-if="markFailed" role="alert">{{ t('lyricsLibraryMarkMissingFailed') }}</p>
+        <p v-else-if="embeddings?.phase !== 'unsupported'">
+          {{ t('downloadWorkLocalTotal', { total: total ?? 0 }) }}
+        </p>
+        <UiButton v-if="isLyrics && total" :disabled="retrying || Boolean(marking)" @click="retry">
+          {{ t('lyricsLibraryRetry') }}
+        </UiButton>
+        <p v-if="retryFailed" role="alert">
+          {{ t('lyricsLibraryRetryFailed') }}
+        </p>
+        <p v-if="markFailed" role="alert">
+          {{ t('lyricsLibraryMarkMissingFailed') }}
+        </p>
       </div>
       <div v-if="rows.length && (known || activeId)" :class="$style.group">
         <h3>{{ t('downloadWorkTracks') }}</h3>
@@ -251,7 +269,9 @@ onUnmounted(() => {
         </ul>
       </div>
     </template>
-    <p v-else-if="!unavailable">{{ t('downloadsLoading') }}</p>
+    <p v-else-if="!unavailable">
+      {{ t('downloadsLoading') }}
+    </p>
   </section>
 </template>
 
