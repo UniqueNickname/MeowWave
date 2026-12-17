@@ -151,21 +151,6 @@ describe('jSON parsing', () => {
     expect(fileImportItems(rows)[2]).not.toHaveProperty('provider_ref')
   })
 
-  it('normalizes explicit Spotify track URLs and keeps optional ISRC evidence', () => {
-    const id = '1n1y2kFPISpF9WGD3JaFo5'
-    const outcome = parseCollection('references.json', JSON.stringify([
-      { provider_ref: `https://open.spotify.com/intl-de/track/${id}?si=private#fragment` },
-      { title: 'Other version', provider_ref: `https://open.spotify.com.evil.test/track/${id}`, isrc: 'us-abc-26-00001', version_kind: 'live' },
-      { title: 'Album, not a track', provider_ref: `https://open.spotify.com/album/${id}` },
-    ]))
-    const items = fileImportItems(toImportRows(outcome.entries, 'file'))
-    expect(items[0]).toMatchObject({ provider_ref: `spotify:track:${id}` })
-    expect(items[0]).not.toHaveProperty('title')
-    expect(items[1]).toMatchObject({ isrc: 'USABC2600001', version_kind: 'live' })
-    expect(items[1]).not.toHaveProperty('provider_ref')
-    expect(items[2]).not.toHaveProperty('provider_ref')
-  })
-
   it('rejects unsupported objects or unparsable JSON', () => {
     expect(parseCollection('mix.json', '{"a":1}').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')
     expect(parseCollection('mix.json', 'nope').errorCode).toBe('IMPORT_NOT_A_PLAYLIST')

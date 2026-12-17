@@ -182,15 +182,6 @@ jobs:
         working-directory: apps/client
         run: npm run test:e2e
 
-      - name: Install pinned browser worker dependencies
-        run: npm --prefix packages/browser-worker ci --ignore-scripts
-      - name: Typecheck the browser worker
-        run: npm --prefix packages/browser-worker run typecheck
-      - name: Verify denied navigation and the sandboxed browser worker
-        env:
-          MEOWWAVE_TEST_CHROMIUM: '1'
-        run: npm --prefix packages/browser-worker test
-
   client-rust:
     runs-on: windows-2025
     timeout-minutes: 60
@@ -218,17 +209,6 @@ jobs:
       - if: ${{ !cancelled() }}
         working-directory: apps/client
         run: cargo +${{ env.RUST_VERSION }} clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --features custom-protocol -- -D warnings
-
-      - name: Verify desktop worker framing, cancellation and process cleanup
-        run: cargo +${{ env.RUST_VERSION }} test --locked -p meowwave-native-music --features browser-worker browser_worker
-      - name: Check Windows browser supervisor
-        run: cargo +${{ env.RUST_VERSION }} clippy --locked -p meowwave-native-music --features browser-worker --all-targets -- -D warnings
-
-      - name: Exercise Windows opt-in setup and supervised Chromium
-        env:
-          RUSTUP_TOOLCHAIN: ${{ env.RUST_VERSION }}
-        shell: cmd
-        run: meowwave.cmd browser-worker-setup
 
       - name: Build verified CLAP package
         shell: pwsh

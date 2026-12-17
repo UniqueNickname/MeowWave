@@ -27,5 +27,3 @@ tasks.*.json
 .env.*
 !.env.example
 *.tmp
-/packages/browser-worker/browser-cache/
-/packages/browser-worker/node_modules/

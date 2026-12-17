@@ -103,10 +103,7 @@ pub(super) async fn import_release(
     charge_import(&catalog, source, &headers).await?;
     let provider = catalog.metadata.as_ref().ok_or(AuthFailure::Unavailable)?;
     // Only server-fetched metadata, never a client-supplied track list.
-    let result = provider
-        .release_with_recording_links(mbid)
-        .await
-        .map_err(failure)?;
+    let result = provider.release(mbid).await.map_err(failure)?;
     if result.stale {
         return Err(AuthFailure::Unavailable);
     }

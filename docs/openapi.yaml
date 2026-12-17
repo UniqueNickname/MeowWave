@@ -4376,10 +4376,6 @@
           "type": "integer"
         "track_number":
           "type": "string"
-        "spotify_url":
-          "type": "string"
-          "format": "uri"
-          "description": "Каноническая ссылка на одну подтверждённую запись Spotify, если известна общему каталогу; только в ответе getRecording."
         "metadata":
           "$ref": "#/components/schemas/TrackMetadata"
       "required": ["id","title","artists","version_kind","added_at"]
@@ -4647,15 +4643,6 @@
         "provider_ref":
           "type": "string"
           "maxLength": 512
-        "isrc":
-          "type": "string"
-          "maxLength": 20
-          "description": "Optional track ISRC; automatic resolution additionally requires an unambiguous version, matching artists, and duration."
-        "version_kind":
-          "type": "string"
-          "minLength": 1
-          "maxLength": 64
-          "description": "Optional recording version from the import; unknown does not prove an ISRC match."
         "recording_id":
           "type": "string"
           "format": "uuid"

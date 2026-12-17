@@ -61,7 +61,6 @@ beforeEach(async () => {
       if (args && 'reconcile' in args && args.reconcile) return { revision, unavailable_ids: [] }
       return args && 'knownRevision' in args && args.knownRevision === revision ? { revision } : { revision, items }
     }
-    if (command === 'music_source_settings') return { policy: { playback: {}, download: {} }, providers: [] }
     if (command === 'import_jobs') return { scope: 'test-profile', jobs: [] }
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user

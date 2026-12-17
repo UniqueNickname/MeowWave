@@ -82,7 +82,7 @@ function liveManualTarget() {
     ?? (manualStatus.value?.operation_id === target.operation_id ? manualStatus.value : undefined)
 }
 function canManual(item: QueuedDownload) {
-  return item.phase === 'retry' && (item.error === 'DOWNLOAD_SPOTI_CONFIRMATION_REQUIRED' || item.source_key?.startsWith('local-file') || Boolean(item.discovery_id && item.error) || props.canRetryYoutube?.(item))
+  return item.phase === 'retry' && (item.source_key?.startsWith('local-file') || Boolean(item.discovery_id && item.error) || props.canRetryYoutube?.(item))
 }
 function submitManualSource(id: string, ignoreDuration: boolean) {
   const live = liveManualTarget()
@@ -91,11 +91,11 @@ function submitManualSource(id: string, ignoreDuration: boolean) {
   return accepted
 }
 let disposed = false
-async function submitManualFile(vkId?: string, spotifyUrl?: string) {
+async function submitManualFile(vkId?: string) {
   const live = liveManualTarget()
   if (!live || !canManual(live)) throw new Error('stale')
   const profile = props.historyProfile
-  const operation = await importDownloadFile(live, vkId, spotifyUrl)
+  const operation = await importDownloadFile(live, vkId)
   if (!operation || profile !== props.historyProfile || disposed) return false
   acknowledge(live, operation, vkId ? 'local-file:vk' : 'local-file')
   return true

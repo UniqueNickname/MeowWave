@@ -18,30 +18,13 @@ const PLAYLIST_SUFFIX = /\.m3u8?$/i
 const CSV_SUFFIX = /\.csv$/i
 const JSON_SUFFIX = /\.json$/i
 const EXTM3U_HEAD = /^#EXTM3U/i
-const SPOTIFY_TRACK_URI = /^spotify:track:([A-Z0-9]{22})$/i
-const SPOTIFY_TRACK_PATH = /^\/(?:intl-[a-z]{2}\/)?track\/([A-Za-z0-9]{22})\/?$/
-const ISRC = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/
-
-export function spotifyReference(value: string): string | undefined {
-  const uriId = SPOTIFY_TRACK_URI.exec(value)?.[1]
-  if (uriId) return `spotify:track:${uriId}`
-  try {
-    const url = new URL(value)
-    if (url.origin !== 'https://open.spotify.com' || url.username || url.password) return undefined
-    const id = SPOTIFY_TRACK_PATH.exec(url.pathname)?.[1]
-    return id ? `spotify:track:${id}` : undefined
-  } catch {
-    return undefined
-  }
-}
+const SPOTIFY_TRACK_URI = /^spotify:track:[A-Z0-9]{22}$/i
 
 export interface ParsedEntry {
   title: string
   artists: string[]
   release?: string
   providerRef?: string
-  isrc?: string
-  versionKind?: string
   durationMs?: number
   source: string
   pathOutsideRoot: boolean
@@ -264,8 +247,6 @@ interface JsonRecordShape {
   artistName?: unknown
   albumName?: unknown
   trackUri?: unknown
-  isrc?: unknown
-  version_kind?: unknown
 }
 
 export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: ImportErrorCode } {
@@ -296,11 +277,8 @@ export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: I
       : typeof record.artist === 'string' ? parseArtistsColumn(record.artist) : typeof record.artistName === 'string' && record.artistName.trim() ? [record.artistName.trim()] : []
     const path = typeof record.path === 'string' ? record.path.trim() : ''
     const uri = typeof record.trackUri === 'string' ? record.trackUri.trim() : typeof record.provider_ref === 'string' ? record.provider_ref.trim() : ''
-    const providerRef = spotifyReference(uri)
-    const rawIsrc = typeof record.isrc === 'string' ? record.isrc.trim().replaceAll('-', '').toUpperCase() : ''
-    const isrc = ISRC.test(rawIsrc) ? rawIsrc : undefined
-    const versionKind = typeof record.version_kind === 'string' ? record.version_kind.trim().slice(0, 64) : undefined
-    if (!title && !path && !providerRef && !isrc)
+    const providerRef = SPOTIFY_TRACK_URI.test(uri) ? uri : undefined
+    if (!title && !path)
       continue
     const duration = typeof record.duration_ms === 'number' && Number.isInteger(record.duration_ms) && record.duration_ms > 0
       ? record.duration_ms
@@ -313,12 +291,10 @@ export function parseJson(text: string): { entries: ParsedEntry[]; errorCode?: I
       artists,
       release: release || undefined,
       providerRef,
-      ...(isrc ? { isrc } : {}),
-      ...(versionKind ? { versionKind } : {}),
       durationMs: duration,
       source: path,
       pathOutsideRoot: path ? pathOutsideRoot(path) : false,
-      skipped: !title && !providerRef && !isrc,
+      skipped: !title,
     })
   }
   return { entries }
@@ -384,8 +360,6 @@ export function toImportRows(entries: ParsedEntry[], origin: ImportRowOrigin, of
       artists: entry.artists,
       release: entry.release,
       providerRef: entry.providerRef,
-      ...(entry.isrc ? { isrc: entry.isrc } : {}),
-      ...(entry.versionKind ? { versionKind: entry.versionKind } : {}),
       durationMs: entry.durationMs,
       source: entry.source,
       pathOutsideRoot: entry.pathOutsideRoot,

@@ -12,7 +12,6 @@ pub enum ProviderId {
     Soundcloud,
     HitmosFm,
     VkMusic,
-    Spotidownloader,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -221,20 +220,6 @@ pub static REGISTRY: &[Provider] = &[
             restricted(VK_MEDIA_DOMAINS[3]),
         ],
         observation_coverage: ObservationCoverage::Partial,
-        default_automatic: false,
-        check_host: None,
-    },
-    Provider {
-        id: ProviderId::Spotidownloader,
-        display_key: "spotidownloader",
-        source: None,
-        search_surfaces: &[],
-        runtime: Runtime::Browser,
-        windows: &[Capability::Download, Capability::Manual],
-        storage: &[],
-        android: &[],
-        declared_domains: &[target("spotidownloader.com", DomainRole::ManualApi)],
-        observation_coverage: ObservationCoverage::Unknown,
         default_automatic: false,
         check_host: None,
     },

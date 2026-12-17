@@ -159,16 +159,14 @@ export function useImportCollection() {
     const seen = new Set<string>()
     const duplicateIds: string[] = []
     for (const row of rows.value) {
-      const key = row.providerRef ?? (row.isrc
-        ? `${row.isrc}\u0000${row.versionKind ?? ''}\u0000${row.durationMs ?? ''}\u0000${matchKey(row.title, row.artists)}`
-        : matchKey(row.title, row.artists))
+      const key = row.providerRef ?? matchKey(row.title, row.artists)
       if (seen.has(key))
         duplicateIds.push(row.id)
       else
         seen.add(key)
     }
     const checksum = stableHash(rows.value
-      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}\u0001${row.providerRef ?? ''}${row.isrc || row.versionKind ? `\u0001${row.isrc ?? ''}\u0001${row.versionKind ?? ''}` : ''}`)
+      .map(row => `${row.title}\u0001${row.artists.join('\u0002')}\u0001${row.durationMs ?? ''}\u0001${row.providerRef ?? ''}`)
       .join('\u0003'))
     return {
       fileName: fileName.value,

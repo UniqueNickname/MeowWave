@@ -2621,11 +2621,6 @@ export interface components {
             disc?: number;
             position?: number;
             track_number?: string;
-            /**
-             * Format: uri
-             * @description Каноническая ссылка на одну подтверждённую запись Spotify, если известна общему каталогу; только в ответе getRecording.
-             */
-            spotify_url?: string;
             metadata?: components["schemas"]["TrackMetadata"];
         };
         Release: {
@@ -2744,10 +2739,6 @@ export interface components {
             artists?: string[];
             duration_ms?: number;
             provider_ref?: string;
-            /** @description Optional track ISRC; automatic resolution additionally requires an unambiguous version, matching artists, and duration. */
-            isrc?: string;
-            /** @description Optional recording version from the import; unknown does not prove an ISRC match. */
-            version_kind?: string;
             /** Format: uuid */
             recording_id?: string;
         };

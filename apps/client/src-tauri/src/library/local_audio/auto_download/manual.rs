@@ -186,24 +186,7 @@ pub(crate) async fn retry(auth: &AuthClient, operation: &str) -> Result<bool, Au
 pub(crate) async fn discard(auth: &AuthClient, operation: &str) -> Result<bool, AudioError> {
     let mut profile = LocalAudioProfile::open(auth, None).await?;
     let device = profile.device;
-    let owned_path: Option<String> = if operation.starts_with("local-file:") {
-        sqlx::query_scalar("SELECT source_path FROM local_file_queue WHERE device_id=? AND operation_id=? AND processing=0")
-            .bind(device.to_string()).bind(operation)
-            .fetch_optional(&mut profile.database).await.map_err(storage_error)?
-    } else {
-        None
-    };
-    let changed = discard_row(&mut profile.database, device, operation).await?;
-    if changed {
-        if let Some(path) = owned_path {
-            let scope = crate::library::local_profile::ProfileScope {
-                path: profile.path.clone(),
-                device,
-            };
-            super::super::local_file_queue::clean_browser_capture(&scope, &path);
-        }
-    }
-    Ok(changed)
+    discard_row(&mut profile.database, device, operation).await
 }
 
 pub(super) async fn discard_row(

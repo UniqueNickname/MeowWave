@@ -40,14 +40,3 @@ it('selects a unique compatible local recording of the requested album, not a li
   expect(suggestedLocalChoice(item, [{ ...track, version_kind: 'live' }], item.title)).toBeUndefined()
   expect(suggestedLocalChoice(item, [track])).toBeUndefined()
 })
-
-it('does not auto-select a metadata candidate for a typed but unresolved track ID', () => {
-  const track: CatalogTrack = {
-    id: 'original', title: item.title, artists: [{ id: 'artist', name: 'Aimer' }],
-    version_kind: 'original', duration_ms: 184000, metadata: { album_title: item.title, revision: 1, status: 'catalog' },
-  }
-  for (const identity of [{ provider_ref: 'spotify:track:1n1y2kFPISpF9WGD3JaFo5' }, { isrc: 'USABC2600001' }]) {
-    expect(suggestedChoice(row([choice]), { ...item, ...identity }, item.title)).toBeUndefined()
-    expect(suggestedLocalChoice({ ...item, ...identity }, [track], item.title)).toBeUndefined()
-  }
-})

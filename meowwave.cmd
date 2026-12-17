@@ -1,8 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
-if /i "%~1"=="browser-worker-setup" goto browser_worker_setup
-if /i "%~1"=="browser-worker-check" goto browser_worker_check
 call :load_env
 
 if /i "%~1"=="build" goto build
@@ -19,7 +17,6 @@ if /i "%~1"=="storage" goto storage_serve
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
-echo        meowwave.cmd browser-worker-setup ^| browser-worker-check
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
 popd
 exit /b 2
@@ -53,15 +50,6 @@ if not exist "apps\client\dist\index.html" (
     goto failed
 )
 cargo run --locked --manifest-path apps/client/src-tauri/Cargo.toml --features custom-protocol
-goto finish
-
-:browser_worker_setup
-call npm.cmd --prefix packages/browser-worker ci --ignore-scripts || goto failed
-call npm.cmd --prefix packages/browser-worker run setup || goto failed
-goto browser_worker_check
-
-:browser_worker_check
-cargo run --locked -p meowwave-native-music --features browser-worker --bin meowwave-browser-worker-check -- "%CD%\packages\browser-worker"
 goto finish
 
 :embeddings_setup

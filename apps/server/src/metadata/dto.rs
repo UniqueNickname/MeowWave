@@ -37,19 +37,8 @@ pub struct Recording {
     pub artist_credit: Vec<ArtistCredit>,
     #[serde(default)]
     pub isrcs: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub relations: Vec<RecordingRelation>,
     #[serde(default)]
     pub releases: Vec<ReleaseSummary>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecordingRelation {
-    pub url: Option<RecordingRelationUrl>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RecordingRelationUrl {
-    pub resource: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

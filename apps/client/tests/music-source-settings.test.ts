@@ -5,13 +5,13 @@ import { getRouter, mount, mountApp, signIn, unmountApp, user } from './support/
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: () => true }))
 
-const provider = (id: 'soundcloud' | 'youtube' | 'vk_music' | 'spotidownloader', editable = true): SourceSettingsSnapshot['providers'][number] => ({
+const provider = (id: 'soundcloud' | 'youtube' | 'vk_music', editable = true): SourceSettingsSnapshot['providers'][number] => ({
   definition: {
     id,
     display_key: id,
-    source: id === 'vk_music' || id === 'spotidownloader' ? null : id,
-    runtime: editable ? 'yt_dlp' : id === 'spotidownloader' ? 'browser' : 'native',
-    windows: editable ? ['search', 'stream', 'download'] : id === 'spotidownloader' ? ['manual', 'download'] : ['manual'],
+    source: id === 'vk_music' ? null : id,
+    runtime: editable ? 'yt_dlp' : 'native',
+    windows: editable ? ['search', 'stream', 'download'] : ['manual'],
     storage: editable ? ['download'] : [],
     android: [],
     declared_domains: [{ pattern: 'fixture.example', role: 'descriptor', admission: 'existing_target' }],
@@ -101,30 +101,6 @@ describe('music source settings', () => {
     await openSources()
     await vi.waitFor(() => expect(mount.querySelector('#source-soundcloud-download')?.getAttribute('aria-checked')).toBe('false'))
     expect(mount.querySelector('#source-youtube-playback')?.getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('keeps the assisted source off by default, ranks it in downloads, and saves without opening a window', async () => {
-    const fallback = vi.mocked(invoke).getMockImplementation()!
-    const state = fixture()
-    state.providers.push(provider('spotidownloader', false))
-    vi.mocked(invoke).mockImplementation(async (command, args) => {
-      if (command === 'music_source_settings') return structuredClone(state)
-      if (command === 'set_music_source_settings') {
-        state.policy = structuredClone((args as { policy: SourceSettingsSnapshot['policy'] }).policy)
-        return structuredClone(state)
-      }
-      return fallback(command, args)
-    })
-    await signIn()
-    await openSources()
-    expect(mount.querySelector('#source-spotidownloader-playback')).toBeNull()
-    expect(mount.querySelector('#source-spotidownloader-download')?.getAttribute('aria-checked')).toBe('false')
-    await click('#source-spotidownloader-download')
-    await click('#source-spotidownloader-download-up')
-    await click('#source-spotidownloader-download-up')
-    await click('#save-music-sources')
-    await vi.waitFor(() => expect(state.policy.download.spotidownloader).toEqual({ enabled: true, priority: 0 }))
-    expect(invoke).not.toHaveBeenCalledWith('download_import_file', expect.anything())
   })
 
   it('checks an allowed source only on click and renders stable error labels, not raw errors', async () => {

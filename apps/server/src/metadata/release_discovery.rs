@@ -26,17 +26,6 @@ pub(crate) struct Edition {
 }
 
 impl MusicBrainz {
-    pub(crate) async fn release_with_recording_links(
-        &self,
-        id: Uuid,
-    ) -> Result<MetadataResult<Release>, MetadataError> {
-        let result: MetadataResult<Release> = self.get(
-            &format!("release/{id}"),
-            &[("inc", "artist-credits+recordings+release-groups+media+recording-level-rels+url-rels+isrcs".into())],
-        ).await?;
-        super::check_identity(result, id, |release| release.id)
-    }
-
     pub(crate) async fn new_release_groups(
         &self,
         artist: Uuid,

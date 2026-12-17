@@ -57,20 +57,10 @@ pub(crate) async fn download_import_file(
     auth: State<'_, AuthClient>,
     request: FileImportRequest,
     vk_audio_id: Option<String>,
-    spotify_url: Option<String>,
-    allow_spotify_save: Option<bool>,
 ) -> Result<Option<String>, AudioError> {
     #[cfg(windows)]
     {
-        let result = if let Some(url) = spotify_url {
-            if vk_audio_id.is_some() || allow_spotify_save != Some(true) {
-                return Err(AudioError::ExternalSourceMissing);
-            }
-            let scope = crate::library::local_profile::profile_scope(&auth)
-                .await
-                .map_err(|_| AudioError::AudioProfileUnavailable)?;
-            super::windows::spotidownloader::enqueue(&app, &auth, &scope, request, &url).await
-        } else if let Some(id) = vk_audio_id {
+        let result = if let Some(id) = vk_audio_id {
             super::windows::local_file::enqueue_vk(&auth, request, &id)
                 .await
                 .map(Some)
@@ -84,90 +74,8 @@ pub(crate) async fn download_import_file(
     }
     #[cfg(not(windows))]
     {
-        let _ = (
-            app,
-            auth,
-            request,
-            vk_audio_id,
-            spotify_url,
-            allow_spotify_save,
-        );
+        let _ = (app, auth, request, vk_audio_id);
         Err(AudioError::AudioUnavailable)
-    }
-}
-
-/// Metadata lookup only, or an explicitly requested search on Spotify.
-#[tauri::command]
-pub(crate) async fn download_spotify_reference(
-    auth: State<'_, AuthClient>,
-    recording_id: Option<Uuid>,
-    query: Option<String>,
-) -> Result<Option<String>, AudioError> {
-    #[cfg(windows)]
-    {
-        let scope = crate::library::local_profile::profile_scope(&auth)
-            .await
-            .map_err(|_| AudioError::AudioProfileUnavailable)?;
-        let allowed = crate::music::provider_policy::load(&scope)
-            .await
-            .download
-            .spotidownloader()
-            .is_some_and(|choice| choice.enabled);
-        if !allowed {
-            return Ok(None);
-        }
-        if let Some(query) = query {
-            let query = query.trim();
-            if query.is_empty()
-                || query.chars().count() > 300
-                || query.chars().any(char::is_control)
-            {
-                return Err(AudioError::ExternalSourceMissing);
-            }
-            let mut url = tauri::Url::parse("https://open.spotify.com/")
-                .map_err(|_| AudioError::ExternalSourceMissing)?;
-            url.path_segments_mut()
-                .map_err(|_| AudioError::ExternalSourceMissing)?
-                .push("search")
-                .push(query);
-            tauri::async_runtime::spawn_blocking(move || review::open_review_url(url.as_str()))
-                .await
-                .map_err(|_| AudioError::ExternalAudioUnavailable)??;
-            return Ok(None);
-        }
-        let Some(recording_id) = recording_id else {
-            return Ok(None);
-        };
-        let path = format!("v1/catalog/recordings/{recording_id}");
-        let mut current = auth.lock_session().await;
-        let session = current
-            .as_mut()
-            .ok_or(AudioError::AudioProfileUnavailable)?;
-        if crate::library::profile_db::profile_path(
-            &auth.data_root,
-            &session.origin,
-            session.user.id,
-        ) != scope.path
-            || session.device != scope.device
-        {
-            return Err(AudioError::AudioProfileUnavailable);
-        }
-        #[derive(Deserialize)]
-        struct Reference {
-            spotify_url: Option<String>,
-        }
-        let result: Reference = session
-            .request_json(&auth, &path, 64 * 1024, |url| auth.http.get(url))
-            .await
-            .map_err(|_| AudioError::DownloadCatalogUnavailable)?;
-        Ok(result
-            .spotify_url
-            .and_then(|url| super::windows::spotidownloader::canonical_track(&url)))
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (auth, recording_id, query);
-        Ok(None)
     }
 }
 

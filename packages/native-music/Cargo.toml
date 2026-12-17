@@ -11,17 +11,3 @@ serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "net", "sync", "time"] }
 unicode-normalization = "0.1"
-
-[features]
-browser-worker = ["tokio/process", "tokio/io-util", "dep:windows-sys", "dep:libc"]
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = { version = "0.2", optional = true }
-
-[[bin]]
-name = "meowwave-browser-worker-check"
-path = "src/bin/browser-worker-check.rs"
-required-features = ["browser-worker"]

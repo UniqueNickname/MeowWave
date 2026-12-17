@@ -298,7 +298,6 @@ async fn run(
 
 pub(super) mod local_file;
 mod sources;
-pub(in crate::downloads) mod spotidownloader;
 
 pub(crate) fn inspect(path: &Path, expected_ms: u64) -> Result<i64, AudioError> {
     inspect_with_duration(path, Some(expected_ms))

@@ -22,11 +22,10 @@ use uuid::Uuid;
 
 use crate::{
     auth::{idempotency_key, iso_time, local_peer, now_ms, require_active, AuthFailure},
-    catalog::{self, resolve_track, Track},
+    catalog::{resolve_track, Track},
     playlists::{apply_create, get_playlist, Playlist, PlaylistInput},
 };
 
-mod external_ids;
 mod matching;
 use matching::{fingerprint, match_item, ItemState, MatchOutcome};
 
@@ -114,10 +113,6 @@ struct ImportItem {
     duration_ms: Option<i64>,
     #[serde(default)]
     provider_ref: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    isrc: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    version_kind: Option<String>,
     #[serde(default)]
     recording_id: Option<Uuid>,
 }
@@ -138,17 +133,7 @@ impl ImportItem {
             && self
                 .duration_ms
                 .is_none_or(|duration| duration > 0 && duration <= 86_400_000)
-            && self.isrc.as_deref().is_none_or(|value| {
-                value.len() <= 20 && catalog::external_ids::normalized_isrc(value).is_some()
-            })
-            && self
-                .version_kind
-                .as_deref()
-                .is_none_or(|value| valid_label(value, 64))
-            && (self.title.is_some()
-                || self.recording_id.is_some()
-                || self.provider_ref.is_some()
-                || self.isrc.is_some())
+            && (self.title.is_some() || self.recording_id.is_some() || self.provider_ref.is_some())
     }
 }
 

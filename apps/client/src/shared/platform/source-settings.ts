@@ -1,8 +1,7 @@
 import type { MusicProvider } from './music'
 import { invoke } from './invoke'
 
-export type AudioProviderId = MusicProvider | 'vk_music' | 'spotidownloader'
-export type SourcePolicyId = MusicProvider | 'spotidownloader'
+export type AudioProviderId = MusicProvider | 'vk_music'
 export type SourceAction = 'playback' | 'download'
 export type SourceCapability = 'search' | 'stream' | 'download' | 'manual'
 export type SourceRuntime = 'native' | 'yt_dlp' | 'browser'
@@ -16,7 +15,7 @@ export interface SourceChoice {
   priority: number | null
 }
 
-export type SourcePolicies = Record<SourceAction, Partial<Record<SourcePolicyId, SourceChoice>>>
+export type SourcePolicies = Record<SourceAction, Partial<Record<MusicProvider, SourceChoice>>>
 
 export interface DeclaredSourceDomain {
   pattern: string

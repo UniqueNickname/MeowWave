@@ -223,10 +223,6 @@ async fn link(
     preview_id: &str,
     now: i64,
 ) -> Result<(), AuthFailure> {
-    let normalized = crate::catalog::external_ids::canonical_spotify(provider_ref);
-    let (source, provider_ref) = normalized
-        .as_deref()
-        .map_or((source, provider_ref), |id| ("spotify", id));
     sqlx::query(
         "INSERT INTO import_links
          (user_id, source, provider_ref, recording_id, first_preview_id, last_preview_id,

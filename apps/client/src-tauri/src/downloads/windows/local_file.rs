@@ -259,7 +259,7 @@ fn extension(path: &Path) -> Result<String, AudioError> {
     }
 }
 
-pub(super) fn signature(extension: &str, header: &[u8]) -> bool {
+fn signature(extension: &str, header: &[u8]) -> bool {
     match extension {
         "m4a" => header.get(4..8).is_some_and(|bytes| bytes == b"ftyp"),
         "mp3" => {

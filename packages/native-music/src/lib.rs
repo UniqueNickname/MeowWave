@@ -2,11 +2,6 @@
 use serde::{Deserialize, Serialize};
 
 pub mod audio_provenance;
-#[cfg(all(
-    feature = "browser-worker",
-    any(target_os = "windows", target_os = "linux", target_os = "macos")
-))]
-pub mod browser_worker;
 mod hitmos;
 pub mod lyrics;
 pub mod matching;
