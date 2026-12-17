@@ -27,6 +27,7 @@ async fn exact_ids(
     db: &mut SqliteConnection,
     device: Uuid,
     ids: &[String],
+    prefer_managed: bool,
 ) -> Result<HashMap<String, Identity>, AuthError> {
     if ids.is_empty()
         || ids.len() > MAX_IDS
@@ -73,13 +74,28 @@ async fn exact_ids(
            SELECT discovery,id FROM linked WHERE id IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM cached_entities r WHERE r.kind='recording_redirect' AND r.entity_id=linked.id
            )
+         ), counts AS (
+           SELECT discovery,count(id) AS total,min(id) AS candidate
+             FROM terminal GROUP BY discovery
+         ), managed_aliases(discovery,canonical,id) AS (
+           SELECT t.discovery,t.id,t.id FROM terminal t
+             JOIN counts c ON c.discovery=t.discovery AND c.total>1 WHERE ?3
+           UNION SELECT a.discovery,a.canonical,r.entity_id FROM managed_aliases a
+             CROSS JOIN cached_entities r ON r.kind='recording_redirect'
+               AND json_extract(r.payload,'$.recording_id')=a.id
+         ), downloaded AS (
+           SELECT a.discovery,count(DISTINCT a.canonical) AS total,min(a.canonical) AS candidate
+             FROM managed_aliases a JOIN managed_audio f ON f.recording_id=a.id GROUP BY a.discovery
          )
-         SELECT q.discovery,count(t.id),min(t.id) FROM requested q
-           JOIN (SELECT DISTINCT discovery FROM linked) seen ON seen.discovery=q.discovery
-           LEFT JOIN terminal t ON t.discovery=q.discovery GROUP BY q.discovery",
+         SELECT seen.discovery,CASE WHEN c.total=1 OR d.total=1 THEN 1 ELSE coalesce(c.total,0) END,
+           CASE WHEN c.total=1 THEN c.candidate WHEN d.total=1 THEN d.candidate END
+           FROM (SELECT DISTINCT discovery FROM linked) seen
+           LEFT JOIN counts c ON c.discovery=seen.discovery
+           LEFT JOIN downloaded d ON d.discovery=seen.discovery",
     )
     .bind(serde_json::json!(requested).to_string())
     .bind(device.to_string())
+    .bind(prefer_managed)
     .fetch_all(db)
     .await
     .map_err(|_| AuthError::SyncStorageUnavailable)?;
@@ -101,7 +117,7 @@ pub(super) async fn discovery_recording_id(
     discovery_id: &str,
 ) -> Result<Option<String>, AuthError> {
     Ok(
-        match exact_ids(db, device, &[discovery_id.to_owned()])
+        match exact_ids(db, device, &[discovery_id.to_owned()], false)
             .await?
             .get(discovery_id)
         {
@@ -140,7 +156,7 @@ pub(super) async fn queue_like(
         .begin_with("BEGIN IMMEDIATE")
         .await
         .map_err(unavailable)?;
-    let ids = exact_ids(&mut tx, device, &[discovery_id]).await?;
+    let ids = exact_ids(&mut tx, device, &[discovery_id], true).await?;
     let Some(identity) = ids.values().next() else {
         return Ok(None);
     };
@@ -205,7 +221,10 @@ pub(super) async fn read_states(
     device: Uuid,
     ids: &[String],
 ) -> Result<HashMap<String, DiscoveryState>, AuthError> {
-    let matches = exact_ids(db, device, ids).await?;
+    // For a downloaded track, the one exact identity backed by local audio
+    // is the recording being presented. If more than one saved version
+    // remains after redirects, neither is selected.
+    let matches = exact_ids(db, device, ids, true).await?;
     let mut canonical: Vec<_> = matches
         .values()
         .filter_map(|identity| match identity {

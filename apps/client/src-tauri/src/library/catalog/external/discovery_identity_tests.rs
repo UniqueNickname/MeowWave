@@ -207,3 +207,83 @@ async fn downloaded_discovery_can_queue_explicit_like_before_snapshot_without_se
         first
     );
 }
+
+#[tokio::test]
+async fn discovery_likes_use_the_only_exact_downloaded_recording_without_guessing() {
+    use super::discovery_state::{queue_like, read_states, DiscoveryState};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
+        .await
+        .unwrap();
+    let device = Uuid::new_v4();
+    let downloaded = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    let old = Uuid::new_v4();
+    for id in [downloaded, other] {
+        sqlx::query("INSERT INTO cached_entities VALUES ('recording',?,1,?)")
+            .bind(id.to_string())
+            .bind(
+                serde_json::json!({
+                    "id": id, "title": "Same title", "artists": [], "version_kind": "unknown",
+                    "metadata": {"discovery_id": "123"}
+                })
+                .to_string(),
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO cached_entities VALUES ('recording_redirect',?,1,?)")
+        .bind(old.to_string())
+        .bind(serde_json::json!({"recording_id":downloaded}).to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let save = "INSERT INTO managed_audio
+        (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,relative_path)
+        VALUES (?,?,'Test song',32,zeroblob(32),1000,0,?)";
+    sqlx::query(save)
+        .bind(old.to_string())
+        .bind(Uuid::new_v4().to_string())
+        .bind("first.m4a")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO sync_state (scope,cursor,written_at,include_likes) VALUES ('library','test',0,1)")
+        .execute(&mut db).await.unwrap();
+
+    let ids = ["123".to_owned()];
+    let result = read_states(&mut db, device, &ids).await.unwrap();
+    assert!(
+        matches!(&result["123"], DiscoveryState::Known { recording } if recording.id == downloaded)
+    );
+    assert_eq!(
+        queue_like(&mut db, device, "123".into()).await.unwrap(),
+        Some(downloaded)
+    );
+    let wrote: String = sqlx::query_scalar("SELECT entity_id FROM outbox WHERE kind='like'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(wrote, downloaded.to_string());
+
+    // Generic playback continues to reject the ambiguous provider identity.
+    assert!(discovery_recording_id(&mut db, device, "123")
+        .await
+        .unwrap()
+        .is_none());
+    sqlx::query(save)
+        .bind(other.to_string())
+        .bind(Uuid::new_v4().to_string())
+        .bind("second.m4a")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let result = read_states(&mut db, device, &ids).await.unwrap();
+    assert!(matches!(&result["123"], DiscoveryState::Ambiguous));
+    assert_eq!(
+        queue_like(&mut db, device, "123".into()).await,
+        Err(AuthError::SyncConflict)
+    );
+}
