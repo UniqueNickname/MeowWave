@@ -1,9 +1,9 @@
 import type { Messages } from '../../../shared/i18n'
 import type { CatalogDestination, CatalogEntry, CatalogTrack, CatalogView, DiscoveryDestination } from '../../../shared/platform'
 import { onScopeDispose, ref, watch } from 'vue'
+import { useTrackLikes } from '../../../entities/playback-queue'
 import { CollectionCache, collectionReadKey, collectionReads, collectionWeight, createRequestScope, enforceCollectionSize, isCollectionLimit, readLocalSnapshot, sameSnapshot, walkPages } from '../../../shared/collections'
 import { isSessionInvalidated, readCatalogPage, requiresProfileRefresh, setLiked } from '../../../shared/platform'
-import { useTrackLikes } from './useTrackLikes'
 
 export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<void>, libraryRevision: () => number = () => 0, profile: () => string = () => '') {
   const view = ref<CatalogView>({ kind: 'recent' })
@@ -317,5 +317,5 @@ export function useCatalog(onExpired: () => void, updateLibrary: () => Promise<v
     show(current.kind === 'discovery' ? { ...current, artwork: undefined } : current)
   }, { flush: 'sync' })
 
-  return { view, items, cursor, cached, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike }
+  return { view, items, cursor, cached, loading, checkingLocal, refreshing, error, load, show, refresh, navigate, invalidateHistory, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes: likes }
 }

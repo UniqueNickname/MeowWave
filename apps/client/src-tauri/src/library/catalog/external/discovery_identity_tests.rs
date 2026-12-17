@@ -68,3 +68,79 @@ async fn discovery_lookup_resolves_another_edition_from_its_recording_redirect()
         );
     }
 }
+
+#[tokio::test]
+async fn batched_discovery_reuses_canonical_projection_and_preserves_uncertainty() {
+    use super::discovery_state::{read_states, DiscoveryState};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut db = crate::library::profile_db::open_database(&root.path().join("profile.sqlite"))
+        .await
+        .unwrap();
+    let device = Uuid::new_v4();
+    let canonical = Uuid::new_v4();
+    let edition = Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        b"meowwave/discovery/deezer/recording/126",
+    );
+    for (id, external) in [
+        (canonical, "123"),
+        (Uuid::new_v4(), "124"),
+        (Uuid::new_v4(), "124"),
+    ] {
+        sqlx::query("INSERT INTO cached_entities VALUES ('recording', ?, 1, ?)")
+            .bind(id.to_string())
+            .bind(
+                serde_json::json!({
+                    "id": id, "title": "Same title", "artists": [], "version_kind": "unknown",
+                    "metadata": {"discovery_id": external}
+                })
+                .to_string(),
+            )
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO cached_entities VALUES ('recording_redirect', ?, 1, ?)")
+        .bind(edition.to_string())
+        .bind(serde_json::json!({"recording_id":canonical}).to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let ids = ["123", "124", "125", "126", "123"].map(str::to_owned);
+    let result = read_states(&mut db, device, &ids).await.unwrap();
+    assert_eq!(result.len(), 4);
+    assert!(matches!(&result["124"], DiscoveryState::Ambiguous));
+    assert!(matches!(&result["125"], DiscoveryState::Missing));
+    for id in ["123", "126"] {
+        assert!(matches!(&result[id], DiscoveryState::Known { recording }
+            if recording.id == canonical && recording.like.is_none()));
+    }
+    sqlx::query("INSERT INTO sync_state (scope,cursor,written_at,include_likes) VALUES ('library','snapshot',0,1)")
+        .execute(&mut db).await.unwrap();
+    let operation = Uuid::new_v4();
+    crate::library::likes::enqueue(&mut db, canonical, operation, true)
+        .await
+        .unwrap();
+    let pending = read_states(&mut db, device, &ids).await.unwrap();
+    assert!(
+        matches!(&pending["126"], DiscoveryState::Known { recording }
+        if matches!(&recording.like, Some(like) if like.active && like.pending && !like.conflict))
+    );
+    sqlx::query("UPDATE outbox SET state = 'conflict' WHERE op_id = ?")
+        .bind(operation.to_string())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let conflict = read_states(&mut db, device, &ids).await.unwrap();
+    assert!(
+        matches!(&conflict["123"], DiscoveryState::Known { recording }
+        if matches!(&recording.like, Some(like) if like.conflict && !like.pending))
+    );
+    assert!(read_states(&mut db, device, &vec!["123".to_owned(); 101])
+        .await
+        .is_err());
+    assert!(read_states(&mut db, device, &["0123".to_owned()])
+        .await
+        .is_err());
+}

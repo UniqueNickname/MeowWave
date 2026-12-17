@@ -43,7 +43,7 @@ const emit = defineEmits<{ navigate: [section: WorkspaceSection, replace?: boole
 const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 const topbar = ref<InstanceType<typeof WorkspaceTopbar>>()
 const workspaceHeading = ref<InstanceType<typeof WorkspaceHeading>>()
-const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
+const { view, items, cursor, cached: cachedCatalog, loading, checkingLocal, refreshing, error, load, show, refresh: refreshCatalog, navigate: navigateCatalog, rememberDiscoveryArtwork, likesPending, likeSaving, likeError, likeState, toggleLike, trackLikes } = useCatalog(session.loadProfile, updateLibrary, () => libraryRevision, () => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const rightPanel = ref<'queue' | 'lyrics' | null>(null)
 const queueTab = ref<'queue' | 'recent'>('queue')
 const localPlayer = ref(false)
@@ -72,7 +72,7 @@ const pendingDownloadIds = computed(() => new Set([
   ...albumRows.value.flatMap(row => row.recording_id && row.phase !== 'retry' ? [row.recording_id] : []),
 ]))
 provideDiscoveryCredits()
-providePlaybackLikes({ state: likeState, toggle: toggleLike, saving: () => likeSaving.value, revision: () => libraryRevision })
+providePlaybackLikes({ trackLikes, state: likeState, toggle: toggleLike, saving: () => likeSaving.value, revision: () => libraryRevision })
 provideDailyMixArtwork(() => JSON.stringify([session.serverUrl.value, account.id, account.status]))
 const metadataStore = provideTrackMetadata(() => JSON.stringify([session.serverUrl.value, account.id]), () => libraryRevision)
 const queue = usePlaybackQueue(() => ({ userId: account.id, serverUrl: session.serverUrl.value }), metadataStore)

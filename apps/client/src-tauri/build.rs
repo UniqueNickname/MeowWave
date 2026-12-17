@@ -21,6 +21,7 @@ fn main() {
             "storage_admin_delete_object",
             "catalog_page",
             "catalog_metadata",
+            "discovery_track_states",
             "recommendations",
             "recommendation_cached",
             "catalog_discovery",

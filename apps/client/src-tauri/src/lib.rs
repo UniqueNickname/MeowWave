@@ -120,6 +120,7 @@ pub fn run() {
             library::storage_admin::storage_admin_delete_object,
             library::catalog::catalog_page,
             library::catalog::projection::catalog_metadata,
+            library::catalog::external::discovery_state::discovery_track_states,
             library::recommendations::recommendations,
             library::recommendations::recommendation_cached,
             library::catalog::metadata::catalog_discovery,

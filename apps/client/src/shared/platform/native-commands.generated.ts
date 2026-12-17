@@ -23,6 +23,7 @@ export type NativeCommand =
   | 'discovery_artwork'
   | 'discovery_import_recording'
   | 'discovery_source_hint'
+  | 'discovery_track_states'
   | 'download_cancel'
   | 'download_discard'
   | 'download_import_file'

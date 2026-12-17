@@ -26,6 +26,7 @@
     "allow-storage-admin-delete-object",
     "allow-catalog-page",
     "allow-catalog-metadata",
+    "allow-discovery-track-states",
     "allow-recommendations",
     "allow-recommendation-cached",
     "allow-catalog-discovery",
