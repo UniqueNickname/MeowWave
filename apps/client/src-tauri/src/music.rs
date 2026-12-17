@@ -149,9 +149,12 @@ pub(crate) async fn search_music(
     #[cfg(windows)]
     source_settings::register_profile(&scope);
     let worker_query = query.clone();
-    let tracks = tauri::async_runtime::spawn_blocking(move || {
+    #[cfg(windows)]
+    let started = std::time::Instant::now();
+    let worker_current = current.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
-            provider.search_for(&worker_query, &titles, current)
+            provider.search_for(&worker_query, &titles, worker_current)
         })
     })
     .await
@@ -161,7 +164,29 @@ pub(crate) async fn search_music(
         #[cfg(windows)]
         source_settings::note_search_error(&scope, provider.source(), *error);
         eprintln!("meowwave: search {provider:?}: {error:?}");
-    })?;
+    });
+    #[cfg(windows)]
+    {
+        use source_settings::statistics::{record, Operation, Outcome};
+        let outcome = if !current() {
+            Outcome::Canceled
+        } else {
+            match &result {
+                Ok(rows) if rows.is_empty() => Outcome::NoMatch,
+                Ok(_) => Outcome::Success,
+                Err(error) => Outcome::music(*error),
+            }
+        };
+        record(
+            &scope,
+            uuid::Uuid::new_v4(),
+            provider.source(),
+            Operation::Search,
+            outcome,
+            started,
+        );
+    }
+    let tracks = result?;
     if !background {
         eprintln!("meowwave: search {provider:?}: {} candidates", tracks.len());
     }

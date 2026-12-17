@@ -168,3 +168,6 @@ mod storage_delete;
 
 #[path = "admin_jobs/storage_fallback.rs"]
 mod storage_fallback;
+
+#[path = "admin_jobs/source_statistics.rs"]
+mod source_statistics;
