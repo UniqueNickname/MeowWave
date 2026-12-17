@@ -1,5 +1,6 @@
 import type { components } from '@meowwave/api-client'
 import type { CatalogTrack } from './catalog'
+import { invokeCollectionRead } from './collectionRead'
 import { invoke } from './invoke'
 
 type SyncStatus = 'pending' | 'conflict'
@@ -31,8 +32,8 @@ export function deletePlaylist(playlistId: string, operationId: string, baseVers
   return invoke('playlist_delete', { playlistId, operationId, baseVersion })
 }
 
-export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null, localOnly = false) {
-  return invoke<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor, ...(localOnly ? { localOnly } : {}) })
+export function readPlaylistItems(playlistId: string, version: number | null, cursor: string | null, localOnly = false, signal?: AbortSignal) {
+  return invokeCollectionRead<{ playlist: Playlist; items: PlaylistItem[]; next_cursor: string | null; cached: boolean; pending_moves?: boolean }>('playlist_items', { playlistId, version, cursor, ...(localOnly ? { localOnly } : {}) }, signal)
 }
 
 export function insertPlaylistTrack(playlistId: string, operationId: string, input: {

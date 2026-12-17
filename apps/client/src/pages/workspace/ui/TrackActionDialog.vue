@@ -61,6 +61,9 @@ const album = computed<TrackDestination | undefined>(() => {
     return { kind: 'release', id: savedRelease.release_id, title: savedRelease.album_title }
   }
   if (props.target.album) return props.target.album
+  const original = props.target.track
+  const originalAlbum = original?.kind === 'catalog' ? trackAlbumDestination(original.recording) : undefined
+  if (originalAlbum) return originalAlbum
   if (value?.kind === 'discovery' && value.track.album) {
     const item = value.track.album
     return { kind: 'discovery', scope: 'release', id: item.id, title: item.title, artwork: item.artwork }
@@ -221,7 +224,9 @@ onUnmounted(() => {
   <UiModal ref="modal" :open="ready" :dismissible="!busy" size="wide" flush :aria-label="label" @close="$emit('close')">
     <header :class="$style.header">
       <strong :title="heading">{{ heading }}</strong>
-      <UiIconButton compact :label="t('close')" :disabled="busy" @click="close"><X :size="20" aria-hidden="true" /></UiIconButton>
+      <UiIconButton compact :label="t('close')" :disabled="busy" @click="close">
+        <X :size="20" aria-hidden="true" />
+      </UiIconButton>
     </header>
     <div v-if="choosing" :class="$style.picker">
       <UiMediaPicker
@@ -266,7 +271,9 @@ onUnmounted(() => {
         <button v-for="artist in artists" :key="artist.id" type="button" role="menuitem" :class="$style.artist" @click="go(artist)">
           <UserRound :size="18" aria-hidden="true" /> {{ artist.title }}
         </button>
-        <p v-if="!artists.length">{{ t('trackArtistUnavailable') }}</p>
+        <p v-if="!artists.length">
+          {{ t('trackArtistUnavailable') }}
+        </p>
       </template>
     </div>
   </UiModal>
