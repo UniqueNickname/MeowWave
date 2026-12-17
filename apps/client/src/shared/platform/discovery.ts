@@ -1,6 +1,7 @@
 import type { components, operations } from '@meowwave/api-client'
 import type { CatalogTrack } from './catalog'
 import type { ExternalTrack } from './music'
+import { invokeCollectionRead } from './collectionRead'
 import { invoke } from './invoke'
 
 export type DiscoveryArtist = components['schemas']['DiscoveryArtist']
@@ -9,8 +10,8 @@ export type DiscoveryTrack = components['schemas']['DiscoveryTrack']
 export type DiscoveryResult = components['schemas']['DiscoveryResult']
 export type DiscoveryRequest = NonNullable<operations['discoverExternalCatalog']['parameters']['query']>
 
-export function discoverCatalog(request: DiscoveryRequest, localOnly = false): Promise<DiscoveryResult> {
-  return invoke('catalog_discovery', { request, ...(localOnly ? { localOnly } : {}) })
+export function discoverCatalog(request: DiscoveryRequest, localOnly = false, signal?: AbortSignal): Promise<DiscoveryResult> {
+  return invokeCollectionRead('catalog_discovery', { request, ...(localOnly ? { localOnly } : {}) }, signal)
 }
 
 function candidateKey(track: DiscoveryTrack) {

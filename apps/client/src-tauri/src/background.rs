@@ -59,9 +59,19 @@ impl Background {
         let mut tasks = std::mem::take(&mut *self.tasks.lock().unwrap_or_else(|e| e.into_inner()));
         tauri::async_runtime::spawn(async move {
             if tokio::time::timeout(std::time::Duration::from_secs(3), async {
-                for task in &mut tasks {
-                    let _ = task.await;
-                }
+                let workers = async {
+                    for task in &mut tasks {
+                        let _ = task.await;
+                    }
+                };
+                #[cfg(windows)]
+                tokio::join!(workers, async {
+                    if let Some(audio) = app.try_state::<crate::audio::AudioService>() {
+                        audio.end_session().await;
+                    }
+                });
+                #[cfg(not(windows))]
+                workers.await;
             })
             .await
             .is_err()
