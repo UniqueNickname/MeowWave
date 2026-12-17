@@ -11,6 +11,7 @@ import { UiIconButton } from '../../../shared/ui'
 const props = defineProps<{
   visibleTracks: Extract<CatalogEntry, { kind: 'recording' }>[]
   album?: string
+  localEntity?: boolean
   destination?: CatalogDestination
   downloadItems?: DownloadItem[]
   playing?: boolean
@@ -34,7 +35,7 @@ const { t } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
 <template>
   <li v-for="(item, index) in visibleTracks" :key="album ? index : item.recording.id">
     <CatalogRow
-      :entry="item" :position="index + 1" :album="album" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
+      :entry="item" :position="localEntity ? undefined : index + 1" :album="album" :local-artwork-only="localEntity" :hide-placement="localEntity" :download="downloadItems?.find(download => download.recording_id === item.recording.id)" :playing="playing" navigable :active="activeRecordingId === item.recording.id" :play-label="sourcePlayback ? t('trackPlay', { title: item.recording.title }) : undefined" :disabled="audioBusy"
       :resolving="audioResolving && activeRecordingId === item.recording.id"
       @play="$emit('play', index)" @open-artist="$emit('openCatalog', $event)"
     >

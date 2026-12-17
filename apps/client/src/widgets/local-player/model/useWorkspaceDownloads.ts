@@ -41,6 +41,11 @@ export function useWorkspaceDownloads(
       downloadRecording(currentRecording.value)
       return
     }
+    const entry = actions.entry.value
+    if (entry?.kind === 'discovery') {
+      albumDownloads?.enqueueTrack({ kind: 'discovery', track: entry.track })
+      return
+    }
     try {
       await actions.submit('download')
     } catch {

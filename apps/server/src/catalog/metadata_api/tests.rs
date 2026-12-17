@@ -79,6 +79,7 @@ async fn authenticated_catalog_reads_do_not_consume_import_quota() {
         metadata: None,
         discovery: Some(discovery),
         artwork: None,
+        local_identity: Default::default(),
     });
     let peer = "127.0.0.1:1234".parse().unwrap();
     for _ in 0..10 {

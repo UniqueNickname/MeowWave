@@ -29,6 +29,7 @@ pub(crate) struct DownloadService {
 }
 
 struct Job {
+    statistics_id: Uuid,
     scope: ProfileScope,
     state: Mutex<DownloadStatus>,
     byte_budget: u64,
