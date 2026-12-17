@@ -14,10 +14,13 @@ if /i "%~1"=="storage-build" goto storage_build
 if /i "%~1"=="storage-check" goto storage_check
 if /i "%~1"=="storage-pair" goto storage_pair
 if /i "%~1"=="storage" goto storage_serve
+if /i "%~1"=="catalog-setup" goto catalog_setup
+if /i "%~1"=="catalog-status" goto catalog_status
 
 echo Usage: meowwave.cmd build ^| server ^| client ^| bootstrap ^| package
 echo        meowwave.cmd embeddings-setup [device-id] ^| embeddings-devices
 echo        meowwave.cmd storage-build ^| storage-check ^| storage-pair ^| storage
+echo        meowwave.cmd catalog-setup [--rebuild] ^| catalog-status
 popd
 exit /b 2
 
@@ -87,6 +90,32 @@ call :storage_config || goto failed
 cargo run --locked --release -p meowwave-storage -- serve "%MEOWWAVE_STORAGE_ROOT%" "%MEOWWAVE_STORAGE_BUDGET_BYTES%" "%MEOWWAVE_STORAGE_RESERVE_BYTES%" "%MEOWWAVE_STORAGE_LISTEN%"
 goto finish
 
+
+:catalog_setup
+if not "%~3"=="" goto failed
+if /i "%~2"=="--rebuild" goto catalog_rebuild
+if not "%~2"=="" goto failed
+call :catalog_python setup
+goto finish
+
+:catalog_rebuild
+call :catalog_python setup --rebuild
+goto finish
+
+:catalog_status
+if not "%~2"=="" goto failed
+call :catalog_python status
+goto finish
+
+:catalog_python
+if not exist ".tmp\catalog-venv\Scripts\python.exe" goto catalog_system_python
+".tmp\catalog-venv\Scripts\python.exe" "scripts\catalog_import\import_catalog.py" %*
+exit /b %ERRORLEVEL%
+
+:catalog_system_python
+py -3 "scripts\catalog_import\import_catalog.py" %*
+exit /b %ERRORLEVEL%
+
 :storage_config
 if not defined MEOWWAVE_STORAGE_ROOT set "MEOWWAVE_STORAGE_ROOT=%LOCALAPPDATA%\MeowWaveStorage"
 if not defined MEOWWAVE_STORAGE_BUDGET_BYTES set "MEOWWAVE_STORAGE_BUDGET_BYTES=80000000000"
@@ -100,7 +129,7 @@ exit /b 0
 :load_env
 if not exist ".env" exit /b 0
 for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
-    for %%K in (MEOWWAVE_DB_PATH MEOWWAVE_BIND MEOWWAVE_DEEZER_ENABLED MEOWWAVE_YANDEX_METADATA_ENABLED MEOWWAVE_YANDEX_CLIENT_ID MEOWWAVE_YANDEX_CLIENT_SECRET MEOWWAVE_METADATA_DEBUG MEOWWAVE_MUSICBRAINZ_CONTACT MEOWWAVE_EMBEDDING_CPU_TIME_MS MEOWWAVE_EMBEDDING_MEMORY_BYTES MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE MEOWWAVE_YTDLP_PATH MEOWWAVE_CRAWLORA_API_KEY MEOWWAVE_AUDIO_SEARCH_DEBUG MEOWWAVE_LRCLIB_ENABLED MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE MEOWWAVE_SHARED_LYRICS_ENABLED MEOWWAVE_STORAGE_ROOT MEOWWAVE_STORAGE_BUDGET_BYTES MEOWWAVE_STORAGE_RESERVE_BYTES MEOWWAVE_STORAGE_SERVER_ORIGIN MEOWWAVE_STORAGE_LISTEN MEOWWAVE_STORAGE_ENDPOINT) do (
+    for %%K in (MEOWWAVE_DB_PATH MEOWWAVE_BIND MEOWWAVE_DEEZER_ENABLED MEOWWAVE_YANDEX_METADATA_ENABLED MEOWWAVE_YANDEX_CLIENT_ID MEOWWAVE_YANDEX_CLIENT_SECRET MEOWWAVE_METADATA_DEBUG MEOWWAVE_MUSICBRAINZ_CONTACT MEOWWAVE_EMBEDDING_CPU_TIME_MS MEOWWAVE_EMBEDDING_MEMORY_BYTES MEOWWAVE_EMBEDDING_CONCURRENT_ANALYSES MEOWWAVE_EMBEDDING_ENQUEUE_RATE_PER_MINUTE MEOWWAVE_YTDLP_PATH MEOWWAVE_CRAWLORA_API_KEY MEOWWAVE_AUDIO_SEARCH_DEBUG MEOWWAVE_LRCLIB_ENABLED MEOWWAVE_LRCLIB_REQUESTS_PER_MINUTE MEOWWAVE_SHARED_LYRICS_ENABLED MEOWWAVE_STORAGE_ROOT MEOWWAVE_STORAGE_BUDGET_BYTES MEOWWAVE_STORAGE_RESERVE_BYTES MEOWWAVE_STORAGE_SERVER_ORIGIN MEOWWAVE_STORAGE_LISTEN MEOWWAVE_STORAGE_ENDPOINT MEOWWAVE_EMBEAT_PATH MEOWWAVE_CATALOG_PATH MEOWWAVE_CATALOG_ALLOW_LOCAL_IMPORT) do (
         if "%%A"=="%%K" if not defined %%K if not "%%B"=="" set "%%K=%%B"
     )
 )
