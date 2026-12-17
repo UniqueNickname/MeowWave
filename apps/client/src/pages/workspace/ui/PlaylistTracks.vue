@@ -7,6 +7,7 @@ import { Ellipsis, Image as ImageIcon, Pencil, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogRow } from '../../../entities/catalog-entry'
+import { catalogPlaybackTracks } from '../../../entities/playback-queue'
 import { readLocalSnapshot, rememberBounded, sameSnapshot } from '../../../shared/collections'
 import { editPlaylist, isSessionInvalidated, movePlaylistItem, removePlaylistItem, requiresProfileRefresh } from '../../../shared/platform'
 import { notify, UiButton, UiCollectionActions, UiField, UiIconButton, UiModal, UiTrackList, UiTrackRow } from '../../../shared/ui'
@@ -162,7 +163,7 @@ async function playAll(shuffled: boolean) {
     const card = playlist.value
     const list = await completeItems()
     if (disposed || card.revision !== playlist.value?.revision) return
-    const tracks: PlaybackTrack[] = list.flatMap(item => item.recording ? [{ kind: 'catalog', recording: item.recording }] : [])
+    const tracks = catalogPlaybackTracks(list.flatMap(item => item.recording ? [item.recording] : []))
     if (!disposed && tracks.length) emit('playContext', tracks, 0, shuffled)
   } catch {
     if (!disposed) notify.error(t('playlistLoadError'))
