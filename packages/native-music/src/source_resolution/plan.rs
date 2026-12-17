@@ -82,17 +82,16 @@ impl SearchPlan {
         album_query: Option<String>,
         policy: SearchPolicy,
     ) -> Self {
-        use MusicSearchProvider::{Soundcloud, Youtube, YoutubeMusic};
+        use MusicSearchProvider::{Youtube, YoutubeMusic};
 
         let mut identities = vec![(artist.to_owned(), title.to_owned())];
         identities.extend(aliases.into_iter().take(6));
         let query = search_query(artist, title);
-        let mut queries = vec![
-            (Soundcloud, query.clone()),
-            (YoutubeMusic, query.clone()),
-            (Youtube, query),
-            (Youtube, focused_query(artist, title)),
-        ];
+        let mut queries: Vec<_> = crate::provider_registry::CATALOG_INITIAL_SEARCH
+            .into_iter()
+            .map(|provider| (provider, query.clone()))
+            .collect();
+        queries.push((Youtube, focused_query(artist, title)));
         if policy != SearchPolicy::Download {
             queries.push((Youtube, video_query(artist, title)));
         }

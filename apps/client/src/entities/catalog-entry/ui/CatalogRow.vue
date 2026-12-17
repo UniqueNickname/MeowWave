@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { readCatalogArtwork } from '../../../shared/platform/catalog'
 import { readDiscoveryArtwork } from '../../../shared/platform/discovery'
-import { UiTrackRow } from '../../../shared/ui'
+import { UiDisclosure, UiTrackRow } from '../../../shared/ui'
 import { artistDestination } from '../model/destinations'
 import { useTrackMetadata, useTrackMetadataStore } from '../model/metadataStore'
 import { queueRowArtwork, rowArtworkCache, useRowVisibility } from '../model/rowArtwork'
@@ -121,8 +121,7 @@ function duration(milliseconds: number) {
       <span v-else>{{ recording.artists.map(artist => artist.name).join(', ') }}</span>
     </template>
     <template v-if="entry.device_reports?.length" #details>
-      <details :class="$style.reports">
-        <summary>{{ t('deviceFileReports') }}</summary>
+      <UiDisclosure :label="t('deviceFileReports')" :class="$style.reports" compact>
         <dl>
           <div v-for="report in entry.device_reports" :key="report.device_id">
             <dt>{{ report.device_id }}</dt>
@@ -132,7 +131,7 @@ function duration(milliseconds: number) {
             </dd>
           </div>
         </dl>
-      </details>
+      </UiDisclosure>
     </template>
     <template v-if="$slots.actions" #actions>
       <slot name="actions" />
@@ -241,9 +240,6 @@ function duration(milliseconds: number) {
   color: var(--color-text-secondary);
 }
 
-.reports summary {
-  cursor: pointer;
-}
 
 .reports dl {
   display: grid;

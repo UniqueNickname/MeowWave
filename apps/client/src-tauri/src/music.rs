@@ -11,6 +11,7 @@ use crate::{auth::AuthClient, library::local_profile::profile_scope};
 mod discovery_cache;
 #[cfg(windows)]
 pub(crate) mod provider_policy;
+pub(crate) mod source_settings;
 
 const FOREGROUND_WAIT: Duration = Duration::from_secs(35);
 pub(crate) mod search_trace;
@@ -145,6 +146,8 @@ pub(crate) async fn search_music(
     if !background {
         eprintln!("meowwave: search {provider:?} query={query:?}: started");
     }
+    #[cfg(windows)]
+    source_settings::register_profile(&scope);
     let worker_query = query.clone();
     let tracks = tauri::async_runtime::spawn_blocking(move || {
         meowwave_native_music::search_trace::scoped(trace.as_ref(), || {
@@ -155,6 +158,8 @@ pub(crate) async fn search_music(
     .map_err(|_| MusicError::ProviderFailed)
     .and_then(|result| result)
     .inspect_err(|error| {
+        #[cfg(windows)]
+        source_settings::note_search_error(&scope, provider.source(), *error);
         eprintln!("meowwave: search {provider:?}: {error:?}");
     })?;
     if !background {
