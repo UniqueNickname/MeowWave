@@ -244,14 +244,18 @@ onUnmounted(() => {
       <section v-if="collections?.length" :class="$style.group" :aria-label="t('collectionDownloadManage')">
         <div v-for="collection in collections" :key="collection.id" :class="$style['group-header']">
           <span>{{ collection.title }} · {{ t('collectionDownloadTasks', { count: collection.count }) }}</span>
-          <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">{{ t('collectionDownloadCancel') }}</UiButton>
+          <UiButton variant="ghost" @click="emit('cancelCollection', collection.id)">
+            {{ t('collectionDownloadCancel') }}
+          </UiButton>
         </div>
       </section>
 
       <section v-if="pending.length || visibleStatus" aria-labelledby="download-queue-heading" :class="$style.group">
         <header :class="$style['group-header']">
           <ArrowDownToLine :size="19" aria-hidden="true" />
-          <h2 id="download-queue-heading">{{ t('downloadsQueue') }}</h2>
+          <h2 id="download-queue-heading">
+            {{ t('downloadsQueue') }}
+          </h2>
           <span :class="$style.count">{{ pending.length + Number(!!visibleStatus) }}</span>
           <span v-if="failedCount" :class="$style['problem-count']">{{ t('downloadsErrorCount', { count: failedCount }) }}</span>
         </header>
@@ -319,7 +323,9 @@ onUnmounted(() => {
       <section v-if="visibleItems.length" aria-labelledby="download-saved-heading" :class="$style.group">
         <header :class="$style['group-header']">
           <CircleCheck :size="19" aria-hidden="true" />
-          <h2 id="download-saved-heading">{{ t('downloadsSaved') }}</h2>
+          <h2 id="download-saved-heading">
+            {{ t('downloadsSaved') }}
+          </h2>
           <span :class="$style.count">{{ visibleItems.length }}</span>
         </header>
         <ul :class="$style.items">

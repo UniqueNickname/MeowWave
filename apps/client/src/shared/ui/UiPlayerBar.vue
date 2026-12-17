@@ -4,12 +4,20 @@ defineProps<{ expanded?: boolean }>()
 
 <template>
   <div :class="[$style.player, { [$style.expanded]: expanded }]">
-    <div :class="$style.track"><slot name="track" /></div>
-    <div :class="$style.center">
-      <div :class="$style.transport"><slot name="transport" /></div>
-      <div :class="$style.progress"><slot name="progress" /></div>
+    <div :class="$style.track">
+      <slot name="track" />
     </div>
-    <div :class="$style.actions"><slot name="actions" /></div>
+    <div :class="$style.center">
+      <div :class="$style.transport">
+        <slot name="transport" />
+      </div>
+      <div :class="$style.progress">
+        <slot name="progress" />
+      </div>
+    </div>
+    <div :class="$style.actions">
+      <slot name="actions" />
+    </div>
   </div>
 </template>
 

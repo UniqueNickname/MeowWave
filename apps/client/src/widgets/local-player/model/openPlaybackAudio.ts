@@ -9,8 +9,8 @@ export type PlaybackPhase = 'searching' | 'opening'
 
 export function createPlaybackStop() {
   let stopping: Promise<AudioSnapshot> | undefined
-  const stop = () => controlAudio({ kind: 'stop' })
-  return () => {
+  return (mediaFrom?: string) => {
+    const stop = () => controlAudio({ kind: 'stop', ...(mediaFrom ? { media_from: mediaFrom } : {}) })
     const request = stopping ? stopping.then(stop, stop) : stop()
     stopping = request
     const clear = () => { if (stopping === request) stopping = undefined }
