@@ -2,7 +2,7 @@
 import type { AppLocale, Messages } from '../../../shared/i18n'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UiButton, UiField } from '../../../shared/ui'
+import { UiButton, UiDisclosure, UiField } from '../../../shared/ui'
 
 defineProps<{ disabled: boolean }>()
 const emit = defineEmits<{ open: [id: string] }>()
@@ -26,8 +26,7 @@ function open() {
 </script>
 
 <template>
-  <details :class="$style.direct">
-    <summary>{{ t('metadataOpenOfficialRelease') }}</summary>
+  <UiDisclosure :label="t('metadataOpenOfficialRelease')">
     <form :class="$style.form" @submit.prevent="open">
       <UiField id="metadata-release-link" v-model="link" :label="t('metadataReleaseLink')" :disabled="disabled" placeholder="https://musicbrainz.org/release/…" />
       <UiButton type="submit" :disabled="disabled || !link.trim()">
@@ -37,17 +36,13 @@ function open() {
     <p v-if="invalid" role="alert">
       {{ t('metadataInvalidReleaseLink') }}
     </p>
-  </details>
+  </UiDisclosure>
 </template>
 
 <style module lang="scss">
-.direct summary {
-  cursor: pointer;
-}
 
 .form {
   display: grid;
   gap: var(--space-xs);
-  margin-block-start: var(--space-sm);
 }
 </style>

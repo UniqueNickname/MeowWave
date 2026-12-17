@@ -41,6 +41,11 @@ export function useWorkspaceDownloads(
       downloadRecording(currentRecording.value)
       return
     }
+    const entry = actions.entry.value
+    if (entry?.kind === 'discovery') {
+      albumDownloads?.enqueueTrack({ kind: 'discovery', track: entry.track })
+      return
+    }
     try {
       await actions.submit('download')
     } catch {
@@ -59,8 +64,9 @@ export function useWorkspaceDownloads(
 
   function completeDownload(recording: CatalogTrack, manual: boolean) {
     if (disposed) return
-    inventory.complete(recording.id)
+    const publication = inventory.complete(recording.id)
     if (manual) options.completed(recording.title)
+    return publication
   }
 
   return {

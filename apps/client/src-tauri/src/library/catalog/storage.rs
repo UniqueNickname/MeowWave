@@ -3,6 +3,9 @@
 use crate::library::local_profile::{profile_scope, ProfileScope};
 use std::{io::Write, time::Duration};
 
+use meowwave_native_music::audio_provenance::{
+    AudioOrigin, AudioProvenance, Delivery, MeasuredAudio,
+};
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -28,6 +31,8 @@ struct Grant {
     size_bytes: u64,
     mime_type: String,
     duration_ms: Option<i64>,
+    origin: Option<AudioOrigin>,
+    measured_audio: Option<MeasuredAudio>,
 }
 
 pub(crate) struct SharedAudio {
@@ -37,6 +42,7 @@ pub(crate) struct SharedAudio {
     pub(crate) artist: Option<String>,
     pub(crate) duration_ms: i64,
     pub(crate) scope: ProfileScope,
+    pub(crate) provenance: AudioProvenance,
 }
 
 fn digest_bytes(value: &str) -> Option<Vec<u8>> {
@@ -217,6 +223,8 @@ pub(crate) async fn fetch(
         eprintln!("meowwave: shared audio has no verified duration");
         return Ok(None);
     };
+    let provenance = AudioProvenance::new(Delivery::Storage, grant.origin.clone())
+        .with_measured_audio(grant.measured_audio.clone());
     let Some(audio) = transfer(grant, byte_budget, &progress).await else {
         eprintln!("meowwave: shared audio transfer or digest verification failed");
         return Ok(None);
@@ -243,6 +251,7 @@ pub(crate) async fn fetch(
         artist: track.artists.first().map(|artist| artist.name.clone()),
         duration_ms,
         scope,
+        provenance,
     }))
 }
 

@@ -45,6 +45,7 @@ const props = defineProps<{
   activeTrackKey?: string
   playing?: boolean
   downloadItems?: DownloadItem[]
+  prioritizeDownloads?: (resolve: (registry: DownloadItem[]) => string[]) => void
   queuedDownloads?: QueuedDownload[]
   downloadBusy?: boolean
 }>()
@@ -172,6 +173,26 @@ function releaseSubtitle(album: { type?: string | null; date?: string | null }) 
   const kind = album.type === 'single' ? 'releaseSingle' : album.type === 'ep' ? 'releaseEp' : album.type === 'album' ? 'trackListAlbum' : 'catalogRelease'
   return [album.date?.slice(0, 4), t(kind)].filter(Boolean).join(' · ')
 }
+
+props.prioritizeDownloads?.((registry) => {
+  if (!props.sourcePlayback) return []
+  const rows = visibleTracks.value.slice(0, 64)
+  const discovery = new Map<string, string>()
+  for (const item of registry) {
+    if (item.discovery_track_id) discovery.set(item.discovery_track_id, item.recording_id)
+    for (const key of item.identity_keys ?? []) {
+      if (key.startsWith('discovery:')) {
+        const id = key.slice('discovery:'.length)
+        if (!discovery.has(id)) discovery.set(id, item.recording_id)
+      }
+    }
+  }
+  return rows.flatMap((track) => {
+    const id = knownRecording(track.id)?.id ?? discovery.get(track.id)
+      ?? props.localTracks.find(local => matchesLocalRecording(track, local))?.id
+    return id ? [id] : []
+  })
+})
 
 function downloaded(track: DiscoveryTrack) {
   const recordingId = knownRecording(track.id)?.id

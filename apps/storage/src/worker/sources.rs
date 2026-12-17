@@ -43,17 +43,27 @@ impl Drop for Cancel {
 }
 
 async fn audio(
-    root: &Path,
+    storage: &Storage,
     target: &Target,
     budget: u64,
     writer: &Arc<OwnedSemaphorePermit>,
 ) -> Result<Acquired, Failure> {
     let mut invalid_media = false;
     let mut network_failure = false;
-    for source in target.sources.iter().take(STORAGE_DESCRIPTOR_LIMIT) {
-        let Some(provider) = descriptor_provider(&source.provider, &source.external_key) else {
-            continue;
-        };
+    let mut sources: Vec<_> = target
+        .sources
+        .iter()
+        .take(STORAGE_DESCRIPTOR_LIMIT)
+        .filter_map(|source| {
+            descriptor_provider(&source.provider, &source.external_key)
+                .map(|provider| (source, provider))
+        })
+        .collect();
+    storage
+        .source_policy
+        .descriptors
+        .order(&mut sources, |(_, provider)| *provider);
+    for (source, provider) in sources {
         let Some(duration) = target
             .duration_ms
             .or(source.observed_duration_ms)
@@ -64,7 +74,7 @@ async fn audio(
         };
         let key = source.external_key.clone();
         let title = target.title.clone().unwrap_or_default();
-        let temporary = root.join("temporary");
+        let temporary = storage.root.join("temporary");
         let cancel = Cancel(Arc::new(AtomicBool::new(false)));
         let stopped = cancel.0.clone();
         // Detect a local staging failure before the coarse provider API.
@@ -252,7 +262,7 @@ pub(super) async fn acquire(
         }
         artwork(&storage.root, target, budget).await
     } else {
-        audio(&storage.root, target, budget, writer).await
+        audio(storage, target, budget, writer).await
     }
 }
 

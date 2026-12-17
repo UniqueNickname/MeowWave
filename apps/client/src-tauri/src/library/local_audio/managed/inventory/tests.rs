@@ -36,6 +36,7 @@ fn checks_real_files_but_never_trusts_wrong_size_or_modified_contents() {
         saved_at: 0,
         extension: "wav".into(),
         relative_path: "Artist/Album/track.wav".into(),
+        provenance: None,
     };
     assert!(present(directory.path(), &asset));
     fs::write(&path, b"tampered").unwrap();
@@ -137,4 +138,25 @@ async fn batched_display_preserves_projection_placement_and_alias_keys() {
         "File title"
     );
     assert_eq!(display.album.as_deref(), Some("Album"));
+}
+
+#[tokio::test]
+async fn priority_reads_only_the_requested_recordings() {
+    let fixture = tempfile::tempdir().unwrap();
+    let mut db = profile_db::open_database(&fixture.path().join("priority.sqlite3"))
+        .await
+        .unwrap();
+    let first = Uuid::new_v4();
+    let second = Uuid::new_v4();
+    for (id, path) in [(first, "artist/first.wav"), (second, "artist/second.wav")] {
+        sqlx::query("INSERT INTO managed_audio (recording_id,asset_id,title,size_bytes,sha256,duration_ms,saved_at,extension,relative_path) VALUES (?,?,'Fixture',7,zeroblob(32),1000,1,'wav',?)")
+            .bind(id.to_string()).bind(id.to_string()).bind(path)
+            .execute(&mut db).await.unwrap();
+    }
+    let found = priority_assets(&mut db, &[first, Uuid::new_v4()])
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].recording_id, first.to_string());
+    assert!(priority_assets(&mut db, &[]).await.unwrap().is_empty());
 }
