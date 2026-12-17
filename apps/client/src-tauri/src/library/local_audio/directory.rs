@@ -14,7 +14,7 @@ use crate::audio::AudioError;
 
 const ERROR: AudioError = AudioError::AudioLinkStorageUnavailable;
 
-pub(super) async fn read_root(
+pub(crate) async fn read_root(
     db: &mut SqliteConnection,
     profile: &Path,
 ) -> Result<(Option<PathBuf>, bool), AudioError> {
@@ -48,7 +48,7 @@ pub(super) async fn read_root(
     Ok((Some(root), layout == 2))
 }
 
-pub(super) fn managed_path(
+pub(crate) fn managed_path(
     profile: &Path,
     root: Option<&Path>,
     legacy: bool,

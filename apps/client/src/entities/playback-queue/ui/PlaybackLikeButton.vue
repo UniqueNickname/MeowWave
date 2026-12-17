@@ -13,18 +13,34 @@ const { t } = useI18n()
 const likes = usePlaybackLikes()
 const resolved = shallowRef<CatalogTrack>()
 const key = computed(() => playbackTrackKey(props.track))
-watch([key, () => likes?.revision()], async ([next], [previous], onCleanup) => {
-  if (next !== previous) resolved.value = undefined
+watch([key, () => likes?.revision(), () => likes?.trackLikes.profile()], async ([next, , owner], [previous, , priorOwner], onCleanup) => {
+  if (next !== previous || owner !== priorOwner) resolved.value = undefined
   if (!likes || props.track.kind === 'catalog') return
+  if (props.track.kind === 'discovery') {
+    likes.trackLikes.loadDiscovery([props.track.track.id])
+    return
+  }
   let current = true
   onCleanup(() => { current = false })
   const record = await likes.resolve(props.track)
   if (current) resolved.value = record ?? undefined
 }, { immediate: true })
-const recording = computed(() => props.track.kind === 'catalog' ? props.track.recording : resolved.value)
-const state = computed(() => recording.value && likes?.state(recording.value))
+const recording = computed(() => {
+  if (props.track.kind === 'catalog') return props.track.recording
+  if (props.track.kind === 'discovery') {
+    const value = likes?.trackLikes.discoveryState(props.track.track.id)
+    return value?.kind === 'known' ? value.recording : undefined
+  }
+  return resolved.value
+})
+const state = computed(() => props.track.kind === 'discovery'
+  ? likes?.trackLikes.discoveryLike(props.track.track.id)
+  : recording.value && likes?.state(recording.value))
 const title = computed(() => props.track.kind === 'catalog' ? props.track.recording.title : props.track.track.title)
+const resolvingIdentity = computed(() => props.track.kind === 'discovery'
+  && (!likes?.trackLikes.discoveryFresh(props.track.track.id) || likes.trackLikes.discoveryPublicationPending(props.track.track.id)))
 function toggle() {
+  if (resolvingIdentity.value) return
   if (recording.value && state.value && !state.value.conflict) likes?.toggle(recording.value)
 }
 </script>
@@ -32,7 +48,7 @@ function toggle() {
 <template>
   <UiIconButton
     v-if="state" compact :label="t('trackLike', { title })" :pressed="state.active"
-    :disabled="likes?.saving() || state.conflict" @click="toggle"
+    :disabled="!recording || resolvingIdentity || likes?.saving() || state.conflict" @click="toggle"
   >
     <Heart :size="18" aria-hidden="true" :fill="state.active ? 'currentColor' : 'none'" />
   </UiIconButton>

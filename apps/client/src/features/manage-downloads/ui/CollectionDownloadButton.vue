@@ -45,8 +45,12 @@ function cancel() {
       {{ progress }}
     </p>
     <div :class="$style.actions">
-      <UiButton v-if="active" @click="cancel">{{ t('collectionDownloadCancel') }}</UiButton>
-      <UiButton variant="ghost" @click="close">{{ t('playlistCancel') }}</UiButton>
+      <UiButton v-if="active" @click="cancel">
+        {{ t('collectionDownloadCancel') }}
+      </UiButton>
+      <UiButton variant="ghost" @click="close">
+        {{ t('playlistCancel') }}
+      </UiButton>
     </div>
   </UiModal>
 </template>

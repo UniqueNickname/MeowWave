@@ -105,13 +105,6 @@ export function architecture(root) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = architecture(resolve(process.argv[2] ?? 'src'))
-  if (!process.argv[2]) {
-    const debt = readFileSync(new URL('./fsd-known-peer-edges.txt', import.meta.url), 'utf8').trim().split(/\r?\n/).filter(Boolean)
-    for (const edge of debt) {
-      if (edge.startsWith('PEER_SLICE ') && problems.includes(edge)) problems.splice(problems.indexOf(edge), 1)
-      else problems.push(`STALE_OR_INVALID_BASELINE ${edge}`)
-    }
-  }
   if (problems.length) {
     console.error(problems.join('\n'))
     process.exitCode = 1

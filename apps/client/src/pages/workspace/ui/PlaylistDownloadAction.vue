@@ -110,8 +110,12 @@ function close() {
       {{ progress }}
     </p>
     <div :class="$style.actions">
-      <UiButton :disabled="saving" @click="change(!enabled)">{{ t(enabled ? 'playlistDownloadDisable' : 'playlistDownloadEnable') }}</UiButton>
-      <UiButton variant="ghost" :disabled="saving" @click="close">{{ t('playlistCancel') }}</UiButton>
+      <UiButton :disabled="saving" @click="change(!enabled)">
+        {{ t(enabled ? 'playlistDownloadDisable' : 'playlistDownloadEnable') }}
+      </UiButton>
+      <UiButton variant="ghost" :disabled="saving" @click="close">
+        {{ t('playlistCancel') }}
+      </UiButton>
     </div>
   </UiModal>
 </template>
