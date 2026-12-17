@@ -7,6 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use meowwave_native_music::audio_provenance::AudioProvenance;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -24,6 +25,26 @@ use crate::library::{
     catalog::external::SourceInput,
 };
 
+pub(crate) struct CommitOrigin {
+    pub(crate) source_report: Option<SourceInput>,
+    pub(crate) provenance: AudioProvenance,
+}
+
+impl CommitOrigin {
+    pub(crate) fn new(provenance: AudioProvenance) -> Self {
+        Self {
+            source_report: None,
+            provenance,
+        }
+    }
+}
+
+impl Default for CommitOrigin {
+    fn default() -> Self {
+        Self::new(AudioProvenance::unknown())
+    }
+}
+
 pub(crate) struct DownloadDisplay {
     pub(crate) title: Option<String>,
     pub(crate) artist: Option<String>,
@@ -38,7 +59,7 @@ pub(crate) struct DownloadDisplay {
     pub(crate) discovery_album_id: Option<String>,
 }
 
-#[derive(sqlx::FromRow, Serialize)]
+#[derive(sqlx::FromRow, Serialize, PartialEq)]
 pub(crate) struct ManagedAudio {
     pub(crate) recording_id: String,
     pub(crate) asset_id: String,
@@ -52,6 +73,17 @@ pub(crate) struct ManagedAudio {
     pub(crate) extension: String,
     #[serde(skip)]
     pub(crate) relative_path: String,
+    #[serde(skip)]
+    pub(crate) provenance: Option<String>,
+}
+
+impl ManagedAudio {
+    pub(crate) fn origin_header(&self) -> Option<String> {
+        serde_json::from_str::<AudioProvenance>(self.provenance.as_deref()?)
+            .ok()?
+            .origin?
+            .header_value()
+    }
 }
 
 pub(super) fn asset_path(
@@ -136,7 +168,7 @@ impl LocalAudioProfile<'_> {
         recording: Uuid,
     ) -> Result<Option<ManagedAudio>, AudioError> {
         sqlx::query_as(
-            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path
+            "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance
              FROM managed_audio WHERE recording_id = ?",
         )
         .bind(recording.to_string())
@@ -224,7 +256,7 @@ impl LocalAudioProfile<'_> {
         source: &std::path::Path,
         duration_ms: i64,
         metadata: &layout::Metadata,
-        observation: Option<SourceInput>,
+        mut acquisition: CommitOrigin,
     ) -> Result<ManagedAudio, AudioError> {
         let previous = self.managed(recording).await?;
         let directory = self.managed_directory()?;
@@ -286,6 +318,21 @@ impl LocalAudioProfile<'_> {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?
             .as_secs() as i64;
+        if let Some(origin) = acquisition.provenance.origin.as_mut() {
+            if acquisition.provenance.downloaded_via
+                != meowwave_native_music::audio_provenance::Delivery::Storage
+            {
+                origin.observed_at_ms.get_or_insert(saved_at * 1000);
+            }
+        }
+        let provenance = if let Some(old) = previous.as_ref().filter(|old| old.sha256 == sha256) {
+            old.provenance.clone()
+        } else {
+            Some(
+                serde_json::to_string(&acquisition.provenance)
+                    .map_err(|_| AudioError::AudioLinkStorageUnavailable)?,
+            )
+        };
         let asset = ManagedAudio {
             recording_id: recording.to_string(),
             asset_id: asset_id.to_string(),
@@ -296,10 +343,14 @@ impl LocalAudioProfile<'_> {
             saved_at,
             extension,
             relative_path: relative,
+            provenance,
         };
         part.persist_noclobber(&destination)
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
-        if let Err(error) = self.write_managed(&asset, observation, metadata).await {
+        if let Err(error) = self
+            .write_managed(&asset, acquisition.source_report, metadata)
+            .await
+        {
             let _ = fs::remove_file(destination);
             return Err(error);
         }
@@ -341,12 +392,13 @@ impl LocalAudioProfile<'_> {
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;
         sqlx::query(
-            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO managed_audio (recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, catalog_payload, provenance)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(recording_id) DO UPDATE SET asset_id=excluded.asset_id,
              title=excluded.title, size_bytes=excluded.size_bytes, sha256=excluded.sha256,
              duration_ms=excluded.duration_ms, saved_at=excluded.saved_at, extension=excluded.extension,
-             relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload",
+             relative_path=excluded.relative_path, catalog_payload=excluded.catalog_payload,
+             provenance=CASE WHEN managed_audio.sha256=excluded.sha256 THEN managed_audio.provenance ELSE excluded.provenance END",
         )
         .bind(&asset.recording_id)
         .bind(&asset.asset_id)
@@ -358,6 +410,7 @@ impl LocalAudioProfile<'_> {
         .bind(&asset.extension)
         .bind(&asset.relative_path)
         .bind(&metadata.catalog_payload)
+        .bind(&asset.provenance)
         .execute(&mut *transaction)
         .await
         .map_err(|_| AudioError::AudioLinkStorageUnavailable)?;

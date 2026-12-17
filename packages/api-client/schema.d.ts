@@ -2739,6 +2739,10 @@ export interface components {
             artists?: string[];
             duration_ms?: number;
             provider_ref?: string;
+            /** @description Optional track ISRC; automatic resolution additionally requires an unambiguous version, matching artists, and duration. */
+            isrc?: string;
+            /** @description Optional recording version from the import; unknown does not prove an ISRC match. */
+            version_kind?: string;
             /** Format: uuid */
             recording_id?: string;
         };
@@ -3514,6 +3518,23 @@ export interface components {
             /** Format: uuid */
             release_id: string;
         };
+        AudioOrigin: {
+            /** @enum {unknown} */
+            provider: "youtube" | "soundcloud" | "hitmos_fm" | "vk_music";
+            external_key: string;
+            canonical_url?: string | null;
+            /** @enum {unknown} */
+            method: "provider_download" | "manual_selection" | "manual_edit";
+            observed_at_ms?: number | null;
+            /** @enum {unknown} */
+            confidence: "verified_descriptor" | "client_reported";
+        };
+        MeasuredAudio: {
+            container: string;
+            codec: string;
+            bitrate?: number | null;
+            sample_rate?: number | null;
+        };
         StorageReadGrant: {
             ticket: string;
             endpoint: string;
@@ -3521,6 +3542,8 @@ export interface components {
             size_bytes: number;
             mime_type: string;
             duration_ms?: number | null;
+            origin?: components["schemas"]["AudioOrigin"] | null;
+            measured_audio?: components["schemas"]["MeasuredAudio"] | null;
             expires_at_ms: number;
         };
         StorageReadResult: {
@@ -7430,7 +7453,10 @@ export interface operations {
     claimStorageFallback: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Необязательный компактный ASCII JSON AudioOrigin (до 768 байт), только для аудио. Полученная от клиента запись помечается client_reported, проверяется и привязывается к fence, digest и размеру; некорректное значение не меняет авторизацию и игнорируется. */
+                "X-MeowWave-Audio-Origin"?: string;
+            };
             path?: never;
             cookie?: never;
         };

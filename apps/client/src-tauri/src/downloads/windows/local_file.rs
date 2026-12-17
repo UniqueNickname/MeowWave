@@ -12,6 +12,7 @@ use crate::library::catalog::file_import::{self, FileRecording};
 
 mod review_audio;
 mod vk_audio;
+use crate::library::local_audio::managed::CommitOrigin;
 
 pub(super) fn begin_job(
     service: &DownloadService,
@@ -31,6 +32,7 @@ pub(super) fn begin_job(
             phase: Phase::Resolving,
             bytes: 0,
             error: None,
+            attempt: None,
         }),
     });
     {
@@ -199,14 +201,14 @@ async fn run_file(
     }
     let expected =
         expected_duration(target.duration_ms, None).ok_or(AudioError::DownloadIdentityMismatch)?;
-    job.advance(Phase::Downloading)?;
+    job.attempt(Phase::Downloading, Some(DownloadAttempt::LocalImport))?;
     let worker = job.clone();
     let directory = directory.to_owned();
     let (staging, audio) =
         tauri::async_runtime::spawn_blocking(move || stage(&path, &directory, &worker))
             .await
             .map_err(|_| AudioError::AudioLinkStorageUnavailable)??;
-    verify_and_commit(auth, job, target, &audio, expected).await?;
+    verify_and_commit(auth, job, target, &audio, expected, CommitOrigin::default()).await?;
     drop(staging);
     Ok(())
 }
@@ -217,6 +219,7 @@ async fn verify_and_commit(
     target: &FileRecording,
     audio: &Path,
     expected: u64,
+    acquisition: CommitOrigin,
 ) -> Result<(), AudioError> {
     job.advance(Phase::Verifying)?;
     let inspect_path = audio.to_owned();
@@ -237,7 +240,7 @@ async fn verify_and_commit(
             audio,
             duration,
             &metadata,
-            None,
+            acquisition,
         )
         .await?;
     Ok(())

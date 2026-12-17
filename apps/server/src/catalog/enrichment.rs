@@ -14,7 +14,7 @@ pub(super) async fn enqueue(db: &mut SqliteConnection, id: &str) -> Result<(), s
         "INSERT INTO metadata_enrichment
             (recording_id,status,attempt,next_attempt_at,observed_revision)
          SELECT id,'pending',0,0,revision FROM recordings WHERE id=? AND merged_to IS NULL
-         AND NOT EXISTS (SELECT 1 FROM catalog_external_ids WHERE recording_id=recordings.id)
+         AND NOT EXISTS (SELECT 1 FROM catalog_external_ids WHERE provider='musicbrainz' AND recording_id=recordings.id)
          ON CONFLICT(recording_id) DO NOTHING",
     )
     .bind(id)

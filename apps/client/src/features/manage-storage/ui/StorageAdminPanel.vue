@@ -7,7 +7,7 @@ import {
   cancelStorageJob, clearStorageHistory, createStoragePairing, forgetStorageNode, readStorageOverview,
   requiresProfileRefresh, retryStorageJob, revokeStorageNode, updateStoragePolicy,
 } from '../../../shared/platform'
-import { notify, UiButton, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
+import { notify, UiButton, UiDisclosure, UiField, UiPanel, UiSwitch } from '../../../shared/ui'
 
 const emit = defineEmits<{ expired: [] }>()
 const { t, locale } = useI18n<{ message: Messages }, AppLocale>({ useScope: 'global' })
@@ -347,8 +347,7 @@ function failureLabel(code: string): string {
                 </UiButton>
               </template>
             </div>
-            <details :class="$style.details">
-              <summary>{{ t('storageTechnical') }}</summary>
+            <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
               <code>{{ node.id }}</code>
               <div v-if="node.enabled" :class="$style.actions">
                 <UiButton v-if="revokeId !== node.id" variant="ghost" :disabled="busy || dirty" @click="revokeId = node.id">
@@ -366,11 +365,10 @@ function failureLabel(code: string): string {
                   </UiButton>
                 </template>
               </div>
-            </details>
+            </UiDisclosure>
           </li>
         </ul>
-        <details :class="$style.details">
-          <summary>{{ t('storagePairHeading') }}</summary>
+        <UiDisclosure :label="t('storagePairHeading')" :class="$style.details">
           <p :class="$style.muted">
             {{ t('storagePairHelp') }}
           </p>
@@ -388,7 +386,7 @@ function failureLabel(code: string): string {
               {{ t('storageHideToken') }}
             </UiButton>
           </div>
-        </details>
+        </UiDisclosure>
       </UiPanel>
 
       <UiPanel :class="$style.group">
@@ -405,8 +403,7 @@ function failureLabel(code: string): string {
             <span>{{ t(item.label) }}</span>
           </div>
         </div>
-        <details open :class="$style.details">
-          <summary>{{ t('storageHistory') }}</summary>
+        <UiDisclosure :label="t('storageHistory')" open :class="$style.details">
           <p :class="$style.muted">
             {{ t('storageRecentJobs') }}
           </p>
@@ -441,16 +438,15 @@ function failureLabel(code: string): string {
                   {{ t('storageRemoveJob') }}
                 </UiButton>
               </div>
-              <details :class="$style.details">
-                <summary>{{ t('storageTechnical') }}</summary>
+              <UiDisclosure :label="t('storageTechnical')" :class="$style.details" compact>
                 <code>{{ job.recording_id || job.release_id }}</code>
                 <code v-if="job.error_code" :title="job.error_code">
                   {{ failureLabel(job.error_code) }}
                 </code>
-              </details>
+              </UiDisclosure>
             </li>
           </ul>
-        </details>
+        </UiDisclosure>
       </UiPanel>
     </template>
   </section>

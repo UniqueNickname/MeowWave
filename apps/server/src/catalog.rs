@@ -32,6 +32,7 @@ pub(crate) mod daily_discovery;
 mod embedding_analysis;
 mod embeddings;
 mod enrichment;
+pub(crate) mod external_ids;
 mod metadata_api;
 mod projection;
 mod proposals;

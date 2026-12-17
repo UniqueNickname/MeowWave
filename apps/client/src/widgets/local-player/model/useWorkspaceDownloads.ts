@@ -59,8 +59,9 @@ export function useWorkspaceDownloads(
 
   function completeDownload(recording: CatalogTrack, manual: boolean) {
     if (disposed) return
-    inventory.complete(recording.id)
+    const publication = inventory.complete(recording.id)
     if (manual) options.completed(recording.title)
+    return publication
   }
 
   return {
