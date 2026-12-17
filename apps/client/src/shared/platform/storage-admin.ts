@@ -1,5 +1,5 @@
 import type { components } from '@meowwave/api-client'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 export type StoragePolicy = components['schemas']['StoragePolicy']
 export type StorageQueue = components['schemas']['StorageQueue']

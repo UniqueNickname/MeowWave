@@ -120,3 +120,23 @@ fn previous_successful_sources_remain_eligible() {
     assert!(matches_identity("King Gnu", "SPECIALZ", &candidate));
     assert!(!matches_track("King Gnu", "SPECIALZ", 233_000, &candidate));
 }
+
+#[test]
+fn exact_identity_cannot_rank_missing_or_out_of_tolerance_duration() {
+    let mut candidate = video("Track", "Artist - Topic", 180_000);
+    candidate.artists = vec!["Artist".into()];
+    assert!(matches_identity("Artist", "Track", &candidate));
+    for duration in [None, Some(0), Some(174_999), Some(185_001)] {
+        candidate.duration_ms = duration;
+        assert!(!matches_track("Artist", "Track", 180_000, &candidate));
+        assert_eq!(
+            super::source_rank("Artist", "Track", 180_000, &candidate),
+            0
+        );
+    }
+    for duration in [175_000, 185_000] {
+        candidate.duration_ms = Some(duration);
+        assert!(matches_track("Artist", "Track", 180_000, &candidate));
+        assert!(super::source_rank("Artist", "Track", 180_000, &candidate) > 0);
+    }
+}

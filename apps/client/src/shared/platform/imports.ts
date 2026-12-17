@@ -1,5 +1,5 @@
 import type { components } from '@meowwave/api-client'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 export type ImportItemInput = components['schemas']['ImportItemInput']
 export type ImportSource = components['schemas']['ImportPreviewInput']['source']

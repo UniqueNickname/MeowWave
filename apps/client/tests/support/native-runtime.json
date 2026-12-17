@@ -1,0 +1,16 @@
+{
+  "platform": "android",
+  "architecture": "fixture-arm64",
+  "version": "fixture",
+  "capabilities": {
+    "playback": false,
+    "media_session": false,
+    "managed_storage": false,
+    "storage_access_framework": false,
+    "secure_credentials": false,
+    "notifications": false,
+    "downloads": false,
+    "background_tasks": false,
+    "background_playback": false
+  }
+}

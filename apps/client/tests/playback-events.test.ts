@@ -160,6 +160,23 @@ describe('native playback events', () => {
     expect(previous).not.toHaveBeenCalled()
   })
 
+  it('ignores a late native response after account switch even when the new session reuses the generation', async () => {
+    const { state, events, read, next, previous } = harness()
+    let finish!: (snapshot: AudioSnapshot) => void
+    read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const oldPoll = events.poll()
+    state.profile = 'second-profile'
+    const second = { ...playing, title: 'Second profile' }
+    events.accept(second)
+    state.native = second
+    finish({ ...ended, media_command: 'previous' })
+    await oldPoll
+    await events.poll()
+    expect(state.snapshot).toEqual(second)
+    expect(previous).not.toHaveBeenCalled()
+    expect(next).not.toHaveBeenCalled()
+  })
+
   it('never dispatches deferred events into another profile', async () => {
     const { state, events, next, previous } = harness()
     state.blocked = true

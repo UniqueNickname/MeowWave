@@ -1,0 +1,7 @@
+PEER_SLICE entities/playback-queue/model/trackMenu.ts -> entities/catalog-entry/index.ts
+PEER_SLICE entities/playback-queue/model/usePlaybackQueue.ts -> entities/catalog-entry/index.ts
+PEER_SLICE features/discover-music/ui/DiscoveryResults.vue -> features/manage-downloads/index.ts
+PEER_SLICE features/discover-music/ui/ExternalSearchPanel.vue -> features/manage-downloads/index.ts
+PEER_SLICE features/recommendations/ui/RecommendationCollectionPage.vue -> features/discover-music/index.ts
+PEER_SLICE features/recommendations/ui/RecommendationCollectionPage.vue -> features/manage-downloads/index.ts
+PEER_SLICE features/recommendations/ui/RecommendationMix.vue -> features/manage-downloads/index.ts

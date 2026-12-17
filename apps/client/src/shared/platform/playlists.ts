@@ -1,6 +1,6 @@
 import type { components } from '@meowwave/api-client'
 import type { CatalogTrack } from './catalog'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 type SyncStatus = 'pending' | 'conflict'
 export type Playlist = components['schemas']['Playlist'] & {

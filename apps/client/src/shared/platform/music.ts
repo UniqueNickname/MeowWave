@@ -1,6 +1,6 @@
 import type { AudioSnapshot, CollectionListeningContext } from './audio'
 import type { CatalogTrack } from './catalog'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 export type MusicProvider = 'youtube' | 'soundcloud' | 'hitmos_fm'
 export type MusicSearchProvider = MusicProvider | 'youtube_music' | 'youtube_music_album'

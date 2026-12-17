@@ -69,6 +69,52 @@ pub(super) async fn recover(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn startup_only_retires_quarantined_assets_after_database_commit() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let mut database = SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE managed_audio (asset_id TEXT PRIMARY KEY, extension TEXT NOT NULL, relative_path TEXT NOT NULL)")
+            .execute(&mut database)
+            .await
+            .unwrap();
+
+        let mut assets = Vec::new();
+        for title in ["Rolled back", "Committed"] {
+            let id = Uuid::new_v4();
+            let relative = format!("Artist/Album/{title}.mp3");
+            let path = asset_path(root, "mp3", &relative).unwrap();
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, title).unwrap();
+            sqlx::query("INSERT INTO managed_audio VALUES (?, 'mp3', ?)")
+                .bind(id.to_string())
+                .bind(relative)
+                .execute(&mut database)
+                .await
+                .unwrap();
+            let tombstone = retire(root, &path, id).unwrap();
+            assets.push((id, path, tombstone));
+        }
+        let mut transaction = database.begin().await.unwrap();
+        sqlx::query("DELETE FROM managed_audio WHERE asset_id = ?")
+            .bind(assets[0].0.to_string())
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        transaction.rollback().await.unwrap();
+        sqlx::query("DELETE FROM managed_audio WHERE asset_id = ?")
+            .bind(assets[1].0.to_string())
+            .execute(&mut database)
+            .await
+            .unwrap();
+        recover(&mut database, root).await.unwrap();
+        recover(&mut database, root).await.unwrap();
+
+        assert_eq!(fs::read(&assets[0].1).unwrap(), b"Rolled back");
+        assert!(!assets[1].1.exists());
+        assert!(assets.iter().all(|(_, _, tombstone)| !tombstone.exists()));
+    }
+
     #[test]
     fn nested_assets_restore_from_the_profile_root() {
         let directory = tempfile::tempdir().unwrap();

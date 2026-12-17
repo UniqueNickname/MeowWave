@@ -75,3 +75,33 @@
 Регрессия тем: [theme-palettes.test.mjs](../apps/client/tests/theme-palettes.test.mjs) проверяет общий контракт бесшовного рабочего пространства для всех бесшовных палитр и обеих системных схем, исходную рамочную компоновку Поп-принта и отсутствие переопределений геометрии/декоративных заливок в остальных темах, контраст текста на фоне и сохранение тёмной палитры. Из `apps/client`: `npm test -- --run tests/theme-palettes.test.mjs tests/preferences.test.ts`. Тесты настроек проверяют исключение удалённых тем из выбора и переход на Dark при сохранённом устаревшем идентификаторе. Ручная приёмка Windows/Android: переключить каждую тему (System проверить при светлой и тёмной настройках ОС), открыть медиатеку в обоих режимах, альбом, очередь, текст и плеер; проверить отсутствие стыков в бесшовных темах и исходные рамки, тени и узоры в Поп-принте, сохранение обложек, полей, focus, выбранных состояний и прокрутки. Визуальная приёмка фиксируется отдельно.
 
 Регрессия доставки событий Windows-плеера: [playback-events](../apps/client/tests/playback-events.test.ts) проверяет повторные снимки `ended`, режимы repeat, занятость, извлечённые Next/Previous при блокировке, приоритет явной команды и отмену при смене трека/профиля или нативной остановке. [playback-transition](../apps/client/tests/playback-transition.test.ts) проверяет реальный Vue-переход после закрытия блокирующего диалога без повторного поиска подготовленного источника. Из `apps/client`: `npm test -- --run tests/playback-events.test.ts tests/playback-transition.test.ts tests/playback-sequence.test.ts`. На интерактивном Windows проверить окончание трека в каждом режиме repeat и при открытых диалогах, Next/Previous с клавиатуры, смену трека и профиля, перенос каталога (остановка без самопроизвольного запуска). Мок IPC не подтверждает работу физического SMTC или аудиоустройства.
+
+## Архитектурные проверки и регрессии
+
+Названия существующих jobs в [Checks](../.github/workflows/checks.yml) сохранены. Команды из `apps/client` после `npm ci`:
+
+| CI job | Проверка |
+| --- | --- |
+| `file-length` | Лимит 500 строк, `npm run check:architecture`, `npm run check:i18n`, `npm run check:ipc`, `npm run test:guards`, `npm run report:duplication`. Cargo Audit 0.22.2 проверяет оба Cargo.lock по текущей RustSec DB и завершает проверку ошибкой при уязвимостях. |
+| `client-types` | `npm run typecheck`, в том числе отрицательный fixture с неверной IPC-командой и типы JSON-ответа `native_runtime`. |
+| `client-tests` | Существующий Vitest, затем `npx --no-install playwright install chromium --only-shell` и `npm run test:e2e`. |
+| `client-lint`, `api-contract` | Сохраняют линтеры и регенерацию OpenAPI, добавляют `npm audit --audit-level=high` для обоих npm lock-файлов, включая dev-зависимости. Отчёт не фильтрует advisory; high/critical и сбой самого аудита приводят к ошибке. |
+| `server`, `client-rust`, `client-tauri-build` | Существующие нативные Rust проверки и сборка без ослабления. |
+
+Отчёт jscpd ищет блоки от 20 строк и 120 токенов в клиенте, сервере, Storage и native-music. Сканируются каталоги исходников, отдельно исключены известные шаблоны generated/test fixtures. Дубли видны в логе и не роняют сборку, но ошибка сканера или отсутствие входных файлов приводят к ошибке. На исходном наборе найден один блок из 41 строки в реализациях рекомендаций релизов (`recommendation_releases.rs` и `recommendation_releases/deezer.rs`). Это повод проверить рефакторинг отдельно, а не автоматически объединять реализации.
+
+RustSec warnings о yanked/неподдерживаемых зависимостях остаются видимыми в логе. В отличие от уязвимостей они не блокируют CI автоматически. Локально: `cargo audit --file Cargo.lock` и `cargo audit --file apps/client/src-tauri/Cargo.lock`.
+
+Playwright проверяет реальный браузерный preview: клавиатурный выбор языка, сохранение языка и темы после reload, отсутствие входа в Web preview. Второй сценарий использует только синтетический IPC-адаптер: ограниченный runtime открывает настройки без запросов загрузок. Для локальной проверки поддерживается путь к совместимому установленному Chromium через `MEOWWAVE_E2E_CHROMIUM`; Actions устанавливает версию из lock-файла. Эти тесты не подменяют Tauri, ACL, аудиоустройство, Vault, сеть источников или устройство Android.
+
+| Сценарий | Доказательство |
+| --- | --- |
+| Playback и смена аккаунта | [playback-events](../apps/client/tests/playback-events.test.ts) проверяет поздний ответ предыдущего профиля при повторном использовании того же поколения; [profile leases](../apps/client/src-tauri/src/library/local_profile/tests.rs) отклоняет работу после смены профиля или устройства. |
+| Matching | [native-music regression](../packages/native-music/src/matching/regression.rs) проверяет точный кредит, версию и кандидатов, а также нулевой ранг при неизвестной длительности и обе границы допуска. Автоматические тесты не загружают аудио у провайдеров. |
+| Storage offline | [Session tests](../apps/storage/src/session/tests.rs) проверяют отмену старой работы, повторное подключение и запрет опрашивать уже готовый к записи future старого lease. |
+| Auto-delete | [Quarantine recovery](../apps/client/src-tauri/src/library/local_audio/retention/quarantine.rs) проверяет настоящие файлы плюс commit/rollback SQLite и повторное восстановление; [Wake](../apps/client/src-tauri/src/profile_work/wake.rs) проверяет запрет нового удаления до фиксации отключения настройки. |
+| Sync/backup | [Restore apply](../apps/server/tests/restore_apply.rs) использует реальный pull-курсор до физического восстановления, затем подтверждает `410 CURSOR_EXPIRED` и новый рабочий курсор. |
+
+Android smoke пока не включён: в репозитории нет Gradle-проекта/обёртки и проверенного пути сборки APK. После появления воспроизводимой Android-сборки добавить проверку запуска и отдельно испытания на устройстве. Физические Windows SMTC, WebView2 installer и восстановление после внезапного выключения не покрыты браузерными фикстурами.
+
+При сверке GitHub публичный статус `main` показывал выключенную защиту и пустой список обязательных проверок. Рекомендуемый вариант: требование PR и прохождения Checks, без force push. Перед включением согласовать переход [Refresh Graphify on main](../.github/workflows/graphify-refresh-main.yml) с прямого push на служебный PR или узко ограниченный доверенный путь; иначе новая защита остановит текущий автоматический push. Имена jobs менять не нужно. Настройки GitHub и текущий Graphify workflow здесь не меняются.

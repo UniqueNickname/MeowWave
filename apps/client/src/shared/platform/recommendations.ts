@@ -1,6 +1,6 @@
 import type { components } from '@meowwave/api-client'
 import type { Playlist } from './playlists'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from './invoke'
 
 export type RecommendationCollection = components['schemas']['Collection']
 export type RecommendationItem = components['schemas']['CollectionItem']
