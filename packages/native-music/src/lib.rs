@@ -1,6 +1,7 @@
 //! Portable native music source adapters shared by Client and Storage.
 use serde::{Deserialize, Serialize};
 
+pub mod audio_provenance;
 mod hitmos;
 pub mod lyrics;
 pub mod matching;

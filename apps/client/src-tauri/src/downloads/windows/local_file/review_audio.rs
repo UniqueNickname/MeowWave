@@ -8,6 +8,7 @@ use std::{
 
 use super::*;
 use crate::music::MusicProvider;
+use meowwave_native_music::audio_provenance::{AudioOrigin, AudioProvenance, Delivery, Method};
 
 pub(super) async fn run(
     auth: &AuthClient,
@@ -37,6 +38,16 @@ pub(super) async fn run(
     job.advance(Phase::Downloading)?;
     let worker = job.clone();
     let directory = directory.to_owned();
+    let origin = AudioOrigin::descriptor(
+        MusicProvider::Youtube,
+        video,
+        if mode == "keep" {
+            Method::ManualSelection
+        } else {
+            Method::ManualEdit
+        },
+        None,
+    );
     let video = video.to_owned();
     let title = target.title.clone();
     let prepared = tauri::async_runtime::spawn_blocking(move || {
@@ -89,7 +100,7 @@ pub(super) async fn run(
             &audio,
             duration,
             &metadata,
-            None,
+            CommitOrigin::new(AudioProvenance::new(Delivery::Manual, origin)),
         )
         .await?;
     Ok(())

@@ -1,6 +1,7 @@
 //! Caller-directed Crawlora resolution; no VK session or catalog provider.
 use std::time::Duration;
 
+use meowwave_native_music::audio_provenance::{AudioOrigin, AudioProvenance, Delivery};
 use meowwave_native_music::provider_registry::{
     diagnostics::observe_vk_response, vk_media_host, DomainRole, VK_MANUAL_API_HOST,
 };
@@ -318,7 +319,17 @@ pub(super) async fn run(
         let audio = staging.path().join(format!("audio.{extension}"));
         let result = async {
             transfer(&client, url, &audio, extension, job).await?;
-            verify_and_commit(auth, job, target, &audio, expected).await
+            let origin = crate::downloads::local_file::vk_audio_identity(id)
+                .and_then(|(owner, track)| AudioOrigin::manual_vk(owner, track));
+            verify_and_commit(
+                auth,
+                job,
+                target,
+                &audio,
+                expected,
+                CommitOrigin::new(AudioProvenance::new(Delivery::Manual, origin)),
+            )
+            .await
         }
         .await;
         match result {

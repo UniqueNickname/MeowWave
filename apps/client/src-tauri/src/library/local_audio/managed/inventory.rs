@@ -30,7 +30,7 @@ pub(crate) async fn assets(
     limit: i64,
 ) -> Result<Vec<ManagedAudio>, AudioError> {
     sqlx::query_as(
-        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path
+        "SELECT recording_id, asset_id, title, size_bytes, sha256, duration_ms, saved_at, extension, relative_path, provenance
          FROM managed_audio ORDER BY saved_at DESC, recording_id LIMIT ?",
     )
     .bind(limit)
