@@ -141,24 +141,6 @@ pub(crate) async fn read(
         .and_then(DisplayMetadata::validated))
 }
 
-#[cfg(windows)]
-pub(crate) async fn cached_placement(
-    db: &mut SqliteConnection,
-    recording: &str,
-) -> Result<Option<(String, String)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT r.entity_id, json_extract(r.payload,'$.release.title')
-         FROM cached_entities r, json_each(r.payload,'$.tracks') t
-         WHERE r.kind='release' AND json_extract(t.value,'$.recording_id')=?
-         ORDER BY CASE json_extract(r.payload,'$.release.type')
-                    WHEN 'album' THEN 0 WHEN 'ep' THEN 1 WHEN 'single' THEN 2 ELSE 3 END,
-                  r.entity_id LIMIT 1",
-    )
-    .bind(recording)
-    .fetch_optional(db)
-    .await
-}
-
 // Recover metadata for existing observations when the original discovery
 // result is seen again. Match the exact previously resolved provider source.
 pub(crate) async fn recover_search(
@@ -237,7 +219,7 @@ pub(crate) async fn recover_search(
 }
 
 // Return exact identity aliases, not title-only guesses.
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 pub(crate) async fn identity_keys(
     db: &mut SqliteConnection,
     device: Uuid,
@@ -263,31 +245,6 @@ pub(crate) async fn identity_keys(
     .bind(device.to_string())
     .bind(recording)
     .fetch_all(db)
-    .await
-}
-
-#[cfg(windows)]
-pub(crate) async fn recovery_query(
-    db: &mut SqliteConnection,
-    device: Uuid,
-    recording: &str,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar(
-        "WITH RECURSIVE linked(id) AS (
-           SELECT ?2 UNION SELECT r.entity_id FROM cached_entities r JOIN linked l
-           ON json_extract(r.payload,'$.recording_id')=l.id WHERE r.kind='recording_redirect'
-         )
-         SELECT substr(json_extract(h.candidate_key,'$[1]') || ' ' ||
-                       json_extract(h.candidate_key,'$[2]'),1,200)
-         FROM provider_observations o JOIN discovery_source_hints h
-         ON json_extract(h.payload,'$.provider')=o.provider
-         AND json_extract(h.payload,'$.external_id')=o.external_key
-         WHERE o.device_id=?1 AND o.recording_id IN (SELECT id FROM linked) AND json_valid(h.candidate_key)
-         ORDER BY h.observed_at DESC LIMIT 1",
-    )
-    .bind(device.to_string())
-    .bind(recording)
-    .fetch_optional(db)
     .await
 }
 

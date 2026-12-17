@@ -116,23 +116,24 @@ export function useRadioPlayback(
     return pending
   }
 
-  async function play(item: ContextItem) {
+  async function play(item: ContextItem, open = playOne, isCurrent = () => true) {
+    if (!isCurrent()) return false
     const active = current()
-    if (!active) return playOne(item)
+    if (!active) return open(item)
     const operation = ++selection
     if (audible.value?.id !== item.id) finishTrack()
     let next: ContextItem | undefined = item
     while (next) {
-      if (current() !== active || operation !== selection) return false
+      if (current() !== active || operation !== selection || !isCurrent()) return false
       sequence.select(next.id)
       preparing.value = next
       let playing: boolean
       try {
-        playing = await playOne(next)
+        playing = await open(next)
       } finally {
         if (current() === active && operation === selection) preparing.value = undefined
       }
-      if (current() !== active || operation !== selection) return false
+      if (current() !== active || operation !== selection || !isCurrent()) return false
       if (playing) {
         skipped.value = new Set([...skipped.value].filter(id => id !== next?.id))
         audible.value = next
@@ -149,15 +150,16 @@ export function useRadioPlayback(
     return false
   }
 
-  async function next(ended = false) {
+  async function next(ended = false, open = playOne, isCurrent = () => true) {
+    if (!isCurrent()) return false
     if (status.value === 'starting') return false
     const active = current()
-    if (!active) return sequence.nextItem.value ? playOne(sequence.nextItem.value) : false
+    if (!active) return sequence.nextItem.value ? open(sequence.nextItem.value) : false
     if (ended) finishTrack()
     const operation = selection
     if (!upcoming.value.length) await fill()
-    if (current() !== active || operation !== selection) return false
-    if (upcoming.value[0]) return play(upcoming.value[0])
+    if (current() !== active || operation !== selection || !isCurrent()) return false
+    if (upcoming.value[0]) return play(upcoming.value[0], open, isCurrent)
     settle()
     return false
   }
