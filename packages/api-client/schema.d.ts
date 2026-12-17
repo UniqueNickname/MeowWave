@@ -2739,6 +2739,10 @@ export interface components {
             artists?: string[];
             duration_ms?: number;
             provider_ref?: string;
+            /** @description Optional track ISRC; automatic resolution additionally requires an unambiguous version, matching artists, and duration. */
+            isrc?: string;
+            /** @description Optional recording version from the import; unknown does not prove an ISRC match. */
+            version_kind?: string;
             /** Format: uuid */
             recording_id?: string;
         };

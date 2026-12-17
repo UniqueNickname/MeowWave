@@ -179,11 +179,13 @@ pub(super) async fn recording(
     now: i64,
 ) -> Result<String, AuthFailure> {
     if let Some(id) = existing(db, Kind::Recording, value.id).await? {
-        return Ok(resolve_track(db, &id)
+        let canonical = resolve_track(db, &id)
             .await?
             .ok_or(AuthFailure::TrackNotFound)?
             .id
-            .to_string());
+            .to_string();
+        observe_recording_links(db, &canonical, value).await?;
+        return Ok(canonical);
     }
     label(&value.title)?;
     let credits = if value.artist_credit.is_empty() {
@@ -209,6 +211,7 @@ pub(super) async fn recording(
     .execute(&mut *db)
     .await?;
     identify(db, Kind::Recording, value.id, &id).await?;
+    observe_recording_links(db, &id, value).await?;
     for (position, credit) in (1_i64..).zip(credits) {
         let artist_id = artist(db, &credit.artist, now).await?;
         sqlx::query("INSERT INTO recording_credits VALUES (?,?,?,'credited')")
@@ -221,6 +224,22 @@ pub(super) async fn recording(
     evidence(db, Kind::Recording, &id, "metadata", json!({"title":value.title,"duration_ms":duration,"mbid":value.id,"isrcs":value.isrcs,"disambiguation":value.disambiguation,"credits":credits}), now).await?;
     publish_new_recording(db, &id, now).await?;
     Ok(id)
+}
+
+async fn observe_recording_links(
+    db: &mut SqliteConnection,
+    id: &str,
+    value: &Recording,
+) -> Result<(), AuthFailure> {
+    super::external_ids::observe_spotify_urls(
+        db,
+        id,
+        value
+            .relations
+            .iter()
+            .filter_map(|relation| relation.url.as_ref().map(|url| url.resource.as_str())),
+    )
+    .await
 }
 
 pub(super) async fn publish_new_recording(
@@ -248,6 +267,34 @@ pub(super) async fn import(
     value: &Release,
 ) -> Result<Uuid, AuthFailure> {
     if let Some(id) = existing(db, Kind::Release, value.id).await? {
+        // On a repeated explicit import, retain new trusted links for tracks
+        // already mapped to this release. Do not change its track list.
+        for track in value
+            .media
+            .iter()
+            .flat_map(|medium| &medium.tracks)
+            .take(500)
+        {
+            if track.recording.relations.is_empty() {
+                continue;
+            }
+            let Some(existing_id) = existing(db, Kind::Recording, track.recording.id).await? else {
+                continue;
+            };
+            let belongs: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM release_tracks WHERE release_id=? AND recording_id=?)",
+            )
+            .bind(&id)
+            .bind(&existing_id)
+            .fetch_one(&mut *db)
+            .await?;
+            if !belongs {
+                continue;
+            }
+            if let Some(canonical) = resolve_track(db, &existing_id).await? {
+                observe_recording_links(db, &canonical.id.to_string(), &track.recording).await?;
+            }
+        }
         return Uuid::parse_str(&id).map_err(|_| AuthFailure::Unavailable);
     }
     label(&value.title)?;

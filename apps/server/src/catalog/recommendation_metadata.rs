@@ -263,7 +263,7 @@ mod tests {
         };
         refresh(&catalog).await.unwrap();
         let imported: String = sqlx::query_scalar(
-            "SELECT recording_id FROM catalog_external_ids WHERE entity_kind = 'recording' AND external_id = ?",
+            "SELECT recording_id FROM catalog_external_ids WHERE provider='musicbrainz' AND entity_kind = 'recording' AND external_id = ?",
         )
         .bind(track.to_string())
         .fetch_one(&database)

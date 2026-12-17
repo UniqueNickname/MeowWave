@@ -1,6 +1,11 @@
 import type { ImportItemInput, YandexTrack } from '../../../shared/platform'
 import type { ImportRow } from './types'
+import { spotifyReference } from './parsers'
 import { stableHash } from './stable-hash'
+
+export function requiresVerifiedImportIdentity(item: ImportItemInput): boolean {
+  return !!(item.isrc || (item.provider_ref && spotifyReference(item.provider_ref)))
+}
 
 export function yandexItems(tracks: YandexTrack[], collection: string): ImportItemInput[] {
   return tracks.map((track, position) => ({
@@ -15,9 +20,11 @@ export function yandexItems(tracks: YandexTrack[], collection: string): ImportIt
 export function fileImportItems(rows: ImportRow[]): ImportItemInput[] {
   return rows.filter(row => !row.pathOutsideRoot).map((row, position) => ({
     line_id: stableHash(`${row.id}\u0000${position}`),
-    title: row.title,
+    ...(row.title ? { title: row.title } : {}),
     artists: row.artists,
     ...(row.durationMs ? { duration_ms: row.durationMs } : {}),
     ...(row.providerRef ? { provider_ref: row.providerRef } : {}),
+    ...(row.isrc ? { isrc: row.isrc } : {}),
+    ...(row.versionKind ? { version_kind: row.versionKind } : {}),
   }))
 }
