@@ -8,6 +8,7 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CatalogMediaCard } from '../../../entities/catalog-entry'
 import { catalogPlaybackTracks, trackMenuTarget, useVisibleDiscoveryCredits } from '../../../entities/playback-queue'
+import { collectionReads, enforceCollectionSize, isCollectionLimit, walkPages } from '../../../shared/collections'
 import { discoverCatalog } from '../../../shared/platform'
 import { readDiscoveryRecording } from '../../../shared/platform/catalog'
 import { isPendingDownload } from '../../../shared/platform/downloads'
@@ -72,15 +73,17 @@ const knownRecordings = ref<Record<string, CatalogTrack>>({})
 const collectionBusy = ref(false)
 const albumDownloads = useAlbumDownloadQueue()
 let generation = 0
+let collectionPlaybackRead: AbortController | undefined
 
 watch([() => props.revision, () => props.destination?.scope, () => props.destination?.id], () => {
   generation++
+  collectionPlaybackRead?.abort()
   collectionBusy.value = false
   busy.value = undefined
   liked.value = new Set()
   knownRecordings.value = {}
 })
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => { generation++; collectionPlaybackRead?.abort() })
 
 const artistPage = computed(() => props.destination?.scope === 'artist')
 const discography = computed(() => artistPage.value || props.localArtist)
@@ -226,31 +229,37 @@ async function albumAction(action: 'play' | 'shuffle' | 'download') {
       const entries = (rows: DiscoveryTrack[]) => rows.filter(track => !downloaded(track))
         .map(track => ({ kind: 'discovery' as const, track }))
       if (props.result.partial) notify.error(t('discoveryPartial'))
-      await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset) => {
-        const page = await discoverCatalog({ scope: 'release', id: destination.id, offset })
+      await albumDownloads?.enqueuePages(entries(tracks.value), props.result.next_offset, async (offset, signal) => {
+        const page = await collectionReads.read(native => discoverCatalog({ scope: 'release', id: destination.id, offset }, false, native), { signal })
         if (page.partial && generation === attempt) notify.error(t('discoveryPartial'))
         return { entries: page.tracks.map(track => ({ kind: 'discovery' as const, track })), next: page.next_offset }
-      }, () => notify.error(t('catalogUnavailable')), { id: `discovery-album:${destination.id}`, title: destination.title })
+      }, reason => notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable')), { id: `discovery-album:${destination.id}`, title: destination.title })
       return
     }
     const list = [...tracks.value]
-    const seen = new Set<number>()
-    let next = props.result.next_offset
-    while (next !== null) {
-      if (seen.has(next)) throw new Error('Repeated discovery offset')
-      seen.add(next)
-      const page = await discoverCatalog({ scope: 'release', id: destination.id, offset: next })
-      if (attempt !== generation) return
-      list.push(...page.tracks)
-      next = page.next_offset
+    const control = new AbortController()
+    collectionPlaybackRead = control
+    if (props.result.next_offset !== null) {
+      await walkPages<number | null>(props.result.next_offset, async (offset, signal) => {
+        if (offset === null) return null
+        const page = await collectionReads.read(native => discoverCatalog({ scope: 'release', id: destination.id, offset }, false, native), { signal })
+        if (page.partial) throw new Error('Incomplete release')
+        enforceCollectionSize(list.length + page.tracks.length)
+        list.push(...page.tracks)
+        return page.next_offset
+      }, { signal: control.signal, active: () => attempt === generation, repeatedMessage: 'Repeated discovery offset' })
     }
+    if (attempt !== generation) return
     if (list.length) {
       emit('playContext', list.map(track => ({ kind: 'discovery', track, artwork: artwork(track.album?.artwork) })), 0, action === 'shuffle')
     }
-  } catch {
-    if (attempt === generation) notify.error(t('catalogUnavailable'))
+  } catch (reason) {
+    if (attempt === generation) notify.error(t(isCollectionLimit(reason) ? 'collectionLimitReached' : 'catalogUnavailable'))
   } finally {
-    if (attempt === generation) collectionBusy.value = false
+    if (attempt === generation) {
+      collectionPlaybackRead = undefined
+      collectionBusy.value = false
+    }
   }
 }
 

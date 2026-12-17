@@ -191,7 +191,9 @@ pub(crate) async fn catalog_page(
     view: CatalogView,
     cursor: Option<String>,
     local_only: Option<bool>,
+    request_id: Option<Uuid>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
+    let ticket = state.collection_reads.start(request_id)?;
     if local_only == Some(true) {
         return release_pages::local_page(&state, &view, cursor.as_deref()).await;
     }
@@ -200,13 +202,14 @@ pub(crate) async fn catalog_page(
         let session = current.as_ref().ok_or(AuthError::AuthSessionExpired)?;
         return cached_recordings(&state, session, None, true, true).await;
     }
-    read_page(&state, view, cursor.as_deref()).await
+    read_page_cancellable(&state, view, cursor.as_deref(), &ticket).await
 }
 
-async fn read_page(
+async fn read_page_cancellable(
     state: &AuthClient,
     view: CatalogView,
     cursor: Option<&str>,
+    ticket: &crate::auth::collection_reads::ReadTicket<'_>,
 ) -> Result<CatalogPage<CatalogEntry>, AuthError> {
     if cursor.is_some_and(|cursor| cursor.len() > 4096) {
         return Err(AuthError::ValidationFailed);
@@ -238,9 +241,16 @@ async fn read_page(
     }
     let mut profile = super::api::ReadProfile::new(session);
     drop(current);
-    let result = match fetch_page(&state.http, &view, &url, &profile.access).await {
+    let result = match ticket
+        .http(fetch_page(&state.http, &view, &url, &profile.access))
+        .await
+    {
         Err(AuthError::AuthSessionExpired) => match profile.refresh(state).await {
-            Ok(()) => fetch_page(&state.http, &view, &url, &profile.access).await,
+            Ok(()) => {
+                ticket
+                    .http(fetch_page(&state.http, &view, &url, &profile.access))
+                    .await
+            }
             Err(error) => Err(error),
         },
         result => result,
@@ -250,6 +260,7 @@ async fn read_page(
         .as_mut()
         .filter(|session| profile.matches(session))
         .ok_or(AuthError::AuthSessionExpired)?;
+    ticket.check()?;
     let result = profile.finish(session, state, result);
     if matches!(view, CatalogView::Recent)
         && cursor.is_none()

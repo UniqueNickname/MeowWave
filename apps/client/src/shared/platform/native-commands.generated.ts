@@ -17,6 +17,7 @@ export type NativeCommand =
   | 'catalog_metadata'
   | 'catalog_page'
   | 'check_music_source'
+  | 'collection_cancel_read'
   | 'collection_file_pick'
   | 'discovery_album_state'
   | 'discovery_artwork'
