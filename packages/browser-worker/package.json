@@ -1,0 +1,14 @@
+{
+  "name": "@meowwave/browser-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "setup": "node setup.mjs",
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": { "playwright": "1.66.0" },
+  "devDependencies": { "@types/node": "24.13.2", "typescript": "5.9.3" }
+}
