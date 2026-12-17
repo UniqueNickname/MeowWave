@@ -52,6 +52,18 @@ export function readPlayerRecording(recordingId?: string, source?: ExternalTrack
   })
 }
 
+export type DiscoveryTrackState =
+  | { kind: 'known'; recording: CatalogTrack }
+  | { kind: 'missing' | 'ambiguous' | 'unavailable' }
+
+export function readDiscoveryTrackStates(discoveryIds: string[]): Promise<Record<string, DiscoveryTrackState>> {
+  return invoke('discovery_track_states', { discoveryIds })
+}
+
+export function queueDiscoveryLike(discoveryId: string): Promise<string | null> {
+  return invoke('queue_discovery_like', { discoveryId })
+}
+
 export function readDiscoveryRecording(discoveryId: string): Promise<CatalogTrack | null> {
   return invoke('player_recording', { discoveryId })
 }

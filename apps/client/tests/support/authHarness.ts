@@ -60,6 +60,10 @@ beforeEach(async () => {
     if (command === 'import_jobs') return { scope: 'test-profile', jobs: [] }
     if (command === 'native_runtime') return { platform: 'windows', architecture: 'x86_64', version: '0.1.0' }
     if (command === 'auth_connect') return user
+    if (command === 'discovery_track_states') {
+      const { discoveryIds } = args as { discoveryIds: string[] }
+      return Object.fromEntries(discoveryIds.map(id => [id, { kind: 'missing' }]))
+    }
     if (command === 'catalog_page') return { items: [], next_cursor: null }
     if (command === 'match_discovery_candidates') {
       // The native matcher is covered by Rust tests; mock its response for exact fixture rows.

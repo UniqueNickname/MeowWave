@@ -146,7 +146,7 @@ pub(crate) async fn catalog_metadata(
     read_batch(&mut db, session.device, &recording_ids).await
 }
 
-async fn read_batch(
+pub(super) async fn read_batch(
     db: &mut SqliteConnection,
     device: Uuid,
     ids: &[Uuid],

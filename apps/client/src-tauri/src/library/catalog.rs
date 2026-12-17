@@ -85,7 +85,7 @@ pub(crate) enum CatalogFilter {
     Release,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Artist {
     id: Uuid,
     name: String,
@@ -95,7 +95,7 @@ pub(crate) struct Artist {
     artwork: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct Recording {
     id: Uuid,
     title: String,
