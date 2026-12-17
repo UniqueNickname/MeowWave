@@ -16,6 +16,7 @@ import { message } from './playbackErrors'
 import { createPlaybackEvents } from './playbackEvents'
 import { usePlayerArtwork } from './usePlayerArtwork'
 import { usePlayerTrackActions } from './usePlayerTrackActions'
+import { usePlayerVolume } from './usePlayerVolume'
 import { useQueueSourcePrefetch } from './useQueueSourcePrefetch'
 
 interface Options {
@@ -115,11 +116,12 @@ export function usePlaybackController(
   let generation = 0
   let timer: ReturnType<typeof setInterval> | undefined
   const stopPlayback = engine.stop
+  const volume = usePlayerVolume({ profile: options.profile, write: value => engine.control({ kind: 'volume', value }), failed: reason => options.failed(message(reason)) })
   const events = createPlaybackEvents({
     profile: () => options.profile(), generation: () => generation, snapshot: () => snapshot.value,
     busy: () => busy.value || Boolean(phase.value),
     blocked: options.blocked,
-    read: media_ack => engine.control({ kind: 'snapshot', ...(media_ack ? { media_ack } : {}) }),
+    read: media_ack => volume.sample(() => engine.control({ kind: 'snapshot', ...(media_ack ? { media_ack } : {}) })),
     publish: next => { snapshot.value = next },
     repeat: () => repeat.value, play: () => apply({ kind: 'play' }),
     next: (ended, current) => radio.next(ended, item => playContextItem(item, ended ? 'ended' : 'command'), current),
@@ -139,7 +141,7 @@ export function usePlaybackController(
     try {
       const stopped = switching ? await stopPlayback() : undefined
       if (request !== generation) return false
-      const next = await run(stopped?.generation)
+      const next = await volume.sample(() => run(stopped?.generation))
       if (request === generation && next) {
         events.accept(next)
         opened?.(next)
@@ -150,7 +152,7 @@ export function usePlaybackController(
       if (request === generation) error.value = message(reason)
       if (reason === 'AUDIO_LINK_STORAGE_UNAVAILABLE') {
         // The file may have opened before saving its association failed.
-        const current = await engine.control({ kind: 'snapshot' }).catch(() => undefined)
+        const current = await volume.sample(() => engine.control({ kind: 'snapshot' })).catch(() => undefined)
         if (request === generation && current) {
           events.accept(current)
           openedTrack()
@@ -162,7 +164,7 @@ export function usePlaybackController(
       if (request === generation) busy.value = false
     }
   }
-  function apply(action: AudioAction) {
+  function apply(action: Exclude<AudioAction, { kind: 'volume' }>) {
     if (phase.value) return Promise.resolve(false)
     return update(() => engine.control(action))
   }
@@ -190,7 +192,7 @@ export function usePlaybackController(
     const owner = options.profile()
     const current = () => !disposed && request === generation && options.profile() === owner
     const entry = item.track
-    const pending = pendingTrack(entry, snapshot.value?.volume ?? 1)
+    const pending = pendingTrack(entry, volume.value.value)
     openedTrack(entry.kind === 'catalog' ? entry.recording : undefined, item.id)
     activeTrackKey.value = playbackTrackKey(entry)
     actions.select(entry)
@@ -207,12 +209,12 @@ export function usePlaybackController(
     try {
       const stopped = await stopPlayback(mediaFrom)
       if (!current()) return false
-      const next = await engine.openTrack(entry, {
+      const next = await volume.sample(() => engine.openTrack(entry, {
         current, generation: stopped?.generation, savedId: actions.saved.value?.recording_id,
         preparedSource: takePreparedSource(entry),
         phase: value => { if (current()) phase.value = value },
         source: value => { if (current()) actions.source.value = value },
-      })
+      }))
       if (!current()) return false
       if (next?.title && !next.error && next.state !== 'error') {
         events.accept(next)
@@ -313,6 +315,7 @@ export function usePlaybackController(
   function detach() {
     if (disposed) return
     disposed = true
+    volume.dispose()
     generation++
     events.reset()
     clearInterval(timer)
@@ -327,7 +330,7 @@ export function usePlaybackController(
   onScopeDispose(detach)
 
   return {
-    supported, snapshot, busy, phase, playbackStatus, playing, activeRecordingId, activeQueueId, activeTrackKey,
+    supported, snapshot, volume, busy, phase, playbackStatus, playing, activeRecordingId, activeQueueId, activeTrackKey,
     contextItems, recentTracks, currentRecording, currentMenuTarget, artistLabel, artwork, actions, lyricsWorkspace,
     shuffle, repeat, nextItem, previousItem, radioActive: radio.active, radioView: radio.view, radioCanNext: radio.canNext,
     apply, seekLyrics, enqueueTrack, openRecording, openManagedTrack, playContext,
